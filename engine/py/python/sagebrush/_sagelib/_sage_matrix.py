@@ -586,6 +586,37 @@ class _FixedLength(list):
         return _vector_of, (type(self), list(list.__iter__(self)), dict(self.__dict__))
 
 
+def _integer_order(x, scalar, op):
+    """Compare in row order against an integral multiple of the identity."""
+    shape = _ffmat()._shape(x)
+    if shape is None:
+        return NotImplemented
+    kind, base, rows, ncols = shape
+    if scalar and (kind == "vector" or len(rows) != ncols):
+        return NotImplemented
+    zero = base(0)
+    diagonal = base(int(scalar)) if scalar else zero
+    for i, row in enumerate(rows):
+        for j, value in enumerate(list.__iter__(row)):
+            target = diagonal if i == j else zero
+            if value != target:
+                result = op(value, target)
+                return result if kind == "vector" else bool(result)
+    return op(0, 0)
+
+
+def _integer_orders():
+    def method(op, name):
+        def compare(self, other):
+            if type(other) in (int, bool):
+                return _integer_order(self, other, op)
+            if isinstance(self, list):
+                return getattr(list, name)(self, other)
+            return NotImplemented
+        return compare
+    return tuple(method(getattr(_operator, op), "__%s__" % op) for op in ("lt", "le", "gt", "ge"))
+
+
 @_meet_symbolic
 class Vector(_FixedLength):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -616,6 +647,8 @@ class Vector(_FixedLength):
         if P is not None:
             entries, self._ring = rows[0], P
         list.__init__(self, entries)
+
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -1304,8 +1337,9 @@ def _exact_root(n, k):
 
 def _no_sequence(u, v, op):
     """Sage's TypeError for u op v when either is a list or tuple that is no
-    vector (Python's list arithmetic ran instead, or entry-by-entry sums)."""
-    if any(isinstance(x, (list, tuple)) and not isinstance(x, Vector) for x in (u, v)):
+    vector (Python's list arithmetic ran instead, or entry-by-entry sums), or
+    an element of an additive group, which only integers multiply."""
+    if any(isinstance(x, (list, tuple)) and not isinstance(x, Vector) or getattr(type(x), "_no_scalar", False) for x in (u, v)):
         P = lambda x: type(x) if isinstance(x, (list, tuple)) and not isinstance(x, Vector) else x.parent()
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P(u), P(v)))
 
@@ -2341,6 +2375,8 @@ class Matrix:
             return _exact_in(self._base, x)
         return _norm(x)
 
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
+
     def __eq__(self, other):
         """Equality through coercion, as Sage: the images in the common
         parent of the two (MatrixSpace over the pushout of the base rings,
@@ -2992,10 +3028,13 @@ class Matrix:
                 v = _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
             v._space = None  # (not in the subspace that holds other)
             return v
+        if isinstance(other, _parents.FactorizationOrder):
+            return NotImplemented
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
+        _no_sequence(self, other, "*")
         R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             # (over the ring where the two meet: M * GF(5)(3) was over QQ)
@@ -3009,6 +3048,7 @@ class Matrix:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
+        _no_sequence(other, self, "*")
         R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             return other * self.change_ring(R)
@@ -4123,103 +4163,59 @@ class Matrix:
         return out
 
     def eigenvalues(self, extend=True):
-        """The eigenvalues with multiplicity, in QQ or QQbar (as Sage orders
-        them: by the factors of the characteristic polynomial, each factor's
-        real roots increasing, then the others).
+        """The eigenvalues with multiplicity, in QQbar where they aren't all
+        rational; with extend=False the rational ones only.
 
         EXAMPLES::
 
-            sage: matrix(QQ, [[1, 2], [3, 4]]).eigenvalues()
-            [-0.3722813232690144?, 5.372281323269015?]
-            sage: matrix([[0, 4], [-1, 0]]).eigenvalues()
-            [-2*I, 2*I]
-            sage: matrix(QQ, [[1, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenvalues()
-            [3, 2, 1]
-
-        With extend=False, only the eigenvalues in the base ring (Integers
-        over ZZ, Rationals over QQ), as Sage::
-
-            sage: matrix(QQ, [[0, 2], [1, 0]]).eigenvalues(extend=False)
-            []
-            sage: e = matrix(ZZ, [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]).eigenvalues(extend=False)
-            sage: e, e[0].parent()
-            ([2, 2], Integer Ring)
+            sage: matrix(ZZ, 2, [1, 1, 1, 0]).eigenvalues(), matrix(ZZ, 2, [1, 1, 1, 0]).eigenvalues(extend=False)
+            ([-0.618033988749895?, 1.618033988749895?], [])
         """
         if self._base is _sa().SR:
-            import _sage_matrix_sr
-            return _sage_matrix_sr.eigenvalues(self)
-        import _sage_qqbar
-        sa = _sa()
-        out = []
-        for g, e in self._eigen_factors():
-            if len(g) == 2:
-                lam = _norm(_F(-g[0], g[1]))
-                if not extend:
-                    # (the base ring's own element: ZZ's eigenvalues are integers, the charpoly being monic)
-                    lam = (sa.ZZ if self._base is sa.ZZ else sa.QQ)(lam)
-                out += [lam] * e
-            elif not extend:
-                continue  # (no root of an irreducible factor of degree 2 or more is in the base ring)
-            else:
-                for r in _sage_qqbar._roots_of(g):
-                    out += [r] * e
-        return out
+            return self._symbolic_eigen('eigenvalues')
+        import _sage_eigen
+        return _sage_eigen.eigenvalues(self, extend)
 
-    def _eigenvectors(self, side, extend=True):
-        if self._base is _sa().SR:
-            import _sage_matrix_sr
-            return _sage_matrix_sr.eigenvectors(self, side)
-        import _sage_qqbar
-        a = self if side == "right" else self.transpose()
-        out = []
-        n = self.nrows()
-        for g, e in self._eigen_factors():
-            if len(g) == 2:
-                lam = _norm(_F(-g[0], g[1]))
-                k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
-                if not extend:
-                    lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
-                out.append((lam, _EigenSpace("Rational Field", n, k.basis()).basis(), e))
-            elif not extend:
-                continue  # (only the eigenvalues in the base ring)
-            else:
-                kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
-                for r in _sage_qqbar._roots_of(g):
-                    out.append((r, [Vector(_sage_qqbar._embed_nf(c, r) for c in v) for v in kb], e))  # (a plain list here, as Sage's)
-        return out
-
-    def eigenvectors_right(self, other=None, extend=True):
-        """[(eigenvalue, [eigenvectors], multiplicity)] for self v = lambda v:
-        an echelonized basis of each eigenspace.
-
-        EXAMPLES::
-
-            sage: matrix(QQ, [[1, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenvectors_right()
-            [(3, [(0, 0, 1)], 1), (2, [(1, 1, 0)], 1), (1, [(1, 0, 0)], 1)]
-            sage: matrix(QQ, [[1, 2], [3, 4]]).eigenvectors_right()
-            [(-0.3722813232690144?, [(1, -0.6861406616345072?)], 1), (5.372281323269015?, [(1, 2.186140661634508?)], 1)]
-            sage: matrix(ZZ, [[0, 2], [1, 0]]).eigenvectors_right(extend=False)
-            []
-        """
+    def _symbolic_eigen(self, name, side=None, other=None):
         _no_generalized(self, other)
-        return self._eigenvectors("right", extend)
+        import _sage_matrix_sr
+        return getattr(_sage_matrix_sr, name)(self, *(() if side is None else (side,)))
+
+    def _eigenvectors(self, side):
+        if self._base is _sa().SR:
+            return self._symbolic_eigen('eigenvectors', side)
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, side)
+
+    def eigenvectors_right(self, other=None, *, extend=True):
+        """[(value, basis, multiplicity)]: the eigenvalues with the reduced
+        echelon bases of their right eigenspaces.
+
+        EXAMPLES::
+
+            sage: matrix(QQ, 2, [2, 0, 1, 5]).eigenvectors_right()
+            [(5, [(0, 1)], 1), (2, [(1, -1/3)], 1)]
+        """
+        if self._base is _sa().SR:
+            return self._symbolic_eigen('eigenvectors', "right", other)
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, "right", other, extend=extend)
 
     right_eigenvectors = eigenvectors_right
 
-    def eigenvectors_left(self, other=None, extend=True):
-        """[(eigenvalue, [eigenvectors], multiplicity)]: v self = lambda v.
+    def eigenvectors_left(self, other=None, *, extend=True):
+        """[(value, basis, multiplicity)]: the eigenvalues with the reduced
+        echelon bases of their left eigenspaces.
 
         EXAMPLES::
 
-            sage: matrix([[1, 3], [3, 1]]).eigenvectors_left()
-            [(4, [(1, 1)], 1), (-2, [(1, -1)], 1)]
-            sage: matrix(QQ, [[1, 2], [3, 4]]).eigenvectors_left()
-            [(-0.3722813232690144?, [(1, -0.4574271077563382?)], 1), (5.372281323269015?, [(1, 1.457427107756339?)], 1)]
-            sage: matrix(QQ, [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]).eigenvectors_left(extend=False)
-            [(2, [(0, 1, 0, 0)], 2)]
+            sage: matrix(QQ, 2, [2, 0, 1, 5]).eigenvectors_left()
+            [(5, [(1, 3)], 1), (2, [(1, 0)], 1)]
         """
-        _no_generalized(self, other)
-        return self._eigenvectors("left", extend)
+        if self._base is _sa().SR:
+            return self._symbolic_eigen('eigenvectors', "left", other)
+        import _sage_eigen
+        return _sage_eigen.eigenvectors(self, "left", other, extend=extend)
 
     left_eigenvectors = eigenvectors_left
 
@@ -4310,7 +4306,8 @@ class Matrix:
         if side == "right":
             P = [list(r) for r in zip(*P)]
         if isinstance(self, _sage_ffmat.FFMatrix):
-            return _sage_ffmat.FFMatrix(self._base, D), _sage_ffmat.FFMatrix(self._base, P)
+            F = _sage_qqbar.QQbar if alg and self._base is not _sage_qqbar.AA else self._base
+            return _sage_ffmat.FFMatrix(F, D), _sage_ffmat.FFMatrix(F, P)
         if alg:
             Q = _sage_qqbar.QQbar
             return _sage_ffmat.FFMatrix(Q, D), _sage_ffmat.FFMatrix(Q, P)
@@ -4382,79 +4379,33 @@ class Matrix:
         """
         return int(self.ncols() - self.rank())
 
-    def _eigen_roots(self, base_field):
-        """(A, [(eigenvalue, multiplicity)]) as Sage's diagonalization uses them: A over
-        base_field (if given), its characteristic polynomial's roots in its base field,
-        ordered as Sage's roots() over QQ gives them (multiplicity, then the value
-        descending)."""
-        if not self.is_square():
-            raise TypeError("not a square matrix")
-        A = self.change_ring(base_field) if base_field is not None else self
-        R = A.base_ring()
-        if not (hasattr(R, "is_field") and R.is_field()):
-            raise ValueError("matrix entries must be from a field")
-        if hasattr(R, "is_exact") and not R.is_exact():
-            raise ValueError("base field must be exact, but {} is not".format(R))
-        evals = sorted(A.charpoly().roots(), key=lambda t: (t[1], -t[0]))
-        return A, evals
 
     def is_diagonalizable(self, base_field=None):
-        """Whether self is diagonalizable over its base field (or base_field):
-        the eigenvalues' algebraic multiplicities fill the dimension and each
-        equals its geometric multiplicity (Sage's algorithm).
+        """Whether the matrix is similar to a diagonal one over base_field
+        (default: the field of its entries).
 
         EXAMPLES::
 
-            sage: matrix(QQ, 3, [-1, 2, 2, 2, 2, -1, 2, -1, 2]).is_diagonalizable()
-            True
-            sage: matrix(QQ, [[1, 1], [0, 1]]).is_diagonalizable(), matrix(QQ, [[0, -1], [1, 0]]).is_diagonalizable()
-            (False, False)
-            sage: matrix(ZZ, [[2, 1], [1, 2]]).is_diagonalizable()
-            Traceback (most recent call last):
-            ...
-            ValueError: matrix entries must be from a field
+            sage: matrix(QQ, 2, [0, 3, 1, 0]).is_diagonalizable(), matrix(QQ, 2, [0, 3, 1, 0]).is_diagonalizable(QQbar)
+            (False, True)
         """
-        A, evals = self._eigen_roots(base_field)
-        if sum(m for _, m in evals) < self.nrows():
-            return False
-        n = A.nrows()
-        for e, am in evals:
-            if am != (A - e * _sa().identity_matrix(A.base_ring(), n)).right_kernel().dimension():
-                return False
-        return True
+        import _sage_eigen
+        return _sage_eigen.is_diagonalizable(self, base_field)
 
     def diagonalization(self, base_field=None):
-        """(D, P) with D diagonal and P^-1 self P = D: the eigenvalues in the
-        order of Sage's roots(), each eigenspace's echelon basis as P's
-        columns (Sage's algorithm); a ValueError if not diagonalizable.
+        """(D, P) with D diagonal and self P = P D, over base_field (default:
+        the field of the entries).
 
         EXAMPLES::
 
-            sage: D, P = matrix(QQ, 3, [-1, 2, 2, 2, 2, -1, 2, -1, 2]).diagonalization(); D
-            [-3  0  0]
-            [ 0  3  0]
-            [ 0  0  3]
-            sage: P
-            [   1    1    0]
-            [-1/2    0    1]
-            [-1/2    2   -1]
-            sage: matrix(QQ, [[1, 1], [0, 1]]).diagonalization()
-            Traceback (most recent call last):
-            ...
-            ValueError: not diagonalizable
+            sage: matrix(QQ, 2, [0, 9, 1, 0]).diagonalization()
+            (
+            [ 3  0]  [   1    1]
+            [ 0 -3], [ 1/3 -1/3]
+            )
         """
-        A, evals = self._eigen_roots(base_field)
-        if sum(m for _, m in evals) < self.nrows():
-            raise ValueError("not diagonalizable over {}".format(A.base_ring()))
-        n = A.nrows()
-        dia, bas = [], []
-        for e, am in evals:
-            b = (A - e * _sa().identity_matrix(A.base_ring(), n)).right_kernel().basis()
-            if len(b) != am:
-                raise ValueError("not diagonalizable")
-            dia += [e] * am
-            bas += list(b)
-        return _sa().diagonal_matrix(dia), _sa().matrix(bas).transpose()
+        import _sage_eigen
+        return _sage_eigen.diagonalization(self, base_field)
 
     def jordan_form(self, base_ring=None, sparse=False, subdivide=True, transformation=False, eigenvalues=None, check_input=True):
         """The Jordan form over QQ (an integer matrix's too), its blocks
@@ -5125,8 +5076,7 @@ def vector(*args, **kwds):
     entries = _bounded_list(args[0])
     sa = _sa()
     if ring is sa.ZZ or ring is sa.QQ:
-        # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
-        # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
+        # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's conversion of Z/nZ into ZZ or QQ)
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
         # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
@@ -7593,6 +7543,7 @@ class ComplexNumber(complex):
         ...
         NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles)
     """
+    _decline_fraction_comparison = True
 
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
@@ -7964,6 +7915,10 @@ class ComplexNumber(complex):
     def __pow__(self, e, mod=None):
         # (pow(z, e, m): Sage's CC ignores the modulus)
         if type(e).__name__ == "Expression":
+            if not self:
+                from _sage_expr import _atom
+                if _atom(e._s) is not None:
+                    return _sa().SR(self) ** e
             # (a symbolic exponent: exp(log(z)*e), the logarithm in CC, as Sage:
             # CC(1, 2)^x is e^((0.804718956217050 + 1.10714871779409*I)*x))
             return _sa().exp(_sa().log(self) * e)
@@ -8001,21 +7956,21 @@ class ComplexNumber(complex):
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
-            (True, True, True, True)
-            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
-            3.00000000000000*I
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        # (doubles and the integers a double holds exactly: loops and matrices compare these all the time)
+        # (an element of RR past the doubles is 0.0, a subnormal or an infinity as a float: the long way)
+        if (type(o).__name__ in ("ComplexNumber", "complex", "_RealLiteral", "float") or isinstance(o, int) and -2**53 <= int(o) <= 2**53
+                or isinstance(o, float) and 1e-300 < abs(float(o)) < 1e300):
+            return complex.__eq__(self, o)
+        if isinstance(o, _F) and complex.imag.__get__(self):
+            return False
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         # (an element of RR past the doubles compares by its value: its
         # own __eq__)
         global _RR_BIG
@@ -8024,6 +7979,8 @@ class ComplexNumber(complex):
         if isinstance(o, _RR_BIG):
             return NotImplemented
         if type(o).__name__ == "Expression":
+            if o._s.startswith(("z", "g", "h", "w")) or getattr(o, "_gaussian", False):
+                return o._rel("==", self, left=True)
             c = _cc_of_nonreal_number(o)
             if c is not None:
                 return complex.__eq__(self, c)
@@ -8360,6 +8317,9 @@ class ComplexField_(_ParentMethods):
         # double, whatever its field's rounding mode, and refused past the doubles'
         # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
         import _sage_real as _sr
+        if isinstance(re, (int, _sr._F)) and isinstance(im, (int, _sr._F)):
+            C = _sr._cc_mp()
+            return _sr._cc_from_mp(C(re, im), allow_wide=True)
         if isinstance(re, _sr.ComplexNumberMP):
             re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
         elif isinstance(re, _sr.RealNumberMP):

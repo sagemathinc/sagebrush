@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // UNREVIEWED (tech debt, tracked in #3404): shipped behind its API for the agent host's M0.5 (William, Dec 1 2026: no
 // Python on the host; unreviewed code is fine while tracked), for a SEC pass after M1.
 //
@@ -8,8 +9,7 @@
 // native print land (its Worker is created with stdout: false), and a socket's writes are asynchronous, so the output
 // gate below sees what the host hasn't read (a synchronous stdout pipe would block the whole thread instead).  The
 // host's channel has already authenticated the person (its Noise session, the host-scope grant), so there is no
-// pairing code or remembered session here, as on the cloud relay (engine/py/python/sagebrush/remote/relay.py, "via
-// relay").  Everything after the hello is the gateway's, unchanged: DPoP on every request, bound to this process's
+// pairing code or remembered session here.  Everything after the hello is the gateway's, unchanged: DPoP on every request, bound to this process's
 // token and the page's key, the fence, the bounds, one binding on the session Worker (all four kernel modes: sage,
 // python, magma, matlab).
 //
@@ -117,8 +117,8 @@ export class FdServer {
     if (!ok) return this.refuse(msg?.id, "protocol", "the first message must be the hello");
     const p = msg.params;
     if (p.protocol !== 1) return this.refuse(msg.id, "protocol", "protocol 1 only");
-    // (the transport is the trust: the host authenticated the person, so a code or a session here is refused, as on
-    // the relay; a page key is still required, and binds every request's DPoP proof)
+    // (the transport is the trust: the host authenticated the person, so a code or a session here is refused; a
+    // page key is still required, and binds every request's DPoP proof)
     if ("code" in p || "session" in p) return this.refuse(msg.id, "refused", "a code or session hello on the host's channel");
     if (p.purpose !== "kernel") return this.refuse(msg.id, "refused", "this is a kernel's channel (purpose \"kernel\")");
     const bad = pageKeyError(p, this.stats);

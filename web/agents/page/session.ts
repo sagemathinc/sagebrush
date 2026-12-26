@@ -2,7 +2,7 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
-import { NOT_SENT, goneHere, mayDemo } from "./connection";
+import { goneHere, mayDemo } from "./connection";
 import { toast } from "./dom";
 import { renderAll, renderComposer, schedule } from "./render";
 import { speed } from "./send";
@@ -144,9 +144,8 @@ export const session = new ChatSession({
     if (all) renderAll(); else renderComposer();
   },
   notSent(why) {
-    // (each cause in its own words: over a runner, a queue that's full now; a message over the connection's limit)
-    if (why === "full") toast(NOT_SENT.full(agentName()), 6000);
-    else if (why === "over") toast(pairing?.link ? NOT_SENT.over : NOT_SENT.overDirect, 6000);
+    // (agent-pair.ts's bound on a frame)
+    if (why === "over") toast("This message is over this connection's limit of about 12 MB, so it wasn't sent.", 6000);
     else toast("The agent is disconnected");
   },
 });

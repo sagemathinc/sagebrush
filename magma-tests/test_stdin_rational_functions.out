@@ -1,0 +1,712 @@
+1/2*t^2 - 1/2
+t - 1/2
+Univariate Polynomial Ring in t over Rational Field
+FldFunRatUElt
+(z^2 - 1)/(2*z - 4)
+z^2 - 1
+2*z - 4
+Univariate Polynomial Ring in z over Integer Ring
+Univariate rational function field over Integer Ring
+Variables: z
+1/(2*z + 2)
+1
+2*z + 2
+(z - 1)/(2*z - 1)
+z - 1
+2*z - 1
+(4*g + 3)/g^2
+4*g + 3
+g^2
+Univariate rational function field over GF(5)
+Variables: g
+1
+FldFunRatUElt
+1
+1
+t + 1
+FldFunRatUElt
+t + 1
+1
+1/3*t
+RngUPolElt
+1/3*t
+1
+1/2*t^2 + 1
+t
+
+>> Numerator(z/2);
+              ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> Denominator(z/2);
+                ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> z/2;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+t
+1
+z
+1
+Univariate Polynomial Ring in z over Integer Ring
+g
+1
+1/6*t + 1/4
+1
+1/6*t^2 + 1/4
+0
+1
+[
+    1,
+    t
+]
+[
+    t,
+    t + 1
+]
+5
+1
+2
+-1
+
+>> Numerator(true);
+            ^
+Runtime error in 'Numerator': Bad argument types
+Argument types given: BoolElt
+
+
+>> Numerator(2.5);
+            ^
+Runtime error in 'Numerator': Bad argument types
+Argument types given: FldReElt
+
+
+>> Numerator("a");
+            ^
+Runtime error in 'Numerator': Bad argument types
+Argument types given: MonStgElt
+
+
+>> Numerator(Integers(5)!2);
+            ^
+Runtime error in 'Numerator': Bad argument types
+Argument types given: RngIntResElt
+
+
+>> Numerator([1/2]);
+            ^
+Runtime error in 'Numerator': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+6
+6
+1
+
+>> Evaluate(f, 1/2);
+           ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+(1/2*t^2 + t)/(t + 1/2)
+(1/2*t^2 - 1/2*t + 1/2)/(t^2 - t + 1/4)
+2
+t^2 - 1
+FldFunRatUElt
+[
+    <t - 1, 1>,
+    <t + 1, 1>
+]
+[
+    <t - 1/2, 1>
+]
+[
+    <t - 1, 1>,
+    <t - 1/2, 1>,
+    <t + 1, 1>
+]
+[ <-1, 1>, <1, 1> ]
+2
+[ -1/2, 1 ]
+true
+true
+t + 1
+true
+(1/2*t^2 + t - 1)/(t - 1/2)
+(2*t - 1)/(t^2 - 1)
+(1/4*t^4 - 1/2*t^2 + 1/4)/(t^2 - t + 1/4)
+(4*t^2 - 4*t + 1)/(t^4 - 2*t^2 + 1)
+(-1/2*t^2 + 1/2)/(t - 1/2)
+0
+1
+true
+false
+true
+Univariate rational function field over Rational Field
+Variables: t
+t
+3
+1
+Rational Field
+(1/2*s^2 - 1/2)/(s - 1/2)
+s
+1/s
+1/z
+1/g
+2/s
+
+>> 1/z+t;
+      ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[RngInt], RngUPolElt[FldRat]
+
+1
+1
+Univariate rational function field over Rational Field
+Variables: s
+Univariate rational function field over Rational Field
+Variables: s
+(z + 2)/(2*z)
+Univariate rational function field over Integer Ring
+Variables: z
+1/(2*z)
+1/(2*z)
+
+>> (1/2)/z;
+        ^
+Runtime error in '/': Bad argument types
+Argument types given: FldRatElt, RngUPolElt[RngInt]
+
+
+>> Parent((1/2)/z);
+               ^
+Runtime error in '/': Bad argument types
+Argument types given: FldRatElt, RngUPolElt[RngInt]
+
+
+>> 2.5/t;
+      ^
+Runtime error in '/': Cannot create rational function field over ring with no 
+exact polynomial GCD algorithm
+
+
+>> t/2.5;
+    ^
+Runtime error in '/': Cannot create rational function field over ring with no 
+exact polynomial GCD algorithm
+
+
+>> t/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> z/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> g/0;
+    ^
+Runtime error in '/': Argument 2 is not a unit
+
+
+>> 1/(t-t);
+    ^
+Runtime error in '/': Division by zero
+
+
+>> 0/(z-z);
+    ^
+Runtime error in '/': Division by zero
+
+
+>> g/(g-g);
+    ^
+Runtime error in '/': Division by zero
+
+true
+true
+true
+t + 1
+
+>> Q!(1/t);
+    ^
+Runtime error in '!': Illegal coercion
+
+>> Z!f;
+    ^
+Runtime error in '!': Illegal coercion
+
+>> Integers()!f;
+             ^
+Runtime error in '!': Illegal coercion
+LHS: RngInt
+RHS: FldFunRatUElt
+1
+1
+true
+true
+
+>> f in Z;
+     ^
+Runtime error in 'in': Bad argument types
+
+false
+true
+true
+true
+1
+{
+    s + 1
+}
+[
+    s + 1,
+    s + 1
+]
+[
+    s + 1,
+    1
+]
+[
+    1/2,
+    s + 1
+]
+2
+
+>> Coefficients(f);
+               ^
+Runtime error in 'Coefficients': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+1
+1
+3
+1/s^2
+4
+3/2
+(s + 1)/s
+s + 1
+
+>> Evaluate(f,z);
+           ^
+Runtime error in 'Evaluate': Incompatible rings
+
+Rational Field
+
+>> Evaluate(1/t,0);
+           ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+
+>> Evaluate(f,GF(5)!2);
+           ^
+Runtime error in 'Evaluate': Incompatible rings
+
+
+>> Evaluate(f, Matrix(2,2,[1,2,3,4]));
+           ^
+Runtime error in 'Evaluate': Field of fractions for result does not exist
+
+1/2
+2
+Rational Field
+3
+3
+$.1^23
+
+>> Evaluate(1/g,5);
+           ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+
+>> Factorization(f);
+                ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> Factorization((t^2+t)/t);
+                ^
+Runtime error in 'Factorization': Bad argument types
+Argument types given: FldFunRatUElt[FldRat]
+
+
+>> f mod 2;
+     ^
+Runtime error in 'mod': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldRat]
+
+
+>> (t^2+t)/t mod t;
+             ^
+Runtime error in 'mod': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldRat]
+
+
+>> f div t;
+     ^
+Runtime error in 'div': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], FldFunRatUElt[FldRat]
+
+true
+-s - 1
+1
+[  s 1/s]
+[  s   0]
+[  0 1/s]
+s - 1
+1/s
+<1/s, t>
+[*
+    1/s
+*]
+1/(s + 1)
+(3*s^2 + 12*s + 11)/(s^3 + 6*s^2 + 11*s + 6)
+s^3/(s^3 + 6*s^2 + 11*s + 6)
+(3*z^2 + 12*z + 11)/(z^3 + 6*z^2 + 11*z + 6)
+(3*g^2 + 2*g + 1)/(g^3 + g^2 + g + 1)
+1/(s^3 - 1)
+1/s^2
+s^3
+1
+0
+Univariate rational function field over Rational Field
+Variables: s
+
+>> t^-1;
+    ^
+Runtime error in '^': Argument 2 (-1) should be >= 0
+
+
+>> (t+1)^-1;
+        ^
+Runtime error in '^': Argument 2 (-1) should be >= 0
+
+1/(s + 1)
+
+>> x /:= t+1;
+     ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+t
+t^2 + t
+Univariate Polynomial Ring in t over Rational Field
+(s^2 + 1)/s
+-1/s^2
+-12/(s^4 - 4*s^3 + 6*s^2 - 4*s + 1)
+s + 1
+0
+[
+    <t - 1, 1, 1/2>,
+    <t + 1, 1, -1/2>
+]
+[
+    <t + 1, 1, 3/4>,
+    <t - 1, 1, 1/4>,
+    <t - 1, 2, 1/2>
+]
+true -s/(s + 1)
+false
+-s/(s + 1)
+true -2*z/(z + 1)
+true
+false
+false
+true
+true
+true
+false
+true
+
+>> 1/t eq "a";
+       ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], MonStgElt
+
+1
+1
+1/2*t + 1/2
+Univariate Polynomial Ring in t over Rational Field
+Univariate Polynomial Ring in t over Rational Field
+Rational Field
+Rational Field
+1
+0
+1/2/s
+s^2 + 1
+t^2 + 1
+[
+    <t^2 + 1, 1>
+]
+[
+    <t^2 + 1, 1>
+]
+s/(s + 1)
+s/(s + 2)
+s/(s + 3)
+1
+true
+true
+Univariate rational function field over Rational Field
+Variables: s
+t + 1
+[
+    <t + 1, 1>
+]
+[ 1, 1 ]
+[1/s   1]
+[  0   s]
+[1 0]
+[0 1]
+[1/z   1]
+[  1   z]
+z - 1
+[  z   0]
+[  0 1/z]
+[1/(s + 2) 1/(s + 3) 1/(s + 4)]
+[1/(s + 3) 1/(s + 4) 1/(s + 5)]
+[1/(s + 4) 1/(s + 5) 1/(s + 6)]
+4/(s^9 + 36*s^8 + 570*s^7 + 5208*s^6 + 30249*s^5 + 115764*s^4 + 291740*s^3 + 
+    466512*s^2 + 429120*s + 172800)
+3
+{
+    1/s,
+    1/2/s
+}
+{
+    1/s
+}
+1
+{@
+    1,
+    s
+@}
+{*
+    1/s^^2
+*}
+{
+    1
+}
+{
+    1/2
+}
+
+>> "a" in Parent(1/t);
+       ^
+Runtime error in 'in': Bad argument types
+
+false
+true
+true
+true
+false
+false
+
+>> h /:= t;
+     ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+t^2
+1/2*t^2
+1/2*t^2
+-z^2
+1/s^2
+(s^2 + 1)/s^2
+(s^2 + 1)/s
+s
+s^2
+yes
+1
+[
+    1/s,
+    1/s^2,
+    1/s^3
+]
+(s^2 + s + 1)/s^3
+(3*z^3 + 12*z^2 + 11*z)/(z^3 + 6*z^2 + 11*z + 6)
+1
+(s^2 + s + 1)/(s + 1)
+t^2 + t + 1
+t + 1
+s^2 + s + 1
+7/3
+(s^2 + 2*s)/(s^2 + 2*s + 1)
+(s^4 + 2*s^3 + 3*s^2 + 2*s + 1)/(s^2 + 2*s + 1)
+(s + 1)/(s^2 + s + 1)
+s^2/(s + 1)
+-s^2/(s + 1)
+(s^2 + 2*s + 2)/(s + 1)
+(2*s^2 + 2*s + 2)/(s + 1)
+(2*s^2 + 2*s + 2)/(s + 1)
+(1/2*s^2 + 1/2*s + 1/2)/(s + 1)
+(2*s + 2)/(s^2 + s + 1)
+(s^2 + 3/2*s + 3/2)/(s + 1)
+(1/2*s^2 + 1/2*s + 1/2)/(s + 1)
+(2*s^2 + 2*s + 1)/(s + 1)
+(2*s^2 + 2*s + 1)/(s + 1)
+(s^3 + s^2 + s)/(s + 1)
+(s^3 + s^2 + s)/(s + 1)
+-1/(s + 1)
+1/(s + 1)
+(s^2 + s + 1)/(s^2 + s)
+(s^2 + s)/(s^2 + s + 1)
+(z^2 + z + 1)/(z + 1)
+z^2 + z + 1
+z + 1
+z^2 + z + 1
+7/3
+(z^2 + 2*z)/(z^2 + 2*z + 1)
+(z^4 + 2*z^3 + 3*z^2 + 2*z + 1)/(z^2 + 2*z + 1)
+(z + 1)/(z^2 + z + 1)
+z^2/(z + 1)
+-z^2/(z + 1)
+(z^2 + 2*z + 2)/(z + 1)
+(2*z^2 + 2*z + 2)/(z + 1)
+(2*z^2 + 2*z + 2)/(z + 1)
+(z^2 + z + 1)/(2*z + 2)
+(2*z + 2)/(z^2 + z + 1)
+(2*z^2 + 3*z + 3)/(2*z + 2)
+(z^2 + z + 1)/(2*z + 2)
+(2*z^2 + 2*z + 1)/(z + 1)
+(2*z^2 + 2*z + 1)/(z + 1)
+(z^3 + z^2 + z)/(z + 1)
+(z^3 + z^2 + z)/(z + 1)
+-1/(z + 1)
+1/(z + 1)
+(z^2 + z + 1)/(z^2 + z)
+(z^2 + z)/(z^2 + z + 1)
+1/(2*z + 4)
+(z + 1)/(2*z + 3)
+
+>> (z^2+z)/2;
+          ^
+Runtime error in '/': Argument 2 is not a unit
+
+1
+1/(z - 3)
+3/(2*z)
+1/3
+1/3
+2
+(5/3*s^2 + 5/2)/(s + 5/7)
+1/s
+1/(s + 1)
+[
+    1/s,
+    s
+]
+[
+    s,
+    1/s
+]
+true
+true
+true
+
+>> S[2] := 1/t;
+    ^
+Runtime error in :=: Sequence mutation failed
+[
+    t
+]
+[
+    1/s,
+    s
+]
+[
+    1/s,
+    3
+]
+[
+    1/s,
+    3,
+    1/s
+]
+[
+    1,
+    s,
+    1/2
+]
+Univariate rational function field over Rational Field
+Variables: s
+{
+    1/s,
+    s
+}
+[
+    1/s
+]
+{
+    1/s,
+    s
+}
+{
+    s
+}
+{
+    1/s,
+    s
+}
+{}
+{
+    1/s
+}
+2/s
+2/s
+Univariate rational function field over Rational Field
+Variables: s
+
+>> 1/t*z;
+      ^
+Runtime error in '*': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[RngInt]
+
+
+>> z*(1/t);
+    ^
+Runtime error in '*': Bad argument types
+Argument types given: RngUPolElt[RngInt], FldFunRatUElt[FldRat]
+
+0
+true
+1
+
+>> t*(1/z);
+    ^
+Runtime error in '*': Bad argument types
+Argument types given: RngUPolElt[FldRat], FldFunRatUElt[RngInt]
+
+(s + 1)/s
+1.00000000000000000000000000000
+1
+true
+true
+[ -1 ]
+[ 5, 5, 17/3 ]
+
+>> [Evaluate(W, i) : i in [1..4]];
+            ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+4.83333333333333333333333333334
+-5/3
+(s^4 + 3*s^2 - 2*s + 2)/(s^3 - 2*s^2 + 3*s - 2)
+(-z^2 - 1)/(z^2 - z)
+
+>> Evaluate(1/z, 0);
+           ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+
+0.400000000000000000000000000000
+1/5
+1/s
+s
+1
+
+>> Evaluate(1/(t^2+1), i);
+           ^
+Runtime error in 'Evaluate': Evaluated denominator is not invertible
+

@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
 import { plainBox } from "../plain-box.mjs";
 
@@ -82,7 +83,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [], held = 0;
@@ -92,9 +93,9 @@ try {
     else if (m.method === "Fetch.requestPaused") held++;
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -103,9 +104,10 @@ try {
   const open = async (query, setup = "") => {
     // (the chat, not Home, which the next UI opens on (page/home.ts): ?chat, the current chat)
     const url = `${origin}/agents/?speed=20&chat${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    if (setup !== null) await ev(`(async () => { localStorage.clear(); await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-agents-chats"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); ${setup} })()`);
+    // (cleared from a page of the site that has no database open)
+    await send("Page.navigate", { url: `${origin}/agents/connect/` });
+    await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    if (setup !== null) await clearDatabases(send, origin), await ev(`(async () => { localStorage.clear(); ${setup} })()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
@@ -221,8 +223,7 @@ try {
   await say("SLOW once more", `/thinking slowly/.test(document.getElementById('log').innerText.split('SLOW once more').at(-1))`);
   await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-stop').click(), true)`);
   await until(`!/Agent 1B/.test(document.getElementById('who').textContent) && !document.querySelector('#agent-opts .om-line')`);
-  let stoppedAtOnce = true;
-  try { await until(`document.querySelector('#stop').hidden`, 5000); } catch { stoppedAtOnce = false; }
+  const stoppedAtOnce = await until(`document.querySelector('#stop').hidden`, 5000).catch(notYet);
   ok("OM-stop-using-running", stoppedAtOnce, "Stop using it during a turn: the turn stopped at once");
   await sleep(1500); // (the chats' save, and any late end of the stopped turn)
   const s3 = await store();
@@ -284,7 +285,7 @@ try {
   await say("before the code");
   const waited = await ev(`!document.querySelector('#stop').hidden`);
   await ev(`(document.querySelector('#stop').click(), true)`);
-  ok("OM-stop-loading", held > 0 && waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(() => false), "Stop before the open models' code has come: the turn ends at once", [held, waited, (await logText()).slice(-300)]);
+  ok("OM-stop-loading", held > 0 && waited && await until(`document.querySelector('#stop').hidden && /Interrupted/.test(document.getElementById('log').innerText)`, 2000).catch(notYet), "Stop before the open models' code has come: the turn ends at once", [held, waited, (await logText()).slice(-300)]);
   await send("Fetch.disable");
   await send("Network.setCacheDisabled", { cacheDisabled: false });
 

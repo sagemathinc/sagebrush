@@ -71,6 +71,8 @@ const BV = "5ea1ed00-0017-4e2e-8e2e-e2e2e2e2e217"; // a chunked file being check
 const NC = "5ea1ed00-0018-4e2e-8e2e-e2e2e2e2e218"; // sync encrypted here, and no key chain yet
 const BF = "5ea1ed00-0015-4e2e-8e2e-e2e2e2e2e215"; // an upload that ends after genesis
 const FO = "5ea1ed00-0019-4e2e-8e2e-e2e2e2e2e219"; // each op names the one it follows
+const OP = "5ea1ed00-001a-4e2e-8e2e-e2e2e2e2e21a"; // files in the clear, then sync encrypted here: read, and deleted when asked
+const SO = "5ea1ed00-001b-4e2e-8e2e-e2e2e2e2e21b"; // encrypted, then the site's switch off and on
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
@@ -79,13 +81,14 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
 const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
-const listed = [A, N, R, P, S, X, Y, WK, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV, NC, FO].join(",");
-const mf = new Miniflare(convertV4MiniflareOptions({
+const listed = [A, N, R, P, S, X, Y, WK, K, L, F, FS, G, D, NB, BH, BR, BM, RR, MR, BF, ND, BV, NC, FO, OP, SO].join(",");
+const site = (e2e) => convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TIERED: "1", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, ...(e2e ? { SYNC_E2E: "1" } : {}), SYNC_TIERED: "1", SYNC_TEST_PIN_MS: "1000", SYNC_TEST_RECHECK_MS: "1000", SYNC_TEST_LEASE_MS: "60000", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test" }, durableObjects: objects, routes: ["sagebrush.test/*", "files.test/*"], ratelimits: { ...ratelimits("4101"), SYNC_FILES_LIMIT: { namespace_id: "7774101", simple: { limit: 1_000_000, period: 60 } } } },
     { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
-}));
+});
+const mf = new Miniflare(site(true));
 const db = await mf.getD1Database("SHARE_DB", "on");
 // (this repository's copy: sharing's migrations as every suite here applies them, both directories, test-harness.mjs)
 await migrate(db);
@@ -99,6 +102,13 @@ async function signIn(id, origin = SITE) {
 }
 const hdr = (s, id, origin, extra = {}) => ({ cookie: s, origin, "x-sync-account": hashOf(id), ...extra });
 const post = (s, id, path, body, origin = SITE, extra = {}) => at(origin, path, { method: "POST", headers: { ...hdr(s, id, origin, extra), "content-type": "application/json" }, body: JSON.stringify(body) });
+/** a stored file's bytes, as a browser reads them: a signed address on the files' domain, or the refusal's status */
+const readBlob = async (s, id, address) => {
+  const r = await at(SITE, "/api/sync/v1/blob/" + address, { headers: hdr(s, id, SITE) });
+  if (r.status !== 303) return r.status;
+  const got = await dispatch(mf, r.headers.get("location"));
+  return got.status === 200 ? Buffer.from(await got.arrayBuffer()).toString() : "files " + got.status;
+};
 const get = (s, id, path, origin = SITE, extra = {}) => at(origin, path, { headers: hdr(s, id, origin, extra) });
 const answer = async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) });
 async function enabled(id, origin = SITE, plain = true) {
@@ -1082,6 +1092,29 @@ await section("notebooks synced in the clear, one deleted for good before the ke
   ws.ws.close();
 });
 
+await section("files in the clear, then sync is encrypted here: until its key chain begins they can be read, and deleted when asked; nothing goes by itself", async () => {
+  const s = await enabled(OP), acct = await objectOf(OP), hb = Buffer.from("OP's file in the clear");
+  ok((await putBlob(s, hb, sha(hb))).status === 201, "(a file sent in the clear, from before)");
+  let ws = await socket(s);
+  const n = (await hello(ws, "sealed-dev-op01")).next_dseq;
+  ok(Number.isInteger((await ws.ask({ t: "ops", ops: [{ dseq: n, t: Date.now(), by: "person", op: "create", path: "/op.txt", kind: "file", fid: "0000000000000f01", sha256: sha(hb), size: hb.length }] }))?.ops?.[0]?.seq), "(and its name)");
+  ws.ws.close();
+  const had = J(await acct.testOps());
+  await seamAll(OP, { plain: false });
+  const s2 = await enabled(OP, SITE, false);
+  ws = await socket(s2);
+  const w = await (async () => { ws.send({ t: "hello", v: 3, device: "sealed-dev-op02", name: "test", index_after: 0 }); await ws.next((m) => m.t === "welcome"); return ws.next((m) => m.t === "index"); })();
+  ok(J(w?.ops ?? w).includes("/op.txt"), "another browser is still told of it", w);
+  const got = await readBlob(s2, OP, sha(hb));
+  ok(got === hb.toString(), "and gets its text: " + got);
+  ok(J(await acct.testOps()) === had && (await seamAll(OP, {})).plain_holdings === 1, "nothing of it has gone");
+  ws.ws.close();
+  const del = await post(s2, OP, "/api/sync/v1/delete", { confirm: "delete", generation: 1 });
+  ok(del.status === 202 && (await until(async () => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(OP)).first())?.state === "purged")), "Delete my synced data: taken, and done: " + del.status);
+  const left = await seamAll(OP, {});
+  ok(left.plain_holdings === undefined && left.e2e_chain === -1, "then none of it is stored: the account's tables are gone", left);
+});
+
 await section("files in the clear, then a key chain: they stay stored, none is served, and none lands once it has begun", async () => {
   const gateOn = (name, on) => at(SITE, `/__test/gate?name=${name}&on=${on ? 1 : 0}`, { method: "POST" });
   const begin = async (id, s, what, count) => {
@@ -1313,6 +1346,32 @@ await section("a sealed op held across a release floor's rise: refused stale_bui
   await db.prepare("UPDATE client_floor SET c = 0 WHERE kind = 'compat'").run();
   await at(SITE, "/__test/floors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ advance_ms: 30_000 }) });
   try { ws.ws.close(); } catch {}
+});
+
+// (last: it starts the site's Worker anew)
+await section("encrypted sync, and the site's switch off for a while: what is stored stays, nothing in the clear is taken, and it goes on after", async () => {
+  const s = await enabled(SO, SITE, false), W = account(SO), g = await W.genesis(), dev = "sealed-dev-so01";
+  ok((await post(s, SO, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(its key chain)");
+  const kb = Buffer.from("SO's sealed file"), ka = kaddr(kb);
+  ok((await putBlob(s, kb, ka)).status === 201, "(a sealed file)");
+  let ws = await socket(s);
+  const n = (await hello(ws, dev)).next_dseq;
+  ok(Number.isInteger((await ws.ask({ t: "sops", ops: [await signed(W, g.d, g.next, dev, n, { adds: [ka] })] }))?.ops?.[0]?.seq), "(and a sealed change that names it)");
+  ws.ws.close();
+  const had = J(await (await objectOf(SO)).testOps()), stored = async () => { const { preflights, transitions, replays, ...rows } = await seamAll(SO, {}); return J(rows); }, counts = await stored(); // (without the three that count this run's work)
+  await mf.setOptions(site(false));
+  ok((await get(s, SO, "/api/sync/v1/e2e/chain?from=0")).status === 404, "the switch is off: the site has no keys' routes, so a page syncs nothing");
+  const bare = Buffer.from("in the clear"), put = await putBlob(s, bare, sha(bare));
+  ok(put.status === 409 && (await put.json().catch(() => ({}))).reason === "sealed_account", "and nothing in the clear is taken from this account: " + put.status);
+  const now = [J(await (await objectOf(SO)).testOps()), await stored()];
+  ok(now[0] === had && now[1] === counts, "all it had is stored as it was", [now[0] === had, counts, now[1]]);
+  await mf.setOptions(site(true));
+  const chain = await get(s, SO, "/api/sync/v1/e2e/chain?from=0"), got = await readBlob(s, SO, ka);
+  ok(chain.status === 200 && got === kb.toString(), "on again: its keys and its file are there: " + J([chain.status, got]));
+  ws = await socket(s);
+  const n2 = (await hello(ws, dev)).next_dseq;
+  ok(n2 === n + 1 && Number.isInteger((await ws.ask({ t: "sops", ops: [await signed(W, g.d, g.next, dev, n2)] }))?.ops?.[0]?.seq), "and its next change is taken", n2);
+  ws.ws.close();
 });
 
 await mf.dispose();

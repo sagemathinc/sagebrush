@@ -108,7 +108,7 @@ try {
   // (from an address of this site with no page: the Agents page left behind would write its own as it goes)
   const seed = async (open = true) => { await P.send("Page.navigate", { url: `${origin}/none-${Math.random()}` }); await P.until(`!document.querySelector("#editor") && location.pathname.startsWith("/none-")`); return P.ev(`(async () => {
     const set = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-    set("sb-hosts-v1", ${JSON.stringify([H])}); localStorage.setItem("sb-hosts-owner", "acct-1");
+    set("sb-hosts-v1", ${JSON.stringify([H])}); localStorage.setItem("sb-hosts-owner", "acct-1"); sessionStorage.setItem("sb-tab-of", "acct-1");
     set("sb-host-chat-lists-v1", { ${H.id}: [{ id: "${CHAT}", title: "Quiet moduli", agent: "claude", created: 1, updated: 2, last: 1, questions: [{ id: "q1", text: "Which vault first?", at: 3 }] }] });
     set("sb-host-answers-v1", { "${CHAT}/q1": { text: "the vault on the left", at: 3 } });
     set("sb-host-chat-pins-v1", { ${CHAT}: true });

@@ -128,7 +128,7 @@ try {
   ok(journaled !== null && JSON.parse(journaled).some(([k, f]) => k === "interact" && f === "png"), "...and in the journal's run records, which a replay sends again: " + journaled);
 
   // on a remote kernel the choice isn't given yet: its rows disabled, saying so
-  await ev(`(() => { document.getElementById("kernelpick").value = "paired"; return 1; })()`);
+  await ev(`(() => { const k = document.getElementById("kernelpick"); k.append(new Option("a host", "host:x")); k.value = "host:x"; return 1; })()`);
   const remote = await ev(`(() => { document.getElementById("morebtn").click(); if (document.getElementById("moremenu").hidden) document.getElementById("morebtn").click();
     const g = document.querySelector('button[data-group="figures"]'); if (g.getAttribute("aria-expanded") !== "true") g.click();
     return [...g.nextElementSibling.querySelectorAll('[role="menuitemradio"]')].map((b) => [b.disabled, b.title]); })()`);

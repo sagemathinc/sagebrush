@@ -89,6 +89,19 @@ export async function openPage() {
   const hereToo = async () => { if (await ev(`/Runs on /.test(${where})`)) { await press(`[...document.querySelectorAll('[data-nb="runon"]')].at(-1)`); await until(`/Runs in this browser/.test(${where})`, 10000); } };
   const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); await hereToo(); };
 
+  // (as a person does in the tree: F2, the new name, Enter)
+  const key = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const rename = async (sel, to) => {
+    await until(`!!${sel}`, 15000);
+    await ev(`(${sel}.focus(), true)`);
+    await key("F2", "F2", 113);
+    const field = `document.querySelector("#side-files-body input.ft-input")`;
+    await until(`!!${field}`, 5000);
+    await sleep(50);
+    await ev(`(${field}.focus(), ${field}.select(), true)`);
+    await send("Input.insertText", { text: to });
+    await key("Enter", "Enter", 13);
+  };
   const TICKS = Array.from({ length: 40 }, (_, i) => `t${i};`).join("");
   const chats = `[...document.querySelectorAll("#threads .thread")].filter((b) => b.dataset.thread)`;
   const current = () => ev(`new URLSearchParams(location.search).get("chat")`);
@@ -108,7 +121,7 @@ export async function openPage() {
   };
   const asked = `!!document.querySelector("dialog[open]")`;
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, books = `document.querySelectorAll(".act-books .act-run").length`;
+  const book = `document.querySelector(".act-notebooks .act-run")`, books = `document.querySelectorAll(".act-notebooks .act-run").length`;
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
@@ -119,7 +132,7 @@ export async function openPage() {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   // (paired and connected: New asks where from then on)
   await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
-  return { ev, seen, until, send, press, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
 }
 /** Runs a suite: its checks counted, everything ended after. */
 export async function suite(run) {

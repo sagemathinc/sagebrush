@@ -31,6 +31,8 @@ import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } 
 import { save, session, state } from "./session";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
+import { filesLocked } from "../../workspace/signed-in";
+import { hereName, whyClosed } from "./my-files";
 import { hosts, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow, pinTab, threadOfKey } from "./tabs";
 import { uiNext } from "./ui-flag";
@@ -324,7 +326,7 @@ function writeKeptNow(k: string, v: Kept | null) {
 //  browser on a reload (the paired agent's reconnect after a reload was lost with one always present), so a page with
 //  nothing unwritten has none, exactly as before)
 const unsavedDocs = new Map<() => boolean, string>(); // (each with its file's key)
-const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its host's cells write)
+const onlyRuns = new WeakMap<() => boolean, () => boolean>(); // (a notebook's: all that's unsaved is what its cells wrote)
 const onLeave = (ev: BeforeUnloadEvent) => { if (![...unsavedDocs.keys()].some((f) => f() && !onlyRuns.get(f)?.())) return; ev.preventDefault(); ev.returnValue = ""; };
 let guarding = false;
 // (text left waiting with a tab whose chat was left while its place wasn't connected: it still asks first)
@@ -388,7 +390,7 @@ const copyName = (path: string) => copyPath(path.split("/").pop()!);
 
 const askFor = (a: Artifact) => void locations().find((l) => l.id === a.location)?.reach?.();
 function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = null) {
-  const path = a.path!;
+  let path = a.path!; // (this, its name and its key: a notebook that runs is renamed as it is, h.moved)
   h.el.toggleAttribute("data-at-host", atHost(a));
   // (the classic UI: a location's file never opens as the workspace file at the same path; said where it opens)
   if (!uiNext()) {
@@ -396,19 +398,19 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     h.copy = () => "";
     return;
   }
-  const loc = locations().find((l) => l.id === a.location);
-  const name = path.split("/").pop() || path;
+  const loc = locations().find((l) => l.id === a.location), here = a.location === "browser";
+  let name = path.split("/").pop() || path;
   let says: Host["bar"] = null, notice: Host["bar"] = null; // (`notice`: there while the view has nothing to say, `says`)
   const drawBar = () => { if (hosts.get(h.key) !== h) return; h.bar = says ?? notice; if (shownHost() === h) renderBar(h); };
   const setBar = (b: Host["bar"]) => { says = b; drawBar(); };
   // (whose the texts kept are isn't settled yet: a moment)
   const wait = carry ? null : settling();
-  if (wait) { const head = placeHead({ name, place: loc?.label ?? "", path, address: null }); head.say("Loading…"); h.el.replaceChildren(head.head); void wait.then(() => { if (hosts.get(h.key) === h) { h.el.replaceChildren(); mount(threadId, a, h); } }); return; }
-  const key = keptKey(a.location!, path);
+  if (wait) { const head = placeHead({ name, place: here ? hereName : loc?.label ?? "", path, address: null }); head.say("Loading…"); h.el.replaceChildren(head.head); void wait.then(() => { if (hosts.get(h.key) === h) { h.el.replaceChildren(); mount(threadId, a, h); } }); return; }
+  let key = keptKey(a.location!, path);
   // (a view that takes no text (a picture, the LaTeX editor's frame) leaves it waiting, the page still asking)
   const waits = handed.get(key) ?? readKept(key), takes = !loc || (viewOf(a) !== null && (waits?.as ?? viewOf(a)) === viewOf(a));
   const before = carry?.kept ?? (takes ? waits : null);
-  const head = placeHead({ name, place: loc?.label ?? before?.place ?? a.location ?? "", path, address: loc ? placeAddress(loc, path) : null });
+  const head = placeHead({ name, place: here ? (loc ? hereName : "My files") : loc?.label ?? before?.place ?? a.location ?? "", path, address: loc ? placeAddress(loc, path) : null });
   // (Reload, Try again and the rest are the person's: its place is reached for first, if it's away)
   const ask = () => askFor(a);
   head.reloadB.addEventListener("click", ask);
@@ -451,7 +453,10 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     //  the file once the place is back.  The person's unsaved text waits for it, and is never dropped by a close)
     // (its host forgotten here (a host's id, in no record): it never is, so the text itself is shown, to copy or download)
     const forgotten = /^machine:[a-z2-7]{26}$/.test(a.location ?? "") && !hostRecords().some((r) => `machine:${r.id}` === a.location);
-    head.say(!forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its host was forgotten in this browser)");
+    // (this browser's files closed, after a sign-out say: what happened, as for its files that open in an editor of their own)
+    const closed = here && filesLocked();
+    if (closed) box.append(Object.assign(document.createElement("p"), { className: "file-closed", textContent: whyClosed(name) }));
+    head.say(closed ? "" : !forgotten ? "(that place isn't connected here now)" : before ? "Not saved" : "(its host was forgotten in this browser)");
     const waiting = () => before !== null;
     const say = forgotten ? `Your last changes to ${path} aren't saved, and ${before?.place ?? "its host"} was forgotten in this browser. Copy or download them before you close this.` : `Your last changes to ${path} aren't saved: that place isn't connected here now. They're put back once it is.`;
     if (forgotten && before && before.as !== "notebook" && viewOf(a) !== "notebook") {
@@ -495,9 +500,10 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   if (ext === "ipynb" && other) {
     const g = clicks();
     let letGo = false;
+    let at = loc;
     // (its text for after the page is closed: written out only when it's kept, not at each key)
-    // (what its host's cells write is no loss: it comes again from there)
-    const nbKept = (): Kept | null => { const v = nb.onlyRuns() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
+    // (what its host's cells still write is no loss: it comes again from there. What they wrote is kept till it's saved)
+    const nbKept = (): Kept | null => { const v = nb.comesAgain() ? null : nbNow(); return v && { ...v, as: "notebook" }; };
     const keepNb = () => { if (!nb.unsaved()) put(null); else if (takes || !handed.has(key)) keepFile(key, nbKept); };
     let old = !!before?.old;
     const nbNow = (): Kept | null => (nb.unsaved() ? { text: nb.text(), base: nb.baseSha(), sent: nb.doc.unanswered(), place: loc.label, ...(old ? { old } : {}) } : null);
@@ -518,7 +524,6 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
     guardLeave(); // (text put back: leaving while its file is still being read asks too)
     // (the place registered again under its id: its file read and written through that one, the old one never again, its
     //  kernel and cells as they are; gone: said, what's typed kept here till it's back)
-    let at = loc;
     const off = onLocations(() => {
       if (letGo || hosts.get(h.key) !== h) return;
       const now = locations().find((l) => l.id === a.location) ?? awayPlace(loc);
@@ -534,6 +539,22 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
       runCreated: () => false, canRun: () => false, pageRun: () => { throw new Error("not here"); },
     } as unknown as NotebookHost;
     use({ text: nb.text, flush: nb.flush, leave: nb.leave, unsaved, release: async () => { const r = await nb.release(); if (r.ok) gone(); else guardLeave(); return r; }, dispose: async () => { gone(); await nb.dispose(); }, download: nb.download });
+    h.settle = nb.settle;
+    h.stay = nb.stay;
+    h.moved = (to) => {
+      if (letGo || !nb.moved(to)) return false;
+      put(null); // (what's kept for after the page is closed is kept under its new name)
+      path = to;
+      name = to.split("/").pop() || to;
+      key = keptKey(a.location!, to);
+      own = null;
+      drops.get(h)!.key = key;
+      unsavedDocs.set(unsaved, key);
+      head.moved(to, placeAddress(at, to));
+      keepNb();
+      look();
+      return true;
+    };
     h.handOver = async (place, to) => { const v = nbNow(); gone(); const kept = v && handOn(place, to, v, "notebook", key); await nb.dispose(); await kept; };
     return;
   }
@@ -676,7 +697,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     ed = null;
     format.show(false);
     toggle.textContent = mode === "edit" ? "View" : "✎ Edit";
-    toggle.title = mode === "edit" ? "Back to reading it" : `Edit it here (saved to ${loc.label} as you type)`;
+    toggle.title = mode === "edit" ? "Back to reading it" : `Edit it here (saved to ${a.location === "browser" ? hereName() : loc.label} as you type)`;
     if (mode === "edit" && isMd) {
       // (its editor still on its way: read until then)
       const wait = was || tried ? null : mdComing();

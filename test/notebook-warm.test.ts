@@ -207,3 +207,27 @@ test("reading ahead: Magma's later modules, one a request, in READ_AHEAD's order
   assert.equal(of(c).filter((m) => m.stream === "stdout").map((m) => m.text).join("").trim(), "37\n5");
   assert.deepEqual((R.toArray(R.importModule("sys").modules) as string[]).filter((n) => !loaded.has(n)), [], "a first curve and a first field import nothing more");
 });
+
+test("a Stop as a cell begins is the cell's: it ends with KeyboardInterrupt, and nothing of what the session does before it is shown", async () => {
+  let armed = true;
+  // (one that comes right after the request was admitted: its cutoff is read already)
+  const { s, of } = session({ admit: (st) => { if (st === 2 && armed) { armed = false; Atomics.or(R.INTR, 0, 1); } } });
+  await s.ready;
+  const cell = { mangle: "k1", above: [], seed: "ab".repeat(32), forget: ["gone"] };
+  const text = (i: number, stream: string) => of(i).filter((m) => m.stream === stream).map((m) => m.text).join("");
+  const a = id();
+  await s.handle({ id: a, code: "for i in range(3): pass\nprint('ran')", ...cell });
+  assert.equal(text(a, "stdout"), "", "the cell went on after its Stop");
+  assert.match(text(a, "stderr"), /KeyboardInterrupt/);
+  assert.doesNotMatch(text(a, "stderr"), /<(seed|forget|outputs|autoreload|rename)>|__pyjs/);
+  assert.equal(text(a, "stderr").match(/Traceback/g)?.length ?? 0, 1);
+  assert.equal(of(a).find((m) => m.done).error, true);
+  // (and what comes before the next cell was done: the numbers of its seed)
+  const code = "import random\nprint(random.random())", b = id(), c = id();
+  await s.handle({ id: b, code, ...cell });
+  armed = true;
+  await s.handle({ id: id(), code: "for i in range(3): pass", ...cell, seed: "cd".repeat(32) });
+  await s.handle({ id: c, code, ...cell });
+  assert.notEqual(text(b, "stdout"), "");
+  assert.equal(text(c, "stdout"), text(b, "stdout"));
+});

@@ -17,6 +17,7 @@
 // - what ends an open pipe besides: its own session signed out, or everywhere, at once, and its account disabled (then
 //   its hosts too); and within recheckMs when nobody told the object, by the alarm: that exact session or token gone,
 //   also for a pipe that only receives, and for an object that was asleep; the database away: ended after unsureMs;
+// - a WorkOS session's hour: past it and not renewed, its pipes end (4408) and the next connect asks WorkOS;
 // - metering per account and day; the per-IP limiters (429); an account's purge.
 // The wire's texts and the host id are written out here again (not imported from host/src/relay/wire.ts), so this
 // suite checks the relay against the protocol as specified, not against itself.
@@ -330,7 +331,7 @@ const tokB = (await newToken(cb, "host B")).body;
 // ---- limits on pipes
 {
   const s = newSigner();
-  const lim = { "x-test-limits": JSON.stringify({ pipesPerId: 2, pipeOpenBurst: 3, pipeOpensPerMinute: 1, acceptMs: 800, heldBytes: 100, pipeIdleMs: 400 }) };
+  const lim = { "x-test-limits": JSON.stringify({ pipesPerId: 2, pipeOpenBurst: 3, pipeOpensPerMinute: 1, acceptMs: 2500, heldBytes: 100, pipeIdleMs: 400 }) };
   const h = await register(s, tokA.token, { headers: lim });
   const id = h.id;
   const p1 = await connect(id, { cookie: ca, headers: lim }); const o1 = await h.L.json();
@@ -867,7 +868,13 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       h.L.close();
     })(),
     (async () => {
-      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS), r = reader(a, 1);
+      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS);
+      // (the pipe is through before so much is sent: what comes before the host's side is in is held only within heldBytes)
+      // (a byte, for no text of the other end's goes to one that takes part; the accept has 10 seconds)
+      c.send(new Uint8Array([7]));
+      let through; do through = await a.next(15_000); while (typeof through === "string");
+      ok(through?.length === 1 && through[0] === 7, "(the pipe is through)", [through, a.closed, c.closed]);
+      const r = reader(a, 1);
       // (this one answers the first mark, and no other)
       fill(c, 1.5 * MiB);
       ok((await c.closedWith(8000)) === 4413 && (await a.closedWith()) === 4413, "…and so does a host's side that answers once and then no more", [a.closed, c.closed, r.bytes]);
@@ -1016,7 +1023,7 @@ const gone = (cookie) => db.prepare("DELETE FROM sessions WHERE token_hash = ?1"
 /** a host of an account, and pipes to it: {c, a}, both sides, one message through */
 async function hostOf(cookie, headers = {}) {
   const t = (await newToken(cookie, "ends")).body, s = newSigner(), h = await register(s, t.token, { headers });
-  const pipe = async (o) => { const c = await connect(h.id, o); const a = await accept(s, h.id, (await h.L.json())?.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
+  const pipe = async (o) => { const c = await connect(h.id, o), said = await h.L.json(15_000); if (!said?.pipe) throw new Error(`the host heard of no pipe within 15 s (it heard ${JSON.stringify(said)}; the client's end: ${c.leg ? c.leg.closed ?? "open" : `refused, ${c.status}`}, the host's: ${h.L.closed ?? "open"})`); const a = await accept(s, h.id, said.pipe); c.leg.send("x"); return { c: c.leg, a: a.leg, open: await a.leg.next() === "x" }; };
   return { t, s, id: h.id, L: h.L, pipe };
 }
 const through = async (p) => { if (p.c.closed !== null || p.a.closed !== null) return false; p.c.send("still"); p.a.send("back"); return await p.a.next() === "still" && await p.c.next() === "back"; };
@@ -1125,6 +1132,31 @@ const noPipe = (async () => {
   await db.prepare("UPDATE relay_tokens SET revoked = 1 WHERE id = ?1").bind(h.t.id).run();
   ok((await ended(p3, 5000)) && (await h.L.closedWith(5000)) === 4403, "a host's token revoked and nobody told the relay: its pipes and its link end", [p3.c.closed, h.L.closed]);
   pb.c.close(); hb.L.close();
+}
+
+// ---- a WorkOS session's hour: past it, its pipes end with 4408, and the next connect has the site ask WorkOS
+{
+  const lim = { "x-test-limits": JSON.stringify({ recheckMs: 500 }), "x-test-workos": "1" }, now = () => Math.floor(Date.now() / 1000);
+  const mine = async () => { const c = await session(A); await db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, expires = ?2 + 3600, abs_expires = ?2 + 86400 WHERE token_hash = ?1").bind(hashOf(c), now()).run(); return c; };
+  const until = (c, s, validated = now()) => db.prepare("UPDATE sessions SET expires = ?2, validated = ?3 WHERE token_hash = ?1").bind(hashOf(c), now() + s, validated).run();
+  const h = await hostOf(await session(A), lim), [one, two, out] = [await mine(), await mine(), await mine()];
+  const p1 = await h.pipe({ cookie: one, headers: lim }), p2 = await h.pipe({ cookie: two, headers: lim }), p3 = await h.pipe({ cookie: out, headers: lim });
+  ok(p1.open && p2.open && p3.open, "(pipes by three WorkOS sessions of an account)");
+  await until(one, 2); await sleep(800);
+  ok(await through(p1), "a WorkOS session within its hour: its pipe goes on");
+  await until(one, 3600); await sleep(2000);
+  ok(await through(p1), "…and so it does past that time when a request to the site renewed it meanwhile");
+  await until(two, -1, now() - 3601);
+  ok((await p2.c.closedWith(4000)) === 4408 && (await p2.a.closedWith()) === 4408, "past its hour, and not renewed: its pipe ends, both sides, 4408", [p2.c.closed, p2.a.closed]);
+  ok((await through(p1)) && (await through(p3)) && h.L.closed === null, "…other sessions' pipes and the host's link stay");
+  const again = await h.pipe({ cookie: two, headers: lim });
+  await sleep(1200);
+  ok(again.open && (await through(again)), "…WorkOS can't be asked: let in again within the site's grace, and not ended at every look");
+  await until(out, -1, now() - 3601);
+  ok((await p3.c.closedWith(4000)) === 4408, "another one past its hour: 4408");
+  const no = await connect(h.id, { cookie: out, headers: { ...lim, "x-test-workos": "keys" } });
+  ok((await no.leg.closedWith()) === 4403 && (await h.L.json(300)) === null, "…refused when WorkOS is asked: no new pipe, 4403", no.leg.closed);
+  p1.c.close(); again.c.close(); h.L.close();
 }
 
 // ---- a disabled account: its pipes and its hosts' links end, and neither is let in again

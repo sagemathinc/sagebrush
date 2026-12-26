@@ -6,7 +6,7 @@ import { NDArray, empty, jitSupport } from "../runtime/numpy";
 import { type Ty, tyKey } from "./ir";
 import { Refusal, refuse } from "./infer";
 import { emitJs } from "./emit-js";
-import { type Ctx, Deopt, newCtx } from "./rt";
+import { type Ctx, Deopt, newCtx, noPayload } from "./rt";
 import type { MatlabDispatcher, MatlabSpec } from "./state";
 import { type Def, lowerMatlab } from "./matlab";
 import { INTS, LOGICAL, LOGICALS, MATLAB, NUM, NUMS, name, trim } from "./matlab-ops";
@@ -20,7 +20,7 @@ function typeOf(x: any): Ty | null {
     case "number": return Number.isInteger(x) ? null : NUM;
     case "boolean": return LOGICAL;
     case "object":
-      if (x instanceof Obj.FloatBox) return x.nanBits === undefined ? NUM : null;
+      if (x instanceof Obj.FloatBox) return noPayload(x) ? NUM : null;
       if (x instanceof NDArray && (x as any).$cls === (NDArray.prototype as any).$cls && !x.ro && x.shape.length === 2 && x.isC())
       {
         if (x.dt === D.float64) return NUMS;

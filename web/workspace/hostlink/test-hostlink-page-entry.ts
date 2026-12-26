@@ -8,12 +8,12 @@ import { linkOf } from "../../agents/page/host-live";
 import { updatesOf } from "../../agents/page/host-update";
 import { hooks } from "../../agents/page/hooks";
 import { mountAccount } from "../account";
-import { chatCache, keepOnlyHosts, type ChatRows } from "./chat-cache";
+import { chatCache, idbChatRows, keepOnlyHosts, type ChatRows } from "./chat-cache";
 import { deviceKey, resetDeviceKey } from "./device-key";
 import type { HostClient } from "./host-client";
 import { forgetHostRecord, hostRecords, keepHost, openHost, pairFromLink, type HostRecord } from "./hosts";
 import { readPairing } from "./pair-url";
-import { askOwner, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
+import { askOwner, copySettled, copyWaits, FORGET_MARK, forgetHosts, HOST_CHATS_DB, linkEpoch, ownerAsked } from "./sign-out";
 
 const DB = "sagebrush-host-device-v1";
 const kept = () => new Promise<CryptoKeyPair | undefined>((resolve, reject) => {
@@ -50,10 +50,14 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   /** who is signed in was asked, and the page hasn't read the answer yet */
   asking: () => ownerAsked(),
   forget: () => forgetHosts(),
-  /** somebody signed in, the key's deletion unanswered: how that ended, whose hosts these are, and how many */
-  async seen(id: string) {
-    const real = indexedDB.deleteDatabase; indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
-    try { return [await askOwner(async () => ({ state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
+  /** the person said whose the global copy is */
+  answered: () => (copySettled(), true),
+  /** whether it waits for that */
+  waits: () => copyWaits(),
+  /** somebody signed in (null: nobody), the key's deletion unanswered: how that ended, whose hosts these are, and how many */
+  async seen(id: string | null, answers = false) {
+    const real = indexedDB.deleteDatabase; if (!answers) indexedDB.deleteDatabase = (() => ({})) as unknown as IDBFactory["deleteDatabase"];
+    try { return [await askOwner(async () => (id === null ? { state: "out" } : { state: "in", id })), localStorage.getItem("sb-hosts-owner"), hostRecords().length]; } finally { indexedDB.deleteDatabase = real; }
   },
   /** hold the device key's database open here (another tab's use of it), and let it go */
   hold: () => new Promise((r) => { const o = indexedDB.open(DB); o.onsuccess = () => { (window as any).heldDb = o.result; r(true); }; }),
@@ -113,6 +117,17 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     const real = window.fetch;
     // (a turn later: how each link ended is a promise's answer)
     window.fetch = (async (u: RequestInfo, i?: RequestInit) => { await new Promise((r) => setTimeout(r)); if (String(u) === "/auth/logout") sessionStorage.setItem("asked", JSON.stringify({ records: hostRecords().length, ended: links.map((l) => l.ended?.reason) })); return real(u, i); }) as typeof fetch;
+  },
+  /** from now on, the global records here are read in 3.1 s ("late"), or can't be */
+  reading(how: "late" | "fails") {
+    const real = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name !== "records") return (real as any).apply(this, a);
+      const r = (real as any).apply(this, a), its: any = { result: undefined };
+      if (how === "late") r.onsuccess = () => setTimeout(() => { its.result = r.result; its.onsuccess?.(); }, 3100); else setTimeout(() => its.onerror?.());
+      return its;
+    } as typeof real;
+    return true;
   },
   /** a first device key here, or a host's chat kept, with another tab's sign-out heard just as the write is under way
    *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */
@@ -215,6 +230,33 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
       await pause(2200);
       return { heard: !!heard, looked, last: await last() };
     } finally { P.put = put; P.getAll = getAll; P.openCursor = openCursor; }
+  },
+  /** two chats kept, a file renamed in the one that has it open: their files after, and when each was last seen */
+  async renamedInChats() {
+    let t = 1000;
+    const cache = chatCache(undefined, () => t++), pause = () => new Promise((r) => setTimeout(r, 200));
+    const at = async () => (await idbChatRows().keys()).filter((x) => x.host === "host-1").map((x) => x.at);
+    for (const [id, path] of [["with", "/proj/a.txt"], ["without", "/proj/b.txt"]]) { cache.put("host-1", id, { thread: { id, entries: [], artifacts: [{ id: path, path }] } as any, last: 1, turnSeq: 0 }); await pause(); }
+    const before = await at();
+    await cache.change("/proj/a.txt", (x) => { for (const a of x.artifacts) if (a.path === "/proj/a.txt") { a.path = "/proj/new.txt"; return true; } return false; });
+    return { paths: await Promise.all(["with", "without"].map(async (id) => (await cache.get("host-1", id))?.thread.artifacts[0].path)), before, after: await at() };
+  },
+  /** two files of a kept chat moved at once, in two tabs; then a chat taken out, and one written anew, as another tab's
+   *  change to them is being made: what's kept of each after */
+  async movedAtOnce() {
+    const one = chatCache(), two = chatCache(), pause = () => new Promise((r) => setTimeout(r, 300));
+    const keep = (id: string, last = 1) => one.put("host-1", id, { thread: { id, entries: [], artifacts: ["/a.ipynb", "/b.ipynb"].map((path) => ({ id: path, path })) } as any, last, turnSeq: 0 });
+    const move = (path: string, meanwhile = () => {}) => (t: any) => { meanwhile(); for (const a of t.artifacts) if (a.path === path) { a.path = `/sub${path}`; return true; } return false; };
+    const paths = async (id: string) => (await one.get("host-1", id))?.thread.artifacts.map((a) => a.path).join() ?? null;
+    keep("both"); await pause();
+    await Promise.all([one.change("/a.ipynb", move("/a.ipynb")), two.change("/b.ipynb", move("/b.ipynb"))]);
+    const both = await paths("both");
+    await one.change("/a.ipynb", move("/sub/a.ipynb", () => two.drop("host-1", "both"))); await pause();
+    keep("newer"); await pause();
+    await one.change("/a.ipynb", move("/a.ipynb", () => keep("newer", 2))); await pause();
+    const r = { both, dropped: await paths("both"), last: (await one.get("host-1", "newer"))?.last };
+    one.drop("host-1", "newer");
+    return r;
   },
   chatLast: async () => (await chatCache().get("host-1", "late"))?.last ?? null,
   /** the word of another tab's sign-out, alone, heard by this tab only */

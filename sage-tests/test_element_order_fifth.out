@@ -1,0 +1,151 @@
+f t f t f f t t t f t f
+5.00000000000000 1.00000000000000 <built-in function le> 5.00000000000000 > 1.00000000000000
+Symbolic Ring Symbolic Ring False True
+t f t f f f t t f t f t
+1.00000000000000 + 1.00000000000000*I 2 <built-in function le> (1.00000000000000 + 1.00000000000000*I) > 2
+Symbolic Ring Symbolic Ring True False
+f t f t f f t t t f t f
+1.0 + 2.0*I 1/2 <built-in function le> (1.0 + 2.0*I) > (1/2)
+Symbolic Ring Symbolic Ring False True
+f f t t t t f f f f t t
+1.00000000000000*I I <built-in function le> (1.00000000000000*I) > I
+Symbolic Ring Symbolic Ring True False
+t f t f f f t t f t f t
+-1.0*I 0.0 <built-in function le> (-1.0*I) > 0.0
+Symbolic Ring Symbolic Ring True False
+t f t f f f t t f t f t
+-1.00000000000000 + 2.00000000000000*I 3 <built-in function le> (-1.00000000000000 + 2.00000000000000*I) > 3
+Symbolic Ring Symbolic Ring True False
+t f t f f f t t f t f t
+-2.0000000000000000000000000*I 1.732050807568878? <built-in function le> (-2.0000000000000000000000000*I) > 1.732050807568878?
+Symbolic Ring Symbolic Ring True False
+t f t f f f t t f t f t
+1.0*I 0.3090169943749474? + 0.9510565162951536?*I <built-in function le> (1.0*I) > (0.3090169943749474? + 0.9510565162951536?*I)
+Symbolic Ring Symbolic Ring True False
+f f f f f f t t f f f f
+1.00000000000000 + 2.00000000000000*I pi <built-in function le> (1.00000000000000 + 2.00000000000000*I) > pi
+Symbolic Ring Symbolic Ring False False
+(1.00000000000000 + 1.00000000000000*I) <= 2
+(1.00000000000000*I) != I
+(1.0 + 2.0*I) == 1.00000000000000
+T F T F F F T T F T F T
+T F T F F F T T F T F T
+T F T F F F T T F T F T
+F T F T F F T T T F T F
+F T F T F F T T T F T F
+T F T F F F T T F T F T
+TypeError TypeError TypeError TypeError F F T T TypeError TypeError TypeError TypeError
+T F T F F F T T F T F T
+F F T T T T F F F F T T
+T F T F F F T T F T F T
+1.414213562373095?*a Symbolic Ring True
+1.414213562373095?*a + b Symbolic Ring True
+1/3*a + 1.414213562373095? Symbolic Ring True
+1.414213562373095?*a Symbolic Ring True
+a^2 + 1.414213562373095?*a Symbolic Ring True
+2.828427124746190?*a*b Symbolic Ring True
+True
+True True True
+True True
+1 1
+True True True
+True True
+1 1
+True True True
+True True
+1 1
+True True True
+True True
+1 1
+True True
+1.414213562373095?*a Symbolic Ring True
+1.414213562373095?*a + b Symbolic Ring True
+1/3*a + 1.414213562373095? Symbolic Ring True
+1.414213562373095?*a Symbolic Ring True
+a^2 + 1.414213562373095?*a Symbolic Ring True
+2.828427124746190?*a*b Symbolic Ring True
+True
+True True True
+True True
+1 1
+True True True
+True True
+1 1
+True True True
+True True
+1 1
+True True True
+True True
+1 1
+True True
+True True
+Symbolic Ring True True
+Symbolic Ring True True
+Symbolic Ring True True
+<built-in function gt> <built-in function gt> True
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+f f t t t t f f f f t t
+True True True
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+f t f t f f t t t f t f
+False True True
+t f t f f f t t f t f t
+True False False
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+f t f t f f t t t f t f
+False True True
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+t f t f f f t t f t f t
+True False False
+f t f t f f t t t f t f
+False True True
+t f t f f f t t f t f t
+True False False
+f f t t t t f f f f t t
+f t f t f f t t t f t f
+t f t f f f t t f t f t
+False True False
+True False False
+Symbolic Ring pi False
