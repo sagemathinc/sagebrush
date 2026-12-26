@@ -563,7 +563,8 @@ mod lender_tests {
     fn words_past_the_unasked_are_lent_first() {
         let free = UNASKED / 8;
         let book = Rc::new(Book { most: UNASKED + 800, ..Book::default() });
-        let led = Words::lent(u64::MAX / 8, 10, &(Some(book.clone()) as Lent));
+        let lender: Lent = Some(book.clone());
+        let led = Words::lent(u64::MAX / 8, 10, &lender);
         led.open().unwrap();
         led.reserve(free - 10).unwrap();
         assert!(book.asked.borrow().is_empty(), "a small call asks for nothing");
@@ -584,7 +585,7 @@ mod lender_tests {
         led.end(DivFault::Memory);
         assert_eq!(book.failed.get(), 8 * (live + 10));
         // (fixed rows past it are asked for before anything is reserved)
-        let led = Words::lent(u64::MAX / 8, free + 101, &(Some(book.clone()) as Lent));
+        let led = Words::lent(u64::MAX / 8, free + 101, &lender);
         assert_eq!(led.open(), Err(DivFault::Memory));
     }
 }

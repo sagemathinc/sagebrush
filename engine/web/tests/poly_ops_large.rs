@@ -46,7 +46,9 @@ fn operations_past_the_old_caps() {
     let a = list(N, |k| k * C);
     assert!(a.len() > 1 << 24);
     let is = |f: &str, b: &str, want: &str| {
+        let t = std::time::Instant::now();
         let r = call(f, &a, b);
+        eprintln!("{}: {:?}", f, t.elapsed());
         assert!(r["ok"].as_str() == Some(want), "{}: {:.300}", f, r.to_string());
     };
     is("qpoly_scale", "-3", &list(N, |k| -3 * k * C));
@@ -63,9 +65,9 @@ fn operations_past_the_old_caps() {
     assert!(r["ok"]["d"] == "3" && r["ok"]["c"].as_str() == Some(&a), "qpoly_clear: {:.300}", r.to_string());
     // (x + 1) q + 7 for q = sum k C x^k; over Q divided by (x + 1)/2
     let times = list(N + 1, |k| if k == 0 { 7 } else { (2 * k - 1) * C - if k == N { N * C } else { 0 } });
-    let r = call("zpoly_divrem", &times, "1,1");
+    let r = call("zpoly_divrem", &a, "1,1");
     assert!(r["ok"]["q"].as_str() == Some(&a) && r["ok"]["r"] == "7", "zpoly_divrem: {:.300}", r.to_string());
-    let r = call("qpoly_divrem", &times, "1/2,1/2");
+    let r = call("qpoly_divrem", &a, "1/2,1/2");
     assert!(r["ok"]["q"].as_str() == Some(&list(N, |k| 2 * k * C)) && r["ok"]["r"] == "7", "qpoly_divrem: {:.300}", r.to_string());
 
     // one coefficient of 72 million bits
@@ -95,9 +97,10 @@ fn operations_past_the_old_caps() {
     assert_eq!(sagebrush_ledger::outstanding_bytes(), 0, "a Stop releases what was reserved");
     assert_eq!(call("qpoly_eval", "1,1", "1/2")["ok"], "3/2");
 
-    // the memory decides: with less of it, the ledger's typed refusal of the
-    // same calls, and small ones still work (none of the process's own
-    // memory counted, so that the request's text fits)
+    // the memory decides: with less of it, the ledger's typed refusal of
+    // five million coefficients, and small calls still work (none of the
+    // process's own memory counted, so that the request's text fits)
+    let a = vec!["1"; 5_000_000].join(",");
     ledger_hooks::set_fake_usage(Some((0, None)));
     total(900 << 20);
     for (f, a, b, what) in [
@@ -107,10 +110,12 @@ fn operations_past_the_old_caps() {
         ("qpoly_derivative", &a, "1", "this derivative of a polynomial"),
         ("qpoly_integral", &a, "1", "this integral of a polynomial"),
         ("zpoly_fdiv", &a, "3", "this floor division of a polynomial"),
-        ("zpoly_divrem", &times, "1,1", "this division of polynomials"),
-        ("qpoly_divrem", &times, "1/2,1/2", "this division of polynomials"),
+        ("zpoly_divrem", &a, "1,1", "this division of polynomials"),
+        ("qpoly_divrem", &a, "1/2,1/2", "this division of polynomials"),
     ] {
+        let t = std::time::Instant::now();
         let r = call(f, a, b);
+        eprintln!("{}: refused in {:?}", f, t.elapsed());
         assert_eq!(r["memory"]["what"], what, "{}: {:.300}", f, r.to_string());
         assert!(call(f, "2,3", "1").get("ok").is_some(), "{}", f);
     }
