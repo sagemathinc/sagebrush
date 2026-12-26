@@ -122,6 +122,16 @@ try {
   ok("MH-agent", (await seen(turns(1), 20000)) && replied(), "the agent there gets the message with their paths", readdirSync(join(home, ".sagebrush-host"), { recursive: true }));
   ok("MH-theirs", !(await ev(`!!document.querySelector("#log .turn img")`)) && /stub reply/.test(await ev(log)), "an agent's answer that names a picture shows none", await ev(`document.querySelector("#log .turn")?.innerHTML.slice(0, 400)`));
   ok("MH-box", await seen(`!!document.querySelector("#editor .me-c.me-empty")`), "the box is empty again", await ev(`document.querySelector("#editor").innerHTML.slice(0, 390)`));
+  // (William, Dec 26: "the placeholder text in the chat composer is too dark")
+  const ph = await ev(`(() => {
+    const lum = (c) => { const [r, g, b] = c.match(/[\\d.]+/g).map((x) => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+    const on = (c, b) => (Math.max(lum(c), lum(b)) + .05) / (Math.min(lum(c), lum(b)) + .05);
+    const box = document.querySelector("#editor"), t = Object.assign(document.createElement("textarea"), { id: "first-box", placeholder: "x" }), m = Object.assign(document.createElement("i"), { style: "color: var(--muted)" });
+    const said = getComputedStyle(box.querySelector(".me-c"), "::before").color;
+    box.append(t, m); const first = getComputedStyle(t, "::placeholder").color, muted = getComputedStyle(m).color; t.remove(); m.remove();
+    let b = box; while (/, 0\\)|transparent/.test(getComputedStyle(b).backgroundColor)) b = b.parentElement; b = getComputedStyle(b).backgroundColor;
+    return { said, first, on: on(said, b), muted: on(muted, b) }; })()`);
+  ok("MH-placeholder", ph.said === ph.first && ph.on >= 4.5 && ph.on < ph.muted - 1, "its placeholder is lighter than the page's quiet words, still readable, and as the page is first drawn", ph);
 
   // ---- after a reload: a picture in the next message's draft, and those in the message, from the computer
   await wake();

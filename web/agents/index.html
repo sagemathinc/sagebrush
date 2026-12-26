@@ -1268,7 +1268,7 @@
   body.first.first-chat #first-log, body.host-opening #first-log { display: block; }
   /* (the page's own box is there, under the first one, until that one's words and caret have been handed over) */
   #first-box { display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; font: inherit; color: inherit; }
-  #first-box::placeholder { color: var(--muted, #8a8f99); opacity: 1; } #editor:has(> #first-box) > :not(#first-box) { display: none; }
+  #editor { --ph: #77756c; } #editor textarea::placeholder { color: var(--ph); opacity: 1; } #editor:has(> #first-box) > :not(#first-box) { display: none; }
   /* (a slow load says so, after 2 s) */
   #first-note { display: none; position: fixed; z-index: 20; top: 58px; left: calc(50% + var(--sb-side-w, 272px) / 2); transform: translateX(-50%); padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); font-size: 13px; }
   body.first #first-note { display: block; visibility: hidden; animation: first-note 0s 2s forwards; } @keyframes first-note { to { visibility: visible; } }
