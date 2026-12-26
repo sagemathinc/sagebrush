@@ -195,9 +195,12 @@ function checkedBytes(ref: ChunkRef): Uint8Array {
   return fetchChecked(url, ref.sha256, "not the chunk this worker was built with");
 }
 
-// Offline only when the browser says so: an online failure never says "offline".
-function missing(group: string, file: string, e: any, item = M.items?.[group] ?? group) {
+// Offline only when the browser says so: an online failure never says "offline".  A part of Rill's that is online only
+// (web/build.ts, ONLINE_ONLY) is in no offline item, so there is nothing to offer for download; Rill puts the function's
+// name for "This function" (lib/_rill/parts/__init__.py).
+function missing(group: string, file: string, e: any, item = M.items?.[group] ?? (group.startsWith("rill-") ? "rill" : group)) {
   const offline = navigator.onLine === false;
+  if (offline && M.onlineOnly?.includes(group)) return "This function needs a connection: this part of R isn't kept for offline use.";
   const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
   try {
     onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });

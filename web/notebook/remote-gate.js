@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // Remote approval in the page: what
 // joins the reactive scheduler (src/notebook-reactive.ts), the approvals
 // (src/remote-approval.ts) and a RemoteKernel (remote-kernel.js).

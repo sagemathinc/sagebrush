@@ -19,5 +19,6 @@ eta = 0.6, a double below 3/5 | False
 mu just above 3/5 | [False, False, False]
 mu just below sqrt(3)/3 | [True, True]
 eta = sqrt(delta) | ERR TypeError
-delta = pi/4 | ERR NotImplementedError
+delta = pi/4 | [ 5  0]
+[-2  8]
 taylor, a zero of order above n | [0, 0, 0, 0]

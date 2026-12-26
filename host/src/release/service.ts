@@ -429,7 +429,7 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   if (url && !/^https:\/\/[^\s]+$/.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) throw new Error(`the update URL must be https (or http on this computer): ${url}`);
   const channel = got["--channel"] === undefined ? undefined : channelOf(String(got["--channel"]));
   const cfg = readConfig(dir), was = cfg.service?.name;
-  const follows = cfg.channel ?? DEFAULT_CHANNEL, channelChanged = channel !== undefined && channel !== follows;
+  const chosen = cfg.channel, follows = chosen ?? DEFAULT_CHANNEL, channelChanged = channel !== undefined && channel !== follows;
   const name = String(got["--name"] ?? was ?? DEFAULT_NAME);
   if (!NAME_RE.test(name)) throw new Error(`a service name of letters, digits, _ . @ - (not ${name})`);
   const f = linux ? unitPath(name) : plistPath(name), svc: Service = { name, file: f, log: join(dir, "logs", "host.log"), dir };
@@ -532,7 +532,8 @@ async function installLocked(dir: string, got: Record<string, string | true>, mu
   if (!got["--new-path"] && process.env.PATH && had.PATH && had.PATH !== process.env.PATH) say(`The host keeps the PATH of its first install, which isn't this shell's. To give it this shell's:${lines(command(dir, "install", "--new-path"))}`);
   if (cfg.update_url) say(`New versions download from ${cfg.update_url} (the ${cfg.channel ?? DEFAULT_CHANNEL} channel, checked hourly; each signature checked against the key built in). To install one:${lines(command(dir, "upgrade"))}`);
   else say("No update URL: nothing downloads by itself (install again with --update-url URL).");
-  if (channelChanged) say(`The host follows the ${channel} channel from now on (it was ${follows}).`);
+  // (a first install follows it from the start: there's none it was on before)
+  if (channelChanged && (here || chosen)) say(`The host follows the ${channel} channel from now on (it was ${follows}).`);
   if ((urlChanged || channelChanged) && s0) say(`The running host uses that ${urlChanged ? "address" : "channel"} from its next check on, with no restart.`);
   const noOrigin = siteNotAllowed(opts);
   if (noOrigin) say(`WARNING: ${noOrigin} (--site) isn't one of the pages that may connect to the host over loopback (${opts.origins.join(" ")}), so its page is refused there. To allow it:${lines(command(dir, "install", `--origin=${noOrigin}`))}`);

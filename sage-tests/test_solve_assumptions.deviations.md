@@ -29,7 +29,6 @@ Every root is checked against the assumptions on x. A root proved not real under
 - Line 87 (`round87`), `assume(x,'real'); assume(a>0); solve(sqrt(x)==-pi*a,x,algorithm='maxima')`: Sage 10.10 `[sqrt(x) == -pi*a]`; Sagebrush `[]`.
 - Line 89 (`round89`), `assume(x,'real'); assume(a<0); solve(x**2==a,x)`: Sage 10.10 `[x == -sqrt(a), x == sqrt(a)]`; Sagebrush `[]`.
 - Line 99 (`round99`), `assume(x,'real'); assume(SR('imag_part(a)')>0); solve(x==a,x)`: Sage 10.10 `ValueError`; Sagebrush `[]`.
-- Line 100 (`round100`), `assume(x>0); solve(x**2==-1,x)`: Sage 10.10 `[x == I]`; Sagebrush `[]`.
 - Line 191 (`rfour191`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
 - Line 192 (`rfour192`), `assume(x,'real'); assume(a>0); solve(x**2==-a,x,algorithm='maxima')`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
 - Line 193 (`rfour193`), `assume(x,'real'); assume(a>0); solve(x==I*a,x)`: Sage 10.10 `[x == I*a]`; Sagebrush `[]`.
@@ -52,7 +51,6 @@ Every root is checked against the assumptions on x. A root proved not real under
 - Line 230 (`rfour230`), `assume(x,'real'); assume(a,'real'); solve(x**2==-a**2-1,x)`: Sage 10.10 `[x == -sqrt(-a^2 - 1), x == sqrt(-a^2 - 1)]`; Sagebrush `[]`.
 - Line 239 (`rfour239`), `assume(x,'real'); assume(a,'integer'); solve(x==I+a,x)`: Sage 10.10 `[x == a + I]`; Sagebrush `[]`.
 - Line 241 (`rfour241`), `assume(x,'real'); assume(a,'integer'); solve(x**2==-a**2-1,x)`: Sage 10.10 `[x == -sqrt(-a^2 - 1), x == sqrt(-a^2 - 1)]`; Sagebrush `[]`.
-- Line 245 (`rfour245`), `assume(x>0); solve(x**2==-1,x)`: Sage 10.10 `[x == I]`; Sagebrush `[]`.
 - Line 251 (`rfour251`), `assume(x>0); assume(a>0); solve(x**2==-a,x)`: Sage 10.10 `[x == -sqrt(-a), x == sqrt(-a)]`; Sagebrush `[]`.
 - Line 254 (`rfour254`), `assume(x>0); assume(a>0); solve(x==I*a,x)`: Sage 10.10 `[x == I*a]`; Sagebrush `[]`.
 - Line 255 (`rfour255`), `assume(x>0); assume(a>0); solve(x==log(-a),x)`: Sage 10.10 `[x == log(-a)]`; Sagebrush `[]`.

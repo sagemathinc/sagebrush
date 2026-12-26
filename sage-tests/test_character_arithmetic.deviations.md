@@ -15,6 +15,7 @@ Ours is a different value:
 Ours is the same number or relation, written differently:
 
 - `c(2) == I`, `p(2) == I`. Sage: False, True. Ours: the equations -1 == I and I == I in the symbolic ring, whose truth values are those. `QuadraticField(2)(3) == oo` is the equation 3 == +Infinity (Sage False).
+- `c(2) != oo` (line 231). Sage: the relation -1 != +Infinity. Ours: True, its truth value: c(2) is a real number.
 - `I != p(2)`, with I on the left, is the relation I != I (Sage: False), as for ==. With the element on the left, `p(2) != I` is False as in Sage.
 - `K(1) != SR(1)`, `p(2) != sqrt(-1)`. Sage: the relations 1 != 1, I != I. Ours: False, False, their truth values: SR(1) and I^4, or sqrt(-1) and I, are the same object here, and Sage gives True or False for the powers of I. In the same way `a != SR(oo)` is the relation in Sage and True here, as `a != oo` is in both.
 - `p(2) != 1.0*I`. Sage: True, as its zeta_4 is 6.12323399573677e-17 + 1.00000000000000*I in CC. Ours: False, by the exact value I.
