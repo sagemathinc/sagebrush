@@ -4301,7 +4301,8 @@ _FUNCS["ishghandle"] = _valid(True)
 
 @_fn("drawnow", "refresh")
 def drawnow_(nargout, args):
-    flush()
+    # (an animation's figure waits for its last picture: lib/_matlab_fn/graphics_animation.py)
+    flush(animated=False)
 
 
 @_fn("shg")
@@ -4920,6 +4921,7 @@ def render(fig):
             max_ = mfig.add_axes(list(ax.manual_pos))
         else:
             max_ = mfig.add_subplot(1, 1, 1)
+        mfig.__dict__.setdefault("_drawn_for", {})[id(ax)] = max_
         # (MATLAB's text: TeX markup, not the shim's $...$ math)
         max_._opts["markup"] = _mtex.MARKUP
         # (MATLAB's log axes: its own log-domain rule, not matplotlib's log autoscaling and nonpositive-limit warning)
@@ -6514,22 +6516,23 @@ class FigureView(_InlineFigure):
                 "text/plain": title}
 
 
-def flush():
-    """show every visible figure drawn or changed since it was last shown"""
+def flush(animated=True):
+    """show every visible figure drawn or changed since it was last shown; those of animations only if animated"""
     from _graphics import show as _gshow
     for f in list(_state["figs"]):
-        if not f.valid or not f.dirty:
+        if not f.valid or not f.dirty or not animated and f.__dict__.get("animated"):
             continue
-        f.dirty = False
+        # (movie's last frame, to show over the figure, or True)
+        last, f.dirty = f.dirty, False
         if _m._text(f.props["Visible"]) == "off":
             continue
-        if not any(a.children or _text_value(a.title.props["String"]) for a in f.axes()):
+        if last is True and not any(a.children or _text_value(a.title.props["String"]) for a in f.axes()):
             continue
         if _m._latex[0]:
             # (a LaTeX run: the figure isn't drawn, and its item's output says so)
             _m._write(_m.LATEX_FIGURE + "\n")
             continue
-        _gshow(FigureView(f), "figure")
+        _gshow(FigureView(f) if last is True else last.view(f), "figure")
 
 
 

@@ -1,0 +1,256 @@
+[
+  {
+    "name": "animatedline",
+    "kind": "function",
+    "signature": "an = animatedline\nan = animatedline(x, y)\nan = animatedline(x, y, z)\nan = animatedline(___, Name, Value)\nan = animatedline(ax, ___)",
+    "summary": "A line that addpoints adds points to.",
+    "doc": "The line is added to the axes, whose other objects stay, and takes the next color of their color order. MaximumNumPoints (1000000 unless set) is the most points it keeps: the oldest go first. Its points aren't properties: getpoints gives them.",
+    "examples": [
+      {
+        "code": "h = animatedline(1:3, [2 7 4], 'MaximumNumPoints', 4);\naddpoints(h, [4 5], [1 6])\n[x, y] = getpoints(h)",
+        "expected": "\nx =\n\n     2     3     4     5\n\n\ny =\n\n     7     4     1     6\n\n"
+      }
+    ],
+    "differs": [
+      "Only the last picture is shown: drawnow leaves a figure with an animated line, or one getframe has captured, for the end of the program or cell.",
+      "datetime and duration coordinates, and polar and geographic axes, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "addpoints",
+      "getpoints",
+      "clearpoints",
+      "drawnow",
+      "comet"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "addpoints",
+    "kind": "function",
+    "signature": "addpoints(an, x, y)\naddpoints(an, x, y, z)",
+    "summary": "Adds points to the end of an animated line.",
+    "doc": "x, y and z are scalars or vectors of one length.",
+    "examples": [
+      {
+        "code": "h = animatedline;\nfor k = 1:4, addpoints(h, k, k^2), end\n[x, y] = getpoints(h);\ndisp([x; y])",
+        "expected": "     1     2     3     4\n     1     4     9    16\n"
+      }
+    ],
+    "differs": [
+      "Points with z after points without (or the other way round) in one line are refused.",
+      "datetime and duration coordinates, and polar and geographic axes, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "animatedline",
+      "getpoints",
+      "clearpoints"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "getpoints",
+    "kind": "function",
+    "signature": "[x, y] = getpoints(an)\n[x, y, z] = getpoints(an)",
+    "summary": "The points of an animated line.",
+    "doc": "x, y and z are rows of doubles; z is zeros for a line without z. Points dropped because of MaximumNumPoints aren't among them.",
+    "examples": [
+      {
+        "code": "h = animatedline([3 1], [5 8]);\n[x, y, z] = getpoints(h)",
+        "expected": "\nx =\n\n     3     1\n\n\ny =\n\n     5     8\n\n\nz =\n\n     0     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "animatedline",
+      "addpoints",
+      "clearpoints"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "clearpoints",
+    "kind": "function",
+    "signature": "clearpoints(an)",
+    "summary": "Removes every point of an animated line.",
+    "doc": "The line stays, with its properties, and addpoints can add points to it again.",
+    "examples": [
+      {
+        "code": "h = animatedline(1:5, 1:5);\nclearpoints(h)\nnumel(getpoints(h))",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "animatedline",
+      "addpoints",
+      "getpoints"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "comet",
+    "kind": "function",
+    "signature": "comet(y)\ncomet(x, y)\ncomet(x, y, p)\ncomet(ax, x, y, p)",
+    "summary": "The path of a comet through points in the plane.",
+    "doc": "The tail is a line through all the points, and the head a marker at the last one. x is 1:length(y) unless given. p, at least 0 and less than 1, is the length of the comet's body as a part of the points.",
+    "examples": [
+      {
+        "code": "t = linspace(0, 5, 200);\ncomet(t.*cos(3*t), t.*sin(3*t))",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "The picture it ends with is shown, not the motion: the body, which has faded by then, isn't drawn, so p changes nothing.",
+      "datetime and duration coordinates, and polar and geographic axes, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "comet3",
+      "animatedline",
+      "plot"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "comet3",
+    "kind": "function",
+    "signature": "comet3(z)\ncomet3(x, y, z)\ncomet3(x, y, z, p)\ncomet3(ax, x, y, z, p)",
+    "summary": "The path of a comet through points in space.",
+    "doc": "As comet, with a third coordinate and the view of plot3. x and y are 1:length(z) unless given.",
+    "examples": [
+      {
+        "code": "t = linspace(0, 12, 300);\ncomet3(cos(t), sin(t), t)",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "The picture it ends with is shown, not the motion: the body, which has faded by then, isn't drawn, so p changes nothing.",
+      "datetime and duration coordinates, and polar and geographic axes, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "comet",
+      "plot3"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "getframe",
+    "kind": "function",
+    "signature": "F = getframe\nF = getframe(ax)\nF = getframe(fig)\nF = getframe(___, rect)",
+    "summary": "The pixels of an axes or a figure, as a frame of a movie.",
+    "doc": "F.cdata is an m-by-n-by-3 uint8 image and F.colormap is empty. An axes' frame is the box of the axes, without tick labels and title; a figure's is all of it. rect is [left bottom width height] in pixels from the lower left corner of the axes or figure, and must be inside the figure.",
+    "examples": [
+      {
+        "code": "plot([3 1 2])\nF = getframe(gcf);\nsize(F.cdata)",
+        "expected": "\nans =\n\n   420   560     3\n\n"
+      }
+    ],
+    "differs": [
+      "One element of cdata is one pixel of the figure's Position, on every screen; the corner and the size of the rectangle are rounded.",
+      "Only the last picture is shown: drawnow leaves a figure with an animated line, or one getframe has captured, for the end of the program or cell."
+    ],
+    "status": "partial",
+    "see_also": [
+      "frame2im",
+      "im2frame",
+      "movie",
+      "imshow"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "frame2im",
+    "kind": "function",
+    "signature": "RGB = frame2im(F)\n[X, map] = frame2im(F)",
+    "summary": "The image in a frame of a movie.",
+    "doc": "The frame's cdata and, as the second output, its colormap, which is empty for a truecolor frame.",
+    "examples": [
+      {
+        "code": "F = im2frame(uint8([0 1; 1 0]), [0 0 0; 1 1 1]);\n[X, map] = frame2im(F)",
+        "expected": "\nX =\n\n  2×2 uint8 matrix\n\n   0   1\n   1   0\n\n\nmap =\n\n     0     0     0\n     1     1     1\n\n"
+      }
+    ],
+    "differs": [
+      "One output for a frame with a colormap is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getframe",
+      "im2frame",
+      "movie"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "im2frame",
+    "kind": "function",
+    "signature": "F = im2frame(RGB)\nF = im2frame(X, map)\nF = im2frame(X)",
+    "summary": "An image as a frame of a movie.",
+    "doc": "RGB is m-by-n-by-3, of class uint8, or double from 0 to 1. X is a uint8 matrix whose 0 is the first row of the colormap: map, or the current colormap.",
+    "examples": [
+      {
+        "code": "F = im2frame(uint8([0 2; 1 1]), [0 0 0; 1 0 0; 0 0 1]);\nF.cdata",
+        "expected": "\nans =\n\n  2×2 uint8 matrix\n\n   0   2\n   1   1\n\n"
+      }
+    ],
+    "differs": [
+      "An indexed image X of class double is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "frame2im",
+      "getframe",
+      "movie"
+    ],
+    "tags": [
+      "plots"
+    ]
+  },
+  {
+    "name": "movie",
+    "kind": "function",
+    "signature": "movie(M)\nmovie(M, n)\nmovie(M, n, fps)\nmovie(h, ___)\nmovie(h, M, n, fps, loc)",
+    "summary": "Plays the frames of a movie; the last one is shown.",
+    "doc": "M is a struct array of frames. n is the number of times to play it, negative for forward and then backward each time; more elements are the numbers of the frames to play. The frame is centered on the axes or figure h (the current axes unless given), or has its lower left corner at loc(1:2), in pixels from that of h.",
+    "examples": [
+      {
+        "code": "for k = 3:-1:1\n    bar(k*[1 2 3])\n    M(k) = getframe;\nend\nmovie(M, [1 2 3])",
+        "expected": ""
+      }
+    ],
+    "differs": [
+      "Only the frame the movie ends with is shown, at its own size, over what h shows, when the figure is next drawn: there is no motion, so fps changes nothing. A change to the figure after movie removes it.",
+      "n = 0 is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getframe",
+      "im2frame",
+      "frame2im"
+    ],
+    "tags": [
+      "plots"
+    ]
+  }
+]
