@@ -3888,9 +3888,7 @@ class Axes:
             ax = None
         if ax is None and place == ("data", "data"):
             return None
-        # (a pixel of the figure's, in the drawing's 100 an inch)
-        return tuple(self.figure._pixel if c == "pixels" else c for c in place) + (
-            None if ax is None else partial(ax._placed_for, self),)
+        return place + (None if ax is None else partial(ax._placed_for, self),)
 
     def _placed_for(self, other, P):
         """This Axes' own placing (its box, limits and scales as they are when other is drawn) in the drawing of the Axes
@@ -3902,9 +3900,12 @@ class Axes:
             b = self._active_position()
             box = b.x0 * w, h - b.y1 * h, (b.x1 - b.x0) * w, (b.y1 - b.y0) * h
         # (another figure's pixels, from its lower left corner)
-        k = 1.0 if self.figure is other.figure else self.figure.dpi / 100.0 * other.figure._pixel()
+        k, left, up = 1.0, 0.0, 0.0
+        if self.figure is not other.figure:
+            from _graphics import figure_pixels as px
+            k, (left, up), px["used"] = self.figure.dpi / 100.0 * px["unit"], px["from"], True
         (x0, x1), (y0, y1) = other.__dict__.get("_views_then", {}).get(id(self)) or (self._shown("x"), self._shown("y"))
-        q = _Placed(box[0] * k, P.fig[1] - (h - box[1]) * k, box[2] * k, box[3] * k, x0, x1, y0, y1,
+        q = _Placed(left + box[0] * k, P.fig[1] - up - (h - box[1]) * k, box[2] * k, box[3] * k, x0, x1, y0, y1,
                     self._opts.get("xscale") == "log", self._opts.get("yscale") == "log")
         for a in ("x", "y"):
             if self._opts.get(a + "warp"):
@@ -3932,8 +3933,8 @@ class Axes:
             c, ends = place[i], box[2 * i:2 * i + 2]
             if c != "data":
                 near, far = (b.x0, b.x1) if i == 0 else (b.y0, b.y1)
-                if callable(c):
-                    ends = [v * c() / (100.0 * size[i]) for v in ends]
+                if c == "pixels":
+                    ends = [v * self.figure._pixel() / (100.0 * size[i]) for v in ends]
                 if c != "axes":
                     ends = [(v - near) / (far - near) for v in ends]
                 lo, hi = self._shown(a)
@@ -3950,6 +3951,9 @@ class Axes:
         if "transform" in kw:
             place = self._placing(kw["transform"])
             on = self._counts(kw["transform"], place, blended)
+            from matplotlib.transforms import _Blended
+            if not blended and isinstance(kw["transform"], _Blended):
+                p.options["no_layout"] = True  # (nor does matplotlib's tight box count it)
         self._prims.append(p)
         p._drawn_in = self
         if place is not None:
@@ -6778,6 +6782,7 @@ class Axes:
         if "clip_on" in kw:
             _clip([prim], kw["clip_on"])
         prim.options["place"], cs._prim = placed, prim
+        prim.options["no_layout"] = True  # (unclipped, matplotlib's tight box doesn't count it)
 
         def lower(a, lo, hi):
             # (where the picture starts on an axis, and whether it is a log one: from the view's start if not positive)
@@ -6786,7 +6791,12 @@ class Axes:
             if ax._opts.get(a + "scale") != "log" or hi <= 0 or by[a == "y"] != "data":
                 return lo, False
             if lo <= 0:
-                lo = min(ax._xlim() if a == "x" else ax._ylim())
+                lo, end = sorted(ax._xlim() if a == "x" else ax._ylim())
+                if prim.options.get("clip") is False and lo > 0:
+                    # (unclipped: from beyond the figure's edge, whichever way the axis runs)
+                    b = ax._active_position()
+                    near, far = (b.x0, b.x1) if a == "x" else (b.y0, b.y1)
+                    lo *= (lo / end) ** min(20.0, 1.5 * max(near, 1 - far) / (far - near))
             return lo, 0 < lo < hi
 
         def recolored():
@@ -9083,7 +9093,7 @@ class Figure:
 
     def _frame(self):
         """This figure as one animation frame: (SVG body, description)."""
-        return _drawn(False, lambda: render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), **self._suptitle_style()))
+        return self._in_pixels(lambda: _drawn(False, lambda: render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), **self._suptitle_style())))
 
     def _predraw(self, live=True, dpi=None):
         """What matplotlib does as it draws, before the figure is: each FancyArrowPatch's points-to-pixels factor
@@ -9111,19 +9121,37 @@ class Figure:
         """a pixel of the figure's as it is drawn (at the dpi it is saved with), in the drawing's 100 an inch"""
         return 100.0 / (self.__dict__.get("_drawn_dpi") or self.dpi)
 
-    def _svg(self, background=True, grow=True, raster=False, dpi=None):
+    def _in_pixels(self, draw, corner=(0.0, 0.0)):
+        """draw() with _graphics' figure_pixels this figure's, counted from corner"""
+        from _graphics import figure_pixels as px
+        old = px["unit"], px["from"]
+        px["unit"], px["from"] = self._pixel(), corner
+        try:
+            return draw()
+        finally:
+            px["unit"], px["from"] = old
+
+    def _svg(self, background=True, grow=True, raster=False, dpi=None, corner=(0.0, 0.0)):
         self.__dict__["_drawn_dpi"] = dpi
         try:
-            return self._svg_at(background, grow, raster, dpi)
+            return self._in_pixels(lambda: self._svg_at(background, grow, raster, dpi), corner)
         finally:
             self.__dict__.pop("_drawn_dpi", None)
+
+    def _by_other(self):
+        """whether an artist is placed by another Axes' transform"""
+        return any((p.options.get("place") or (None,) * 3)[2] is not None for ax in self._drawn_axes() for p in ax._prims)
 
     def _svg_at(self, background, grow, raster, dpi):
         # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't; raster:
         # drawn for a PNG, _drawn's)
         live = any(ax.__dict__.get("_live_artists") for ax in self._drawn_axes())
         # (and with an artist placed by another Axes' transform, where that one is drawn)
-        by_other = any((p.options.get("place") or (None,) * 3)[2] is not None for ax in self._drawn_axes() for p in ax._prims)
+        by_other = self._by_other()
+        if grow and by_other:
+            # (matplotlib draws a tight figure, a notebook's too, once before it measures it: every Axes has made the
+            # autoscale it was asked for then)
+            self._panels()
         # (with texts placed as they are drawn, the first drawing only finds the Axes' boxes: their draw() runs once,
         # in the second, as matplotlib draws each artist once a save)
         self._predraw(live=not live, dpi=dpi)
@@ -9153,6 +9181,17 @@ class Figure:
             if css != "none":
                 svg = _svg_background(svg, css, self._size[0] * 100, self._size[1] * 100)
         return svg
+
+    def _tight(self, draw, dpi, pad):
+        """_tight_svg of what draw(corner=) draws. What is placed by the figure's pixels is drawn again, those counted
+        from the corner of what is cut out: matplotlib measures the figure, then draws it with that as its origin."""
+        from _graphics import figure_pixels as px
+        px["used"] = False
+        svg, size, (x0, y0) = self._tight_svg(draw(), dpi, pad)
+        if px["used"]:
+            again = draw(corner=(x0, self._size[1] * 100 - y0 - size[1] * 100))
+            svg = svg.split(">", 1)[0] + ">" + again.split(">", 1)[1]
+        return svg, size, (x0, y0)
 
     def _tight_svg(self, svg, dpi, pad):
         """savefig's bbox_inches="tight": the drawing (svg, drawn with grow, so that a legend outside the figure is in
@@ -9241,6 +9280,8 @@ class Figure:
             self.savefig(b, format="png", dpi=self.dpi * scale)
             png = b.getvalue()
             return png, (int.from_bytes(png[16:20], "big") / scale, int.from_bytes(png[20:24], "big") / scale)
+        if self._by_other():
+            self._panels()  # (drawn once before, as _svg_at does for its SVG)
         old = rcParams.get("savefig.bbox")
         rcParams["savefig.bbox"] = None
         try:
@@ -9335,11 +9376,14 @@ class Figure:
             if metadata is not None:
                 raise NotImplementedError("savefig: metadata for SVG is not implemented in Sagebrush")
             # (savefig's own background: the one asked for, or none)
-            svg = self._svg(background=False, grow=tight, dpi=72.0)  # (the SVG renderer's 72 dpi, as matplotlib's)
+            from functools import partial
+            draw = partial(self._svg, background=False, grow=tight, dpi=72.0)  # (the SVG renderer's 72 dpi, as matplotlib's)
             w, h, x0, y0 = self._size[0] * 100, self._size[1] * 100, 0, 0
             if tight:
-                svg, (w, h), (x0, y0) = self._tight_svg(svg, self.dpi, pad_inches)
+                svg, (w, h), (x0, y0) = self._tight(draw, self.dpi, pad_inches)
                 w, h = w * 100, h * 100
+            else:
+                svg = draw()
             if given and background != "none":
                 svg = _svg_background(svg, background, w, h, x0, y0)
             _write(fname, svg, text=True)
@@ -9350,17 +9394,18 @@ class Figure:
             dpi = self._original_dpi  # (the one it was made with, whatever set_dpi set since, as matplotlib's)
         dpi = float(dpi)
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
-        old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
-        try:
-            svg = self._svg(background=False, grow=tight, raster=True, dpi=dpi if dpi > 0 and math.isfinite(dpi) else None)
-        finally:
-            if old is not None:
-                _pixel_size(old)
-        if not transparent:
-            svg = _axes_patches(svg, self._drawn_axes())
-        size = self._size
-        if tight:
-            svg, size, _ = self._tight_svg(svg, dpi, pad_inches)
+        def draw(**kw):
+            old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
+            try:
+                svg = self._svg(background=False, grow=tight, raster=True, dpi=dpi if dpi > 0 and math.isfinite(dpi) else None, **kw)
+            finally:
+                if old is not None:
+                    _pixel_size(old)
+            return svg if transparent else _axes_patches(svg, self._drawn_axes())
+        if not tight:
+            svg, size = draw(), self._size
+        else:
+            svg, size, _ = self._tight(draw, dpi, pad_inches)
             # (its whole pixels: int(), as the PNG's size is taken, of a size just past them)
             size = tuple((round(v * dpi) + 0.5) / dpi if round(v * dpi) else v for v in size)
         text = {"Software": "Sagebrush"}

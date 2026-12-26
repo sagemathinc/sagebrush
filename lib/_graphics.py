@@ -1129,6 +1129,12 @@ def pixel_size(u):
     return old
 
 
+# A pyplot figure's own pixels (matplotlib's display coordinates) in the drawing: the size of one (100 to the inch), and
+# where they are counted from, right of and above the figure's lower left corner: 0, 0, or the corner of a tight save;
+# used: whether anything was placed by them (set by pyplot's Figure._svg).
+figure_pixels = {"unit": 1.0, "from": (0.0, 0.0), "used": False}
+
+
 def _marker_colors(o, color):
     """a line's or markers' marker face and edge, as plot or a Line2D was given them (mfc, mec): 'auto', a None
     marker_face/marker_edge with its _auto flag, is the line's color as it is now; none given, the color and no
@@ -1722,11 +1728,19 @@ def _anchor(P, x, y, o):
     elif c == "axes pixels":
         # (from the box's own lower left corner, which a negative box has on its right or top)
         ox, oy = P.frac(0, 0)
+        u = figure_pixels["unit"]
+        p = (ox + x * u, oy - y * u)
+    elif c == "axes points":  # (in the drawing's units already, as the figure's)
+        ox, oy = P.frac(0, 0)
         p = (ox + x, oy - y)
     else:
-        W, H = P.fig
-        p = (x * W, H - y * H) if c == "figure fraction" else (x, H - y)  # (y up, then flipped, as matplotlib's)
+        (W, H), (left, up), u = P.fig, figure_pixels["from"], figure_pixels["unit"]
+        figure_pixels["used"] = True
+        w, h = (W, H) if c == "figure fraction" else (u, u) if c == "figure pixels" else (1, 1)
+        p = (left + x * w, H - up - y * h)  # (y up, then flipped, as matplotlib's)
     off = o.get("offset")
+    if off and o.get("offset_pixels"):
+        off = [v * figure_pixels["unit"] for v in off]
     return (p[0] + off[0], p[1] - off[1]) if p and off else p
 
 
@@ -2153,9 +2167,9 @@ class _Placed:
 
     def of(self, p):
         """The placing the primitive p is drawn with: this one, or, with its option place (what its x and its y are:
-        "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or a function, the pixels one of
-        its units is (called for it), from the figure's lower left corner), and None or, called with this placing, that of the other
-        Axes whose data and fractions they are), one whose axes read those (matplotlib's transform=)."""
+        "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or "pixels" (figure_pixels), and
+        None or, called with this placing, that of the other Axes whose data and fractions they are), one whose axes read
+        those (matplotlib's transform=)."""
         place = p.options.get("place")
         if place is None:
             return self
@@ -2189,8 +2203,10 @@ class _Placed:
             elif c == "axes":
                 lo, hi = (1.0, 0.0) if self.mirror[i] else (0.0, 1.0)
             else:
-                unit = float(size) if c == "figure" else c()
-                lo, hi = near / unit, (near + wide) / unit
+                unit, start = float(size), 0.0
+                if c == "pixels":
+                    unit, start, figure_pixels["used"] = figure_pixels["unit"], figure_pixels["from"][i], True
+                lo, hi = (near - start) / unit, (near + wide - start) / unit
             if i == 0:
                 q.xlo = q._x0 = lo
                 q.xhi = q._x1 = hi
