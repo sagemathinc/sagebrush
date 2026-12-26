@@ -47,7 +47,7 @@ const now = (l) => tips(l).at(-1)?.rec.data;
 {
   const P = await browser();
   for (let i = 0; i < 3; i++) await P.copy.make("mark", mk(TO), mark({ lines: `v${i}` }), "person");
-  ok(P.copy.of(mk(TO)).length === 3 && now(P.copy.of(mk(TO))).lines === "v2", "no host has them yet: kept, and the last one counts");
+  ok(P.copy.of(mk(TO)).length === 1 && now(P.copy.of(mk(TO))).lines === "v2", "with no host too: what was replaced goes at once");
   P.copy.stop();
 }
 

@@ -160,7 +160,7 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 | Any other thread | 60 days after the last word in it |
 | A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too) | for good |
 | A thread with a question nobody answered, or a rule the person hasn't kept or dropped | until that's done, then as above |
-| What the person wrote and no host has yet, older versions too | until a host has it |
+| What the person wrote and no host has yet, older versions too (of a bookmark or a week of history, only the last) | until a host has it |
 | What the person said of their browsers and hosts | for good |
 
 **The days are those a copy has lived with a record**, not dates. Each copy looks every six hours and as it starts, and counts the time since it last looked: at most a day, and never less than nothing. So a wrong clock makes nothing old, and a computer that was off for months is a day older. What others say of a record's age is only shown. A host keeps this count in `ages.json`, beside its records; if that can't be read, it counts from then on. A page keeps it with its records.

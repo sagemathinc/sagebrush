@@ -1,0 +1,59 @@
+// The person's bookmarks in the page's copy (web/agents/global/marks.ts; design/bookmarks.md), without a browser: one set
+// and taken off, its words short and with no key in them, the newest first, the same thing from two of their browsers one
+// bookmark, one put back where it was, and none that a host or a browser they don't know says is theirs.
+//   bun web/agents/test-marks.mjs
+// ci: checks.1 order=97 runner=bun
+import { check, tempHome } from "../../host/test/kit.mjs";
+import { openMarks } from "./global/marks.ts";
+import { browser, clock, host, pair, settle, signer } from "./test-global-kit.mjs";
+
+const { ok, done } = check("marks");
+const TO = "message:aaaaaaaaaaaaaaaa/m1", thing = (o = {}) => ({ kind: "message", to: TO, title: "Partial sums", lines: "It only gets narrower.", where: "Claude · lite", ...o });
+const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead);
+
+{
+  ok(!M.has(TO) && M.all().length === 0, "none at first");
+  const r = await M.set(thing());
+  const [m] = M.all();
+  ok("id" in r && M.has(TO) && m.to === TO && m.lines === "It only gets narrower." && Math.abs(m.at - Date.now()) < 5000, "one set is there, with its words and when", [r, m]);
+  clock.ahead += 60_000;
+  await M.set({ kind: "chat", to: "bbbbbbbbbbbbbbbb", title: "Relay tests" });
+  ok(M.all().map((x) => x.kind).join() === "chat,message", "the newest first", M.all());
+  await M.set(thing());
+  ok(M.all().map((x) => x.kind).join() === "chat,message" && A.copy.of(M.idOf(TO)).length === 1, "set twice is set once, where it was", M.all());
+}
+{
+  const was = M.all().find((x) => x.to === TO);
+  await M.remove(TO);
+  const rec = A.copy.of(M.idOf(TO))[0].rec.data;
+  ok(!M.has(TO) && M.all().length === 1 && rec.gone === true && !JSON.stringify(rec).includes("narrower"), "taken off, its words go too", rec);
+  clock.ahead += 60_000;
+  await M.set(was);
+  ok(M.all().map((x) => x.kind).join() === "chat,message" && M.has(TO), "put back, it's where it was", M.all());
+  ok("id" in (await M.remove("message:never/there")) && A.copy.of(M.idOf("message:never/there")).length === 0, "taking off what isn't one writes nothing");
+}
+{
+  const key = "ghp_" + "a1B2c3D4e5".repeat(4), long = `the token is ${key}\u0000 and\r\n\r\n\r\n\r\nmore ${"word ".repeat(500)}`;
+  const r = await M.set(thing({ to: "message:aaaaaaaaaaaaaaaa/m2", title: `A ${key}\nB ${"t".repeat(300)}`, lines: long, where: "w".repeat(400) })), m = M.all()[0];
+  ok("id" in r && !JSON.stringify(m).includes("ghp_") && m.lines.includes("[key]") && m.lines.length <= 600 && m.title.length <= 200 && !m.title.includes("\n") && m.where.length <= 300, "a key in its words is masked, and they're cut", [r, m]);
+  ok(m.lines.includes("\n\nmore") && !m.lines.includes("\n\n\n"), "its lines stay lines, without the empty ones", m.lines.slice(0, 80));
+  const e = await M.set(thing({ to: "message:aaaaaaaaaaaaaaaa/m3", lines: `${"x ".repeat(295)}😀😀😀😀😀😀😀😀😀😀😀` })), w = M.all()[0].lines;
+  ok("id" in e && w.isWellFormed(), "cut between two characters, never in one", w.slice(-8));
+  ok("why" in (await M.set(thing({ to: "x".repeat(1001) }))), "what can't be kept says why");
+}
+{
+  const H = host(tempHome(), "one"), L = await pair(H), B = await browser(), N = openMarks(B.copy), L2 = await pair(H);
+  A.carry.met(L); await settle(A, L); B.carry.met(L2); await settle(B, L2);
+  ok(N.all().length === 0, "a browser that isn't known to be theirs: its bookmarks aren't shown as theirs", N.all());
+  await B.copy.vouch(A.copy.key, true); await A.copy.vouch(B.copy.key, true);
+  ok(N.has(TO) && N.all().length === M.all().length, "known to be: they're here", N.all().length);
+  await N.remove(TO); await settle(B, L2); await settle(A, L);
+  ok(!M.has(TO), "taken off in one browser, it's off in the other");
+  await Promise.all([M.set(thing()), N.set(thing())]);
+  await settle(B, L2); await settle(A, L);
+  ok(M.all().filter((x) => x.to === TO).length === 1 && N.all().filter((x) => x.to === TO).length === 1, "set in both at once, it's one");
+  await M.remove(TO); await settle(A, L); await settle(B, L2);
+  ok(!M.has(TO) && !N.has(TO), "…and taken off once, it's off in both");
+  A.copy.stop(); B.copy.stop(); await H.stop();
+}
+done();

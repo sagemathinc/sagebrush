@@ -81,10 +81,11 @@ export async function openCopy(o: CopyOptions) {
   /** What the person wrote, and no host has yet. */
   const onlyHere = (k: Kept) => isSigned(k.rec.by) && !rows.get(k.id)?.there;
   /** Inside a turn: what nothing hangs on any more goes (records.ts): a note's older versions, of all or of `notes`, but for
-   *  the person's that no host has yet; and threads that are over, once a host has all of one. The hosts' own boards keep
+   *  the person's that no host has yet (a bookmark's or a history's go at once, also in a browser with no host: what was
+   *  taken off is gone, and a week of history is written anew many times); and threads that are over, once a host has all of one. The hosts' own boards keep
    *  those they had. */
   async function letGo(notes?: Iterable<string>): Promise<number> {
-    const old = (x: Kept[]) => oldVersions(x).filter((k) => !onlyHere(k)), threads: [string, string[]][] = [];
+    const old = (x: Kept[]) => oldVersions(x).filter((k) => k.rec.kind !== "note" || !onlyHere(k)), threads: [string, string[]][] = [];
     const l = notes ? [...new Set(notes)].flatMap((of) => old(about.get(of) ?? [])) : [...about].flatMap(([of, x]) => {
       const o = overOf(x, hadFor);
       if (versioned(x[0].rec.kind) && o.length < x.length) return old(x);
