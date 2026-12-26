@@ -173,7 +173,7 @@ const ctl = {
   /** the next n pulled index pages (answers to pull_index) dropped */
   dropPulled: 0,
   /** the next n pulled index pages held until `release` (an answer in flight while the page does something else) */
-  holdPulled: 0,
+  holdPulled: 0, holdPulledFor: null,
   /** the next n pulled index pages answered {ops: [], more: true} instead (a page that moves nothing) */
   emptyMore: 0,
   /** HTTP answers faked: [{method, path (a part of it), status, body, times}] */
@@ -356,7 +356,7 @@ const connectUp = (owner, own = {}) => frontOp("ref.connect", async () => {
 // a second device, from here: its own socket on the same account.  `own`: the harness's resource controls only (their
 // scoped registry, ledger, list and session); control() passes the request's body alone.
 const probe = (body, own = {}) => frontOp("probe", async () => {
-  const { ops = [], device = "0f0f0f0f0f0f0f0f" } = body ?? {};
+  const { ops = [], sops = [], device = "0f0f0f0f0f0f0f0f" } = body ?? {};
   const c = await connectUp("probe", own);
   if (c.refused) return { status: c.refused.status };
   try {
@@ -386,8 +386,8 @@ const probe = (body, own = {}) => frontOp("probe", async () => {
       page = await next((m) => m.t === "index" && m.req === req);
     }
     let ack = null;
-    if (ops.length) {
-      ws.send(JSON.stringify({ t: "ops", req: 1000, ops }));
+    if (ops.length || sops.length) {
+      ws.send(JSON.stringify(sops.length ? { t: "sops", req: 1000, ops: sops } : { t: "ops", req: 1000, ops }));
       ack = await next((m) => m.req === 1000);
     }
     ws.close(1000, "done");
@@ -467,7 +467,7 @@ async function control(body) {
     // (a frame of the server's own, pushed to every page socket as the server would push it (no req): 2c-3's docWire)
     case "frame": { let sent = 0; for (const f of toPage) { f(JSON.stringify(body.frame)); sent++; } return { sent }; }
     case "notice": { let sent = 0; for (let i = 0; i < (body.times ?? 1); i++) for (const f of toPage) { f(JSON.stringify({ t: "index_changed", head: body.head })); sent++; } return { sent }; }
-    case "reset": Object.assign(ctl, { plainSeq: 0, tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
+    case "reset": Object.assign(ctl, { plainSeq: 0, tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulledFor: null, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
     // (3b's control-only commands: a held wait released only by release/reset or the barrier (K-B, K-R1); a timer
     // (K-I, K-J); K-L2's armed late op; K-R2's reset of exactly its one untracked read)
     case "hang": await new Promise((ok) => held.push(ok)); return { ok: true };
@@ -803,7 +803,7 @@ const websocket = {
         d.send(JSON.stringify({ t: "index", req: m.req, ops: [], more: true }));
         return;
       }
-      if (m.t === "index" && m.req !== undefined && ctl.holdPulled > 0) {
+      if (m.t === "index" && m.req !== undefined && ctl.holdPulled > 0 && (!ctl.holdPulledFor || d.helloDevice === ctl.holdPulledFor)) {
         ctl.holdPulled--;
         log.got.at(-1).held = true;
         held.push(() => d.send(text));

@@ -4,9 +4,13 @@
 // (web/sync-protocol/reference-server.ts), and the cloud repository's web/sync/test-workspace-sync-client.mjs, against
 // the cloud's server in Miniflare.
 import * as W from "./ws.js";
-// (the owner's client in these cases sends files as they are, with no keys: what they test isn't the keys, and that client
-// goes with the readable sync's code. A page never makes one: test-sync-owner-e2e.mjs)
-W.SYNC_E2E_HOOK.client = (w, opts) => new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts });
+// (the owner's client in these cases has the case's own keys (autoFor), not a page's, which come from the account's key
+// chain: test-sync-owner-e2e.mjs)
+W.SYNC_E2E_HOOK.client = (w, opts) => {
+  const e2e = opts.e2e ?? (AUTO ? autoFor(w) : undefined);
+  if (!e2e) inTheClear.add(caseNow);
+  return new W.SyncClient(w, { onIndex: W.confirmedIndex(w), ...opts, e2e });
+};
 
 const results = [];
 const check = (ok, what) => results.push([!!ok, what]);
@@ -119,8 +123,79 @@ async function account(given) {
   const e = await post("/api/sync/v1/enable", {});
   if (!e.ok) throw new Error("enable: " + e.status + " " + (await e.text()));
   await ctl("reset");
+  AUTO = given === null ? null : (AUTOS.get(id) ?? null);
+  if (given !== null && !AUTO) await autoKeys(id);
   return id;
 }
+let AUTO = null;
+const AUTOS = new Map();
+/** (what is synced in the clear on purpose, before the account has its keys: `account(null)`, and its clients' options) */
+const PLAIN = { e2e: undefined };
+/** The cases that made a client in the clear, and the one running (inCase). */
+const inTheClear = new Set();
+let caseNow = null;
+/** The cases with a client in the clear on purpose, by the reason: any other that makes one fails. */
+const CLEAR_CASES = Object.fromEntries(Object.entries({
+  "files synced in the clear before the account had its keys, and what becomes of them after": `
+    keysOverPlain keysOverPlainTwo keysOverPlainCut keysOverPlainTrash keysOverPlainTrashOff
+    keysOverPlainTrashPass keysOverPlainTrashClose keysOverPlainTrashValidate keysOverPlainTrashSweep
+    keysOverPlainTrashPlace keysOverPlainRefused keysOverPlainLarge keysOverPlain413 keysOverPlainUnsent
+    keysOverPlainEmpty keysOverPlainTabs keysOverPlainNoCopy keysOverPlainOlder keysOverPlainPutBack
+    keysOverPlainWaiting awayFirst awaySecond closedBefore closedAfter closedMiddle closedLast closedAgain
+    sealedRebuildPlainBefore`,
+  "a client that sends in the clear to an account with keys: what the server says to it": `
+    sealedAccountRefusal sealedDocsRefused`,
+  "a client without the sealing module, which can't read a sealed change: it stops and says so": `
+    sealedForeign sealedEchoNoKit`,
+}).flatMap(([why, names]) => names.trim().split(/\s+/).map((n) => [n, why])));
+async function inCase(name, f) {
+  caseNow = name;
+  try {
+    await f();
+  } finally {
+    if (inTheClear.has(name) !== Object.hasOwn(CLEAR_CASES, name)) check(false, `${name}: ${inTheClear.has(name) ? "a client in the clear, and it isn't one of CLEAR_CASES" : "one of CLEAR_CASES, with no client in the clear"}`);
+  }
+}
+async function autoKeys(id) {
+  AUTO = null;
+  const f = await sealedFixture(id, true), pool = [];
+  for (let i = 0; i < 5; i++) pool.push(await f.device());
+  pool.push(f.provider);
+  for (const p of pool) await p.chain(true);
+  AUTOS.set(id, (AUTO = { id, f, pool, of: new Map() }));
+}
+const autoFor = (w) => {
+  const k = w.device ?? w;
+  if (!AUTO.of.has(k)) { const p = AUTO.pool.pop(); if (!p) throw new Error("out of auto devices"); AUTO.of.set(k, p); }
+  return { keys: AUTO.of.get(k), kit: kitOfAuto(AUTO.f.kit) };
+};
+/** The sealing kit, which notes which file (its SHA-256) is at each address it makes: a request names only the address. */
+const FILE_AT = new Map();
+const kitOfAuto = (kit) => ({ ...kit, sealFile: async (keys, sha, bytes) => { const f = await kit.sealFile(keys, sha, bytes); FILE_AT.set(f.address, [...sha].map((b) => b.toString(16).padStart(2, "0")).join("")); return f; } });
+/** The file a request for a blob is about: by its address, or its SHA-256 where it is named by that. */
+const fileOf = (at) => FILE_AT.get(at) ?? at;
+/** The keys of whichever account is signed in, for a client that goes on from one account to the next as no page's does. */
+const keysOfSession = (w) => {
+  const now = () => autoFor(w).keys;
+  return { kit: autoFor(w).kit, keys: { get account() { return now().account; }, get device() { return now().device; }, chain: (r) => now().chain(r), epochKeys: (n) => now().epochKeys(n) } };
+};
+/** The ops of the front's log as they were sent, each opened as a device of the account does (`w`'s own ops). */
+async function sentOps(log, w) {
+  const keys = await AUTO.f.provider.epochKeys(1), bin = (x) => Uint8Array.from(atob(x.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  return Promise.all(opsMessages(log).filter((m) => m.t === "sops").flatMap((m) => m.json).map((j) => {
+    const o = JSON.parse(j);
+    return AUTO.f.kit.openIndexOp(keys, { device: w.device, dseq: o.dseq }, bin(o.env), { prev: o.after === "" ? null : bin(o.after), adds: o.adds, releases: o.releases });
+  }));
+}
+/** How many ops the server refused for bytes it doesn't have, as its answers said. */
+const saidMissing = (log) => new Set(log.got.filter((g) => g.t === "ack" && Array.isArray(g.ops)).flatMap((g) => g.ops).filter((o) => o.code === "missing").map((o) => o.dseq)).size;
+/** Nothing readable in what went out: no request or message names one of `names` (paths, or files by their SHA-256), and
+ * every blob is at a keyed address. */
+const saysNothing = (log, names) => {
+  const out = J(log.http.map((h) => h.path)) + J(log.sent) + J(log.ops), said = names.filter((x) => out.includes(x));
+  const blobs = log.http.filter((h) => /\/blob\//.test(h.path)).map((h) => h.path.split("/").at(-1));
+  return { ok: !said.length && blobs.every((a) => /^a1:[0-9a-f]{64}$/.test(a)) && log.sent.every((m) => m.t !== "ops") && log.http.every((h) => h.check === undefined), said, blobs };
+};
 async function until(f, ms = 10_000) {
   if (D) return untilD(f, ms);
   const t = Date.now();
@@ -134,7 +209,7 @@ const all = (db, store) => new Promise((ok, no) => { const r = db.transaction(st
 const keys = (db, store) => new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const metaGet = (db, k) => new Promise((ok, no) => { const r = db.transaction("meta").objectStore("meta").get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const outbox = async (w) => (await all(w.ws, "outbox")).length;
-const opsMessages = (log) => log.sent.filter((m) => m.t === "ops");
+const opsMessages = (log) => log.sent.filter((m) => m.t === "ops" || m.t === "sops");
 const sendable = (ops) => ops.filter((o) => "after" in o && o.after !== undefined && o.op !== "dropVersions" && o.origin !== "server");
 const wire = (o) => (o.op === "emptyTrash" || o.op === "discard" ? "forget" : o.op);
 const nsOf = (c) => c.debug().ns ?? c.status.ns;
@@ -206,6 +281,8 @@ async function senderTurn(c) {
 }
 
 function client(w, opts = {}) {
+  if (AUTO && !("e2e" in opts)) opts = { ...opts, e2e: autoFor(w) };
+  if (!opts.e2e) inTheClear.add(caseNow);
   const c = new W.SyncClient(w, { origin: location.origin, ...opts });
   c.run = c.start();
   if (D) D.clients.push(c);
@@ -226,10 +303,38 @@ async function nothingApplied(w, what) {
   check(cursors.length === 0 && idx === 0 && server === 0, `${what}: no cursor kept (${J(cursors)}), nothing in the confirmed index (${idx}), no op of the server's applied (${server})`);
 }
 
+/** The server's log `rows` as a device of the account reads them: each sealed op verified and opened, with its place. */
+async function opened(rows, gen) {
+  if (!AUTO || !rows.some((o) => o.env !== undefined)) return rows;
+  if (AUTO.read?.gen !== gen) AUTO.read = { gen, state: AUTO.f.kit.PULL_START, ops: new Map() };
+  const at = AUTO.read;
+  // (one reader at a time: the state goes on from op to op)
+  await (at.busy = (at.busy ?? Promise.resolve()).catch(() => {}).then(async () => {
+    for (const row of rows) {
+      if (at.ops.has(row.seq)) continue;
+      const v = await AUTO.f.kit.verifyRow(AUTO.f.provider, gen, row, at.state);
+      at.state = v.state;
+      const { address: _a, addressEpoch: _e, ...op } = v.op;
+      at.ops.set(row.seq, { ...op, seq: row.seq, device: row.device, dseq: row.dseq });
+    }
+  }));
+  return rows.map((row) => at.ops.get(row.seq));
+}
+/** Ops of another device of the account, sent as it sends them: the server's whole answer (ctl probe). */
+async function otherSends(ops) {
+  if (!AUTO) return ctl("probe", { ops });
+  const { f } = AUTO, device = "0f0f0f0f0f0f0f0f", gen = (await ctl("probe")).welcome.generation;
+  if (AUTO.other?.gen !== gen) AUTO.other = { gen, prev: null };
+  const sealed = await f.kit.sealOps(AUTO.other.keys ??= f.provider, gen, device, ops, AUTO.other.prev);
+  const r = await ctl("probe", { sops: sealed.map(f.kit.sopsItem) });
+  for (const x of sealed) if (r.ack?.ops?.some((o) => o.dseq === x.dseq && o.seq !== undefined)) AUTO.other.prev = x.envHash;
+  return r;
+}
 /** The server's log as another device reads it, and this device's ops in it. */
 async function serverOps(w) {
-  const p = await S("serverOps: ctl probe", () => ctl("probe"));
-  return { all: p.index, mine: p.index.filter((o) => o.device === w.device) };
+  const p = await S("serverOps: ctl probe", () => ctl("probe")), all = await opened(p.index, p.welcome?.generation);
+  // (`rows`: the same, as the server serves them)
+  return { all, mine: all.filter((o) => o.device === w.device), rows: p.index };
 }
 
 /** Every op this device logged since `from` is in the server's log once, in order, or was refused (listed). */
@@ -267,8 +372,9 @@ async function basics() {
   const log = await ctl("log");
   const puts = log.http.filter((h) => h.method === "PUT");
   check(puts.length === 3 && puts.every((p) => p.status === 201 || p.status === 200), "basics: each new file's bytes PUT once, the same bytes (two files) once: " + J(puts.map((p) => [p.path.slice(-8), p.status])));
-  const checks = log.http.filter((h) => h.check !== undefined);
-  check(checks.length >= 1 && checks.every((h) => h.check <= 1000) && checks.every((h) => h.status === 200), "basics: blobs/check asked, at most 1,000 hashes each: " + J(checks.map((h) => h.check)));
+  // (an encrypted client asks blobs/check nothing: a file's bytes are named by their keyed address only, at their PUT)
+  const said = saysNothing(log, ['"/d"', "a.txt", "b.txt", "c.txt", "a2.txt", (await w.stat("/d/a2.txt")).sha256, (await w.stat("/b.txt")).sha256, (await w.stat("/d/c.txt")).sha256]);
+  check(said.ok, "basics: no path and no file's SHA-256 in any request or message, each blob at its keyed address: " + J(said));
   const ops = opsMessages(log);
   const sentDseqs = ops.flatMap((m) => m.dseqs);
   check(ops.every((m) => m.dseqs.length <= 500) && new Set(sentDseqs).size === sentDseqs.length, "basics: each op sent once (no loss, no resend without a cause), at most 500 a message: " + J(ops.map((m) => m.dseqs)));
@@ -276,7 +382,7 @@ async function basics() {
   check(firstPut >= 0, "basics: the upload came first (an op naming bytes the server lacks would be refused)");
   check(log.sent[0]?.t === "hello" && log.sent[0].index_after === 0, "basics: hello reads the log from its start (no cursor kept): " + J(log.sent[0]));
   // (another device's op: read (the cursor moves, in memory), given to onIndex, never applied here)
-  const remote = await ctl("probe", { ops: [{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/remote", kind: "folder", fid: "00000000000000aa" }] });
+  const remote = await otherSends([{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/remote", kind: "folder", fid: "00000000000000aa" }]);
   const rseq = remote.ack?.ops?.[0]?.seq;
   check(Number.isSafeInteger(rseq), "basics: another device's op accepted " + J(remote.ack));
   await w.mkdir("/x2");
@@ -354,8 +460,8 @@ async function refusal() {
   const ns = nsOf(c);
   const refused = (await metaGet(w.ws, `sync:${ns}:refused`)) ?? [];
   const rb = await metaGet(w.ws, `sync:${ns}:rebuild`);
-  const puts = (await ctl("log")).http.filter((h) => h.method === "PUT");
-  check(puts.length === 0 && refused.length === 1 && refused[0].code === "missing" && refused[0].path === "/f.txt" && refused[0].n === 1, "refusal: no bytes to upload, the op sent anyway, refused `missing`, listed with its code and path, numbered 1: " + J(refused));
+  const log = await ctl("log"), puts = log.http.filter((h) => h.method === "PUT");
+  check(puts.length === 0 && saidMissing(log) === 1 && refused.length === 1 && refused[0].code === "not_sent" && refused[0].path === "/f.txt" && refused[0].n === 1, "refusal: no bytes to upload, the op sent anyway, refused `missing`, listed as not sent with its path, numbered 1: " + J([saidMissing(log), refused]));
   check(rb?.why === "refused", "refusal: the rebuild asked for (done in step 4): " + J(rb));
   const { mine } = await serverOps(w);
   check(mine.some((o) => o.op === "mkdir" && o.path === "/after"), "refusal: the op after the refused one accepted");
@@ -431,23 +537,22 @@ async function reloadHonorsTimer() {
 }
 
 // An account whose index log is sealed refuses a plaintext client's ops for the whole message (conflict,
-// sealed_account): the client stops sending and says so, its records kept, rather than trying again.
+// sealed_account): the client stops sending and says so, its records kept, rather than trying again. (Its clients are in the clear on purpose: PLAIN.)
 async function sealedAccountRefusal() {
   await account();
   const w = await fresh();
-  const c0 = client(w);
+  const c0 = client(w, PLAIN);
   check(await until(() => c0.status.state === "synced"), "sealed account: synced");
   await stop(c0);
   await w.mkdir("/sa1");
   await ctl("log", { reset: true });
-  await ctl("set", { set: { fakeOps: [{ code: "conflict", detail: { reason: "sealed_account", message: "this account's sync is end-to-end encrypted: changes in the clear aren't taken" } }] } });
-  const c = client(w);
+  const c = client(w, PLAIN);
   check(await until(() => c.debug().halted === "sealed-account"), "sealed account: the plaintext client's sending halted: " + J(c.debug()));
   check(await until(() => c.status.state === "paused" && /end-to-end encrypted/.test(c.status.reason ?? "")), "sealed account: the foot says why: " + J(c.status));
   await w.mkdir("/sa2");
   await senderTurn(c);
   // (the halted connection scans nothing further either: the later change stays in the local log, unsent)
-  check(opsMessages(await ctl("log")).length === 1 && (await outbox(w)) >= 1, "sealed account: nothing more sent, the refused record kept: " + J({ sent: opsMessages(await ctl("log")).length, outbox: await outbox(w) }));
+  check(opsMessages(await ctl("log")).length === 1 && (await serverOps(w)).all.length === 0 && (await outbox(w)) >= 1, "sealed account: nothing more sent, nothing in the log, the refused record kept: " + J({ sent: opsMessages(await ctl("log")).length, outbox: await outbox(w) }));
   await stop(c);
 }
 async function invalidRebuild() {
@@ -823,8 +928,8 @@ async function tooLarge() {
   await w.mkdir("/after-large");
   check(await until(() => settled(w, c)), "too large: decided " + J(c.status));
   const refused = (await metaGet(w.ws, `sync:${nsOf(c)}:refused`)) ?? [];
-  const puts = (await ctl("log")).http.filter((h) => h.method === "PUT");
-  check(puts.length === 1 && puts[0].status === 413 && refused.length === 1 && refused[0].code === "missing" && refused[0].path === "/large.bin", "too large: the upload refused for good (413), the op sent all the same and refused `missing`, listed: " + J({ puts: puts.map((p) => p.status), refused }));
+  const log = await ctl("log"), puts = log.http.filter((h) => h.method === "PUT");
+  check(puts.length === 1 && puts[0].status === 413 && saidMissing(log) === 1 && refused.length === 1 && refused[0].code === "too_large" && refused[0].path === "/large.bin", "too large: the upload refused for good (413), the op sent all the same and refused `missing`, listed as too large: " + J({ said: saidMissing(log), puts: puts.map((p) => p.status), refused }));
   await everyOnce(w, from, 1, "too large");
   await stop(c);
 }
@@ -836,20 +941,21 @@ async function reservation() {
   check(await until(() => c0.status.state === "synced"), "reservation: synced");
   const from = await w.lastSeq();
   await stop(c0);
-  // (made while stopped, so one scan makes them one message's records, uploaded side by side)
+  // (made while stopped, so one scan makes them one message's records; sealed files go up one after the other)
   const size = 30_000;
   for (let i = 0; i < 4; i++) await w.create(`/u${i}.bin`, { content: bytes(size, 10 + i) });
   await ctl("set", { set: { holdPut: true } });
   const c = client(w);
-  check(await until(async () => (await ctl("log")).putsNow === 2), "reservation: two uploads at once");
+  check(await until(async () => (await ctl("log")).putsNow === 1), "reservation: an upload on its way");
   await sleep(400);
   const l = await ctl("log");
   const r = W.reserved();
-  check(l.putsNow === 2 && l.maxPuts === 2 && r.held >= 2 * size * W.COPIES, "reservation: no third while two run; each holds size × COPIES of the page's reservation while its bytes are out: " + J({ now: l.putsNow, held: r.held }));
+  // (what sealing holds beside the file and its copy: its own buffers, and the frame)
+  check(l.putsNow === 1 && l.maxPuts === 1 && r.held >= size * (W.COPIES + 4), "reservation: no second while one runs; it holds the file's copies and the sealing's of the page's reservation while its bytes are out: " + J({ now: l.putsNow, held: r.held }));
   await ctl("set", { set: { holdPut: false } });
   await ctl("release");
   check(await until(() => settled(w, c)), "reservation: then all decided");
-  check(W.reserved().held === 0 && (await ctl("log")).maxPuts <= 2 && c.stats.maxPutsAtOnce <= 2, "reservation: every reservation released; never more than 2 PUTs at once");
+  check(W.reserved().held === 0 && (await ctl("log")).maxPuts === 1 && c.stats.maxPutsAtOnce === 1, "reservation: every reservation released; never more than one PUT at once");
   await everyOnce(w, from, 0, "reservation");
   await stop(c);
 }
@@ -957,7 +1063,7 @@ async function byteMismatch() {
   const refused = (await metaGet(w.ws, `sync:${nsOf(c)}:refused`)) ?? [];
   check((await metaGet(w.ws, "sync:bytes-untrusted"))?.dseq !== undefined && c.stats.maxReadsAtOnce === 1, "byte mismatch: bytes longer than their metadata mark the workspace's stored bytes untrusted, durably; reads one at a time: " + J({ reads: c.stats.maxReadsAtOnce }));
   check(puts.length === 0 && c.stats.mismatches === 3 && c.stats.connects === 2, "byte mismatch: no PUT; each mismatch found once, though the records went twice: " + J({ puts: puts.length, mismatches: c.stats.mismatches, connects: c.stats.connects }));
-  check(refused.length === 3 && refused.every((r) => r.code === "missing"), "byte mismatch: each sent all the same and refused `missing` by the server, listed: " + J(refused.map((r) => [r.path, r.code])));
+  check(saidMissing(l) === 3 && refused.length === 3 && refused.every((r) => r.code === "not_sent"), "byte mismatch: each sent all the same and refused `missing` by the server, listed as not sent: " + J([saidMissing(l), refused.map((r) => [r.path, r.code])]));
   // (convergence: each file's next write goes as usual)
   for (const [p, seed] of [["/m1.bin", 31], ["/m2.bin", 32], ["/m3.bin", 33]]) await w.write(p, bytes(1200, seed));
   check(await until(() => settled(w, c)), "byte mismatch: the next writes decided");
@@ -974,7 +1080,7 @@ async function otherOps(n, d0 = 0, tag = "o") {
   for (let i = 0; i < n; i += 450) {
     const ops = [];
     for (let j = i; j < Math.min(n, i + 450); j++) ops.push({ dseq: d0 + j + 1, t: Date.now(), by: "person", op: "mkdir", path: `/${tag}${d0 + j}`, kind: "folder", fid: (d0 + j + 1).toString(16).padStart(16, "0") });
-    const r = await ctl("probe", { ops });
+    const r = await otherSends(ops);
     if (!r.ack?.ops?.every((o) => o.seq)) throw new Error("another device's ops refused: " + J(r.ack).slice(0, 200));
   }
 }
@@ -1068,7 +1174,7 @@ async function echoAcrossReload() {
 
 // ---- the correctness review's CORR-PR58-1 to 3
 
-const signInOnly = (id) => post("/auth/dev", { token: "dev-token", account_id: id });
+const signInOnly = (id) => ((AUTO = AUTOS.get(id) ?? null), post("/auth/dev", { token: "dev-token", account_id: id }));
 const hashOf = async (id) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sagebrush-account\n" + id)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 async function accountSwitch() {
@@ -1131,34 +1237,34 @@ async function settledIn(w, c, ns) {
 }
 
 async function restoredCheckTimer() {
-  // (CORR-PR58-2: a blobs/check retry_after, persisted; reloads during the wait; the page idle: nothing early,
+  // (CORR-PR58-2: a PUT's retry_after, persisted; reloads during the wait; the page idle: nothing early,
   // and the file goes when it is due)
   await account();
   const w = await fresh();
   const clock = fakeClock();
   const c1 = client(w, { clock });
-  check(await until(() => settled(w, c1)), "check timer: synced");
-  await ctl("set", { set: { fakeHttp: [{ method: "POST", path: "/blobs/check", status: 429, body: { error: "rate", retry_after: 30_000 }, times: 1 }] } });
+  check(await until(() => settled(w, c1)), "upload timer: synced");
+  await ctl("set", { set: { fakeHttp: [{ method: "PUT", status: 429, body: { error: "rate", retry_after: 30_000 }, times: 1 }] } });
   await w.create("/ct.bin", { content: bytes(500, 51) });
-  check(await until(async () => (await ctl("log")).http.some((h) => h.faked)), "check timer: the check refused (30 s)");
-  await armed(c1, "check");
+  check(await until(async () => (await ctl("log")).http.some((h) => h.faked)), "upload timer: the upload refused (30 s)");
+  await armed(c1, "upload");
   await stop(c1);
-  const checks = async () => (await ctl("log")).http.filter((h) => h.check !== undefined).length;
+  const puts = async () => (await ctl("log")).http.filter((h) => h.method === "PUT").length;
   const clock2 = fakeClock(clock.now() + 5_000);
   const c2 = client(w, { clock: clock2 });
-  check(await until(() => c2.debug().writable === true), "check timer: reloaded (5 s in)");
-  await armed(c2, "check");
-  check((await checks()) === 1, "check timer: idle after the reload, nothing asked early");
+  check(await until(() => c2.debug().writable === true), "upload timer: reloaded (5 s in)");
+  await armed(c2, "upload");
+  check((await puts()) === 1, "upload timer: idle after the reload, nothing sent early");
   await clock2.advance(10_000);
   await stop(c2);
   const clock3 = fakeClock(clock2.now());
   const c3 = client(w, { clock: clock3 });
-  check(await until(() => c3.debug().writable === true), "check timer: reloaded again (15 s in)");
-  await armed(c3, "check");
-  check((await checks()) === 1, "check timer: …still nothing early");
+  check(await until(() => c3.debug().writable === true), "upload timer: reloaded again (15 s in)");
+  await armed(c3, "upload");
+  check((await puts()) === 1, "upload timer: …still nothing early");
   await clock3.advance(15_000);
-  check(await until(() => settled(w, c3)), "check timer: at its end, with the page idle, the file goes: " + J(c3.status));
-  check((await checks()) === 2, "check timer: one check after the wait");
+  check(await until(() => settled(w, c3)), "upload timer: at its end, with the page idle, the file goes: " + J(c3.status));
+  check((await puts()) === 2, "upload timer: one PUT after the wait");
   await stop(c3);
 }
 
@@ -1187,36 +1293,31 @@ async function restoredPause() {
 }
 
 async function blobConflicts() {
-  // (e2e PR 3a: the server holds other bytes under an address one of this device's records names, told by blobs/check
-  // or by the PUT: the connection halts, with its reason; no upload goes, and no op naming that file is sent)
-  const sentFor = async (path) => (await ctl("log")).sent.filter((m) => m.t === "ops" && (m.ops ?? []).some((o) => o.path === path)).length;
-  const puts = async () => (await ctl("log")).http.filter((h) => h.method === "PUT").length;
-  for (const via of ["check", "put"]) {
-    await account();
-    const w = await fresh();
-    const c = client(w);
-    check(await until(() => settled(w, c)), `blob conflict (${via}): synced`);
-    const held = { address: "e".repeat(64), ct_sha256: "e".repeat(64), size: 1 };
-    const putsBefore = await puts();
-    await ctl("set", { set: { fakeHttp: via === "check"
-      ? [{ method: "POST", path: "/blobs/check", status: 200, body: { missing: [], conflicts: [held] }, times: 2 }]
-      : [{ method: "PUT", status: 409, body: { error: "conflict", message: "the server holds other bytes under this address", held }, times: 2 }] } });
-    const path = `/conflict-${via}.bin`;
-    await w.create(path, { content: bytes(300, via === "check" ? 71 : 72) });
-    check(await until(() => /other bytes/.test(c.status.reason ?? "")), `blob conflict (${via}): halted, saying why: ` + J(c.status));
-    await senderTurn(c);
-    check(c.debug().halted === "blob-conflict" && c.stats.blobConflicts >= 1, `blob conflict (${via}): the connection is halted, and counted`);
-    check((await sentFor(path)) === 0 && (await outbox(w)) >= 1, `blob conflict (${via}): no op naming the file was sent; its record is kept`);
-    if (via === "check") check((await puts()) === putsBefore, "blob conflict (check): nothing was uploaded either");
-    await stop(c);
-    // (a reload: the new connection asks again, is told the same, and halts again; still nothing naming the file goes)
-    const c2 = client(w);
-    check(await until(() => c2.debug().halted === "blob-conflict" && /other bytes/.test(c2.status.reason ?? "")), `blob conflict (${via}): after a reload, halted again: ` + J(c2.status));
-    await senderTurn(c2);
-    check((await sentFor(path)) === 0 && (await outbox(w)) >= 1, `blob conflict (${via}): after a reload, still no op naming the file`);
-    if (via === "check") check((await puts()) === putsBefore, "blob conflict (check): after a reload, still nothing uploaded");
-    await stop(c2);
-  }
+  // (e2e PR 3a: the server holds other bytes under the address of one of this device's files, told by the PUT: the
+  // connection halts, with its reason; no op naming that file is sent)
+  const sentFor = async (w, path) => (await sentOps(await ctl("log"), w)).filter((o) => o.path === path).length;
+  await account();
+  const w = await fresh();
+  const c = client(w);
+  check(await until(() => settled(w, c)), "blob conflict: synced");
+  await w.create("/before.bin", { content: bytes(300, 70) });
+  check(await until(() => settled(w, c)), "blob conflict: a file up");
+  check((await sentFor(w, "/before.bin")) === 1, "blob conflict: (an op naming a file is seen in what was sent)");
+  const held = { address: "a1:" + "e".repeat(64), ct_sha256: "e".repeat(64), size: 1 };
+  await ctl("set", { set: { fakeHttp: [{ method: "PUT", status: 409, body: { error: "conflict", message: "the server holds other bytes under this address", held }, times: 2 }] } });
+  const path = "/conflict-put.bin";
+  await w.create(path, { content: bytes(300, 72) });
+  check(await until(() => /other bytes/.test(c.status.reason ?? "")), "blob conflict: halted, saying why: " + J(c.status));
+  await senderTurn(c);
+  check(c.debug().halted === "blob-conflict" && c.stats.blobConflicts >= 1, "blob conflict: the connection is halted, and counted");
+  check((await sentFor(w, path)) === 0 && (await outbox(w)) >= 1, "blob conflict: no op naming the file was sent; its record is kept");
+  await stop(c);
+  // (a reload: the new connection sends the file again, is told the same, and halts again; still nothing naming it goes)
+  const c2 = client(w);
+  check(await until(() => c2.debug().halted === "blob-conflict" && /other bytes/.test(c2.status.reason ?? "")), "blob conflict: after a reload, halted again: " + J(c2.status));
+  await senderTurn(c2);
+  check((await sentFor(w, path)) === 0 && (await outbox(w)) >= 1, "blob conflict: after a reload, still no op naming the file");
+  await stop(c2);
 }
 
 async function indexThrottled() {
@@ -1271,14 +1372,14 @@ async function corruptConcurrent() {
 }
 
 async function manyMismatches() {
-  // (LIMIT-PR58-2: more records with mismatched bytes than any FIFO would keep, all undecided across a resend: each
-  // read once, by its own durable mark)
+  // (LIMIT-PR58-2: many records with mismatched bytes, all undecided across a resend: each read once, by its own durable
+  // mark.  60, not the 1,100 of when ops went in the clear: a refused op ends its sealed message, so each takes one)
   await account();
   const w = await fresh();
   const c0 = client(w);
   check(await until(() => settled(w, c0)), "many mismatches: synced");
   await stop(c0);
-  const n = 1100;
+  const n = 60;
   const fids = [];
   // (each its own bytes: uploads are by hash, so equal bytes would be read once for all)
   const own = (i, len) => new TextEncoder().encode(`mm-${i}-`.padEnd(len, "x"));
@@ -1290,7 +1391,7 @@ async function manyMismatches() {
   const c = client(w);
   check(await until(() => settled(w, c), 120_000), "many mismatches: all decided " + J(c.status));
   const marks = (await keys(w.ws, "meta")).filter((k) => typeof k === "string" && k.startsWith(`sync:${nsOf(c)}:mismatch:`)).length;
-  check(c.stats.mismatches === n && c.stats.connects === 2, "many mismatches: each of 1,100 read once, though they went twice: " + J({ mismatches: c.stats.mismatches, connects: c.stats.connects }));
+  check(c.stats.mismatches === n && c.stats.connects === 2, "many mismatches: each of 60 read once, though they went twice: " + J({ mismatches: c.stats.mismatches, connects: c.stats.connects }));
   check(marks <= n, "many mismatches: at most one mark a record (decided ones pruned as new ones come): " + marks);
   await stop(c);
 }
@@ -1304,7 +1405,7 @@ async function lateAnswer() {
   await ctl("reset");
   const w = await fresh();
   const held = gate(), release = gate();
-  const c = client(w, { fetch: async (url, init) => {
+  const c = client(w, { e2e: keysOfSession(w), fetch: async (url, init) => {
     const res = await fetch(url, init);
     if (init.method === "PUT" && res.status === 507) { held.open(); await release.p; }
     return res;
@@ -1556,7 +1657,7 @@ async function liveNotice() {
   try {
     check(await until(() => settled(w, c)), "live notice: synced");
     const pulls = c.stats.pulls;
-    const r = await ctl("probe", { ops: [{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/theirs", kind: "folder", fid: "00000000000000a1" }] });
+    const r = await otherSends([{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/theirs", kind: "folder", fid: "00000000000000a1" }]);
     const head = r.ack.ops[0].seq;
     await sleep(500);
     check(!(await w.stat("/theirs")) && c.stats.pulls === pulls, "live notice: no notice, nothing pulled yet");
@@ -1641,7 +1742,7 @@ async function indexRetryMidPage() {
   try {
     check(await until(() => settled(w, c)), "index retry mid-page: synced");
     await otherOps(5, 0, "q");
-    const { all } = await serverOps(w);
+    const { all, rows } = await serverOps(w);
     const head = all.at(-1).seq;
     // (the next pull refused for a while: the index timer set, its retry a wake-up)
     await ctl("set", { set: { fakePull: [{ code: "rate", detail: { message: "faked", retry_after: 4000 } }] } });
@@ -1651,7 +1752,7 @@ async function indexRetryMidPage() {
     // (a page of those ops, pushed by the server, held while it is applied; the retry's time comes meanwhile)
     let release;
     hold = { wait: new Promise((r) => { release = r; }) };
-    await ctl("frame", { frame: { t: "index", ops: all.filter((o) => o.seq > 0 && /^\/q\d$/.test(o.path)), more: false } });
+    await ctl("frame", { frame: { t: "index", ops: rows.filter((_, i) => /^\/q\d$/.test(all[i].path)), more: false } });
     check(await until(() => entered, 10_000), "index retry mid-page: a page is being applied (held)");
     await clock.advance(5000);
     hold = null;
@@ -2253,7 +2354,7 @@ async function rebuildExclusive() {
       const t1 = (await ctl("log")).rebuilt[0].at, d0 = c.stats.deferred, r0 = c.stats.resumed;
       let noticeHead;
       if (via === "notice") {
-        const r = await ctl("probe", { ops: [{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/theirs", kind: "folder", fid: "00000000000000b1" }] });
+        const r = await otherSends([{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/theirs", kind: "folder", fid: "00000000000000b1" }]);
         noticeHead = r.ack.ops[0].seq;
         await ctl("notice", { head: noticeHead });
       }
@@ -2269,7 +2370,7 @@ async function rebuildExclusive() {
       // An index reply leaves the pending requests before its page is applied. The cursor advances after application.
       check(await until(async () => (via !== "notice" || c.debug().cursor >= noticeHead) && await settled(w, c), 15_000), `${what}: answered, and converged`);
       const after = (await ctl("log")).sent.filter((m) => m.at >= t1 && m.t !== "rebuilt").map((m) => m.t);
-      const ran = via === "ops" ? after.includes("ops") && !!(await w.stat("/mine")) : c.stats.resumed - r0 === 1 && after.includes("pull_index");
+      const ran = via === "ops" ? after.includes("sops") && !!(await w.stat("/mine")) : c.stats.resumed - r0 === 1 && after.includes("pull_index");
       check(ran && (via !== "notice" || !!(await w.stat("/theirs"))), `${what}: what waited ran after the answer${via === "ops" ? "" : ", the pull resumed once"} (${J({ resumed: c.stats.resumed - r0, after })})`);
     } finally {
       await ctl("release");
@@ -2316,7 +2417,7 @@ async function rebuildInvalidCrash() {
     // (the order the front received them in: log.sent is appended as each message arrives (the correctness review's CORR-PR111-1: not
     // their times, which can be equal))
     const log = await ctl("log"), sent = log.sent.map((m) => m.t);
-    const iReb = sent.indexOf("rebuilt"), iOps = sent.indexOf("ops"), nReb = sent.filter((t) => t === "rebuilt").length;
+    const iReb = sent.indexOf("rebuilt"), iOps = sent.indexOf("sops"), nReb = sent.filter((t) => t === "rebuilt").length;
     const left = await metaGet(w.ws, `sync:${ns}:rebuild`);
     check(nReb === 1 && log.rebuilt.length === 1 && iOps >= 0 && iReb >= 0 && iReb < iOps && !left, "rebuild invalid crash: rebuilt announced once, before any ops, and no obligation left " + J({ rebuilt: nReb, rebuiltAt: iReb, firstOpsAt: iOps, left }));
   } finally {
@@ -2432,7 +2533,7 @@ async function rebuildBehind() {
     const adopts = mine.filter((o) => o.fid === f.fid), dirs = mine.filter((o) => o.path === "/mine-d" && o.op === "mkdir");
     check(adopts.length === 1 && adopts[0].op === "adopt" && adopts[0].dseq >= 6, "behind: the file reissued once, as an adopt from server_next: " + J(adopts.map((o) => [o.op, o.dseq])));
     check(dirs.length === 1 && dirs[0].dseq >= 6, "behind: the folder reissued once: " + J(dirs.map((o) => o.dseq)));
-    const sent = (await ctl("log")).sent.filter((m) => m.t === "ops").flatMap((m) => m.dseqs);
+    const sent = (await ctl("log")).sent.filter((m) => m.t === "sops").flatMap((m) => m.dseqs);
     check(sent.every((d) => d >= 6) && new Set(sent).size === sent.length, "behind: nothing sent below server_next, no dseq twice: " + J(sent));
     const here = (await w2.list("/")).map((e) => e.path).sort();
     check(["/a1", "/a2", "/a3", "/a4", "/a5", "/mine-d", "/mine.txt"].every((p) => here.includes(p)) && !here.some((p) => / \(2\)/.test(p)), "behind: the server's folders listed here, its own kept, no copies: " + J(here));
@@ -2900,7 +3001,7 @@ async function noRoomOnce(how) {
 function blobFetch(asked) {
   const signed = new Map();
   return async (url, init) => {
-    const at = new URL(String(url), location.href).pathname, sha = signed.get(at) ?? at.split("/").at(-1), own = asked(sha);
+    const at = new URL(String(url), location.href).pathname, sha = signed.get(at) ?? fileOf(at.split("/").at(-1)), own = asked(sha);
     if (own) return own;
     const res = await fetch(url, init);
     if (res.redirected) signed.set(new URL(res.url).pathname, sha);
@@ -3619,7 +3720,8 @@ async function offlineAgainst({ what, top, act, bin, after, first, large, sends 
     await stop(cb);
   }
 }
-async function overtakenOffline() {
+// (three cases, each a third of them: all in one took close to two minutes)
+async function overtakenOffline(part = 0) {
   // (what the person brought back from Trash while offline, another device having emptied its Trash first: that counts like
   // a write, so it stays, and is on both (a file edited too: its text, as a copy: `copy`), whatever was done to it since.
   // Each in the two orders that say most of it, READ (the first and third) or SENT; overtakenAtRandom mixes them all)
@@ -3649,7 +3751,7 @@ async function overtakenOffline() {
     ["nothing, the folder renamed", READ, null, (a) => a.rename("/d", "/e"), { "/k": "/" }, false, "/d"],
     ["nothing, a file renamed", READ, null, (a) => a.rename("/d/f.txt", "/d/h.txt"), without("/d/f.txt"), false, "/d/f.txt"],
     ["nothing, a file renamed in the folder", READ, null, (a) => a.rename("/d/f.txt", "/d/h.txt"), { "/k": "/" }, false, "/d"],
-  ]) for (const first of firsts) {
+  ].filter((_, i) => i % 3 === part)) for (const first of firsts) {
     const texts = Array.isArray(want), wanted = texts ? want : Object.fromEntries(Object.entries(want).sort());
     // (an edited one's text has a conflict copy's name)
     const named = (files) => !want.includes(copy) || Object.entries(files).some(([p, t]) => t === copy && /conflict/i.test(p));
@@ -3659,6 +3761,7 @@ async function overtakenOffline() {
     });
   }
 }
+const overtakenOffline2 = () => overtakenOffline(1), overtakenOffline3 = () => overtakenOffline(2);
 /** (#22856) The same at random: A brings back all, some or nothing of what B empties from Trash, and does up to four more
  * things to it offline.  What then holds: a file brought back is on both, wherever it is by then; so is any text A wrote; one
  * only moved, or in Trash again, goes. */
@@ -3939,7 +4042,7 @@ async function overtakenOwnLater() {
     const held = [];
     class Holding extends WebSocket {
       send(data) {
-        if (hold && typeof data === "string" && data.includes('"t":"ops"')) { held.push(() => super.send(data)); return; }
+        if (hold && typeof data === "string" && /"t":"s?ops"/.test(data)) { held.push(() => super.send(data)); return; }
         if (!hold && typeof data === "string" && data.includes('"t":"pull_index"')) return;
         super.send(data);
       }
@@ -4356,7 +4459,7 @@ async function firstSyncCollision() {
   // (C3's last test: the cloud has /x; this device's first sync with its own /x: the cloud's is /x, this one /x (2),
   // here as on the server)
   await account();
-  const r = await ctl("probe", { ops: [{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/x", kind: "folder", fid: "00000000000000c1" }] });
+  const r = await otherSends([{ dseq: 1, t: Date.now(), by: "person", op: "mkdir", path: "/x", kind: "folder", fid: "00000000000000c1" }]);
   check(r.ack?.ops?.[0]?.seq, "first sync collision: the cloud has /x");
   const w = await fresh();
   const mine = await w.mkdir("/x");
@@ -4885,7 +4988,7 @@ async function s5Docs() {
   check((await owner.clientRunning(15_000)) === true, "docs: sync on: clientRunning true");
   await until(() => owner.view().s.state === "synced", 15_000);
   const calls = [];
-  const docs = { connected(l) { calls.push("connected:" + typeof l.ask); }, disconnected() { calls.push("disconnected"); }, changed() {} };
+  const docs = { sealed: true, connected(l) { calls.push("connected:" + typeof l.ask); }, disconnected() { calls.push("disconnected"); }, changed() {} };
   const c1 = owner.client;
   owner.setDocs(docs);
   check(await until(() => calls.includes("connected:function") && !!owner.client && owner.client !== c1, 15_000), "docs: setDocs: the client made again with it, and its welcome connects document sync: " + J(calls));
@@ -5323,7 +5426,7 @@ async function rowsWhy(w, owner, ids) {
     scanned: await metaGet(w.ws, `sync:${ns}:scanned`), last: await w.lastSeq(), status: owner.view(),
     refused: await metaGet(w.ws, `sync:${ns}:refused`), rebuild: await metaGet(w.ws, `sync:${ns}:rebuild`),
     client: owner.client?.debug(), stats: owner.client && { connects: owner.client.stats.connects, opsMessages: owner.client.stats.opsMessages },
-    front: await ctl("log").then((l) => ({ sockets: l.sockets, open: l.open, sent: l.sent.filter((m) => m.t === "ops" || m.t === "hello").map((m) => m.t === "ops" ? "ops:" + m.dseqs.join(",") : "hello"), acks: l.got.filter((g) => g.t === "ack" || g.t === "error").map((g) => g.t + (g.dropped ? "(dropped)" : "") + (g.code ? ":" + g.code : "") + (g.t === "ack" && Array.isArray(g.ops) ? "[" + g.ops.map((o) => o.dseq).join(",") + "]" : "")) })),
+    front: await ctl("log").then((l) => ({ sockets: l.sockets, open: l.open, sent: l.sent.filter((m) => m.t === "sops" || m.t === "hello").map((m) => m.t === "sops" ? "ops:" + m.dseqs.join(",") : "hello"), acks: l.got.filter((g) => g.t === "ack" || g.t === "error").map((g) => g.t + (g.dropped ? "(dropped)" : "") + (g.code ? ":" + g.code : "") + (g.t === "ack" && Array.isArray(g.ops) ? "[" + g.ops.map((o) => o.dseq).join(",") + "]" : "")) })),
   });
 }
 
@@ -5339,23 +5442,23 @@ async function s5Rows() {
   [...el.querySelectorAll("button")].find((b) => /Turn on sync/.test(b.textContent)).click();
   check(await until(() => owner.view().s.state === "synced", 15_000), "rows: synced");
   await ctl("log", { reset: true });
-  // (the client may send the two ops in one message or in two: EVERY ack they go up in is withheld, as one acked
-  // message would have the client pull the log, and the echo there decides both (the server decides in dseq order),
-  // which would clear both ↑ before they are looked at; at most two, and the hold is lifted before the resend)
+  // (the client may send the two ops in one message, or the first alone: then the second waits here for its answer, as
+  // sealed messages go one at a time.  EVERY ack is withheld, as one acked message would have the client pull the log, and
+  // the echo there clears the ↑ before it is looked at; the hold is lifted before the resend)
   await ctl("set", { set: { dropAcks: 2 } });
   const d = await w.mkdir("/r1");
   const f = await w.create("/r1/f.txt", { content: "x" });
-  // (closed only once both ops were sent and every ack they went up in was dropped: an ↑ shows as soon as the op is
-  // logged, before it is sent)
+  // (closed only once both are records of the queue and every ack was dropped: an ↑ shows as soon as the op is logged,
+  // before it is sent)
   const allWithheld = async () => {
-    const l = await ctl("log");
-    const sent = l.sent.filter((m) => m.t === "ops");
-    return sent.flatMap((m) => m.dseqs).length >= 2 && l.got.filter((g) => g.t === "ack" && g.dropped).length === sent.length;
+    const l = await ctl("log"), recs = await all(w.ws, "outbox");
+    const sent = opsMessages(l);
+    return sent.length >= 1 && [d, f].every((e) => recs.some((r) => r.id === e.ident && r.accepted === undefined)) && l.got.filter((g) => g.t === "ack" && g.dropped).length === sent.length;
   };
   const withheld = await until(allWithheld, 10_000);
   check(withheld, "rows: the acks withheld by the front" + (withheld ? "" : " " + (await rowsWhy(w, owner, [d.ident, f.ident]))));
   const both = await until(async () => (await W.rowIcons(w, [d.ident, f.ident], [])).up.size === 2, 5000);
-  check(both, "rows: a mkdir and a create waiting (scanned, sent, ack withheld): ↑ on both" + (both ? "" : " " + (await rowsWhy(w, owner, [d.ident, f.ident]))));
+  check(both, "rows: a mkdir and a create waiting (scanned, what was sent of them not acked): ↑ on both" + (both ? "" : " " + (await rowsWhy(w, owner, [d.ident, f.ident]))));
   // (the hold lifted (one ack of the two may be left, when they went in one message), then the resend)
   await ctl("set", { set: { dropAcks: 0 } });
   await ctl("closeAll");
@@ -6803,7 +6906,8 @@ async function docWire() {
   const w = await fresh();
   const calls = [];
   let link = null;
-  const docs = { connected(l) { calls.push("connected"); link = l; }, disconnected() { calls.push("disconnected"); }, changed(m) { calls.push("changed:" + m.doc); } };
+  // (`sealed`: it says that it has keys, as an encrypted client asks of one)
+  const docs = { sealed: true, connected(l) { calls.push("connected"); link = l; }, disconnected() { calls.push("disconnected"); }, changed(m) { calls.push("changed:" + m.doc); } };
   const c = client(w, { docs });
   check(await until(() => c.status.state === "synced" && link), "docWire: connected, and document sync handed the connection: " + J({ state: c.status.state, calls }));
   check(typeof link?.owner === "string" && link.owner === nsOf(c).split(":")[0], "docWire: …with the binding's account as `owner`: " + J({ owner: link?.owner, ns: nsOf(c) }));
@@ -6820,7 +6924,9 @@ async function docWire() {
   // fallback one, so the total shows which branch ran)
   const askT = (r, m) => Promise.race([link.ask(r, m), sleep(5000).then(() => ({ t: "no answer in 5 s" }))]);
   const client1 = "docwire1", doc4 = crypto.randomUUID();
-  const body = new TextEncoder().encode(J({ v: 1 })), pid = Date.now().toString(36).padStart(11, "0") + "_" + client1;
+  // (its payload of a sealed slice's form, all a server can check of one (sync-protocol's isSealedSlice): the format, a
+  // cekId after its length, a key epoch, then a seal id and a chunk)
+  const body = Uint8Array.of(1, 0, 0, 0, 8, ...new TextEncoder().encode("docwire1"), 0, 0, 0, 0, 0, 0, 0, 1, ...crypto.getRandomValues(new Uint8Array(32 + 16 + 20))), pid = Date.now().toString(36).padStart(11, "0") + "_" + client1;
   const b64 = btoa(String.fromCharCode(...body));
   // (the control: a batch without fgen, through this page and the front, is refused (by the front's canonical check),
   // routed to its request, and never forwarded)
@@ -6972,7 +7078,13 @@ const e2eId = () => {
   const A = "abcdefghijklmnopqrstuvwxyz234567", r = crypto.getRandomValues(new Uint8Array(26));
   return Array.from(r.subarray(0, 25), (x) => A[x & 31]).join("") + "aeimquy4"[r[25] & 7];
 };
-async function sealedFixture(accountId) {
+async function sealedFixture(accountId, auto) {
+  if (!auto) {
+    // (a case with a chain of its own: before anything was sealed under the account's first one, which no chain replaces)
+    if (AUTOS.get(accountId)?.of.size) throw new Error("this account's clients have keys already: account(null) if it syncs in the clear first");
+    AUTO = null;
+    AUTOS.delete(accountId);
+  }
   // (the kit: the sealing module, loaded only here; the workspace's bundle doesn't carry it)
   const kit = await import("./sealkit.js");
   const account = "e2e-" + e2eId();
@@ -7111,9 +7223,9 @@ async function sealedDocFrames() {
  * not sent; then the account's key chain starts, as the server does it (what is in the clear is served no more). Each is
  * marked as this build finds an earlier one's browser. */
 async function plainThenKeys(n, make, offline) {
-  const id = await account(), ws = [];
+  const id = await account(null), ws = [];
   for (let i = 0; i < n; i++) {
-    const w = await fresh(), c = viewClient(w);
+    const w = await fresh(), c = viewClient(w, PLAIN);
     check(await until(() => settled(w, c)), `plain then keys: browser ${i} synced`);
     await make(w, i);
     check(await until(() => settled(w, c), 15_000), `plain then keys: browser ${i}'s files sent in the clear`);
@@ -7240,7 +7352,7 @@ async function keysOverPlainNoCopy() {
 // the newer one takes the name back.  The one out of date can't know that its own is older: beside the newer one, if that is first.
 async function keysOverPlainOlder() {
   for (const newerFirst of [false, true]) {
-    const what = `keys over plain, one browser out of date, ${newerFirst ? "the other" : "it"} first`, id = await account();
+    const what = `keys over plain, one browser out of date, ${newerFirst ? "the other" : "it"} first`, id = await account(null);
     await ctl("set", { set: { serverNotices: true } });
     const a = await fresh(), b = await fresh();
     let ca = viewClient(a), cb = viewClient(b);
@@ -7474,7 +7586,7 @@ async function offMovePlace() { await offThenOnMove("place"); }
 // (The control: one only changed on one of them is one file, with no copy.)
 async function keysOverPlainPutBack() {
   for (const [how, back, firstB] of [["by itself", true, true], ["reset by hand", true, true], ["by itself", true, false], ["by itself", false, true], ["reset by hand", false, true]]) {
-    const what = `keys over plain, ${back ? "an earlier text put back on one" : "(control) changed on one only"}, ${how}, ${firstB ? "it" : "the other"} first`, id = await account();
+    const what = `keys over plain, ${back ? "an earlier text put back on one" : "(control) changed on one only"}, ${how}, ${firstB ? "it" : "the other"} first`, id = await account(null);
     await ctl("set", { set: { serverNotices: true } });
     const a = await fresh(), b = await fresh();
     const ca = viewClient(a), cb = viewClient(b);
@@ -7510,7 +7622,7 @@ async function keysOverPlainWaiting() {
     ["nothing looked at yet", "by itself", true, false], ["waits to be sent", "by itself", true, false], ["waits to be sent, changed again", "reset by hand", true, false],
     ["waits to be sent, changed again", "by itself", false, false], ["may only read", "reset by hand", false, false],
   ]) {
-    const what = `keys over plain, a change that waits (${how})${theirs ? ", a newer text read" : ", (control) nothing newer"}, ${by}, ${firstB ? "it" : "the other"} first`, id = await account(), max = W.OUTBOX.maxRecords;
+    const what = `keys over plain, a change that waits (${how})${theirs ? ", a newer text read" : ", (control) nothing newer"}, ${by}, ${firstB ? "it" : "the other"} first`, id = await account(null), max = W.OUTBOX.maxRecords;
     const a = await fresh(), b = await fresh();
     await ctl("set", { set: { serverNotices: true } });
     const ca = viewClient(a), cs = [];
@@ -7691,7 +7803,7 @@ const keysOverPlainTrashPass = () => trashReadBefore(true, "pass"), keysOverPlai
 // (`off`: sync was then turned off here, and a file of the folder changed, which sync has not looked at: it stays as it is)
 async function trashReadBefore(off, phase, tries = 5) {
   const what = "keys over plain, a deletion read before" + (off ? ", and sync turned off" : "") + (phase ? `, before its step "${phase}"` : ""), was = { ...W.D11 };
-  await account();
+  await account(null);
   W.configureD11({ ...W.D11, chunk: 10, page: 10, planPage: 100, validatePage: 10 });
   try {
     const a = await fresh(), ca = viewClient(a), b = await fresh(), cb = viewClient(b);
@@ -7765,7 +7877,7 @@ async function trashReadBefore(off, phase, tries = 5) {
 async function keysOverPlainTabs() {
   const nm = names(), what = "keys over plain, two pages";
   localStorage.clear();
-  const id = await account(), first = await W.Workspace.open(nm), c0 = viewClient(first);
+  const id = await account(null), first = await W.Workspace.open(nm), c0 = viewClient(first);
   await first.create("/a.txt", { content: "a" });
   check(await until(() => settled(first, c0), 15_000), `${what}: (sent in the clear before)`);
   await stop(c0);
@@ -7825,7 +7937,7 @@ const allHere = async (w) => J(Object.fromEntries(await Promise.all((await all(w
 // conflict copy. In either order of the two; the file moved here, or put in Trash here, before the start over.
 async function keysOverPlainAway(how, aFirst) {
   const what = `keys over plain, a file never downloaded${how ? `, ${how} here` : ""}, ${aFirst ? "this browser first" : "the one that has it first"}`;
-  const id = await account(), a = await fresh(), b = await fresh(), real = fetch.bind(globalThis);
+  const id = await account(null), a = await fresh(), b = await fresh(), real = fetch.bind(globalThis);
   const ca = viewClient(a, { fetch: async (u, i) => ((i?.method ?? "GET") === "GET" && String(u).includes("/api/sync/v1/blob/") ? Response.json({ error: "busy" }, { status: 503 }) : real(u, i)) }), cb = viewClient(b);
   await ctl("set", { set: { serverNotices: true } });
   await b.mkdir("/d");
@@ -7943,7 +8055,7 @@ const sealedCount = async () => (await ctl("probe")).index.length;
 async function keysOverPlainClosed(place) {
   const what = `closed ${place}`, nm = names();
   localStorage.clear();
-  const id = await account(), first = await W.Workspace.open(nm), c0 = viewClient(first);
+  const id = await account(null), first = await W.Workspace.open(nm), c0 = viewClient(first);
   await first.mkdir("/d");
   for (let i = 0; i < 12; i++) await first.create(`${i % 2 ? "/d" : ""}/f${i}.txt`, { content: "file " + i });
   check(await until(() => settled(first, c0), 15_000), `${what}: (sent in the clear before)`);
@@ -8644,11 +8756,11 @@ async function docsUnderSealedHalt() {
   check(!busy(beforeF) && !busy(underF) && bare(underF) === bare(beforeF), "docs under a full sealed log: a notebook's request still reaches the server, answered as before: " + J({ beforeF, underF }));
   await ctl("sealedCap", { n: 1_000_000 });
   await stop(cf);
-  // (the control: a rebuild's halt (invalid) stops notebooks as before; on an account of its own, never sealed, so
-  // the halt is the rebuild's and nothing else's)
+  // (the control: a rebuild's halt (invalid) stops notebooks as before; on an account of its own, so the halt is the
+  // rebuild's and nothing else's)
   await account();
   const wc = await fresh();
-  const ds2 = new W.DocSync({});
+  const ds2 = new W.DocSync({ keys });
   const was2 = ds2.connected.bind(ds2);
   let link2 = null;
   ds2.connected = (l) => { link2 = l; return was2(l); };
@@ -8725,7 +8837,7 @@ async function docKeysFrozenAtHalt() {
   const wc = await fresh();
   const c = viewClient(wc, { e2e: { keys: pc, kit: f.kit } });
   check(await until(() => settled(wc, c)), "frozen at a halt, in flight: C synced");
-  await ctl("set", { set: { holdPulled: 1, serverNotices: true } });
+  await ctl("set", { set: { holdPulled: 1, holdPulledFor: wc.device, serverNotices: true } });
   const doc2 = crypto.randomUUID(), D2 = await declFor(f, f.provider, doc2, 1);
   const declared2 = await outcome(a.docDeclarations().declare(D2), 15_000);
   check(declared2.ok?.cekId === D2.cekId, "frozen at a halt, in flight: A's new document key confirmed");
@@ -9607,7 +9719,7 @@ async function sealedRebuild() {
 async function sealedRebuildPlainBefore() {
   // (an account that synced unencrypted before its key chain: the server serves the log only after those entries, while
   // its head counts them.  A rebuild with nothing after them, and one with, each ends; another device too)
-  const id = await account(), wa = await fresh(), wb = await fresh(), t = "sealed rebuild, an earlier log not served";
+  const id = await account(null), wa = await fresh(), wb = await fresh(), t = "sealed rebuild, an earlier log not served";
   const a0 = viewClient(wa);
   let a = null, b = null;
   try {
@@ -11336,7 +11448,16 @@ async function sealedRefusedTwice() {
   }
 }
 
-async function sealedRefusedSaid() {
+/** …and more of them than the list keeps of other refusals. */
+async function saidOfMany(wa, a, paths, t) {
+  W.CLIENT.maxPut = 1000;
+  for (let i = 0; i < 101; i++) await wa.create(`/m${i}.bin`, { content: bytes(1500, i) });
+  check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 101, 20_000), `${t}: every one counted: ` + J(a.status));
+  // (one message at a time: on a busy machine a hundred took over 30 s)
+  for (let i = 1; i < 101; i++) await wa.write(`/m${i}.bin`, bytes(20, i));
+  check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1 && (await paths()) === "/m0.bin", 90_000), `${t}: the hundred others smaller now: the first still counted: ` + J([a.status, await paths()]));
+}
+async function sealedRefusedSaid(many = false) {
   // (what is said of the files that stay here is what is so: kept with the refusal itself, every file counted, under its present
   // name, no longer once the server has the version or the file is gone, a new one never taken for seen, the limit a file's own)
   const f = await sealedFixture(await account()), pb = await f.device(), wa = await fresh(), wb = await fresh(), keep = { ...W.CLIENT }, t = "sealed, what is said";
@@ -11348,6 +11469,7 @@ async function sealedRefusedSaid() {
   await ctl("set", { set: { serverNotices: true } });
   try {
     check(await until(both), `${t}: both synced`);
+    if (many) return await saidOfMany(wa, a, paths, t);
     // (the page closed right after the answer was kept)
     await wa.create("/kept.txt", { content: "before" });
     check(await until(async () => (await contentOf(wb, "/kept.txt")) === "before" && (await both()), 15_000), `${t}: (there on both)`);
@@ -11357,7 +11479,8 @@ async function sealedRefusedSaid() {
     ob.acked = async (...x) => { await acked(...x); cut = true; await new Promise(() => {}); };
     await wa.write("/kept.txt", "only here");
     check(await until(() => cut, 15_000), `${t}: (refused, and the page closed there)`);
-    await stopD(a).catch(() => {});
+    // (its run never ends, as its answer's handling doesn't: stopped, and not waited for longer than a step's time)
+    await (D ? stopD(a) : Promise.race([stop(a), sleep(5000)])).catch(() => {});
     a = viewClient(wa, sealedWith(f));
     check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1, 15_000) && (await paths()) === "/kept.txt" && (await contentOf(wa, "/kept.txt")) === "only here", `${t}, the page closed right after the refusal: named and counted: ` + J([a.status, await list()]));
     // (the other device renames it, then has the same contents)
@@ -11395,13 +11518,6 @@ async function sealedRefusedSaid() {
     await wa.emptyTrash();
     hold = false;
     check(await until(async () => (await settled(wa, a)) && (await outbox(wa)) === 0, 20_000) && !a.status.stays && (await list()).length === 0, `${t}: deleted for good before its answer: nothing said: ` + J([a.status, await list()]));
-    // (more of them than the list keeps of other refusals)
-    W.CLIENT.maxPut = 1000;
-    for (let i = 0; i < 101; i++) await wa.create(`/m${i}.bin`, { content: bytes(1500, i) });
-    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 101, 20_000), `${t}: every one counted: ` + J(a.status));
-    // (one message at a time: on a busy machine a hundred took over 30 s)
-    for (let i = 1; i < 101; i++) await wa.write(`/m${i}.bin`, bytes(20, i));
-    check(await until(async () => (await settled(wa, a)) && a.status.stays?.n === 1 && (await paths()) === "/m0.bin", 90_000), `${t}: the hundred others smaller now: the first still counted: ` + J([a.status, await paths()]));
   } finally {
     await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
     Object.assign(W.CLIENT, keep);
@@ -11409,6 +11525,7 @@ async function sealedRefusedSaid() {
     await stop(b);
   }
 }
+const sealedRefusedSaidMany = () => sealedRefusedSaid(true);
 
 async function sealedAgainRoom() {
   // (a full outbox whose first record goes once more, each after it under the next number: within its bounds all the same,
@@ -11554,10 +11671,11 @@ async function sealedNothingDecided() {
     const said = () => c.status.state === "paused" && /doesn't take this device's changes as the next ones.*Reload the page to try again/.test(c.status.reason ?? "");
     check(await until(said, 10_000) && sends === 2 && c.debug().halted === "unplaced" && (await outbox(w)) === 1, `${t}, each time: two sends, then stopped, said, the change kept: ` + J([sends, c.status, await outbox(w)]));
     await w.mkdir("/more");
+    const had = c.stats.connects;
     await ctl("closeAll");
-    await until(() => c.stats.connects >= 2 && c.debug().halted === "unplaced", 10_000);
+    await until(() => c.stats.connects > had && c.debug().halted === "unplaced" && said(), 20_000);
     await sleep(1000);
-    check(sends === 2 && said(), `${t}, each time: …nothing more, on another connection either: ` + J([sends, c.stats.connects, c.status]));
+    check(sends === 2 && c.stats.connects > had && said(), `${t}, each time: …nothing more, on another connection either: ` + J([sends, c.stats.connects, c.status]));
     await stop(c);
     none = 0;
     c = start();
@@ -12239,7 +12357,8 @@ async function editInReusedFolder(kitOf) {
         for (const w of [x.wa, x.wb]) {
           const o = await inTrash(w, old), files = (await w.list("/", { recursive: true })).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash"));
           check(!!o && (await contentOf(w, o.path + "/c/old.txt")) === "old", `${t}: the older folder still in Trash, with its file: ` + (await tree(w)));
-          check((await Promise.all(files.map((e) => contentOf(w, e.path)))).includes("one two three"), `${t}: the last text is there: ` + (await tree(w)));
+          // (a file's bytes come after its entry)
+          check(await until(async () => { const has = await Promise.all(files.map((e) => contentOf(w, e.path).catch(() => null))); return has.includes("one two three") && has.every((x) => typeof x === "string"); }, 10_000), `${t}: the last text is there, and every file's contents: ` + (await tree(w)));
         }
       } finally { await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(b2); }
     }
@@ -12477,7 +12596,7 @@ const CASES = {
   readoptedPurged,
   overtakenTrash,
   overtakenAway,
-  overtakenOffline,
+  overtakenOffline, overtakenOffline2, overtakenOffline3,
   overtakenModel,
   overtakenThree,
   overtakenOwnLater,
@@ -12604,7 +12723,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
-  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
+  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedRefusedSaidMany, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
@@ -12736,7 +12855,7 @@ export async function run(only = "", skip = "") {
     if (skipped.includes(name)) continue;
     window.progress = { name, checks: results.length };
     try {
-      await f();
+      await inCase(name, f);
     } catch (e) {
       check(false, `${name}: threw ${e?.stack ?? e}`);
     }
@@ -12879,7 +12998,7 @@ async function runDiagnostic(table, only, skip, budgets) {
       d.owners = [];
       d.caseDeadline = now() + caseBound(budgets, name);
       try {
-        await f();
+        await inCase(name, f);
         cs.outcome = "ok";
       } catch (e) {
         cs.outcome = e instanceof StepTimeout ? `timeout: ${e.step}` : `threw: ${e?.message ?? e}`;
