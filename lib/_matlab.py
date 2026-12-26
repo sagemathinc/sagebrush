@@ -6261,7 +6261,8 @@ def display(name, v, ctx=None):
             body = "\n\n".join(_blocks(pv)[1]) if loose else "\n".join(_blocks(pv)[1])
             _write(("\n%s%s =\n\n%s\n\n" if loose else "%s%s =\n%s\n") % (name, suffix, body))
         return
-    head, body, obj = _blocks(v)
+    # (named: an inline function's display has the name in its body)
+    head, body, obj = v.named(name) if hasattr(v, "named") else _blocks(v)
     if _doc_layout():
         t = type(v)
         if head:
