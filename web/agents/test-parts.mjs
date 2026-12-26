@@ -51,10 +51,16 @@ async function stop(part) {
   }
   clear(part);
 }
-/** In a part: if the suite is killed, nothing can stop its parts any more: each ends itself, with what it started. */
+/** In a part: if the suite is killed, nothing can stop its parts any more, so each ends itself, with what it started:
+ *  within a second, or at once when it prints (nobody reads that now) or ends. */
 function endWithSuite() {
-  const suite = process.env.SB_TEST_SUITE;
-  if (suite) setInterval(() => { try { process.kill(+suite, 0); } catch { try { process.kill(-process.pid, "SIGKILL"); } catch { process.exit(1); } } }, 1000).unref();
+  const suite = Number(process.env.SB_TEST_SUITE);
+  if (!suite) return;
+  const end = () => { try { process.kill(-process.pid, "SIGKILL"); } catch { process.exit(1); } };
+  const look = () => { if (process.ppid !== suite) return end(); try { process.kill(suite, 0); } catch { end(); } };
+  setInterval(look, 1000).unref();
+  process.on("exit", look);
+  for (const s of [process.stdout, process.stderr]) s.on("error", end);
 }
 
 /** In the process started: starts the parts, prints what they print, ends with their result, and never comes back. In
