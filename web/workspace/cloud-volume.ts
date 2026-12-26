@@ -869,7 +869,8 @@ export class VolumeSync {
     return { base, local, skipped, known, missing };
   }
 
-  private baseKey() {
+  /** What the record of this folder, on this device, with this volume is kept under. */
+  baseKey() {
     const key = `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
     return this.files.scope === undefined ? key : `sagebrush-cloud-folder:${JSON.stringify([this.vid, this.o.device, this.files.scope])}`;
   }
