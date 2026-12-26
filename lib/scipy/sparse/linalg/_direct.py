@@ -5,6 +5,7 @@ import operator
 import warnings
 from heapq import heappush, heappop
 import numpy as np
+from numpy.linalg import LinAlgError
 from .._arrays import SparseEfficiencyWarning, csc_array, issparse, _new, _workspace
 from ._operator import _unsupported
 from ._ordering import blocks, inverse, ordering
@@ -108,7 +109,9 @@ def _options(ilu, spec, threshold, relax, panel, options, drop=None, fill=None, 
 
 
 def _magnitude(x):
-    return abs(x.real) + abs(x.imag)
+    size = abs(x.real) + abs(x.imag)
+    # SuperLU's comparisons pass over NaN, so it never becomes a pivot.
+    return size if size == size else 0.
 
 
 def _divide(a, b):
@@ -150,6 +153,7 @@ def _factor(A, options, ilu=False):
     count = 0
     starts = []
     independent = True
+    tied = False
     eps = float(np.finfo(A.dtype).eps)
     # A left-looking factorization. Each column visits only the prior
     # pivots it reaches through L. Keep row IDs until all pivots are known.
@@ -204,7 +208,9 @@ def _factor(A, options, ilu=False):
                 pivot = j
             elif u and any(i != pivot and largest - _magnitude(work.get(i, 0)) <= eps * largest
                            for i in pool):
-                _unsupported("SuperLU tied off-diagonal pivots after elimination")
+                # Rounding decides which row SuperLU takes. Each choice solves
+                # the system, but only one gives its factors.
+                tied = True
             pos = pool.index(pivot)
             pool[0], pool[pos] = pool[pos], pool[0]
             pool.pop(0)
@@ -246,17 +252,18 @@ def _factor(A, options, ilu=False):
                   and all(all(i <= j or i == n-1 for i in col) for j, col in enumerate(columns)))
         if not (dense or band or border):
             count = None
-    return SuperLU(A.dtype, order, pivots, lower, upper, count, starts)
+    return SuperLU(A.dtype, order, pivots, lower, upper, count, starts, tied)
 
 
 class SuperLU:
     """Reusable PAQ = LU decomposition. Public CSC factors are snapshots."""
     __module__ = "builtins"
 
-    def __init__(self, dtype, order, pivots, lower, upper, count, starts):
+    def __init__(self, dtype, order, pivots, lower, upper, count, starts, tied=False):
         self._dtype = dtype
         self._order, self._pivots = order, pivots
-        self.perm_r = np.array(inverse(pivots), dtype=np.int32)
+        self._tied = tied
+        self._perm_r = np.array(inverse(pivots), dtype=np.int32)
         self.perm_c = np.array(inverse(order), dtype=np.int32)
         self.shape = (len(order), len(order))
         self._count = count
@@ -264,8 +271,18 @@ class SuperLU:
         self._lower, self._upper = lower, upper
         self._L = self._U = None
 
+    def _chosen(self):
+        if self._tied:
+            _unsupported("SuperLU tied off-diagonal pivots after elimination")
+
+    @property
+    def perm_r(self):
+        self._chosen()
+        return self._perm_r
+
     @property
     def nnz(self):
+        self._chosen()
         if self._count is None:
             _unsupported("SuperLU nnz for interacting supernodes")
         return self._count
@@ -278,12 +295,14 @@ class SuperLU:
 
     @property
     def L(self):
+        self._chosen()
         if self._L is None:
             self._L = self._matrix(self._lower, True)
         return self._L
 
     @property
     def U(self):
+        self._chosen()
         if self._U is None:
             self._U = self._matrix(self._upper, False)
         return self._U
@@ -449,3 +468,75 @@ def spsolve(A, b, permc_spec=None, use_umfpack=True):
     else:
         x = lu.solve(b, "T" if csr else "N")
     return x.ravel() if vector else x
+
+
+def spsolve_triangular(A, b, lower=True, overwrite_A=False, overwrite_b=False, unit_diagonal=False):
+    """Solve a sparse triangular system for a vector or block of right hand sides."""
+    if not issparse(A) or A.format not in ("csc", "csr"):
+        warnings.warn("CSC or CSR matrix format is required. Converting to CSC matrix.",
+                      SparseEfficiencyWarning, stacklevel=2)
+        A = csc_array(A)
+    n = A.shape[0]
+    if n != A.shape[1]:
+        raise ValueError(f"A must be a square matrix but its shape is {A.shape}.")
+    diag = A.diagonal()
+    if unit_diagonal:
+        diag = np.ones_like(diag)
+    elif np.any(diag == 0):
+        raise LinAlgError("A is singular: zero entry on diagonal.")
+    b = np.asanyarray(b)
+    if b.ndim not in (1, 2):
+        raise ValueError(f"b must have 1 or 2 dims but its shape is {b.shape}.")
+    if b.shape[0] != n:
+        raise ValueError("The size of the dimensions of A must be equal to the size of the first "
+                         f"dimension of b but the shape of A is {A.shape} and the shape of b is {b.shape}.")
+    with np.errstate(over="ignore"):
+        scale = 1 / diag
+    if unit_diagonal:
+        scale = diag
+    dtype = np.promote_types(np.promote_types(scale.dtype, np.float32), b.dtype)
+    if dtype.name not in ("float32", "float64", "complex64", "complex128"):
+        raise TypeError("nzvals is not of a type supported by SuperLU")
+    _workspace("Sparse triangular solve", 1024*n + 256*A.nnz)
+    columns = [{} for _ in range(n)]
+    for i, j, v in A._entries():
+        if i != j:
+            columns[j][i] = columns[j].get(i, 0) + v
+    columns = [{i: v for i, v in col.items() if v != 0} for col in columns]
+    if any(i < j if lower else i > j for j, col in enumerate(columns) for i in col):
+        # SciPy documents this error but returns wrong numbers instead.
+        raise LinAlgError("A is not triangular: nonzero entry %s the diagonal."
+                          % ("above" if lower else "below"))
+    b = b.astype(dtype)
+
+    # As in SciPy, solve with the columns of A divided by their diagonal
+    # entries, then divide the solution. A CSR matrix is solved by rows,
+    # as the transpose of a CSC matrix.
+    byrow = A.format == "csr"
+    single = dtype.name in ("float32", "complex64")
+    half, unit = [{} for _ in range(n)], []
+    with np.errstate(all="ignore"):
+        for j, col in enumerate(columns):
+            one = dtype.type(1)
+            unit.append({j: one if single else one.item()})
+            for i, v in col.items():
+                v = dtype.type(v * scale[j])
+                half[i if byrow else j][j if byrow else i] = v if single else v.item()
+        if lower != byrow:
+            factors = half, unit
+        else:
+            factors = [{} for _ in range(n)], [{**col, **unit[j]} for j, col in enumerate(half)]
+        order = list(range(n))
+        x = SuperLU(dtype, order, order, *factors, None, order).solve(b, "T" if byrow else "N")
+        if not unit_diagonal:
+            x = x * scale.reshape((n,) + (1,) * (b.ndim - 1))
+    if not np.isfinite(x).all():
+        # A tiny diagonal entry has no finite reciprocal, but the solution
+        # may be finite. Divide by the entries themselves.
+        x = b
+        for j in range(n) if lower else reversed(range(n)):
+            if not unit_diagonal:
+                x[j] = x[j] / diag[j]
+            for i, v in columns[j].items():
+                x[i] = x[i] - v * x[j]
+    return x
