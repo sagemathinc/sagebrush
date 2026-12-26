@@ -81,7 +81,7 @@ reflected
 [0, 1, 0, 0, 1, 1] False False True
 [0, 1, 1, 1, 0, 0] True True False
 [d, -zeta8^3 + zeta8, a, b] a b
-True False True True
+True 2 == I True I != 2
 2
 True True
 [0, 1, 0, 0, 1, 1] False False True

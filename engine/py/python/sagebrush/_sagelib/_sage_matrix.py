@@ -586,6 +586,37 @@ class _FixedLength(list):
         return _vector_of, (type(self), list(list.__iter__(self)), dict(self.__dict__))
 
 
+def _integer_order(x, scalar, op):
+    """Compare in row order against an integral multiple of the identity."""
+    shape = _ffmat()._shape(x)
+    if shape is None:
+        return NotImplemented
+    kind, base, rows, ncols = shape
+    if scalar and (kind == "vector" or len(rows) != ncols):
+        return NotImplemented
+    zero = base(0)
+    diagonal = base(int(scalar)) if scalar else zero
+    for i, row in enumerate(rows):
+        for j, value in enumerate(list.__iter__(row)):
+            target = diagonal if i == j else zero
+            if value != target:
+                result = op(value, target)
+                return result if kind == "vector" else bool(result)
+    return op(0, 0)
+
+
+def _integer_orders():
+    def method(op, name):
+        def compare(self, other):
+            if type(other) in (int, bool):
+                return _integer_order(self, other, op)
+            if isinstance(self, list):
+                return getattr(list, name)(self, other)
+            return NotImplemented
+        return compare
+    return tuple(method(getattr(_operator, op), "__%s__" % op) for op in ("lt", "le", "gt", "ge"))
+
+
 @_meet_symbolic
 class Vector(_FixedLength):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -616,6 +647,8 @@ class Vector(_FixedLength):
         if P is not None:
             entries, self._ring = rows[0], P
         list.__init__(self, entries)
+
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -2340,6 +2373,8 @@ class Matrix:
         if self._base is sa.QQ or self._base is sa.ZZ:
             return _exact_in(self._base, x)
         return _norm(x)
+
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
 
     def __eq__(self, other):
         """Equality through coercion, as Sage: the images in the common
