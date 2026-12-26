@@ -16,7 +16,7 @@ import { CloudError } from "./cloud-client.ts";
 import { mockCore } from "./cloud-core-mock.ts";
 import { mergeBoth } from "./merge-both.ts";
 import { RecordStore } from "./record-store.ts";
-import { fakeIndexedDB, KeyRange } from "../cloud/sync/fake-idb.mjs";
+import { fakeIndexedDB, KeyRange } from "./fake-idb.mjs";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { mergeLines } from "./merge-lines.ts";
 import { mergeText } from "./review/merge3.ts";
