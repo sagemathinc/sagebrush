@@ -73,7 +73,7 @@ export function openGlobal(o: GlobalOptions) {
   let back = 0;
   const clock = join(o.dir, "clock.json"), clockMac = (ms: number) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global clock, v1", ms])).digest("hex");
   try { const x = JSON.parse(readFileSync(clock, "utf8")); if (Number.isSafeInteger(x.back) && x.back > 0 && same(clockMac(x.back), x.mac)) back = x.back; } catch {}
-  const listeners: ((came: Kept[]) => void)[] = [], leaving: ((thread: string) => void)[] = [];
+  const listeners: ((came: Kept[]) => void)[] = [], leaving: ((thread: string, goes: Kept[], over: boolean) => void)[] = [];
   const agesAt = join(o.dir, "ages.json"), had = new Map<string, number>();
   let was: Ages | null = null, noAges = "", every: ReturnType<typeof setInterval> | undefined;
   // (never written over then, a newer host's say: so nothing goes, as it would come back)
@@ -110,13 +110,17 @@ export function openGlobal(o: GlobalOptions) {
     const l = (about.get(k.rec.of) ?? []).filter((x) => x.id !== k.id);
     if (l.length) about.set(k.rec.of, l); else about.delete(k.rec.of);
   }
+  /** Whether this host's own board has what is said in those of a thread, and says so: before any of them goes. */
+  function kept(of: string, l: Kept[], over: boolean): boolean {
+    try { for (const f of leaving) f(of, l, over); return true; } catch (e) { log(`[global] ${of} isn't cleared out: ${(e as Error).message}`); return false; }
+  }
   /** Threads in which nobody has said anything for weeks go (records.ts, threadOver). This host's own board keeps them, and
    *  its agents find them there: it has taken what it needs before anything goes, and what goes is noted before too. */
   function clear(): number {
     setBack();
     age = livedAt(age, now());
     if (noAges) return 0;
-    const goes = goesNow(about, gone, hadFor, (of) => { try { for (const f of leaving) f(of); return true; } catch (e) { log(`[global] ${of} isn't cleared out: ${(e as Error).message}`); return false; } });
+    const goes = goesNow(about, gone, hadFor, (of, l) => kept(of, l, true));
     const next = new Gone(gone.list()), ids = new Set(goes.flatMap(([, l]) => l));
     for (const x of goes) next.add(...x);
     try { writeState(agesAt, AGES, { ...age, had: Object.fromEntries([...had].filter(([id]) => !ids.has(id))), gone: next.list() }); } catch (e) {
@@ -133,7 +137,7 @@ export function openGlobal(o: GlobalOptions) {
     const t = now() + back;
     if (t - (looked.get(share) ?? -Infinity) < 60_000) return false;
     looked.set(share, t);
-    const l = shares.oldest(spent(all.values(), from, now(), (of) => gone.over(of)), share);
+    const l = shares.oldest(spent(all.values(), from, now(), (of) => gone.over(of)), share).filter((x) => !x.l.some((k) => k.rec.kind === "post") || kept(x.of, x.l, false));
     if (!l.length) return false;
     // (written before anything goes: what is on it and here still as the host starts goes then)
     const next = new LetGo(letGo.list());
@@ -318,8 +322,9 @@ export function openGlobal(o: GlobalOptions) {
     stop: () => { clearInterval(every); every = undefined; },
     /** whether that thread went from here: what stays of it says only that it ended */
     over: (thread: string) => gone.over(thread),
-    /** told of a thread before its records go; one that throws keeps it here */
-    onLeave: (f: (thread: string) => void) => { leaving.push(f); },
+    /** told of a thread before these of it go (over: all of it does, but for what stays of such a one); one that throws keeps
+     *  them here */
+    onLeave: (f: (thread: string, goes: Kept[], over: boolean) => void) => { leaving.push(f); },
     all: () => { setBack(); return all.values(); }, of: (id: string): Kept[] => { setBack(); return about.get(id) ?? []; }, get: (id: string) => all.get(id), /** it went from here, to make room or with its thread */ gone: (id: string) => letGo.has(id) || gone.has(id), /** all of it went, to make room */ went: (of: string) => letGo.some(of) && !about.has(of), count: () => all.size,
     /** how long this host has had one, for whoever it's given to */
     age: (k: Kept) => { setBack(); return Math.max(0, now() - (all.get(k.id) ?? k).since); },

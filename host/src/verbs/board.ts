@@ -41,6 +41,7 @@ import type { Device, PersonPost } from "../board/person.ts";
 import { FROM, headOf, KEEP_MAX, keepable, keptNote } from "../board/kept.ts";
 import type { Memory } from "../memory/store.ts";
 import { type Board, isPerson, line, nameOf, PAGE_ONLY, type Post, type State, type Thread, THREAD_RE, SCOPE_RE } from "../board/store.ts";
+import { NO_START } from "../global/records.ts";
 import { MASKED } from "../secrets.ts";
 import { type CallContext, CLIENT_KINDS, obj, str, VerbError, type VerbTable } from "../verbs.ts";
 import { PAGE_BYTES } from "./memory.ts";
@@ -95,7 +96,9 @@ export function registerBoardVerbs(t: VerbTable, board: Board, w: BoardWith) {
     for (const chat of w.reach(x).wakes) { if (gave.has(chat)) { n.had++; continue; } const r = w.wake(chat, `[the message board] The person posted ${x.id} in thread ${x.thread} and asks you to act on it now. It comes with this message, unless you were given it before or it no longer holds: then there's nothing more to do for it.`, wakeKey(x, chat)); if (r) n[r === "had" ? "had" : "wakes"]++; }
     return n;
   }
-  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: x.title, scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
+  /** (where the records no longer have its thread's start, this host's own board does) */
+  const titleOf = (x: PersonPost) => (x.title === NO_START ? board.get(x.thread)?.title ?? x.title : x.title);
+  const mine = (x: PersonPost) => ({ id: x.id, ...(x.doubt || !paired(x.changed?.device ?? x.device) ? { reads: keepable(x.text) } : {}), thread: x.thread, title: titleOf(x), scope: board.called(x.scope), n: x.n, at: x.at, by: { person: true }, text: x.text, to: x.to.map(board.called), version: x.version, device: x.device, holds: board.person!.holds(x), ...(x.until !== undefined ? { until: x.until } : {}), ...(x.changed ? { changed: x.changed } : {}), ...(x.ended ? { ended: x.ended } : {}), ...(x.doubt ? { doubt: true } : {}), ...(paired(x.changed?.device ?? x.device) ? {} : { unpaired: true }) });
   /** memory's notes, as they're shown (one is compared with a proposal's text, which is masked too) */
   const noted = { get: (id: string) => { const n = w.memory.get(id); return n && w.memory.shown(n); }, all: () => w.memory.shownAll(w.memory.all()) };
   /** A proposal: with the text that would be kept, or with what its note in memory is now. */

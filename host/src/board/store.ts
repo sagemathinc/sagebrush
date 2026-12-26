@@ -24,7 +24,7 @@ import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Device, Person, PersonPost } from "./person.ts";
 import { everywhere } from "../global/everywhere.ts";
-import { CLAIM_MS } from "../global/records.ts";
+import { CLAIM_MS, NO_START } from "../global/records.ts";
 import { type Author, type By, cut, DIGEST_LINES, DIGEST_WORDS, INSTRUCTIONS_BUDGET, isPerson, line, nameOf, PER_HOUR, POST_KINDS, type PostKind, POSTS_MAX, QUIET_DAYS, quoted, READ_BUDGET, standingOf, TEXT_MAX, TITLE_MAX, words } from "./words.ts";
 
 export * from "./words.ts";
@@ -201,15 +201,18 @@ export function openBoard(o: BoardOptions) {
   }
   /** A global thread as the records have it (global/board.ts), kept as this host's threads are. Its posts keep their place
    *  among those here, which is by when they came: so what comes late is still told of. Never over a thread of another scope. */
-  function adopt(t: Omit<Thread, "posts"> & { posts: Omit<Post, "n">[] }): void {
+  function adopt({ noStart, decides, ...t }: Omit<Thread, "posts"> & { posts: Omit<Post, "n">[]; /** the records don't have its first post */ noStart?: boolean; /** what the person made of proposals the records don't have */ decides?: Map<string, Decided> }): void {
     const was = threads.get(t.id);
     if (t.scope !== "global" || (was && was.scope !== "global") || unread.has(t.id)) return;
+    // (nothing to show yet; or its file, which may be all there is of the rest, isn't as this host wrote it)
+    if (noStart && (was ? was.untrusted : !t.posts.length)) return;
     const had = new Map((was?.untrusted ? [] : was?.posts ?? []).map((p) => [p.id, p.n]));
     let top = seq;
     // (masked as it's kept, or it would seem changed every time; the records themselves never change)
     // (a thread whose records went, and that is one again: what doesn't come back with it stays, where it was)
-    const its = new Map(t.posts.map((p) => [p.id, p])), old = was?.untrusted ? [] : was?.posts ?? [], posts = old.some((p) => !its.has(p.id)) ? [...old.map((p) => its.get(p.id) ?? p), ...t.posts.filter((p) => !had.has(p.id))] : t.posts;
-    const next = masked({ ...t, posts: posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
+    const its = new Map(t.posts.map((p) => [p.id, p])), old = was?.untrusted ? [] : was?.posts ?? [], more = old.some((p) => !its.has(p.id));
+    const own = (p: Post) => { const d = p.kind === "proposal" ? decides?.get(p.id) : undefined; return d ? { ...p, decided: d } : p; }, posts = more ? [...old.map((p) => its.get(p.id) ?? own(p)), ...t.posts.filter((p) => !had.has(p.id))] : t.posts;
+    const next = masked({ ...t, ...(noStart && was ? { title: was.title, created: was.created } : {}), ...(more ? { updated: Math.max(was!.updated, t.updated) } : {}), posts: posts.map((p) => ({ ...p, n: had.get(p.id) ?? ++top })) }, known());
     if (was && !was.untrusted && macOf(was) === macOf(next)) return;
     // (whose it was before these: another's may have lapsed since the file was written)
     const mine = holder.get(t.id) ?? was?.claim?.by.conversation;
@@ -220,14 +223,26 @@ export function openBoard(o: BoardOptions) {
     if (mine && CHAT_RE.test(mine) && still && c && c.by.conversation !== mine) lost.set(mine, (lost.get(mine) ?? new Set()).add(t.id)); else if (c) lost.get(c.by.conversation)?.delete(t.id);
   }
   /** A global thread's records are about to go: what the person said there, which only those have, is kept in its file from
-   *  now on. They ended all of it, or the thread wouldn't go. ids: its posts. Whether that file has all of them now. */
-  function leave(id: string, ids: string[]): boolean {
+   *  now on. They ended all of it, or the thread wouldn't go. ids: its posts. Whether that file has all of them now, as it's
+   *  read back from the disk. over: false where only some posts of agents' go, and the person's words stay. */
+  function leave(id: string, ids: string[], over = true): boolean {
     const t = threads.get(id);
     if (!t || t.scope !== "global" || t.untrusted) return false;
+    if (!over) return ids.every((x) => t.posts.some((p) => p.id === x)) && onDisk(t);
     const posts = t.posts.map((p) => { const x = theirs(t, p); return x?.ended ? { ...p, text: x.text, ended: x.ended.how } : p; }), here = new Set(posts.map((p) => p.id));
     if (!ids.every((x) => here.has(x)) || posts.some((p) => isPerson(p.by) && !p.ended)) return false;
     if (posts.some((p, i) => p !== t.posts[i] && (p.text !== t.posts[i].text || p.ended !== t.posts[i].ended))) save({ ...t, posts });
-    return true;
+    return onDisk(threads.get(id)!);
+  }
+  /** Whether a thread's file has each of its posts as they are here. One that's gone, or older, is written again; one that
+   *  isn't as this host wrote it is left as it is. */
+  function onDisk(t: Thread, again = true): boolean {
+    let k: Kept | null = null;
+    try { k = readState(join(dir, `${t.id}.json`), THREAD_STATE); } catch { return false; }
+    if (k && (k.thread.id !== t.id || !same(macOf(k.thread), k.mac))) return false;
+    const its = new Map(k?.thread.posts.map((p) => [p.id, p]));
+    if (t.posts.every((p) => { const x = its.get(p.id); return !!x && x.text === p.text && x.ended === p.ended; })) return true;
+    return again && onDisk(save(t), false);
   }
   /** Whether what this agent writes in that scope would say a name with a key in it: its own handle, or the group. */
   const named = (who: Author, scope: string) => inName([who.handle, scope], known());
@@ -396,7 +411,7 @@ export function openBoard(o: BoardOptions) {
     if (t.untrusted) return no(changed);
     if (t.done) return convOf(t.done.by) === who.conversation ? { ok: true, thread: t } : no(`it's done already: ${nameOf(t.done.by)} said so`);
     const c = claimOf(t);
-    if (c ? c.by.conversation !== who.conversation : convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
+    if (c ? c.by.conversation !== who.conversation : t.title === NO_START || convOf(t.posts[0].by) !== who.conversation) return no(c ? `${nameOf(c.by)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = named(who, t.scope) ? NAMED : refusal(who, text);
     if (why) return no(why);
     const result = mask(text as string), p = make(who, "note", result), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind: "note", text: p.text } }, { kind: "done", data: {} }], who);

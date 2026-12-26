@@ -120,7 +120,8 @@ export function spent(all: Iterable<Kept>, from: string, now: number, over: (thr
       if (whole && c.rec.data.archived === true && l.every((k) => k.rec.data.replaces === undefined)) out.push(all1());
       else if (plain) out.push(...l.filter((k) => its(k) && !stay.includes(k)).map(one));
     } else {
-      const done = (x: Kept[]) => boardOf(x, now, of).get(of)?.done;
+      // (one whose start isn't here: that may be on its way)
+      const done = (x: Kept[]) => { const t = boardOf(x, now, of).get(of); return t?.noStart ? undefined : t?.done; };
       if (over(of)) { if (whole) out.push(all1()); continue; }
       if (!done(l)) continue;
       const posts = l.filter((k) => k.rec.kind === "post"), stay = [posts[0], posts.at(-1)!], go = l.filter((k) => its(k) && !stay.includes(k) && (k.rec.kind === "claim" || (k.rec.kind === "post" && k.rec.data.title === undefined)));

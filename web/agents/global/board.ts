@@ -46,7 +46,8 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
       if (x.claim) lapse = Math.min(lapse, x.claim.until);
       for (const p of x.posts) if (p.by === "person") { const was = own.get(p.id); if (!was || x.id < was.t.id) own.set(p.id, { t: x, p }); }
       // (one that went isn't listed; what the person said there is known to have ended)
-      if (copy.over(x.id)) threads.delete(x.id);
+      // (nor one of which there's no post here: only that it's done, say)
+      if (copy.over(x.id) || !x.posts.length) threads.delete(x.id);
     }
     for (const r of copy.rows()) if (r.rec.kind === "post") { const p = `${r.rec.of} ${r.rec.data.post}`; came.set(p, Math.min(came.get(p) ?? Infinity, r.got)); top = Math.max(top, r.got); }
     return threads;
@@ -99,7 +100,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   /** The person's next version of a post, signed; of one that says it's theirs, their first. */
   async function sign(t: GThread, p: GPost, what: Partial<PostData>): Promise<At> {
     // (the title they were shown, in the thread's first post alone)
-    const title = t.posts[0].id === p.id ? t.title : undefined;
+    const title = t.posts[0].id === p.id && !t.noStart ? t.title : undefined;
     await copy.make("post", t.id, { post: p.id, ...(title ? { title } : {}), kind: "note", text: p.text, ...(p.until !== undefined ? { until: p.until } : {}), ...what } satisfies PostData, "person");
     return findPost(p.id, t.id)!;
   }
@@ -216,7 +217,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     const t = get(id);
     if (!t) return noThread(id);
     if (t.done) return isMine(t.done.by, chat) ? { ok: true, t } : no(`it's done already: ${named(t.done.by, chat)} said so`);
-    if (t.claim ? !isMine(t.claim.by, chat) : !isMine(t.posts[0].by, chat)) return no(t.claim ? `${named(t.claim.by, chat)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
+    if (t.claim ? !isMine(t.claim.by, chat) : t.noStart || !isMine(t.posts[0].by, chat)) return no(t.claim ? `${named(t.claim.by, chat)} has it: reply there` : "claim it first (board_claim): only the agent that has a thread, or the one that started it, ends it");
     const why = badWords(text) ?? tooMany(chat);
     if (why) return no(why);
     // (both or neither: tried again, the result would be there twice)

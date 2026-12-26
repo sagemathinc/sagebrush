@@ -3,7 +3,7 @@
 // keeps what was said there; nothing goes that isn't noted first; and notes stay, every version.
 //   bun host/test/test-global-clear.mjs
 // ci: checks.1 order=63 runner=bun
-import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { openBoard } from "../src/board/store.ts";
@@ -300,6 +300,53 @@ const start = (name, now) => {
   const g = new Gone(), step = () => { const l = goesNow(all, g, () => 20 * DAY, () => true); for (const [o, ids, stayed] of l) { g.add(o, ids, stayed); const l1 = all.get(o).filter((k) => !ids.includes(k.id)); if (l1.length) all.set(o, l1); else all.delete(o); } return l; };
   step(); const left = [...all.values()].flat(), again = step();
   ok(left.length === ENDS_MAX && !left.some((k) => [0, 1, 2, 3, 4].some((i) => k.id === at(i, 1))) && g.has(at(0, 1)) && !again.length, "of agents' threads that went, the latest so many ends stay", [left.length, again.length]);
+}
+// ---- the connection is cut before all of a thread that went has come again: what somebody wrote there is on no other board
+{
+  const t = { now: T0 }, now = () => t.now, me1 = { conversation: "a".repeat(16) }, F = start("cut-from", now); let h = start("cut-to", now);
+  const again = () => { h.G.stop(); h = start("cut-to", now); }, find = (q) => h.board.search(q, scopes).filter((x) => x.thread.id === of(1)).length, look = () => [h.texts(1), h.board.get(of(1))?.title, find("Friday"), find("Thursday")].join("|"), all = "First,How about Friday?,Thursday works|Which day|1|1";
+  F.say(1, 1, "First", "Which day"); give(F.G, h.G); pass(t, 61, h.G); const went = h.G.over(of(1)), only1 = (id) => h.G.add([...F.G.of(of(1))].filter((k) => k.rec.data.post === post(id)).map((k) => k.rec), "hostF");
+  F.say(1, 2, "How about Friday?"); only1(2); const r = h.board.reply(of(1), { text: "Thursday works" }, me1, scopes), l = [look()]; again(); l.push(look());
+  ok(went && r.ok && r.thread.posts.length === 3 && l.every((x) => x === all), "a reply in a thread whose start went from here, and one written here then: both are there with the start this host's own board has, found by a search, also after a restart", [went, r.ok, l]);
+  pass(t, 61, h.G); const over = h.G.over(of(1)), l2 = [look()], file = h.file(1); again(); l2.push(look());
+  ok(over && l2.every((x) => x === all) && /Friday/.test(file) && /Thursday/.test(file), "…and they go from the records only as the board's own file has each of them", [over, l2]);
+  // (the board can't take them, and somebody looks at the thread alone: it's there)
+  F.say(1, 3, "Or Saturday"); const threads = join(home, "cut-to-board", "threads"); renameSync(threads, `${threads}.away`); only1(3); pass(t, 61, h.G); const kept = [is(h.G, 1), h.G.of(of(1)).length, h.texts(1)];
+  renameSync(`${threads}.away`, threads); again(); const came = h.texts(1); pass(t, 1, h.G);
+  ok(kept.join("|") === "true,1|First,How about Friday?,Thursday works".replace(",1|", "|1|") && /Or Saturday$/.test(came) && /Or Saturday/.test(h.file(1)), "one that the board's file doesn't have stays with the records, however old it is", [kept, came]);
+  // (its start never was here)
+  h.say(2, 21, "Nobody knows what this answers"); const s1 = [h.board.get(of(2))?.title, h.texts(2), h.board.search("answers", scopes).length]; pass(t, 61, h.G); again();
+  ok(/start of this thread/.test(s1[0]) && s1[1] === "Nobody knows what this answers" && s1[2] === 1 && h.G.over(of(2)) && h.texts(2) === s1[1], "a reply whose thread's start never comes: shown as that, and on this host's own board once it goes", [s1, h.texts(2)]);
+  h.say(3, 32, "second"); const n0 = h.texts(3); h.say(3, 31, "first", "In two parts"); ok(n0 === "second" && h.board.get(of(3)).title === "In two parts" && h.board.get(of(3)).posts.length === 2, "…and one whose start comes later has its title then", [n0, h.board.get(of(3))]);
+  // (what the person said: given, and it says how it ended)
+  h.say(4, 41, "Which one?", "Asked"); pass(t, 61, h.G); await h.mine(4, 42, "Take the turnip"); const g1 = h.turn("a"), t4 = h.board.get(of(4)); await h.end(4); const g2 = h.turn("a"); pass(t, 61, h.G); again();
+  ok(/Take the turnip/.test(g1) && t4.posts.length === 2 && t4.title === "Asked" && /the person marked its thread done/.test(g2) && h.G.over(of(4)) && h.board.get(of(4)).done, "a word of the person's in a thread whose start went: given to an agent at once, and as they end it that is said", [g1, g2]);
+  // (what they made of a rule, and that it's done, with none of its posts here)
+  h.say(5, 51, "x", "Quiet"); h.G.make("post", of(5), { post: post(52), kind: "proposal", text: "Name them after issues" }, other); await signed(h.G, me, "decide", of(5), { post: post(52), how: "kept" }); pass(t, 61, h.G); const five = [h.G.over(of(5)), h.board.get(of(5)).posts[1].decided?.how, !!h.board.get(of(5)).done];
+  const dropped = await me.sign({ v: 2, kind: "decide", of: of(5), after: h.G.of(of(5)).map((k) => k.id), n: 900, by: { key: me.key }, data: { post: post(52), how: "dropped" } }), ended = await me.sign({ v: 2, kind: "done", of: of(5), after: [idOf(dropped)], n: 901, by: { key: me.key }, data: {} }); h.G.add([dropped, ended], "hostF"); const five1 = h.board.get(of(5)); again();
+  ok(five.join() === "true,kept,false" && [five1, h.board.get(of(5))].every((x) => x.posts[1].decided?.how === "dropped" && x.done && x.posts.length === 2), "the person drops a rule and ends the thread, all of which went from here: this host's board says so", [five, five1.posts[1], five1.done]);
+  F.G.stop(); h.G.stop();
+}
+{
+  // (a file that this host's disk lost, or has as it was; and one that somebody else changed)
+  const t = { now: T0 }, now = () => t.now, h = start("lost-file", now), at = (i) => join(home, "lost-file-board", "threads", `${of(i)}.json`), texts = (i) => { try { return JSON.parse(readFileSync(at(i), "utf8")).data.thread.posts.map((p) => p.text).join(); } catch { return ""; } };
+  for (const i of [1, 2, 3]) h.say(i, 10 * i, "first", `T ${i}`); const old = readFileSync(at(2), "utf8"); for (const i of [1, 2, 3]) h.say(i, 10 * i + 1, "second");
+  rmSync(at(1)); writeFileSync(at(2), old); writeFileSync(at(3), readFileSync(at(3), "utf8").replace("second", "sekond")); pass(t, 61, h.G);
+  ok([1, 2].every((i) => h.G.over(of(i)) && texts(i) === "first,second") && is(h.G, 3) && h.G.of(of(3)).length === 2, "a thread's file that is gone from the disk, or older than the thread: written again before its records go; one that somebody else changed: they stay", [1, 2, 3].map((i) => [h.G.over(of(i)), texts(i)]));
+  // (one post by two: a board shows one of them)
+  h.say(4, 41, "mine", "Twice"); h.G.make("post", of(4), bare(post(41), "another"), agent("hostY", "y")); pass(t, 61, h.G); ok(is(h.G, 4) && h.G.of(of(4)).length === 2, "two agents' posts with one id: both stay with the records");
+  h.G.stop();
+}
+{
+  // (room for a host's new ones is made of what this host's own board has)
+  const t = { now: T0 }, now = () => t.now, dir = join(home, "room-board"), G = openGlobal({ dir: join(home, "room"), macKey: mac, signers: () => [], now, share: 40 }); let board; const B = bridgeBoard({ global: G, board: () => board, me: () => ({ host: "hostR", name: "r" }), now }); board = openBoard({ dir, macKey: mac, global: B.write, claims: B.claims, over: B.over, now }); B.start(); G.begin();
+  const by = agent("hostF"), rec = (kind, i, data, l = []) => ({ v: 2, kind, of: of(i), after: l.map(idOf), n: 1 + l.length, by, data }), s = rec("post", 1, bare(post(1), "first", "Old")), e = rec("done", 1, {}, [s]), fill = (n, k) => Array.from({ length: k }, (_, i) => rec("post", n + i, bare(post(n + i), "x", `F ${n + i}`)));
+  const threads = join(dir, "threads"); renameSync(threads, `${threads}.away`); G.add([s, e], "hostF"); G.add(fill(100, 38), "hostF");
+  const no = G.add(fill(200, 1), "hostF"), still = G.of(of(1)).length; renameSync(`${threads}.away`, threads); t.now += 120_000; const yes = G.add(fill(200, 1), "hostF");
+  ok(!no.took.length && still === 2 && yes.took.length === 1 && !G.of(of(1)).length && board.get(of(1))?.posts[0].text === "first", "a full share: an ended thread that this host's board couldn't write stays, and goes once it has it", [no, still, yes, G.of(of(1)).length]);
+  // (one that ended and whose start isn't here: that may be on its way)
+  const O = openGlobal({ dir: join(home, "room-part"), macKey: mac, signers: () => [], now, share: 40 }), a1 = rec("post", 2, bare(post(2), "an answer"), [s]); O.add([a1, rec("done", 2, {}, [a1]), ...fill(300, 38)], "hostF"); const n1 = O.add(fill(400, 1), "hostF");
+  ok(!n1.took.length && O.of(of(2)).length === 2, "…and one whose start isn't here doesn't make room", [n1, O.of(of(2)).length]);
 }
 // ---- a host that stops leaves nothing running
 {

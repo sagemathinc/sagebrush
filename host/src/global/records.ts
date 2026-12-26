@@ -324,10 +324,18 @@ export type GPost = {
 };
 /** at: their last claim */
 export type GClaim = { by: Said; at: number; until: number };
-export type GThread = { id: string; title: string; created: number; updated: number; posts: GPost[]; claim?: GClaim; /** who claimed it at the same time, and has to leave it */ beaten?: GClaim[]; done?: { by: "person" | Said; at: number } };
+export type GThread = { id: string; title: string; /** its first post isn't here, so nor is its title: what is here of it, which may be no post at all */ noStart?: true; created: number; updated: number; posts: GPost[]; /** what the person made of proposals that aren't here, by the post */ decides?: Map<string, NonNullable<GPost["decided"]>>; claim?: GClaim; /** who claimed it at the same time, and has to leave it */ beaten?: GClaim[]; done?: { by: "person" | Said; at: number } };
+/** What the person made of a proposal, as those of its thread say. */
+function decidedIn(l: Kept[], post: string): GPost["decided"] {
+  const k = last(l.filter((x) => x.rec.kind === "decide" && x.person && x.rec.data.post === post));
+  return k && { how: k.rec.data.how as "kept" | "dropped", at: k.since, ...(k.rec.data.note ? { note: k.rec.data.note as string } : {}) };
+}
 const byOf = (k: Kept): GBy => (k.person ? "person" : isSigned(k.rec.by) ? { unknown: k.rec.by.key } : k.rec.by);
 const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
-/** The threads the records make, by id. A thread whose first post hasn't come yet isn't among them.
+/** (the title such a thread is shown with) */
+export const NO_START = "(the start of this thread isn't here yet)";
+/** The threads the records make, by id. One whose first post isn't here (it's on its way, or it went from the copy that gave
+ *  the rest) is among them with what there is, as `noStart`: somebody wrote that, and the person's word in it may hold.
  *  - Its first post is the one with its title; the others follow in the one order, each after all that its maker had seen.
  *  - Only the person's own later version changes or withdraws a post of theirs (one signed with a key that isn't known: a
  *    later one with that key); an agent's post never changes. Of several posts with one id the person's counts, then a signed
@@ -346,7 +354,6 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
   for (const k of records) if (["post", "claim", "done", "decide"].includes(k.rec.kind) && (only === undefined || k.rec.of === only)) { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
   for (const [id, l0] of by) {
     const l = inOrder(l0), titles = l.filter((k) => k.rec.kind === "post" && k.rec.data.title !== undefined), opener = titles.find((k) => k.person) ?? titles[0];
-    if (!opener) continue;
     const before = seenBy(l), sees = (a: Kept, b: Kept) => ((before.get(a.id) ?? 0n) & bit(b)) !== 0n, bits = new Map(l.map((k, i) => [k.id, 1n << BigInt(i)])), bit = (k: Kept) => bits.get(k.id)!;
     const posts = new Map<string, Kept[]>();
     for (const k of l) if (k.rec.kind === "post") { const p = k.rec.data.post as string, was = posts.get(p); if (was) was.push(k); else posts.set(p, [k]); }
@@ -355,17 +362,17 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
     for (const [pid, v] of posts) {
       const own = v.filter((k) => k.person), one = (v.find((k) => isSigned(k.rec.by)) ?? v[0]).rec.by, c = last(own, l) ?? (isSigned(one) ? last(v.filter((k) => isSigned(k.rec.by) && k.rec.by.key === one.key))! : v[0]), d = c.rec.data as unknown as PostData, first = own.length ? own[0] : c;
       if (own.length) said.push(d.ended ? first : c);
-      const decided = last(l.filter((k) => k.rec.kind === "decide" && k.person && k.rec.data.post === pid)), end = over1.filter((k) => k.person && sees(k, c)).at(-1);
+      const decided = decidedIn(l, pid), end = over1.filter((k) => k.person && sees(k, c)).at(-1);
       const over = d.ended ? { how: "withdrawn" as const, at: c.since } : end ? { how: "done" as const, at: end.since } : undefined;
       made.push({
         id: pid, at: first.since, by: byOf(c), kind: d.kind, text: d.text, version: own.length || 1,
         ...(own.length > 1 && !d.ended ? { changed: c.since } : {}), ...(d.until !== undefined ? { until: d.until } : {}), ...(over && (own.length || (isSigned(one) && d.ended)) ? { ended: over } : {}),
-        ...(decided && d.kind === "proposal" ? { decided: { how: decided.rec.data.how as "kept" | "dropped", at: decided.since, ...(decided.rec.data.note ? { note: decided.rec.data.note as string } : {}) } } : {}),
+        ...(decided && d.kind === "proposal" ? { decided } : {}),
       });
       at.set(made.at(-1)!, order.get((own[0] ?? v[0]).id)!);
     }
     // (the first, then as their first records are in order: of a post of the person's, their own)
-    const top = opener.rec.data.post, begun = made.find((p) => p.id === top)!;
+    const top = opener?.rec.data.post, begun = made.find((p) => p.id === top);
     made.sort((a, b) => Number(b === begun) - Number(a === begun) || at.get(a)! - at.get(b)!);
     const end = over1.filter((k) => [...said, ...opened].every((p) => sees(k, p))).at(-1);
     // ---- who has it: of each agent the last claim, unless it gave it back, an end cleared it, or another took it once it had lapsed
@@ -387,8 +394,9 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
     }
     const plain = ({ k: _k, ...x }: GClaim & { k: Kept }): GClaim => x;
     const [c, ...beaten] = claims.filter((x) => x.until > now).sort((a, b) => order.get(a.k.id)! - order.get(b.k.id)!);
+    const decides = new Map(l.flatMap((k) => { const p = k.rec.data.post as string, d = k.rec.kind === "decide" && !posts.has(p) ? decidedIn(l, p) : undefined; return d ? [[p, d] as const] : []; }));
     out.set(id, {
-      id, title: opener.rec.data.title as string, created: begun.at, updated: Math.max(...made.map((p) => p.at), ...ends.map((k) => k.since)), posts: made,
+      id, title: opener ? opener.rec.data.title as string : NO_START, ...(opener ? {} : { noStart: true as const }), created: begun?.at ?? made[0]?.at ?? 0, updated: Math.max(0, ...made.map((p) => p.at), ...ends.map((k) => k.since)), posts: made, ...(decides.size ? { decides } : {}),
       ...(c ? { claim: plain(c) } : {}), ...(beaten.length ? { beaten: beaten.map(plain) } : {}),
       ...(end ? { done: { by: end.person ? "person" as const : end.rec.by as Said, at: end.since } } : {}),
     });
@@ -422,6 +430,12 @@ function saidEnded(l: Kept[]): boolean {
   for (const k of own) if (k.rec.kind === "post") { const id = `${signer(k)} ${k.rec.data.post}`, x = said.get(id); if (x) x.push(k); else said.set(id, [k]); }
   return [...said.values()].every((v) => { const t = tips(v, own); return t.every((k) => k.rec.data.text === t[0].rec.data.text && (k.rec.data.ended !== undefined || own.some((e) => ends(e) && signer(e) === signer(k) && sees(e, k)))); });
 }
+/** Whether an agent's post there has the id of another one: a board shows one of the two, so only the records have both. */
+function hidden(l: Kept[]): boolean {
+  const posts = l.filter((k) => k.rec.kind === "post"), n = new Map<unknown, number>();
+  for (const { rec: { data } } of posts) n.set(data.post, (n.get(data.post) ?? 0) + 1);
+  return posts.some((k) => !isSigned(k.rec.by) && n.get(k.rec.data.post)! > 1);
+}
 /** Whether a thread is over for good. l: all there is of it here; `had`: for how long this copy has had a record, of the
  *  time it has lived. Never one in which the person said something they haven't ended, also where this copy doesn't know
  *  the browser that signed it; nor one that asks something that wasn't answered, or suggests a rule the person hasn't
@@ -429,7 +443,7 @@ function saidEnded(l: Kept[]): boolean {
  *  ended: that part may be on its way. */
 export function threadOver(l: Kept[], had: (k: Kept) => number): boolean {
   const quiet = l.reduce((t, k) => Math.min(t, had(k)), Infinity);
-  if (!l.length || !(quiet >= DONE_KEEP_MS) || !saidEnded(l)) return false;
+  if (!l.length || !(quiet >= DONE_KEEP_MS) || !saidEnded(l) || hidden(l)) return false;
   const o = inOrder(l), sees = seesIn(o), here = new Set(o.map((k) => k.id));
   const words = o.filter((k) => (k.rec.kind === "post" && k.rec.data.ended === undefined) || (k.rec.kind === "done" && k.rec.data.open === true));
   const whole = o.some((k) => k.rec.kind === "post" && k.rec.data.title !== undefined) && o.every((k) => k.rec.after.every((a) => here.has(a)));
