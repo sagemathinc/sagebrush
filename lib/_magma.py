@@ -1422,6 +1422,8 @@ def _cycle(items, pos=None):
             G = c.G if g.G is c.G else _groups().gather(c.G, g.G)
             c = _MPerm(G, (c._inverse() * g._inverse() * c * g).images)
         return c
+    if len(items) == 2 and all(isinstance(g, (_MVector, _MFFVec)) for g in items):
+        return _spaces().product(*items)  # ((v, w), the inner product)
     _cycle_check(items, pos)
     if not _CYCLE_CTX:
         raise MagmaError("No permutation group context in which to create cycle", "elt< ... >", True, pos)
@@ -1644,6 +1646,8 @@ def _into_universe(items, universe, kind, pos=None):
         raise MagmaError("multivariate values in this universe are not supported yet", _UNIVERSE_FAIL[kind])
     if isinstance(universe, _MResRing) or (universe is None and any(isinstance(x, _MResElt) for x in items)):
         return _res_items(items, universe, kind)
+    if isinstance(universe, _MFFVecSpace) and kind == "seq":
+        return [x if x is _UNDEF else _ffvec_coerce(universe, x) for x in items]
     if isinstance(universe, (_MFFMatSpace, _MFFVecSpace)):
         raise MagmaError("a collection over a matrix or vector space over a finite field is not supported yet", _UNIVERSE_FAIL[kind])
     if isinstance(universe, _NFField) and any(_num(x) or isinstance(x, _MNFElt) for x in items):
@@ -3659,6 +3663,8 @@ def _assign_path(obj, path, val):
         return _matrix_assign(obj, path, val, pos)
     if isinstance(obj, _MFFMat):
         return _ffmat_assign(obj, path, val, pos)
+    if isinstance(obj, (_MVector, _MFFVec)) and len(path) == 1 and val is not _DELETE:
+        return _spaces().assigned(obj, i, val, pos)
     raise MagmaError("cannot assign into %s" % _str(obj))
 
 
@@ -5230,6 +5236,11 @@ def _made():
     return _magma_constructors
 
 
+def _spaces():
+    import _magma_spaces
+    return _magma_spaces
+
+
 def _add(a, b, pos=None, op="+"):
     if type(a) is int and type(b) is int:
         return a + b
@@ -5239,6 +5250,8 @@ def _add(a, b, pos=None, op="+"):
         return _fun_binary("+", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("+", a, b, pos)
+    if isinstance(a, _VSPACES) and isinstance(b, _VSPACES):
+        return _spaces().add(a, b, op, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("+", a, b, pos)
@@ -5350,6 +5363,8 @@ def _div(a, b, pos=None, op="/"):
 
 def _div1(a, b, pos, op):
     a, b = _cyc_value(a), _cyc_value(b)
+    if isinstance(a, _MVector) and a._base is _sa.ZZ and _int(b):
+        raise MagmaError("Coefficient ring of argument 1 is not a field", "'%s'" % op, True, pos)
     if isinstance(a, _MPerm) or isinstance(b, _MPerm):
         # (x / y is x * y^-1, as Magma's; with anything else, its Bad argument types)
         if not (isinstance(a, _MPerm) and isinstance(b, _MPerm)):
@@ -7088,6 +7103,9 @@ def _subset(a, b, pos=None, op="subset"):
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         r = _made().subset(a, b, pos)
         return r if op == "subset" else not r
+    if isinstance(a, _VSPACES) and isinstance(b, _VSPACES):
+        r = _spaces().subset(a, b, op, pos)
+        return r if op == "subset" else not r
     if _MADE and isinstance(a, MSet) and isinstance(b, MSet):
         a, b, _ = _made().common_operands(a, b, op, pos)
     if _is_perm_group(a) and _is_perm_group(b):
@@ -7488,6 +7506,8 @@ def _multi_counts(a, b, count):
 def _meet(a, b, pos=None):
     if _MADE and (isinstance(a, _MADE) or isinstance(b, _MADE)):
         return _made().meet(a, b, pos)
+    if isinstance(a, _VSPACES) and isinstance(b, _VSPACES):
+        return _spaces().meet(a, b, "meet", pos)
     a, b, A, B, w = _set_operands("meet", a, b, pos, "No valid universe containing all elements")
     if a.kind == b.kind == "multi":
         r = _multi_counts(A, B, min)
@@ -7573,7 +7593,7 @@ def _reduce(op, s, pos=None):
         raise MagmaError("Illegal null sequence")
     r = items[0]
     for x in items[1:]:
-        if isinstance(r, _FFLIN) and op in ("+", "*"):
+        if isinstance(r, _FFLIN) and op in ("+", "*") or isinstance(r, _MVector) and op == "+":
             # (as r + x and r * x, a number of the matrices' universe as its scalar matrix)
             r = _add(r, x, pos) if op == "+" else _mul(r, x, pos)
         elif op in ("+", "*"):
@@ -7619,6 +7639,8 @@ def _empty_identity(op, s, pos):
             return u(k)
         if isinstance(u, (_MFinField, _MFFPolyRing, _MResRing)) or (k and _is_perm_group(u)):
             return _coerce(u, k, pos)
+        if isinstance(u, (_MVectorSpace, _MFFVecSpace)) and not k and u.n:
+            return _coerce(u, 0, pos)
         if isinstance(u, _smat.MatrixSpace_):
             m, n = u.nrows(), u.ncols()
             if k and m != n:
@@ -9705,6 +9727,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "FldQuadElt": "FldNumElt FldAlgElt FldElt RngElt", "RngUPolElt": "RngElt", "RngMPolElt": "RngElt",
     "AlgMatElt": "MtrxS Mtrx RngElt", "ModMatRngElt": "MtrxS Mtrx", "ModMatFldElt": "ModMatRngElt MtrxS Mtrx",
     "ModTupRngElt": "Mtrx", "ModTupFldElt": "ModTupRngElt Mtrx",
+    "ModTupRng": "Str", "ModTupFld": "ModTupRng Str",
     "RngIntResElt": "RngElt", "RngIntRes": "Rng Str",
     "GrpPermElt": "", "GrpPerm": "Str",
     "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str", "CrvHyp": "Crv Sch Str", "Crv": "Sch Str",
@@ -10711,6 +10734,10 @@ def Degree(f, sub=None):
         _groups().show_points(f)
     if _is_perm_group(f):
         return f.n  # (a permutation group's degree: the points it acts on)
+    if isinstance(f, _MVector):
+        return len(f)
+    if isinstance(f, _MFFVec):
+        return len(f.v)
     if isinstance(f, _MPerm):
         # (a permutation's degree, as Magma 2.18-5's: the number of points it moves)
         return sum(1 for i, j in enumerate(f.images) if i + 1 != j)
@@ -10909,6 +10936,8 @@ def Integral(f):
 def Normalize(f):
     """A polynomial over the rationals made monic, over the integers with a
     positive leading coefficient (0 stays 0)."""
+    if isinstance(f, (_MVector, _MFFVec)):
+        return _spaces().normalised(f, "Normalize")
     if not _zq_poly(f):
         raise _zq_refuse("Normalize", f)
     if f.is_zero():
@@ -12659,6 +12688,7 @@ def Sqrt(x):
 _CALL_POS_NAMES = frozenset((
     "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
     "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
+    "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight "
     "Image Order Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond "
     "CartesianPower CartesianProduct Component NumberOfComponents Prune Rep Representative AssociativeArray Keys IsEmpty Universe Remove Exclude IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
     "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
@@ -13451,7 +13481,7 @@ def IsZero(x):
 
 def _elements_only(name, x):
     """Magma's Bad argument types for a collection, a ring or a space, where `name` asks about an element."""
-    if isinstance(x, (MSet, MTuple, MList, _MVectorSpace, _MFFMatSpace, _MFFVecSpace, _MModSpace)) or _is_struct(x) or _is_ring(x):
+    if isinstance(x, (MSet, MTuple, MList, _MVectorSpace, _MSubspace, _MFFMatSpace, _MFFVecSpace, _MModSpace)) or _is_struct(x) or _is_ring(x):
         raise _bad_types(name, (x,), _call_pos(name))
 
 
@@ -16184,6 +16214,8 @@ def _base_ring(name, x):
         r = zq(x._base)
     elif isinstance(x, _MSubspace):
         r = x.base if x.ff else zq(x.base)
+    elif isinstance(x, _MVectorSpace):
+        r = zq(x.base)
     if r is not None:
         return r
     if x is _ZZ or isinstance(x, (_MFinField, _MResRing, RealField_, _MResElt, _Fraction, MSeq, MRange)) or _is_ff(x) or (
@@ -17003,7 +17035,7 @@ def Generators(V):
         if V.ff:
             # (a set of vectors over a finite field isn't modelled)
             raise MagmaError("Generators of a subspace over a finite field is not supported yet", "'Generators'")
-        return MSet(V._basis(), "set", V)
+        return MSet(V._basis() if V.gens is None else [V._magma_gen(i) for i in range(1, len(V.gens) + 1)], "set", V)
     if _is_perm_group(V) and getattr(V, "computed", False):
         V.public_gens()  # Only the trivial computed subgroup has known generators.
         return MSet([], "set", V)
@@ -17542,7 +17574,9 @@ def Prune(*args):
 def _everyday(name, forms=False):
     """The intrinsic `name` of lib/_magma_everyday.py, or lib/_magma_forms.py, loaded at the first call of one of them."""
     def intrinsic(*args):
-        if forms:
+        if forms == "spaces":
+            import _magma_spaces as lib
+        elif forms:
             import _magma_forms as lib
         else:
             import _magma_everyday as lib
@@ -17572,6 +17606,8 @@ NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime R
 RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct
 IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries""".split():
     globals()[_name] = _everyday(_name)
+for _name in "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight".split():
+    globals()[_name] = _everyday(_name, "spaces")
 for _name in """Bell BernoulliNumber Catalan ElementToSequence Facint FactorisationToInteger FactorizationToInteger HasFiniteOrder Interpolation
 InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm Lucas MultisetToSet Multisets PrimaryInvariantFactors
 PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset StirlingFirst StirlingSecond""".split():
@@ -17768,7 +17804,12 @@ class _MSubspace:
     def __repr__(self):
         head = self._heading()
         if self.gens is not None:
-            head += "\nGenerators:\n" + "\n".join(repr(v) for v in self.gens)
+            lines = [repr(v) for v in self.gens]
+            if not self.ff and lines:
+                cells = [[_inline(_qelt(x) if self.base is _sa.QQ else x) for x in v] for v in self.gens]
+                w = max(len(c) for r in cells for c in r)
+                lines = ["(" + " ".join(c.rjust(w) for c in r) + ")" for r in cells]
+            head += "\nGenerators:\n" + "\n".join(lines)
             if self._full():
                 return head
         if not self.d:
@@ -17822,7 +17863,7 @@ class _MSubspace:
         n = self._gen_count()
         if not 1 <= i <= n:
             raise MagmaError("Argument 2 (%d) should be in the range [1 .. %d]" % (i, n), "'.'", True)
-        return self._vec(self.rows[i - 1] if self.gens is None else self.gens[i - 1].v)
+        return self._vec(self.rows[i - 1] if self.gens is None else self.gens[i - 1].v if self.ff else list(self.gens[i - 1]))
 
     def _basis(self):
         return [self._vec(r) for r in self.rows]
@@ -17860,6 +17901,9 @@ class _MSubspace:
             rhs = "[%s]" % _ext_type(x[0]) if isinstance(x, MSeq) and len(x) else _ext_type(x)
             raise MagmaError("Result is not in the given structure\nLHS: %s\nRHS: %s" % (self._cat(), rhs), "'!'", False)
         return self._vec(v.v if self.ff else list(v))
+
+
+_VSPACES = (_MSubspace, _MVectorSpace, _MFFVecSpace)
 
 
 class _MNaturalMap(MMap):
@@ -18516,7 +18560,7 @@ _FF_SIGS = {
     # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
     "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFMatSpace))) or None,
-    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
+    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFVec))), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
     "Universe": lambda a: (len(a) == 1 and (isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace)) or
@@ -18584,6 +18628,8 @@ for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Rever
     _FF_SIGS[_n] = _ff_collection
 
 
+for _n in "BasisElement BasisMatrix Complement Coordinates ExtendBasis Generic IsIndependent Support Weight Generators Ngens Normalise Normalize".split():
+    _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_spaces.py says what it doesn't take)
 for _n in ("ElementToSequence HasFiniteOrder Image Interpolation InvariantFactors IsNilpotent IsSimilar IsSquarefree IsUnipotent JordanBlock JordanForm "
            "MultisetToSet Multisets Order PrimaryInvariantFactors PrimaryRationalForm RationalForm RowSpace Rowspace SequenceToMultiset SetToMultiset").split():
     _FF_SIGS[_n] = _FF_SIGS.get(_n) or (lambda a: True)  # (lib/_magma_forms.py says what it doesn't take)
@@ -19393,6 +19439,12 @@ def _abelian_is_abelian(A):
 def _abelian_ngens(A):
     """The number of generators of an abelian group."""
     return len(A.invs)
+
+
+@_signature("Ngens", "ModTupRng", ret="RngIntElt")
+def _space_ngens(V):
+    """The number of generators of a vector space, or of a submodule of the integers' one."""
+    return V._gen_count() if isinstance(V, _MSubspace) else V.n
 
 
 @_signature("DirectProduct", "GrpPerm", "GrpPerm", ret="GrpPerm")

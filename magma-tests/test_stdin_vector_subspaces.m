@@ -1,0 +1,48 @@
+// Subspaces: sub, +, meet, subset, their generators and bases
+V := VectorSpace(Rationals(), 3);
+A := sub<V | [2,0,0], [1/2,-1,1]>; B := sub<V | [3,11,1/3], [1,1,1]>;
+A;
+A + B;
+A meet B;
+V meet A; A meet V;
+A + V;
+sub<V | V.1> + sub<V | V.1>;
+sub<V | V.3, V.2, V.1>;
+sub<V | 0>;
+sub<V | A, B>;
+sub<A | A meet B>;
+A subset V, V subset A, A meet B subset A, A subset B, A eq B, A ne B;
+A.2; Ngens(A); Ngens(A meet B); Dimension(A + B);
+A.2 in B; V![1,1,-1] in A;
+Coordinates(A, A.1 + 3*A.2); BasisMatrix(A); BasisElement(A, 2);
+Dimension(Complement(V, A)); A + Complement(V, A) eq V;
+ExtendBasis(A, V);
+Generic(A);
+IsIndependent([A.1, A.2]), IsIndependent([A.1, A.2, A.1 + A.2]);
+Q, f := quo<V | A>; Q; [f(V.i) : i in [1..3]]; f(A.1 + A.2);
+v := V![0, 2, 5]; v[1] := 4; v; Normalize(v); Support(v); Weight(v);
+(v, v); (v, V.2); Degree(v); &+[V | i*V.i : i in [1..3]]; &+[V | ];
+sub<A | [0,1,0]>;
+sub<A | V.2>;
+sub<V | [1,2]>;
+A.3;
+Coordinates(A, V.2);
+A + VectorSpace(Rationals(), 2);
+// over the integers
+R := RSpace(Integers(), 2); A := sub<R | [4,2], [6,-3]>;
+B := sub<R | [2,0], [0,10]>;
+A;
+A + B;
+A meet B;
+A meet B subset B, A subset B, 2*A.1 in A, R.1 in A;
+Coordinates(A, A.1 + A.2); BasisMatrix(A meet B); R + A; A meet R;
+A.1 / 2;
+// over finite fields
+F := VectorSpace(GF(7), 3); A := sub<F | [1,2,3], [2,4,6]>;
+B := sub<F | [1,0,0], [0,1,0]>;
+A; A + B; A meet B; A subset B; B + sub<F | [0,0,1]>;
+Coordinates(A, 3*A.1); ExtendBasis(A, F); Generic(A); Weight(A.1);
+&+[F | A.1, [1,1,1]]; &+[F | ]; (A.1, A.2); Normalize(3*A.1);
+K<w> := GF(4); G := VectorSpace(K, 2); A := sub<G | [1,w]>;
+A; w*A.1 in A; A + sub<G | [w,1]>; A meet sub<G | [w,w^2]>;
+sub<A | G.1>;

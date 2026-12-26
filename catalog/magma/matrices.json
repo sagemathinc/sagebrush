@@ -1505,5 +1505,203 @@
     "tags": [
       "matrices"
     ]
+  },
+  {
+    "name": "BasisElement",
+    "kind": "function",
+    "signature": "(<ModTupRng> V, <RngIntElt> i) -> ModTupRngElt",
+    "summary": "The i-th vector of the echelon basis of V.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); W := sub<V | [1, 2, 3], [2, 4, 7]>; BasisElement(W, 2);",
+        "expected": "(0 0 1)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "BasisMatrix",
+    "kind": "function",
+    "signature": "(<ModTupRng> V) -> ModMatRngElt",
+    "summary": "The matrix whose rows are the echelon basis of V.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); BasisMatrix(sub<V | [1, 2, 3], [2, 4, 7]>);",
+        "expected": "[1 2 0]\n[0 0 1]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Complement",
+    "kind": "function",
+    "signature": "(<ModTupFld> V, <ModTupFld> U) -> ModTupFld",
+    "summary": "A subspace of V whose sum with U is direct and is V.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); U := sub<V | [1, 2, 3]>; C := Complement(V, U); Dimension(C); U + C eq V;",
+        "expected": "2\ntrue\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Coordinates",
+    "kind": "function",
+    "signature": "(<ModTupRng> V, <ModTupRngElt> v) -> SeqEnum",
+    "summary": "The coefficients of the vector v in the echelon basis of V.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); W := sub<V | [1, 2, 3], [2, 4, 7]>; Coordinates(W, W![3, 6, 10]);",
+        "expected": "[ 3, 10 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "ExtendBasis",
+    "kind": "function",
+    "signature": "(<ModTupFld> U, <ModTupFld> V) -> SeqEnum",
+    "summary": "A basis of V that begins with the one of its subspace U.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); ExtendBasis(sub<V | [1, 2, 3]>, V);",
+        "expected": "[\n    (1 2 3),\n    (0 1 0),\n    (0 0 1)\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Generic",
+    "kind": "function",
+    "signature": "(<ModTupRng> V) -> ModTupRng",
+    "summary": "The full space that V is a subspace of.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(GF(5), 3); Generic(sub<V | [1, 2, 3]>);",
+        "expected": "Full Vector space of degree 3 over GF(5)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsIndependent",
+    "kind": "function",
+    "signature": "(<SeqEnum> S) -> BoolElt",
+    "summary": "Whether the vectors of S are linearly independent.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 2); IsIndependent([V.1, V.2]); IsIndependent([V.1, 2*V.1]);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Ngens",
+    "kind": "function",
+    "signature": "(<ModTupRng> V) -> RngIntElt",
+    "summary": "The number of generators of a vector space.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); Ngens(V); Ngens(sub<V | [1, 2, 3], [2, 4, 6]>);",
+        "expected": "3\n2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Normalize",
+    "kind": "function",
+    "signature": "(<ModTupFldElt> v) -> ModTupFldElt",
+    "summary": "The multiple of the vector v whose first entry that isn't 0 is 1.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); Normalize(V![0, 2, 5]);",
+        "expected": "(  0   1 5/2)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Support",
+    "kind": "function",
+    "signature": "(<ModTupRngElt> v) -> SetEnum",
+    "summary": "The places of the entries of v that aren't 0.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(Rationals(), 3); Support(V![0, 2, 5]);",
+        "expected": "{ 2, 3 }\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Weight",
+    "kind": "function",
+    "signature": "(<ModTupRngElt> v) -> RngIntElt",
+    "summary": "The number of entries of v that aren't 0.",
+    "examples": [
+      {
+        "code": "V := VectorSpace(GF(5), 3); Weight(V![0, 2, 5]);",
+        "expected": "1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
   }
 ]

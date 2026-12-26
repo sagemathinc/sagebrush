@@ -521,8 +521,8 @@ def _subspace_of(V, gens, where, pos):
     # Rows use the full space's coordinates, but the inclusion still targets V.
     A = V.A if isinstance(V, _MSubspace) else V
     refusal = MagmaError("%s with these generators is not supported yet" % where, where, True, pos)
-    vectors = []
-    for g in gens:
+    vectors, args = [], gens
+    for k, g in enumerate(gens, 1):
         if isinstance(g, spaces):
             if (g.base if isinstance(g, _MSubspace) else g.F) is not A.F or g.n != A.n:
                 raise refusal
@@ -535,13 +535,14 @@ def _subspace_of(V, gens, where, pos):
             try:
                 vectors.append(_m._ffvec_coerce(A, g))
             except MagmaError:
-                raise refusal
+                raise MagmaError("Rhs argument %d is invalid for this constructor" % k, where, True, pos)
     gens = [g for g in vectors if any(x != 0 for x in g.v)]
     if isinstance(V, _MSubspace):
         check = [g for g in gens if _m._space_of(g) is not V]
         _m._matrix_admit(len(check) * V.d * V.n, A.F, where, where)
         if any(not V._reduce(g.v) for g in check):
-            raise MagmaError("%s with generators outside the given space is not supported yet" % where, where, True, pos)
+            import _magma_spaces
+            raise _magma_spaces.outside(V, args, where, pos)
     rows = []
     if gens:
         M = _ffm_new(A.F, [g.v for g in gens])
@@ -726,6 +727,12 @@ def _group_built(kind, first, gens, pos, params):
         return _ideal_or_quotient(kind, first, gens, pos)
     if kind == "sub" and vectors:
         return _vector_subspace(first, gens, pos)
+    if kind in ("sub", "quo") and isinstance(first.A if isinstance(first, _MSubspace) else first, _m._MVectorSpace):
+        import _magma_spaces
+        if kind == "quo":
+            return _magma_spaces.quotient(first, gens, pos)
+        S = _magma_spaces.subspace_of(first, gens, "sub< ... >", pos)
+        return _multi([S, _m._MInclusion(S, first)])
     if kind == "quo" and isinstance(first, _MFFVecSpace) and first.F.n == 1:
         return _vector_quotient(first, gens, pos)
     if isinstance(first, _AbGroup) and 0 not in first.invs:

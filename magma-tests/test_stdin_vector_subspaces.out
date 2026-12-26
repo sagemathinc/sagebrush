@@ -1,0 +1,190 @@
+Vector space of degree 3, dimension 2 over Rational Field
+Generators:
+(  2   0   0)
+(1/2  -1   1)
+Echelonized basis:
+( 1  0  0)
+( 0  1 -1)
+Full Vector space of degree 3 over Rational Field
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+( 1 -2  2)
+Vector space of degree 3, dimension 2 over Rational Field
+Generators:
+(  2   0   0)
+(1/2  -1   1)
+Echelonized basis:
+( 1  0  0)
+( 0  1 -1)
+Vector space of degree 3, dimension 2 over Rational Field
+Generators:
+(  2   0   0)
+(1/2  -1   1)
+Echelonized basis:
+( 1  0  0)
+( 0  1 -1)
+Full Vector space of degree 3 over Rational Field
+Vector space of degree 3, dimension 1 over Rational Field
+Echelonized basis:
+(1 0 0)
+Full Vector space of degree 3 over Rational Field
+Generators:
+(0 0 1)
+(0 1 0)
+(1 0 0)
+Mapping from: Full Vector space of degree 3 over Rational Field to ModTupFld: V
+Vector space of degree 3, dimension 0 over Rational Field
+Generators:
+
+Mapping from: Vector space of degree 3, dimension 0 over Rational Field to 
+ModTupFld: V
+Full Vector space of degree 3 over Rational Field
+Generators:
+(  2   0   0)
+(1/2  -1   1)
+(  3  11 1/3)
+(  1   1   1)
+Mapping from: Full Vector space of degree 3 over Rational Field to ModTupFld: V
+Vector space of degree 3, dimension 1 over Rational Field
+Generators:
+( 1 -2  2)
+Echelonized basis:
+( 1 -2  2)
+Mapping from: Vector space of degree 3, dimension 1 over Rational Field to 
+ModTupFld: A
+true false true false false true
+(1/2  -1   1)
+2
+1
+3
+true
+true
+[ 7/2, -3 ]
+[ 1  0  0]
+[ 0  1 -1]
+( 0  1 -1)
+1
+true
+[
+    (1 0 0),
+    ( 0  1 -1),
+    (0 0 1)
+]
+Full Vector space of degree 3 over Rational Field
+true false
+Full Vector space of degree 1 over Rational Field
+[
+    (0),
+    (1),
+    (1)
+]
+(0)
+(4 2 5)
+(  1 1/2 5/4)
+{ 1, 2, 3 }
+3
+45
+2
+3
+(1 2 3)
+(0 0 0)
+
+>> sub<A | [0,1,0]>;
+      ^
+Runtime error in sub< ... >: Rhs argument 1 is invalid for this constructor
+
+
+>> sub<A | V.2>;
+      ^
+Runtime error in sub< ... >: Result is not in the lhs of the constructor
+
+
+>> sub<V | [1,2]>;
+      ^
+Runtime error in sub< ... >: Rhs argument 1 is invalid for this constructor
+
+
+>> A.3;
+    ^
+Runtime error in '.': Argument 2 (3) should be in the range [1 .. 2]
+
+
+>> Coordinates(A, V.2);
+              ^
+Runtime error in 'Coordinates': Argument 2 is not in argument 1
+
+
+>> A + VectorSpace(Rationals(), 2);
+     ^
+Runtime error in '+': Arguments are not compatible
+Argument types given: ModTupFld[FldRat], ModTupFld[FldRat]
+
+RSpace of degree 2, dimension 2 over Integer Ring
+Generators:
+( 4  2)
+( 6 -3)
+Echelonized basis:
+( 2  7)
+( 0 12)
+RSpace of degree 2, dimension 2 over Integer Ring
+Echelonized basis:
+(2 0)
+(0 1)
+RSpace of degree 2, dimension 2 over Integer Ring
+Echelonized basis:
+( 4 50)
+( 0 60)
+true false true false
+[ 5, -3 ]
+[ 4 50]
+[ 0 60]
+Full RSpace of degree 2 over Integer Ring
+RSpace of degree 2, dimension 2 over Integer Ring
+Generators:
+( 4  2)
+( 6 -3)
+Echelonized basis:
+( 2  7)
+( 0 12)
+
+>> A.1 / 2;
+       ^
+Runtime error in '/': Coefficient ring of argument 1 is not a field
+
+Vector space of degree 3, dimension 1 over GF(7)
+Generators:
+(1 2 3)
+(2 4 6)
+Echelonized basis:
+(1 2 3)
+Full Vector space of degree 3 over GF(7)
+Vector space of degree 3, dimension 0 over GF(7)
+false
+Full Vector space of degree 3 over GF(7)
+[ 3 ]
+[
+    (1 2 3),
+    (0 1 0),
+    (0 0 1)
+]
+Full Vector space of degree 3 over GF(7)
+3
+(2 3 4)
+(0 0 0)
+0
+(1 2 3)
+Vector space of degree 2, dimension 1 over GF(2^2)
+Generators:
+(  1   w)
+Echelonized basis:
+(  1   w)
+true
+Full Vector space of degree 2 over GF(2^2)
+Vector space of degree 2, dimension 1 over GF(2^2)
+Echelonized basis:
+(  1   w)
+
+>> sub<A | G.1>;
+      ^
+Runtime error in sub< ... >: Result is not in the lhs of the constructor
+

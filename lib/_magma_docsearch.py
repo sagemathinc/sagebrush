@@ -64,7 +64,7 @@ TABLE = {
     "DirectProduct": (["structures"], "The direct product of two permutation groups acting on disjoint sets of points."),
     "NormalSubgroups": (["structures"], "The normal subgroups of G, for counting with #."),
     "Subgroups": (["structures"], "The subgroups of G up to conjugacy, for counting with #."),
-    "Ngens": (["structures"], "The number of generators of a permutation group or an abelian group."),
+    "Ngens": (["structures"], "The number of generators of a permutation group, an abelian group or a vector space."),
     "ConjugacyClasses": (["structures"], "The conjugacy classes of a symmetric group: tuples <order, length, representative>, printed as a table."),
     "IsIsomorphic": (["structures"], "Whether two quadratic fields, or the symmetric and dihedral groups, are isomorphic (the isomorphism itself is not given)."),
     "Identity": (["structures"], "The identity element of a group."),
@@ -381,6 +381,15 @@ TABLE = {
     "MultisetToSet": (["sequences and sets"], "The set of the elements of a multiset."),
     "SetToMultiset": (["sequences and sets"], "The multiset with each element of S once."),
     "SequenceToMultiset": (["sequences and sets"], "The multiset of the elements of a sequence."),
+    "BasisElement": (["matrices"], "The i-th vector of the echelon basis of V."),
+    "BasisMatrix": (["matrices"], "The matrix whose rows are the echelon basis of V."),
+    "Complement": (["matrices"], "A subspace of V whose sum with U is direct and is V."),
+    "Coordinates": (["matrices"], "The coefficients of the vector v in the echelon basis of V."),
+    "ExtendBasis": (["matrices"], "A basis of V that begins with the one of its subspace U."),
+    "Generic": (["matrices"], "The full space that V is a subspace of."),
+    "IsIndependent": (["matrices"], "Whether the vectors of S are linearly independent."),
+    "Support": (["matrices"], "The places of the entries of v that aren't 0."),
+    "Weight": (["matrices"], "The number of entries of v that aren't 0."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1795,6 +1804,40 @@ x^2""",
     "SequenceToMultiset": """\
 > SequenceToMultiset([1, 1, 2]);
 {* 1^^2, 2 *}""",
+    "BasisElement": """\
+> V := VectorSpace(Rationals(), 3); W := sub<V | [1, 2, 3], [2, 4, 7]>; BasisElement(W, 2);
+(0 0 1)""",
+    "BasisMatrix": """\
+> V := VectorSpace(Rationals(), 3); BasisMatrix(sub<V | [1, 2, 3], [2, 4, 7]>);
+[1 2 0]
+[0 0 1]""",
+    "Complement": """\
+> V := VectorSpace(Rationals(), 3); U := sub<V | [1, 2, 3]>; C := Complement(V, U); Dimension(C); U + C eq V;
+2
+true""",
+    "Coordinates": """\
+> V := VectorSpace(Rationals(), 3); W := sub<V | [1, 2, 3], [2, 4, 7]>; Coordinates(W, W![3, 6, 10]);
+[ 3, 10 ]""",
+    "ExtendBasis": """\
+> V := VectorSpace(Rationals(), 3); ExtendBasis(sub<V | [1, 2, 3]>, V);
+[
+    (1 2 3),
+    (0 1 0),
+    (0 0 1)
+]""",
+    "Generic": """\
+> V := VectorSpace(GF(5), 3); Generic(sub<V | [1, 2, 3]>);
+Full Vector space of degree 3 over GF(5)""",
+    "IsIndependent": """\
+> V := VectorSpace(Rationals(), 2); IsIndependent([V.1, V.2]); IsIndependent([V.1, 2*V.1]);
+true
+false""",
+    "Support": """\
+> V := VectorSpace(Rationals(), 3); Support(V![0, 2, 5]);
+{ 2, 3 }""",
+    "Weight": """\
+> V := VectorSpace(GF(5), 3); Weight(V![0, 2, 5]);
+1""",
 }
 
 
@@ -1893,6 +1936,7 @@ SIGNATURES = {
     "Ngens": {
         "GrpPerm": ("The number of the group's generators.", "> Ngens(Alt(4));\n2"),
         "GrpAb": ("The number of the generators an abelian group is defined on.", "> Ngens(AbelianGroup([4, 6]));\n2"),
+        "ModTupRng": ("The number of the generators of a vector space.", "> Ngens(VectorSpace(Rationals(), 3));\n3"),
     },
     "ConjugacyClasses": {
         "GrpPerm": ("A symmetric group's conjugacy classes, one for each cycle type, by the order of their elements, then their length.",
