@@ -97,7 +97,7 @@ impl Words {
     pub(crate) fn lent(limit: u64, beside: u64, lender: &Lent) -> Words {
         Words {
             lent: Cell::new(if lender.is_some() { UNASKED / 8 } else { u64::MAX }),
-            lender: lender.clone(),
+            lender: lender.as_ref().map(Rc::clone),
             beside,
             live: Cell::new(0),
             limit: Cell::new(limit),
@@ -563,7 +563,7 @@ mod lender_tests {
     fn words_past_the_unasked_are_lent_first() {
         let free = UNASKED / 8;
         let book = Rc::new(Book { most: UNASKED + 800, ..Book::default() });
-        let lender: Lent = Some(book.clone());
+        let lender: Lent = Some(Rc::<Book>::clone(&book));
         let led = Words::lent(u64::MAX / 8, 10, &lender);
         led.open().unwrap();
         led.reserve(free - 10).unwrap();

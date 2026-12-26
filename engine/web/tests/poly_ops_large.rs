@@ -65,9 +65,9 @@ fn operations_past_the_old_caps() {
     assert!(r["ok"]["d"] == "3" && r["ok"]["c"].as_str() == Some(&a), "qpoly_clear: {:.300}", r.to_string());
     // (x + 1) q + 7 for q = sum k C x^k; over Q divided by (x + 1)/2
     let times = list(N + 1, |k| if k == 0 { 7 } else { (2 * k - 1) * C - if k == N { N * C } else { 0 } });
-    let r = call("zpoly_divrem", &a, "1,1");
+    let r = call("zpoly_divrem", &times, "1,1");
     assert!(r["ok"]["q"].as_str() == Some(&a) && r["ok"]["r"] == "7", "zpoly_divrem: {:.300}", r.to_string());
-    let r = call("qpoly_divrem", &a, "1/2,1/2");
+    let r = call("qpoly_divrem", &times, "1/2,1/2");
     assert!(r["ok"]["q"].as_str() == Some(&list(N, |k| 2 * k * C)) && r["ok"]["r"] == "7", "qpoly_divrem: {:.300}", r.to_string());
 
     // one coefficient of 72 million bits
