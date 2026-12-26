@@ -65,8 +65,10 @@ function ending(find: (t: Table) => Set<number>) {
   const end = () => {
     let ended: boolean[] = [];
     try { hold(); } finally {
+      // (what's under one before it: were it gone while those are still held, the system would send a hangup to all of its
+      //  process group, others' programs in it too)
       // (one may have been ended by its program meanwhile, and its id given to another)
-      ended = [...all].map(([p, at]) => (now?.started.get(p) ?? at) !== at || sig(p, "SIGKILL"));
+      ended = [...all].reverse().map(([p, at]) => (now?.started.get(p) ?? at) !== at || sig(p, "SIGKILL"));
       all.clear();
     }
     return ended;
