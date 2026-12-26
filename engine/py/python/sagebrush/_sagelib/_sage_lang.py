@@ -357,6 +357,7 @@ class RealNumber(float):
         ...
         NotImplementedError: exp(1000.00000000000 + 1.00000000000000*I): the value in CC, past the double range, is not available in sagebrush yet
     """
+    _decline_fraction_comparison = True
 
     __slots__ = ()
 

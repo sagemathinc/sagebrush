@@ -1,0 +1,32 @@
+{
+ "engine/algo-kmeans/tests/awkward.rs ::  :: 0.0, -0.0, 1.0, -1.0, 3.0, 0.1, 5e-324, -5e-324, 2.2250738585072014e-308, 1e-200, -1e-160, 1e-30, 1e15, 1e160, -1e200, f64::MAX, f64::MIN, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/awkward.rs :: awkward :: 1 => Points::Dense { values: Values::F32(&narrow), rows: n, columns: if r.below(50) == 0 { usize::MAX } else { d } }, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/awkward.rs :: awkward :: assert!(f.inertia >= 0.0 && (1..=o.max_iter).contains(&f.iterations), \"{round} {f:?}\"); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/awkward.rs :: awkward :: indices[i] = [0, 1, u32::MAX][r.below(3)]; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/awkward.rs :: awkward :: max_iter: [0, 1, 2, 30, 30, 30, 30, 30][r.below(8)], #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/awkward.rs :: awkward :: starts[i] = [0, 1, usize::MAX][r.below(3)]; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

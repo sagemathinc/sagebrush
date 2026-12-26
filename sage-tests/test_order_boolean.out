@@ -1,0 +1,52 @@
+x < True | False
+True < x | True
+x <= True | False
+x > False | True
+x >= True | True
+z < True | False
+False > z | False
+R(1) < True | False
+R(1) == True | True
+True == R(1) | True
+R(1) <= True | True
+R(0) < True | True
+sorted([x, True, 0]) | [0, True, x]
+max(x, False) | x
+min(True, x) | True
+x == True | False
+GF(5)["t"].gen() < True | False
+False <= R(0) | True
+Z(-1) < False | True
+True >= Z(1) | True
+T(0) >= True | False
+False < t^2+1 | True
+Q(1) == True | True
+Q(0) <= False | True
+a+b > True | True
+True < ZZ['a,b'].gen() | True
+False < GF(5)['a,b'].gen() | True
+GF(5)['a,b'](1) >= True | True
+sorted([False,x,True,R(0)]) | [False, 0, True, x]
+v < True | True
+v+1 > True | True
+S(0) == False | True
+1/x < True | True
+a/b >= False | True
+c > True | True
+w != False | True
+Mod(1,5) <= True | True
+False < GF(5)(2) | True
+M <= True | True
+True >= M | True
+matrix(CC,[[I]]) < True | True
+False < matrix(ZZ,[[0,2],[-1,0]]) | True
+matrix(QQ,[[1,-1],[1,9]]) < True | True
+matrix(GF(5),[[1,0],[0,1]]) >= True | True
+matrix(ZZ,[[1,0]]) < True | TypeError
+matrix(QQ,[[0,-1]]) < False | True
+False < vector([0,2]) | True
+vector(GF(5),[0,0]) <= False | True
+vector([0,0]) < True | TypeError
+RR['x'](1) == True | True
+False != CC['x'](0) | False
+SR(I) > False | I > 0 | True
