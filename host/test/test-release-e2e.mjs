@@ -370,7 +370,7 @@ esac`);
     await beginOn(v1, D, aPort());
     r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", origin, "--channel", "dev", "--update-url", "http://127.0.0.1:9/none"]);
     const link = linkOf(r.out);
-    if (exe !== v1) r = await inst(exe, ["install"]);
+    if (r.code === 0 && exe !== v1) r = await inst(exe, ["install"]);
     s = await st();
     if (r.code !== 0 || !link || s?.version !== (exe === v1 ? "0.1.1" : "0.1.2")) throw new Error(`the host this part begins with didn't start: ${whyNot(r.out)}\n${r.out}`);
     return { link, port: port() };
@@ -379,6 +379,12 @@ esac`);
   const all = [], service = async (what, fn) => all.push((await part(`as a service: ${what}`, async () => { await fn(); await halt(); return printed; })).value);
 
   await service("installed, paired, its release channel", async () => {
+  // (a first install as most people do it: no folder yet, no port given. The one part whose host chooses its port)
+  r = await inst(v1, ["install", "--work", join(h, "work")]);
+  s = await st();
+  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.1 \(process \d+\)/.test(r.out) && s?.port >= 20000 && s.port < 32768 && port() === s.port && linkOf(r.out)?.endsWith(`port=${s.port}`), "a first install, no port given: the host starts, and the link names the port it chose", { why: whyNot(r.out), s });
+  await halt();
+  rmSync(D, { recursive: true }); rmSync(unitF);
   // (no user session: nothing starts, and it says what works; what it prints, pasted whole, does)
   writeFileSync(join(sd, "nobus"), "");
   r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", "https://one.example/"]);
