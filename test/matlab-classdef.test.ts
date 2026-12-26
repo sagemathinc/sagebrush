@@ -516,3 +516,20 @@ test("overloaded indexing, the ways around the refusal: callbacks, empty arrays,
   assert.equal(r.out, lines("    14", "     7     7", "    12", "     9     9",
     no("Grow", "subsasgn"), R, R, S, S, S, R, no("Fold", "subsref"), no("Fold", "subsasgn"), R, W, W, R, W, W, W, R, W));
 });
+
+test("overloaded indexing: a built-in that is loaded late (repelem) refuses such objects too, and others work as before", () => {
+  const dir = tree({
+    "R.m": lines("classdef R", "  properties", "    v = 1", "  end", "  methods", "    function o = R(x)", "      if nargin, o.v = x; end", "    end", "    function r = subsref(o, s), r = 55; end", "  end", "end"),
+  });
+  const no = "R: overloaded indexing (the method subsref) is not supported in Sagebrush yet.";
+  // (each in a process of its own: the first load of the module decides)
+  for (const first of ["h = height([1 2]);", "[x, y] = meshgrid(1:2);", "u = repelem([1 2], 2);", "s = sparse([1 0 2]);", "s = 1;"]) {
+    const r = run(dir, lines("a = [R(1) R(2)];", first, "try, u = repelem(a, 2); disp('no refusal'), catch e, disp(e.message), end", "disp(repelem([1 2], 1, 2))"));
+    assert.equal(r.err, "");
+    assert.equal(r.out, lines(no, "     1     1     2     2"), first);
+  }
+  // the module loaded before the class
+  const r = run(dir, lines("u = repelem([1 2], 2); s = sparse([1 0 2]);", "a = [R(1) R(2)];", "try, u = repelem(a, 2); disp('no refusal'), catch e, disp(e.message), end", "disp(repelem([1 2], 1, 2))"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines(no, "     1     1     2     2"));
+});
