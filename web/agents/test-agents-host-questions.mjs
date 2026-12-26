@@ -260,7 +260,7 @@ try {
   // (a turn that runs is drawn anew as more of it comes, and only then: the reply's first piece may have been drawn before
   //  the click, so one more comes now. The first time counts, unless that was after the two seconds a mark lasts)
   writeFileSync(`${process.env.STUB_HOLD}.more`, "and a little more ");
-  ok("HQ-where-stays", await until(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
+  ok("HQ-where-stays", await seen(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
   // (what an earlier mark had left of its two seconds doesn't shorten the next one)
   const left = await ev(`(() => { const t = document.querySelector("#log .turn.ask-here") ?? [...document.querySelectorAll("#log .turn")].at(-1); t.style.animationDelay = "-1500ms"; document.querySelector("#ask-drawer .ask-where").click(); return document.querySelector("#log .turn.ask-here")?.getAnimations().map((a) => a.effect.getTiming().delay); })()`);
   ok("HQ-where-again", left?.length === 1 && left[0] === 0, "…and asked again, it's marked for the full two seconds", left);
