@@ -99,6 +99,9 @@ try {
   await P.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), true)`);
   await P.until(`[...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].some((b) => b.textContent === "Sign out")`);
   await P.ev(`([...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
+  // (asked first)
+  await P.until(`!!document.querySelector("dialog.sbacct-ask[open]")`);
+  await P.ev(`([...document.querySelectorAll("dialog.sbacct-ask[open] button")].find((b) => b.textContent === "Sign out").click(), true)`);
   ok(await seen(`(localStorage.getItem("sb-hosts-v1") ?? "[]") === "[]"`) && who === "", "HT-out: signed out: this browser has no host any more");
   await P.send("Page.navigate", { url: "about:blank" });
   ok(together() && said(H1).every((k) => k.rec.data.linked || k.rec.n < 4), "HT-out-together: the two work together still");
