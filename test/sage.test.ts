@@ -183,11 +183,11 @@ test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", 
 // many ranges in one ellipsis list stay linear: whether an ellipsis is the
 // first is a flag, not a rescan of the prefix (the correctness review's PERF-CF3-1 on cf3b4f2:
 // 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s.
-// The limit is 5 s, between the two: on loaded CI runners the linear one has taken
-// 1.09 s and 1.06 s)
-test("ellipsis_range with 16,000 ranges is linear", () => {
-  const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*16000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*16000, len(v), t < 5.0 or t)");
-  assert.equal(out, "True 16000 True\n");
+// Measured again on Dec 26, 2026 with 32,000: the quadratic code 13.0 s, the linear one 0.77 s.
+// The limit of 5 s is between the two: on loaded CI runners the linear one took 1.09 s for 16,000)
+test("ellipsis_range with 32,000 ranges is linear", () => {
+  const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*32000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*32000, len(v), t < 5.0 or t)");
+  assert.equal(out, "True 32000 True\n");
 });
 
 // limits of the tutorial fixes (the hardening review's HARD-38C-1, HARD-862-1): ideal
