@@ -1422,7 +1422,7 @@ function symEig(A: Float64Array, n: number, upper = false): [Float64Array, Float
         found = qlSymEig(B, m);
         if (found.some((x) => x.some((v) => !Number.isFinite(v)))) found = null;
       }
-      found ??= evenSymEig(B, m, high, upper);
+      found ??= evenSymEig(B, m, high, upper, n <= SMALL_EIG);
     }
     const [w, V] = found;
     for (let c = 0; c < m; c++) {
@@ -1435,7 +1435,7 @@ function symEig(A: Float64Array, n: number, upper = false): [Float64Array, Float
   const order = Array.from(values.keys()).sort((x, y) => values[x] - values[y]);
   const vec = new Float64Array(n * n);
   // (each vector's sign as LAPACK's has it)
-  const like = n <= SMALL_EIG ? smallSymEig(timesPower2(A, -ilogb(most)), n, upper) : null;
+  const like = n <= SMALL_EIG ? smallSymEig(A, n, upper) : null;
   order.forEach((src, dst) => {
     let dot = 0;
     if (like) for (let i = 0; i < n; i++) dot += rows[src][i] * like[1][i * n + dst];
@@ -1451,21 +1451,27 @@ const SMALL_EIG = 25;
 function smallSymEig(A: Float64Array, n: number, upper: boolean): [Float64Array, Float64Array] | null {
   const a = new Float64Array(n * n), d = new Float64Array(n), e = new Float64Array(n), tau = new Float64Array(n);
   const at = (i: number) => (upper ? n - 1 - i : i);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a[j * n + i] = A[at(i) * n + at(j)];
+  // (its scaling, by a factor that is no power of 2: [[9, 15], [15, 25]] * 2^600 has the eigenvalue 0 with it)
+  const [, most] = range(rowSizes(A, n));
+  const scale = most > 0 && most < 2 ** -485 ? 2 ** -485 / most : most > 2 ** 485 ? 2 ** 485 / most : 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a[j * n + i] = A[at(i) * n + at(j)] * scale;
   for (let i = 0; i < n - 1; i++) {
     const c = i * n, t = larfg(a, c + i + 1, c + i + 2, n - i - 2, 1), len = n - i - 1;
     e[i] = a[c + i + 1];
     if (t !== 0) {
       const v = lvec(a, c + i + 1, 1, len), w = new Float64Array(len);
+      // (the upper triangle's matrix lies reversed here: its loops run from the other end, by sg)
+      const top = (i + 1) * (n + 1), sg = upper ? -1 : 1, v0 = upper ? len - 1 : 0, a0 = top + v0 * (n + 1);
+      symv(len, t, a, a0, n, v, v0, sg, w);
       let dot = 0;
+      for (let j = 0; j < len; j++) dot += w[j] * v[v0 + sg * j];
+      const half = -0.5 * t * dot;
+      for (let j = 0; j < len; j++) w[j] += half * v[v0 + sg * j];
       for (let j = 0; j < len; j++) {
-        let sum = 0;
-        for (let k = 0; k < len; k++) sum += a[(i + 1 + Math.min(j, k)) * n + i + 1 + Math.max(j, k)] * v[k];
-        w[j] = t * sum;
-        dot += w[j] * v[j];
+        const vj = -v[j], wj = -w[v0 + sg * j];
+        // (two updates, each rounded, as dsyr2's)
+        for (let k = j, q = top + j * n; k < len; k++) a[q + k] = a[q + k] + vj * w[v0 + sg * k] + wj * v[k];
       }
-      for (let j = 0; j < len; j++) w[j] -= 0.5 * t * dot * v[j];
-      for (let j = 0; j < len; j++) for (let k = j; k < len; k++) a[(i + 1 + j) * n + i + 1 + k] -= v[k] * w[j] + w[k] * v[j];
     }
     tau[i] = t;
   }
@@ -1482,7 +1488,59 @@ function smallSymEig(A: Float64Array, n: number, upper: boolean): [Float64Array,
   for (let i = n - 2; i >= 0; i--) larfLeft(a, i * n + i + 1, 1, n - i - 1, tau[i], z, n, i + 1, 0, n);
   const V = new Float64Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) V[at(i) * n + j] = z[j * n + i];
+  if (scale !== 1) for (let i = 0; i < n; i++) d[i] *= 1 / scale;
   return [d, V];
+}
+
+// OpenBLAS's dsymv, w = t A x from the lower (or upper) triangle, in its order of operations (four columns at a time in
+// the lower one): the signs of the eigenvectors, and an eigenvalue that is exactly 0, depend on the last bits of the
+// reduction.  Up to 13 rows its kernels for every processor give these
+function symv(n: number, t: number, a: Float64Array, a0: number, ld: number, x: Float64Array, x0: number, sg: number, w: Float64Array): void {
+  // (the entry in row r, column c is a[a0 + sg (c ld + r)], x's entry i x[x0 + sg i]; sg -1: the upper triangle)
+  w.fill(0);
+  let j = 0;
+  if (sg > 0) for (; j + 4 <= n; j += 4) {
+    const c0 = a0 + j * ld, c1 = c0 + ld, c2 = c1 + ld, c3 = c2 + ld;
+    const p0 = t * x[x0 + j], p1 = t * x[x0 + j + 1], p2 = t * x[x0 + j + 2], p3 = t * x[x0 + j + 3];
+    let q0 = 0, q1 = 0, q2 = 0, q3 = 0;
+    w[j] += p0 * a[c0 + j];
+    w[j + 1] += p1 * a[c1 + j + 1];
+    w[j + 2] += p2 * a[c2 + j + 2];
+    w[j + 3] += p3 * a[c3 + j + 3];
+    for (let i = j + 1; i < n; i++) {
+      const xi = x[x0 + i];
+      let y = w[i] + p0 * a[c0 + i];
+      q0 += a[c0 + i] * xi;
+      if (i > j + 1) {
+        y += p1 * a[c1 + i];
+        q1 += a[c1 + i] * xi;
+      }
+      if (i > j + 2) {
+        y += p2 * a[c2 + i];
+        q2 += a[c2 + i] * xi;
+      }
+      if (i > j + 3) {
+        y += p3 * a[c3 + i];
+        q3 += a[c3 + i] * xi;
+      }
+      w[i] = y;
+    }
+    w[j] += t * q0;
+    w[j + 1] += t * q1;
+    w[j + 2] += t * q2;
+    w[j + 3] += t * q3;
+  }
+  for (; j < n; j++) {
+    const p = t * x[x0 + sg * j], c = a0 + sg * j * ld;
+    let q = 0;
+    if (sg > 0) w[j] += p * a[c + j];
+    for (let i = sg > 0 ? j + 1 : 0, to = sg > 0 ? n : j; i < to; i++) {
+      const e = a[c + sg * i];
+      w[i] += p * e;
+      q += e * x[x0 + sg * i];
+    }
+    w[j] += sg > 0 ? t * q : p * a[c - j] + t * q;
+  }
 }
 
 // the len entries of x from o, in the opposite order
@@ -1630,11 +1688,13 @@ function timesPower2(x: Float64Array, k: number): Float64Array {
   return y;
 }
 
-// smallSymEig or qlSymEig, the largest entry, of size most, brought to about 1 where its square may be out of range
-function evenSymEig(A: Float64Array, n: number, most: number, upper: boolean): [Float64Array, Float64Array] {
-  const solve = (B: Float64Array) => (n <= SMALL_EIG && most < Infinity && smallSymEig(B, n, upper)) || qlSymEig(B, n);
-  if (!(most > 2 ** 400 || most < 2 ** -400) || most === 0 || most === Infinity) return solve(A);
-  const k = ilogb(most), [w, V] = solve(timesPower2(A, -k));
+// smallSymEig (small: the whole matrix has at most SMALL_EIG rows), or qlSymEig with the largest entry, of size most,
+// brought to about 1 where its square may be out of range
+function evenSymEig(A: Float64Array, n: number, most: number, upper: boolean, small = n <= SMALL_EIG): [Float64Array, Float64Array] {
+  const found = small && most < Infinity ? smallSymEig(A, n, upper) : null;
+  if (found) return found;
+  if (!(most > 2 ** 400 || most < 2 ** -400) || most === 0 || most === Infinity) return qlSymEig(A, n);
+  const k = ilogb(most), [w, V] = qlSymEig(timesPower2(A, -k), n);
   return [timesPower2(w, k), V];
 }
 

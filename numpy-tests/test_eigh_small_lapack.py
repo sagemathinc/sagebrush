@@ -37,3 +37,37 @@ for n in (4, 5, 8, 13, 24, 25):
             print("integers", n, uplo, "%.9g" % w[0], "".join("+-"[int(c[abs(c).argmax()] < 0)] for c in v.T))
 A = np.array([[[2.0, 1], [1, 2]], [[1, 1], [1, 1]]])
 print("stack", np.linalg.eigh(A)[0].tolist(), np.linalg.eigh(A.astype(np.float32))[1].dtype)
+
+# the last bits of the reduction to a tridiagonal decide a sign, and whether a simple eigenvalue 0 is exactly 0: the
+# operations are in the order of LAPACK's dsytd2 with OpenBLAS's dsymv and dsyr2 (the same on every processor for 3 x 3)
+import hashlib
+import itertools
+
+
+def six(x):
+    return (np.round(x, 6) + 0).tolist()
+
+
+L = np.linalg
+print("signs", six(L.eigh(np.array([[0, 1, 1], [1, 0, 1], [1, 1, -1.0]]))[1]), six(L.eigh(np.array([[1, 0, 1], [0, 1, 1], [1, 1, 1.0]]), "U")[1]))
+print("a graph's exact 0", L.eigh(np.array([[2, -1, -1], [-1, 2, -1], [-1, -1, 2]]))[0].tolist())
+A = np.array([[9.0, 15.0], [15.0, 25.0]])
+for k in (600, -600):
+    for u in "LU":
+        print("singular, times 2 **", k, u, L.eigvalsh(A * 2.0 ** k, u)[0], L.eigh(A * 2.0 ** k, u)[0][0])
+print("uneven rows", six(L.eigh(np.array([[1e8, -4, -4], [-4, -4, 1], [-4, 1, -4.0]]), "U")[1]))
+# (26 rows, of which two are joined: the solver for up to 25 rows is chosen by the whole matrix)
+A = np.diag(1e8 + np.arange(26))
+A[0, 0] = A[2, 2] = 2
+A[0, 2] = A[2, 0] = 1
+print("26 rows", six(L.eigh(A, "U")[1][:3, 0]))
+values, vectors = hashlib.sha256(), hashlib.sha256()
+for t in itertools.product((-1, 0, 1), repeat=6):
+    A = np.zeros((3, 3))
+    A[np.triu_indices(3)] = t
+    A = A + np.triu(A, 1).T
+    for u in "LU":
+        w, V = L.eigh(A, u)
+        values.update(w.tobytes())
+        vectors.update(str(six(V)).encode())
+print("all 3 x 3 of -1, 0, 1: every bit of the eigenvalues, the vectors to 6 digits", values.hexdigest(), vectors.hexdigest())
