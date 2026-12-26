@@ -11,7 +11,9 @@ def show(t, f, h=None):
 def show12(t, f):
     v = SR(f())
     c = v.coefficient(x) if x in v.variables() else v
-    p = complex(c.pyobject())  # (an exact answer raises here)
+    p = c.pyobject()
+    assert parent(p) in (RDF, CDF) and (c is v or v.subs(x=0) == 0), v  # (no exact answer, no further term)
+    p = complex(p)
     print(t, '->', ('%.12g + %.12g*I' % (p.real, p.imag) if p.imag else '%.12g' % p.real) + ('*x' if x in v.variables() else ''))
 # the number of points with float ends
 for i in range(-15, 40):
