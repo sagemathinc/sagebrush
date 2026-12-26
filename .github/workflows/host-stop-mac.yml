@@ -14,6 +14,8 @@ on:
       - host/src/agents/claude.ts
       - host/src/agents/codex.ts
       - host/src/kernels/started.ts
+      - host/src/main.ts
+      - host/src/share.ts
       - host/test/kit.mjs
       - host/test/stubs/**
       - host/test/test-drivers.mjs
