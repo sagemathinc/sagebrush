@@ -49,7 +49,7 @@ const OCTAVE_ENDS = new Set(["endif", "endfor", "endwhile", "endfunction", "ends
 
 // longest first
 const OPS = ["==", "~=", "!=", "<=", ">=", "&&", "||", ".*", "./", ".\\", ".^", ".'", "+", "-", "*", "/", "\\", "^", "<", ">",
-  "&", "|", "~", "!", "=", "(", ")", "[", "]", "{", "}", ",", ";", ":", ".", "@"];
+  "&", "|", "~", "!", "=", "(", ")", "[", "]", "{", "}", ",", ";", ":", ".", "@", "?"];
 
 // Commands written without parentheses whose first argument starts with '-'
 // (save f -ascii); for any other name `x -1` is an expression.
@@ -1254,6 +1254,12 @@ class Parser {
       }
     }
     if (this.at("[") || this.at("{")) return this.matrix();
+    if (this.eat("?")) {
+      // (?Name, a class's meta.class object: kept as a handle named "?Name")
+      let name = "?" + this.ident();
+      while (this.at(".") && this.peek(1).t === "id") { this.next(); name += "." + this.next().v; }
+      return { k: "handle", name };
+    }
     if (this.at("@")) {
       this.next();
       if (this.at("(")) {
@@ -2518,6 +2524,7 @@ class Emitter {
       }
       case "anon": return this.anon(e, scope);
       case "handle": {
+        if (e.name[0] === "?") return `_m._B["meta.class.fromName"].call(1, [_m.Char(${JSON.stringify(e.name.slice(1))})])`;
         if (this.isFn(e.name, scope)) return `_m.Handle(${this.lookup(e.name, scope)}, ${JSON.stringify(e.name)})`;
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
@@ -2847,7 +2854,7 @@ export function unparse(e: Expr, prec = 0): string {
     case "dynfield": return `${unparse(e.e, 11)}.(${unparse(e.name)})`;
     case "matrix": return `${e.cell ? "{" : "["}${e.rows.map((r) => r.map((a) => unparse(a)).join(",")).join(";")}${e.cell ? "}" : "]"}`;
     case "anon": return `@(${e.params.join(",")})${unparse(e.body)}`;
-    case "handle": return `@${e.name}`;
+    case "handle": return e.name[0] === "?" ? e.name : `@${e.name}`;
   }
 }
 
