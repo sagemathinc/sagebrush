@@ -988,6 +988,16 @@ const BOTH_OWN: [string, string][] = [
   ["x <- 1; f <- function() { turn(x, j = stop(\"no\")) <- s(\"v\"); x }; f()", "v Error in f() : no\n"],
   ["-cash(1)", "[1] \"Ops.cash\" \"e1=1\"    \n"],
   ["sapply(1, turned, n = stop(\"no\"))", "Error in FUN(X[[i]], ...) : no\nCalls: sapply -> lapply -> FUN\n"],
+  // (a function, and a method of `[`, that is given its empty arguments)
+  ["marks(s(\"x\"), , s(\"d\"))", "d x [1] \"marks\"   \"x=x\"     \"n=empty\" \"=d\"     \n"],
+  ["marks(, s(\"n\"), , z = )", "n [1] \"marks\"   \"x=empty\" \"n=n\"     \"=empty\"  \"z=empty\"\n"],
+  ["marks(n = , s(\"x\"), s(\"n\"))", "n x [1] \"marks\" \"x=x\"   \"n=n\"  \n"],
+  ["f <- function(...) marks(..., k = s(\"k\")); f(, s(\"n\"), )", "n k [1] \"marks\"   \"x=empty\" \"n=n\"     \"=empty\"  \"k=k\"    \n"],
+  ["x <- cash(1); x[, s(\"j\")]", "j [1] \"[.cash\"  \"x=1\"     \"i=empty\" \"j=j\"    \n"],
+  ["x <- cash(1); x[2, ]", "[1] \"[.cash\"      \"x=1\"         \"i=promise 2\" \"j=empty\"    \n"],
+  ["x <- cash(1); x[, ]", "[1] \"[.cash\"  \"x=1\"     \"i=empty\" \"j=empty\"\n"],
+  ["x <- cash(1); x[j = 2, 3]", "[1] \"[.cash\"      \"x=1\"         \"i=promise 3\" \"j=2\"        \n"],
+  ["f <- function() pick(s(\"x\"), NULL, 2, , s(\"d\")); f()", "Error in pick(s(\"x\"), NULL, 2, , s(\"d\")) : \n  argument is missing, with no default\nCalls: f -> pick\n"],
 ];
 
 test("an order of evaluation holds with empty arguments, for methods, replacements, operators and generators, and through jumps and errors", { timeout: 240000 }, () => {

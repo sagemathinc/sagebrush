@@ -127,6 +127,8 @@ JOINED = {
     # (with an order: a method whose formals stand otherwise than its generic's, an operator, a generator)
     **{name + ".cash": Function(Closure("beta", "x", "alpha", DOTS), order=in_order("alpha x beta ...")) for name in ("trio", "pair")},
     "trio<-.cash": Function(Closure("x", "beta", "alpha", "value"), order=in_order("value alpha beta x")),
+    "marks": Function(Closure("x", "n", DOTS), empty=True, order=in_order("n ... x")),
+    "[.cash": Function(Closure("x", "i", "j"), order=in_order("j x")),
     "Ops.cash": Function(Closure("e1", "e2"), order=in_order("e2 e1")),
     "%by%": Function(Closure("a", "b", required=("a", "b")), order=in_order("b a")),
     "steps": Function(Closure("x", "n", DOTS, "k", required=("x",)), order=in_order("n x ...")),
