@@ -66,6 +66,27 @@ def _singular_shift(A):
     raise ValueError("array must not contain infs or NaNs")
 
 
+def _to_single(x):
+    return x.astype(np.complex64 if x.dtype.kind == "c" else np.float32)
+
+
+def _shifted_solver(a):
+    """x -> a^-1 x from a's LU factors, in double precision. None if a is singular."""
+    dtype = a.dtype
+    if not np.isfinite(a).all():
+        raise ValueError("array must not contain infs or NaNs")
+    if dtype.kind == "c":
+        factors = linalg._lu_packed(a.astype(np.complex128))
+        if not np.diag(factors[0]).all():
+            return None
+        return lambda x: linalg.lu_solve(factors, x, check_finite=False).astype(dtype)
+    import _nplinalg
+    lu, perm, _sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(a, dtype=np.float64), False, True)
+    if info:
+        return None
+    return lambda x: _nplinalg.lu_solve(lu, perm, x.astype(np.float64).reshape(-1, 1)).reshape(-1).astype(dtype)
+
+
 def _original(z, sigma, mode):
     if sigma is None:
         return z
@@ -126,6 +147,12 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             _unsupported("degenerate shift transformation")
         if real and np.iscomplexobj(sigma):
             _unsupported("complex shift for real A")
+        if np.dtype(A.dtype).char in "fF" and not isinstance(A, LinearOperator):
+            # In double precision. A shift at an eigenvalue gives a product so
+            # large that single precision loses the other eigenvalues in it.
+            r = _eigen(A.astype(np.complex128 if A.dtype.kind == "c" else np.float64), k, M, sigma, which, v0,
+                       ncv, maxiter, tol, vectors, Minv, OPinv, mode, rng, hermitian)
+            return tuple(_to_single(x) for x in r) if vectors else _to_single(r)
     if maxiter is None:
         maxiter = n * 10
     if maxiter <= 0:
@@ -160,13 +187,12 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
                 _singular_shift(A)
             solve = lambda x: x / (diagonal - sigma)
         else:
-            from ._solve import _action
-            identity = np.eye(n, dtype=dtype)
-            try:
-                inverse = _action(a - sigma * identity, identity)
-            except np.linalg.LinAlgError:
+            # The factors, not the inverse. Close to an eigenvalue the error of
+            # a solution lies along its eigenvector and does no harm, but that
+            # of an explicit inverse does not, and spoils the other eigenvalues.
+            solve = _shifted_solver(a - sigma * np.eye(n, dtype=dtype))
+            if solve is None:
                 _singular_shift(A)
-            solve = lambda x: inverse @ x
         if mode == "buckling":
             metric = lambda x: a @ x
             op = lambda x: solve(a @ x)
