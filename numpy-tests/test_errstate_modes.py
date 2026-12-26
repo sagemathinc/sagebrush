@@ -222,3 +222,48 @@ def decorated(x):
 
 show("decorated", lambda: decorated(np.float64(1)))
 show("decorated array", lambda: decorated(z))
+
+# each cast's overflow reported once
+import warnings
+big = np.array([1e39])
+with np.errstate(over="warn", invalid="raise"):
+    for f in (lambda: big.astype("f4"), lambda: big.astype("c8"), lambda: np.array(big, "f4"), lambda: np.asarray(big, "f4"),
+              lambda: np.float64(1e39).astype("f4"), lambda: np.array(big, "f4", ndmin=2), lambda: np.array([big, big], "f4"),
+              lambda: np.add(big, big, dtype="f4", casting="unsafe"), lambda: np.sqrt(big, dtype="f4", casting="unsafe"),
+              lambda: np.zeros(1, "f4").__setitem__(slice(None), big), lambda: np.full(2, big, "f4"), lambda: np.float32(1e39)):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            f()
+        print(len(w), *sorted({str(x.message) for x in w}))
+
+# a comparison given its loop, and an in-place operation by a flat iterator over the same array: no error, no other failure
+u = np.array([1, 2, 3], np.uint8)
+n = np.array([-1, 2])
+with np.errstate(over="raise", divide="raise", invalid="raise"):
+    print(np.equal(-2, u, dtype=bool), np.less(u, 300, dtype=bool), np.isnan(n, signature="L->?", casting="unsafe"),
+          np.less(n, 1, signature="LL->?", casting="unsafe"))
+    for view in (lambda a: a[::-1], lambda a: a, lambda a: a[1:2]):
+        a = np.array([3, 1, 2, 5])
+        a %= view(a).flat
+        print(a)
+        a = np.array([3, 1, 2, 5])
+        a //= view(a).flat
+        print(a)
+
+# operations with their own report, or without a floating-point one, while errors are watched
+with np.errstate(over="warn", divide="raise", invalid="raise"):
+    for f in (lambda: np.arange(np.uint8(3), np.uint8(1), None), lambda: np.heaviside(np.zeros(1, "f4"), 1e40),
+              lambda: np.array(["1e300"], np.float32), lambda: np.geomspace(1, 1e308, 3, dtype="f4"),
+              lambda: np.nextafter(np.float32(3.4028235e38), np.float32(np.inf)), lambda: np.add(3, 2**53 + 1, signature="ll->l")):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            r = f()
+        print(np.asarray(r)[-1:] if np.ndim(r) else r, len(w), *sorted({str(x.message) for x in w}))
+    s = np.array(["a", "b"], "<U4")
+    s += ["x", "y"]
+    print(s)
+    a = np.array([1, 2, 3, 4])
+    for view in (lambda: a, lambda: a[::-1], lambda: a.copy()):
+        a[:] = 1, 2, 3, 4
+        a %= type("Like", (), {"__array__": lambda self, dtype=None, copy=None: view()})()
+        print(a)

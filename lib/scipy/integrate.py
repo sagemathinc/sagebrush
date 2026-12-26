@@ -1084,8 +1084,9 @@ class _Implicit(OdeSolver):
         if isinstance(rtol, (np.ndarray, np.generic)) and np.any(_ivp.less(r, 0)):
             op = "sqrt" if isinstance(rtol, np.ndarray) else "scalar power"
             np.linalg._fp_error("invalid", "power" if r.dtype.kind == "i" else op)
-        root = rtol ** 0.5
-        self.newton_tol = max(np.float64(10 * _EPS) / rtol, min(0.03, root))
+        with np.errstate(all="ignore"):
+            root = rtol ** 0.5
+            self.newton_tol = max(np.float64(10 * _EPS) / rtol, min(0.03, root))
 
         self.jac_factor = None
         if jac is None:

@@ -467,7 +467,7 @@ def _real_t(*arrays):
 
 def _to(x, t):
     """x.astype(t), NumPy's overflow in cast (np.errstate)."""
-    y = x.astype(t)
+    y = _np._cast_quietly(x, t)
     if _np.any(_np.isinf(y) > _np.isinf(x)):
         _fp_error("over", "cast")
     return y
@@ -511,11 +511,13 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
     if _np.any(large & (s == 0)):
         _fp_error("divide", "divide")
     # (in a's precision: a float32 1/s past float32's range overflows, as NumPy's)
-    s = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(rt)
+    with _np.errstate(all="ignore"):
+        s = _np.where(large, 1 / _np.where(large, s, 1), 0).astype(rt)
     if _np.any(_np.isinf(s) & (large & (s0 != 0))):
         _fp_error("over", "divide")
     ut = _np.swapaxes(u, -1, -2)
-    p = _np.multiply(s[..., _np.newaxis], ut)
+    with _np.errstate(all="ignore"):
+        p = _np.multiply(s[..., _np.newaxis], ut)
     # (Inf times 0: in the product s U^T, then in V (s U^T))
     if _np.any(_np.isinf(s)[..., _np.newaxis] & (ut == 0)):
         _fp_error("invalid", "multiply")

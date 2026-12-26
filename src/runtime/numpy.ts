@@ -2288,7 +2288,7 @@ function fill(out: NDArray, x: any) {
       // (complex() takes no bytes: NumPy reads them as UTF-8 text)
       if (cplx && v instanceof Obj.PyBytes) v = Obj.callObj(Obj.getattr(v, "decode"), ["utf-8"]);
       v = Obj.callObj(cplx ? T.complex : dt.isInt ? T.int : T.float, [v]);
-      if (dt.name === "float32") floatCastOverflow(dt, toNum(v));
+      if (dt.name === "float32" && !fpWatch) floatCastOverflow(dt, toNum(v));
     }
     if (cplx && v !== null && typeof v === "object" && putCplxWords(d, k, v.$cw)) {
       // (a complex scalar's NaN words, pyScalarOf's)
@@ -6189,6 +6189,7 @@ function fpAt(shape: number[], st: number[], offset: number, k: number): number 
   return offset;
 }
 // (a cast's: a finite number infinite in float32, or below its normal numbers and rounded)
+let castReports = 0; // (how many it has made: an operation's own look is left out where its copy reported already)
 function fpCast(x: any, r: any): void {
   if (!(x instanceof NDArray) || !(r instanceof NDArray) || !(x.dt === D.float64 || x.dt === D.complex128) || !(r.dt === D.float32 || r.dt === D.complex64)) return;
   const f = fpFresh(), w = x.dt.cplx ? 2 : 1;
@@ -6201,6 +6202,7 @@ function fpCast(x: any, r: any): void {
       }
     }
   });
+  if (f.over || f.under) castReports++;
   fpReport(f, castLabel);
 }
 // (a reduction's or a matrix product's: an infinite result of operands without one overflowed, a NaN of operands
@@ -6243,10 +6245,22 @@ function fpPairs(op: string, label: string, x: any, y: any, r: any): void {
 function fpOperator(op: string, reflected: boolean, inplace: boolean, plain: (o: any) => boolean, f: (a: NDArray, o: any) => any): (a: NDArray, o: any) => any {
   const name = op === "true_divide" ? "divide" : op;
   return (a: NDArray, o: any) => {
-    if (!fpWatch || !plain(o)) return f(a, o);
+    if (!fpWatch || !(a instanceof NDArray) || a instanceof StrArray || a instanceof ObjArray || !plain(o)) return f(a, o);
     // (x ** 2, x ** -1 and x ** 0.5 by a Python number are square, reciprocal and sqrt)
     const label = op === "power" && !reflected && typeof o === "number" ? (o === 2 ? "square" : o === -1 ? "reciprocal" : o === 0.5 ? "sqrt" : name) : name;
-    const [x, y] = inplace ? [copy(a), o instanceof NDArray ? copy(o) : o] : [a, o];
+    let x = a, y = o;
+    if (inplace) {
+      x = copy(a);
+      if (o instanceof NDArray) y = copy(o);
+      else if (o !== null && typeof o === "object") {
+        // (an array-like may give the array written itself, or another one at each asking)
+        try {
+          y = copy(operand(o).arr);
+        } catch {
+          return f(a, o); // (the operation's own refusal, or nothing to look at)
+        }
+      }
+    }
     fpReported = false;
     const r = f(a, o);
     if (r === NotImplemented) return r;
@@ -13163,8 +13177,8 @@ newBuiltinModule("_numpy", (m) => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     // (the default skips the checks)
     if (ndmin === 0) {
-      const r = construct(obj, dtype, copyFlag, order);
-      if (fpWatch) fpCast(obj, r);
+      const before = castReports, r = construct(obj, dtype, copyFlag, order);
+      if (fpWatch && castReports === before) fpCast(obj, r);
       return r;
     }
     if (typeof ndmin !== "number" || ndmin !== (ndmin | 0)) {
@@ -13192,8 +13206,8 @@ newBuiltinModule("_numpy", (m) => {
   fn("_object_array", (obj: any, limit: number, discovered = false) => objFromPy(obj, discovered, undefined, limit));
   fn("asarray", (obj: any, dtype: any = null, copyKw: any = null, order = "K") =>
     dtypeScope(() => {
-      const r = construct(obj, dtype, copyKw, order);
-      if (fpWatch) fpCast(obj, r);
+      const before = castReports, r = construct(obj, dtype, copyKw, order);
+      if (fpWatch && castReports === before) fpCast(obj, r);
       return r;
     }));
   // Prove overlap by byte intervals for contiguous storage, including
@@ -13961,8 +13975,8 @@ newBuiltinModule("_numpy", (m) => {
     const x = anyArray(a) ? a : asarray(a), dt = anySpec(dtype);
     if (same && dt !== x.dt) return NotImplemented;
     if (!O.truth(copyFlag) && sameDtype(x, dt) && fitsOrder(x, order, true) && !isComputed(x)) return x;
-    const out = orderedCopy(x, dt, order);
-    if (fpWatch) fpCast(x, out);
+    const before = castReports, out = orderedCopy(x, dt, order);
+    if (fpWatch && castReports === before) fpCast(x, out);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
   fn("nonzero", (a: any) => tuple(nonzero(loopArray(asarray(a)))));

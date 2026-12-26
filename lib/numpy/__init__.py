@@ -2095,7 +2095,7 @@ def _spacing_overflow(x, result):
 
 def _cast_inexact(x, dt):
     # (x cast to the inexact dtype dt, a finite value that overflows to inf signalled as NumPy's cast signals it)
-    r = x.astype(dt)
+    r = _cast_quietly(x, dt)
     if x.dtype.kind in "iufc" and _spacing_overflow(x, r):
         _over_status("cast")
     return r
@@ -2146,7 +2146,8 @@ def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
     if num < 0:
         raise ValueError(f"Number of samples, {num}, must be non-negative.")
     y = _inexact_linspace(lo, hi, num, endpoint, dt)[0]
-    result = (_np._logspace_power(10.0, y) if dt.kind == "c" else power(10.0, y)).astype(dt)
+    with errstate(all="ignore"):
+        result = (_np._logspace_power(10.0, y) if dt.kind == "c" else power(10.0, y)).astype(dt)
     if _spacing_overflow(y, result):
         _over_status("power")
     if num > 0:
@@ -2899,6 +2900,14 @@ def _cast_report(name, over=False, under=False):
         _fp_report(name, over=over, under=under)
 
 
+def _cast_quietly(x, t):
+    # (an operand cast for its loop: its errors are _cast_report's, when the call was admitted)
+    if not _fp_watch:
+        return x.astype(t)
+    with errstate(all="ignore"):
+        return x.astype(t)
+
+
 def _int_out_of_bounds(v, dt):
     """NumPy's OverflowError for a Python int v out of integer dtype dt's range: past a C long's (but a uint64's
     values), its conversion's"""
@@ -3267,7 +3276,13 @@ class ufunc:
             if hint:
                 _np.out_hint(None)
         if _fp_watch:
-            _fp_ufunc(self, args if pairs is None else [x if x.dtype == t else x.astype(t) for x, t in pairs], r, where)
+            if pairs is not None and self._op not in _BOOL_OUT:
+                # (the operands as the loop cast them; a comparison raises none, and its pairs may be Python numbers)
+                try:
+                    args = [x if x.dtype == t else _cast_quietly(x, t) for x, t in pairs]
+                except NotImplementedError:
+                    pass  # (a 64-bit integer no array here holds: as it was given)
+            _fp_ufunc(self, args, r, where)
         if sig is not None and isinstance(r, generic) and r.dtype is dt and out is None and where is True:
             pass  # (a NumPy scalar of the loop's type, which may hold a value past 2**53, as it is, #14731)
         elif sig is not None:
@@ -3456,7 +3471,7 @@ class ufunc:
             over, under = _f32_cast_flags(x, dt)
             _cast_report("cast", over=over, under=under and not (py and self.nin == 2))
         try:
-            return x.astype(dt)
+            return _cast_quietly(x, dt) if _narrows(x.dtype, dt) else x.astype(dt)
         except NotImplementedError as e:
             if "beyond 2**53" not in str(e):
                 raise
@@ -3494,11 +3509,11 @@ class ufunc:
         for d in shape:
             n *= d
         if n <= _CAST_BLOCK:
-            return self._apply([x if x.dtype == t else x.astype(t) for x, t in pairs])
+            return self._apply([x if x.dtype == t else _cast_quietly(x, t) for x, t in pairs])
         views = [broadcast_to(x, shape) for x, _ in pairs]
         res = None
         for idx in _blocks(shape, _CAST_BLOCK):
-            r = asarray(self._apply([v[idx] if v.dtype == t else v[idx].astype(t) for v, (_, t) in zip(views, pairs)]))
+            r = asarray(self._apply([v[idx] if v.dtype == t else _cast_quietly(v[idx], t) for v, (_, t) in zip(views, pairs)]))
             if res is None:
                 res = _np.empty(shape, r.dtype, True)
             res[idx] = r
@@ -8713,7 +8728,8 @@ def _interp_remainder(v, period):
     """v % period (a float64 array, period positive or NaN) with NumPy's floating-point error: the remainder of an
     infinity by any period not NaN is invalid, under np.errstate's mode (the one flag NumPy's float64 remainder
     raises here, measured over signed zeros, subnormals, huge values, infinities and NaN)"""
-    r = v % period
+    with errstate(invalid="ignore"):
+        r = v % period
     # (a 0-d v's isinf is a NumPy bool, whose any() is refused under np.errstate's 'raise': the array's)
     if period == period and v.size and bool(asarray(isinf(v)).any()):
         msg = "invalid value encountered in remainder"
@@ -10166,7 +10182,8 @@ def _float_ufunc(name, xs, args, out, kw, step):
     flags = (flags[0], flags[1], flags[2] or late)
     res = _from_fbits(bits, dt, shape, code)
     if out is not None:
-        _store(out, res, name)
+        with errstate(all="ignore"):
+            _store(out, res, name)
         if dt == float64 and out.dtype in (float32, complex64):
             o, u = _narrow_flags(res)
             flags = (flags[0] or o, flags[1] or u, flags[2])
