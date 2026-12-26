@@ -74,6 +74,8 @@ ws.onmessage = (ev) => {
   if (m.method === "Fetch.requestPaused" && onPaused) onPaused(m.params);
 };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+// (what's asked for is seen here, and can be held, only when it doesn't go by the page's service worker)
+const noWorker = () => send("Network.setBypassServiceWorker", { bypass: true });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 1500)); return r.result?.value; };
 const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
 // (the Navigation API's traversals made late, as a slow browser's (the U8 rows): traversal i (1, 2, ...) lands, or is
@@ -3426,7 +3428,7 @@ try {
     //  URL), so a failure is never kept)
     let runRefused = 0;
     onPaused = (p) => { if (!runRefused++) send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); else send("Fetch.continueRequest", { requestId: p.requestId }); };
-    await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-run.js*" }] });
+    await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-run.js*" }] });
     await ev(`(document.querySelector(".tex-status").textContent = "", document.querySelector(".tex-head .tex-run").click(), 1)`);
     const refusedSaid = await statusIs(/^Not run: Run's code couldn't be loaded; press Run again$/, 15000);
     const refusedRun = { refused: runRefused, said: refusedSaid, label: await ev(`document.querySelector(".tex-head .tex-run").textContent`), results: await resultsOf("/t/run.tex"), fetched: runChunk().map((x) => [x.url.replace(/^.*\//, ""), x.status]) };
@@ -3565,7 +3567,7 @@ try {
         await send("Network.setCacheDisabled", { cacheDisabled: true });
         const e0 = errors.length;
         onPaused = (p) => { send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); };
-        await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
+        await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
         await open(fhl);
         await until(`!!${PRE}`, 20000);
         await sleep(1500);
@@ -3576,7 +3578,7 @@ try {
         //  it comes the newest render's block is the one coloured)
         let held = null;
         onPaused = (p) => { held = p.requestId; };
-        await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
+        await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
         await open(fhl);
         await until(`!!${PRE}`, 20000);
         for (let i = 0; i < 100 && !held; i++) await sleep(100);
@@ -3595,7 +3597,7 @@ try {
         const fother = await mk("/t/hl-other.tex", enc(blockDoc(block("OTHER = 1"))));
         held = null;
         onPaused = (p) => { held = p.requestId; };
-        await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
+        await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-hl.js*" }] });
         await open(fhl);
         await until(`!!${PRE}`, 20000);
         for (let i = 0; i < 100 && !held; i++) await sleep(100);
@@ -4281,7 +4283,7 @@ The end.
       //  draw): the widget waits, and the next render loads the chunk by a URL of its own (?try=) and draws it)
       let iaRefused = 0;
       onPaused = (p) => { if (!iaRefused++) send("Fetch.failRequest", { requestId: p.requestId, errorReason: "ConnectionFailed" }); else send("Fetch.continueRequest", { requestId: p.requestId }); };
-      await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-interact.js*" }] });
+      await noWorker(); await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-latex-interact.js*" }] });
       await send("Network.setCacheDisabled", { cacheDisabled: true });
       const n0 = requests.length;
       await open(await ev(`new URLSearchParams(location.search).get("tex")`));
