@@ -44,6 +44,31 @@ for i, a in enumerate(([[nan, 1], [1, 2]], [[2, nan], [1, 2]], [[2, 1], [nan, 2]
     show("nan%d spsolve" % i, lambda: spsolve(c, b))
     show("nan%d splu" % i, lambda: splu(c).solve(b))
 
+rng = Random(9)
+for i in range(12):
+    n = 4 + i % 4
+    a = np.array([[rng.randint(-5, 5) for _ in range(n)] for _ in range(n)], float) + 9 * np.eye(n)
+    a[rng.randrange(n), rng.randrange(n)] = nan
+    for make in (sp.csc_matrix, sp.csr_array):
+        show("nan in %d %s" % (i, make.__name__), lambda: spsolve(make(a), np.ones(n)))
+    show("nan in %d splu" % i, lambda: splu(sp.csc_matrix(a)).solve(np.ones(n)))
+last = 2 * np.eye(4) + 1
+last[3, 3] = nan
+show("nan last", lambda: spsolve(sp.csc_matrix(last), np.ones(4)))
+for t in (0, .5):
+    show("nan threshold %s" % t, lambda: splu(sp.csc_matrix([[nan, 0], [1, 1]]), diag_pivot_thresh=t).U.diagonal())
+
+# A singular matrix whose last pivot isn't zero with every choice among equal ones.
+hidden = np.array([[3, 4, 0, 0], [1, 0, 2, -4], [2, -2, 0, -14], [-2, 2, -1, 14]])
+for dtype in (np.float32, float):
+    show("singular " + dtype.__name__, lambda: spsolve(sp.csc_matrix(hidden.astype(dtype)), np.arange(1, 5).astype(dtype)))
+    show("singular splu " + dtype.__name__, lambda: splu(sp.csc_matrix(hidden.astype(dtype))).solve(np.ones(4, dtype)))
+
+# Entries stored twice are added; True stays True.
+show("twice bool", lambda: spsolve_triangular(sp.csr_array(([True]*4, [0, 0, 0, 1], [0, 1, 4]), shape=(2, 2)), [1, 3], unit_diagonal=True))
+show("twice float", lambda: spsolve_triangular(sp.csr_array(([1., 2, 3, 4], [0, 0, 0, 1], [0, 1, 4]), shape=(2, 2)), [1, 3]))
+show("lower=2", lambda: spsolve_triangular(sp.csr_array([[1, 0, 0], [2, 1, 0], [2, 2, 1]]), [1, 2, 3], lower=2))
+
 rng = Random(5)
 for k, dtype in enumerate((float, np.float32, complex, np.complex64, int, np.int8, bool) * 3):
     n = rng.choice([1, 3, 6])

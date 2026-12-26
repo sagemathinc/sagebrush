@@ -137,6 +137,48 @@ def _singular(dtype, ilu, structural):
     raise RuntimeError("Factor is exactly singular")
 
 
+# A prime that is 1 modulo 4, and a square root of -1 modulo it.
+_PRIME, _ROOT = 2306357536224822053, 1152026554633685142
+
+
+def _residue(v):
+    if type(v) is complex:
+        return (_residue(v.real) + _ROOT * _residue(v.imag)) % _PRIME
+    p, q = v.as_integer_ratio()
+    return p * pow(q, -1, _PRIME) % _PRIME
+
+
+def _exactly_singular(columns, order, chosen):
+    """Whether the matrix with these entries, taken without rounding, is singular: elimination modulo a large prime,
+    with the pivots already chosen where it can. A singular matrix is always found. The chance that the prime divides
+    another determinant is negligible."""
+    if not all(math.isfinite(v.real) and math.isfinite(v.imag) for c in columns for v in c.values()):
+        return False
+    pivots, used, lower = [], {}, []
+    for k, j in enumerate(order):
+        work = {i: _residue(complex(v) if isinstance(v, (complex, np.complexfloating)) else float(v))
+                for i, v in columns[j].items()}
+        pending = [used[i] for i in work if i in used]
+        pending.sort()
+        while pending:
+            t = heappop(pending)
+            value = work.pop(pivots[t])
+            if value:
+                for i, scale in lower[t].items():
+                    if i not in work and i in used:
+                        heappush(pending, used[i])
+                    work[i] = (work.get(i, 0) - value * scale) % _PRIME
+        work = {i: v for i, v in work.items() if v}
+        if not work:
+            return True
+        pivot = chosen[k] if k < len(chosen) and chosen[k] in work else next(iter(work))
+        scale = pow(work.pop(pivot), -1, _PRIME)
+        pivots.append(pivot)
+        used[pivot] = k
+        lower.append({i: v * scale % _PRIME for i, v in work.items()})
+    return False
+
+
 def _factor(A, options, ilu=False):
     spec, threshold, relax, symmetric = options
     n = A.shape[0]
@@ -153,7 +195,7 @@ def _factor(A, options, ilu=False):
     count = 0
     starts = []
     independent = True
-    tied = False
+    tied = small = lost = False
     eps = float(np.finfo(A.dtype).eps)
     # A left-looking factorization. Each column visits only the prior
     # pivots it reaches through L. Keep row IDs until all pivots are known.
@@ -197,20 +239,30 @@ def _factor(A, options, ilu=False):
                 _singular(A.dtype, ilu, True)
             pivot = max(pool, key=lambda i: _magnitude(work.get(i, 0)))
             largest = _magnitude(work.get(pivot, 0))
+            if not largest and any(work.get(i, 0) != work.get(i, 0) for i in pool):
+                _singular(A.dtype, ilu, False)
             # In a cancellation across several updates, the last bit
             # depends on BLAS reduction order and can change the rank.
             if (len(u) > 2 and largest <= eps * sum(map(_magnitude, u.values()))
                     and any(sum(bool(v and lower[t].get(i)) for t, v in u.items()) > 1 for i in pool)):
+                if _exactly_singular(columns, order, pivots):
+                    _singular(A.dtype, ilu, False)
                 _unsupported("SuperLU roundoff-sensitive pivot cancellation")
             if not largest:
                 _singular(A.dtype, ilu, False)
-            if work.get(j, 0) != 0 and _magnitude(work[j]) >= threshold * largest:
+            if _magnitude(work.get(j, 0)) and _magnitude(work[j]) >= threshold * largest:
                 pivot = j
             elif u and any(i != pivot and largest - _magnitude(work.get(i, 0)) <= eps * largest
                            for i in pool):
                 # Rounding decides which row SuperLU takes. Each choice solves
                 # the system, but only one gives its factors.
                 tied = True
+            # What the pivot was subtracted from tells how much of it is rounding.
+            before = float(_magnitude(columns[j].get(pivot, 0))) + sum(
+                float(_magnitude(v)) * float(_magnitude(lower[t].get(pivot, 0))) for t, v in u.items())
+            size = float(_magnitude(work[pivot]))
+            small = small or size <= eps ** .5 * max(map(_magnitude, (*columns[j].values(), *u.values())))
+            lost = lost or size <= 8 * n * eps * before < math.inf
             pos = pool.index(pivot)
             pool[0], pool[pos] = pool[pos], pool[0]
             pool.pop(0)
@@ -238,6 +290,14 @@ def _factor(A, options, ilu=False):
                 above = sum(t - starts[t] + 1 for t in u if t < start and starts[t+1] != starts[t])
             count += above + k - start + 1 + len(l) + 1
             _workspace("Sparse LU factors", 1024*n + 256*(A.nnz + count))
+    if tied and small:
+        # Rounding may hide that the matrix is singular, and SuperLU sees it or
+        # not with the pivots it takes. (Without ties the pivots are SuperLU's:
+        # it solves A x = b then for many singular A if there is a solution.)
+        if _exactly_singular(columns, order, pivots):
+            _singular(A.dtype, ilu, False)
+        if lost:
+            _unsupported("SuperLU tied pivots in a matrix that is singular to working precision")
     lower = [{used[i]: v for i, v in col.items() if v != 0} for col in lower]
     # In general the supernodal storage count also depends on panel
     # boundaries. Keep the solution and explicit factors usable even when
@@ -476,6 +536,7 @@ def spsolve_triangular(A, b, lower=True, overwrite_A=False, overwrite_b=False, u
         warnings.warn("CSC or CSR matrix format is required. Converting to CSC matrix.",
                       SparseEfficiencyWarning, stacklevel=2)
         A = csc_array(A)
+    lower = bool(lower)
     n = A.shape[0]
     if n != A.shape[1]:
         raise ValueError(f"A must be a square matrix but its shape is {A.shape}.")
@@ -501,7 +562,8 @@ def spsolve_triangular(A, b, lower=True, overwrite_A=False, overwrite_b=False, u
     columns = [{} for _ in range(n)]
     for i, j, v in A._entries():
         if i != j:
-            columns[j][i] = columns[j].get(i, 0) + v
+            old = columns[j].get(i, 0)
+            columns[j][i] = old or v if A.dtype.kind == "b" else old + v
     columns = [{i: v for i, v in col.items() if v != 0} for col in columns]
     if any(i < j if lower else i > j for j, col in enumerate(columns) for i in col):
         # SciPy documents this error but returns wrong numbers instead.
@@ -536,7 +598,11 @@ def spsolve_triangular(A, b, lower=True, overwrite_A=False, overwrite_b=False, u
         x = b
         for j in range(n) if lower else reversed(range(n)):
             if not unit_diagonal:
-                x[j] = x[j] / diag[j]
+                if dtype.kind == "c":
+                    # Python's division scales, so |diag[j]|**2 can't underflow.
+                    x[j] = np.array([complex(v) / complex(diag[j]) for v in x[j].ravel()]).reshape(x[j].shape)
+                else:
+                    x[j] = x[j] / diag[j]
             for i, v in columns[j].items():
                 x[i] = x[i] - v * x[j]
     return x
