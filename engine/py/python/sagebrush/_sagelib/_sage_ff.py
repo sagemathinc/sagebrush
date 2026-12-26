@@ -19,7 +19,7 @@ import array as _array
 import math as _m
 import collections as _collections
 from fractions import Fraction as _F
-from _parents import FactorizationOrder as _FactorizationOrder
+from _parents import FactorizationOrder as _FactorizationOrder, _is_expression
 import sys as _sys
 import struct as _struct
 
@@ -1776,7 +1776,7 @@ def Mod(a, n, parent=None):
     """
     if type(n) is int and n > 0 and type(a) is int and parent is None:
         return (_RINGS.get(("Z", n)) or IntegerModRing(n))(a)
-    if isinstance(n, _sa()._Expr):
+    if _is_expression(n):
         given, n = n, _whole(n)
         if n < 0 and not _is_proved(given):
             raise NotImplementedError("a negative modulus that only a double shows is not available here")

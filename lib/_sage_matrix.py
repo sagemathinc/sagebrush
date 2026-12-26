@@ -420,7 +420,7 @@ def _exact_in(base, x):
         return _norm(base(x))
     if base is sa.QQ and type(x) is list and len(x) == 1 and x[0] is not None:
         return _exact_in(base, x[0])
-    if isinstance(x, sa._Expr):
+    if _is_expression(x):
         # Recover the real before QQ chooses a rational or ZZ checks integrality.
         x = x.pyobject()
     if any(c.__name__ == "IntegerMod" for c in type(x).__mro__):
@@ -975,8 +975,7 @@ class Vector(_FixedLength):
 
     # ---- symbolic entries
     def _is_symbolic(self):
-        from _sage_expr import Expression
-        return any(isinstance(a, Expression) for a in self)
+        return any(_is_expression(a) for a in self)
 
     def __call__(self, *args, **kw):
         """Substitute in the (symbolic) entries.
@@ -8151,7 +8150,7 @@ _cc_predicates()
 
 
 
-from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, matrix_member as _matrix_member, _is_expression  # Sage's generic parent methods (defaults)
 class ComplexField_(_ParentMethods):
     """The complex field CC (53 bits).
 

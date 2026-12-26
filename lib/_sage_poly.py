@@ -8,7 +8,7 @@ import re as _re
 import _parents
 # (Sage's sage.structure.coerce_exceptions.CoercionException and
 # sage.categories.pushout.pushout, served to Sage's module paths)
-from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_real, _finite
+from _parents import CoercionException, member as _member, pushout, value_member as _value_member, _is_expression, _is_real, _finite
 import sys as _sys
 
 
@@ -249,7 +249,7 @@ class _Ring:
                 raise TypeError("ZZ() got more than one base")
             if _takes_no_base(given):
                 raise NotImplementedError("ZZ(x, base) for an element x of %s" % type(given).__name__)
-        if isinstance(x, _sa()._Expr):
+        if _is_expression(x):
             # (by proof only; Integer(x) also bounds the error of a double)
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
@@ -536,17 +536,16 @@ def _algebraic_extension(R, gens):
     transcendental constant (pi) is also a polynomial ring, as in Sage. (A
     polynomial ring "in sqrt(2)" made sqrt(2)^2 a polynomial: the sagebook,
     p. 211.)"""
-    import _sage_expr
     import _sage_qqbar
     if isinstance(gens, int) and not isinstance(gens, bool):
         # QQ[2] and QQ[sqrt(4)] (an Integer): a number is not a name, as Sage
         raise ValueError("variable name %r does not start with a letter" % str(gens))
     gs = gens if isinstance(gens, tuple) else (gens,)
-    cs = [g for g in gs if (isinstance(g, _sage_expr.Expression) and not g.variables())
+    cs = [g for g in gs if (_is_expression(g) and not g.variables())
           or isinstance(g, (_F, _sage_qqbar.AlgebraicNumber))]
     if not cs:
         return None
-    bound = _degree_bound(cs[0]) if isinstance(cs[0], _sage_expr.Expression) else None
+    bound = _degree_bound(cs[0]) if _is_expression(cs[0]) else None
     if bound is not None and bound > _QQ_ALGEBRAIC_MAX_DEGREE:
         raise NotImplementedError("QQ[%s]: a number field of degree up to %d (more than %d) is not available in sagebrush yet" % (cs[0], bound, _QQ_ALGEBRAIC_MAX_DEGREE))
     old_cap = _sage_qqbar._degree_cap
@@ -581,7 +580,7 @@ def _algebraic_extension(R, gens):
         # Sage: the number field x - r (QQ[2/3], QQ[SR(2)], QQ[QQbar(2)])
         raise NotImplementedError("QQ[%s]: number fields of degree 1 are not available in sagebrush yet" % (cs[0],))
     name = str(cs[0]).replace("(", "").replace(")", "")
-    if not isinstance(cs[0], _sage_expr.Expression) or not name.isidentifier():
+    if not _is_expression(cs[0]) or not name.isidentifier():
         name = "a"
     import _sage_nf
     try:
@@ -933,8 +932,8 @@ def _numbers(x, B):
     """The coefficients x with symbolic numbers in the ring B (SR(0.1) is 1/10 in QQ, as Sage)."""
     if not any(hasattr(c, "_s") for c in x):
         return x
-    from _sage_expr import Expression, _in_base
-    return [_in_base(B, c) if isinstance(c, Expression) else c for c in x]
+    from _sage_expr import _in_base
+    return [_in_base(B, c) if _is_expression(c) else c for c in x]
 
 
 def _coefficients(B, x):
@@ -1039,8 +1038,8 @@ def _symbolic_poly(x, ring):
     """
     if not hasattr(x, "_s") and type(x).__name__ != "SymbolicFunction":
         return None  # (without loading the symbolic module)
-    from _sage_expr import Expression, _callable, _expr, _in_ring
-    return _in_ring(_expr(x), ring) if isinstance(x, Expression) or _callable(x) else None
+    from _sage_expr import _callable, _expr, _in_ring
+    return _in_ring(_expr(x), ring) if _is_expression(x) or _callable(x) else None
 
 
 class PolynomialRing_(_ParentMethods):
