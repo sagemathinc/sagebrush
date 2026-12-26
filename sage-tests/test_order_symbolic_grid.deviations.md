@@ -11,4 +11,5 @@ Six algebraic numbers beside eleven symbolic expressions, on both sides of `+ - 
 | `I^QQbar(1+I)` to ten digits | `5.328668963e-13 + 0.2078795764*I` | `NotImplementedError` | The real part is 0, which isn't certified. |
 | `AA(2).sqrt()^e` for a symbolic exponent `e`, and `exp` of `AA(2).sqrt() + I*sqrt(2)` | the value | `TypeError` | not there yet |
 | parts of powers of `I` | terms with `log(1)` | without them | `log(1)` is 0. |
+| real part of `1/pi^I`, where the number is `AA(1)` | `cos(-log(pi))` | `cos(log(pi))` | the same value |
 | the last of ten digits | off by one in a few rows | rounded once | |
