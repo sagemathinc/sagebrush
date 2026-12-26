@@ -85,7 +85,7 @@ test("native select: a verified addon selects native, and the engine's answers a
 const PRLIMIT = process.platform === "linux" && spawnSync("prlimit", ["--version"]).status === 0;
 test("native select: small calls work in a session limited to 3 GB, and to 4 GB, on both engines", { skip: !PRLIMIT || !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256 }, () => {
   const file = join(dir, "small.sage");
-  writeFileSync(file, "import resource, sagebrush\nprint(resource.getrlimit(resource.RLIMIT_DATA)[0], sagebrush.engine_info()['backend'])\n" +
+  writeFileSync(file, "import _capacity, sagebrush\nprint(_capacity.engine_total()[\"bytes\"], sagebrush.engine_info()['backend'])\n" +
     "R.<x> = ZZ[]\nprint((x + 1)*3)\nprint(factor(2^64 + 1))\nprint((x^4 - 1).factor())\n");
   const native = { SAGEBRUSH_ENGINE: "native", SAGEBRUSH_ADDON: process.env.SAGEBRUSH_ADDON!, SAGEBRUSH_ADDON_SHA256: process.env.SAGEBRUSH_ADDON_SHA256! };
   for (const vars of [native, { SAGEBRUSH_ENGINE: "wasm" }]) {
