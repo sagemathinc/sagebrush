@@ -40,7 +40,8 @@ export function schedule() {
 
 let mathModule: Promise<MathModule> | null = null;
 /** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
+export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
@@ -49,6 +50,8 @@ export function typeset(el: Element, thread?: Thread) {
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
+  // (at once if it's there: what's below has its place then)
+  if (mathHere) return void mathHere.typeset(el);
   loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 

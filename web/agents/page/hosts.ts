@@ -1,7 +1,7 @@
 // The Agents page's hosts (P1): pairing this browser with one of the person's hosts from the link the host shows in its
 // own terminal or panel, and the hosts this browser is paired with (web/workspace/hostlink), each with its chats
-// (host-chats.ts), and how to add one. The way in is behind the "Agent hosts (preview)" switch (localStorage
-// sb-hosts-preview = 1), while a pairing link always works.
+// (host-chats.ts), and how to add one. The way in is shown where the site has the hosts' installer, once this browser has
+// a host, or with localStorage sb-hosts-preview = 1; a pairing link always works.
 //
 // - The link's fields are in its fragment (never sent to a server); they are taken out of the address bar as soon as
 //   this module runs, before anything else can read or report the URL.
@@ -346,8 +346,9 @@ function browserName(): string {
   return os ? `${b} on ${os}` : b;
 }
 
-/** Whether this page offers a way to its hosts, and to add one (below). */
-export const hostsOffered = () => preview() || (uiNext() && !!hostRecords().length);
+/** Whether this page offers a way to its hosts, and to add one (below): where the site has their installer (host-install.ts
+ *  RELEASE), or this browser is paired with one. */
+export const hostsOffered = () => preview() || (uiNext() && (!!RELEASE || !!hostRecords().length));
 const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
 
 // (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
@@ -367,11 +368,13 @@ hooks.headerRender.push(() => {
     b.onclick = () => { (document.getElementById("who-info") as HTMLElement).hidden = true; document.getElementById("who")?.setAttribute("aria-expanded", "false"); openHostsDialog(); };
     row.prepend(b, " ");
   }
+  // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)
+  const home = document.getElementById("sb-hosts-home") as HTMLButtonElement | null;
+  if (home) { home.hidden = !uiNext() || !hostsOffered(); home.onclick = openHostsDialog; }
   // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
   if (!hostsOffered()) return;
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
-  entry("sb-hosts-home", document.querySelector("#home .start"), "Add a host", "Use Claude Code or Codex on a machine of yours from here");
 });
 
 // (the link this page was opened with, once the page is up)
