@@ -44,7 +44,7 @@ OUT = os.path.join(LIB, "_sage_names.py")
 
 
 def is_sage_module(m):
-    return m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names", "_sage_complex", "_sage_cc53", "_sage_log53")
+    return m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names", "_sage_complex", "_sage_cc53", "_sage_interval", "_sage_log53")
 
 
 def parse(m):

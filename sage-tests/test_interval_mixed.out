@@ -1,0 +1,187 @@
+RIF(1) == 1.0 => False
+1.0 == RIF(1) => False
+1.0 != RIF(1) => True
+RIF(1) != 1.0 => True
+RIF(1) == float(1) => False
+float(1) == RIF(1) => False
+float(1) != RIF(1) => True
+RIF(1) != float(1) => True
+RIF(1) == RDF(1) => False
+RDF(1) == RIF(1) => False
+RDF(1) != RIF(1) => True
+RIF(1) != RDF(1) => True
+RIF(1) == RealField(20)(1) => False
+RealField(20)(1) == RIF(1) => False
+RealField(20)(1) != RIF(1) => True
+RIF(1) != RealField(20)(1) => True
+RIF(1) == RR(1) => False
+RR(1) == RIF(1) => False
+RR(1) != RIF(1) => True
+RIF(1) != RR(1) => True
+RIF(1) == '1' => False
+'1' == RIF(1) => False
+'1' != RIF(1) => True
+RIF(1) != '1' => True
+RIF(1) == CC(1) => False
+CC(1) == RIF(1) => False
+CC(1) != RIF(1) => True
+RIF(1) != CC(1) => True
+RIF(1) + SR(1) => 2
+SR(1) + RIF(1) => 2
+RIF(1) == AA(1) => True
+AA(1) == RIF(1) => True
+AA(1) != RIF(1) => False
+RIF(1) != AA(1) => False
+RIF(1) <= AA(1) => True
+AA(1) <= RIF(1) => True
+RIF(1) < AA(1) => False
+RIF(1) + AA(1) => 2
+AA(1) + RIF(1) => 2
+RIF(1) == QQbar(1) => True
+QQbar(1) == RIF(1) => True
+QQbar(1) != RIF(1) => False
+RIF(1) != QQbar(1) => False
+RIF(1) <= QQbar(1) => True
+QQbar(1) <= RIF(1) => True
+RIF(1) < QQbar(1) => False
+RIF(1) + QQbar(1) => 2
+QQbar(1) + RIF(1) => 2
+RIF(1) == True => True
+True == RIF(1) => True
+True != RIF(1) => False
+RIF(1) != True => False
+RIF(1) <= True => True
+True <= RIF(1) => True
+RIF(1) < True => False
+RIF(1) + True => 2
+True + RIF(1) => 2
+RIF(1) == infinity => False
+infinity == RIF(1) => False
+infinity != RIF(1) => True
+RIF(1) != infinity => True
+RIF(1) <= infinity => True
+infinity <= RIF(1) => False
+RIF(1) < infinity => True
+RIF(1) == GF(7)(1) => False
+GF(7)(1) == RIF(1) => False
+GF(7)(1) != RIF(1) => True
+RIF(1) != GF(7)(1) => True
+RIF(1) == None => False
+None == RIF(1) => False
+None != RIF(1) => True
+RIF(1) != None => True
+RIF(1) == (1,1) => False
+(1,1) == RIF(1) => False
+(1,1) != RIF(1) => True
+RIF(1) != (1,1) => True
+RIF(1) == [1] => False
+[1] == RIF(1) => False
+[1] != RIF(1) => True
+RIF(1) != [1] => True
+RIF(1) == 1/1 => True
+1/1 == RIF(1) => True
+1/1 != RIF(1) => False
+RIF(1) != 1/1 => False
+RIF(1) <= 1/1 => True
+1/1 <= RIF(1) => True
+RIF(1) < 1/1 => False
+RIF(1) + 1/1 => 2
+1/1 + RIF(1) => 2
+RIF(1) == int(1) => True
+int(1) == RIF(1) => True
+int(1) != RIF(1) => False
+RIF(1) != int(1) => False
+RIF(1) <= int(1) => True
+int(1) <= RIF(1) => True
+RIF(1) < int(1) => False
+RIF(1) + int(1) => 2
+int(1) + RIF(1) => 2
+-RIF(1,infinity) => [-infinity .. -1.0000000000000000]
+RIF(0,infinity)*0 => 0
+RIF(1,infinity).center() => +infinity
+RIF(-infinity,infinity).center() => NaN
+RIF(1,infinity).lower() => 1.00000000000000
+RIF(1,infinity) => [1.0000000000000000 .. +infinity]
+RIF(-infinity,infinity) => [-infinity .. +infinity]
+RIF(infinity) => [+infinity .. +infinity]
+RIF(-infinity) => [-infinity .. -infinity]
+RIF(float('nan')) => [.. NaN ..]
+RIF(-infinity,3) => [-infinity .. 3.0000000000000000]
+RIF(1,infinity).str(style='brackets') => [1.0000000000000000 .. +infinity]
+RIF(float('nan')).str(style='brackets') => [.. NaN ..]
+RIF(infinity).str(style='brackets') => [+infinity .. +infinity]
+RIF(1,infinity) == RIF(1,infinity) => False
+RIF(infinity)==RIF(infinity) => True
+RIF(infinity)==infinity => True
+RIF(1,infinity)==infinity => True
+RIF(infinity)<=infinity => True
+RIF(1,infinity)<infinity => False
+RIF(1,2)<infinity => True
+RIF(1,2)<=infinity => True
+RIF(1,2)>-infinity => True
+RIF(1,infinity)>0 => True
+RIF(1,infinity)>1 => False
+RIF(1,infinity)>=1 => True
+RIF(float('nan'))==RIF(float('nan')) => False
+RIF(float('nan'))<1 => False
+RIF(float('nan'))>=1 => False
+RIF(1,infinity).contains_zero() => False
+RIF(float('nan')).contains_zero() => False
+float(RIF(1,infinity)) => inf
+hash(RIF(1,infinity))==hash(RIF(1,infinity)) => True
+bool(RIF(1)==pi) => False
+bool(RIF(1)!=sqrt(2)) => True
+bool(RIF(1)!=SR(1)) => False
+bool(RIF(1)!=SR(2)) => True
+bool(RIF(1,2)!=SR(1)) => True
+bool(pi!=RIF(4)) => True
+RIF('[1.. 2]') => 2.?
+RIF('[ 1.5 , 2.5 ]') => 2.?
+RIF('1e5') => 100000
+RIF('-1.5') => -1.5000000000000000?
+RIF('inf') => [+infinity .. +infinity]
+RIF('+inf') => [+infinity .. +infinity]
+RIF('nan') => [.. NaN ..]
+RIF('oo') => TypeError: unable to convert 'oo' to real interval
+RIF('abc') => TypeError: unable to convert 'abc' to real interval
+RIF('') => TypeError: unable to convert '' to real interval
+RIF('[1]') => TypeError: unable to convert '[1]' to real interval
+RIF('[-infinity .. 3]') => [-infinity .. 3.0000000000000000]
+RIF('3.14159265358979323846264338') => 3.141592653589794?
+RIF('1','2') => 2.?
+RIF('[1 .. 2]', 5) => 1.?e1
+RIF([1,2],5) => 1.?e1
+RIF((1,2),(5,6)) => 1.?e1
+RIF((infinity,1)) => [1.0000000000000000 .. +infinity]
+RIF((RIF(1),RIF(3))) => 2.?
+RIF(pi, float('nan')) => [.. NaN ..]
+RIF(3.14159265358979323846264338).endpoints()[0].exact_rational() => 884279719003555/281474976710656
+RealIntervalField(200)(3.14159265358979323846264338).endpoints() => (3.1415926535897932384626433794675574216160329776327542194991, 3.1415926535897932384626433794675574216160329776327542194992)
+RIF(x) => TypeError: unable to simplify to a real interval approximation
+RIF(x,1) => TypeError: unable to simplify to a real interval approximation
+RIF(1,CC(1,1)) => TypeError: unable to convert complex number 1.00000000000000 + 1.00000000000000*I to real interval
+sqrt(-1) in RIF(0,2) => False
+pi+x in RIF(0,2) => False
+'[0,1]' in RIF(0,2) => True
+'1/3' in RIF(0,2) => False
+'inf' in RIF(0,2) => False
+[0,1] in RIF(0,2) => True
+(1,2,3) in RIF(0,2) => False
+sin(1) in RIF(0,2) => True
+RIF(0)-0 => 0
+RIF(-1,0).upper() => 0.000000000000000
+(RIF(-1,0)*RIF(1)).endpoints() => (-1.00000000000000, 0.000000000000000)
+(RIF(-2,0)+RIF(-1,0)).endpoints() => (-3.00000000000000, -0.000000000000000)
+(RIF(0)+RIF(0)).endpoints() => (0.000000000000000, -0.000000000000000)
+(RIF(0)*RIF(0)).endpoints() => (0.000000000000000, -0.000000000000000)
+(RIF(-1,1)^2).endpoints() => (0.000000000000000, 1.00000000000000)
+(-RIF(0)).endpoints() => (0.000000000000000, -0.000000000000000)
+(-RIF(0,1)).endpoints() => (-1.00000000000000, -0.000000000000000)
+(RIF(-1,0)-RIF(0,1)).endpoints() => (-2.00000000000000, -0.000000000000000)
+(RIF(1)-RIF(1)).endpoints() => (0.000000000000000, -0.000000000000000)
+RIF(0).lower() => 0.000000000000000
+RIF(0).upper() => -0.000000000000000
+RIF(0).center() => 0.000000000000000
+RIF(-1,1).str(style='brackets') => [-1.0000000000000000 .. 1.0000000000000000]
+RIF(0).str(style='brackets') => [0.0000000000000000 .. -0.0000000000000000]
+RIF(-1,0).str(style='brackets') => [-1.0000000000000000 .. 0.0000000000000000]
