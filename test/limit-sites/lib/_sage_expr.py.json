@@ -184,16 +184,6 @@
   "owner": "Sage symbolic ring",
   "reason": "function()'s nargs is a C int, with Sage's own error; no resource"
  },
- "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
- },
- "lib/_sage_expr.py :: _cc_function :: raise NotImplementedError(\"%s(%s): the value in CC, past the double range, is not available in sagebrush yet\" #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "a CC value past the doubles: Sage's CC has MPFR's exponents and sagebrush's holds doubles, so a result whose part is past them (computed in the 53-bit MP field, as Sage's) is refused, never an infinity or a lost bit; an unsupported case, not a resource cap"
- },
  "lib/_sage_expr.py :: _chebyshev :: raise NotImplementedError(\"%s needs a nonnegative integer degree and a polynomial, exact or symbolic argument\" % name) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -308,11 +298,6 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "an exception list, refuses nothing"
- },
- "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "an element of CC whose engine value was refused past the doubles goes to the 53-bit MP field; refuses nothing itself"
  },
  "lib/_sage_expr.py :: _held_quadrature :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
@@ -541,6 +526,11 @@
   "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
  },
  "lib/_sage_expr.py :: _mpc_s :: raise NotImplementedError(\"%s, an element of CC past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _to_s :: raise NotImplementedError(\"%s, an element of CC past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"

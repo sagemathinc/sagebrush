@@ -1922,9 +1922,9 @@
 ('rpow', 30, '-2', 'float', '0') -> +infinity Real Field with 30 bits of precision
 ('pow', 30, '-2', 'RDF', '0') -> 1 Real Field with 30 bits of precision
 ('rpow', 30, '-2', 'RDF', '0') -> +infinity Real Field with 30 bits of precision
-('pow', 30, '-2', 'float', '0.5') -> -1.2311458e-9 + 1.4142136*I Complex Field with 30 bits of precision
+('pow', 30, '-2', 'float', '0.5') -> 1.4142136*I Complex Field with 30 bits of precision
 ('rpow', 30, '-2', 'float', '0.5') -> 4 Real Field with 30 bits of precision
-('pow', 30, '-2', 'RDF', '0.5') -> -1.2311458e-9 + 1.4142136*I Complex Field with 30 bits of precision
+('pow', 30, '-2', 'RDF', '0.5') -> 1.4142136*I Complex Field with 30 bits of precision
 ('rpow', 30, '-2', 'RDF', '0.5') -> 4 Real Field with 30 bits of precision
 ('pow', 30, '-2', 'float', '2') -> 4 Real Field with 30 bits of precision
 ('rpow', 30, '-2', 'float', '2') -> 1/4 Real Field with 30 bits of precision
@@ -2090,9 +2090,9 @@
 ('rpow', 52, '-2', 'float', '0') -> +infinity Real Field with 52 bits of precision
 ('pow', 52, '-2', 'RDF', '0') -> 1 Real Field with 52 bits of precision
 ('rpow', 52, '-2', 'RDF', '0') -> +infinity Real Field with 52 bits of precision
-('pow', 52, '-2', 'float', '0.5') -> 8.65956056235493e-17 + 1.41421356237309*I Complex Field with 52 bits of precision
+('pow', 52, '-2', 'float', '0.5') -> 1.41421356237309*I Complex Field with 52 bits of precision
 ('rpow', 52, '-2', 'float', '0.5') -> 4 Real Field with 52 bits of precision
-('pow', 52, '-2', 'RDF', '0.5') -> 8.65956056235493e-17 + 1.41421356237309*I Complex Field with 52 bits of precision
+('pow', 52, '-2', 'RDF', '0.5') -> 1.41421356237309*I Complex Field with 52 bits of precision
 ('rpow', 52, '-2', 'RDF', '0.5') -> 4 Real Field with 52 bits of precision
 ('pow', 52, '-2', 'float', '2') -> 4 Real Field with 52 bits of precision
 ('rpow', 52, '-2', 'float', '2') -> 1/4 Real Field with 52 bits of precision

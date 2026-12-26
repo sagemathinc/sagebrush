@@ -1,0 +1,82 @@
+{
+ "lib/_sage_complex.py ::  :: - z^c for real c takes the angle of an infinite z exactly (a multiple of pi/4), and is the limit where the other part of z is #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_complex.py ::  :: A non-zero finite result has exactly p bits in m, and |x| = 0.1... * 2^E with |E| <= EMAX = 2^62 - 1: a larger result is #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py ::  :: EMAX = (1 << 62) - 1 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py ::  :: ERRORS NotImplementedError if an angle has to be reduced modulo pi and is 2^(2^24) or more; ValueError for nth_root with n < 1; #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "the reduction modulo pi of a number of 2^(2^24) or more needs pi to more than 16 million bits (Sage gives the value after some seconds); refused as not available, never a wrong value"
+ },
+ "lib/_sage_complex.py :: _accept :: if -EMAX <= e + p <= EMAX: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _ball :: \"\"\"The ball of s times a float; None if the count is too large to say anything.\"\"\" #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _power :: raise NotImplementedError(\"the sine and cosine of a number of 2^(2^24) or more are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "the reduction modulo pi of a number of 2^(2^24) or more needs pi to more than 16 million bits (Sage gives the value after some seconds); refused as not available, never a wrong value"
+ },
+ "lib/_sage_complex.py :: _power_exact :: if N * big <= limit: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "when a power is computed exactly instead of by enclosures; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _power_exact :: if N > 64 or N * max(a.bit_length(), b.bit_length()) > limit: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "when a power is computed exactly instead of by enclosures; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _power_exact :: if N > limit: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "when a power is computed exactly instead of by enclosures; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _power_exact :: limit = 8 * p + 512 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "when a power is computed exactly instead of by enclosures; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _range :: if E < -EMAX: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _range :: if E == -EMAX - 1 and q != 1 << (p - 1): # above half of the smallest number #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _range :: if E > EMAX: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _rn :: if -EMAX <= e + p <= EMAX: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _sincos :: raise NotImplementedError(\"the sine and cosine of a number of 2^(2^24) or more are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "the reduction modulo pi of a number of 2^(2^24) or more needs pi to more than 16 million bits (Sage gives the value after some seconds); refused as not available, never a wrong value"
+ }
+}

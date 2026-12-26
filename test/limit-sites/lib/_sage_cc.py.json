@@ -1,0 +1,7 @@
+{
+ "lib/_sage_cc.py :: Element.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'\") #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a wrong operand type, refused as in Sage; not a cap"
+ }
+}

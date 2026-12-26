@@ -277,6 +277,9 @@ def _to_s(v):
         return _mp_s(v)
     if type(v).__name__ == "ComplexNumberMP":
         return _mpc_s(v)
+    if type(v).__name__ == "_WideComplex":
+        # (the engine's complex numbers of 53 bits are pairs of doubles)
+        raise NotImplementedError("%s, an element of CC past the double range, has no symbolic form in sagebrush yet" % (v,))
     if isinstance(v, float):
         if _rr_args((v,)) == 2:
             # (the engine's real numbers are doubles)
@@ -4411,7 +4414,7 @@ def _special_raw(name, a):
             return float(sage_all.RR(a[0]).log_gamma())
         if isinstance(a[0], float) and _m.isfinite(a[0]) and a[0] < 0 and a[0] != _m.floor(a[0]):
             # (a negative real: RR's own principal branch, correctly rounded as
-            # Sage's, where the double formula lost several units: _sage_real._log_gamma_neg)
+            # Sage's, where the double formula lost several units)
             import sage_all
             return complex(sage_all.RR(float(a[0])).log_gamma())
         return _sf.loggamma(a[0])
@@ -4769,11 +4772,14 @@ def _mp_call_value(c, sr):
             # (a negative real's logarithm: Sage's symbolic ring evaluates it
             # as a complex one, each part correctly rounded: log|x| + pi*I)
             x = vals[0]
-            return _mpc_s(sr._clog_cr(sr.ComplexField(prec)(x)))
+            return _mpc_s(sr.ComplexField(prec)(x).log())
+        elif name == "log_gamma" and vals[0]._special is None and vals[0] < 0:
+            # (the principal branch, complex; NaN + NaN*I at a pole)
+            return _mpc_s(vals[0].log_gamma())
         elif name in ("arctanh", "arccosh") and len(args) == 1 and vals[0]._special is None and (
                 abs(vals[0]) > 1 if name == "arctanh" else vals[0] < 1):
             # (off the real domain: the complex field's value, as Sage)
-            return _mpc_s(_mpc_arc_hyp(name, sr.ComplexField(prec)(vals[0]), sr))
+            return _mpc_s(getattr(sr.ComplexField(prec)(vals[0]), name)())
         else:
             R = sr.RealField(prec)
             v = sr._ev(c, R, prec)
@@ -4820,15 +4826,8 @@ def _mpc_call_value(op, args, tags, name, sr):
     power of numbers with a number of ComplexField(p) among them (or a real
     of RealField(p) with an exact complex one), or NotImplementedError.
     Sage's rules (pynac's numeric functions):
-    - exp and log: Arb's balls at p + 15 bits, their midpoints rounded,
-      here each part correctly rounded (_cexp_cr, _clog_cr);
-    - sin, cos, tan, abs and arg: the number's own methods; cot, sec and csc
-      their reciprocals;
-    - sinh, cosh and tanh from E = e^z and F = e^-z with the field's
-      operations, (E - F)/2, (E + F)/2, (E - F)/(E + F); coth, sech, csch
-      their reciprocals;
-    - a power b^y (sqrt is y = 1/2): ComplexNumber's, exp(log(b) y) with the
-      methods, in the coarser field; e^y is exp(y)."""
+    - a function is ComplexField(p)'s method, each part rounded once;
+    - a power b^y (sqrt is y = 1/2) is the coarser field's; e^y is exp(y)."""
     precs = []
     for t, g in zip(args, tags):
         if g in ("mp", "mpc"):
@@ -4851,7 +4850,7 @@ def _mpc_call_value(op, args, tags, name, sr):
                 if not vals[0]:
                     # (e^0, the exact 1, as Sage's exp at a numeric zero)
                     return "n1/1;"
-                v = sr._cexp_cr(vals[0])
+                v = vals[0].exp()
             else:
                 # (each in its own field: the base's logarithm there, then the
                 # product and exp in the coarser one, as ComplexNumber.__pow__;
@@ -4870,26 +4869,16 @@ def _mpc_call_value(op, args, tags, name, sr):
             raise unavailable
         else:
             z = vals[0]
-            if name == "exp":
-                v = sr._cexp_cr(z)
-            elif name == "log":
+            if name == "log":
                 if not z:
                     raise unavailable
-                v = sr._clog_cr(z)
-            elif name in ("sin", "cos", "tan"):
-                v = getattr(z, name)()
-            elif name in ("cot", "sec", "csc"):
-                v = ~getattr(z, {"cot": "tan", "sec": "cos", "csc": "sin"}[name])()
-            elif name in _MPC_HYPERBOLIC:
-                E, F = sr._cexp_cr(z), sr._cexp_cr(-z)
-                v = _MPC_HYPERBOLIC[name](E, F)
-            elif name == "arg" and z._im == 0 and z._re > 0:
+                if z._im == 0:
+                    z = C(z.real())  # (an imaginary part -0 counts as 0 in Sage's symbolic ring)
+            if name == "arg" and z._im == 0 and z._re > 0:
                 # (a positive real in ComplexField(p): Sage's symbolic arg is the exact 0)
                 return "n0/1;"
-            elif name in ("abs", "arg"):
+            if name in _MPC_METHODS:
                 v = getattr(z, name)()
-            elif name in ("arctanh", "arccosh"):
-                v = _mpc_arc_hyp(name, z, sr)
             elif name == "sqrt":
                 v = z ** _Fraction(1, 2)
             else:
@@ -4908,24 +4897,6 @@ def _mpc_call_value(op, args, tags, name, sr):
     return _mpc_s(v)
 
 
-def _mpc_arc_hyp(name, z, sr):
-    """arctanh or arccosh of the finite z in ComplexField(p), each part
-    correctly rounded from certified balls. On the cuts the engine's balls
-    have the branch of an exact constant's n(); Sage's fields the principal
-    logarithms' (func.rs's field_eval)."""
-    x, y = z.real(), z.imag()
-    if name == "arctanh" and y == 0 and abs(x) == 1:
-        raise ValueError("a pole")
-    # (the call as the engine reads it: an Expression would evaluate it here again)
-    call = _types.SimpleNamespace(_s="F7:%s1{%s}" % (name, _mpc_s(z)))
-    v = sr._certified_n(call, z.prec())
-    if isinstance(v, sr.RealNumberMP) or y != 0:
-        return z.parent()(v)
-    if name == "arctanh" and abs(x) > 1:
-        return z.parent()(v.real(), -v.imag())
-    return z.parent()(-v.real(), v.imag()) if name == "arccosh" and x < -1 else v
-
-
 # Sage's symbolic values of these functions at a numeric zero, even an
 # inexact one (sin(SR(RealField(100)(0))) is the exact 0); None: log's
 # NaN + NaN*I in the zero's complex field
@@ -4934,14 +4905,8 @@ _MP_AT_ZERO = {"exp": "n1/1;", "sin": "n0/1;", "cos": "n1/1;", "tan": "n0/1;", "
                "arcsinh": "n0/1;", "arctanh": "n0/1;", "arccosh": "M2{z0/1;1/2;}{cp}", "log": None}
 
 
-_MPC_HYPERBOLIC = {
-    "sinh": lambda E, F: (E - F) / 2,
-    "cosh": lambda E, F: (E + F) / 2,
-    "tanh": lambda E, F: (E - F) / (E + F),
-    "coth": lambda E, F: ~((E - F) / (E + F)),
-    "sech": lambda E, F: ~((E + F) / 2),
-    "csch": lambda E, F: ~((E - F) / 2),
-}
+_MPC_METHODS = frozenset(("exp", "log", "abs", "arg", "sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh",
+                          "coth", "sech", "csch", "arctanh", "arccosh"))
 
 
 def _mp_fun(name, V):
@@ -6354,78 +6319,6 @@ def _rr_function(name, args, numeric):
                               % (name, ", ".join(map(str, args))))
 
 
-# (the parts of Sage's values of these functions of CC that are an exact 0:
-# the imaginary part on the real line; on the imaginary axis, the real part
-# of the odd functions and the imaginary part of the even ones)
-# (the functions of an element of CC that are its methods, Sage's)
-_CC_METHOD_FUNCTIONS = frozenset(("exp", "sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth",
-                                  "sech", "csch"))
-_CC_REAL_ON_REALS = frozenset(("exp", "sin", "cos", "tan", "sinh", "cosh", "tanh", "cot", "sec", "csc", "coth",
-                               "sech", "csch", "arctan", "arcsinh"))
-_CC_IMAGINARY_ON_IMAGINARIES = frozenset(("sin", "tan", "sinh", "tanh", "cot", "csc", "coth", "csch", "arcsin", "arctanh"))
-_CC_REAL_ON_IMAGINARIES = frozenset(("cos", "cosh", "sec", "sech"))
-# (and on the part of the real line where the function is real)
-_CC_REAL_ON_DOMAIN = {"arcsin": lambda x: abs(x) <= 1, "arccos": lambda x: abs(x) <= 1,
-                      "arctanh": lambda x: abs(x) < 1, "arccosh": lambda x: x >= 1, "log": lambda x: x > 0,
-                      "sqrt": lambda x: x >= 0}
-# (an exact 0 real part on a stretch of an axis: on the imaginary axis,
-# lambda y; on the real line, lambda x)
-_CC_IMAGINARY_ON_AXIS = {"arctan": lambda y: abs(y) < 1, "arcsinh": lambda y: abs(y) <= 1}
-_CC_IMAGINARY_ON_LINE = {"arccos": lambda x: x >= 1, "arccosh": lambda x: abs(x) <= 1}
-
-
-def _cc_function(name, args, r):
-    """The value of name(*args), some of them elements of CC, whose double
-    value is r: r where each part is Sage's (a normal double, or a 0 that
-    is an exact 0 in Sage's value too: _CC_REAL_ON_REALS and the others;
-    anything for an infinite or NaN argument), else Sage's value (the
-    method of the 53-bit MP complex field, MPFR's exponents and all) as an
-    element of CC, or NotImplementedError past the doubles, never a
-    double's infinity or zero."""
-    parts = []
-    for a in args:
-        z = complex(a)
-        parts += [z.real, z.imag]
-    if not all(abs(t) < _INF for t in parts):
-        return r
-    if r is None:
-        # (the engine refused its double value, past the double range)
-        re = im = _INF
-    elif isinstance(r, complex):
-        # (complex's own parts: CC's .real is a callable real; complex's
-        # descriptors read them on every Python, complex.__complex__ is 3.11+)
-        re, im = complex.real.__get__(r), complex.imag.__get__(r)
-    elif isinstance(r, float) and getattr(r, "_mp", None) is None:
-        re, im = float.__float__(r), 0.0
-    else:
-        # (an element of RR past the doubles holds its value already)
-        return r
-    if len(args) == 1:
-        x, y = parts
-        on_axis, on_line = _CC_IMAGINARY_ON_AXIS.get(name), _CC_IMAGINARY_ON_LINE.get(name)
-        re0 = (x == 0 and (name in _CC_IMAGINARY_ON_IMAGINARIES or (on_axis is not None and on_axis(y)))) or (
-            y == 0 and on_line is not None and on_line(x))
-        dom = _CC_REAL_ON_DOMAIN.get(name)
-        im0 = (y == 0 and (name in _CC_REAL_ON_REALS or (dom is not None and dom(x)))) or (
-            x == 0 and name in _CC_REAL_ON_IMAGINARIES)
-    else:
-        re0 = im0 = False
-    if (_NORMAL_MIN <= abs(re) < _INF or (re == 0 and re0)) and (_NORMAL_MIN <= abs(im) < _INF or (im == 0 and im0)):
-        return r
-    import _sage_real
-    f = getattr(_sage_real.ComplexNumberMP, name, None) if len(args) == 1 else None
-    if name in ("arctanh", "arccosh") and not (abs(parts[0]) == 1 and parts[1] == 0):
-        f = lambda z: _mpc_arc_hyp(name, z, _sage_real)
-    if f is None:
-        raise NotImplementedError("%s(%s): the value in CC, past the double range, is not available in sagebrush yet"
-                                  % (name, ", ".join(map(str, args))))
-    v = f(_sage_real._cc_mp()(args[0]))
-    if isinstance(v, _sage_real.RealNumberMP):
-        import _sage_lang
-        return _sage_lang._rr_from_mp(v)
-    return _sage_real._cc_from_mp(v)
-
-
 # the keywords of Sage's BuiltinFunction.__call__ (hold is not acted on yet: #18359)
 _CALL_KEYWORDS = frozenset(("hold", "coerce", "dont_call_method_on_arg"))
 
@@ -6505,6 +6398,12 @@ def _function(name, numeric=None, cnumeric=None):
         else:
             _check_call(name, args, kw)
             _no_strings(args)
+        if len(args) == 1 and not kw and type(args[0]).__name__ in ("ComplexNumber", "_WideComplex"):
+            # (an element of CC: the value in CC, however real)
+            import _sage_cc
+            v = _sage_cc._function(name, args[0])
+            if v is not None:
+                return v
         if name in ("arcsinh", "arccosh", "arctanh") and len(args) == 1 and (
                 _numeric_arg(args[0]) or type(args[0]).__name__ == "ComplexDoubleElement"):
             v = _arc_hyp_point(name, args[0])
@@ -6531,27 +6430,12 @@ def _function(name, numeric=None, cnumeric=None):
                     if rr and not _rr_exact(r, fl) and name not in ("sgn", "heaviside"):
                         return _rr_function(name, args, numeric)
                     return _RealNumber(r)
-            if len(args) == 1 and not kw and name in _CC_METHOD_FUNCTIONS and type(args[0]).__name__ == "ComplexNumber":
-                # (an element of CC alone: its own method, as in Sage, an
-                # element of CC however real its value)
-                return getattr(args[0], name)()
-            cc = any(type(a).__name__ == "ComplexNumber" for a in args)
             if name == "arctanh" and not isinstance(args[0], complex) and 1 < abs(args[0]) < _INF:
                 # (a real number off [-1, 1], where Sage's real fields give
                 # NaN: the value of arctanh(2).n(), design/sage-deviations.md;
                 # an element of CC or SR has the field's, its conjugate)
                 return _one("fun", name, _rat_s(*float(args[0]).as_integer_ratio())).n()
-            try:
-                r = _one("fun", name, *[_to_s(a) for a in args]).n()
-            except NotImplementedError:
-                # (an element of CC: the engine's double value was past the
-                # double range, so Sage's is the MP field's, _cc_function)
-                if not cc:
-                    raise
-                r = None
-            if cc:
-                return _cc_function(name, args, r)
-            return r
+            return _one("fun", name, *[_to_s(a) for a in args]).n()
         if len(args) == 1 and not kw and type(args[0]).__name__ in ("RealNumberMP", "ComplexNumberMP"):
             # an element of RealField(p) alone: its own method, in its field
             # or its complex field, as Sage (log(RealField(100)(-2)) is
@@ -7002,10 +6886,8 @@ _FUNCTION_DOCS = {
         12.8018274800815
         sage: log_gamma(x).diff(x)
         psi(x)
-        sage: log_gamma(-3/2).n(100)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: log_gamma of a negative real at more than 53 bits is not available in sagebrush yet""",
+        sage: log_gamma(-3/2).n(100)
+        0.86004701537648101451093268167 - 6.2831853071795864769252867666*I""",
     'zeta': """The Riemann zeta function: exact at even positive and nonpositive
     integers, numerical (lib/_special.py) at floats, real or complex.
 

@@ -692,8 +692,12 @@ pub fn div(a: &Expr, b: &Expr) -> Expr {
         throw(SymError::DivisionByZero);
     }
     // (an RR or CC number and a number: Sage's quotient, a times 1/b, checked
-    // past the doubles as a whole, Num::div)
+    // past the doubles as a whole, Num::div; one of ComplexField(p): the
+    // quotient, each part rounded once)
     if let (Some(x), Some(y)) = (a.as_num(), b.as_num()) {
+        if matches!(x, Num::Mpc(_)) || matches!(y, Num::Mpc(_)) {
+            return num(x.div(y));
+        }
         if (x.fk().is_some() || y.fk().is_some()) && !x.fk_with(y).double() && !x.is_mp_kind() && !y.is_mp_kind() {
             return num(x.div(y));
         }

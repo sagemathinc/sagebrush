@@ -1319,3 +1319,45 @@ digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,00
 
 A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
 puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
+
+## Complex numbers: each part is rounded once
+
+In `ComplexField(p)`, CC and CDF's powers, each part of a result is the exact value rounded once to the field's precision
+(to nearest). The same holds for `log` and `log_gamma` of RR and `RealField(p)`, in the field's own rounding mode. Sage rounds
+inside the computation too, so its last digits can be off, a part that should be 0 can be a small number, and where most
+digits cancel few are left. A power whose exact value lies within $2^{-32}$ ulp of the middle of two numbers may be rounded to
+either of them.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `CC(-4)^(3/2)` | `-1.46957615897682e-15 - 8.00000000000000*I` | `-8.00000000000000*I` |
+| `CC(125).log(5) == 3`, `RR(243).log(3) == 5` | `False`, `False` | `True`, `True` |
+| `CC(1+2^-52, 1)*CC(1-2^-53, 1)` | `2.00000000000000*I` | `1.11022302462516e-16 + 2.00000000000000*I` |
+| `CC(3/5, 4/5).log()` | `0.927295218001612*I` | `2.22044604925031e-17 + 0.927295218001612*I` |
+| `CC(1, 2)^(10^6)` | `3.63059437381274e349484 + 9.37134944458420e349484*I` | `3.63059437381554e349484 + 9.37134944459025e349484*I` |
+| `CC(100000, -3).arccos()` | `0.0000299999999909722 + 12.2060726461838*I` | `0.0000299999999925000 + 12.2060726455952*I` |
+
+At zeros, infinities and NaN the values follow Annex G of the C standard (ISO C99), where Sage often has `NaN + NaN*I` or
+an error. A number divided by 0, and 0 to a negative power, is `+infinity + NaN*I`: its size is known and its direction
+isn't. $0^0$ is 1 and $0^w$ is 0 for a $w$ whose real part is positive.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `1/CC(0)`, `CC(0)^-1`, `CDF(0)^RDF(-2)` | `NaN + NaN*I`, `NaN + NaN*I`, `0.0` | `+infinity + NaN*I` |
+| `CC(0)^CC(0)`, `CC(0)^(1/2)` | `NaN + NaN*I` | `1.00000000000000`, `0.000000000000000` |
+| `CC(1, 2)/CC(oo)`, `CC(oo).sech()` | `NaN + NaN*I` | `0.000000000000000` |
+| `CC(oo)^2`, `CC(oo).exp()` | `+infinity + NaN*I` | `+infinity` |
+| `CC(1, oo).sqrt()` | `+infinity + NaN*I` | `+infinity + +infinity*I` |
+| `CC(1).arctanh()`, `CC(0, 1).arctan()` | `PariError` | `+infinity`, `+infinity*I` |
+
+Integer powers of a zero in CDF are Sage's: `CDF(0)^-2` is `+infinity` and `CDF(0)^-1` is `NaN + NaN*I`.
+
+On the cuts of the inverse functions, of `sqrt` and of `log` Sagebrush takes Sage's side: `CC(2).arcsin()` is
+`1.57079632679490 - 1.31695789692482*I` for either sign of the zero imaginary part.
+
+Sagebrush also gives a value where Sage's method raises an error: a negative or complex base (`CC(1, 2).log(-2)`, `RR(-8).log(-2)`),
+`x.log_gamma()` of a negative real (the value of Sage's function `log_gamma(x)`), `CC(1, 2).nth_root(10^30)`. It refuses
+`z.nth_root(0)` and `z.nth_root(5/2)` with an error, where Sage gives NaN and a number that is neither $z^{2/5}$ nor $z^{1/2}$.
+
+Pinned by `sage-tests/test_complex_exact.sage`, `test_complexfield_ops.sage`, `test_cc_methods.sage`, `test_cc_wide.sage` and
+`test_log_real_exact.sage`; each test's `.deviations.md` lists its lines that differ, with Sage's.

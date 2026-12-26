@@ -180,7 +180,9 @@ def _count(start, stop, step, tolerance=1e-5):
         re, im = q.real(), q.imag()
         if re != re or im != im or abs(re) == _m.inf:
             raise ValueError("cannot convert %r, the length of the range, to an integer" % (q,))
-        if im != 0:
+        if im != 0 and not (step.imag() != 0 and abs(im) * 2 ** (int(step.prec()) - 1) <= abs(re)):
+            # (a complex step: an imaginary part under the rounding of start,
+            # stop and step is none, 3 + I/2 by steps of 1 + I/6)
             raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (q,))
         tolerance = _Fraction(float(tolerance))
         n = -int((tolerance - _exact(re)) // 1)
@@ -512,14 +514,8 @@ class RealNumber(float):
         Traceback (most recent call last):
         ...
         NotImplementedError: the sine and cosine of a number of magnitude 2^3321929 (above 2^65536) are not available in sagebrush yet
-        sage: (-RR(2)^2200)^RR(0.5)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: -1.84497489401773e662^0.500000000000000: a negative real to a non-integer power is complex, and CC holds doubles; this one, past the double range, is not available in sagebrush yet
-        sage: CC(1, 1) * RR(2)^1100  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: CC arithmetic with 1.35829852904939e331, an element of RR past the double range, is not available in sagebrush yet (CC holds doubles)
+        sage: (-RR(2)^2200)^RR(0.5), CC(1, 1) * RR(2)^1100
+        (1.35829852904939e331*I, 1.35829852904939e331 + 1.35829852904939e331*I)
 
     In a symbolic expression an element of RR or CC is a double too: where
     the doubles' steps leave them, the value is Sage's (done again in the
@@ -698,15 +694,10 @@ class RealNumber(float):
                 if lo < r < inf or -inf < r < -lo:
                     return new(RealNumber, r)
                 return _rr_edge(name, self, a, r)
-            if type(r) is complex and r == r and not (-inf < r.real < inf and -inf < r.imag < inf) \
-                    and -inf < float(self) < inf and -inf < float(a[0]) < inf:
-                # (a negative base to a real power: CC holds doubles, so a
-                # complex value past them is refused, not an infinity)
-                raise NotImplementedError("%s ** %s: a complex number past the double range is not available in sagebrush yet" % (self, a[0]))
             if type(r) is complex:
                 # (a negative base to a real power: an element of CC)
-                import _sage_matrix
-                return _sage_matrix.ComplexNumber(r)
+                import _sage_cc
+                return _sage_cc.element((float(self), 0.0))._operate("power", a[0], name == "__rpow__")
             return r
         g.__name__ = name
         return g
@@ -857,7 +848,7 @@ class RealNumber(float):
         return _rr_fn(self, _m.exp, "exp")
 
     def log(self, base=None):
-        """The natural logarithm (or to a base).
+        """The natural logarithm (or to a base), rounded once.
 
         EXAMPLES::
 
@@ -869,26 +860,15 @@ class RealNumber(float):
             sage: RR(-2).log(), RR(-8).log(2)
             (0.693147180559945 + 3.14159265358979*I, 3.00000000000000 + 4.53236014182719*I)
         """
-        if float.__float__(self) < 0:
-            if isinstance(base, _RealBig) or type(base).__name__ == "RealNumberMP":
-                # (a base past the doubles or of RealField(p): in the 53-bit
-                # field, never its float's infinity or 0)
-                from _sage_real import _negative_real_log
-                return _negative_real_log(_rr_mp()(self), base)
-            import _sage_matrix
-            return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
-        if base is None and float.__float__(self) == 0:
-            # (log(+-0) is -infinity, as MPFR's)
-            return RealNumber(-_INF)
-        if float.__float__(self) < 0:
-            # (a negative number's is complex, as Sage's: RR(-1).log() is 3.14159265358979*I, log(-infinity)
-            # +infinity + 3.14159265358979*I; to a base, CC's: RR(-1).log(SR(2)) is 4.53236014182719*I, while
-            # RR(-1).log(e) is refused, as in Sage)
-            if base is not None:
-                from _sage_matrix import ComplexNumber
-                return ComplexNumber(complex(float.__float__(self))).log(base)
-            return self._as_mp().log(base)
-        return RealNumber(_m.log(self) if base is None else _m.log(self, base))
+        if type(self) is not _RealBig:
+            from _sage_log53 import clog, log, log_base
+            v = log(self) if base is None else log_base(self, int(base)) if type(base).__name__ in ("int", "Integer") else None
+            if v is not None:
+                return RealNumber(v)
+            if base is None:
+                from _sage_cc import element
+                return element(clog(self, 0.0))
+        return _rr_from_mp(_rr_operand(self).log(base))
 
     def floor(self):
         """The floor, an integer.
@@ -1071,7 +1051,7 @@ class RealNumber(float):
             sage: RR(8).log2(), RR(1000).log10()
             (3.00000000000000, 3.00000000000000)
         """
-        return RealNumber(_m.log2(float(self)))
+        return self.log(2)
 
     def log10(self):
         """The logarithm to base 10.
@@ -1081,7 +1061,7 @@ class RealNumber(float):
             sage: RR(100).log10()
             2.00000000000000
         """
-        return RealNumber(_m.log10(float(self)))
+        return self.log(10)
 
     def gamma(self):
         """The gamma function.
@@ -1100,25 +1080,16 @@ class RealNumber(float):
 
     def log_gamma(self):
         """The logarithm of the gamma function; of a negative number, its
-        principal branch in CC, as Sage's (not log(gamma(x))).
+        principal branch in CC (not log(gamma(x))).
 
         EXAMPLES::
 
             sage: RR(10).log_gamma(), RR(1e308).log_gamma()
             (12.8018274800815, 7.08196208642166e310)
-            sage: RR(-2.1).log_gamma()
+            sage: RR(-2.1).log_gamma()  # sagebrush only
             1.53171380819509 - 9.42477796076938*I
         """
-        x = float.__float__(self)
-        if x < 0:
-            # (the principal branch, in CC, as Sage's: _sage_real._log_gamma_neg)
-            import _sage_real
-            return _sage_real.RealField_(53, "RNDN")(x).log_gamma()
-        if not x > 0:
-            raise NotImplementedError("log_gamma of a real number <= 0 (complex in Sage) is not available for RR elements in sagebrush yet; use log_gamma(x)")
-        # (rounded once from the MP value: the C library's loses every digit
-        # next to the zeros 1 and 2)
-        return _rr_from_mp(_rr_mp()(x).log_gamma())
+        return _rr_from_mp(_rr_operand(self).log_gamma())
 
     def nth_root(self, n):
         """The real n-th root.
@@ -1513,7 +1484,9 @@ class _RealBig(RealNumber):
             m = _rr_operand(o)
             if m is None:
                 if isinstance(o, complex):
-                    raise NotImplementedError("%s with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)" % op)
+                    import _sage_cc
+                    name = {"+": "add", "-": "sub", "*": "mul", "/": "div"}[op]
+                    return _sage_cc.convert(o)._operate(name, self, not rev)
                 return NotImplemented
             return _rr_from_mp(_rr_arith(m, self._mp, op) if rev else _rr_arith(self._mp, m, op))
         return g
@@ -1549,7 +1522,8 @@ class _RealBig(RealNumber):
         m = _rr_operand(o)
         if m is None:
             if isinstance(o, complex):
-                raise NotImplementedError("** with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)")
+                import _sage_cc
+                return _sage_cc.convert(o)._operate("power", self, True)
             return NotImplemented
         return _rr_real_pow(self._mp, m)
 
@@ -1557,7 +1531,8 @@ class _RealBig(RealNumber):
         m = _rr_operand(o)
         if m is None:
             if isinstance(o, complex):
-                raise NotImplementedError("** with an RR element past the doubles and a complex number is not available in sagebrush yet (CC holds doubles)")
+                import _sage_cc
+                return _sage_cc.convert(o)._operate("power", self)
             return NotImplemented
         return _rr_real_pow(m, self._mp)
 
@@ -1594,22 +1569,9 @@ class _RealBig(RealNumber):
     sqrt = _mpf("sqrt")
     exp = _mpf("exp")
 
-    def log(self, base=None):
-        if base is not None and self._mp < 0:
-            from _sage_real import _negative_real_log
-            return _negative_real_log(self._mp, base)
-        if self._mp < 0:
-            # log|x| + pi I (over log(base)): log|x| is a double for every
-            # element of RR
-            import _sage_matrix
-            re = float(_rr_from_mp((-self._mp).log()))
-            return _sage_matrix.ComplexNumber(re, _m.pi)
-        return _rr_from_mp(self._mp.log() if base is None else self._mp.log(_rr_operand(base) or base))
-
     log2 = _mpf("log2")
     log10 = _mpf("log10")
     gamma = _mpf("gamma")
-    log_gamma = _mpf("log_gamma")
     nth_root = _mpf("nth_root")
     sin = _mpf("sin")
     cos = _mpf("cos")
@@ -1872,10 +1834,10 @@ def _rr_slow(name, x, a):
 
 def _rr_real_pow(mx, my):
     """mx ** my (53-bit MP values) in RR; a negative base to a non-integer
-    power is complex, and CC holds doubles: refused when the base is past
-    them."""
+    power is in CC."""
     if mx._m < 0 and not my._special and not my.is_integer():
-        raise NotImplementedError("%s^%s: a negative real to a non-integer power is complex, and CC holds doubles; this one, past the double range, is not available in sagebrush yet" % (_rr_from_mp(mx), _rr_from_mp(my)))
+        import _sage_cc
+        return _sage_cc.convert(mx)._operate("power", my)
     return _rr_from_mp(mx ** my)
 
 

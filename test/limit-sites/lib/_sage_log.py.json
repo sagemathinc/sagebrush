@@ -1,0 +1,37 @@
+{
+ "lib/_sage_log.py ::  :: The result is correctly rounded, except that real_log_gamma, and logs to a negative or complex base, stop at a cap #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: cap = w + 8 * p + 512 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: if capped and w > cap: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: if capped and w >= cap: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _loop :: w = cap #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the precision at which the rounding loop stops for a value that may be exactly a tie: the result is then within the stated error of the exact value, still given; refuses nothing"
+ },
+ "lib/_sage_log.py :: _stirling_sum :: if n > limit: #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the number of terms of Stirling's series up to its smallest term; refuses nothing"
+ },
+ "lib/_sage_log.py :: _stirling_sum :: limit = (355 * _shift(X, Xe)) // 113 + 1 #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "the number of terms of Stirling's series up to its smallest term; refuses nothing"
+ }
+}

@@ -1,8 +1,7 @@
 # Elements of RR and CC in symbolic expressions where the doubles' steps
 # leave the normal ones: Sage's RR and CC are MPFR numbers, whose exponents
 # reach far past a double's, so such a result is done again in the 53-bit MP
-# field, Sage's steps (a quotient a times 1/b, an integer power of CC
-# generic_power), and kept when it is a double; a result that is not one is
+# field, each part rounded once, and kept when it is a double; a result that is not one is
 # refused (the doctests in lib/_sage_expr.py and the engine's tests).  Each
 # value is printed with its parts in hex.
 def h(v):
@@ -19,7 +18,7 @@ print(h(SR(CC(1e300, 1e300)) / SR(RR(1e300))))
 print(h(SR(CC(1e-300, -1e-300)) / SR(RR(-1e-300))))
 print(h(SR(CC(2^600, 1)) / SR(RR(0.1))))
 
-# a quotient by an element of CC: a times 1/b, each step rounded
+# a quotient by an element of CC
 print(h(SR(RR(1.5)) / SR(CC(1, 1))))
 print(h(SR(RR(1.5)) / SR(CC(1e300, 1e300))))
 print(h(SR(RR(1.5)) / SR(CC(0, 2^700))))
@@ -56,13 +55,13 @@ print(h(SR(CC(1, 1)) / SR(CC(2^600, 1))))
 print(h(SR(CC(-2^-520, 2^520)) / SR(CC(1e300, 1e300))))
 
 # a quotient whose inverse has a part past the doubles, though the operands
-# and the quotient are in range (1/b's lost part changes the product)
+# and the quotient are in range
 for e in [400, 510]:
     a, b = CC(2^-e, -2^e), CC(2^e, -2^-e)
     print(h(SR(a) / SR(a)), h(SR(a) / SR(b)), h(SR(b) / SR(a)))
 print(h(SR(CC(-2^-450, 2^450)) / SR(CC(2^450, 2^-450))), h(SR(CC(2^300, 2^-300)) / SR(CC(-2^-300, -2^300))))
 
-# an integer power of an element of CC: Sage's generic_power
+# an integer power of an element of CC
 print(h(SR(CC(1, 1))^2))
 print(h(SR(CC(1, 1))^3))
 print(h(SR(CC(1, 1))^-1))
