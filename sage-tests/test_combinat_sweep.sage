@@ -182,3 +182,15 @@ row(lambda: (Partitions(-1).list(), Partitions(-1).first(), Partitions(-1).last(
 row(lambda: Partitions(4, parts_in=[2, 3]) == Partitions(4, parts_in=[3, 2]))
 row(lambda: (Partitions(5, length=2), Partitions(5, length=2, max_part=3)))
 row(lambda: [Composition([3, 1]).is_finer(x) for x in ([4, -1, 1], [3, 0, 1])])
+def absent(name):
+    try:
+        return getattr(Compositions(), name)
+    except AttributeError as e:
+        return str(e)
+for name in ("first", "last", "unrank", "rank", "next", "list", "random_element"):
+    row(lambda: absent(name))
+row(lambda: Compositions().rank(Composition([1, 0, 2])))
+row(lambda: Compositions()[3])
+row(lambda: Compositions()[1:4])
+row(lambda: (Compositions().an_element(), Composition([1, 0, 2]) in Compositions(), Compositions().cardinality(), Compositions().is_finite()))
+row(lambda: (Partitions().rank(Partition([4, 2])), Partitions().unrank(3), Partitions()[1:4], Partitions().first()))

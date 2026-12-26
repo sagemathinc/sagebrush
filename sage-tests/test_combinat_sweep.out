@@ -117,3 +117,15 @@ TypeError
 True
 (Partitions of the integer 5 of length 2, Partitions of 5 having length 2 and whose parts are at most 3)
 [False, True]
+'Compositions_all_with_category' object has no attribute 'first'
+'Compositions_all_with_category' object has no attribute 'last'
+'Compositions_all_with_category' object has no attribute 'unrank'
+'Compositions_all_with_category' object has no attribute 'rank'
+'Compositions_all_with_category' object has no attribute 'next'
+'Compositions_all_with_category' object has no attribute 'list'
+'Compositions_all_with_category' object has no attribute 'random_element'
+AttributeError
+AttributeError
+AttributeError
+([], True, +Infinity, False)
+(21, [1, 1], [[1], [2], [1, 1]], [])

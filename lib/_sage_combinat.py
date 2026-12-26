@@ -508,7 +508,7 @@ class _Element:
     def parent(self):
         P = self._parent
         if P is None:
-            return _AllOf(self._family()) if hasattr(self, "_family") else type(self)
+            return self._family()() if hasattr(self, "_family") else type(self)
         return self._family()(P) if isinstance(P, int) else P
 
 
@@ -1143,6 +1143,12 @@ class _AllOf(_FiniteFamily):
 
     an_element = first
 
+    def rank(self, x):
+        # (a search through every size ends only for a member)
+        if x not in self:
+            raise ValueError("%s is not in %s" % (x, self))
+        return super().rank(x)
+
     def is_finite(self):
         return False
 
@@ -1171,6 +1177,29 @@ class _AllOf(_FiniteFamily):
 
     def _element(self, parts):
         return Composition(iter(parts))
+
+
+class _Absent:
+    """A method of the finite families that the infinite one does not have."""
+
+    def __set_name__(self, owner, name):
+        self._name = name
+
+    def __get__(self, obj, cls=None):
+        raise AttributeError("'Compositions_all_with_category' object has no attribute '%s'" % self._name)
+
+
+class _AllCompositions(_AllOf):
+    """Compositions(): parts may be 0, so that no listing by size meets every
+    member, and Sage gives it no positions."""
+
+    first, last, unrank, rank, next, list, random_element = [_Absent() for _ in range(7)]
+
+    def an_element(self):
+        return self._element([])
+
+    def __getitem__(self, i):
+        return self.list()[i]
 
 
 def _table_fits(n):
@@ -1817,7 +1846,7 @@ class Compositions(_IntegerListsParent):
 
     def __new__(cls, n=None, **kwds):
         if cls is Compositions and n is None and not kwds:
-            return _AllOf(Compositions)
+            return _AllCompositions(Compositions)
         return object.__new__(cls)
 
     def __getnewargs__(self):

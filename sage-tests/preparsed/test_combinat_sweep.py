@@ -183,3 +183,15 @@ row(lambda: (Partitions(-_sage_const_1 ).list(), Partitions(-_sage_const_1 ).fir
 row(lambda: Partitions(_sage_const_4 , parts_in=[_sage_const_2 , _sage_const_3 ]) == Partitions(_sage_const_4 , parts_in=[_sage_const_3 , _sage_const_2 ]))
 row(lambda: (Partitions(_sage_const_5 , length=_sage_const_2 ), Partitions(_sage_const_5 , length=_sage_const_2 , max_part=_sage_const_3 )))
 row(lambda: [Composition([_sage_const_3 , _sage_const_1 ]).is_finer(x) for x in ([_sage_const_4 , -_sage_const_1 , _sage_const_1 ], [_sage_const_3 , _sage_const_0 , _sage_const_1 ])])
+def absent(name):
+    try:
+        return getattr(Compositions(), name)
+    except AttributeError as e:
+        return str(e)
+for name in ("first", "last", "unrank", "rank", "next", "list", "random_element"):
+    row(lambda: absent(name))
+row(lambda: Compositions().rank(Composition([_sage_const_1 , _sage_const_0 , _sage_const_2 ])))
+row(lambda: Compositions()[_sage_const_3 ])
+row(lambda: Compositions()[_sage_const_1 :_sage_const_4 ])
+row(lambda: (Compositions().an_element(), Composition([_sage_const_1 , _sage_const_0 , _sage_const_2 ]) in Compositions(), Compositions().cardinality(), Compositions().is_finite()))
+row(lambda: (Partitions().rank(Partition([_sage_const_4 , _sage_const_2 ])), Partitions().unrank(_sage_const_3 ), Partitions()[_sage_const_1 :_sage_const_4 ], Partitions().first()))
