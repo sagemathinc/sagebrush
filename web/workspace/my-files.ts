@@ -1088,7 +1088,10 @@ export class MyFiles {
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
-    if (release) void (this.sync?.ended() ?? Promise.resolve()).then(release);
+    // (…nor writes the index kept here: the other tab may be about to delete it)
+    const index = this.index?.stop();
+    this.index = null;
+    if (release) void (this.sync?.ended() ?? Promise.resolve()).then(() => index).then(release);
     try { this.ch?.close(); } catch {}
     this.ch = null;
     this.sync?.stop();

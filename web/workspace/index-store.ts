@@ -6,8 +6,10 @@ import type { Bytes } from "./cloud-core";
 
 const NAME = "sagebrush-my-files-index";
 export const INDEX_STORE = {
-  /** no longer than this is waited for one of them (ms) */
+  /** no longer than this is waited for one of them, or for their end (ms) */
   wait: 3000,
+  /** the room is looked at again after so long (ms) */
+  look: 60_000,
   /** with less than this free in the browser's storage none is kept (bytes) */
   free: 256 << 20,
   /** those of a volume that no page has opened for so long go (ms) */
@@ -23,6 +25,11 @@ export interface IndexKeep {
 }
 
 const asked = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+/** `p`, or a failure once INDEX_STORE.wait is over */
+const inTime = <T>(p: Promise<T>): Promise<T> => {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, no) => { late = setTimeout(() => no(new Error("it didn't answer")), INDEX_STORE.wait); })]).finally(() => clearTimeout(late));
+};
 const rows = (vid: string) => IDBKeyRange.bound([vid], [vid, []]);
 
 export class IndexStore implements IndexKeep {
@@ -30,8 +37,8 @@ export class IndexStore implements IndexKeep {
   /** no more of it in this page */
   private off = false;
   private last: Promise<void> = Promise.resolve();
-  private named = "";
-  private roomy: Promise<boolean> | null = null;
+  private named: string | null = null;
+  private looked = -Infinity;
 
   constructor(readonly vid: string, private readonly idb: IDBFactory = indexedDB, private readonly estimate: () => Promise<{ quota?: number; usage?: number }> = async () => (await navigator.storage?.estimate?.()) ?? {}, private readonly now: () => number = Date.now) {}
 
@@ -47,6 +54,9 @@ export class IndexStore implements IndexKeep {
         r.result.onclose = () => { this.db = null; };
         ok(r.result);
       };
+    }).catch((e) => {
+      this.db = null; // (tried anew the next time)
+      throw e;
     }));
   }
   private async tx(f: (parts: IDBObjectStore, used: IDBObjectStore) => Promise<void>): Promise<void> {
@@ -60,38 +70,43 @@ export class IndexStore implements IndexKeep {
   private then(f: () => Promise<void>) {
     this.last = this.last.then(async () => {
       if (this.off) return;
-      try { await f(); } catch (e) {
+      try {
+        if (await inTime(this.room())) await inTime(f());
+        else { this.off = true; await inTime(this.clear()); }
+      } catch (e) {
         this.off = true;
         console.warn("my files: the index isn't kept in this browser:", e);
-        await this.clear().catch(() => {});
+        await inTime(this.clear()).catch(() => {});
       }
     });
+  }
+  /** Whether there is room for them: the person's files come first. Looked at once a minute at most. */
+  private async room(): Promise<boolean> {
+    const now = this.now();
+    if (now - this.looked < INDEX_STORE.look) return true;
+    const e = await this.estimate();
+    this.looked = now;
+    return e.quota === undefined || e.quota - (e.usage ?? 0) >= INDEX_STORE.free;
   }
 
   async get(id: string): Promise<Bytes | null> {
     if (this.off) return null;
-    let late: ReturnType<typeof setTimeout> | undefined;
+    if (this.now() - this.looked >= INDEX_STORE.look) this.then(async () => {}); // (the room, also when nothing is new)
     const read = async () => {
       const got: unknown = await asked((await this.open()).transaction("parts").objectStore("parts").get([this.vid, id]));
       return got instanceof Uint8Array ? got : null;
     };
     try {
-      return await Promise.race([read(), new Promise<never>((_, no) => { late = setTimeout(() => no(new Error("it didn't answer")), INDEX_STORE.wait); })]);
+      return await inTime(read());
     } catch (e) {
       this.off = true; // (each of a thousand would wait as long)
       console.warn("my files: the index kept in this browser can't be read:", e);
       return null;
-    } finally { clearTimeout(late); }
+    }
   }
   put(id: string, bytes: Bytes) {
-    this.then(async () => {
-      // (asked once a page: the room is the person's files' first)
-      if (!(await (this.roomy ??= this.estimate().then((e) => e.quota === undefined || e.quota - (e.usage ?? 0) >= INDEX_STORE.free)))) {
-        this.off = true;
-        return this.clear();
-      }
-      await this.tx(async (parts) => { await asked(parts.put(bytes, [this.vid, id])); });
-    });
+    // (with the time this volume was used: it is what says when they go)
+    this.then(() => this.tx(async (parts, used) => { parts.put(bytes, [this.vid, id]); await asked(used.put(this.now(), this.vid)); }));
   }
   only(ids: string[]) {
     const named = ids.join();
@@ -105,11 +120,14 @@ export class IndexStore implements IndexKeep {
       await asked(used.put(now, this.vid));
     }));
   }
-  /** All of this volume's, gone; none is kept by this one from then on. */
-  async drop(): Promise<void> {
+  /** None is kept by this one from now on; done once nothing of it is being written, or INDEX_STORE.wait is over. */
+  async stop(): Promise<void> {
     this.off = true;
-    await this.last;
-    await this.clear();
+    await inTime(this.last).catch(() => {});
+  }
+  /** `stop`, and all of this volume's gone. Not done by then: it fails. */
+  drop(): Promise<void> {
+    return inTime(this.stop().then(() => this.clear()));
   }
   private clear() { return this.tx(async (parts, used) => { parts.delete(rows(this.vid)); await asked(used.delete(this.vid)); }); }
   /** All that was asked for so far is done (or given up). */
