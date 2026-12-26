@@ -53,8 +53,8 @@ cons = ({"type": "ineq", "fun": lambda x: x[0] - 2 * x[1] + 2}, {"type": "ineq",
         {"type": "ineq", "fun": lambda x: -x[0] + 2 * x[1] + 2})
 f = lambda x: (x[0] - 1) ** 2 + (x[1] - 2.5) ** 2
 show("tutorial", lambda: minimize(f, (2, 0), bounds=((0, None), (0, None)), constraints=cons))
-# where the step of 1.5e-8 is less than the rounding of x.  At the second and third SciPy says success at 1e8 100000078.4 and at
-# 1e8 100000008.1, where it reads the gradient 0
+# where the step of 1.5e-8 is less than the rounding of x.  At "farther" SciPy says success where it reads the gradient 0: at
+# 1e8 104886525 without eps (the digits depend on the machine), and near 1e8 1e8 with it
 show("far away", lambda: minimize(lambda x: -(x[0] + x[1]), [1, 1], bounds=[(0, 1e8)] * 2, **S))
 for eps in {}, {"eps": np.array([1.5e-8, 1e-8])}:
     show("farther", lambda: minimize(lambda x: -(x[0] + x[1]), [1, 1], bounds=[(0, 1e8), (0, 3e8)], options=eps, **S))
