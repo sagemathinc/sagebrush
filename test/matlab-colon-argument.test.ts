@@ -32,11 +32,20 @@ test("a bare colon given to a function, a handle or a built-in is ':'", () => {
 test("a bare colon given to a constructor, a method or a static method is ':'", () => {
   assert.equal(run({
     "Kinds.m": ["classdef Kinds", "  properties", "    k = 'none'", "    v = [1 2; 3 4]", "  end", "  methods",
-      "    function o = Kinds(x)", "      if nargin, o.k = class(x); end", "    end",
-      "    function r = m(o, x)", "      r = class(x);", "    end", "  end", "  methods (Static)",
-      "    function r = s(varargin)", "      r = class(varargin{1});", "    end", "  end", "end"],
-    "main.m": ["o = Kinds(:);", "disp([o.k ' ' o.m(:) ' ' m(o, :) ' ' Kinds.s(:, 2)])", "disp(o.v(2, :))"],
-  }), "char char char char\n     3     4\n");
+      "    function o = Kinds(x)", "      if nargin, o.k = x + 100; end", "    end",
+      "    function r = m(o, x)", "      r = x + 200;", "    end", "  end", "  methods (Static)",
+      "    function r = s(varargin)", "      r = varargin{1} + 300;", "    end", "  end", "end"],
+    "main.m": ["o = Kinds(:);", "disp([o.k o.m(:) m(o, :) Kinds.s(:, 2)])", "disp(o.v(2, :))"],
+  }), "   158   258   258   358\n     3     4\n");
+});
+
+test("a function that sees the workspace gets ':' too, and so does a program's own function of its name", () => {
+  assert.equal(run({
+    "load.m": ["function y = load(x)", "y = x + 100;", "end"],
+    "main.m": ["x = 1;", "disp([exist(:, 'var') exist(':', 'var') exist('x', 'var')])", "disp([load(:) load(':') inside()])",
+      "f = @load; disp(f(:))", "who(:)", "whos(:)", "disp(isempty(which(:)))",
+      "function r = inside()", "r = load(:) + exist(:, 'var');", "end"],
+  }), "     0     0     1\n   158   158   158\n   158\n   1\n");
 });
 
 test("a bare colon still indexes, in an anonymous function too", () => {
