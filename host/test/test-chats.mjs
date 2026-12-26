@@ -16,6 +16,8 @@ import { ERR } from "../src/protocol.ts";
 import { startTransport } from "../src/transport.ts";
 import { registerChatVerbs } from "../src/verbs/chat.ts";
 import { VerbTable } from "../src/verbs.ts";
+import { openXchat } from "../src/xchat/xchat.ts";
+import { AccountError } from "../src/agents/accounts.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome } from "./kit.mjs";
 
@@ -821,5 +823,56 @@ await part("the verbs", async () => {
   client.close();
   C2.stopAll();
   T.stop();
+});
+
+// ================= a conversation that no client gave a title: called by its person's first message, while that stands
+await part("chats without a title", async () => {
+  const dir = join(home, "untitled"), told = [];
+  let refuse = false, C;
+  const start = () => (C = new Chats({ dir, claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" }, codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => { if (refuse) throw new AccountError("its account is being signed out"); return { id: "default" }; }, onEvent: () => {}, onList: () => { told.push(C.list().map((c) => c.title)); } }));
+  const title = (c) => C.list().find((x) => x.id === c.id).title, idle = (c) => until(() => !C.isRunning(c.id));
+  // (what another chat's agent is told of the chats here)
+  const listing = () => openXchat({ dir: join(home, "untitled-x"), chats: C }).list(t.id);
+  start();
+  const u = C.create("claude"), t = C.create("claude", "its own");
+  C.send(u.id, { id: "u0", text: "from an agent", from: "tests" });
+  const agents = title(u);
+  C.send(u.id, { id: "u1", text: `\n  ${"é𝕏".repeat(40)} \nand more` });
+  const named = title(u);
+  C.send(u.id, { id: "u2", text: "something else" }); C.send(t.id, { id: "u3", text: "hello" });
+  ok(agents === "" && named === "é𝕏".repeat(24) && told.at(-1).includes(named) && listing().includes(named), "named by the first line its person writes, not by an agent's; and told", [agents, named]);
+  ok(title(u) === named && title(t) === "its own", "…once; and one with a title keeps it", [title(u), title(t)]);
+  C.set(u.id, { title: "mine" }); const mine = title(u); C.set(u.id, { title: "" });
+  ok(mine === "mine" && title(u) === named, "a title given goes before it, and cleared, it's called by its first words again", [mine, title(u)]);
+
+  // (taken back while it waits)
+  const w = C.create("claude");
+  writeFileSync((process.env.STUB_HOLD = join(home, "untitled-hold")), "an agent's work");
+  C.send(w.id, { id: "w0", text: "an agent's work", from: "tests" });
+  const queued = C.send(w.id, { id: "w1", text: "Discard this idea" }), was = title(w), back = C.withdraw(w.id, "w1");
+  ok(queued === "queued" && was === "Discard this idea" && back === "withdrawn" && title(w) === "" && !told.at(-1).includes(was) && !listing().includes("Discard"), "its first message taken back: its words are gone from the title, and from what another chat's agent is told", [queued, was, back, title(w)]);
+  C.send(w.id, { id: "w2", text: "Discard this too" }); C.send(w.id, { id: "w3", text: "Keep this one" }); const two = title(w); C.withdraw(w.id, "w2");
+  ok(two === "Discard this too" && title(w) === "Keep this one", "…with another behind it: called by that one", [two, title(w)]);
+  C.withdraw(w.id, "w3");
+
+  // (refused)
+  const r = C.create("claude"); let no = "";
+  refuse = true; told.length = 0; try { C.send(r.id, { id: "r1", text: "Rejected idea" }); } catch (e) { no = e.message; } refuse = false;
+  ok(/signed out/.test(no) && title(r) === "" && !told.flat().includes("Rejected idea"), "a message refused never names it, nor for a moment", [no, title(r), told]);
+  C.send(r.id, { id: "r2", text: "Accepted idea" });
+  ok(title(r) === "Accepted idea", "…the first one taken does", title(r));
+
+  // (a conversation from a host before this one, its messages in its log and its title never given)
+  delete process.env.STUB_HOLD; C.interrupt(w.id); for (const c of [u, t, w, r]) await idle(c); C.stopAll();
+  const o = { ...C.get(w.id).meta, id: "oldchatoldchatol", title: "", session: randomUUID(), started: false }, l = new ConversationLog(join(dir, o.id), o);
+  l.append("chat.message", { id: "o1", author: "person", text: "Plan the trip\nextra detail", turn_id: "t1" }); l.append("turn.event", { turn_id: "t1", agent: "claude", event: { type: "turn_finished", outcome: "completed" } }); l.close();
+  start();
+  ok(title(w) === "" && !listing().includes("Discard") && title(r) === "Accepted idea" && title(u) === named, "after a restart too", [title(w), title(r), title(u)]);
+  const before = title(o); C.send(o.id, { id: "o2", text: "What about trains?" });
+  ok(before === "Plan the trip" && title(o) === before, "one from before hosts named them: by the first message in its log, not the next one sent", [before, title(o)]);
+  C.stopAll(); start();
+  ok(title(o) === "Plan the trip", "…and still after a restart", title(o));
+  C.stopAll();
 });
 await done();

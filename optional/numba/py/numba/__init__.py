@@ -118,18 +118,39 @@ def jit(signature_or_function=None, *args, **options):
         _nb_warnings.warn("The keyword argument 'nopython=False' was supplied. From Numba 0.59.0 the default is "
                           "True and supplying this argument has no effect.", _nb_NumbaDeprecationWarning,
                           stacklevel=2)
+    fast = options.get("fastmath", False)
     if signature_or_function is None or isinstance(signature_or_function, (list, str, tuple, _nb_Signature)):
-        return _nb_function
-    return _nb_function(signature_or_function)
+        return lambda func: _nb_function(func, fast)
+    return _nb_function(signature_or_function, fast)
 
 
-def _nb_function(func):
+def _nb_fastmath(value):
+    """Whether numba's option permits other functions: LLVM's flag "afn" does, and "fast", which is all of them.
+    (numba says that a value is wrong at the first call, here the decorator does.)"""
+    if value is True or value is False:
+        return value
+    if not isinstance(value, (set, dict)):
+        raise ValueError("Expected fastmath option(s) to be either a bool, dict or set")
+    wrong = set(value) - {"fast", "nnan", "ninf", "nsz", "arcp", "contract", "afn", "reassoc"}
+    if wrong:
+        raise ValueError("Unrecognized fastmath flags: %s" % wrong)
+    return any(value[k] if isinstance(value, dict) else True for k in ("afn", "fast") if k in value)
+
+
+def _nb_function(func, fast=False):
     """jit's decorator: a dispatcher from Sagebrush's compiler, or the function itself with the JIT disabled
     (config.DISABLE_JIT, NUMBA_DISABLE_JIT=1), as numba's."""
     if not isinstance(func, _nb_pytypes.FunctionType):
         raise TypeError("The decorated object is not a function (got type %s)." % type(func))
     if _nb_compiler is not None and not config.DISABLE_JIT:
-        return _nb_compiler.dispatcher(func)
+        made = _nb_compiler.dispatcher(func)
+        # (not one: os.environ has NUMBA_DISABLE_JIT since)
+        if made is not func and _nb_fastmath(fast):
+            try:
+                _nb_compiler.fastmath(made, True)
+            except AttributeError:  # (an older Sagebrush: Python's own results)
+                pass
+        return made
     return func
 
 
@@ -158,7 +179,7 @@ def jit_module(**kwargs):
     """Apply jit to functions defined in the calling module."""
     jit(**kwargs)
     if not config.DISABLE_JIT:
-        _nb_compiler.jit_module()
+        _nb_compiler.jit_module(*[True] if _nb_fastmath(kwargs.get("fastmath", False)) else [])
 
 
 class prange:
