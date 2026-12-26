@@ -4,7 +4,7 @@
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, olderThanKnown, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -414,6 +414,13 @@ export const UNKNOWN_QUESTION =
   "My files is still opening, so it isn't known yet whether all your changes have reached Cloud. " +
   "Any that haven't stay in this browser and go up the next time you're signed in here. Sign out anyway?";
 
+/** What a sign-out asks when something all the person's agents share, written here, is on no host yet (agents/global/db.ts). */
+export const ONLY_HERE_QUESTION =
+  "Some notes or board posts are only in this browser: none of your hosts has them yet. Signing out deletes them. Sign out anyway?";
+/** …and when this browser can't say whether anything is (it's slow to answer, or can't read it). */
+export const MAYBE_ONLY_HERE_QUESTION =
+  "This browser can't tell now whether your hosts have all your notes and board posts. Signing out deletes any that are only here. Sign out anyway?";
+
 /** My files is still opening, and only it can delete this browser's copies of the account's files: waited for, shown, for as
  *  long as the person likes. "on": it's there. "keep": sign out, the copies left. "stay": don't sign out. */
 function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
@@ -446,7 +453,8 @@ function untilOpen(opening: Promise<boolean>): Promise<"on" | "keep" | "stay"> {
 }
 
 /** Before a sign-out: the page's edits saved and My files' changes sent (at most 8 s); then, if some still haven't
- *  reached Cloud, the person asked. Whether to sign out. Nothing is dropped either way: what wasn't sent stays here. */
+ *  reached Cloud, the person asked (what wasn't sent stays here); and asked last about notes and posts that go with a
+ *  sign-out, as no host has them or that can't be told. Whether to sign out. */
 export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number; confirm?: (text: string) => boolean; ms?: number; leave?: () => Promise<boolean> } = {}): Promise<boolean> {
   const hooks = pageHooks();
   const flush = o.flush ?? hooks.flush, unsent = o.unsent ?? hooks.unsent, unsaved = o.unsaved ?? hooks.unsaved;
@@ -458,14 +466,15 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   // (an open file's edit the flush couldn't save (refused: changed elsewhere since) is lost by the reload: asked first; or
   //  once what's open is let go of, which keeps such an edit in a copy)
   const drops = () => { let k = 0; try { k = unsaved ? unsaved() : 0; } catch {} return k > 0 && !ask(unsavedQuestion(k)); };
-  const leave = o.leave && (async () => (await o.leave!()) && !drops());
-  if (!leave && drops()) return false;
+  // (asked last, but before anything open is let go of)
+  const leave = async () => { const here = await onlyHere(); return (here === false || ask(here ? ONLY_HERE_QUESTION : MAYBE_ONLY_HERE_QUESTION)) && (!o.leave || ((await o.leave()) && !drops())); };
+  if (!o.leave && drops()) return false;
   // (what stays here was said, and what wasn't sent)
-  if (open === "keep") return !leave || (await leave());
+  if (open === "keep") return leave();
   const n = unsent ? await unsent().catch(() => null) : 0;
   const asked = o.unsent ? null : hooks.signOut?.(n, leave);
   if (asked) return asked;
-  return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (!leave || (await leave()));
+  return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());
 }
 
 /** Sign out: this browser's paired hosts forgotten first (hostlink/sign-out.ts: their records, the device key, every
