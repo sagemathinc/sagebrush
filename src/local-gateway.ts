@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // The local gateway: this computer's side of "Your computer (paired)" after the pairing (local kernel phase 3a; the
 // frozen cases: a review evidence folder).  The page's RemoteClient
 // speaks the compute gateway's HTTP API; its requests come here as frames on the paired socket (src/notebook-pair.ts),
