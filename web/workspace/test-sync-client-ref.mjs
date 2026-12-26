@@ -9,6 +9,8 @@
 // through a front with the same /__ctl.  This file reads only core: nothing under web/{site,files,share,sync,lti}.
 // The 2 cases that need the cloud's plan limits (storageFull, tooLarge) are skipped by name, each saying so.
 //   SYNC_REQUIRE_CLAIM=1 CHROME=google-chrome bun web/workspace/test-sync-client-ref.mjs
+// It runs in parts side by side (sync-client-parts.mjs); PART=1/8 runs one part alone, ONLY=caseA,caseB those cases.
+// The control pages run before the first part's cases (and before those of ONLY).
 import { execFileSync, spawn } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdtempSync, rmSync, writeFileSync, copyFileSync, readFileSync, realpathSync } from "node:fs";
@@ -17,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "../test-port.mjs";
+import { PART, PARTS, othersOf, runParts } from "./sync-client-parts.mjs";
 import { ReferenceServer } from "../sync-protocol/reference-server.ts";
 import { checkFgen, isClient } from "../sync-protocol/doc-protocol.ts";
 import { admissionBound, clientOf, isDocId, toB64 } from "../sync-protocol/protocol.ts";
@@ -26,6 +29,14 @@ import { admissionBound, clientOf, isDocId, toB64 } from "../sync-protocol/proto
 if (process.env.SYNC_REQUIRE_CLAIM !== "1") {
   console.error("FAIL: this runner needs SYNC_REQUIRE_CLAIM=1 (the reference server has the claim protocol)");
   process.exit(1);
+}
+
+if (!PART && !process.env.ONLY && process.env.CASES === undefined) {
+  const ended = await runParts(fileURLToPath(import.meta.url), /^ok: sync's client against the reference server, part \d\/\d, (\d+) checks, (\d+) runner controls, (\d+) cloud-only/m);
+  if (!ended) process.exit(1);
+  const sum = (i) => ended.reduce((a, m) => a + Number(m[i]), 0);
+  console.log(`ok: sync's client against the reference server, ${sum(1)} checks, ${sum(2)} runner controls, ${sum(3)} cloud-only cases skipped, in ${PARTS} parts`);
+  process.exit(0);
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -50,7 +61,9 @@ const CLOUD_ONLY = ["storageFull", "tooLarge"];
 // (the cases that download a blob through the redirect to /__files/: a full run must show such downloads)
 const DOWNLOADS = ["downloadBasic", "downloadChecks", "downloadStale", "downloadBudget", "downloadStale2"];
 const ONLY = process.env.ONLY ?? "";
-const selected = (name) => !ONLY || ONLY.split(",").includes(name);
+// (the other parts' cases; the first part has the control pages besides, about 45 s)
+const OTHERS = othersOf([], 45);
+const selected = (name) => (!ONLY || ONLY.split(",").includes(name)) && !OTHERS.includes(name);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** what the run is waiting on, for any failure's message */
@@ -173,7 +186,7 @@ const ctl = {
   /** the next n pulled index pages (answers to pull_index) dropped */
   dropPulled: 0,
   /** the next n pulled index pages held until `release` (an answer in flight while the page does something else) */
-  holdPulled: 0,
+  holdPulled: 0, holdPulledFor: null,
   /** the next n pulled index pages answered {ops: [], more: true} instead (a page that moves nothing) */
   emptyMore: 0,
   /** HTTP answers faked: [{method, path (a part of it), status, body, times}] */
@@ -356,7 +369,7 @@ const connectUp = (owner, own = {}) => frontOp("ref.connect", async () => {
 // a second device, from here: its own socket on the same account.  `own`: the harness's resource controls only (their
 // scoped registry, ledger, list and session); control() passes the request's body alone.
 const probe = (body, own = {}) => frontOp("probe", async () => {
-  const { ops = [], device = "0f0f0f0f0f0f0f0f" } = body ?? {};
+  const { ops = [], sops = [], device = "0f0f0f0f0f0f0f0f" } = body ?? {};
   const c = await connectUp("probe", own);
   if (c.refused) return { status: c.refused.status };
   try {
@@ -386,8 +399,8 @@ const probe = (body, own = {}) => frontOp("probe", async () => {
       page = await next((m) => m.t === "index" && m.req === req);
     }
     let ack = null;
-    if (ops.length) {
-      ws.send(JSON.stringify({ t: "ops", req: 1000, ops }));
+    if (ops.length || sops.length) {
+      ws.send(JSON.stringify(sops.length ? { t: "sops", req: 1000, ops: sops } : { t: "ops", req: 1000, ops }));
       ack = await next((m) => m.req === 1000);
     }
     ws.close(1000, "done");
@@ -467,7 +480,7 @@ async function control(body) {
     // (a frame of the server's own, pushed to every page socket as the server would push it (no req): 2c-3's docWire)
     case "frame": { let sent = 0; for (const f of toPage) { f(JSON.stringify(body.frame)); sent++; } return { sent }; }
     case "notice": { let sent = 0; for (let i = 0; i < (body.times ?? 1); i++) for (const f of toPage) { f(JSON.stringify({ t: "index_changed", head: body.head })); sent++; } return { sent }; }
-    case "reset": Object.assign(ctl, { plainSeq: 0, tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
+    case "reset": Object.assign(ctl, { plainSeq: 0, tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulledFor: null, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
     // (3b's control-only commands: a held wait released only by release/reset or the barrier (K-B, K-R1); a timer
     // (K-I, K-J); K-L2's armed late op; K-R2's reset of exactly its one untracked read)
     case "hang": await new Promise((ok) => held.push(ok)); return { ok: true };
@@ -803,7 +816,7 @@ const websocket = {
         d.send(JSON.stringify({ t: "index", req: m.req, ops: [], more: true }));
         return;
       }
-      if (m.t === "index" && m.req !== undefined && ctl.holdPulled > 0) {
+      if (m.t === "index" && m.req !== undefined && ctl.holdPulled > 0 && (!ctl.holdPulledFor || d.helloDevice === ctl.holdPulledFor)) {
         ctl.holdPulled--;
         log.got.at(-1).held = true;
         held.push(() => d.send(text));
@@ -1737,7 +1750,7 @@ try {
   } else {
     // (the control pages, each a fresh navigation, before the main run: every control line must be ok)
     newPage();
-    for (const cp of CONTROL_PAGES) {
+    for (const cp of PART && PART[0] !== "1" ? [] : CONTROL_PAGES) {
       const allowance = pageAllowanceS(cp) - T_PAGE_S - LATE_OBS_MS / 1000;
       if (cp.page === "P8") ctl.quietUnknown = true;
       const proofs0 = reg.proofs;
@@ -1786,7 +1799,7 @@ try {
     for (const name of CLOUD_ONLY) if (selected(name)) console.log(`skipped (cloud-only, the reference server has no quotas): ${name}`);
     if (process.env.SYNC_ROUNDS) await ev(`window.__rounds = ${Number(process.env.SYNC_ROUNDS)}`);
     let modeChecked = false;
-    const main = await runInPage(`window.run(${J(ONLY)}, ${J(CLOUD_ONLY.join(","))})`, PILOT_MAIN_S, (rep) => {
+    const main = await runInPage(`window.run(${J(ONLY)}, ${J([...CLOUD_ONLY, ...OTHERS].join(","))})`, PILOT_MAIN_S, (rep) => {
       if (modeChecked || !rep.mode) return;
       modeChecked = true;
       const no = requireDiagnostic(rep);
@@ -1813,7 +1826,7 @@ try {
     if (DOWNLOADS.some(selected)) {
       console.log(`  front: downloads through /__files/ on the files origin: ${front.files200} (preflights: ${front.filesPreflights})`);
       if (front.files200 === 0) fails.push("no download went through /__files/ (the blob GET's redirect)");
-    } else console.log("  front: downloads through /__files/: not required (ONLY names no download case)");
+    } else console.log("  front: downloads through /__files/: not required (no download case here)");
     // (the proxied pairs' closes over the run, for the gate's behaviour on real data; any failure also fails the cleanup)
     console.log(`  front: proxied close failures recorded: ${closeFailures.length}; page sockets already closed, not closed again: ${closeSkips.n}`);
     if (front.filesXSync.length) fails.push(`x-sync-* headers reached the files origin (its CORS refuses them, so those downloads fail in a browser): ${front.filesXSync.length}: ${front.filesXSync.slice(0, 3).join("; ")}`);
@@ -1834,6 +1847,6 @@ if (fails.length) {
 }
 const skipped = CLOUD_ONLY.filter(selected).length;
 if (FLOORS) console.log(`ok: the old front (${floorsFront.prov?.head}) against the reference server's floors, ${results.length} checks, ${controls.length} runner controls`);
-else console.log(`ok: sync's client against the reference server, ${results.length} checks, ${controls.length} runner controls, ${skipped} cloud-only cases skipped`);
+else console.log(`ok: sync's client against the reference server,${PART && ` part ${PART},`} ${results.length} checks, ${controls.length} runner controls, ${skipped} cloud-only cases skipped`);
 if (process.env.SHOW) for (const [, what] of results) console.log("  " + what);
 process.exit(0);
