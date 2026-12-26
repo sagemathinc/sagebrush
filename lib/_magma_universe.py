@@ -871,9 +871,11 @@ def in_functions(x, F):
         if x.F._char != F._char:
             raise MagmaError("Arguments have no covering structure", "'in'", True)
         return True
-    if _int(x) or not F._char and (isinstance(x, (_Fraction, _sp.Polynomial))):
+    if _int(x) or not F._char and (isinstance(x, _Fraction) or isinstance(x, _sp.Polynomial) and F._accepts(x)):
         return True
     if F._char and _is_ff(x) and _ffwrap(x.parent()).n == 1 and _ffwrap(x.parent()).p == F._char:
+        return True
+    if isinstance(x, _MFFPoly) and x.R.F is F._ground:
         return True
     if F._char and (_is_ff(x) or isinstance(x, _MFFPoly)):
         raise MagmaError("membership of this element in a rational function field is not supported yet", "'in'", True)
@@ -1043,14 +1045,27 @@ def modules_equal(a, b, op, pos):
     raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)
 
 
+def _elements_of(s):
+    """What the sequence or set s says its elements are, as _desc of one of them; None where that isn't known."""
+    w = _m._universe(s)
+    if w is None:
+        return None
+    if w[0] == "elt":
+        return _m._desc(w[1])
+    return _m._udesc(w[1])
+
+
 def same_slots(x, y):
     """Whether x and y are of one structure, as cmpeq asks of the parts of two tuples: False only where the two are
     known to differ (a sequence or a set by one element's structure)."""
     if isinstance(x, _m.MTuple) and isinstance(y, _m.MTuple):
         return len(x) == len(y) and _m._nested(x, lambda: all(same_slots(a, b) for a, b in zip(x, y)))
-    if isinstance(x, (_m.MSeq, _m.MSet)) and isinstance(y, (_m.MSeq, _m.MSet)):
-        if getattr(x, "kind", None) != getattr(y, "kind", None):
+    if isinstance(x, _COLLECTIONS) and isinstance(y, _COLLECTIONS):
+        if isinstance(x, _m.MSet) != isinstance(y, _m.MSet) or getattr(x, "kind", None) != getattr(y, "kind", None):
             return False
+        u, w = _elements_of(x), _elements_of(y)
+        if u is not None and w is not None and u != w:
+            return False  # (a declared universe is the structure, whatever the elements' values: [Rationals()|1])
         a, b = _m._witness_elt(x), _m._witness_elt(y)
         return a is None or b is None or _m._nested(x, same_slots, a, b)
     if _m._is_ff(x) or _m._is_ff(y):
@@ -1058,7 +1073,9 @@ def same_slots(x, y):
     if isinstance(x, _m._MResElt) or isinstance(y, _m._MResElt):
         return type(x) is type(y) and x.parent() == y.parent()
     if isinstance(x, _m._MFFMat) or isinstance(y, _m._MFFMat):
-        return type(x) is type(y) and x.F is y.F
+        return type(x) is type(y) and x.F is y.F and (not isinstance(x, _m._MFFMat) or x.is_algebra() == y.is_algebra())
+    if isinstance(x, _m._smat.Matrix) and isinstance(y, _m._smat.Matrix) and isinstance(x, _m._MModMat) != isinstance(y, _m._MModMat):
+        return False  # (of a module and of the algebra)
     if isinstance(x, _m.MReal) and isinstance(y, _m.MReal):
         return x.prec == y.prec
     d, e = _m._desc(x), _m._desc(y)

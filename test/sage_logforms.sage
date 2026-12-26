@@ -131,7 +131,9 @@ for i, a in enumerate(three):
             assert len(set(prefix + (c,))) == len(prefix), (prefix, c)
 
 for t in [u, v]:
-    assert not bool(t == RIF(3)) and not bool(RIF(3) == t)
+    # (a point interval compares as its number, as in Sage 10.10)
+    assert bool(t == RIF(3)) and bool(RIF(3) == t)
+    assert not bool(t == RIF(4)) and not bool(RIF(1, 2) == t)
 for p in [2, 52, 53, 54, 100, 200]:
     equal_keys(u, ComplexField(p)(3))
     equal_keys(u, RealField(p)(3))
@@ -199,8 +201,11 @@ for field in [complex, CC, CDF]:
     assert not (a == b or b == a) and a != b and b != a
 a, b = QQbar(1/4), CDF(0.25)
 assert a == b and b == a and not (a != b or b != a)
-for t in [3, int(3), Integer(3), Rational(3), QQ(3), Fraction(int(3)), AA(3), QQbar(3)]:
+for t in [3, int(3), Integer(3), Rational(3), QQ(3), AA(3), QQbar(3)]:
     triple(u, v, t)
+# A Python Fraction has no place in SR: unequal, two keys, as in Sage 10.10.
+t = Fraction(int(3))
+assert not bool(u == t) and not bool(t == u) and len({u, t}) == len({t, u}) == 2
 for t in [float(4), float(3.5), 3.5, float(3)+float(2)^(-51)]:
     assert not bool(u == t) and not bool(t == u)
 # As the complex fields above: equal, with a hash apart (Sage 10.10).
@@ -218,8 +223,8 @@ for z in [log(6)-log(2)-log(3), log(3+2*sqrt(2))-2*log(1+sqrt(2)),
     triple(3*log(5)+z, log(5)*u, log(5)*v)
 equal_keys(log(6), log(2)+log(3))
 equal_keys(exp(log(6)-log(2)-log(3)), 1)
-# (Python's Fraction hashes as the float; in Sage 10.10 it is not even equal)
-assert keys(log(2)/log(4), Fraction(int(1), int(2))) == (True, False, None, 2)
+equal_keys(log(2)/log(4), 1/2)
+assert not bool(log(2)/log(4) == Fraction(int(1), int(2)))
 equal_keys(log(6)/log(36), 1/2)
 equal_keys(log(sqrt(2))/log(2), 1/2)
 equal_keys(exp(log(6)-log(2)-log(3)+1), e)

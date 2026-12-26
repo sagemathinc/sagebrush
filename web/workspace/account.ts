@@ -3,6 +3,7 @@
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
+import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
@@ -168,7 +169,7 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
     if (e.key === "Escape") { e.preventDefault(); shut(); }
   });
   dlg.addEventListener("cancel", (e) => { if (e.target === dlg && !mayClose()) e.preventDefault(); });
-  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  dlg.addEventListener("close", () => { dlg.remove(); focusBack(() => opts.returnFocus); });
   (opts.parent ?? document.body).append(dlg);
   return dlg;
 }
@@ -404,8 +405,9 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
 /** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
  *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's.
- *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. */
-type PageHooks = { opening?: () => Promise<boolean> | null; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+ *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
+ *  something begun here may still make this browser one of the account's. */
+type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -424,6 +426,9 @@ export const unsentQuestion = (n: number) =>
 export const UNKNOWN_QUESTION =
   "My files is still opening, so it isn't known yet whether all your changes have reached Cloud. " +
   "Any that haven't stay in this browser and go up the next time you're signed in here. Sign out anyway?";
+
+/** …and when this browser may still become one of the account's, by what was begun here. */
+export const BEGUN_QUESTION = "Setting up My files, begun here, may still finish. Look at your list of browsers later. Sign out anyway?";
 
 /** What a sign-out asks when something all the person's agents share, written here, is on no host yet (agents/global/db.ts). */
 export const ONLY_HERE_QUESTION =
@@ -485,6 +490,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   const n = unsent ? await unsent().catch(() => null) : 0;
   const asked = o.unsent ? null : hooks.signOut?.(n, leave);
   if (asked) return asked;
+  if (!o.unsent && (await hooks.begun?.().catch(() => false)) && !ask(BEGUN_QUESTION)) return false;
   return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());
 }
 

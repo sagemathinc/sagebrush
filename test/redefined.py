@@ -88,6 +88,13 @@ def ran(name, h, *more):
     print(name, *more, *sorted(r), b[0], compiled() > was, sep="|")
 n, own = 28, {"n": 5}
 exec(MARK + "def k(a):\n    s = 0\n    for x in a: s += n\n    return s\n", globals(), own); ran("exec with its own locals", own["k"])
+# (globals of a dict subclass: its own __getitem__ gives the names, and nothing is compiled)
+class G(dict):
+    def __getitem__(self, key): return 7 if key == "n" else super().__getitem__(key)
+    def __missing__(self, key): return 9
+for name in ("n", "nowhere"):
+    ns = G(njit=njit, n=2)
+    exec(MARK + "def k(a):\n    s = 0\n    for x in a: s += %s\n    return s\n" % name, ns); ran("globals of a dict subclass", ns["k"], name)
 def inside():
     n = 7
     ns = dict(locals())
