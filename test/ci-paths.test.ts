@@ -1382,8 +1382,8 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   assert.deepEqual([on.pr_fast, off.pr_fast], ["true", "false"]);
   // (on: the gates only: census, checks' and the size gate's inputs, the modules' build, node-tests' first shard)
   const kept = new Set(["shadow_plan", "size_inputs", "wasm_build", "pr_fast", "node_tests", "node_tests_shards", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "app_build"]);
-  // (and engine_smoke: files has a Rust source)
-  for (const [k, v] of Object.entries(on)) if (!kept.has(k) && k !== "engine_smoke") assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
+  // (and engine_smoke: files has a Rust source; and engine_cpython: files has one of the package's tests)
+  for (const [k, v] of Object.entries(on)) if (!kept.has(k) && k !== "engine_smoke" && k !== "engine_cpython") assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build, on.node_tests, on.census, on.engine_smoke], ["true", off.wasm_build, "true", "true", "true"]);
   // (a Rust change keeps the engine's Rust jobs under fast, and under light and fast together, as an ordinary pull request
   // into master runs; test-only changes included; nothing else does)
@@ -1410,9 +1410,9 @@ test("PR CI fast (.github/pr-ci-fast exactly \"true\", named by CI_PR_FAST_FILE)
   }
   for (const f of ["lib/_rillx.py", "lib/_matlab.py", "test/conformance/python/x.json", "test/rill/x.ts", "web/rill-tests/x.ts", "src/rillx.ts", "src/rill.tsx", "scripts/rillgates.mjs", "catalog/rillx/a.json"])
     assert.notEqual(classify([f], "", FAST).node_tests_shards, "[1,2,3,4,5,6,7,8]", f);
-  // (full-tier paths, engine-cpython's, the LaTeX caps' and the examples' selections all wait for the train)
+  // (full-tier paths, the LaTeX caps' and the examples' selections all wait for the train)
   assert.equal(off.full, "true");
-  for (const k of ["engine_cpython", "engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
+  for (const k of ["engine_clippy", "latex_budget"]) assert.equal(on[k], "false", k);
   // (app_build under fast: off only where light would turn it off; a full-tier path keeps the desktop build, as under
   // light: Codex's case on #12183, web/workspace/api.ts, whose later full-ci label reruns ci.yml but not app.yml)
   assert.equal(on.app_build, "true", "files with a full-tier path");
@@ -1727,4 +1727,26 @@ test("a Sage-library change keeps engine-cpython (test_audit.py) on a fast pull 
   }
   // (other library changes on a fast pull request still leave engine-cpython to the train)
   for (const f of ["lib/_matlab.py", "lib/numpy/linalg.py", "src/compile.ts"]) assert.equal(classify([f], "", FAST).engine_cpython, "false", f);
+});
+
+// The package's own files keep engine-cpython on a fast pull request: only that job runs its tests, test_pairing.py's
+// check that every engine/py/test_*.py is in a list among them (Codex on #25001: modsym.py or mp.rs alone skipped it)
+test("a change to the CPython package itself keeps engine-cpython on a fast pull request; its copies of lib/ don't", () => {
+  const sw = join(dir, "pr-ci-fast-package");
+  writeFileSync(sw, "true\n");
+  const FAST = { CI_PR_FAST_FILE: sw, GITHUB_BASE_REF: "master" };
+  for (const f of ["engine/py/python/sagebrush/modsym.py", "engine/py/python/sagebrush/remote/fd.py", "engine/py/src/mp.rs", "engine/py/Cargo.toml",
+    "engine/py/pyproject.toml", "engine/py/test_pairing.py", "engine/py/test_new.py", "engine/py/test_remote_dpop_cases.json"])
+    for (const env of [FAST, { ...FAST, CI_PR_LIGHT: "true" }, { ...FAST, CI_PR_LIGHT: "true", CI_PATH_AWARE: "true" }]) {
+      const o = classify([f], "", env);
+      assert.deepEqual([o.pr_fast, o.engine_cpython, o.engine_clippy], ["true", "true", "false"], `${f} ${JSON.stringify(env)}`);
+      assert.ok(!o.plan_skip.includes(",engine-cpython,"), `${f}: ${o.plan_skip}`);
+    }
+  // (the copies scripts/sync-python-package.sh writes, a page, and the rest of the engine wait for the train; a batch runs them)
+  const waits = ["engine/py/python/sagebrush/_sagelib/_matlab.py", "engine/py/python/sagebrush/_sagelib/docs-index-python.json", "engine/py/README.md", "engine/poly/src/lib.rs", "engine/pyx/a.rs"];
+  for (const f of waits) {
+    assert.equal(classify([f], "", FAST).engine_cpython, "false", f);
+    assert.equal(classify([f], "", { ...FAST, GITHUB_HEAD_REF: "batch/x" }).engine_cpython, "true", f);
+  }
+  assert.equal(classify([...waits, "engine/py/test_new.py"], "", FAST).engine_cpython, "true", "one of the package's files among them");
 });
