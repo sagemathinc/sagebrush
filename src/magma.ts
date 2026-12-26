@@ -1156,7 +1156,7 @@ class Parser {
       const u = this.uses[j];
       if (u.done) continue;
       u.done = true;
-      u.res = u.kind === "a" ? `_m._assigned_name(lambda: ${u.name}, ${JSON.stringify(u.name)}, _msess)` : u.name;
+      u.res = u.kind === "a" ? `_m._assigned_name(lambda: ${u.name}${u.bound ? "" : `, ${JSON.stringify(u.name)}, _msess`})` : u.name;
     }
   }
 
@@ -1980,7 +1980,7 @@ class Parser {
    * function itself (recursion). With `late`, collect the captures for the
    * caller to pass to a factory at the point of evaluation.
    */
-  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame, late?: string[]) {
+  functionBody(kind: "function" | "procedure", name: string, own: string | undefined, frame: Frame, late?: Late) {
     this.expect("(");
     const p = this.params(")", true);
     this.expect(")");
@@ -2073,8 +2073,10 @@ class Parser {
     const capNames = free;
     const mal = fn.procedure && fn.refs.length >= 2 ? ["_mal=None"] : [];
     const captures = caps.map((c) => c.slice(c.indexOf("=") + 1));
-    if (late) late.push(...captures);
-    const kwonly = [...p.opts, ...(caps.length ? [late ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal];
+    // (a function that is all of an assignment's right side is defined just before it, as is one that captures nothing)
+    if (late && !late.arm && (!caps.length || (late.whole && this.at(";")))) late.off = true;
+    if (late && !late.off) late.values.push(...captures);
+    const kwonly = [...p.opts, ...(caps.length ? [late && !late.off ? "_mcaps=_mvalues" : `_mcaps=(${captures.join(", ")},)`] : []), ...mal];
     const sig = [...p.py, ...(p.py.length ? ["/"] : []), ...(kwonly.length ? ["*", ...kwonly] : []), "**_mkw"];
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     const pro = [`    if _mkw: _m._kw_refuse(${name}, _mkw)`];
@@ -2084,9 +2086,10 @@ class Parser {
     // (its handlers dropped where it would nest past the bound where it is (a function's own check sees only the
     // depth inside the one around it): its own first, then, if that isn't enough, all those of the functions defined
     // in it at once, so the depth is checked at most three times however many functions it holds)
-    if (tooDeep(lines.map((l) => saveInd + l))) {
+    const ind = late && !late.off ? saveInd + "    " : saveInd;
+    if (tooDeep(lines.map((l) => ind + l))) {
       lines = withoutFrame(lines);
-      if (tooDeep(lines.map((l) => saveInd + l))) lines = withoutFrames(lines);
+      if (tooDeep(lines.map((l) => ind + l))) lines = withoutFrames(lines);
     }
     // (what its frame shows, and how it prints: function(x) ... end function)
     lines.push(`_m._fninfo(${name}, ${frameLabel(frame)}, ${frame.line}, ${paramNames(p.names)}, ${fn.procedure ? "True" : "False"}, ${JSON.stringify(p.optNames.join(","))})`);
@@ -2160,17 +2163,25 @@ class Parser {
   }
 
   exprStatement(list: ItemList): { code: string; refs: Target[] } {
-    const refs: Target[] = [];
+    const refs: Target[] = [], saveSink = this.refSink, saveCalls = this.refCalls;
     this.refSink = refs;
-
+    this.refCalls = [];
+    let from = this.i;
     try {
       const e = this.deeper(() => this.selectExpr());
+      // (the call with references is the statement, but for parentheses around it: no part of a tuple, of a sum)
+      let to = this.i;
+      const calls = this.refCalls, is = () => calls.length === 1 && calls[0].from === from && calls[0].to === to;
+      while (calls.length && !is() && this.toks[from]?.v === "(" && this.toks[to - 1]?.v === ")") from++, to--;
+      if (calls.length && !is()) this.reject(calls[0].at, "References are only allowed as procedure call arguments (function call attempted)");
       return { code: this.at("where") ? this.where(e, list, 0) : e, refs };
     } finally {
-      this.refSink = null;
+      this.refSink = saveSink;
+      this.refCalls = saveCalls;
     }
   }
   private refSink: Target[] | null = null;
+  private refCalls: { from: number; to: number; at: Tok }[] = []; // (the statement's calls with references: their tokens)
   private lastRef: Tok | null = null; // (the ~ of the last call of a statement with references)
 
   /** An expression with its where clauses.  In a list of them, one reaches over the items before it too (list). */
@@ -2182,7 +2193,7 @@ class Parser {
 
   /** What a where clause of a later item needs to know of the list of expressions that starts here. */
   listStart(items: string[]): ItemList {
-    return { items, uses: this.uses.length, witnesses: this.witnessDepths.length, hoist: this.hoisted[this.hoisted.length - 1].length };
+    return { items, uses: this.uses.length, witnesses: this.witnessDepths.length };
   }
 
   /**
@@ -2208,8 +2219,6 @@ class Parser {
       } while (this.eat(","));
       if (!this.eat(":=")) this.expect("is");
       const u1 = this.uses.length, w1 = this.witnessDepths.length;
-      const hoisted = this.hoisted[this.hoisted.length - 1];
-      const defs = (list.setsHoist ? [...hoisted.slice(list.hoist, list.setsHoist[0]), ...hoisted.slice(list.setsHoist[1])] : hoisted.slice(list.hoist)).filter((l) => l.startsWith("def "));
       const v = this.deeper(() => this.selectExpr());
       noRefs();
       const names = ids.map((t) => pyName(t.v));
@@ -2218,9 +2227,6 @@ class Parser {
         // (Magma assigns the where's own variable, which Python's := can't)
         if (bad) this.reject(bad, `a quantifier's witness ${bad.v} inside where ${bad.v} is ... is not supported yet`);
       }
-      // (a function ... end function is defined before the statement, outside this scope: by what it captures)
-      const read = ids.find((_t, k) => defs.some((l) => l.includes(`, ${JSON.stringify(names[k])}, (`)));
-      if (read) this.reject(read, `where ${read.v} is ... around a function ... end function that reads it is not supported yet`);
       const aliased = this.aliasedRefs();
       const renamed = new Map(names.filter((n) => aliased.includes(n)).map((n) => [n, this.fresh(`_ml${n}_`)]));
       if (list.sets) this.bindUses(list.uses, list.sets[0], names, renamed);
@@ -2238,10 +2244,14 @@ class Parser {
       const target = names.map((n) => renamed.get(n) ?? n);
       // (the call may not return a later value, t, y is IsSquare(2): y has none then, and only reading it is an error.
       // So the code runs in the second round of a loop whose first binds the names that have one)
+      // (each name a scope of its own: one without a value says nothing of the names after it, _,_,s)
       const several = (code: string, from: string) => {
-        const [vs, out, round] = [this.fresh(), this.fresh(), this.fresh()];
-        const loops = target.map((n, k) => `for ${n} in _m._where_value(${vs}, ${k}, ${round})`).join(" ");
-        return `[${out} for ${vs} in (${from},) for ${out} in ([],) for ${round} in (0, 1) if not ${round} or not ${out}.append(${code}) ${loops}][-1][0]`;
+        const vs = this.fresh();
+        const inner = target.reduceRight((c, n, k) => {
+          const [out, round] = [this.fresh(), this.fresh()];
+          return `[${out} for ${out} in ([],) for ${round} in (0, 1) if not ${round} or not ${out}.append(${c}) for ${n} in _m._where_value(${vs}, ${k}, ${round})][-1][0]`;
+        }, code);
+        return `[${inner} for ${vs} in (${from},)][0]`;
       };
       // (the value kept for the items evaluated after the first)
       const kept = items.length ? this.fresh() : "";
@@ -2596,6 +2606,7 @@ class Parser {
           if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");
           this.refSink?.push(...a.refs);
           this.lastRef = a.refAt!;
+          this.refCalls.push({ from: h0, to: this.i, at: a.refAt! });
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
@@ -2922,10 +2933,11 @@ class Parser {
     }
     if (this.at("function") || this.at("procedure")) {
       const ft = this.peek();
-      const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: ft.line };
+      const start = this.i;
+      const frame: Frame = { label: this.fnLabel?.i === start ? this.fnLabel.name : null, line: ft.line };
       const kind = this.next().v as "function" | "procedure";
       const name = this.fresh("_mf");
-      const late: string[] | undefined = this.inCase ? [] : undefined;
+      const late: Late = { values: [], arm: this.inCase, whole: this.fnLabel?.i === start };
       const lines = this.functionBody(kind, name, undefined, frame, late);
       if (this.ruleDepth) {
         // its definition would be hoisted out of the rule and read later
@@ -2933,11 +2945,12 @@ class Parser {
         return `_m._not_supported("a function expression inside a map rule", (${ft.line}, ${ft.col}))`;
       }
       const hoist = this.hoisted[this.hoisted.length - 1];
-      if (late) {
-        // Hoist only the factory. Take the function's snapshots when its case arm is selected.
+      if (!late.off) {
+        // Hoist only the factory. Take the function's snapshots where it is: when its case arm is selected, of the
+        // variables of the comprehension or the where clause it is in, after what the expression assigned before it.
         const fac = this.fresh("_mfac");
         hoist.push(`def ${fac}(*_mvalues):`, ...lines.map((l) => "    " + l), `    return ${name}`);
-        return `${fac}(${late.join(", ")})`;
+        return `${fac}(${late.values.join(", ")})`;
       }
       hoist.push(...lines);
       return name;
@@ -3259,7 +3272,7 @@ class Parser {
     const c0 = this.uses.length, wc = this.witnessDepths.length;
     // (a where in the condition binds in the head too, not in the sets: [y : x in S | IsOdd(y) where y is x^2])
     const items = [head];
-    const cond = this.eat("|") ? this.expr({ ...start, items, sets: [h1, c0], setsHoist: [d0, this.hoisted[this.hoisted.length - 1].length] }) : null;
+    const cond = this.eat("|") ? this.expr({ ...start, items, sets: [h1, c0] }) : null;
     // the loop variables are bound in the head and the condition; a set
     // sees the variables of the loops after it (they are the outer
     // loops), not its own or those before it
@@ -3441,15 +3454,21 @@ interface ItemList {
   items: string[];
   uses: number;
   witnesses: number;
-  hoist: number;
   /** items is the head of a comprehension and the expression its condition, which is evaluated first; these uses, its
    * sets', are between them. */
   sets?: [number, number];
-  /** and the functions defined before the statement for those sets, among this.hoisted's last. */
-  setsHoist?: [number, number];
   /** The references among the items (~z, ~z[i]; item -1: the variable x +:= ... changes), which a where doesn't
    * reach: their uses, and the variable's name. */
   refs?: { item: number; from: number; to: number; name: string | null }[];
+}
+
+/** What a function ... end function in an expression captures, taken where it is unless `off` (functionBody): in an arm
+ * of a case expression always, and never where it is all of an assignment's right side. */
+interface Late {
+  values: string[];
+  arm: boolean;
+  whole: boolean;
+  off?: boolean;
 }
 
 /** A step of an assignment target: x`f (code: the field name's Python) or x[i]. */
