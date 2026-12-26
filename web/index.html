@@ -942,6 +942,7 @@ import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
 import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
+import { tellWaiting } from "./keep-offline.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -6033,7 +6034,7 @@ async function selftest(path) {
 // which serves its own files
 let installPrompt = null;
 if ("serviceWorker" in navigator && !LOCAL && !TAURI && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
-  navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker:", e));
+  navigator.serviceWorker.register("sw.js").then(() => tellWaiting(navigator.serviceWorker), (e) => console.warn("service worker:", e));
 addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   installPrompt = e;
