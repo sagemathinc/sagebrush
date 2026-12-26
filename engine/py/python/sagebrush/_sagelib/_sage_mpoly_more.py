@@ -12,40 +12,6 @@ import _sage_mpoly as _m
 from _sage_mpoly import MPolynomial, _deg, _generic_layers, _integral, _is_number_field, _ring_kind, _sa
 
 
-def _nth_root(f, n):
-    """The n-th root of a nonconstant f over an integral domain, from the
-    squarefree layers: f is an n-th power when every multiplicity is a
-    multiple of n and its scalar is an n-th power in the base ring."""
-    R = f._ring
-    dom = R._dom
-    sfx = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-    # (the trailing term, last variable first: it fixes the choice of root)
-    first = lambda t: t[::-1]
-    e = min(f._d, key=first)
-    # (cheap necessary conditions first)
-    if any(k % n for k in e) or any(k % n for k in f._leading()[0]):
-        raise ValueError("not a %d%s power" % (n, sfx))
-    if _ring_kind(R._base) in ("real", "complex"):
-        r = _inexact_nth_root(f, n, e)
-        if r is None:
-            raise ValueError("not a %d%s power" % (n, sfx))
-        return r
-    if dom.generic:
-        layers = _generic_layers(f)
-    else:
-        layers = list(f.squarefree_decomposition())
-    if any(m % n for _, m in layers):
-        raise ValueError("not a %d%s power" % (n, sfx))
-    c = f._d[e]
-    c = c if c == dom.one else _scalar_root(R, c, n)
-    # Up to a scalar over the fraction field first (over ZZ the scaled
-    # product is integral by Gauss's lemma).
-    S = R.change_ring(_sa().QQ) if R._base is _sa().ZZ else R
-    r = S.one()
-    for h, m in layers:
-        r = r * MPolynomial(S, h._d) ** (m // n)
-    s = S._dom._mul(S._dom._conv(c), S._dom._inv(r._d[min(r._d, key=first)]))
-    return MPolynomial(R, _integral(R, {t: S._dom._mul(v, s) for t, v in r._d.items()}))
 
 
 def _inexact_nth_root(f, n, e):
