@@ -8,7 +8,7 @@ import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
-import { heldHere, threadHere, withGlobal } from "./global";
+import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
@@ -59,6 +59,8 @@ function address(push: boolean) {
 }
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
+  // (drawn before in this page: what was typed in this tab is the last person's till it's known who is here)
+  if (view && !isKnown() && !(await knownHere())) return;
   const was = boardPlace.on;
   boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
   keepPlace();
@@ -70,11 +72,16 @@ async function show(thread = "", push = true) {
   if (!view) root().textContent = "Opening the board…";
   // (the page opened at its address: nobody pressed anything)
   boards.ensure(!push);
+  // (or drawn first; nobody signed in: once somebody is)
+  if (!(await knownHere())) { if (boardPlace.on && !view) root().textContent = "Sign in to see the board."; return; }
   const v = await load();
   if (!boardPlace.on) return;
+  if (!isKnown()) return gone();
   if (!v) { root().textContent = "The board couldn't be loaded. Check your connection, then click Board again."; return; }
   v.open(at);
 }
+/** Signed out, here or in another tab: nothing of it stays on the page. */
+function gone() { boards.sync(); view?.gone(); at = ""; hide(); drawRow(); }
 /** Back to what was shown before it. */
 function hide(say = true) {
   if (!boardPlace.on) return;
@@ -109,8 +116,9 @@ export function mountBoardPlace() {
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
-  // (signed out, here or in another tab: nothing of it stays on the page)
-  window.addEventListener(HOSTS_FORGOTTEN, () => { boards.sync(); view?.gone(); at = ""; hide(); drawRow(); });
+  window.addEventListener(HOSTS_FORGOTTEN, gone);
+  onShut.add(gone);
+  onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
   sync();
   const q = new URLSearchParams(location.search);
   if (q.has("board")) void show(q.get("board") ?? "", false);

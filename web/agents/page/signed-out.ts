@@ -135,8 +135,9 @@ function follow() {
     hid = now;
     if (!now) { text.set([]); draw(); ourHosts(); reopenGlobal(); return; }
     const had = hasGlobal();
-    // (what was typed first: it goes with the chats)
-    if (had || hostsHidden()) { keepTyped(); closeAll(); }
+    // (what was typed first: it goes with the chats. Also with nothing else here: a window may have words in it)
+    keepTyped();
+    closeAll();
     shutGlobal();
     const any = letGoOfHosts() || had;
     draw();
