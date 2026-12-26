@@ -1,0 +1,62 @@
+plain | left marks black; left labels black; below marks black; below labels black
+color=red | left marks red; left labels black; below marks red; below labels black
+minor ticks, color=red | left marks red+black; left labels black; below marks red+black; below labels black
+labelcolor=red | left marks black; left labels red; below marks black; below labels red
+minor ticks, labelcolor=red | left marks black; left labels red+black; below marks black; below labels red+black
+colors=red | left marks red; left labels red; below marks red; below labels red
+minor ticks, colors=red | left marks red+black; left labels red+black; below marks red+black; below labels red+black
+colors=red labelcolor=blue | left marks red; left labels blue; below marks red; below labels blue
+minor ticks, colors=red labelcolor=blue | left marks red+black; left labels blue+black; below marks red+black; below labels blue+black
+colors=red color=blue | left marks blue; left labels red; below marks blue; below labels red
+minor ticks, colors=red color=blue | left marks blue+black; left labels red+black; below marks blue+black; below labels red+black
+axis=x color=red labelcolor=blue | left marks black; left labels black; below marks red; below labels blue
+minor ticks, axis=x color=red labelcolor=blue | left marks black; left labels black; below marks red+black; below labels blue+black
+axis=y labelcolor=red | left marks black; left labels red; below marks black; below labels black
+minor ticks, axis=y labelcolor=red | left marks black; left labels red+black; below marks black; below labels black
+which=minor colors=red | left marks black; left labels black; below marks black; below labels black
+minor ticks, which=minor colors=red | left marks red+black; left labels red+black; below marks red+black; below labels red+black
+which=both colors=red | left marks red; left labels red; below marks red; below labels red
+minor ticks, which=both colors=red | left marks red; left labels red; below marks red; below labels red
+labelcolor=(1, 0, 0) | left marks black; left labels red; below marks black; below labels red
+labelcolor=[0, 0, 1, 1] | left marks black; left labels blue; below marks black; below labels blue
+labelcolor='#f00' | left marks black; left labels red; below marks black; below labels red
+labelcolor='r' | left marks black; left labels red; below marks black; below labels red
+labelcolor=('red', 1.0) | left marks black; left labels red; below marks black; below labels red
+labelcolor=array([1., 0., 0.]) | left marks black; left labels red; below marks black; below labels red
+labelcolor='none' | left marks black; below marks black
+labelcolor='nocolor' | ValueError 'nocolor' is not a valid value for color: supported inputs a
+labelcolor=None | ValueError None is not a valid value for color: supported inputs are (r
+labelcolor=3 | ValueError 3 is not a valid value for color: supported inputs are (r, g
+color='none' | left labels black; below labels black
+color='nocolor' | ValueError 'nocolor' is not a valid value for color: supported inputs a
+color=None | ValueError None is not a valid value for color: supported inputs are (r
+major red, minor blue | left marks red+blue; left labels red+blue; below marks red+blue; below labels red+blue
+minor back to black | left marks red+black; left labels red+black; below marks red+black; below labels red+black
+later wins | left marks black; left labels blue; below marks black; below labels blue
+reset | left marks red+black; left labels red+black; below marks red+black; below labels red+black
+reset minor | left marks red+black; left labels red+black; below marks red+black; below labels red+black
+reset with a color | left marks black; left labels blue; below marks black; below labels blue
+offset | left marks black; left labels red; below marks black; below labels black; above labels red
+offset, minor only | left marks black; left labels black; below marks black; below labels red+black; above labels red
+offset, marks only | left marks red; left labels black; below marks red; below labels black; above labels black
+offset, reset | left marks black; left labels black; below marks black; below labels red+black
+set_xticks(color=) | left marks black; left labels black; below marks black; below labels red
+set_yticks(c=) | left marks black; left labels red; below marks black; below labels black
+set_xticklabels(color=) | left marks black; left labels black; below marks black; below labels red
+set_xticklabels(fontdict=) | left marks black; left labels black; below marks black; below labels red
+set_xticks minor | left marks black; left labels black; below marks black; below labels red+black
+plt.xticks(color=) | left marks black; left labels black; below marks black; below labels red
+plt.yticks(..., color=) | left marks black; left labels red; below marks black; below labels black
+plt.xticks(color='nocolor') | ValueError 'nocolor' is not a valid value for color: supported inputs a
+labels' color, then tick_params | left marks black; left labels blue; below marks black; below labels blue
+labels' color, then reset of minor | left marks black; left labels blue; below marks black; below labels blue
+turned | left marks black; left labels red; below marks black; below labels red
+twinx | left marks black; left labels red; below marks black; below labels black; right marks magenta; right labels blue
+clear | left marks red; left labels red; below marks red; below labels red
+clear, offset | left marks black; left labels red; below marks black; below labels black; above labels black
+labels above | left marks black; left labels black; below marks black; below labels red; above labels red
+rc color | left marks black; left labels black; below marks red; below labels red
+rc labelcolor | left marks black; left labels red; below marks black; below labels black
+rc both | left marks black; left labels black; below marks blue; below labels lime
+rc color, tick_params | left marks black; left labels blue; below marks red; below labels blue
+rc offset | left marks black; left labels red; below marks black; below labels black; above labels red

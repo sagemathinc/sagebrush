@@ -336,6 +336,12 @@ try {
     await until(`/Named meanwhile/.test(${side})`, 5000);
     await press("Escape");
     ok("HM-key-settings", !(await ev(`!!${dlg}`)) && (await on()) === W, "a chat's settings closed with Escape: the focus on its row again", { W, on: await on() });
+    // (closed, and the message box pressed in the same moment: the browser says that a dialog closed only after it did)
+    await keyed(W, "Agent and model…");
+    await until(`!!${dlg}`, 5000);
+    await ev(`(() => { ${dlg}.close(); const box = document.querySelector("#editor textarea, #editor .mb-block"); if (box.matches("textarea")) box.focus(); else for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); return true; })()`);
+    const inBox = () => ev(`!!document.activeElement?.closest("#editor")`), pressed = await inBox(); await sleep(300);
+    ok("HM-key-closed", pressed && (await inBox()), "…and stays in the message box pressed just as they closed", [pressed, await on()]);
     const l = await ev(onPage), next = l[l.indexOf(T) + 1] ?? l[l.indexOf(T) - 1];
     await keyed(T, "Delete");
     await until(`!${onPage}.includes("${T}")`, 8000); await sleep(200);

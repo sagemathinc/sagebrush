@@ -61,14 +61,16 @@ export const SYNC_RESET_HOOK: { fault?: (step: string) => void } = {};
 export const RESET = { requests: PINS.slice.requests };
 
 /** Whether a large move that sync applies has begun to move files here (its plan published). */
-export const moveUnderWay = (w: Workspace): Promise<boolean> => inTx(w.ws, "entries", "readonly", async (tx) => {
+export const moveUnderWay = (w: Workspace): Promise<boolean> => inTx(w.ws, "entries", "readonly", (tx) => movesNow(tx));
+/** …asked in a transaction with entries. */
+export async function movesNow(tx: IDBTransaction): Promise<boolean> {
   const r = (await req(tx.objectStore("entries").get(RW))) as ERecord | undefined;
   return !!r && r.kind !== "local" && r.published;
-});
-/** What a reset leaves of a large move that sync was to apply here: nothing of its plan, which is seen only once it is
+}
+/** What a reset, or the end of that sync here (my-files-other.ts), leaves of a large move that sync was to apply here: nothing of its plan, which is seen only once it is
  * published (left, it would keep every later large move waiting for it).  With files on their way it can't be forgotten
  * yet: refused, nothing written; the next page finishes it first (sync-owner.ts applyRead). */
-async function dropPlan(tx: IDBTransaction) {
+export async function dropPlan(tx: IDBTransaction) {
   const st = tx.objectStore("entries"), r = (await req(st.get(RW))) as ERecord | undefined;
   if (!r || r.kind === "local") return;
   if (r.published) throw new Error("a large move is still being applied here: reload, and try again");

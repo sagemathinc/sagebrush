@@ -49,41 +49,6 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
- "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: ....: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "coercion model",
-  "reason": "a doctest catching the refusal above: no cap"
- },
- "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #0": {
-  "class": "coverage",
-  "owner": "coercion model",
-  "reason": "coercion into a real interval field from a parent no sound rule decides: refused, never guessed (migration M3)"
- },
- "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #1": {
-  "class": "coverage",
-  "owner": "coercion model",
-  "reason": "a number field into a real interval field: Sage's rule differs from RR's and the elements need a certified enclosure; refused, never guessed (migrations M3/M4)"
- },
- "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: rules don't decide is refused (NotImplementedError), never guessed. #0": {
-  "class": "none",
-  "owner": "coercion model",
-  "reason": "documentation of the refusal above: no cap"
- },
- "lib/_sage_real.py :: RealIntervalField_.__contains__ :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "real/complex arithmetic",
-  "reason": "a symbolic value with no enclosure (I, x) is in no interval field; no size decides it"
- },
- "lib/_sage_real.py :: RealIntervalField_.__contains__ :: return False # (a number of a limited precision has no canonical interval) #0": {
-  "class": "none",
-  "owner": "ordinary error or text",
-  "reason": "names a mathematical precondition or describes a value; refuses no size"
- },
- "lib/_sage_real.py :: RealIntervalElement._exp_point :: if q < 0 and (need > limit or 14427 * math.ceil(-q) // 10000 + p > _EXACT_BITS): #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "e^q for a hugely negative q has too many digits for one interval end: [0, 2^q] or [0, 2^(-2^16)] encloses it; nothing is refused"
- },
  "lib/_sage_real.py :: RealIntervalElement._exp_point :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -93,6 +58,11 @@
   },
   "owner": "sage",
   "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalElement._exp_point :: if q < 0 and (need > limit or 14427 * math.ceil(-q) // 10000 + p > _EXACT_BITS): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "e^q for a hugely negative q has too many digits for one interval end: [0, 2^q] or [0, 2^(-2^16)] encloses it; nothing is refused"
  },
  "lib/_sage_real.py :: RealIntervalElement._exp_point :: limit = heap_figure() // 4 #0": {
   "class": "2",
@@ -114,6 +84,36 @@
   "explained": true,
   "owner": "sage",
   "reason": "The estimated working allocation is checked against a share of the available heap."
+ },
+ "lib/_sage_real.py :: RealIntervalField_.__contains__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a symbolic value with no enclosure (I, x) is in no interval field; no size decides it"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.__contains__ :: return False # (a number of a limited precision has no canonical interval) #0": {
+  "class": "none",
+  "owner": "ordinary error or text",
+  "reason": "names a mathematical precondition or describes a value; refuses no size"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: ....: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "a doctest catching the refusal above: no cap"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #0": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "coercion into a real interval field from a parent no sound rule decides: refused, never guessed (migration M3)"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: raise NotImplementedError(\"whether %s coerces into %s is not known in sagebrush yet\" % (S, self)) #1": {
+  "class": "coverage",
+  "owner": "coercion model",
+  "reason": "a number field into a real interval field: Sage's rule differs from RR's and the elements need a certified enclosure; refused, never guessed (migrations M3/M4)"
+ },
+ "lib/_sage_real.py :: RealIntervalField_.has_coerce_map_from :: rules don't decide is refused (NotImplementedError), never guessed. #0": {
+  "class": "none",
+  "owner": "coercion model",
+  "reason": "documentation of the refusal above: no cap"
  },
  "lib/_sage_real.py :: RealNumberMP.__float__ :: r = float(\"inf\") if mode != \"Z\" else _sys.float_info.max #0": {
   "class": "none",
@@ -225,6 +225,23 @@
   "owner": "Sage-mode real numbers (MPFR's exponent range)",
   "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
  },
+ "lib/_sage_real.py :: _algebraic_box :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_real.py :: _algebraic_box.point :: raise NotImplementedError(\"Cannot enclose this function at an algebraic argument.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_real.py :: _algebraic_box.point :: raise NotImplementedError(\"This enclosure exceeds the exact arithmetic budget.\") #0": {
+  "class": "coverage",
+  "owner": "symbolic numerical evaluation",
+  "reason": "An enclosure whose exponent has more than 20 bits is outside the range of the existing real fields, whose exact values the comparison reads."
+ },
+ "lib/_sage_real.py :: _algebraic_box.visit :: raise NotImplementedError(\"Cannot certify this operation on algebraic constants.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_real.py :: _cc_complex :: raise NotImplementedError(\"a %s number beyond the double range with a 53-bit number is not available in sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "sage kernel",
@@ -280,6 +297,14 @@
   "owner": "symbolic numerical evaluation",
   "reason": "Ziv refinement within the existing real field precision range. Refuse when the endpoints still round differently."
  },
+ "lib/_sage_real.py :: _complex_compare :: from _sage_order import unsupported #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_real.py :: _complex_compare :: return unsupported(z, o, op) #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_real.py :: _complex_order :: raise NotImplementedError(\"order of element not known\") #0": {
   "class": "none",
   "owner": "Sage arithmetic",
@@ -294,6 +319,16 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Symbolic maximum evaluation."
+ },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I needs an integer order and a finite real argument\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
+ },
+ "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I numerical evaluation needs mpmath\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
  },
  "lib/_sage_real.py :: _log_abs_cr :: raise NotImplementedError(\"log|z| correctly rounded to %d bits is not decided in sagebrush yet\" % R._prec) #0": {
   "class": "coverage",
@@ -320,6 +355,10 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: _to_real :: raise NotImplementedError(\"Choose rounding to nearest for an algebraic expression.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_real.py :: _ziv_checked.checked :: or not b._m or not _EMIN + 4 * W < b._e + abs(b._m).bit_length() < _EMAX - 64): #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -329,15 +368,5 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "fail-closed Ziv check: a value whose correct rounding is not decided after _ZIV_CHECK_TRIES doublings of the working precision is refused, never guessed; not a resource cap"
- },
- "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I needs an integer order and a finite real argument\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
- },
- "lib/_sage_real.py :: _ev :: raise NotImplementedError(\"bessel_I numerical evaluation needs mpmath\") from None #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Unsupported argument domains for symbolic constructors or fraction fields, or an unavailable numerical backend."
  }
 }

@@ -696,7 +696,8 @@ def _ordered(points):
         return [None] + _ordered(others)
     try:
         out = sorted(points)
-        if all(bool(x < y) for x, y in zip(out, out[1:])):
+        # (two unequal Sets are each less than the other, as in Sage)
+        if all(bool(x < y) and not bool(y < x) for x, y in zip(out, out[1:])):
             return out
     except TypeError:
         pass
@@ -949,6 +950,9 @@ def _images(g, n=None, exact_domain=False):
             if sorted(im) != list(range(len(im))):
                 raise ValueError("%r is not a permutation of 1..%d" % (g, len(im)))
         else:
+            if exact_domain and not isinstance(g, str):
+                # (a cycle (3,) fixes 3 wherever the domain ends, as in Sage)
+                cyc = [c for c in cyc if len(c) != 1]
             m = max((max(c) for c in cyc if c), default=0)
             if exact_domain and m > n:
                 raise ValueError("invalid list of cycles to initialize a permutation")
@@ -1288,17 +1292,20 @@ class PermutationGroupElement:
     def _latex_(self):
         return self.cycle_string()
 
-    def cycle_type(self, singletons=True):
-        """The partition given by the cycle lengths.
+    def cycle_type(self, singletons=True, as_list=False):
+        """The partition given by the cycle lengths (as_list=True: a list).
 
         EXAMPLES::
 
-            sage: SymmetricGroup(6)('(1,2,3)(4,5)').cycle_type()
-            [3, 2, 1]
+            sage: g = SymmetricGroup(6)('(1,2,3)(4,5)')
+            sage: g.cycle_type(), g.cycle_type(singletons=False), g.cycle_type(as_list=True)
+            ([3, 2, 1], [3, 2], [3, 2, 1])
         """
         t = sorted((len(c) for c in self.cycle_tuples(singletons=True)), reverse=True)
         if not singletons:
             t = [l for l in t if l > 1]
+        if as_list:
+            return [_Int(l) for l in t]
         from _sage_combinat import Partition
         return Partition(t)
 
@@ -1515,6 +1522,8 @@ class PermutationGroup:
         8
     """
 
+    # (whether gens() are the caller's own: see _bare in _sage_permgroup_more)
+    _given = True
     _labels = None  # (the points, when they are not 1..n; pickles made before labels have none)
 
     def __new__(cls, *args, **keywords):
@@ -1833,7 +1842,7 @@ class PermutationGroup:
         from math import factorial
         if not self._labels or not all(isinstance(e, Set_object_enumerated) and len(e) == 2 for e in self._labels):
             return None
-        edges = [e._s for e in self._labels]
+        edges = [frozenset(e) for e in self._labels]
         vertices = set().union(*edges)
         n = len(vertices)
         if n < 3 or n*(n-1)//2 != len(edges):
@@ -1899,7 +1908,9 @@ class PermutationGroup:
         return PermutationGroupElement._make(im, self)
 
     def _sub(self, gens):
-        return PermutationGroup([self._elt(g) for g in gens], domain=self.domain(), canonicalize=False)
+        H = PermutationGroup([self._elt(g) for g in gens], domain=self.domain(), canonicalize=False)
+        H._given = False
+        return H
 
     def _contains_images(self, im):
         if all(x == i for i, x in enumerate(im)):
@@ -2037,13 +2048,15 @@ class PermutationGroup:
         g*s for each generator s (side='left': to s*g), labelled by s's label.
         generators (or connecting_set) is a list, its generators their own
         labels, or a dict {label: generator}. Without them, as Sage: a
-        symmetric group's adjacent transpositions (i, i+1), labelled i, and a
+        symmetric group's transpositions of neighbours in the domain, labelled
+        by the first of the two points, and a
         group made from generators its gens(), labelled 0, 1, ...; other
         named groups need generators given. simple=True drops the loops and
         the labels; without it, the identity as a generator is Sage's error
         (a loop). A generator given twice gives one edge, with its last
-        label. Groups of more than 10000 elements, side='twosided' and
-        elements= are refused.
+        label. elements= gives the graph's vertices, and only the edges
+        between them. side='twosided' has the edges of both sides, labelled
+        (label, side). Graphs of more than 10000 elements are refused.
 
         EXAMPLES::
 
@@ -2066,29 +2079,29 @@ class PermutationGroup:
             Traceback (most recent call last):
             ...
             ValueError: cannot add edge from () to () in graph without loops
+            sage: G.cayley_graph(side='twosided').size(), G.cayley_graph(elements=[G.one(), a]).edges(sort=False)
+            (16, [((), (1,2), 1), ((1,2), (), 1)])
         """
         from _sage_graph import DiGraph
         import itertools
-        if side not in ("right", "left"):
-            raise NotImplementedError("cayley_graph with side=%r is not supported in Sagebrush (only 'right' and 'left')" % (side,))
-        if elements is not None:
-            raise NotImplementedError("cayley_graph with elements= is not supported in Sagebrush")
+        if side not in ("right", "left", "twosided"):
+            raise ValueError("side must be 'right', 'left' or 'twosided', not %r" % (side,))
         if generators is not None and connecting_set is not None:
             raise ValueError("give generators or connecting_set, not both")
         given = generators if generators is not None else connecting_set
-        if self.order() > 10000:
+        if elements is None and self.order() > 10000:
             raise NotImplementedError("the Cayley graph of a group of more than 10000 elements is not supported in Sagebrush")
 
         def bounded(xs):
             out = list(itertools.islice(iter(xs), 10001))
             if len(out) > 10000:
-                raise NotImplementedError("a Cayley graph with more than 10000 generators is not supported in Sagebrush")
+                raise NotImplementedError("a Cayley graph with more than 10000 generators or elements is not supported in Sagebrush")
             return out
         # (label, generator) pairs: Sage's defaults, a mapping, or a list
         if given is None:
             if isinstance(self, SymmetricGroup):
                 d = list(self.domain())
-                pairs = [(i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
+                pairs = [(d[i] if self._labels else i + 1, self([(d[i], d[i + 1])])) for i in range(len(d) - 1)]
             elif type(self) in (_Generated, _Subgroup):
                 pairs = [(i, g) for i, g in enumerate(bounded(self.gens()))]
             else:
@@ -2097,11 +2110,37 @@ class PermutationGroup:
             pairs = [(k, self(v)) for k, v in bounded(given.items())]
         else:
             pairs = [(self(s), self(s)) for s in bounded(given)]
-        if len(pairs) * self.order() > 200000:
+        sides = ("right", "left") if side == "twosided" else (side,)
+        if elements is not None:
+            elts = list(dict.fromkeys(bounded(elements)))
+            if not all(isinstance(g, PermutationGroupElement) for g in elts):
+                raise TypeError("elements must be a list of permutations")
+        if len(pairs) * len(sides) * (self.order() if elements is None else len(elts)) > 200000:
             raise NotImplementedError("a Cayley graph of more than 200000 edges is not supported in Sagebrush")
         G = DiGraph()
-        # A graph needs the element set, independently of list ordering.
-        elts = [self._elt(g) for g in self._q("elements", limit=int(self.order()))]
+        if elements is None:
+            # A graph needs the element set, independently of list ordering.
+            elts = [self._elt(g) for g in self._q("elements", limit=int(self.order()))]
+        if elements is not None or side == "twosided":
+            # (of two edges between the same elements, Sage keeps the later
+            # generator's, and the right one of the same generator)
+            vertices, edges = set(elts), {}
+            for g in elts:
+                G.add_vertex(g)
+                for label, s in reversed(pairs):
+                    for hand in sides:
+                        h = g * s if hand == "right" else s * g
+                        if h not in vertices or (g, h) in edges or simple and h == g:
+                            continue
+                        if h == g:
+                            raise ValueError("cannot add edge from %s to %s in graph without loops" % (g, h))
+                        edges[g, h] = None if simple else (label, hand) if side == "twosided" else label
+            for (g, h), label in edges.items():
+                if simple:
+                    G.add_edge(g, h)
+                else:
+                    G.add_edge(g, h, label)
+            return G
         for g in elts:
             G.add_vertex(g)
         for g in elts:
@@ -2280,7 +2319,13 @@ class PermutationGroup:
                 sub = [other._images(g) for g in self.gens()]
             except KeyError:
                 return False
+            if what == "is_subgroup" and other._natural_action():
+                return all(other._contains_images(g) for g in sub)
             return other._q(what, sub=sub)
+        if what == "is_subgroup" and other._natural_action():
+            # The points moved and the parity decide: no stabilizer chain, which takes a minute for 150 points.
+            m = other._n
+            return all(all(x == i for i, x in enumerate(g[m:], m)) and other._contains_images(g) for g in self._gens)
         n = max(self._n, other._n)
 
         def pad(gens):
@@ -2548,14 +2593,22 @@ class PermutationGroup:
             return tuple(result)
         return [tuple(self._point(x) for x in o) for o in self._cached("orbits", "orbits")]
 
-    def orbit(self, point):
-        """The orbit of a point.
+    def orbit(self, point, action="OnPoints"):
+        """The orbit of a point, or with action='OnTuples' or 'OnSets' of a
+        tuple or a set of points.
 
         EXAMPLES::
 
             sage: PermutationGroup(['(1,2)(3,4)', '(2,3)']).orbit(1)
             (1, 2, 3, 4)
+            sage: S = SymmetricGroup(3); S.orbit((1, 2), action='OnSets')
+            ({1, 2}, {2, 3}, {1, 3})
+            sage: SymmetricGroup(2).orbit((1, 2), action='OnTuples')
+            ((1, 2), (2, 1))
         """
+        if action != "OnPoints":
+            from _sage_permgroup_more import orbit
+            return orbit(self, point, action)
         pos = self._position(point)
         if self._labels is None:
             return tuple(self._point(x) for x in self._q("orbit", point=pos))
@@ -2650,14 +2703,19 @@ class PermutationGroup:
         return [self._point(x) for x in self._q("min_block", block=[self._position(p) for p in points])]
 
     # --- subgroups
-    def stabilizer(self, point):
-        """The stabilizer of a point.
+    def stabilizer(self, point, action="OnPoints"):
+        """The stabilizer of a point, or with action='OnSets' of a set of points.
 
         EXAMPLES::
 
             sage: SymmetricGroup(4).stabilizer(1).order()
             6
+            sage: MathieuGroup(24).stabilizer([1, 2, 3], action='OnSets').order()
+            120960
         """
+        if action != "OnPoints":
+            from _sage_permgroup_more import set_stabilizer
+            return set_stabilizer(self, point, action)
         pos = self._position(point)
         if isinstance(self, SymmetricGroup) and 0 <= pos < self._n:
             # The symmetric group on the remaining points, in domain order.
@@ -2778,6 +2836,57 @@ class PermutationGroup:
                 return False
         raise NotImplementedError("is_simple: undecided for this perfect group (every normal closure tried is the whole group)")
 
+    def cosets(self, S, side="right"):
+        """The right or left cosets of a subgroup, as lists of elements.
+
+        EXAMPLES::
+
+            sage: G = SymmetricGroup(3); H = G.subgroup([G('(2,3)')])
+            sage: G.cosets(H)
+            [[(), (2,3)], [(1,2), (1,2,3)], [(1,3,2), (1,3)]]
+            sage: G.cosets(H, side='left')
+            [[(), (2,3)], [(1,2), (1,3,2)], [(1,2,3), (1,3)]]
+        """
+        from _sage_permgroup_more import cosets
+        return cosets(self, S, side)
+
+    def subgroups(self):
+        """All the subgroups, by order, each conjugacy class together.
+
+        EXAMPLES::
+
+            sage: [H.order() for H in SymmetricGroup(3).subgroups()]
+            [1, 2, 2, 2, 3, 6]
+            sage: len(AlternatingGroup(5).subgroups())
+            59
+        """
+        from _sage_permgroup_more import subgroups
+        return subgroups(self)
+
+    def normal_subgroups(self):
+        """The normal subgroups, the largest first.
+
+        EXAMPLES::
+
+            sage: [H.order() for H in SymmetricGroup(4).normal_subgroups()]
+            [24, 12, 4, 1]
+        """
+        from _sage_permgroup_more import normal_subgroups
+        return normal_subgroups(self)
+
+    def intersection(self, other):
+        """The permutations in both groups.
+
+        EXAMPLES::
+
+            sage: AlternatingGroup(4).intersection(DihedralGroup(4)).order()
+            4
+            sage: SymmetricGroup(12).intersection(MathieuGroup(12)) == MathieuGroup(12)
+            True
+        """
+        from _sage_permgroup_more import intersection
+        return intersection(self, other)
+
     def cycle_type_counts(self, limit=200000, samples=10000):
         """{cycle type: number of elements}, exact when the order is at most
         limit.  Otherwise a CycleTypeSample: {cycle type: number among
@@ -2811,6 +2920,8 @@ class _Generated(PermutationGroup):
 
 
 class _Subgroup(PermutationGroup):
+    _given = False
+
     def __init__(self, ambient, gens):
         super().__init__(gens, domain=ambient.domain(), canonicalize=False)
         self._ambient = ambient
@@ -2938,7 +3049,14 @@ class CycleTypeSample(dict):
 
 
 def _named(name, n, cls, text, gens=None):
-    r = _call("perm_group_named", name=name, n=int(n))
+    n = int(n)
+    if name in ("symmetric", "alternating") and 5 <= n <= 1 << 20:
+        # The engine's generators without its stabilizer chain, which takes a minute for 150 points.
+        points = list(range(n))
+        first, short = (0, 2) if name == "symmetric" else (1 - n % 2, 3)
+        r = {"n": n, "gens": [points[1:short] + [0] + points[short:], points[:first] + points[first + 1:] + [first]]}
+    else:
+        r = _call("perm_group_named", name=name, n=n)
     G = object.__new__(cls)
     # (a generator repeated by the engine kept once, in its first place: AlternatingGroup(3) is generated by
     # (1,2,3) alone, as Sage's, and lists (), (1,2,3), (1,3,2))
@@ -3022,6 +3140,12 @@ class SymmetricGroup(_Named):
 
     def _contains_images(self, im):
         return True
+
+    def order(self):
+        from math import factorial
+        return _Int(factorial(self._n))
+
+    cardinality = order
 
     def rank(self):
         """The Coxeter rank of this symmetric group."""
@@ -3126,6 +3250,12 @@ class AlternatingGroup(_Named):
     def _contains_images(self, im):
         return _even(im)
 
+    def order(self):
+        from math import factorial
+        return _Int(max(1, factorial(self._n)//2))
+
+    cardinality = order
+
     def gens(self):
         n = self._n
         if n < 4:
@@ -3225,6 +3355,24 @@ class DihedralGroup(_Named):
         return self._elt(list(range(self._n - 2, -1, -1)) + [self._n - 1])
 
 
+# The generators Sage 10.10 prints for the Mathieu groups that the engine
+# doesn't name (M9, M10 and M21) or lists other generators of (the others).
+_MATHIEU_GENERATORS = {
+    9: ("(1,4,9,8)(2,5,3,6)", "(1,6,5,2)(3,7,9,8)"),
+    10: ("(1,9,6,7,5)(2,10,3,8,4)", "(1,10,7,8)(2,9,4,6)"),
+    21: ("(1,4,5,9,3)(2,8,10,7,6)(12,15,16,20,14)(13,19,21,18,17)",
+         "(1,21,5,12,20)(2,16,3,4,17)(6,18,7,19,15)(8,13,9,14,11)"),
+    22: ("(1,2,3,4,5,6,7,8,9,10,11)(12,13,14,15,16,17,18,19,20,21,22)",
+         "(1,4,5,9,3)(2,8,10,7,6)(12,15,16,20,14)(13,19,21,18,17)",
+         "(1,21)(2,10,8,6)(3,13,4,17)(5,19,9,18)(11,22)(12,14,16,20)"),
+    23: ("(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23)",
+         "(3,17,10,7,9)(4,13,14,19,5)(8,18,11,12,23)(15,20,22,21,16)"),
+    24: ("(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23)",
+         "(3,17,10,7,9)(4,13,14,19,5)(8,18,11,12,23)(15,20,22,21,16)",
+         "(1,24)(2,23)(3,12)(4,16)(5,18)(6,10)(7,20)(8,14)(9,21)(11,17)(13,22)(15,19)"),
+}
+
+
 class MathieuGroup(_Named):
     """The Mathieu group M9, M10, M11, M12, M21, M22, M23 or M24.
 
@@ -3232,12 +3380,17 @@ class MathieuGroup(_Named):
 
         sage: MathieuGroup(11)
         Mathieu group of degree 11 and order 7920 as a permutation group
-        sage: [MathieuGroup(n).order() for n in [11, 12, 22, 23, 24]]
-        [7920, 95040, 443520, 10200960, 244823040]
+        sage: [MathieuGroup(n).order() for n in [9, 10, 11, 12, 21, 22, 23, 24]]
+        [72, 720, 7920, 95040, 20160, 443520, 10200960, 244823040]
     """
     def __new__(cls, n):
+        # (the degree first: '22' is 22, with its generators)
         n = _named_degree(n, double=True)
-        G = _named("mathieu", n, cls, "")
+        if n in _MATHIEU_GENERATORS:
+            G = object.__new__(cls)
+            PermutationGroup.__init__(G, _MATHIEU_GENERATORS[n], domain=range(1, n + 1), canonicalize=False)
+        else:
+            G = _named("mathieu", n, cls, "")
         G._text = "Mathieu group of degree %d and order %d as a permutation group" % (n, int(G.order()))
         G._simple = n in (11, 12, 21, 22, 23, 24)
         return G
@@ -3605,7 +3758,9 @@ class _Projective(_Named):
                 labels = tuple(labels[i] for i in edge)
         self._traversal = (base, labels)
 
-    def orbit(self, point):
+    def orbit(self, point, action="OnPoints"):
+        if action != "OnPoints":
+            return super().orbit(point, action)
         start = _pt(point) - 1
         if not 0 <= start < self._n:
             raise ValueError("point outside the domain")
@@ -3643,7 +3798,9 @@ class _Projective(_Named):
             self._cache["chain"] = levels
         return self._cache["chain"]
 
-    def stabilizer(self, point):
+    def stabilizer(self, point, action="OnPoints"):
+        if action != "OnPoints":
+            return super().stabilizer(point, action)
         point = _pt(point)
         if not 1 <= point <= self._n:
             raise ValueError("point outside the domain")
@@ -3715,10 +3872,10 @@ class _ProjectiveStabilizer(_Subgroup):
     def gens(self):
         return tuple(super().gens())
 
-    def orbit(self, point):
-        if self._orbit is not None and point in self._orbit:
+    def orbit(self, point, action="OnPoints"):
+        if action == "OnPoints" and self._orbit is not None and point in self._orbit:
             return self._orbit
-        return super().orbit(point)
+        return super().orbit(point, action)
 
     def orbits(self):
         if self._orbit is None:
@@ -3817,6 +3974,7 @@ def AGL1(p):
         sage: AGL1(5).order()  # sagebrush only
         20
     """
+    p = _named_degree(p)
     return _named("agl1", p, _Named, "The affine group AGL(1, %d) as a permutation group" % int(p))
 
 
@@ -3873,12 +4031,12 @@ class TransitiveGroup(_Named):
     A recorded deviation: each group is conjugate in S_n to Sage's
     TransitiveGroup(n, k) (the same group up to relabelling the points),
     but it has its own generators, so membership of a given permutation can
-    differ.  (1,2,3,4) is in Sage's TransitiveGroup(4, 1) and not in this
-    one, which is generated by (1,2)(3,4) and (1,3,2,4).
+    differ.  The degrees up to 4 are Sage's own groups.  There is one group
+    of degree 0.
 
     EXAMPLES::
 
-        sage: PermutationGroupElement('(1,3,2,4)') in TransitiveGroup(4, 1)  # sagebrush only
+        sage: PermutationGroupElement('(1,2,3,4)') in TransitiveGroup(4, 1)
         True
         sage: G = TransitiveGroup(5, 3); G
         Transitive group number 3 of degree 5
@@ -3890,9 +4048,17 @@ class TransitiveGroup(_Named):
 
     def __new__(cls, n, k):
         n, k = _named_degree(n, double=True), _named_degree(k, double=True)
-        r = _call("transitive_group", n=n, k=k)
+        if n == 0:
+            if k != 1:
+                raise ValueError("the only transitive group of degree 0 is number 1")
+            r = {"gens": [], "name": "1", "order": "1"}
+        else:
+            r = _call("transitive_group", n=n, k=k)
+        # (Sage's copies of C4 and D4, whose blocks are {1,3} and {2,4})
+        gens = {(4, 1): ["(1,2,3,4)"], (4, 3): ["(1,2,3,4)", "(1,3)"]}.get((n, k)) or [
+            PermutationGroupElement._make(g) for g in r["gens"]]
         G = object.__new__(cls)
-        PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, n + 1), canonicalize=False)
+        PermutationGroup.__init__(G, gens, domain=range(1, n + 1), canonicalize=False)
         G._text = "Transitive group number %d of degree %d" % (k, n)
         G._n, G._k, G._name = n, k, r["name"]
         G._order_str = r["order"]
@@ -3944,8 +4110,10 @@ class TransitiveGroups:
     """
 
     def __init__(self, n):
+        if n is None:
+            raise TypeError("a degree is needed")
         self._n = _named_degree(n, double=True)
-        self._count = _call("transitive_group", n=self._n)
+        self._count = 1 if self._n == 0 else _call("transitive_group", n=self._n)
 
     def __repr__(self):
         return "Transitive Groups of degree %d" % self._n
@@ -3965,6 +4133,16 @@ class TransitiveGroups:
 
     def __getitem__(self, k):
         return TransitiveGroup(self._n, k)
+
+    def list(self):
+        """The groups, by number.
+
+        EXAMPLES::
+
+            sage: TransitiveGroups(3).list()
+            [Transitive group number 1 of degree 3, Transitive group number 2 of degree 3]
+        """
+        return [*self]
 
     def __iter__(self):
         return (TransitiveGroup(self._n, k) for k in range(1, self._count + 1))

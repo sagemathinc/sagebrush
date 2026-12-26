@@ -1,5 +1,5 @@
 """The native CPython kernel over the agent host's fd transport (sagebrush.remote.fd), end to end: the host's side of a
-connected Unix socket as the page (its key from Node's WebCrypto, as test_remote_pair's), the process as the agent
+connected Unix socket as the page (its key from Node's WebCrypto, remote_test_signer.mjs), the process as the agent
 host's kernel provider spawns it (`--gateway-fd N`), one JSON line per message both ways, as src/gateway-fd.ts."""
 
 import asyncio
@@ -66,7 +66,7 @@ def b64u(b):
 
 
 class Signer:
-    """The page's key (Node's WebCrypto), as test_remote_pair's."""
+    """The page's key (Node's WebCrypto)."""
 
     def __init__(self):
         self.p = subprocess.Popen([NODE, os.path.join(HERE, "remote_test_signer.mjs")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -94,11 +94,11 @@ class Signer:
 class Kernel:
     """`python -m sagebrush.remote.fd --gateway-fd N` on one end of a socketpair; this test holds the other (the host)."""
 
-    def __init__(self, *extra, cwd=None):
+    def __init__(self, *extra, cwd=None, inherit=()):
         self.host, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
         env = child_env()
         self.p = subprocess.Popen([sys.executable, "-m", "sagebrush.remote.fd", "--gateway-fd", str(child.fileno()), *extra],
-                                  pass_fds=[child.fileno()], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  pass_fds=[child.fileno(), *inherit], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.PIPE, start_new_session=True, cwd=cwd)
         child.close()
         self.host.settimeout(60)
@@ -371,7 +371,7 @@ def test_framing_strict():
         finally:
             k.end()
     use_source()
-    from sagebrush.remote.pair import PAIR_LIMITS
+    from sagebrush.remote.fd import PAIR_LIMITS
     k = Kernel()
     try:
         try:
@@ -502,6 +502,291 @@ def test_lone_surrogate_output_stays_valid_utf8():
     finally:
         k.end()
         sg.close()
+
+
+def test_page_key():
+    """page_key_error by itself: each refusal of a hello's key (the length before any other check, the shape, canonical
+    base64url, a point on the curve, the thumbprint), and a good key taken."""
+    if not need_node():
+        return
+    from sagebrush.remote import fd as F
+    sg = Signer()
+    try:
+        x, y = sg.jwk["x"], sg.jwk["y"]
+
+        def keyed(x, y, **over):
+            jwk = {"kty": "EC", "crv": "P-256", "x": x, "y": y, **over}
+            return {"jwk": jwk, "jkt": F.jwk_thumbprint(jwk)}
+        abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        loose = x[:-1] + abc[abc.index(x[-1]) ^ 1]  # (an unused bit set)
+        assert base64.urlsafe_b64decode(loose + "=") == base64.urlsafe_b64decode(x + "=") and loose != x
+        zero, long = F.b64url(bytes(32)), "A" * (F.PAIR_LIMITS["keyChars"] + 1)  # ((0, 0) isn't on P-256)
+        stats = {"thumbprints": 0}
+        for p, why in [
+            (keyed(x, y), None),
+            (keyed(zero, zero), "the page's key isn't a point on P-256"),
+            (keyed(loose, y), "the page's key is not canonical base64url"),
+            ({**keyed(x, y), "jkt": long}, "the page's key is too long"),
+            (keyed(long, y), "the page's key is too long"),
+            (keyed(x, long), "the page's key is too long"),
+            (keyed(x, y, crv="P-384"), "the page's key must be an EC P-256 public key"),
+            (keyed(x, y, d="x"), "the page's key must be an EC P-256 public key"),
+            ({"jkt": sg.jkt}, "the page's key must be an EC P-256 public key"),
+            ({**keyed(x, y), "jkt": F.b64url(bytes(32))}, "the key's thumbprint doesn't match"),
+        ]:
+            assert F.page_key_error(p, stats) == why, (why, F.page_key_error(p))
+        assert stats["thumbprints"] == 2, stats  # (only the good key and the wrong thumbprint got that far)
+    finally:
+        sg.close()
+
+
+def test_strict_json():
+    from sagebrush.remote import fd as F
+    assert F.strict_json('{"a": [1, null]}') == {"a": [1, None]}
+    for bad in ('{"a": 1, "a": 2}', '{"b": {"a": 1, "a": 2}}', "[NaN]", "[Infinity]", "{"):
+        try:
+            F.strict_json(bad)
+        except ValueError:
+            continue
+        raise AssertionError("%s was taken" % bad)
+
+
+def test_fd_refused():
+    """What take_stream_fd refuses: anything but a connected Unix stream socket, left as it was found."""
+    from sagebrush.remote import fd as F
+
+    def refused(fd, words):
+        try:
+            F.take_stream_fd(fd)
+        except ValueError as e:
+            assert words in str(e), (words, e)
+        else:
+            raise AssertionError("fd %d was taken" % fd)
+    r, w = os.pipe()
+    d1, d2 = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+    lone = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    lis = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    path = "/tmp/sb-stream-fd-%d" % os.getpid()
+    lis.bind(path)
+    lis.listen(1)
+    try:
+        refused(r, "isn't a socket")
+        refused(d1.fileno(), "isn't a Unix stream socket")
+        refused(lone.fileno(), "isn't a connected socket")
+        refused(lis.fileno(), "listening")
+        closed = os.dup(r)
+        os.close(closed)
+        refused(closed, "isn't open")
+        for s in (d1, lone, lis):
+            os.fstat(s.fileno())  # (a refused fd is left as it was found)
+        a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        a.set_inheritable(True)
+        s = F.take_stream_fd(a.detach())
+        assert s.family == socket.AF_UNIX and s.type == socket.SOCK_STREAM and not s.get_inheritable()
+        s.close()
+        b.close()
+    finally:
+        for x in (r, w):
+            os.close(x)
+        for s in (d1, d2, lone, lis):
+            s.close()
+        os.unlink(path)
+
+
+def test_inherited_pipe_closed():
+    """The command as a process: a pipe it inherited besides its stream is closed at start (its reader sees EOF while
+    the process runs), and the stream still answers."""
+    r, w = os.pipe()
+    k = Kernel(inherit=[w])
+    try:
+        os.close(w)
+        os.set_blocking(r, False)
+        end = time.monotonic() + 60
+        while True:
+            try:
+                assert os.read(r, 1) == b""
+                break
+            except BlockingIOError:
+                assert time.monotonic() < end, "the inherited pipe stayed open"
+                time.sleep(0.02)
+        assert k.p.poll() is None, "the pipe closed only because the process ended"
+        k.host.shutdown(socket.SHUT_WR)
+        assert k.closed_with() == (1000, "the host ended the stream")
+        assert k.wait() == 0
+    finally:
+        os.close(r)
+        k.end()
+
+
+def test_close_other_fds_beyond_lowered_limit():
+    """An fd inherited above a lowered RLIMIT_NOFILE (soft and hard) is still closed; the kept fd survives."""
+    import subprocess
+    code = (
+        "import os, resource, sys\n"
+        "from sagebrush.remote import fd as F\n"
+        "r, w = os.pipe()\n"
+        "os.dup2(r, 100); os.dup2(w, 7)\n"
+        "resource.setrlimit(resource.RLIMIT_NOFILE, (50, 50))\n"
+        "F.close_other_fds(7)\n"
+        "try:\n    os.fstat(100); sys.exit('fd 100 survived')\nexcept OSError: pass\n"
+        "os.fstat(7)\n"
+        "print('ok')\n")
+    p = subprocess.run([sys.executable, "-c", code], env=child_env(), capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and p.stdout.strip() == "ok", (p.returncode, p.stdout, p.stderr)
+
+
+def test_close_other_fds_refuses_when_table_unlistable():
+    """When the fd table can't be listed (EMFILE with every slot under a lowered limit held, or no
+    /proc and no /dev/fd), close_other_fds refuses (RuntimeError) rather than start with a possibly leaked fd, and the
+    command exits 2.  The listing failure is forced (os.listdir raising EMFILE), since whether a real full table gives
+    EMFILE depends on the kernel; a second row runs the real lowered-limit case and accepts only a refusal or fd 100
+    actually closed."""
+    import subprocess
+    forced = (
+        "import errno, os, sys\n"
+        "from sagebrush.remote import fd as F\n"
+        "r, w = os.pipe(); os.dup2(r, 100); os.dup2(w, 9)\n"
+        "def boom(path='.'):\n    raise OSError(errno.EMFILE, 'Too many open files')\n"
+        "os.listdir = boom\n"
+        "try:\n    F.close_other_fds(9)\nexcept RuntimeError as e:\n    print('refused')\nelse:\n    print('started')\n")
+    p = subprocess.run([sys.executable, "-c", forced], env=child_env(), capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and p.stdout.strip() == "refused", (p.returncode, p.stdout, p.stderr)
+    real = (
+        "import os, resource, sys\n"
+        "from sagebrush.remote import fd as F\n"
+        "r, w = os.pipe(); os.dup2(r, 100); os.dup2(w, 3); os.close(r); os.close(w)\n"
+        "resource.setrlimit(resource.RLIMIT_NOFILE, (4, 4))\n"
+        "try:\n    F.close_other_fds(3)\nexcept RuntimeError:\n    print('refused'); sys.exit(0)\n"
+        "try:\n    os.fstat(100)\nexcept OSError:\n    print('closed'); sys.exit(0)\n"
+        "print('ran with fd 100 open')\n")
+    p = subprocess.run([sys.executable, "-c", real], env=child_env(), capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and p.stdout.strip() in ("refused", "closed"), (p.returncode, p.stdout, p.stderr)
+
+
+def aio(f):
+    import functools
+    return functools.wraps(f)(lambda: asyncio.run(f()))
+
+
+@aio
+async def test_drain_groups():
+    """The exit awaits the escalation: a group that ignores SIGTERM is empty once
+    drain_groups returns (its SIGKILL at 2 s, or at the 3 s deadline), and a group that obeys SIGTERM returns at once."""
+    from sagebrush.remote import gateway as G
+    for script, slow in (("trap '' TERM; sleep 30 & wait", True), ("sleep 30 & wait", False)):
+        p = await asyncio.create_subprocess_exec("sh", "-c", script, start_new_session=True)
+        await asyncio.sleep(0.2)
+        assert G._group_members(p.pid), script
+        t0 = time.monotonic()
+        G._kill_tree(p.pid)
+        left = await G.drain_groups(3.0)
+        took = time.monotonic() - t0
+        assert not G._group_members(p.pid) and p.pid not in G.ENDING_GROUPS, (script, left)
+        assert (1.5 < took < 3.5) if slow else took < 1.0, (script, took)
+        await p.wait()
+    # (the 2 s SIGKILL firing just before a drain, in the same tick: the drain still waits for the group to be empty;
+    # it isn't taken out of ENDING_GROUPS by the kill, only by the drain once empty)
+    loop = asyncio.get_running_loop()
+    real_later, timers = loop.call_later, []
+    loop.call_later = lambda delay, fn, *a: (timers.append(fn), real_later(delay, fn, *a))[1]
+    try:
+        p = await asyncio.create_subprocess_exec("sh", "-c", "trap '' TERM; sleep 30 & wait", start_new_session=True)
+        await asyncio.sleep(0.2)
+        G._kill_tree(p.pid)
+    finally:
+        loop.call_later = real_later
+    # (the tree's own SIGKILL, now, while the group's membership still reports alive: the kill must not take it out)
+    real_members = G._group_members
+    G._group_members = lambda g: [g] if g == p.pid else real_members(g)
+    try:
+        timers[-1]()
+        assert p.pid in G.ENDING_GROUPS, "the kill took the group out before it was empty"
+    finally:
+        G._group_members = real_members
+    assert await G.drain_groups(3.0) == []
+    assert not G._group_members(p.pid) and p.pid not in G.ENDING_GROUPS
+    await p.wait()
+    # (no drain at all: the killed group is still taken out of ENDING_GROUPS promptly, once empty, so no stale pgid
+    # stays for the kernel's lifetime; a second kill of it is harmless)
+    p = await asyncio.create_subprocess_exec("sh", "-c", "trap '' TERM; sleep 30 & wait", start_new_session=True)
+    await asyncio.sleep(0.2)
+    G._kill_tree(p.pid)
+    assert p.pid in G.ENDING_GROUPS
+    end = time.monotonic() + 3.5  # (the 2 s SIGKILL, then a 50 ms check: a bound on this wait, not a timeout raised)
+    while p.pid in G.ENDING_GROUPS:
+        assert time.monotonic() < end, "a killed group stayed in ENDING_GROUPS"
+        await asyncio.sleep(0.05)
+    assert not G._group_members(p.pid)
+    G._forget_when_empty(p.pid, asyncio.get_running_loop())  # (idempotent: already out)
+    await p.wait()
+    # (a group is ended once, and the delayed SIGKILL never signals a pgid no longer ending)
+    sent = []
+    real_killpg = os.killpg
+    os.killpg = lambda g, sig: (sent.append((g, sig)), real_killpg(g, sig))[1]
+    real_later, timers = loop.call_later, []
+    try:
+        p = await asyncio.create_subprocess_exec("sh", "-c", "trap '' TERM; sleep 30 & wait", start_new_session=True)
+        await asyncio.sleep(0.2)
+        loop.call_later = lambda delay, fn, *a: (timers.append(fn), real_later(delay, fn, *a))[1]
+        G._kill_tree(p.pid)
+        G._kill_tree(p.pid)  # (terminate() and the run's exit both end it)
+        loop.call_later = real_later
+        assert sent == [(p.pid, signal.SIGTERM)] and len(timers) == 1, (sent, timers)
+        assert await G.drain_groups(0.3) == [p.pid] and p.pid not in G.ENDING_GROUPS  # (SIGKILLed at the deadline, out)
+        sent.clear()
+        timers[0]()  # (the 2 s timer, after the drain took the group out: possibly a reused pgid by now)
+        assert sent == [], sent
+    finally:
+        os.killpg = real_killpg
+        loop.call_later = real_later
+    await p.wait()
+    # A group still alive at drain's deadline, before the tree's own SIGKILL at 2 s, is SIGKILLed by drain
+    p = await asyncio.create_subprocess_exec("sh", "-c", "trap '' TERM; sleep 30 & wait", start_new_session=True)
+    await asyncio.sleep(0.2)
+    G._kill_tree(p.pid)
+    assert await G.drain_groups(0.3) == [p.pid]
+    end = time.monotonic() + 0.5
+    while G._group_members(p.pid):
+        assert time.monotonic() < end, "drain left the group alive"
+        await asyncio.sleep(0.02)
+    await p.wait()
+
+
+def test_forget_when_empty_rechecks():
+    """A killed group is checked at once, then every 50 ms while it still has members, and
+    taken out on the first check that finds it empty; at most 100 rechecks (5 s), after which it stays for the exit's
+    drain.  Driven with a stub membership and a loop that only records its timers."""
+    from sagebrush.remote import gateway as G
+
+    class Loop:
+        def __init__(self):
+            self.timers = []
+
+        def call_later(self, delay, fn, *a):
+            self.timers.append((delay, fn, a))
+
+    def run(alive_checks):
+        pgid = 2 ** 30 + 7  # (no such group: only the stub answers for it)
+        checks = []
+        real = G._group_members
+        G._group_members = lambda g: (checks.append(g), [g] if len(checks) <= alive_checks else [])[1] if g == pgid else real(g)
+        loop = Loop()
+        G.ENDING_GROUPS.add(pgid)
+        try:
+            G._forget_when_empty(pgid, loop)
+            while loop.timers:
+                delay, fn, a = loop.timers.pop(0)
+                assert delay == 0.05, delay
+                fn(*a)
+            return len(checks), pgid in G.ENDING_GROUPS
+        finally:
+            G._group_members = real
+            G.ENDING_GROUPS.discard(pgid)
+    for k in (0, 1, 3):
+        n, kept = run(k)
+        assert (n, kept) == (k + 1, False), (k, n, kept)  # (taken out on check k + 1, after k timers of 50 ms)
+    n, kept = run(10 ** 6)
+    assert (n, kept) == (101, True), (n, kept)  # (the first check, then 100 rechecks: then left for the drain)
 
 
 if __name__ == "__main__":

@@ -1,16 +1,17 @@
 // The host's wake budget (P7). A watch or a sensor costs nearly nothing while it waits; what costs the person is a turn
 // their agent starts on its own. So the host counts WAKES (each message from a watch, a sensor or a schedule that starts
 // or joins a turn) over a rolling 24 hours, and holds what's past the budget, never drops it.
-//   - The host's budget: 50 a day plus 25 for each conversation with something live that can wake it, or a number the
-//     person sets instead; "raise" adds 50 for the next 24 hours. Only the person changes it (the sensor.budget verb).
-//   - Each conversation's fair share: the budget ÷ the conversations with something live. It may burst to 3× its share
-//     while the host's budget has room; the host's budget is the hard line.
+//   - The host's budget: 2,000 a day (agents working on a project together use well over 1,000), or a number the person
+//     sets instead; "raise" adds 1,000 for the next 24 hours. Only the person changes it (the sensor.budget verb).
+//   - Each conversation's fair share: the budget ÷ the conversations with something live. Once half of the budget is
+//     used, one that had 3× its share waits, so a watch gone wild can't take what the others need; the host's budget is
+//     the hard line.
 //   - Past either, the wake is held by the caller (watches.ts), shown as held, and sent once there's room.
 // Kept in <host>/watches/budget.json (a versioned state file; a failed write leaves the budget as it was in memory too).
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 
 const DAY = 86_400_000;
-export const BUDGET = { base: 50, perChat: 25, raise: 50, burst: 3, min: 1, max: 100_000 };
+export const BUDGET = { base: 2000, raise: 1000, burst: 3, min: 1, max: 100_000 };
 /** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
 type Wake = { at: number; chat: string; n?: number; from?: number };
@@ -53,17 +54,19 @@ export class WakeBudget {
   /** The host's budget now: the person's number or the formula, plus the raises of the last 24 hours. */
   limit(): number {
     const s = this.pruned(this.st);
-    return (s.daily ?? BUDGET.base + BUDGET.perChat * this.o.active().length) + s.raises.reduce((n, r) => n + r.n, 0);
+    return (s.daily ?? BUDGET.base) + s.raises.reduce((n, r) => n + r.n, 0);
   }
   used(chat?: string) { let n = 0; for (const w of this.pruned(this.st).wakes) if (!chat || w.chat === chat) n += w.n ?? 1; return n; }
   /** A conversation's fair share (the budget ÷ the conversations with something live, this one counted). */
   share(chat: string) { const a = new Set(this.o.active()); a.add(chat); return this.limit() / a.size; }
-  /** May a wake for this conversation go now? Under the host's budget, and under 3× its share. */
-  room(chat: string) { return this.used() < this.limit() && this.used(chat) < BUDGET.burst * this.share(chat); }
+  /** Has this conversation had more than its part, now that half of the budget is gone? */
+  private over(chat: string) { return 2 * this.used() >= this.limit() && this.used(chat) >= BUDGET.burst * this.share(chat); }
+  /** May a wake for this conversation go now? Under the host's budget, and not over its part. */
+  room(chat: string) { return this.used() < this.limit() && !this.over(chat); }
   /** Why a conversation's wakes are held, or "". */
   why(chat: string) {
     if (this.used() >= this.limit()) return `this host's wake budget is used (${this.used()} of ${this.limit()} in 24 hours)`;
-    if (this.used(chat) >= BUDGET.burst * this.share(chat)) return `this conversation used ${this.used(chat)} wakes in 24 hours, ${BUDGET.burst}× its share`;
+    if (this.over(chat)) return `this conversation used ${this.used(chat)} wakes in 24 hours, ${BUDGET.burst}× its share`;
     return "";
   }
   /** Is this wake (its message's id) the conversation's last one counted, in the last 24 hours? */
@@ -88,7 +91,7 @@ export class WakeBudget {
     try { this.commit(next); }
     catch (e) { this.st = next; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
   }
-  /** The person's: a daily number (null: the formula again), or +50 for 24 hours. Throws if it can't be written. */
+  /** The person's: a daily number (null: the formula again), or +1,000 for 24 hours. Throws if it can't be written. */
   set(p: { daily?: number | null; raise?: boolean }) {
     const s = this.pruned(this.st);
     let daily = s.daily;
@@ -98,5 +101,6 @@ export class WakeBudget {
     }
     this.commit({ daily, raises: p.raise ? [...s.raises, { at: this.now(), n: BUDGET.raise }] : s.raises, wakes: s.wakes, last: s.last });
   }
-  view() { return { limit: this.limit(), used: this.used(), daily: this.pruned(this.st).daily, formula: `${BUDGET.base} + ${BUDGET.perChat} for each conversation with something live` }; }
+  /** `raised`: how much of the limit was allowed for 24 hours, on top of the daily number. */
+  view() { const s = this.pruned(this.st), limit = this.limit(); return { limit, used: this.used(), daily: s.daily, raised: limit - (s.daily ?? BUDGET.base), formula: `${BUDGET.base} a day` }; }
 }

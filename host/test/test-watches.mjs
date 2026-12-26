@@ -9,13 +9,13 @@ import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSyn
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
-import { BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
+import { BUDGET, BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
 import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
 import { watchReach } from "../src/watches/reach.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
 
-const { ok, done } = check("watches");
+const { ok, done, part } = check("watches");
 const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const GH = join(STUBS, "gh");
@@ -29,6 +29,7 @@ const pr = (o = {}) => ({ state: "OPEN", headRefOid: "aaaaaaa1111111", statusChe
 
 const work = join(home, "work"), hostDir = join(home, "work", ".host");
 mkdirSync(hostDir, { recursive: true });
+mkdirSync(join(work, "logs"));
 const hostPath = (p) => underWork(work, p, [hostDir]);
 let t = Date.parse("2026-12-21T00:00:00Z");
 const now = () => t;
@@ -45,7 +46,7 @@ const settle = () => new Promise((r) => setTimeout(r, 80));
 // (a watch's first reads, started as it's armed, finished: what's asserted after them never races them)
 const firstReads = (ws) => until(() => ws.overview().every((x) => x.state !== "armed" || x.checked), 5_000);
 
-try {
+await part("validation, PRs, repos, files", async () => {
   // ---- validation: data only, never a command
   const v = (s) => validateSpec(s, t);
   ok(!v({ kind: "command", command: "rm -rf ~" }).ok && /never a command/.test(v({ kind: "command" }).why), "a command watch: refused (a watch is data, never a command)");
@@ -150,7 +151,6 @@ try {
     ws.stop();
   }
   {
-    mkdirSync(join(work, "logs"), { recursive: true });
     const f = join(work, "logs", "app.log");
     writeFileSync(f, "old line ERROR\n");
     writeFileSync(join(hostDir, "host-keys.json"), "SECRET\n");
@@ -180,6 +180,8 @@ try {
     ws.stop();
   }
 
+});
+await part("batching, the budget, hardening", async () => {
   // ---- batching, the pause, the budget, ending mid-poll, persistence
   {
     const { ws, delivered } = harness("pause");
@@ -211,6 +213,7 @@ try {
     ok(delivered.length === 1 && /budget is used \(1 of 1/.test(ws.held()[0]?.why ?? ""), "past the wake budget: held, with why", ws.held());
     budget.set({ raise: true }); ws.tick(); await settle();
     ok(delivered.length === 2 && /"two"/.test(delivered[1].text), "the person raises it: the held wake goes");
+    ok(budget.view().raised === BUDGET.raise && budget.view().limit === budget.view().raised + (budget.view().daily ?? BUDGET.base), "…and what was allowed for a day is said apart", budget.view());
     ws.stop();
   }
   {
@@ -331,7 +334,8 @@ try {
     ok(/"ok gnirts hidden"/.test(ft) && !/[\u202e\u200b\u{E0041}]/u.test(ft) && /matching "ok"/.test(ft), "a line with bidi controls, zero-width characters and tags: quoted without them; the regex quoted too", ft);
     ws.stop();
   }
-  {
+});
+await part("ended watches kept", async () => {
     // (the state file's growth is bounded: ended watches, and lines queued past the hourly limit)
     const { ws, dir } = harness("grow");
     for (let i = 0; i < 700; i++) { const r = ws.add("c1", { kind: "time", in_minutes: 60, note: "x".repeat(500) }); ws.cancel("c1", r.watch.id); }
@@ -344,7 +348,8 @@ try {
     const size = statSync(join(dir, "watches.json")).size;
     ok(size < 2_000_000, "lines queued past a file watch's hourly limit: cut, so the state file stays small", size);
     ws.stop();
-  }
+});
+await part("limits", async () => {
   {
     // (a reminder set further out than the default life: it fires before it can expire)
     const at = t + 10 * 86_400_000;
@@ -396,6 +401,8 @@ try {
     during.ws.stop();
   }
 
+});
+await part("review round 1", async () => {
   // ---- review round 1
   {
     // (checks finish only when none is still running; at the first look, finished checks are the baseline)
@@ -482,6 +489,15 @@ try {
     ok(b.used() === 10, "…and a steady run of wakes is counted a minute at a time: each stops counting within a minute of its own day", b.used());
   }
   {
+    // (one conversation's share counts once half of the budget is used: till then one that needs many has them)
+    {
+      const c = new WakeBudget({ file: join(home, "budget-share.json"), active: () => ["a", "b", "c", "d", "e", "f", "g", "h"], now: () => 1e9 });
+      c.set({ daily: 80 }); // (a share of 10, so at most 30 for one)
+      let n = 0; while (n < 200 && c.room("a")) { c.record("a"); n++; }
+      ok(n === 40 && c.room("b"), "a conversation past 3× its share: held once half of the budget is used, the others not", n);
+      let m = 0; while (m < 200 && c.room("b")) { c.record("b"); m++; }
+      ok(m === 30, "…and once it is, each has 3× its share", m);
+    }
     // (the wake budget counts past 20,000 wakes a day)
     const f = join(home, "budget-big.json");
     writeFileSync(f, JSON.stringify({ v: BUDGET_STATE.version, data: { daily: 20_001, raises: [], wakes: Array.from({ length: 20_001 }, (_, i) => ({ at: t - 1000 - i, chat: `c${i % 10}` })) } }));
@@ -599,15 +615,15 @@ try {
     let threw = false; try { harness("malformed"); } catch { threw = true; }
     ok(threw, "a pr watch without its events: the watches file is refused at start");
   }
-} catch (e) { ok(false, "threw", e?.stack ?? e); }
+});
 
 // ---- the assembled host: the tools and the sensor.* verbs
-{
+await part("the assembled host", async () => {
   mkdirSync(join(home, "bad"), { recursive: true });
   writeFileSync(join(home, "bad", "watches.json"), "{not json");
   let threw = false; try { openWatches({ dir: join(home, "bad"), checker: new Checker({ resolvePath: () => null, inside: () => false }), hostPath: () => null, deliver: () => true }); } catch { threw = true; }
   ok(threw, "a watches file that isn't one: refused at start, left as it is");
-  const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "hw"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+  const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "hw"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, watches: { every: { batch: 1000 } } });
   try {
     const p = H.pairingLink();
     const at = { url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw };
@@ -619,7 +635,7 @@ try {
     const bad = await H.tools.call(id, "watch", { kind: "command", command: "ls" });
     ok(bad.isError || /Not watching|must be one of|enum/.test(bad.text), "a command watch through the tool: refused", bad.text);
     const list = (await client.call("sensor.list", {})).result;
-    ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 75, "sensor.list: one overview of what can wake the agents, with the budget (50 + 25 for one conversation)", list);
+    ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 2000, "sensor.list: one overview of what can wake the agents, with the budget (2,000 a day)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
@@ -668,14 +684,16 @@ try {
     const rd = (await H.tools.call(id2, "chat_read", { conversation: id })).text;
     ok(/^this host, \d{4}-/m.test(rd) && !/^the person, /m.test(rd), "a wake read from another chat: said to be this host's, not the person's", rd.slice(0, 400));
   } finally { H.stop(); }
-}
+});
 // ---- a file watch follows the same reach as the model's own file reading (watches/reach.ts)
-{
+await part("a file watch's reach", async () => {
   const real = realpathSync(work), box = join(real, "box");
   mkdirSync(join(box, "d"), { recursive: true }); mkdirSync(join(real, "top"), { recursive: true });
   const within = (root, p) => p === root || p.startsWith(root + "/");
   const realHost = realpathSync(hostDir), paths = (p) => { const abs = underWork(real, p, [realHost]); if (!abs) return null; try { return realpathSync(abs); } catch { return abs; } };
   const inside = (p) => within(real, p) && !within(realHost, p);
+  // (the host's own file, there for what's refused below to be refused for its place, not for want of a file)
+  writeFileSync(join(hostDir, "host-keys.json"), "SECRET of the host\n");
   // (the conversation's model: strict, or with run on; with or without the watch tool's switch; or Claude Code)
   const strict = { cwd: box, strict: true, hostDir, allow: new Set(["gh"]) }, open = { ...strict, cwd: real, strict: false, allow: new Set(["gh", "run"]) };
   const setup = (name, first, extra = {}) => {
@@ -732,9 +750,10 @@ try {
       point("two.log"); writeFileSync(join(box, "two.log"), "from two\n"); appendFileSync(join(box, "one.log"), "from one\n"); ws.tick(); await settle();
       ok(armed.ok && /"from two"/.test(all(delivered)) && !/from one/.test(all(delivered)) && ws.list("c1")[0].spec.path === "/box/current.log", `a watch on a link${model.strict ? " (a strict model)" : ""}: pointed at another file in the folder, that file's lines are said and the old one's aren't`, { armed, d: all(delivered) });
       if (model.strict) {
-        point(to ? join(real, to) : join(hostDir, "host-keys.json")); if (to) appendFileSync(join(real, to), "SECRET again\n"); ws.tick(); await settle(); ws.tick(); await settle();
+        const own = to ? join(real, to) : join(hostDir, "host-keys.json");
+        point(own); appendFileSync(own, "SECRET again\n"); const there = /^SECRET.*\nSECRET again\n$/.test(readFileSync(link, "utf8")); ws.tick(); await settle(); ws.tick(); await settle();
         const w = ws.list("c1")[0];
-        ok(!/SECRET/.test(all(delivered) + JSON.stringify(ws.list("c1")) + JSON.stringify(ws.overview())) && (w.state === "ended" || ws.overview()[0].checked?.ok === false), `…then pointed ${to ? "out of its folder" : "at the host's own file"}: refused, nothing of it said`, { w, o: ws.overview(), d: all(delivered) });
+        ok(there && !/SECRET/.test(all(delivered) + JSON.stringify(ws.list("c1")) + JSON.stringify(ws.overview())) && (w.state === "ended" || ws.overview()[0].checked?.ok === false), `…then pointed ${to ? "out of its folder" : "at the host's own file"}: refused, nothing of it said`, { there, w, o: ws.overview(), d: all(delivered) });
       }
       ws.stop(); rmSync(link, { force: true });
     }
@@ -842,9 +861,9 @@ try {
     ok(/"for claude"/.test(all(delivered)), "…and their new lines said", all(delivered));
     ws.stop();
   }
-}
+});
 // ---- a conversation whose log couldn't be read at start isn't gone: its wakes are kept, its watches go on
-{
+await part("a log that can't be read", async () => {
   const opts = { dir: join(home, "state-g"), name: "lite", work: join(home, "hw-g"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
   let H = startHost(opts);
   let id;
@@ -863,9 +882,9 @@ try {
     const held = H.watches.held().find((x) => x.conversation === id);
     ok(held?.n === 1 && /delivery failed/.test(held.why) && H.watches.list(id).some((w) => w.state === "armed"), "a conversation whose log couldn't be read at start: its wake is kept (tried again later), its watches go on", { held: H.watches.held(), w: H.watches.list(id).map((w) => [w.state, w.ended]) });
   } finally { H.stop(); }
-}
+});
 // ---- a wake over a restart, and one the conversation's log can't take
-{
+await part("a wake over a restart", async () => {
   const { Chats } = await import("../src/chats/chats.ts");
   const root = join(home, "wakes");
   mkdirSync(join(root, "work"), { recursive: true });
@@ -890,7 +909,7 @@ try {
   const order = () => evs().filter((e) => e.params.id === "p2" && e.params.state === "dropped" || e.method === "chat.message" && e.params.id === "wake-2").map((e) => e.params.id);
   ok(C.wake(id, { id: "wake-2", text: "a comment" }) === true && await idle() && order().join() === "p2,wake-2", "…tried again once it can be: taken, after the receipt that was owed", order());
   C.stopAll();
-}
+});
 // ---- the host killed at any point around a wake's delivery: it reaches its agent, once, and counts once
 {
   const { Chats } = await import("../src/chats/chats.ts");
@@ -928,6 +947,7 @@ try {
     ["codex", "as its worker is given it", { event: (_, e) => onWay(e) }, true],
   ];
   process.env.STUB_INIT_DELAY_MS = "150";
+  await part("killed at each point", async () => {
   for (const [k, [agent, when, on, may]] of points.entries()) {
     let cut = false;
     const name = `kill${k}`, hook = (f) => f && ((root, x) => { if (!cut && f(root, x)) { cut = true; copy(root, `${name}-after`); } });
@@ -947,7 +967,8 @@ try {
     ok(got() === "" && told(c.C, id) === warned && !c.C.isRunning(id), "…and the start after that gives nothing, and says nothing more", got());
     c.stop();
   }
-  {
+  });
+  await part("stopped, a wake on its way", async () => {
     // (an ordinary stop, its worker still starting, and once it was given the wake)
     for (const may of [false, true]) {
       let a, n = 0;
@@ -963,8 +984,8 @@ try {
       else ok(may ? first === "A" && got() === "" && told(b.C, id) === 1 : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and the person is told" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
       b.stop();
     }
-  }
-  {
+  });
+  await part("another wake waits", async () => {
     // (another wake waits while the first is on its way: the first keeps its own count and its tries, and goes first)
     process.env.STUB_INIT_DELAY_MS = "1000";
     fresh();
@@ -997,7 +1018,8 @@ try {
     }
     ok(began === 4 && gave === 1 && i === 5, "a wake that ends the host each time its turn begins, another waiting: four goes, given up, then the other", { began, gave, i });
     const c = open(from); ok(evs(c.C, id2).filter((e) => e.method === "chat.notice" && /isn't tried again/.test(e.params.text)).length === 1, "…said once in its conversation"); c.stop();
-  }
+  });
+  await part("a log that fails, the last events", async () => {
   {
     // (its line "on its way" can't be written: its worker isn't given it, and it goes once it can be)
     process.env.STUB_INIT_DELAY_MS = "50";
@@ -1052,8 +1074,9 @@ try {
     at = t0 + 49 * 3_600_000; B.record("c1", "a", t0 + 25 * 3_600_000 - 60_000); const late = B.used();
     ok(one === 1 && again === 1 && !room && late === 0, "a wake counted again, after a kill or as it went again: one count, at the time it last went; found later than a day after, none", { one, again, room, late });
   }
+  });
   delete process.env.STUB_INIT_DELAY_MS;
-  {
+  await part("it goes again 23 hours later", async () => {
     // (it goes again 23 hours later: counted then, so with a budget of one the next waits a day from that; and one whose
     //  turn ends the host each time isn't tried for ever)
     const t0 = at; let from = "loop-0", id, given = 0, gave = 0;
@@ -1073,8 +1096,8 @@ try {
     at = t0 + 47 * 3_600_000 + 1; await free(b, id, 2);
     ok(early === "A" && ran(b.C, id).join() === "A,B", "…one that went again 23 hours later is counted then: with a budget of one, the next goes a day after that", { early, ran: ran(b.C, id) });
     b.stop();
-  }
-  {
+  });
+  await part("killed after the turn ran", async () => {
     // (it ran; the host was killed before its watches noted it, and starts again with the conversation busy)
     const a = open("ran", { accepted: (root) => copy(root, "ran-after", "watches") }), id = a.C.create("claude", "k").id;
     a.W.wake(id, "wake A"); await free(a, id, 1);
@@ -1085,7 +1108,8 @@ try {
     await free(b, id, 2);
     ok(ran(b.C, id).join() === "A,B" && b.B.used() === 2, "…killed after the turn ran, before that was noted, and busy at the next start: a wake that comes then goes alone, not with the first again", { ran: ran(b.C, id), used: b.B.used() });
     b.stop();
-  }
+  });
+  await part("counted, then killed", async () => {
   {
     // (counted, and the host killed before the wake was out of the held ones)
     const a = open("paid", { daily: 1, accepted: (root) => copy(root, "paid-after", "watches") }), id = a.C.create("claude", "k").id;
@@ -1107,5 +1131,6 @@ try {
     at = t0 + 86_400_000 + 60_000; const late = open1().room("c1");
     ok(!early && late, "a count saved by an older host, which says only when its first wake was: kept until a day after its last could have been", { early, late });
   }
+  });
 }
-done();
+await done();
