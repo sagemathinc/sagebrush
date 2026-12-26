@@ -23,6 +23,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
+import { circling, CUT_NUDGE, EMPTY_NUDGE, inExchange, LAST_REPLY, senderOf, STEER_PREFIX, TEXT_CALL_NUDGE, TOO_LONG, trimSession as trimmed } from "../../workspace/agent-chat/long-turn";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
  *  request's failure in our words (the fetch below says it; Pi's own message would be the SDK's "Connection error."). */
@@ -198,13 +199,7 @@ export function lacksWords(t: ToolSpec, a: Record<string, unknown> | null | unde
   const whole = Object.fromEntries(t.required.map((k) => { const v = a?.[k]; return [k, v === undefined || v === null ? `<${k}>` : typeof v === "string" && v.length > 80 ? `${v.slice(0, 80)}…` : v]; }));
   return `${t.name} needs ${lacks.join(" and ")} too${Object.keys(a ?? {}).length ? "" : " (none of its arguments came: they must be one JSON object)"}. Nothing was done. The whole call: ${t.name} ${JSON.stringify(whole)}`;
 }
-/** What an empty reply is answered with, once. */
-export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
-/** …and one cut off at its length, whose words so far the person has: at most CUT_MAX times. */
-export const CUT_NUDGE = "Your last reply was cut off at its length limit. Go on exactly where it stopped, without repeating anything or saying that it was cut.";
 const CUT_MAX = 3;
-export const ONE_LEFT = "You have one reply left: give your final answer now.";
-export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
 /** A reply whose whole text is a tool call written as JSON (gpt-oss does this, e.g. {"turn_meta": {...}} or
  *  {"name": "write", "arguments": {...}}): the tool and its arguments, if the tool is one of `names`; else null. */
 export function textToolCall(text: string, names: Set<string>): { name: string; args: Record<string, unknown> } | null {
@@ -235,6 +230,9 @@ export type PiRunOpts = RunOpts & {
   /** (with no step cap) the same tool call, identical arguments, REPEAT_PAUSE times in a row: asked before it runs
    *  again (true: go on, counted afresh; false: the call isn't run and the run ends, "aborted") */
   onRepeat?: (tool: string, times: number) => Promise<boolean>;
+  /** the same two, three or four calls over and over, each with the same result (CIRCLE_STOP times): asked before they go
+   *  round again, as onRepeat is. Without it the run ends there ("stuck") */
+  onCircle?: (tools: string[], calls: number) => Promise<boolean>;
   /** where the model is: waiting for its first token, streaming, or a tool running (the Working line's live figures) */
   onPhase?: (phase: "waiting" | "streaming" | "tool") => void;
   /** characters the model streamed (text, thinking or a tool call's arguments), as they come */
@@ -264,10 +262,14 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
   const failing = new Map<string, number>();
-  let stuck = false;
+  let stuck: string | null = null;
+  // (what a request is given of a long turn; the same few calls over and over, which get it nowhere)
+  const sent = senderOf(), rounds = circling();
   const callKey = (tool: string, args: unknown) => tool + " " + JSON.stringify(args ?? {}).replace(/\s+/g, " ");
   // (the calls in a row that are the same call, for onRepeat; the person's "Stop" there ends the run)
   let lastKey = "", streak = 0, repeatStopped = false;
+  const notRun = (why: string) => ({ content: [{ type: "text" as const, text: `Not run: ${why}.` }], details: { images: [] as string[] }, isError: true });
+  const stopIt = () => { repeatStopped = true; agent.abort(); return notRun("the person stopped the run"); };
   const agentTools: AgentTool<any>[] = o.specs.filter((t) => t.name !== "final").map((t) => ({
     name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
     // (a field missing: the whole right call, rather than Pi's list of errors. An edit without its revision goes to the
@@ -279,14 +281,24 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     },
     async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
       o.onPhase?.("tool");
+      // (the run is stopping: no later call of the same reply runs)
+      if (stuck) return notRun("the run is stopping");
       const k = callKey(t.name, params);
       if (k === lastKey) streak++; else { lastKey = k; streak = 1; }
       if (o.onRepeat && streak >= REPEAT_PAUSE) {
         const go = await o.onRepeat(t.name, streak).catch(() => false);
-        if (!go || o.signal.aborted) { repeatStopped = true; agent.abort(); return { content: [{ type: "text", text: "Not run: the person stopped the run." }], details: { images: [] }, isError: true }; }
-        streak = 0;
+        if (!go || o.signal.aborted) return stopIt();
+        streak = 0; rounds.clear();
+      }
+      const round = rounds.again(k);
+      if (round) {
+        if (!o.onCircle) { stuck = `the same ${round.length} calls over and over, with the same results`; return notRun("the same calls again; the run ends"); }
+        const go = await o.onCircle([...new Set(round.map((x) => x.split(" ")[0]))], new Set(round).size).catch(() => false);
+        if (!go || o.signal.aborted) return stopIt();
+        rounds.clear();
       }
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
+      rounds.add(k, r.text);
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
       return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
     },
@@ -300,6 +312,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     initialState: { systemPrompt: system, model: spec.model, thinkingLevel: spec.thinking, tools: agentTools, messages: o.session ? o.session.filter((m) => (m as { role?: string }).role !== "system") : history },
     streamFn: spec.stream({ maxTokens: o.maxTokens, temperature: o.temperature }),
     toolExecution: "sequential",
+    transformContext: async (all) => sent.of(all),
     identity: null as any,
     finishTurn: ({ message, toolResults }) => {
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
@@ -326,8 +339,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (stuck) return { action: "end" };
       // (the step cap: as our harness, a model turn is a step; one turn before it, the same note ours gives)
       if (calls >= o.maxSteps) return { action: "end" };
-      if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: ONE_LEFT, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER + t, timestamp: Date.now() });
+      if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: LAST_REPLY, timestamp: Date.now() });
+      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER_PREFIX + t, timestamp: Date.now() });
       return undefined;
     },
   });
@@ -396,14 +409,23 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
           errors.push(`turn ${s.turn}: ${s.tool} failed`);
           const k = callKey(s.tool!, s.args), n = (failing.get(k) ?? 0) + 1;
           failing.set(k, n);
-          if (n >= 3) stuck = true;
+          if (n >= 3 && !stuck) stuck = "the same failing call three times";
         }
         o.onStep?.(s);
       }
     }
   });
   // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
-  if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
+  if (!o.signal.aborted) try {
+    await agent.prompt(prompt);
+    // (longer than the model takes: less of it, and on from where it was)
+    while ((stop as RunResult["stop"]) === "error" && TOO_LONG.test(errors.at(-1) ?? "") && !o.signal.aborted && sent.less(agent.state.messages)) {
+      const all = agent.state.messages; let n = all.length; while (n && (all[n - 1] as { role?: string }).role === "assistant") n--;
+      agent.state.messages = all.slice(0, n);
+      errors.pop(); stop = "cap";
+      await agent.continue();
+    }
+  } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
   // (the calls it wrote as text: their rows done before the turn is; one that hasn't answered TEXT_RUN_MS after the model
   //  has says so, and holds up neither the turn nor what waits for its end)
@@ -413,55 +435,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     for (const x of textRuns) x.got({ text: "It didn't answer.", isError: true });
   }
   if (o.signal.aborted || repeatStopped) stop = "aborted";
-  else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
+  else if (stuck && stop === "cap") { stop = "stuck"; errors.push(`stopped after ${stuck}`); }
   if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);
   return { answer, stop, steps, turns: calls, tokensIn, tokensOut, prefillTps: null, decodeTps: null, cost, providers, errors, wallMs: Math.round(performance.now() - t0), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system") };
 }
 
-/** A chat's Pi transcript, kept with it: at most `chars` characters of it (JSON), whole exchanges dropped from the
- *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. A person's
- *  message is as Pi records a prompt (its content a list of parts) or as a history's (a string); a steer ("The person
- *  adds …") or one of our own nudges is in the middle of an exchange, never where one starts. */
-export const userTextOf = (m: AgentMessage): string | null => {
-  const x = m as { role?: string; content?: unknown };
-  if (x.role !== "user") return null;
-  if (typeof x.content === "string") return x.content;
-  return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
-};
-/** What stands in a transcript for steps cut away. */
-const STEPS_CUT = "[Earlier steps of this work were left out here, to make room. What they changed is as they left it.]";
-const NOT_A_START = new Set([EMPTY_NUDGE, CUT_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT, STEPS_CUT]);
-/** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
-const STEER = "The person adds, while you work: ";
-/** A turn of many steps, too long by itself: what was asked, and its latest steps. The results of its older calls are cut
- *  short first, then its first steps go, each call with its result. None: not even its last step fits. */
-function latestSteps(s: AgentMessage[], chars: number): AgentMessage[] {
-  const l = [...s], size = (m: unknown) => JSON.stringify(m).length + 1;
-  let n = JSON.stringify(l).length, at = 1;
-  for (let i = 0; i < l.length && n > chars; i++) {
-    const m = l[i] as any;
-    if (m?.role !== "toolResult" || !Array.isArray(m.content)) continue;
-    const cut = { ...m, content: m.content.map((p: any) => (p?.type === "text" && String(p.text ?? "").length > 300 ? { ...p, text: String(p.text).slice(0, 300) + " [… cut here, to make room]" } : p)) };
-    n -= size(m) - size(cut); l[i] = cut;
-  }
-  if (n > chars) n += STEPS_CUT.length + 60;
-  // (what the person added on the way is kept: it holds for the steps after it)
-  const added: AgentMessage[] = [];
-  while (at < l.length && (n > chars || (at > 1 && (l[at] as { role?: string }).role !== "assistant"))) { const m = l[at++]; if (userTextOf(m)?.startsWith(STEER)) added.push(m); else n -= size(m); }
-  return at === 1 ? l : at < l.length ? [l[0], ...added, { role: "user", content: STEPS_CUT, timestamp: 0 }, ...l.slice(at)] : [];
-}
-export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
-  let out = s;
-  // (the model's thinking goes back with what it said, whole, while there's room; too much of it goes first: a model needs
-  //  it for the calls of the turn it's in, and that turn is over)
-  if (JSON.stringify(out).length > chars) out = out.map((m) => ((m as { role?: string }).role === "assistant" && Array.isArray((m as AssistantMessage).content) ? { ...m, content: (m as AssistantMessage).content.filter((c) => c.type !== "thinking") } as AgentMessage : m));
-  while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); });
-    if (next <= 0) return latestSteps(out, chars);
-    out = out.slice(next);
-  }
-  return out;
-}
+/** A chat's Pi transcript cut to `chars` characters (long-turn.ts), the thinking of its turns first: they're over. */
+export const trimSession = (s: AgentMessage[], chars = 60_000): AgentMessage[] => trimmed(s, chars, true);
 
 // ---- WebLLM (or any of our backends) as a Pi provider: each turn one JSON step by grammar, as a native tool call
 const FINAL: ToolSpec = { name: "final", args: { answer: { type: "string" } }, required: ["answer"], doc: "the end: your answer to the person" };
@@ -552,9 +532,9 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
       for (const m of ctx.messages) {
         if (m.role === "user") {
           const words = typeof m.content === "string" ? m.content : m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n");
-          if (words.startsWith(STEER) && current > 0) { msgs[current].content += "\n\n" + words; continue; }
+          if (words.startsWith(STEER_PREFIX) && current > 0) { msgs[current].content += "\n\n" + words; continue; }
           say("user", words);
-          if (!NOT_A_START.has(words)) current = msgs.length - 1;
+          if (!inExchange(words)) current = msgs.length - 1;
         }
         else if (m.role === "assistant") {
           const tc = m.content.find((c): c is ToolCall => c.type === "toolCall");

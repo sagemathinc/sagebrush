@@ -22,7 +22,7 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+  /** settings: temperature, the step cap (unset: stepsOf; 0: unlimited), tokens per step, its context (a model on
    *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
   maxSteps?: number;

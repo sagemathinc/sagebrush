@@ -130,6 +130,23 @@ for (const [raw, want, why] of [
   ok(t2.length === 0 || t2[0].role === "user" && !String(t2[0].content).startsWith("The person adds"), "a steer is never where a kept transcript starts", t2.map((m) => m.role));
 }
 
+// ---- the same few calls over and over with no one to ask: the run ends there. With someone, only once they go round again
+{
+  let turns = Infinity;
+  const call = (n) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `c${n}`, type: "function", function: { name: "look", arguments: JSON.stringify({ at: n > turns ? 9 : n % 3 }) } }] }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`;
+  const say = `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: "assistant", content: "Done." }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+  const go = async (most, o = {}) => {
+    const s = await stand((n) => ({ status: 200, sse: n > most ? say : call(n) })), at = [];
+    const r = await runAgentPi(piOpenAI({ base: s.base, key: () => "sk-test", model: "m" }), { async call(_n, a) { return { text: `there: ${a.at}` }; } }, "look around", { maxSteps: Infinity, maxTokens: 100, temperature: 0, signal: AbortSignal.timeout(20_000), specs: [{ name: "look", args: { at: { type: "integer" } }, required: ["at"], doc: "look" }], system: "s", ...o, ...(o.onCircle ? { onCircle: async (...x) => { at.push([s.n, ...x]); return o.onCircle(); } } : {}) });
+    s.close(); return { r, n: s.n, at };
+  };
+  const alone = await go(200), over = await go(30, { onCircle: async () => true }), on = await go(65, { onCircle: async () => true });
+  turns = 30; const other = await go(33, { onCircle: async () => true });
+  ok(alone.r.stop === "stuck" && alone.n === 31 && /the same 3 calls over and over/.test(alone.r.errors.at(-1)), "three calls ten times over, nobody to ask: the run ends, and says why", { n: alone.n, stop: alone.r.stop, e: alone.r.errors });
+  ok([over, other].every((x) => x.r.answer === "Done." && !x.at.length), "…an answer after the tenth time, or another call: nothing is asked", [over.at, other.at]);
+  ok(on.r.answer === "Done." && JSON.stringify(on.at) === JSON.stringify([[31, ["look"], 3], [61, ["look"], 3]]), "…told to go on: counted afresh", on.at);
+}
+
 // ---- a provider's error that repeats the key: the key in none of the run's errors, nor in the chat's error
 const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
 {

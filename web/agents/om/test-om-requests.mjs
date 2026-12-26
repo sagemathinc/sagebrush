@@ -311,10 +311,12 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
 //      request has them from the chat's own words
 {
   const L = browserLoc(); await L.create("/nine.txt", enc.encode("nine kilobytes, line by line\n".repeat(320)));
-  const c = chat(L), a = c.send("say"); await c.idle();
-  for (let i = 0; i < 9; i++) { c.send('call {"name":"read","args":{"path":"browser:/nine.txt"}}'); await c.idle(); }
-  const e = c.send("say"); await c.idle();
-  ok(count(c.asked(e).body, `answer${a}`) === 1, "a long chat's first exchange, cut from the kept transcript: the next request still has it, from the chat", { len: c.asked(e).body.length, turns: c.t.omSession.turns });
+  const c = chat(L), words = [];
+  for (let i = 0; i < 40; i++) { words.push(c.send(i % 9 ? 'call {"name":"read","args":{"path":"browser:/nine.txt"}}' : "say")); await c.idle(); }
+  // (the request after the first cut: its last turns are the model's own, what they read with them; the ones before as said)
+  const at = words.findIndex((w) => c.asked(w).body.includes("[Earlier in this conversation")), own = (w) => JSON.parse(c.asked(w).body).messages.filter((m) => m.role === "tool").length;
+  ok(at > 20 && own(words[at]) > 5 && own(words[at + 1]) >= own(words[at]), "a long chat, cut: the next request has its latest turns, what they read too, and so has the one after", { at, own: words.map(own).slice(at - 1, at + 3) });
+  ok(at > 20 && [0, 1].every((k) => words.slice(at - 20, at + k).every((w) => count(c.asked(words[at + k]).body, `SAY: ${w}`) === 1)), "…and those before them as the chat has them, each once", words.slice(at - 20, at).map((w) => count(c.asked(words[at]).body, `SAY: ${w}`)));
 }
 // ---- the working folder named in one tab, a file of the old one opened again in another: both kept
 {

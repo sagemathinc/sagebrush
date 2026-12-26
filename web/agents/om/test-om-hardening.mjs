@@ -211,7 +211,7 @@ try {
   await ev(`(() => { document.querySelector(".thread.on").closest(".trow").querySelector(".thread-more").click(); [...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Agent and model…").click(); return true; })()`);
   await until(`!!document.querySelector("dialog.om-set-dlg .om-steps")`);
   const steps = await ev(`(() => { const s = document.querySelector("dialog.om-set-dlg .om-steps"), was = [s.value, [...s.options].map((o) => o.textContent).join()]; s.value = "12"; s.onchange(); document.querySelector("dialog.om-set-dlg").close(); return was; })()`);
-  ok("OM-steps", steps[0] === "50" && steps[1] === "12,24,50,100,200,500,Unlimited", "the chat's ⋯, Agent and model…: the same window, with Max steps", steps);
+  ok("OM-steps", steps[0] === "0" && steps[1] === "12,24,50,100,200,500,Unlimited", "the chat's ⋯, Agent and model…: the same window, with Max steps", steps);
   await say("WANDER", `!!document.querySelector("#log .settings-link") && document.querySelector('#stop').hidden`);
   await ev(`(document.querySelector("#log .settings-link").click(), true)`);
   ok("OM-limit", /Stopped after 12 steps\. Say "go on" to let it continue, or raise the limit in Model settings\./.test(await ev(`document.getElementById("log").innerText`)) && await until(`document.activeElement?.matches("dialog.om-set-dlg[open] .om-steps")`, 3000).catch(() => false), "at the limit: what to do, and its link opens the settings at Max steps");
