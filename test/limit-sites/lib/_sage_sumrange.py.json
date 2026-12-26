@@ -1,0 +1,92 @@
+{
+ "lib/_sage_sumrange.py ::  :: MAX_ALL_BITS = 10**8 # all terms together [107] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: MAX_BITS = 10**7 # one number [107] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: MAX_DEGREE = 1000 # closed forms of higher powers take minutes #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "past it the terms are added, or the sum stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: MAX_POINTS = 10000 # [106] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: MAX_SIZE = 4 * 10**5 # terms that aren't rational: their length in all [107] #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py ::  :: _NOT_KNOWN = (TypeError, ValueError, ArithmeticError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "the exceptions read as 'no answer from this way'; the next way is tried"
+ },
+ "lib/_sage_sumrange.py :: _Doubles.power :: if abs(n) * _math.log2(abs(b) + 2) > MAX_BITS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a power this long isn't made as an exact number; the sum goes on another way, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _add_up :: if _rational(t) is None and len(t._s) * count > MAX_SIZE: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _add_up :: if bits > MAX_ALL_BITS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _add_up :: if size > MAX_SIZE and count > 100: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _guard :: if size > MAX_BITS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _high_power :: \"\"\"Is there a power of v in e whose exponent is a number past MAX_DEGREE?\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "past it the terms are added, or the sum stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _high_power :: if q is not None and q > MAX_DEGREE: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "past it the terms are added, or the sum stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: _ratio :: q = q.limit(**{str(v): SR(oo)}) #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a limit in the sense of analysis: it is no cap"
+ },
+ "lib/_sage_sumrange.py :: _value :: except NotImplementedError: # a number too long for the engine #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "the engine's own refusal is caught here; the sum stays a sum"
+ },
+ "lib/_sage_sumrange.py :: check :: raise ValueError(\"summation limits must not depend on the summation variable\") #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "the ends of a sum are its limits in mathematics: it is no cap"
+ },
+ "lib/_sage_sumrange.py :: sum_range :: if exactly and count <= MAX_POINTS: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ },
+ "lib/_sage_sumrange.py :: sum_range :: if floats and count <= MAX_POINTS and (free or not (symbolic and closes and closes(fx))): #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "how many terms, or how many bits, are added one by one; past it the sum goes to its closed form or stays a sum, so nothing is refused"
+ }
+}
