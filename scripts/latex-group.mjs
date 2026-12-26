@@ -29,6 +29,7 @@ export const LATEX_LAZY = {
   INTERNALS: "dist/sagebrush-latex-internals.js",
   DOCNAMES: "dist/sagebrush-latex-docnames.js",
   NATBIB: "dist/sagebrush-latex-natbib.js",
+  PROGRAMMING: "dist/sagebrush-latex-programming.js",
   REFNAMES: "dist/sagebrush-latex-refnames.js",
   SAGESHOW: "dist/sagebrush-latex-sageshow.js",
   PYTHONTEX: "dist/sagebrush-latex-pythontex.js",
@@ -110,6 +111,9 @@ export const LATEX_LAZY_CAPS = {
   NATBIB: kib("the LaTeX natbib chunk", 16, 7),
   // (the presenter, present.ts with overlay.ts: fetched only when Present is pressed)
   PRESENT: kib("the LaTeX presenter's chunk", 7, 3),
+  // (TeX programming, engine/programming.mjs: fetched when a document has \newcount, \loop, \ifmmode or \MakeUppercase,
+  //  or loads ifthen or etoolbox)
+  PROGRAMMING: kib("the LaTeX programming chunk", 37, 15),
   // (PythonTeX's results pass, engine/pythontex.mjs: fetched only when a document has a result to read back, never for
   //  one that only has PythonTeX items)
   PYTHONTEX: kib("the LaTeX PythonTeX results chunk", 6, 3),
