@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, clearDatabases, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
+import { plainBox } from "../plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -96,7 +97,7 @@ try {
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /** The page loaded at `query`, its storage as `setup` leaves it (after a first load cleared it). */

@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -79,7 +80,7 @@ try {
     const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
     const seen = async (expr, ms = 10000) => { const at = Date.now(); while (Date.now() - at < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } return false; };
     const until = async (expr, ms = 20000) => { if (!(await seen(expr, ms))) throw new Error("timeout: " + expr + "\n" + (await ev(`document.getElementById("log")?.innerText.slice(-1500) + "\\nbox: " + document.getElementById("editor")?.innerText`).catch(String))); };
-    await send("Runtime.enable"); await send("Page.enable");
+    await send("Runtime.enable"); await send("Page.enable"); await plainBox(send);
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     const front = () => send("Page.bringToFront");
     const go = async (query) => { await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next${query}` }); await sleep(200); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbChatStore`); await sleep(400); };

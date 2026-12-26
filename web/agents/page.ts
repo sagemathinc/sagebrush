@@ -67,7 +67,8 @@ import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
 import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
-import { fileOnWay, mdWanted, mountMd } from "./page/md-composer";
+import { mdWanted, mountMd } from "./page/md-composer";
+import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
 import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
@@ -77,12 +78,12 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
 import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
@@ -266,7 +267,7 @@ const addLine = (chat: string, line: string) => {
   const conv = hostAgents?.nowId(chat) ?? chat;
   // (what is there kept as it is, every space of it; the line after a blank line)
   const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
-  if (draftOf === conv) { editor.add(join(editor.value)); putDraft(conv, editor.value, true); }
+  if (draftOf === conv) { editor.add(join(editor.value), true); putDraft(conv, editor.value, true); }
   else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
@@ -281,7 +282,8 @@ const attachments = mountAttach({
   toast: (t) => toast(t, 6000),
   inText: "#editor .me",
   pictures: () => !!editor.addFiles,
-  ...(mdWanted() ? { saved: pictures.put, onWay: fileOnWay, ready: () => mdBox?.open() ?? Promise.resolve() } : {}),
+  onWay: filesAdding,
+  ...(mdWanted() ? { saved: pictures.put, ready: () => mdBox?.open() ?? Promise.resolve() } : {}),
   anyFile: (conv) => hasOpenModel(conv),
   elsewhere: (conv) => hostAgents?.attach(conv) ?? null,
   attaching: (conv, on) => hostAgents?.attaching(conv, on),
@@ -297,6 +299,8 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   asFile: () => { const c = draftOf || current().id; return hasOpenModel(c) || !!hostAgents?.attach(c); },
   attaching: (chat, on) => hostAgents?.attaching(chat, on),
   picture(src, ready) {
+    const own = pictures.inText(src);
+    if (own !== undefined) return own;
     const chat = draftOf || current().id, it = pictures.get(chat, src);
     if (!it && !pictures.full()) void pictures.load(chat, src).then((ok) => { if (ok) ready(); });
     return it?.url ?? null;
@@ -401,7 +405,8 @@ async function newInBrowser() {
   if (!(await leaveFiles())) return;
   if (delegateUi.showing() !== null) delegateUi.close();
   if (!(await mayLeaveThread())) return;
-  session.newThread();
+  // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
+  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();
