@@ -2526,7 +2526,7 @@ class Graph(GenericGraph):
         result = []
         if return_group:
             from sage_permgroup import PermutationGroup
-            group = PermutationGroup(domain=list(self))
+            group = PermutationGroup([], domain=list(self))
             group._gens = generators or group._gens
             group._cache.update(order=size, is_transitive=len(parts) <= 1)
             result.append(group)

@@ -78,6 +78,10 @@
    "DEV_AUTH_TOKEN": {
     "type": "secret"
    },
+   "SIGN_OUT_EVERYWHERE": {
+    "type": "text",
+    "value": "1"
+   },
    "SYNC_ACCOUNT": {
     "type": "durable-object",
     "worker": "sagebrush-site-dev",
