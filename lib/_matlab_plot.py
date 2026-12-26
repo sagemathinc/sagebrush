@@ -1647,8 +1647,15 @@ class Legend(AxesPart):
         self.touch()
 
 
+def _draw_own(ax, mx, layer):
+    """the objects that draw themselves (lib/_matlab_fn/graphics_regions.py), under ("bottom") or over ("top") the plots"""
+    for c in _drawn(ax.children):
+        if hasattr(c, "draw") and c.valid and _m._text(c.props["Visible"]) != "off":
+            c.draw(ax, mx, layer)
+
+
 def _legend_objects(ax):
-    return [c for c in ax.children if isinstance(c, (Line, Scatter, Bar, Patch, Contour, Histogram, ConstantLine, Quiver)) and c.valid
+    return [c for c in ax.children if (isinstance(c, (Line, Scatter, Bar, Patch, Contour, Histogram, ConstantLine, Quiver)) or hasattr(c, "IN_LEGEND")) and c.valid
             and getattr(c, "in_legend", True) and _m._text(c.props.get("HandleVisibility", _m.Char("on"))) != "off"]
 
 
@@ -5170,6 +5177,7 @@ def _draw_axes(ax, mx, mfig):
     global _FLIP
     _FLIP = _m._text(ax.props["YDir"]) == "reverse"
     labels = _legend_labels(ax)
+    _draw_own(ax, mx, "bottom")
     for c in _drawn(ax.children):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
@@ -5245,6 +5253,9 @@ def _draw_axes(ax, mx, mfig):
                 mx.axvline(_f(c.props["Value"]), color=col, linestyle=ls)
             else:
                 mx.axhline(_fy(_f(c.props["Value"])), color=col, linestyle=ls)
+        elif hasattr(c, "draw"):
+            c.draw(ax, mx, "children", label)
+    _draw_own(ax, mx, "top")
     _set_title(ax, mx)
     if _text_value(ax.xlabel.props["String"]):
         mx.set_xlabel(_tex(ax.xlabel, _text_value(ax.xlabel.props["String"])))
@@ -6158,7 +6169,11 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
         elif isinstance(c, Patch):
             faces += _patch_faces(c, proj, cmap, clim, _shader(ax, proj, c))
     faces.sort(key=lambda f: f[0])
-    if faces:
+    flat = [c for c in ax.children if hasattr(c, "flat3d") and c.valid and _m._text(c.props["Visible"]) != "off"]
+    if flat:
+        from _matlab_fn.graphics_regions import paint3d
+        paint3d(ax, mx, proj, flat, faces)
+    elif faces:
         mx._add(_Faces([f[1:] for f in faces]))
     # (the legend's entries, in the children's order, as in 2-D)
     shown = ax.legend is not None and _m._text(ax.legend.props["Visible"]) == "on" and bool(ax.legend.shown())
@@ -6195,6 +6210,8 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
                 _draw_line(c, mx, label, xy=xy)
             else:
                 _draw_scatter(c, mx, label, cmap, clim, xy=xy)
+        elif hasattr(c, "over3d"):
+            c.over3d(ax, mx, proj, label)
         elif isinstance(c, Text):
             p = _vec(c.props["Position"]) + [0.0, 0.0]
             q = proj(p[0], p[1], p[2])

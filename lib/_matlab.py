@@ -15386,7 +15386,7 @@ def _handle_blocks(v):
         return v.blocks()
     if name == "Figure":
         name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
-    keys = list(v.props)[:12]
+    keys = v.shown_keys() if hasattr(v, "shown_keys") else list(v.props)[:12]
     if name == "Line":
         # (a Line's short display in the order its page shows: the style first, then the data)
         first = ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor", "XData", "YData", "ZData", "ThetaData", "RData"]
