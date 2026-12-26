@@ -52,6 +52,7 @@ About 9,900 ordinary programs were run in Rill and in R 4.5.3. Beside the wanted
 - `summary(d, NULL)` and `summary(s, NULL)` give the summary; in R they are errors ("invalid second argument of length 0").
 - `round.Date(d)` called by its full name gives the rounded dates; R stops with "generic function not specified". `round(d)` is the same in both.
 - `diff(d, na.rm = stop("x"))` is an error; R never evaluates an argument that diff() passes over.
+- `diff(d, units = NULL)` is `diff(d)`, in days; in R it is an error ("missing value where TRUE/FALSE needed").
 - formatC() of a time difference gives R's text without the attribute `units` that R prints under it.
 - all.equal() of a date or a time difference with a text, a factor, a matrix or NULL is refused, and so is one with names beside another class; R lists what differs.
 - A tibble with a column of time differences isn't printed (R heads it `<drtn>`), and `factor(as.Date(Inf))` is refused.
