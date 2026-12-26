@@ -386,6 +386,9 @@ def target(R, o):
     if alone == "quotient":
         T = _r.common_parent(R, P)
         return (T._base, T._laurent) if _s._series_base(T) else None
+    N = P.ring() if _is_fraction_field(P) else P
+    if B is _s._sa().SR and _r._poly(N) and N.base_ring() is B and _s._names(N) == (R._name,):
+        return B, R._laurent or N is not P  # (SR['t'] and its fractions beside a series in t)
     if _s._symbolic_base(B) and not _s._series_base(P):
         raise Undecided  # (every polynomial and fraction is a symbolic constant)
     if _r.involved(R) or _r.involved(P):

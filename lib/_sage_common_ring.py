@@ -77,7 +77,13 @@ def _poly(R):
     return _c._is_poly_ring(R) or type(R).__name__ == "_TowerRing"
 
 
-def describe(R):
+def layered(R):
+    """Whether R is a ring of polynomials, over a ring of series too: K[[z]][y], which has no common ring here
+    beside fractions, but can contain other rings."""
+    return _poly(R) or type(R).__name__ == "_SeriesPolynomialRing"
+
+
+def describe(R, poly=_poly):
     """(ring of numbers, layers from inside to outside) of the ring R, a layer (kind, names); a series
     variable whose name its own coefficients have already is a variable of its own, x' for x.
 
@@ -97,7 +103,7 @@ def describe(R):
                 raise _unsupported(R)
             out.append((L if R._laurent else S, (str(R._name),)))
             R = R._base
-        elif _poly(R):
+        elif poly(R):
             out.append((P, tuple(str(n) for n in _s._names(R))))
             R = R.base_ring()
         else:
@@ -139,12 +145,23 @@ def outer_variable(R, Q):
 
 def _outer_variable(R, Q):
     P0 = Q.ring() if _c._is_fraction_field(Q) else Q
-    if not (_poly(P0) and _poly(P0.base_ring())):
+    if not _poly(P0) or [str(n) for n in _s._names(P0)] != [str(R._name)]:
         return False
-    outer = [str(n) for n in _s._names(P0)]
-    if outer != [str(R._name)]:
+    if _twice(P0):
+        # (y over k(y): the outer y is the series variable, unless the coefficients contain the whole ring)
+        return not lies_in(Q, R._base)
+    if not _poly(P0.base_ring()):
         return False
     return _keeps_order(describe(P0)[1], describe(R._base)[1]) is False
+
+
+def _twice(Q):
+    """Whether two variables of Q have one name, as in k(y)[y]: no names tell which is which."""
+    try:
+        names = _names_of(describe(Q)[1])
+    except NotImplementedError:
+        return False
+    return len(set(names)) < len(names)
 
 
 def _keeps_order(q, c):
@@ -164,7 +181,7 @@ def _keeps_order(q, c):
 
 def lies_in(Q, C):
     """Whether the ring of polynomials Q, or its fractions, lies in the coefficient ring C as it stands: C has the
-    variables of Q in the same order, fractions where Q has them, and the numbers.  Another polynomial converts to a
+    variables of Q in the same order, fractions where Q has them, and the numbers; polynomials lie in series too.  Another polynomial converts to a
     series over C by its coefficients.
 
     EXAMPLES::
@@ -176,10 +193,22 @@ def lies_in(Q, C):
     if Q is C or _s._same_ring(Q, C):
         return True
     try:
-        (A, q), (B, c) = describe(Q), describe(C)
+        (A, q), (B, c) = describe(Q), describe(C, layered)
     except NotImplementedError:
         return False
-    if any(k in (S, L) for k, _ in c) or not _lies_in(q, c):
+    if _twice(Q):
+        # (it lies only in what is built on it)
+        while _c._is_fraction_field(C) or layered(C):
+            C = C.ring() if _c._is_fraction_field(C) else C.base_ring()
+            if _s._same_ring(Q, C):
+                return True
+        return False
+    if any(k in (S, L) for k, _ in c):
+        # (level by level too where one of C is a ring of series: k[z][y] in k[[z]][[y]])
+        kind = {n: (P, S, L).index(k) for k, names in c if k != F for n in names}
+        if not _keeps_order(q, c) or any(k == F or (P, S, L).index(k) > kind[n] for k, names in q for n in names or (None,)):
+            return False
+    elif not _lies_in(q, c):
         return False
     sa = _s._sa()
     return A is B or _closed(c) and A is sa.QQ and B is sa.ZZ or _c.coerces(A, B)
@@ -202,7 +231,7 @@ def described(R1, R2):
             if outer_variable(R, Q):
                 base, layers = out[i]
                 top = tuple(l for l in layers if l[0] == F and l is layers[-1])
-                if top and not R._laurent:
+                if top and not R._laurent and not _twice(Q):
                     raise NoCommonRing("the fractions in %s are Laurent series there" % R._name)
                 out[i] = base, layers[:len(layers) - len(top) - 1] + ((P, (str(R._name) + "'",)),) + top
         known["described"] = tuple(out)
@@ -908,6 +937,12 @@ def convert(x, R, M):
     ring = Levels(describe(M), M._dp, (M, R))
     r = ring.image(x, R)
     return r if ring.whole(r) else _s.Series(M, 0, [r], None)
+
+
+def variables(M):
+    """The variables of the coefficients of the ring of series M, by name, as elements of the coefficient ring."""
+    L = Levels(describe(M), M._dp, (M,))
+    return L.gens[len(L.layers) - 1]
 
 
 def by_names(A, M):
