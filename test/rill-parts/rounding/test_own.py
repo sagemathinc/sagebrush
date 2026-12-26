@@ -798,9 +798,9 @@ def test_points_5_and_6():
     for y in (1e-9, 1e-100, 1e-160):                              # modulus just above 1 (P22)
         p = complex_power(complex(1, y), complex(INF, 0))
         ok('point 5, near modulus 1', p.real == INF and complex_power(complex(1, y), complex(-INF, 0)) == 0, p)
-    for w in (2., -1., 1e300, -1e300, 2. ** 60, 1.):
+    for w in (2., -1., 1.):
         ok('point 5, missing base', complex_power(None, complex(w)) is None, w)
-    for w in (.5 + 0j, 2 + 1j, complex(INF, 0), complex(NAN, 0)):
+    for w in (.5 + 0j, 2 + 1j, complex(INF, 0), complex(NAN, 0), 1e300 + 0j, -1e300 + 0j, 2. ** 60 + 0j):      # large whole ones as R 4.5.3 has them (P23)
         p = complex_power(None, w)
         ok('point 5, missing base', p.real != p.real and p.imag != p.imag, w)
     # 6
