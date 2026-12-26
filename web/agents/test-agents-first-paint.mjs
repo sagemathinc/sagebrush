@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +67,7 @@ try {
     T.click = async (sel) => { const p = await T.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
     T.close = () => fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).then(() => cdp.close());
     await T.send("Runtime.enable");
-    await T.send("Page.enable");
+    await T.send("Page.enable"); await plainBox(T.send);
     await T.send("Network.enable");
     await T.send("Network.setCacheDisabled", { cacheDisabled: true });
     await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });

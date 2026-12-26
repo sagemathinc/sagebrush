@@ -42,7 +42,7 @@ H.emit(B.task, { type: "turn_started" });
 H.emit(B.task, { type: "message_revised", message: "m1", revision: 1 });
 H.emit(B.task, { type: "text_delta", message: "m1", revision: 1, text: "Plotting the first terms." });
 
-const Br = await browser();
+const Br = await browser({ plain: true });
 try {
   const P = await Br.tab();
   // (SHOTS=<dir>: a picture of the page at each step, for a person to look at)
@@ -1002,7 +1002,7 @@ try {
   // ---- a page loaded, and left open, with its agent out of reach: the updates go at the grant's own end (each in a
   //      fresh browser, on the test's clock: timers of a minute and more fire only as it moves)
   for (const name of ["not remembered", "remembered", "lost before the reload"]) {
-    const remember = name === "remembered", B3 = await browser(), H3 = delegateHost({ version: "0.8.13", session: "U".repeat(43) }), H4 = delegateHost();
+    const remember = name === "remembered", B3 = await browser({ plain: true }), H3 = delegateHost({ version: "0.8.13", session: "U".repeat(43) }), H4 = delegateHost();
     const toAllow = async (T) => {
       await T.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
       await T.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
