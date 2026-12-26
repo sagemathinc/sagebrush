@@ -3,7 +3,8 @@
 // it, and is filled from what was last known here (host-facts.ts), then corrected in place.
 //   - Its longer parts, the list of sign-ins and the version with its updates, are shown in its place, as large as it is,
 //     with a way back; what's longer scrolls in there.
-//   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), forgetting it) is closed: opened by the person,
+//   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), whether it
+//     works with the person's other hosts (host-together.ts), forgetting it) is closed: opened by the person,
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
 import { openLink, type HostLink, whyAway } from "./host-live";
@@ -11,6 +12,7 @@ import { signIns } from "./host-accounts";
 import { asYou, NOT_KNOWN } from "../../workspace/hostlink/deployment";
 import { pairedBrowsers } from "./host-browsers";
 import { factsOf } from "./host-facts";
+import { together } from "./host-together";
 import { updatesOf, versionLine } from "./host-update";
 import { hooks, saysWaits } from "./hooks";
 
@@ -51,9 +53,9 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
-  const id = el("dd", { textContent: r.id }), reached = el("dd", { textContent: r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${r.port}` }), paired = pairedBrowsers(link, facts), down = el("p", { className: "muted" });
+  const id = el("dd", { textContent: r.id }), reached = el("dd", { textContent: r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${r.port}` }), paired = pairedBrowsers(link, facts), others = together(link), down = el("p", { className: "muted" });
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el), paired.note,
+    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el), paired.note,
     el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
@@ -86,10 +88,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     plain.classList.toggle("on", facts.deployment === "account");
     other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.draw(); si.draw(); drawVersion();
+    paired.draw(); others.draw(); si.draw(); drawVersion();
   }
-  link.state.add(draw); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
-  d.addEventListener("close", () => { link.state.delete(draw); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  link.state.add(draw); link.notify.add(others.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
+  d.addEventListener("close", () => { link.state.delete(draw); link.notify.delete(others.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
   show(first); draw();
   d.showModal();
   if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }

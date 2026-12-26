@@ -18,8 +18,6 @@ export type Note = {
   source?: { conversation: string };
   provenance: Provenance;
   replaces?: string; superseded_by?: string;
-  /** (a global one) superseded by this host's own word: the person confirmed or wrote the newer one here alone */
-  superseded_here?: true;
   pinned?: boolean; archived?: boolean; private?: boolean;
   /** a lesson: words for the moments it matters (shown with it; matched against what an agent is about to do later) */
   triggers?: string[];
@@ -40,7 +38,7 @@ export type Note = {
   mac?: string;
   /** (in memory only, never written) its file wasn't written by this host: its MAC is missing or wrong */
   untrusted?: true;
-  /** a global one that says it's the person's word, from where that can't be told here: it waits for the person */
+  /** a global one signed by a browser that isn't known here: it waits for the person */
   claims?: true;
   /** a global one the person signed a version of: only they change it */
   signed?: true;
@@ -65,6 +63,10 @@ export const NOTE_MAX = 16_000, DESC_MAX = 200;
 export const TRIGGERS_MAX = 10;
 /** why there's no private note for every host */
 export const PRIVATE_GLOBAL = "a private note's scope is host or a group: it never leaves its host";
+/** Whether a note is for every agent on every host: then only the page has the person's word on it, signed. (A handoff
+ *  stays on its host.) */
+export const forEvery = (n: { scope?: unknown; kind?: unknown }) => n.scope === "global" && n.kind !== "handoff";
+export const EVERY = "a note for every agent on every host is written and changed in Memory on the page, under Every host, not on one host (reload the page if it isn't there; one that only this host has can be hidden here)";
 /** Whether a note in a file is marked as the person's word there: a decision or profile they confirmed, a brief they
  *  approved, in the words it has (one edited since waits, as it does where it's from). It means nothing by itself: only
  *  the person says, as they upload the file, that its marks hold here. */

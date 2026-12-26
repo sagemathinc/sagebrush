@@ -1,0 +1,22 @@
+// That the person's hosts work together (host/docs/global.md): signed by this browser once for each host it's paired with,
+// from what it pinned as it paired (the host's own word has no part in it), and taken back when the person turns that off
+// or forgets the host. Their hosts go by it (host/src/peers/peers.ts); in this page nothing does.
+import { type HostData, sayOf } from "../../../host/src/global/hostword";
+import { oneLine } from "../../../host/src/memory/read";
+import type { Copy } from "./copy";
+
+export type Host = { id: string; name: string; key: string };
+export function openTogether(copy: Copy) {
+  const nameOf = (h: Host) => oneLine(h.name).slice(0, 80) || "a host";
+  const make = (h: Host, linked: boolean) => copy.make("host", h.key, { id: h.id, name: nameOf(h), linked } satisfies HostData, "person");
+  return {
+    /** The person says whether that host works with their others. */
+    say: (h: Host, linked: boolean) => copy.turn(() => make(h, linked)),
+    /** This browser is connected to a host it's paired with, and has all that host has: its yes, where no browser known here
+     *  said one. Where anybody said no, only the person changes that: with the switch, or by pairing (`again`: just now). */
+    met: (h: Host, again: boolean) => copy.turn(async () => {
+      const l = copy.of(h.key), on = sayOf(l.filter((k) => k.person))?.linked;
+      if (again ? on !== true : on === undefined && !l.some((k) => k.rec.data.linked === false)) await make(h, true);
+    }),
+  };
+}

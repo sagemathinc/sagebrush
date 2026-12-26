@@ -78,6 +78,8 @@ export type BoardOptions = {
   person?: Person;
   /** a global thread's next records (global/board.ts), after which `adopt` has it as they make it; false: not kept */
   global?: (thread: string, records: GlobalWrite[], who: Author) => boolean;
+  /** whether nothing is kept any more of a global thread but what this board has (global/store.ts clear) */
+  over?: (thread: string) => boolean;
   /** who claimed a global thread, as its records say now (global/board.ts): the one that has it, then the later ones */
   claims?: (thread: string) => (Claim & { until: number })[];
   /** what a kept proposal's note is now (board/kept.ts) */
@@ -187,6 +189,7 @@ export function openBoard(o: BoardOptions) {
   }
   const NAMED = "a group or a handle it names has a key this host knows in it";
   const NOT_KEPT = "it couldn't be kept on this host: try again later";
+  const notKept = (t: Thread) => no(t.scope === "global" && o.over?.(t.id) ? "nobody has said anything in that thread for weeks, and only this host still has it: start a new one that says what it's about" : NOT_KEPT);
   /** An agent's change to a thread: this host's own is written as it is now; a global one is what its records make, this
    *  change's among them. */
   function keep(t: Thread, records: GlobalWrite[], who: Author): Thread | null {
@@ -341,7 +344,7 @@ export function openBoard(o: BoardOptions) {
     // (its result, board_done's, still goes in a full one)
     if (t.posts.length >= POSTS_MAX) return no(`that thread has its ${POSTS_MAX} posts: start a new one that sums it up`);
     const p = make(who, kind, text as string), next = { ...t, updated: p.at, posts: [...t.posts, p] }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind, text: p.text } }], who);
-    if (!kept) return no(NOT_KEPT);
+    if (!kept) return notKept(t);
     counted(who);
     return { ok: true, thread: kept, post: p, ...warn };
   }
@@ -360,13 +363,13 @@ export function openBoard(o: BoardOptions) {
       if (!mine) return no("it isn't claimed by you");
       const { claim: _c, ...rest } = t;
       const kept = keep(rest, [{ kind: "claim", data: { release: true } }], who);
-      if (!kept) return no(NOT_KEPT);
+      if (!kept) return notKept(t);
       counted(who);
       return { ok: true, thread: kept };
     }
     if (c && !mine) return no(`${nameOf(c.by)} has it (their claim lapses ${new Date(c.until).toISOString().slice(0, 16)}Z unless they post): reply there, or take something else`);
     const next: Thread = { ...t, claim: { by: { conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) }, at: now() } }, kept = keep(next, [{ kind: "claim", data: {} }], who);
-    if (!kept) return no(NOT_KEPT);
+    if (!kept) return notKept(t);
     counted(who);
     return { ok: true, thread: kept, until: claimOf(kept)?.until ?? now() + CLAIM_MS };
   }
@@ -382,7 +385,7 @@ export function openBoard(o: BoardOptions) {
     const why = named(who, t.scope) ? NAMED : refusal(who, text);
     if (why) return no(why);
     const result = mask(text as string), p = make(who, "note", result), next: Thread = { ...t, updated: p.at, posts: [...t.posts, p], done: { by: p.by, at: p.at } }, kept = keep(next, [{ kind: "post", data: { post: p.id, kind: "note", text: p.text } }, { kind: "done", data: {} }], who);
-    if (!kept) return no(NOT_KEPT);
+    if (!kept) return notKept(t);
     counted(who);
     return { ok: true, thread: kept, ...said(result !== text) };
   }

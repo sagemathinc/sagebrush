@@ -17,7 +17,7 @@ import { updatesOf } from "./host-update";
 /** `asking`: the host hasn't heard yet from the program; `unknown`: the program didn't say. */
 export type SignIn = { id: string; key: string; signedIn: boolean; who: string; removable: boolean; inUse: boolean; asking: boolean; unknown: boolean };
 export type Program = { agent: "claude" | "codex"; name: string; installed: boolean; managed: boolean; asking: boolean; accounts: SignIn[] };
-export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string };
+export type Device = { name: string; current: boolean; lastUsed: number; /** what names it to the host, its code (its key's fingerprint, as `sagebrush-host browsers` has it), when it was paired and by which one (that one's code): as the host says it, never kept here */ key?: string; code?: string; added?: number; addedBy?: string; /** it has no way in any more: signed out then, or let go as it wasn't used */ out?: number; idle?: boolean };
 const UNKNOWN_METHOD = -32601;
 /** (a host asked by accounts.list asks each program first) */
 const ASK_MS = 45_000;
@@ -36,8 +36,9 @@ export function programsOf(v: unknown): Program[] {
   }));
 }
 function devicesOf(v: unknown): Device[] | null {
-  const l = (v as { devices?: unknown } | null | undefined)?.devices;
-  return Array.isArray(l) ? l.slice(0, 200).filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}) })) : null;
+  const { devices: l, left } = (v ?? {}) as { devices?: unknown; left?: unknown };
+  const out = (Array.isArray(left) ? left : []).slice(-50).filter((x) => x && typeof x === "object").map((x) => ({ ...x, current: false, ...(x.idle === true ? {} : { out: x.left }) }));
+  return Array.isArray(l) ? [...l.slice(0, 200), ...out].filter((x) => x && typeof x === "object").map((x) => ({ name: text(x.name, 80), current: x.current === true, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, ...(typeof x.key === "string" && x.key ? { key: x.key.slice(0, 64) } : {}), ...(text(x.fingerprint, 40) ? { code: text(x.fingerprint, 40) } : {}), ...(typeof x.added === "number" ? { added: x.added } : {}), ...(text(x.addedBy, 40) ? { addedBy: text(x.addedBy, 40) } : {}), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) })) : null;
 }
 /** What the host hasn't heard yet itself (it has just started) stays as it was last known here. */
 function over(was: Program[], now: Program[]): Program[] {
@@ -72,7 +73,7 @@ function follow(link: HostLink) {
     // (a sign-out, or this host forgotten, meanwhile: nothing of it is written after)
     if (link.dropped || !hostRecords().some((r) => r.id === id)) return;
     try {
-      const v = all(), now = { agents: programs.filter((p) => !p.asking).map((p) => ({ ...p, accounts: p.accounts.filter((s) => !s.asking).map((s) => ({ ...s, inUse: false })) })), devices: devices && devices.map(({ name, current, lastUsed }) => ({ name, current, lastUsed })), version, ...(deployment ? { deployment } : {}) };
+      const v = all(), now = { agents: programs.filter((p) => !p.asking).map((p) => ({ ...p, accounts: p.accounts.filter((s) => !s.asking).map((s) => ({ ...s, inUse: false })) })), devices: devices && devices.map(({ name, current, lastUsed, out, idle }) => ({ name, current, lastUsed, out, idle })), version, ...(deployment ? { deployment } : {}) };
       if (JSON.stringify(v[id]) !== JSON.stringify(now)) localStorage.setItem(HOST_FACTS, JSON.stringify({ ...v, [id]: now }));
     } catch {}
   }
@@ -143,7 +144,7 @@ function follow(link: HostLink) {
     tell();
   });
   link.notify.add((method, p) => {
-    if (method === "accounts.changed" || method === "device.added" || method === "device.removed") void ask();
+    if (method === "accounts.changed" || /^device\.(added|removed|left)$/.test(method)) void ask();
     // (which chats work now: their start and end change which sign-in is in use. And the next turn of the same chat, a
     //  message that waited, may run on another one, with the chat at work throughout)
     else if (method === "chat.list") {

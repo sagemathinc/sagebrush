@@ -4,8 +4,8 @@
 // Node, no browser here: hashing and signatures are the caller's.
 //
 //   - A record's id is the hash of its content, so nobody can change one and keep its id. Copies merge as sets.
-//   - The person's records are signed with a browser's signing key, which is in the record. An unsigned one is an agent's
-//     (or a host's word that the person said so): information, whoever carried it.
+//   - The person's records are signed with a browser's signing key, which is in the record. An unsigned one is an agent's:
+//     information, whoever carried it and whatever it says.
 //   - `person` on a kept record is the copy's own finding that the key is a browser of the person's (trustedKeys).
 //     Everything else asks that, never the record's own words.
 //   - No clock decides anything between copies. A record names those its maker had seen of the same note, thread or key
@@ -16,9 +16,8 @@ import { BRIEF_NAME, DESC_MAX, HANDLE_RE, ID_RE, type Kind, KINDS, type Note, NO
 
 /** One by the person: the public half of the signing key it's signed with (P-256, uncompressed, base64url). */
 export type Signed = { key: string };
-/** One by an agent, as the place it was made says: that place's id and name, and the agent's conversation and handle.
- *  says: that place says that the person said it. */
-export type Said = { host: string; name: string; conversation?: string; handle?: string; says?: "person" };
+/** One by an agent, as the place it was made says: that place's id and name, and the agent's conversation and handle. */
+export type Said = { host: string; name: string; conversation?: string; handle?: string };
 export type NoteData = {
   kind: Kind; description: string; body: string; triggers?: string[]; name?: string; replaces?: string;
   /** how long there had been such a note as this version of it was made, in ms */
@@ -39,8 +38,8 @@ export type Rec = {
   v: 2;
   /** note: a version of a note (of: its id). post: a version of a board post (of: its thread). claim, done: of a thread.
    *  decide: what the person made of a proposal (of: its thread). browser: whether another browser is the person's (of:
-   *  its key). */
-  kind: "note" | "post" | "claim" | "done" | "decide" | "browser";
+   *  its key). host: whether a host of theirs works with their others (of: the key of its channel). */
+  kind: "note" | "post" | "claim" | "done" | "decide" | "browser" | "host";
   of: string;
   /** The latest there were of it where this one was made: what it answers. */
   after: string[];
@@ -54,17 +53,17 @@ export type Rec = {
  *  copy's own clock: as it came, less the time that the others say they had had it. */
 export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** where it came from (a host's id), or nothing: made here */ from?: string };
 
-export const REC_MAX = 48 * 1024, COPY_MAX = 20_000, COPY_BYTES = 48 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
-/** …and what the person says of their browsers may be so many more */
+export const REC_MAX = 48 * 1024, COPY_MAX = 50_000, COPY_BYTES = 96 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
+/** …and what the person says of their browsers and hosts may be so many more (hostword.ts wordRoom) */
 export const WORDS_MAX = 1000;
 /** When there was one, by this copy's clock, that others say they've had for `age`. */
 export const sinceOf = (now: number, age: unknown) => now - (typeof age === "number" && age > 0 && age < now ? Math.floor(age) : 0);
 /** unsigned versions of one note, or records of one thread */
-export const VERSIONS_MAX = 20, THREAD_MAX = 600;
+export const VERSIONS_MAX = 40, THREAD_MAX = 600;
 const N_MAX = 1e9;
 /** how many a record names */
 export const AFTER_MAX = 16;
-export const REC_ID = /^[0-9a-f]{40}$/, KEY = /^B[A-Za-z0-9_-]{86}$/, SIG = /^[A-Za-z0-9_-]{86}$/;
+export const REC_ID = /^[0-9a-f]{40}$/, KEY = /^B[A-Za-z0-9_-]{86}$/, SIG = /^[A-Za-z0-9_-]{86}$/, HOST_KEY = /^[A-Za-z0-9_-]{43}$/;
 export const THREAD_ID = /^t[0-9a-f]{10}$/, POST_ID = /^p[0-9a-f]{10}$/;
 const PLACE = /^[A-Za-z0-9_-]{4,64}$/, CONV = /^[\w.-]{1,100}$/;
 export const isSigned = (b: Rec["by"]): b is Signed => "key" in b;
@@ -78,7 +77,7 @@ export const textOf = (r: Rec): string => { const { sig: _s, ...rest } = r; retu
 
 /** All that's in one but its keys and signature, to look for a credential in: chance letters of theirs look like one now
  *  and then. */
-export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" ? null : r.of, r.data]);
+export const wordsIn = (r: Rec): string => JSON.stringify([isSigned(r.by) ? null : r.by, r.kind === "browser" || r.kind === "host" ? null : r.of, r.kind === "host" ? r.data.name : r.data]);
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const text = (x: unknown, max: number, line = false): x is string => typeof x === "string" && x.length <= max && (!line || oneLine(x) === x);
@@ -86,7 +85,7 @@ const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).ever
 const count = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
 const opt = (x: unknown, ok: (x: any) => boolean) => x === undefined || ok(x);
 const flag = (x: unknown) => typeof x === "boolean";
-const saidOk = (b: unknown) => obj(b) && only(b, ["host", "name", "conversation", "handle", "says"]) && typeof b.host === "string" && PLACE.test(b.host) && text(b.name, 80, true) && opt(b.conversation, (c) => typeof c === "string" && CONV.test(c)) && opt(b.handle, (h) => typeof h === "string" && HANDLE_RE.test(h)) && opt(b.says, (s) => s === "person");
+const saidOk = (b: unknown) => obj(b) && only(b, ["host", "name", "conversation", "handle"]) && typeof b.host === "string" && PLACE.test(b.host) && text(b.name, 80, true) && opt(b.conversation, (c) => typeof c === "string" && CONV.test(c)) && opt(b.handle, (h) => typeof h === "string" && HANDLE_RE.test(h));
 const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   note: { of: ID_RE, ok: (d) => only(d, ["kind", "description", "body", "age", "triggers", "name", "replaces", "archived", "imported", "upload", "pinned", "confirmed", "approved", "author", "edited", "waits"]) && KINDS.includes(d.kind) && d.kind !== "handoff" && text(d.description, DESC_MAX, true) && !!d.description && text(d.body, NOTE_MAX) && opt(d.age, count) && opt(d.upload, (u) => typeof u === "string" && /^[0-9a-z]{1,40}$/.test(u))
     && opt(d.triggers, (t) => Array.isArray(t) && t.length <= TRIGGERS_MAX && t.every((x) => text(x, 60, true))) && opt(d.name, (n) => typeof n === "string" && BRIEF_NAME.test(n)) && (d.kind === "brief") === (d.name !== undefined) && opt(d.replaces, (r) => typeof r === "string" && ID_RE.test(r))
@@ -96,6 +95,7 @@ const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   done: { of: THREAD_ID, ok: (d) => only(d, ["open"]) && opt(d.open, flag) },
   decide: { of: THREAD_ID, ok: (d) => only(d, ["post", "how", "note"]) && typeof d.post === "string" && POST_ID.test(d.post) && ["kept", "dropped"].includes(d.how) && opt(d.note, (n) => typeof n === "string" && ID_RE.test(n)) },
   browser: { of: KEY, ok: (d) => only(d, ["mine"]) && flag(d.mine) },
+  host: { of: HOST_KEY, ok: (d) => only(d, ["id", "name", "linked"]) && typeof d.id === "string" && /^[a-z2-7]{26}$/.test(d.id) && text(d.name, 80, true) && !!d.name && flag(d.linked) },
 };
 /** What came as a record, checked in every part, or why it isn't one. Its signature is still to be checked. */
 export function check(x: unknown): { ok: true; rec: Rec } | { ok: false; why: string } {
@@ -107,7 +107,7 @@ export function check(x: unknown): { ok: true; rec: Rec } | { ok: false; why: st
   if (!Array.isArray(x.after) || x.after.length > AFTER_MAX || new Set(x.after).size !== x.after.length || !x.after.every((a) => typeof a === "string" && REC_ID.test(a))) return no("what it comes after isn't said as it must be");
   const signed = obj(x.by) && "key" in x.by;
   if (signed ? !only(x.by as any, ["key"]) || typeof (x.by as any).key !== "string" || !KEY.test((x.by as any).key) || typeof x.sig !== "string" || !SIG.test(x.sig) : !saidOk(x.by) || x.sig !== undefined) return no("who it's by isn't said as it must be");
-  if ((x.kind === "decide" || x.kind === "browser") && !signed) return no("only the person's own browser says that");
+  if (["decide", "browser", "host"].includes(x.kind as string) && !signed) return no("only the person's own browser says that");
   if (x.kind === "browser" && x.of === (x.by as any).key) return no("a browser can't speak for itself");
   if (bytesOf(JSON.stringify(x)) > REC_MAX) return no("it's too large");
   return { ok: true, rec: x as Rec };
@@ -146,6 +146,9 @@ export function tips(l: Kept[]): Kept[] {
   return inOrder(l).filter((k) => !named.has(k.id));
 }
 const last = (l: Kept[]): Kept | undefined => tips(l).at(-1);
+const writerOf = (r: Rec) => (isSigned(r.by) ? r.by.key : `${r.by.host}/${r.by.conversation ?? ""}`);
+/** Whether one is by the same one as another, and made after it. (Whoever makes a version names their own last, and counts on from it.) */
+const later = (a: Kept, b: Kept) => a !== b && (a.rec.n > b.rec.n || a.rec.after.includes(b.id));
 /** What a record made now names of those there are (l), and its number. The person's: first the latest of the person's
  *  own, so theirs hang together whatever others there are, or aren't. In a thread, the latest of all. A version of a note
  *  names those of its own sort: the person's what is signed, an agent's what isn't. */
@@ -153,7 +156,9 @@ export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[]): Pick<Rec, 
   const signed = isSigned(by), all = kind === "note" ? l.filter((k) => isSigned(k.rec.by) === signed) : l;
   // (named first is what others mustn't be able to crowd out: one's own, the person's, and how the thread stands)
   const first = [signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => k.rec.kind === "done" && counts(k))]), all];
-  const names = [...new Map(first.flatMap((x) => tips(x).reverse()).map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
+  // (and of a note all that is kept: what lies between may be cleared out (oldVersions), and it comes after these all the same)
+  const old = new Set(kind === "note" ? oldVersions(all) : []), lasts = kind === "note" ? inOrder(all).reverse().filter((k) => !old.has(k)) : [];
+  const names = [...new Map([...first.flatMap((x) => tips(x).reverse()), ...lasts].map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
   return { after: names.map((k) => k.id), n: Math.min(N_MAX, 1 + Math.max(0, ...names.map((k) => k.rec.n))) };
 }
 /** (an end signed by a browser nobody here knows is nobody's) */
@@ -161,20 +166,28 @@ const counts = (k: Kept) => k.person || !isSigned(k.rec.by);
 
 /** The keys whose word is the person's: `roots` (this copy's own knowledge), and those one of them vouched for, and so
  *  on. That one isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't seen the no doesn't
- *  undo it. A no counts from every browser that was ever vouched for, so one that is taken back can't bring itself back
- *  through another it vouched for; but not from one that a root itself said isn't the person's. */
+ *  undo it. A no counts from every browser that was ever let in, so one that is taken back can't bring itself back through
+ *  another it vouched for; but not from one that a root itself said isn't the person's, until it's let in after that.
+ *  What comes after what is told by all the words there are on that browser, also by those that don't count themselves. */
 export function trustedKeys(roots: Iterable<string>, all: Iterable<Kept>): Set<string> {
-  const own = new Set(roots), about = new Map<string, Kept[]>();
-  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by)) { const l = about.get(k.rec.of); if (l) l.push(k); else about.set(k.rec.of, [k]); }
+  const own = new Set(roots), about = new Map<string, Map<string, Kept>>();
+  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by)) { const l = about.get(k.rec.of); if (l) l.set(k.id, k); else about.set(k.rec.of, new Map([[k.id, k]])); }
   const signer = (k: Kept) => (k.rec.by as Signed).key, yes = (k: Kept) => k.rec.data.mine === true;
-  /** the roots, and every key that is let in by those already in, until there are no more */
-  const grow = (lets: (key: string, l: Kept[], now: Set<string>) => boolean) => {
+  /** Whether those of one browser's words that count say yes: each of them that no other of them comes after. */
+  const says = (l: Map<string, Kept>, counts: (k: Kept) => boolean) => {
+    const some = [...l.values()].filter(counts), before = new Set<string>(), todo = some.flatMap((k) => k.rec.after);
+    for (let id = todo.pop(); id !== undefined; id = todo.pop()) if (!before.has(id)) { before.add(id); todo.push(...(l.get(id)?.rec.after ?? [])); }
+    return some.length > 0 && some.every((k) => yes(k) || before.has(k.id));
+  };
+  /** the roots, and every key that is let in by those already in, until there are no more: one more in only ever adds a yes,
+   *  so it's the same in whatever order they're looked at */
+  const grow = (lets: (l: Map<string, Kept>, now: Set<string>) => boolean) => {
     const now = new Set(own);
-    for (let more = true; more; ) { more = false; for (const [key, l] of about) if (!now.has(key) && lets(key, l, now)) { now.add(key); more = true; } }
+    for (let more = true; more; ) { more = false; for (const [key, l] of about) if (!now.has(key) && lets(l, now)) { now.add(key); more = true; } }
     return now;
   };
-  const ever = grow((_, l, now) => { const r = tips(l.filter((k) => own.has(signer(k)))); return r.length ? r.every(yes) : l.some((k) => yes(k) && now.has(signer(k))); });
-  return grow((_, l, now) => { const t = tips(l.filter((k) => (yes(k) ? now : ever).has(signer(k)))); return t.length > 0 && t.every(yes); });
+  const ever = grow((l, now) => says(l, (k) => (yes(k) ? now : own).has(signer(k))));
+  return grow((l, now) => says(l, (k) => (yes(k) ? now : ever).has(signer(k))));
 }
 
 /** The agent a version is by, or whose words it has; none: the person's own. */
@@ -182,7 +195,7 @@ const writer = (r: Rec): Said | undefined => (isSigned(r.by) ? (r.data as { auth
 /** Whether two records are by the same agent, as their places say. */
 const sameAgent = (a: Rec["by"], b: Rec["by"]) => !isSigned(a) && !isSigned(b) && a.host === b.host && a.conversation === b.conversation;
 /** The version of a note that is current in this copy: the person's latest, if they have one; else its agent's latest (the
- *  agent of the first version: nobody else's changes it); else, of what says it's the person's, the latest. */
+ *  agent of the first version: nobody else's changes it); else, of those signed by who isn't known here, the latest. */
 export function currentOf(l: Kept[]): Kept | undefined {
   const theirs = last(l.filter((k) => k.person));
   if (theirs) return theirs;
@@ -197,10 +210,57 @@ export function besideOf(l: Kept[]): Kept[] {
   const t = tips(l.filter((k) => k.person)), c = t.pop(), words = (k: Kept) => JSON.stringify([k.rec.data.description, k.rec.data.body, k.rec.data.archived === true]);
   return c ? t.filter((k) => words(k) !== words(c)).slice(-BESIDE_MAX) : [];
 }
+// ---- what isn't kept any more
+/** Of a note's versions, those nothing hangs on: of each one who wrote any, all but the last two (the one before the last is
+ *  what an undo goes back to), and of a browser's the last two that say whose words they are. The rule looks at nothing but
+ *  the versions, so a copy that has these and the later ones clears the same whenever it does. What a browser signed that
+ *  isn't known for the person's clears nothing: one that was removed goes on signing. `any`: it does too (for what isn't
+ *  given to others any more, which is the same in every copy, whoever it knows). */
+export function oldVersions(l: Kept[], any = false): Kept[] {
+  const by = new Map<string, Kept[]>();
+  for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
+  return [...by.values()].flatMap((own) => own.filter((k) => own.filter((x) => later(x, k) && (any || x.person || !isSigned(x.rec.by)) && !(x.rec.data.waits === true && k.rec.data.waits !== true && isSigned(k.rec.by))).length >= 2));
+}
+/** A thread in which nobody has said anything for so long is cleared out: one that was ended, and any other. */
+export const DONE_KEEP_MS = 14 * 86_400_000, QUIET_KEEP_MS = 60 * 86_400_000;
+/** …and a day before, it's given to nobody any more: two copies don't count the time to the second. */
+export const GIVE_LESS_MS = 86_400_000;
+/** Whether a thread is over for good by `now`, this copy's own clock. Never one in which something the person said still
+ *  holds; also not where this copy doesn't know the browser that signed it. */
+export function threadOver(l: Kept[], now: number): boolean {
+  const quiet = now - l.reduce((t, k) => Math.max(t, k.since), 0);
+  if (!l.length || quiet < DONE_KEEP_MS) return false;
+  const o = inOrder(l), before = seenBy(o), at = new Map(o.map((k, i) => [k.id, 1n << BigInt(i)])), sees = (a: Kept, b: Kept) => ((before.get(a.id) ?? 0n) & at.get(b.id)!) !== 0n;
+  const whose = (k: Kept) => (k.person ? "" : isSigned(k.rec.by) ? k.rec.by.key : undefined), ends = o.filter((k) => k.rec.kind === "done" && k.rec.data.open !== true), said = new Map<string, Kept[]>();
+  for (const k of o) if (k.rec.kind === "post" && whose(k) !== undefined) { const id = `${whose(k)} ${k.rec.data.post}`, x = said.get(id); if (x) x.push(k); else said.set(id, [k]); }
+  for (const v of said.values()) {
+    const c = last(v)!, d = c.rec.data as unknown as PostData;
+    if (!d.ended && !(d.until !== undefined && d.until <= now) && !ends.some((e) => whose(e) === whose(c) && sees(e, c))) return false;
+  }
+  const words = o.filter((k) => (k.rec.kind === "post" && k.rec.data.ended === undefined) || (k.rec.kind === "done" && k.rec.data.open === true));
+  return quiet >= QUIET_KEEP_MS || ends.some((e) => words.every((w) => sees(e, w)));
+}
+/** Which of those a copy has by what they're of (a note, a thread, a key) aren't kept any more. */
+export function overOf(l: Kept[], now: number): Kept[] {
+  const kind = l[0]?.rec.kind;
+  return !kind || kind === "browser" || kind === "host" ? [] : kind === "note" ? oldVersions(l) : threadOver(l, now) ? l : [];
+}
+/** …and which aren't given to others: these, and the threads that go within a day. */
+export function notGiven(l: Kept[], now: number): Kept[] {
+  return l[0]?.rec.kind === "note" ? oldVersions(l, true) : overOf(l, now + GIVE_LESS_MS);
+}
+
 /** The version that says whose a note is: the current one, but for one that says it doesn't know (`waits`): then the
  *  person's latest that does. */
 const whose = (l: Kept[], c: Kept): Kept | undefined => (c.person && c.rec.data.waits === true ? inOrder(l.filter((k) => k.person && k.rec.data.waits !== true)).at(-1) : c);
 
+/** A note's number: it grows with every version that is kept, also as older ones are cleared out for it (two at most), and
+ *  when one comes late. By each who wrote any: how far the last two go, and the last two that say whose words they are. */
+function numberOf(l: Kept[]): number {
+  const by = new Map<string, Kept[]>(), two = (x: Kept[]) => x.map((k) => k.rec.n).sort((a, b) => b - a).slice(0, 2).reduce((s, n) => s + n, 0);
+  for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
+  return [...by.values()].reduce((s, x) => s + 3 * (two(x) + two(x.filter((k) => k.rec.data.waits !== true))), -6) + l.length + l.filter((k) => k.person).length;
+}
 /** The notes the records make, by id, each as whoever reads memory has it (memory/read.ts), its version a number that grows
  *  with each change of it, and as one turns out to be the person's. */
 export function notesOf(records: Iterable<Kept>): Map<string, Note> {
@@ -209,11 +269,11 @@ export function notesOf(records: Iterable<Kept>): Map<string, Note> {
   for (const [id, l] of by) {
     const c = currentOf(l)!, d = c.rec.data as unknown as NoteData, person = c.person, by1 = c.rec.by, w = whose(l, c), own = (w ?? c).rec.data as unknown as NoteData, said = w && writer(w.rec), beside = besideOf(l);
     cur.set(id, said);
-    // (what says it's the person's, and this copy can't tell: shown as nobody's word yet)
-    const claims = !w || (!person && (isSigned(by1) || by1.says === "person"));
+    // (signed, and this copy doesn't know by whom: shown as nobody's word yet)
+    const claims = !w || (!person && isSigned(by1));
     const theirs = person && !!w && !said, edited = person && !!(d.edited || own.edited), approved = d.approved ?? own.approved;
     out.set(id, {
-      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: l.length + l.filter((k) => k.person).length,
+      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: numberOf(l),
       author: { by: theirs ? "person" : "agent", host: said?.name ?? "" },
       ...(said?.conversation ? { source: { conversation: said.conversation } } : {}),
       ...(said?.handle ? { from: said.handle } : {}),

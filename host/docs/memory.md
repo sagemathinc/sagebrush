@@ -12,7 +12,7 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 
 | Who | Through | What they may do |
 |---|---|---|
-| The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. |
+| The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. A note with the scope `global` they write and change in the page only, which signs it ([global.md](global.md)): these verbs refuse it. |
 | An agent | its tools (`memory_index`, `memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. `memory_search` leaves out a note a newer one replaced, and says how many (`replaced: true` has them). Claude Code's own auto memory is off here, so there is one memory. |
 
 - The host stamps every note: its id, time, author, and source conversation (from the tool call's token, never from the arguments).
@@ -34,7 +34,8 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 **Many notes at once**
 - `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped; the same lesson with other triggers, or the same line with other words, is refused, and why is said. A brief of another name is another note. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile. An upload or a confirmation whose caller has gone stops there: what was made is one upload in the log, to be undone or gone on with, and the rest still waits. An undo goes on to its end.
 - What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its briefs approved in the words they have there, are theirs here. Nothing is ever pinned by a file.
-- A note the file marks `private` stays private, on the one host it's uploaded to. With the global scope it's refused.
+- A note the file marks `private` stays private, on the one host it's uploaded to.
+- A note with the global scope is refused, and why is said: notes for every host are uploaded in the page.
 - `memory.confirm` confirms many that wait, each in the version the person was shown.
 - Both of these need a paired device's channel. No agent's tool does either.
 
@@ -82,7 +83,7 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle. This works on this host now; messages between hosts come with the peer links (part 2b).
+A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes; where two would be the same, four letters of the id are added.
 
 **Handles and tags**
 - The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
@@ -93,6 +94,15 @@ A message goes to a handle. This works on this host now; messages between hosts 
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
 - The sender is the calling conversation's handle, from the tool endpoint's token.
+
+**On another host**
+- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group.
+- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why.
+- It arrives once: the other host knows the message's id, so a try whose answer was lost is no second message.
+- Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
+- Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken.
+- One that will never be taken (no such agent, its time passed, the host taken out) is no longer held, and a line in the sender's conversation says why.
+- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.

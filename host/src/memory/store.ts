@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { type Check, type CheckResult, type Checker, checkKey, renderCheck, validateCheck, validateChecks } from "../checks/checks.ts";
 import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import { hasCredential, inName, MASKED, scrubCredentials } from "../secrets.ts";
-import { BRIEF_NAME, byAge, cutLine, DESC_MAX, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
+import { BRIEF_NAME, byAge, cutLine, DESC_MAX, EVERY, fingerprintOf, HANDLE_RE, ID_RE, IMPORT_MAX, type Kind, KINDS, lineKey, type LogEntry, markedIn, type Note, NOTE_MAX, openReader, OWN_WORD, PRIVATE_GLOBAL, type R, sameTriggers, SCOPE_RE, TRIGGERS_MAX, triggersOf, type Who, wordsOf } from "./read.ts";
 
 export * from "./read.ts";
 
@@ -124,7 +124,7 @@ export function dec(text: string): Note | null {
   if (n.approved !== undefined && (!n.approved || typeof n.approved.fingerprint !== "string" || !Number.isFinite(n.approved.at))) return null;
   if (n.edits !== undefined && (!Array.isArray(n.edits) || !n.edits.every((e) => e && Number.isFinite(e.at) && Array.isArray(e.fields)))) return null;
   for (const k of ["replaces", "superseded_by"] as const) if (n[k] !== undefined && (typeof n[k] !== "string" || !ID_RE.test(n[k]!))) return null;
-  for (const k of ["pinned", "archived", "private", "claims", "imported", "signed", "superseded_here"] as const) if (n[k] !== undefined && typeof n[k] !== "boolean") return null;
+  for (const k of ["pinned", "archived", "private", "claims", "imported", "signed"] as const) if (n[k] !== undefined && typeof n[k] !== "boolean") return null;
   if (n.upload !== undefined && (typeof n.upload !== "string" || !/^[0-9a-z]{1,40}$/.test(n.upload))) return null;
   if (n.beside !== undefined && (!Array.isArray(n.beside) || !n.beside.every((b) => b && okStr(b.description, DESC_MAX) && okStr(b.body, NOTE_MAX) && Number.isFinite(b.at) && (b.archived === undefined || b.archived === true)))) return null;
   if (n.mac !== undefined && (typeof n.mac !== "string" || !/^[0-9a-f]{64}$/.test(n.mac))) return null;
@@ -168,8 +168,8 @@ export function supersedesAtOnce(old: Note, who: Who): boolean {
   if (who.by === "person") return true;
   return !old.untrusted && old.author.by === "agent" && old.source?.conversation === who.conversation && old.provenance !== "confirmed" && !old.pinned && !(old.kind === "brief" && old.approved) && !old.edits?.length;
 }
-/** A note, once that newer one stands in for it. (Of one for every host, that this host says so.) */
-const supersededBy = (old: Note, id: string, at: number): Note => ({ ...old, superseded_by: id, ...(old.scope === "global" ? { superseded_here: true as const } : {}), updated: at, version: old.version + 1 });
+/** A note, once that newer one stands in for it. */
+const supersededBy = (old: Note, id: string, at: number): Note => ({ ...old, superseded_by: id, updated: at, version: old.version + 1 });
 
 export type MemoryOptions = {
   dir: string;
@@ -215,11 +215,11 @@ export function openMemory(o: MemoryOptions) {
     notes.set(id, n);
   }
   // (a new version written whose old one wasn't marked (a crash between the two writes): marked now; one the host
-  //  didn't write waits for the person's confirm)
+  //  didn't write waits for the person's confirm. Of those for every host the records say it: global/memory.ts)
   for (const n of [...notes.values()]) {
     const old = n.replaces ? notes.get(n.replaces) : undefined;
     const by: Who = n.author.by === "person" ? { by: "person" } : { by: "agent", conversation: n.source?.conversation ?? "" };
-    if (old && !n.untrusted && !old.superseded_by && supersedesAtOnce(old, by)) {
+    if (old && old.scope !== "global" && !n.untrusted && !old.superseded_by && supersedesAtOnce(old, by)) {
       try { save(supersededBy(old, n.id, now())); } catch (e) { log(`[memory] ${old.id} couldn't be marked superseded: ${(e as Error).message}`); }
     }
   }
@@ -390,12 +390,12 @@ export function openMemory(o: MemoryOptions) {
     try { save(n); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     warns.push(...tell(n));
     // (the note it replaces stays, marked superseded: never deleted. A confirmed one is superseded by a relayed one only
-    //  once the person confirms it)
-    if (old && !old.superseded_by) {
-      if (supersedesAtOnce(old, who)) {
+    //  once the person confirms it. Of those for every host the records say it (global/memory.ts), and have by now)
+    if (old && !notes.get(old.id)!.superseded_by) {
+      if (old.scope !== "global" && supersedesAtOnce(old, who)) {
         try { const o2 = supersededBy(old, n.id, t); if (save(o2)) warns.push(`in the note it replaces, ${MASKED}`); tell(o2); }
         catch (e) { warns.push(`the note it replaces couldn't be marked yet (${(e as Error).message}); it will be at the host's next start`); }
-      } else warns.push(`it replaces ${old.id} only once the person confirms it (that note is ${old.author.by === "person" ? "the person's" : old.provenance === "confirmed" || old.pinned || old.approved ? "one the person vouched for" : old.edits?.length ? "one the person edited" : "another conversation's"})`);
+      } else warns.push(`it replaces ${old.id} only once the person confirms it${supersedesAtOnce(old, who) ? "" : ` (that note is ${old.author.by === "person" ? "the person's" : old.provenance === "confirmed" || old.pinned || old.approved ? "one the person vouched for" : old.edits?.length ? "one the person edited" : "another conversation's"})`}`);
     }
     if (kind === "lesson" && !triggers.length) warns.push("it has no triggers, so it's found by search but not shown at the moment it matters; give triggers (a command, or edit:<part of a path>) with replaces to add them");
     if (kind === "task" && !n.pr) warns.push("a task note with no pr isn't tied to its work; give pr: {repo, number} with replaces");
@@ -529,7 +529,7 @@ export function openMemory(o: MemoryOptions) {
    *  if they say so as they upload it (`confirmed`, which only the verb gives, for a paired device): else each is kept as
    *  nobody's word yet. Either way it's marked as from a file. One that is there already is skipped (and confirmed, if
    *  that is what they said and it waits). All that were made are undone (put away) by one undo; `entry`: they go on with
-   *  an upload whose earlier part had that one. A note for every host is confirmed in the page, never by one host. */
+   *  an upload whose earlier part had that one. A note for every host is uploaded in the page. */
   let importing: Promise<unknown> = Promise.resolve();
   /** signal: whoever asked has gone: no more of them are made, and what was made is one upload in the log, to be undone or
    *  gone on with. */
@@ -540,13 +540,13 @@ export function openMemory(o: MemoryOptions) {
     return r;
   }
   async function importPart(list: unknown[], opts: { confirmed?: boolean; entry?: string; signal?: AbortSignal }): Promise<Imported> {
-    const breath = breather(opts.signal ? 0 : undefined), at1 = new Map<string, number>();
+    const breath = breather(opts.signal ? 0 : undefined);
     const made: Note[] = [], refused: { at: number; why: string }[] = [], there = new Map<string, Note[]>();
     const put = (n: Note) => { const k = lineKey(n), l = there.get(k); if (l) l.push(n); else there.set(k, [n]); };
     const kn = known();
     for (const n of notes.values()) if (!n.archived && !n.superseded_by) put(masked(n, kn));
     let same = 0, confirmed = 0, hits = 0;
-    const held = { global: heldIn("global"), here: heldIn("host") };
+    let held = heldIn("host");
     const one = (x: unknown, at: number) => {
       const no = (why: string) => { refused.push({ at, why }); };
       if (!x || typeof x !== "object" || Array.isArray(x)) return no("not a note");
@@ -555,8 +555,8 @@ export function openMemory(o: MemoryOptions) {
       if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is global, host or group:<tag>");
       if (w.kind === "handoff") return no("a handoff is between two agents: it isn't imported");
       if (i.private !== undefined && typeof i.private !== "boolean") return no("private is true or false");
-      if (i.private === true && scope === "global") return no(PRIVATE_GLOBAL);
-      const { kind, description, body, triggers, name } = w, own = opts.confirmed === true && scope !== "global" && markedIn(i, fingerprint), count = scope === "global" ? "global" : "here";
+      if (scope === "global") return no(i.private === true ? PRIVATE_GLOBAL : EVERY);
+      const { kind, description, body, triggers, name } = w, own = opts.confirmed === true && markedIn(i, fingerprint);
       if (hasSecret(x as Partial<Note>, kn) || hasSecret({ description, body, name, triggers }, kn)) return no(SECRET);
       if (inName([name && i.name, name], kn)) return no(NAMED);
       const l = there.get(lineKey({ kind, scope, description, name })) ?? [], alike = l.find((n) => n.description === description && n.body === body), twin = l.find((n) => n.description === description && n.body === body && sameTriggers(n.triggers, triggers));
@@ -573,11 +573,11 @@ export function openMemory(o: MemoryOptions) {
       }
       if (alike) return no(`there's the same note with other triggers, ${alike.id}`);
       if (l.length) return no(`there's a note with the same line and other words, ${l[0].id}`);
-      if (held[count] >= NOTES_MAX) return no(`memory holds ${held[count]} notes, its limit`);
+      if (held >= NOTES_MAX) return no(`memory holds ${held} notes, its limit`);
       const t = now();
-      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, ...(scope === "global" ? { upload: String(t) } : {}), provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(i.private === true ? { private: true } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
+      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(i.private === true ? { private: true } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
       try { save(n); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
-      made.push(n); put(n); at1.set(n.id, at); held[count]++; if (own) confirmed++; if (i !== x) hits++;
+      made.push(n); put(n); held++; if (own) confirmed++; if (i !== x) hits++;
     };
     for (const [at, x] of list.slice(0, IMPORT_MAX).entries()) { if (opts.signal?.aborted) break; one(x, at); await breath(); }
     for (let at = IMPORT_MAX; at < list.length; at++) refused.push({ at, why: `at most ${IMPORT_MAX} notes at a time` });
@@ -589,8 +589,7 @@ export function openMemory(o: MemoryOptions) {
       const e: LogEntry = { id: was?.id ?? `c-${randomBytes(6).toString("hex")}`, at: now(), action: "import", summary: `imported ${changes.length} ${changes.length === 1 ? "note" : "notes"} from a file`, changes };
       try { writeLog([...history.filter((x) => x !== was), e]); entry = e.id; } catch (err) { log(`[memory] an import wasn't written to the log, so it can't be undone at once: ${(err as Error).message}`); }
     }
-    for (const n of made) { for (const why of tell(n)) refused.push({ at: at1.get(n.id)!, why }); await breath(); }
-    refused.sort((a, b) => a.at - b.at);
+    for (const n of made) { tell(n); await breath(); }
     return { made: made.map((n) => n.id), same, confirmed, refused, ...(hits ? { masked: hits } : {}), ...(entry ? { entry } : {}) };
   }
 

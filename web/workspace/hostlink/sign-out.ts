@@ -1,7 +1,7 @@
 // Signing out forgets this browser's hosts: every host record (the hosts' pinned keys, hosts.ts), this browser's
 // device key (device-key.ts), this browser's copies of the hosts' chats, and every open host connection, in this tab and in this site's other tabs. The next
 // person to sign in on this browser then can't reach those hosts: there's nothing to find them by, and no key they
-// know. (A host still lists the old key until it's removed there, or let go after 90 days unused; nothing can use it.)
+// know. (A host still lists the old key, as signed out if it was connected and so heard of it, until it's removed there; nothing can use it.)
 // - Light: no Noise code, so a page's account menu can import it without loading the host client.
 // - Every connection host-client.ts opens is tracked here while it's open, so forgetHosts closes it.
 // - The other tabs hear it on a BroadcastChannel (and from a mark of its own in the storage, FORGET_MARK, set and
@@ -13,7 +13,8 @@
 //   once it has answered does. So a sign-out begun is kept (LEAVING_KEY: since when, and whose the hosts were), and ends
 //   with the first of these (settled, ownerSeen), in whichever tab, also one loaded after the first has closed:
 //     the site says          what is here now (kept or paired since the sign-out began)
-//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner
+//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner. (But not what was written for all
+//                            their agents since, signed out: as whenever nobody is signed in, the next one is asked)
 //     the same person        stays: the sign-out failed, or they are signed in again. (Asked before the sign-out's own
 //                            answer it may still be under way: it stays begun, a minute at most)
 //     somebody else          goes, as at any change of account; what they pair after that is theirs
@@ -165,10 +166,10 @@ export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 export const FORGET_MARK = "sb-hosts-forget";
 /** The localStorage key with the id of the account these hosts are of: the last one seen signed in here. */
 export const OWNER_KEY = "sb-hosts-owner";
-/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of}, when, and the account these
- *  hosts were of ("" if not known). */
+/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of, gone}, when, the account these
+ *  hosts were of ("" if not known), and that what it deletes is known to be gone. */
 export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
-type Leaving = { at: number; of: string };
+type Leaving = { at: number; of: string; gone?: true };
 /** Set as an account is first seen signed in here with none known before: what the global copy (GLOBAL_DB) has from this
  *  browser was written while nobody was signed in. Whose it is the person says first (agents/page/global-whose.ts); until
  *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. Or OF and an
@@ -320,7 +321,8 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
- *  or can't read what it has; then the person is asked too. */
+ *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
+ *  itself, and says it again.) */
 export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolean | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);
@@ -330,7 +332,7 @@ export const onlyHere = (): Promise<boolean | null> => within(new Promise<boolea
     r.onerror = () => done(none ? false : null);
     r.onsuccess = () => {
       const db = r.result, over = (x: boolean | null) => { db.close(); done(x); };
-      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there)); l.onerror = () => over(null); } catch { over(null); }
+      try { const l = db.transaction("records").objectStore("records").getAll(); l.onsuccess = () => over(l.result.some((x) => !x.from && !x.there && !x.rec?.data?.linked)); l.onerror = () => over(null); } catch { over(null); }
     };
     // (a browser with no storage at all: nothing was ever kept in it)
   } catch { done(false); }
@@ -402,6 +404,7 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
   if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "" })); } catch {}
   forgetNow();
   const gone = deleteAll();
+  void gone.then((sure) => { const p = leaving(); if (sure && p?.at === from) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ ...p, gone: true })); } catch {} });
   if (ask) {
     try { await ask(); } catch {}
     for (let i = 0; read && i < 4; i++) {
@@ -429,13 +432,17 @@ const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean | "changed"> => {
   if (stamp() !== at) return "changed";
   const p = leaving(), was = ownerNow();
+  // (its own deletion was done, and nobody has been seen signed in since: what's written for all agents, and on no host, was
+  //  written signed out. It stays, and the next one to sign in is asked whose it is)
+  const since = was === null && p?.gone && (await onlyHere()) && (await keepOnlyHere());
+  if (stamp() !== at) return "changed";
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
     // (from here on nobody's, till the keys are gone)
     if (!p) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: was })); } catch {}
     if (was !== null || hostsHere()) forgetNow(from === undefined ? "" : undefined);
     const now = stamp();
-    if (!(await deleteAll(true))) return false;
+    if (!(await deleteAll(true, since || undefined))) return false;
     if (stamp() !== now) return "changed";
     stay();
   }

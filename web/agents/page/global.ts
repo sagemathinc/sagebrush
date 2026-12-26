@@ -61,6 +61,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
   return (opening ??= (async () => {
     // (the last person here may have been somebody else: nothing of theirs is read. hostlink/sign-out.ts)
     for (let i = 0; anew || !ownerSettled(); i++) {
+      if (over()) return null;
       if ((await knowOwner(anew || i > 0)) === "in") anew = false;
       if (over()) return null;
       if (anew || !ownerSettled()) await new Promise((r) => setTimeout(r, Math.min(15_000, 500 * 2 ** i)));
@@ -108,12 +109,30 @@ function meet() {
     if (watched.has(l)) continue;
     let gen = -1;
     const id = l.record.id;
-    const state = () => { const c = l.client; if (!c) part?.carry.left(id); else if (l.gen !== gen) { gen = l.gen; void part?.carry.met({ id, call: (m, p) => c.call(m, p, 30_000) }); } };
+    const state = () => { const c = l.client; if (!c) part?.carry.left(id); else if (l.gen !== gen) { gen = l.gen; carryWith(l); } };
     const notify = (method: string) => { if (method === "global.new") part?.carry.news(id); };
     l.state.add(state); l.notify.add(notify);
     watched.set(l, () => { l.state.delete(state); l.notify.delete(notify); part?.carry.left(id); });
     state();
   }
+}
+/** Records go both ways with a host that's connected; then, once all it was told of hosts is here, that it works with the
+ *  others (global/together.ts). */
+function carryWith(l: HostLink) {
+  const c = l.client, p = part, id = l.record.id;
+  if (c && p) void p.carry.met({ id, call: (m, x) => c.call(m, x, 30_000) }).then((all) => (part !== p || l.client !== c ? undefined : all ? p.together.met(l.record, paired.delete(id)) : void setTimeout(() => { if (part === p && l.client === c) carryWith(l); }, 60_000))).catch((e) => console.warn("global:", e));
+}
+/** The person has just paired this browser with a host: a no of before is over. */
+const paired = new Set<string>();
+export function justPaired(h: HostRecord): void {
+  if (!uiNext()) return;
+  paired.add(h.id);
+  const l = linkOf(h);
+  if (watched.has(l)) carryWith(l);
+}
+/** The person says whether a host works with their others. False: it couldn't be said (the copy here can't be opened, or not soon). */
+export async function sayTogether(h: HostRecord, on: boolean): Promise<boolean> {
+  try { const p = part ?? (await Promise.race([globalPart(), new Promise<null>((r) => setTimeout(r, 5000, null))])); await p!.together.say(h, on); return true; } catch { return false; }
 }
 /** Signed out, here or in another tab: nothing of it stays on the page (its database goes with the hosts'). */
 function forget(why = "signed out") {

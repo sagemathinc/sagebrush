@@ -3,11 +3,12 @@
 import { signKey } from "../../workspace/hostlink/sign-key";
 import { isSigned } from "../../../host/src/global/records";
 import { openBoard } from "./board";
-import { openCarry } from "./carry";
+import { openCarry } from "../../../host/src/global/carry";
 import { openCopy } from "./copy";
 import { browserDb } from "./db";
 import { openNotes } from "./notes";
 import { openServe } from "./serve";
+import { openTogether } from "./together";
 import { openTools } from "./tools";
 
 export async function openGlobal() {
@@ -21,9 +22,9 @@ export async function openGlobal() {
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
-    copy, notes, board, carry, call: openServe(notes, board), tools: openTools(notes, board),
-    /** whether something here was written in this browser */
-    writtenHere: () => [...copy.rows()].some((r) => !r.from),
+    copy, notes, board, carry, together: openTogether(copy), call: openServe(notes, board), tools: openTools(notes, board),
+    /** whether something here was written in this browser (not what it says of its hosts by itself) */
+    writtenHere: () => [...copy.rows()].some((r) => !r.from && r.rec.kind !== "host"),
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {
