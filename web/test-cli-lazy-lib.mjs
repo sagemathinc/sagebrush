@@ -18,8 +18,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const bundle = resolve(process.argv[2] ?? new URL("../build/cli/pyjs.cjs", import.meta.url).pathname);
+const bundle = resolve(process.argv[2] ?? fileURLToPath(new URL("../build/cli/pyjs.cjs", import.meta.url)));
 const { LAZY_LIB, isLazyLib, LAZY_FAMILIES, familyOf } = await import(new URL("../scripts/lazy-lib.mjs", import.meta.url).href);
 const dir = mkdtempSync(join(tmpdir(), "sb-lazylib-"));
 const fails = [];
@@ -113,6 +114,7 @@ try {
   const rill = run(["--rill", "-c", "1"]);
   check(rill.stdout === "[1] 1\n", `--rill: runs (${JSON.stringify(rill.stdout)})`);
   check(rill.seen.rill === 1 && rill.seen.lazy === 0 && rill.seen.sprig === 0, `--rill: Rill's family decoded once, pathlib's and Sprig's 0 times (${rill.seen.rill}, ${rill.seen.lazy}, ${rill.seen.sprig})`);
+  check(familiesOf(rill.seen) === "base rill", `--rill: decodes base rill (${familiesOf(rill.seen)})`);
   const rillNames = rill.seen.rillNames ?? [];
   check(rillNames.length > 0 && rillNames.every((n) => familyOf(n) === "rill"), `Rill's blob holds only its family's files (${rillNames.length}: ${rillNames.join(", ")})`);
   check(rill.seen.datasets === 0 && !rillNames.includes("_rill/datasets.py"), "Rill starts without decoding the dataset family");
@@ -135,6 +137,7 @@ try {
   const sprig = run(["--sprig", "-c", "1"]);
   check(sprig.stdout === "1\n", `--sprig: runs (${JSON.stringify(sprig.stdout)})`);
   check(sprig.seen.sprig === 1 && sprig.seen.lazy === 0 && sprig.seen.rill === 0, `--sprig: Sprig's family decoded once, pathlib's and Rill's 0 times (${sprig.seen.sprig}, ${sprig.seen.lazy}, ${sprig.seen.rill})`);
+  check(familiesOf(sprig.seen) === "base sprig", `--sprig: decodes base sprig (${familiesOf(sprig.seen)})`);
   const sprigNames = sprig.seen.sprigNames ?? [];
   check(sprigNames.length > 0 && sprigNames.every((n) => familyOf(n) === "sprig"), `Sprig's blob holds only its family's files (${sprigNames.length}: ${sprigNames.join(", ")})`);
   check(JSON.stringify(Object.keys(LAZY_FAMILIES)) === JSON.stringify(["magma-more", "magma-universe", "rill-more", "rill-dplyr", "rill-data", "rill", "sprig"]), `the keyed families are the ones with files: ${Object.keys(LAZY_FAMILIES).join(", ")}`);
@@ -150,7 +153,7 @@ try {
   check(!names.some((n) => familyOf(n) !== null), `no keyed family's file is in pathlib's blob`);
   // (a library's import decodes its own family and those it uses; together with the starts above and "rest", each
   // family's blob is read once, and holds exactly its family's files)
-  const libFiles = Object.keys((await import(new URL("../scripts/build-id.mjs", import.meta.url).href)).libFiles(new URL("..", import.meta.url).pathname));
+  const libFiles = Object.keys((await import(new URL("../scripts/build-id.mjs", import.meta.url).href)).libFiles(fileURLToPath(new URL("..", import.meta.url))));
   const imports = [
     ["numpy", "import numpy", "base numpy"],
     ["scipy.stats", "import scipy.stats", "base numpy rest scipy special"],
