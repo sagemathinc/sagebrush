@@ -152,7 +152,7 @@ const CSS = `
 .sbacct-side .sbacct-in { flex: 1; justify-content: center; padding: 7px 11px; }
 .sbacct-side .sbacct-btn { width: 100%; height: auto; border-radius: 9px; padding: 6px 8px; display: flex; align-items: center; gap: 9px; justify-content: flex-start;
   background: none; color: var(--ink, var(--fg, inherit)); font: 500 13.5px/1.25 system-ui, sans-serif; text-align: left; }
-.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .06); }
+.sbacct-side .sbacct-btn:hover, .sbacct-side .sbacct-btn[aria-expanded="true"] { background: light-dark(rgba(0, 0, 0, .06), rgba(255, 255, 255, .08)); }
 .sbacct-side .sbacct-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; font: 600 13.5px/1 system-ui, sans-serif;
   background: var(--accent2, var(--accent, #4a6b49)); color: var(--on-accent, #fff); }
 .sbacct-side .sbacct-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

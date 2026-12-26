@@ -81,7 +81,7 @@
   /* (a chat dragged: the part of the list it would land in, whole, and what that does) */
   #threads { position: relative; } #threads .trow.dragging { opacity: .4; }
   #threads .drop-here { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent2, #1a73e8); border-radius: 8px; background: color-mix(in srgb, var(--accent2, #1a73e8) 10%, transparent); }
-  #threads .drop-here::after { content: attr(data-says); position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; background: var(--accent2, #1a73e8); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  #threads .drop-here::after { content: attr(data-says); position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; background: var(--accent2, #1a73e8); color: light-dark(#fff, #10140f); font-size: 12px; font-weight: 600; white-space: nowrap; }
   #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
   #threads .thost .thost-name:hover { color: var(--ink); }
   #threads .thost .conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }
@@ -172,7 +172,7 @@
   .new-menu button.on-host { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; } .new-menu .on-host b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .new-menu .on-host > span:last-child { grid-column: 1 / -1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .host-state { white-space: nowrap; } .new-menu .host-state { align-self: center; }
   .host-state .conn { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; margin-right: 5px; border: 1px solid var(--muted); } .host-state .conn.on { border: 0; background: var(--ok); } .host-state .conn.wait { border: 0; background: #e5b567; }
-  #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e5b567; border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+  #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid light-dark(#e5b567, #714f0d); border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
   /* (a host's own window, page/host-page.ts: every line one line high from the start, whatever comes to be in it; its top
      stays where it is when its details are opened) */
   dialog.host-page-dlg { margin-top: max(12px, 14dvh); max-height: calc(100dvh - 24px - 14dvh); overflow-y: auto; box-sizing: border-box; font-size: 13px; } dialog.host-page-dlg p { margin: 0; } dialog.host-page-dlg .muted { color: var(--muted); }
