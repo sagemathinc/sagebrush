@@ -366,11 +366,8 @@ try:
     matrix_plot(M, vmin=5, vmax=1)
 except ValueError as e:
     print(e)
-# a list of colors (a ListedColormap in Sage) is refused, not drawn with another map
-try:
-    matrix_plot([[0, 1]], cmap=['red', 'blue'])
-except NotImplementedError as e:
-    print(e)
+# a list of colors (a ListedColormap in Sage): the cells have these colors
+print(cells(matrix_plot([[0, 1]], cmap=['red', 'blue'])))
 # explicit equal vmin and vmax: constant too, the first color
 print(cells(matrix_plot([[1, 3]], vmin=2, vmax=2)))
 import matplotlib.pyplot as plt
@@ -403,7 +400,7 @@ for fy in (True, False):
   assert.equal(lines[13], "Graphics object consisting of 2 graphics primitives");
   assert.equal(lines[14], "[[(255, 255, 255, 255), (255, 255, 255, 255), (255, 255, 255, 255)], [(255, 255, 255, 255), (255, 255, 255, 255), (255, 255, 255, 255)]] [[(68, 1, 84, 255), (68, 1, 84, 255)]]");
   assert.equal(lines[15], "minvalue must be less than or equal to maxvalue");
-  assert.equal(lines[16], "matrix_plot's cmap as a list of colors is not implemented in Sagebrush: use a colormap's name");
+  assert.equal(lines[16], "[[(255, 0, 0, 255), (0, 0, 255, 255)]]");
   // (matplotlib's Normalize(2, 2): every value 0, Greys' first color)
   assert.equal(lines[17], "[[(255, 255, 255, 255), (255, 255, 255, 255)]]");
   assert.equal(lines[18], "[[(68, 1, 84, 255), (68, 1, 84, 255)], [(68, 1, 84, 255), (68, 1, 84, 255)]]");
