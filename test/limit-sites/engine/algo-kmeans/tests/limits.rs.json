@@ -1,0 +1,22 @@
+{
+ "engine/algo-kmeans/tests/limits.rs :: errors :: assert_eq!(f(&p, None, &[0.0], 1, &Options { max_iter: 0, ..o }), Error::BadOption); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/limits.rs :: every_loop_polls :: let once = Options { max_iter: 1, tol: 1e-9, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/limits.rs :: order_of_errors :: let (o, no) = (Options::default(), Options { max_iter: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans/tests/limits.rs :: seeding_errors :: assert_eq!(f(2, usize::MAX, 0.5, &[0.5]), Err(Error::BadDraw)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

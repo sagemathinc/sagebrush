@@ -13,7 +13,7 @@ import { copyOf, Moved, type Base, type BaseRecord, type BaseStore } from "./clo
 
 /** Rows asked for at once. */
 const AT_ONCE = 1000;
-const TEXTS = [":pull", ":copies"] as const;
+const TEXTS = [":pull", ":copies", ":joined"] as const;
 type What = (typeof TEXTS)[number];
 /** `rev`: one more at each write. `base`: the record but for its files. `n`: the next piece of a text */
 type Meta = { rev: number; base: Omit<Base, "files"> | null; n: number };
@@ -32,7 +32,7 @@ export class RecordStore implements BaseRecord {
   readonly sure = true;
   private meta: Meta = { rev: 0, base: null, n: 0 };
   private files = new Map<string, string>();
-  private texts: Record<What, string> = { ":pull": "", ":copies": "" };
+  private texts: Record<What, string> = { ":pull": "", ":copies": "", ":joined": "" };
   private loaded = false;
   /** what was said last wasn't written, another tab having written: so until it is read again */
   private lost = false;
