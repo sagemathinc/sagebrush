@@ -39,12 +39,59 @@ class Function:
     signature: a Closure or Primitive, matched before anything is evaluated; None: the arguments aren't matched.
     evaluated: False: each argument comes as a Promise.  expressions: each comes as the expression that was written.
     empty: an empty argument, as in x[1, ], is passed on as EMPTY; without it a Closure takes it as not given.
-    env: the function gets a fourth argument, the environment of its call."""
-    __slots__ = ("signature", "evaluated", "expressions", "empty", "env")
+    env: the function gets a fourth argument, the environment of its call.
+    order: order(call, plan), asked after the matching and before anything is evaluated (it may raise), gives the places
+    in call.args in the order R evaluates them, or None for the call's own; plan has the formal each argument matched,
+    None for `...`.  in_order() makes one; True: the order of the formals.  An argument whose place isn't in it isn't
+    evaluated and comes as a Promise."""
+    __slots__ = ("signature", "evaluated", "expressions", "empty", "env", "order")
 
-    def __init__(self, signature, evaluated=True, expressions=False, empty=False, env=False):
+    def __init__(self, signature, evaluated=True, expressions=False, empty=False, env=False, order=None):
         self.signature, self.empty, self.env = signature, empty, env
         self.evaluated, self.expressions = evaluated and not expressions, expressions
+        self.order = in_order(" ".join(signature.formals)) if order is True else order
+
+
+class Order(list):
+    """The places of a call's arguments in the order they are evaluated.  names: the formal each argument matched, `...`
+    for one that went there; call: the call; values: formal -> value of those evaluated so far (`...`: the last)."""
+
+    def __init__(self, places, names, call, after=None):
+        list.__init__(self, places)
+        self.names, self.call, self.after, self.values, self.asked = names, call, after, {}, None
+
+    def seen(self, i, value):
+        """The evaluator has the value of the i-th argument of this order, from 1."""
+        if self.after is not None:
+            name = self.names[self[i - 1]]
+            self.values[name] = value
+            self.asked(self.after, self, name, value, i)
+
+    def where(self, name):
+        """The place of the argument `name`, -1 without one."""
+        return self.names.index(name) if name in self.names else -1
+
+    def then(self, i, names):
+        """From order[i] on, evaluate these (a text, as in_order's) and no others."""
+        self[i:] = [j for j in _places(self.names, names) if j not in self[:i]]
+
+
+def _places(formals, names):
+    rank = {name: i for i, name in enumerate(names.split())}
+    return sorted((j for j, name in enumerate(formals) if name in rank), key=lambda j: rank[formals[j]])
+
+
+def in_order(names, after=None, check=None):
+    """An `order` for Function: by formal name, a text with blanks (`...` stands for all of its arguments, which keep the
+    call's order).  An argument that isn't named is never evaluated for the function, which gets its Promise.
+    after(order, name, value, i): told each value as it comes; it may change what follows, order[i:].
+    check(call, plan): run before anything is evaluated; it may raise."""
+    def order(call, plan):
+        if check is not None:
+            check(call, plan)
+        formals = [name or DOTS for name in plan]
+        return Order(_places(formals, names), formals, call, after)
+    return order
 
 
 # ---------------------------------------------------------------- a call of a part's function
@@ -107,6 +154,7 @@ def enter(sess, name, written, e, f, konts):
                 plan = [plan[j] for j in given]
         elif not how.empty and any(v is MISSING for _, v in e.args):
             raise NotSupported("an empty argument")
+        order = _order(sess, f, how, e, plan)
         if sig is not None:
             check_required(e, sig, plan)
     except RError as err:
@@ -117,9 +165,36 @@ def enter(sess, name, written, e, f, konts):
         return sess._apply_now(f, e, [], konts)
     if not how.evaluated:
         return sess._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
-    order = list(range(len(e.args)))
+    if order is None:
+        order = list(range(len(e.args)))
+    elif not order:
+        return sess._apply_now(f, e, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
     konts.append(("args", e, f, [], 1, plan, order))
-    return "eval", sess._arg(e, 0), None
+    return "eval", sess._arg(e, order[0]), None
+
+
+def _order(sess, joined, how, call, plan, generic=None):
+    """What Function's `order` says of this call, None without one.  It, and what it calls later (Order.after), runs as a
+    part's function does: with the helpers, and its errors under the function's name."""
+    if how.order is None:
+        return None
+
+    def asked(function, *args):
+        now = _began(view(sess), call, joined, generic)
+        _RUNNING.append(now)
+        try:
+            return function(*args)
+        except RError as err:
+            if generic is not None and err.call is call:
+                err.call, err.frames = _named_by_r(joined, generic, call)
+            raise
+        finally:
+            _RUNNING.pop()
+
+    order = asked(how.order, call, plan)
+    if isinstance(order, Order):
+        order.asked = asked
+    return order
 
 
 # (the calls that run now, innermost last: each a View of its session, and the call; run() makes them _Running)
@@ -314,12 +389,30 @@ def _ordered(args, sig):
     return sorted(args, key=lambda pair: at.get(pair[0], dots) if pair[0] != DOTS else dots)
 
 
-def run(joined, sess, call, args, generic=None):
+def _in_turn(sess, call, args, generic, order):
+    """The arguments of a method or a replacement function, evaluated in this order (Rill's own generics have the
+    values already); the ones not in it come as promises of what the caller wrote."""
+    out, i = list(args), 0
+    while i < len(order):
+        name, v = args[order[i]]
+        out[order[i]] = name, v = name, _evaluated(sess, v.expr) if isinstance(v, LazyArg) else v
+        i += 1
+        if isinstance(order, Order):
+            order.seen(i, v)
+    if i < len(args):
+        lazy = _written(sess, call, args, generic)
+        out = [out[j] if j in order else lazy[j] for j in range(len(args))]
+    return out
+
+
+def run(joined, sess, call, args, generic=None, order=None):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
-    generic: for a method, and for a replacement function in a replacement, the function that was called."""
+    generic: for a method, and for a replacement function in a replacement, the function that was called.
+    order: the order in which to evaluate the arguments here, of a function whose Function has one."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
-    args = _ordered(args, how.signature)
+    if order is None:
+        args = _ordered(args, how.signature)
     if how.expressions:
         args = [(name, _expression(v)) for name, v in args]
     elif not how.evaluated:
@@ -328,7 +421,11 @@ def run(joined, sess, call, args, generic=None):
     now, goes_on = _began(seen, call, joined, generic), False
     _RUNNING.append(now)
     try:
-        if how.evaluated:
+        if order is not None:
+            args = _ordered(_in_turn(seen.rill, call, args, generic, order), how.signature)
+        if how.evaluated and how.order is not None:
+            args = [(name, _promised(seen.rill, v) if isinstance(v, LazyArg) else v) for name, v in args]
+        elif how.evaluated:
             args = [(name, _evaluated(seen.rill, v.expr) if isinstance(v, LazyArg) else v) for name, v in args]
         result = function(seen, call, args, *extra)
         goes_on = hasattr(result, "send")
@@ -344,11 +441,32 @@ def run(joined, sess, call, args, generic=None):
     return _given(seen.rill, result)
 
 
+def _place_for_place(call, args):
+    """Whether each of these arguments is the one written at its place (none came through `...`)."""
+    return len(call.args) == len(args) and all(w is not sym(DOTS) for _, w in call.args)
+
+
+def as_called(call, args):
+    """The arguments a part's generic hands its method, which it got in the order of its formals, back in the call's."""
+    generic = FUNCTIONS.get(getattr(call.fn, "name", None))
+    sig = spec(generic).signature if generic is not None else None
+    if len(args) < 2 or not _place_for_place(call, args) or not isinstance(sig, Closure):
+        return args
+    try:
+        plan = match(call, sig, generic.name)
+    except RError:
+        return args     # (a call the generic made up)
+    out = list(args)
+    for pair, (_, j) in zip(args, _ordered([(name, j) for j, name in enumerate(plan)], sig)):
+        out[j] = pair
+    return out
+
+
 def run_method(joined, sess, call, args):
     """A part's S3 method called with the arguments its generic's call was given, their names as that call has them:
     its value, or a Callback as run() gives it."""
     generic = getattr(call.fn, "name", None)
-    if len(call.args) == len(args):
+    if _place_for_place(call, args):
         args = [(name, v) for (name, _), (_, v) in zip(call.args, args)]
     elif generic in ("$", "@") and len(args) == 1 and len(call.args) == 2:
         # (x$name evaluates x alone, and its method gets the name as a string: R 4.5.3)
@@ -387,6 +505,7 @@ def run_matched(joined, sess, call, args, generic=None):
     first: its value, or a Callback as run() gives it.  generic: the function that was called, a method's or itself."""
     how = spec(joined)
     args = [(name, LazyArg(v.inner) if isinstance(v, Promise) else v) for name, v in args]
+    plan = [None] * len(args)
     if how.signature is not None:
         try:
             plan = match(Lang(call.fn, args), how.signature, joined.name)
@@ -400,9 +519,12 @@ def run_matched(joined, sess, call, args, generic=None):
                     err.call, err.frames = _named_by_r(joined, generic, call)
                 raise err
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
+    order = _order(sess, joined, how, call, plan, generic)
     if not how.evaluated:
-        args = _written(sess, call, args, generic)
-    return run(joined, sess, call, args, generic)
+        args, order = _written(sess, call, args, generic), None
+    elif how.order is not None and order is None:
+        order = range(len(args))
+    return run(joined, sess, call, args, generic, order)
 
 
 # the functions whose method R 4.5.3 lists alone on the line "Calls:", without the generic: operators, and the groups

@@ -637,6 +637,9 @@ class Session:
                         if val is MISSING and e.fn.name in (":", "list"):
                             raise RError("argument %d is empty" % i, e)
                         done.append((e.args[order[i - 1]][0], val))
+                        if type(order) is not list:
+                            # (a part's function: adapt.Order)
+                            order.seen(i, val)
                         if i < len(order):
                             konts.append(("args", e, f, done, i + 1, plan, order))
                             expr, mode = self._arg(e, order[i]), "eval"

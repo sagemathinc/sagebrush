@@ -512,6 +512,93 @@ for src in ("breaks()", "tells(1)", "gen(money(1), function() stop('no'))", "mea
   });
 });
 
+// The order of evaluation (adapt.Function's order=): s() prints the word it is given when it is evaluated.  In turned() n
+// comes before x, in partly() n and `...` are never evaluated for it, in later() it asks for n or k itself, in pick() and
+// opens.cash() a value changes what follows, given() and opens.note() look at what is given, checked() and early() at how
+// it is written, before anything is evaluated
+const SAYS = "s <- function(w, v = w) { cat(w, \"\"); v }; ";
+const ORDER: [string, string][] = [
+  ["formal(k = s(\"k\"), s(\"d\"), n = s(\"n\"), x = s(\"x\"))", "x n d k [1] \"formal\" \"x=x\"    \"n=n\"    \"=d\"     \"k=k\"   \n"],
+  ["turned(s(\"x\"), s(\"n\"), s(\"d\"), s(\"e\"), k = s(\"k\"))", "n x d e k [1] \"turned\" \"x=x\"    \"n=n\"    \"=d\"     \"=e\"     \"k=k\"   \n"],
+  ["turned(k = s(\"k\"), s(\"x\"), a = s(\"a\"), s(\"n\"), b = s(\"b\"))", "n x a b k [1] \"turned\" \"x=x\"    \"n=n\"    \"a=a\"    \"b=b\"    \"k=k\"   \n"],
+  ["partly(s(\"x\"), s(\"n\"), z = s(\"z\"), k = s(\"k\"))", "k x [1] \"partly\"             \"x=x\"                \"n=promise s(\\\"n\\\")\"\n[4] \"k=k\"                \"z=promise s(\\\"z\\\")\"\n"],
+  ["partly(s(\"x\"), n = s(\"n\"))", "x [1] \"partly\"             \"x=x\"                \"n=promise s(\\\"n\\\")\"\n"],
+  ["partly(n = s(\"n\"))", "[1] \"partly\"             \"n=promise s(\\\"n\\\")\"\n"],
+  ["later(s(\"x\", TRUE), s(\"n\"), s(\"k\"))", "x n [1] \"x=TRUE\" \"v=n\"    \"True\"   \"False\" \n"],
+  ["later(k = s(\"k\"), n = s(\"n\"), x = s(\"x\", FALSE))", "x k [1] \"x=FALSE\" \"v=k\"     \"False\"   \"True\"   \n"],
+  ["pick(s(\"x\"), s(\"by\", TRUE), s(\"to\", 1), s(\"d\"))", "by to x [1] \"pick\"              \"x=x\"               \"by=TRUE\"          \n[4] \"to=1\"              \"=promise s(\\\"d\\\")\"\n"],
+  ["pick(s(\"x\"), s(\"by\", TRUE), s(\"to\", 0), s(\"d\"))", "by to [1] \"pick\"               \"x=promise s(\\\"x\\\")\" \"by=TRUE\"           \n[4] \"to=0\"               \"=promise s(\\\"d\\\")\" \n"],
+  ["pick(s(\"x\"), s(\"by\", NULL), s(\"to\", 1), s(\"d\"), s(\"e\"))", "by d e x [1] \"pick\"                    \"x=x\"                    \n[3] \"by=RNull\"                \"to=promise s(\\\"to\\\", 1)\"\n[5] \"=d\"                      \"=e\"                     \n"],
+  ["pick(s(\"x\"), s(\"by\", FALSE), s(\"to\", 1), s(\"d\"))", "by x to [1] \"pick\"              \"x=x\"               \"by=FALSE\"         \n[4] \"to=1\"              \"=promise s(\\\"d\\\")\"\n"],
+  ["f <- function() pick(s(\"x\"), s(\"by\"), s(\"to\", 1)); f()", "by Error in pick(s(\"x\"), s(\"by\"), s(\"to\", 1)) : 'by' is by\nCalls: f\n"],
+  ["g <- pick; g(s(\"x\"), s(\"by\"))", "by Error in g(s(\"x\"), s(\"by\")) : 'by' is by\n"],
+  ["tryCatch(pick(s(\"x\"), s(\"by\")), error = function(e) conditionMessage(e))", "by [1] \"'by' is by\"\n"],
+  ["given(s(\"x\"), s(\"n\")); given(n = s(\"n\"), x = s(\"x\")); given(k = s(\"k\"), n = s(\"n\"), x = s(\"x\")); given(s(\"x\"))", "n x [1] \"given\" \"x=x\"   \"n=n\"  \nn x [1] \"given\" \"x=x\"   \"n=n\"  \nk n x [1] \"given\" \"x=x\"   \"n=n\"   \"k=k\"  \nx [1] \"given\" \"x=x\"  \n"],
+  ["checked(s(\"x\"), s(\"n\"))", "Error in checked(s(\"x\"), s(\"n\")) : 'n' without its name\n"],
+  ["checked(n = s(\"n\"), s(\"x\")); f <- function(...) checked(...); f(s(\"x\"), s(\"n\"))", "n x [1] \"checked\" \"x=x\"     \"n=n\"    \nError in checked(<object>, <object>) : 'n' without its name\nCalls: f\n"],
+  ["checked(n = s(\"n\"))", "Error in checked(n = s(\"n\")) : argument \"x\" is missing, with no default\n"],
+  ["early(s(\"x\"), s(\"n\"))", "Error in early(s(\"x\"), s(\"n\")) : 'n' without its name\n"],
+  ["early(s(\"x\"), n = s(\"n\"))", "[1] \"early\"              \"x=promise s(\\\"x\\\")\" \"n=promise s(\\\"n\\\")\"\n"],
+  ["turned(s(\"x\"), stop(\"no\"), s(\"d\"), k = s(\"k\"))", "Error: no\n"],
+  ["turned(s(\"x\"), s(\"n\"), stop(\"no\"), k = s(\"k\"))", "n x Error: no\n"],
+  ["f <- function(...) turned(...); f(s(\"x\"), s(\"n\"), k = s(\"k\"))", "n x k [1] \"turned\" \"x=x\"    \"n=n\"    \"k=k\"   \n"],
+  ["f <- function(...) partly(...); f(s(\"x\"), s(\"n\"), s(\"d\"))", "d x [1] \"partly\"             \"x=x\"                \"n=promise s(\\\"n\\\")\"\n[4] \"k=d\"               \n"],
+  ["opens(cash(1), s(\"a\"), s(\"b\", FALSE), s(\"d\"))", "b a [1] \"opens.cash\"        \"x=1\"               \"a=a\"              \n[4] \"b=FALSE\"           \"=promise s(\\\"d\\\")\"\n"],
+  ["opens(cash(1), s(\"a\"), s(\"b\", TRUE), s(\"d\"))", "b [1] \"opens.cash\"         \"x=1\"                \"a=promise s(\\\"a\\\")\"\n[4] \"b=TRUE\"             \"=promise s(\\\"d\\\")\" \n"],
+  ["opens(cash(1), b = stop(\"no\"), a = s(\"a\"))", "Error in opens.cash(cash(1), b = stop(\"no\"), a = s(\"a\")) : no\nCalls: opens -> opens.cash\n"],
+  ["opens(a = s(\"a\"), x = note(1), n = s(\"n\")); opens(note(1), n = s(\"n\"))", "a n [1] \"opens.note\" \"x=1\"        \"n=n\"        \"a=a\"       \n[1] \"opens.note\"         \"x=1\"                \"n=promise s(\\\"n\\\")\"\n"],
+  ["f <- function() opens(note(1), s(\"n\")); f()", "Error in opens.note(note(1), s(\"n\")) : 'n' without its name\nCalls: f -> opens -> opens.note\n"],
+  ["opens(cash(1), a = s(\"a\"), b = s(\"b\", TRUE)); f <- function(...) opens(...); f(cash(1), s(\"a\"), s(\"b\", TRUE))", "b [1] \"opens.cash\"         \"x=1\"                \"a=promise s(\\\"a\\\")\"\n[4] \"b=TRUE\"            \nb [1] \"opens.cash\"         \"x=1\"                \"a=promise s(\\\"a\\\")\"\n[4] \"b=TRUE\"            \n"],
+  ["asks(cash(1), 2)", "[1] \"gen.cash\" \"x=1\"      \"g=2\"     \n"],
+  ["mean(left = s(\"left\"), cash(s(\"x\", 1)), tr = s(\"trim\"))", "left x trim [1] \"mean.cash\"                \"x=1\"                     \n[3] \"trim=trim\"                \"left=promise s(\\\"left\\\")\"\n"],
+  ["x <- cash(1); mean(x, left = 1 + 1)", "[1] \"mean.cash\"          \"x=1\"                \"left=promise 1 + 1\"\n"],
+  ["x <- cash(1); gen(x, s(\"g\")) <- s(\"v\"); x", "v g [1] \"gen<-.cash\"         \"x=1\"                \"g=promise s(\\\"g\\\")\"\n[4] \"value=v\"           \n"],
+  ["`turn<-`(s(\"x\"), s(\"i\"), j = s(\"j\"), value = s(\"v\"))", "v j x [1] \"turn<-\"             \"x=x\"                \"i=promise s(\\\"i\\\")\"\n[4] \"j=j\"                \"value=v\"           \n"],
+  ["x <- 1; turn(x, s(\"i\"), s(\"j\")) <- s(\"v\"); x", "v i j [1] \"turn<-\"             \"x=1\"                \"i=promise s(\\\"i\\\")\"\n[4] \"j=j\"                \"value=v\"           \n"],
+  ["lazily(turned(s(\"x\"), s(\"n\"), k = s(\"k\")))", "n x k [1] \"x=turned x=x n=n k=k\" \"True\"                \n"],
+  ["lazily(partly(s(\"x\"), s(\"n\")))", "x [1] \"x=partly x=x n=promise s(\\\"n\\\")\" \"True\"                           \n"],
+  ["for (i in 1:3) turned(s(\"x\"), if (i == 2) break else s(\"n\"), k = s(\"k\")); i", "n x k [1] 2\n"],
+  ["do.call(turned, list(1, 2, k = 3)); sapply(1:2, partly, n = 5)", "[1] \"turned\" \"x=1\"    \"n=2\"    \"k=3\"   \n     [,1]          [,2]         \n[1,] \"partly\"      \"partly\"     \n[2,] \"x=1\"         \"x=2\"        \n[3,] \"n=promise 5\" \"n=promise 5\"\n"],
+  ["set.seed(1); turned(runif(1), runif(1)); set.seed(1); formal(n = runif(1), x = runif(1))", "[1] \"turned\"             \"x=0.37212389963679\" \"n=0.2655086631421\" \n[1] \"formal\"             \"x=0.2655086631421\"  \"n=0.37212389963679\"\n"],
+  ["f <- function(a, b) turned(a, b); f(s(\"a\"), s(\"b\"))", "b a [1] \"turned\" \"x=a\"    \"n=b\"   \n"],
+  ["turned(s(\"x\")); turned()", "x [1] \"turned\" \"x=x\"   \nError in turned() : argument \"x\" is missing, with no default\n"],
+  ["turned(s(\"x\"), , s(\"d\"))", "x d [1] \"turned\" \"x=x\"    \"=d\"    \n"],
+  ["formal(s(\"x\"), s(\"n\"), s(\"k\"), nn = )", "Error: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["x <- 1; turned(x, x <- 5)", "[1] \"turned\" \"x=5\"    \"n=5\"   \n"],
+  ["partly(x = 1, n = { never <- 1 }); exists(\"never\")", "[1] \"partly\"                         \"x=1\"                           \n[3] \"n=promise {\\n    never <- 1\\n}\"\n[1] FALSE\n"],
+  ["options(digits = 3); tryCatch(partly(1, stop(\"never\")), error = function(e) \"no\")", "[1] \"partly\"                    \"x=1\"                      \n[3] \"n=promise stop(\\\"never\\\")\"\n"],
+  ["f <- function(n) if (n > 0) turned(f(n - 1), 1)[3] else 0; f(300)", "[1] \"n=1\"\n"],
+  ["f <- function() turned(f(), 1); tryCatch(f(), error = function(e) \"caught\")", "[1] \"caught\"\n"],
+  ["f <- function() { turned(s(\"x\"), return(7), s(\"d\")); 8 }; f()", "[1] 7\n"],
+  ["pick <- function(...) \"mine\"; pick(1, 2)", "[1] \"mine\"\n"],
+  ["turned(s(\"x\"), as.integer(\"a\"), k = s(\"k\"))", "x k [1] \"turned\" \"x=x\"    \"n=None\" \"k=k\"   \nWarning message:\nIn turned(s(\"x\"), as.integer(\"a\"), k = s(\"k\")) : NAs introduced by coercion\n"],
+  ["opens(q = 2, x = money(1))", "[1] \"opens\" \"x=1\"   \"q=2\"  \n"],
+  ["f <- function(...) opens(..., money(1)); f(q = 2)", "[1] \"opens\" \"x=1\"   \"q=2\"  \n"],
+  ["f <- function(...) opens(k = 5, ...); f(x = coin(2))", "[1] \"opens\"             \"x=promise coin(2)\" \"k=promise 5\"      \n"],
+  ["f <- function(...) opens(k = 5, ...); f(money(2))", "[1] \"opens\" \"x=2\"   \"k=5\"  \n"],
+  ["f <- function(...) opens(...); f(q=1, money(2))", "[1] \"opens\" \"x=2\"   \"q=1\"  \n"],
+  ["hands(a = 1, x = money(1))", "[1] \"opens\" \"x=1\"   \"=1\"   \n"],
+  ["asks(g = 5, x = cash(1))", "[1] \"gen.cash\" \"x=1\"      \"g=5\"     \n"],
+];
+
+test("a part's arguments are evaluated in the order it gives, or not at all; a value may change the order, and a check runs first", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, ORDER.map(([src]) => SAYS + src));
+    for (const [i, [src, want]] of ORDER.entries()) assert.equal(got[i], want, src);
+    // (what an error or Stop leaves behind: nothing)
+    assert.equal(run(`from _rill import adapt, mem
+quiet = lambda text: None
+for src in ("pick(1, 'a')", "checked(1, 2)", "turned(1, stop('no'))", "opens(note(1), 2)", "opens(cash(1), b = stop('no'))"):
+    _rill.reset()
+    _rill.run_cell("suppressWarnings <- 1")
+    s = _rill.session()
+    s.write_out = s.write_err = quiet
+    _rill.run_cell(src)
+    print(_rill.cell_failed(), len(adapt._RUNNING), mem.open_bytes(), s.depth, len(s.stacks), s.frame)
+`), "True 0 0 0 0 None\n".repeat(5));
+  });
+});
+
 test("no method is looked for where there can be none: another function's, or of values without a class", { timeout: 240000 }, () => {
   beside((run) => {
     assert.equal(run(`from _rill import dispatch

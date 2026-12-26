@@ -1,5 +1,42 @@
 """wide: the signatures of a second part's functions, of every kind the form has."""
-from ...adapt import DOTS, Closure, Function, Primitive
+from ...adapt import DOTS, NULL, Closure, Function, Primitive, RError, in_order, to_strings
+
+
+def _by(order, name, value, i):
+    """pick(): what `by` says of the arguments after it."""
+    if name == "by":
+        if value is NULL:
+            order.then(i, "... x")
+        elif value.type == "character":
+            raise RError("'by' is " + to_strings(value)[0], order.call)
+        elif value.data[0]:
+            order.then(i, "to x by")
+    elif name == "to" and order.values["by"].data[0] and value.data[0] == 0:
+        del order[i:]
+
+
+def _named(call, plan):
+    """checked(): n has to be given by its name."""
+    if any(formal == "n" and tag is None for formal, (tag, _) in zip(plan, call.args)):
+        raise RError("'n' without its name", call)
+
+
+def _given(call, plan):
+    """given(): with k the call's own order, else n before x, as a plain list."""
+    return None if "k" in plan else [j for formal in ("n", "x") for j, f in enumerate(plan) if f == formal]
+
+
+def _note(call, plan):
+    """opens.note(): with a the call's own order, else x alone; n by its name."""
+    _named(call, plan)
+    return None if "a" in plan else [plan.index("x")]
+
+
+def _last(order, name, value, i):
+    """opens.cash(): without a if b is TRUE."""
+    if name == "b" and value.data[0] and order.where("a") in order:
+        order.remove(order.where("a"))
+
 
 JOINED = {
     # (functions that call the program's own, as methods, replacement functions and directly)
@@ -58,6 +95,23 @@ JOINED = {
     "callers": Function(Closure()),
     "closes": Function(Closure("x"), evaluated=False),
     "holes": Function(Closure("x", DOTS), evaluated=False, empty=True),
+    # (the order of evaluation: that of the formals, another, not all, one a value changes, one that hangs on what is given)
+    "formal": Function(Closure("x", "n", DOTS, "k", required=("x",)), order=True),
+    "turned": Function(Closure("x", "n", DOTS, "k", required=("x",)), order=in_order("n x ... k")),
+    "partly": Function(Closure("x", "n", "k", DOTS), order=in_order("k x")),
+    "later": Function(Closure("x", "n", "k"), order=in_order("x")),
+    "pick": Function(Closure("x", "by", "to", DOTS), order=in_order("by x to", _by)),
+    "given": Function(Closure("x", "n", "k"), order=_given),
+    "checked": Function(Closure("x", "n", required=("x",)), order=in_order("n x", check=_named)),
+    "early": Function(Closure("x", "n"), evaluated=False, order=in_order("", check=_named)),
+    "turn<-": Function(Closure("x", "i", "j", "value"), order=in_order("value j x")),
+    "gen.cash": Function(Closure("x", "g"), order=in_order("g x")),
+    "opens.cash": Function(Closure("x", "a", "b", DOTS), order=in_order("b x a", _last)),
+    "opens.note": Function(Closure("x", "n", "a"), order=_note),
+    "mean.cash": Function(Closure("x", "trim", "left"), order=in_order("trim x")),
+    "gen<-.cash": Function(Closure("x", "g", "value"), order=in_order("value x")),
+    "cash": Function(Closure("x")),
+    "note": Function(Closure("x")),
     "money": Function(Closure("x")),
     "coin": Function(Closure("x")),
     "both": Function(Closure("x")),
