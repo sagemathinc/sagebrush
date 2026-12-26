@@ -72,15 +72,30 @@ for whole, by in ((False, "figure"), (True, "axes")):
   assert.deepEqual(out.split("\n"), ["True True", "legend(): bbox_transform", "legend(): bbox_transform"]);
 });
 
-test("a 3-D plot takes transform=: its Axes' transData draws it as without, transAxes elsewhere", () => {
+test("a 3-D plot takes transform= where it is its Axes' transData; another is refused by name, not dropped", () => {
   const out = run("-c", `
 import re
 import matplotlib.pyplot as plt
-def draw(name, **kw):
-    a = plt.figure().add_subplot(projection="3d")
-    getattr(a, name)([1, 2], [1, 2], [1, 2], **{k: getattr(a, v) for k, v in kw.items()})
+from matplotlib.transforms import IdentityTransform
+def svg(a):
     return re.sub(r"sbclip[0-9]+", "", a.figure._svg())
+def draw(name, by=None, later=False):
+    a = plt.figure().add_subplot(projection="3d")
+    before = svg(a)
+    t = {"axes": a.transAxes, "pixels": IdentityTransform()}.get(by, a.transData)
+    try:
+        got = getattr(a, name)([1, 2], [1, 2], [1, 2], **({} if by is None or later else {"transform": t}))
+        if later:
+            got[0].set_transform(t)
+    except NotImplementedError as e:
+        return str(e).split(":")[0], later or svg(a) == before
+    return svg(a)
 for name in ("plot", "scatter"):
-    print(*[draw(name, transform=t) == draw(name) for t in ("transData", "transAxes")])`);
-  assert.deepEqual(out.split("\\n"), ["True False", "True False"]);
+    print(draw(name, "data") == draw(name), draw(name, "axes"), draw(name, "pixels"))
+print(draw("plot", "data", True) == draw("plot"), draw("plot", "axes", True))`);
+  assert.deepEqual(out.split("\n"), [
+    "True ('transform=', True) ('transform=', True)",
+    "True ('transform=', True) ('transform=', True)",
+    "True ('transform=', True)",
+  ]);
 });

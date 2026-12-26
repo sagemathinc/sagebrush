@@ -683,6 +683,14 @@ class Axes3D(Axes):
         self._art3d.append(art)
         return art
 
+    def _own_data(self, t):
+        # (a 3-D artist is drawn by its Axes' data alone: another transform refused by name, not dropped)
+        if self._placing(t) is not None:
+            raise NotImplementedError("transform=: Sagebrush's 3-D Axes draws by its own transData only")
+
+    def _moved(self, prims, t):
+        self._own_data(t)
+
     def _take2d(self, prim):
         """a primitive the 2-D Axes' plot or scatter made, taken off the 2-D drawing (a 3-D artist draws it)"""
         if prim in self._prims:
@@ -693,6 +701,8 @@ class Axes3D(Axes):
         argument, or zs=; 0 by default), zdir the axis zs is along; a format string and the keywords as the 2-D
         plot's, as Matplotlib's.  Returns the list of Line3D made; the limits autoscaled to the points."""
         import numpy as np
+        if "transform" in kwargs:
+            self._own_data(kwargs["transform"])
         had_data = self.has_data()
         # (zs positional unless the argument is a format string, as Matplotlib's)
         if args and not isinstance(args[0], str):
@@ -733,6 +743,8 @@ class Axes3D(Axes):
         Path3DCollection; the limits autoscaled to the points, with a z margin of 5%."""
         import numpy as np
         from matplotlib.pyplot import _unfilled
+        if "transform" in kwargs:
+            self._own_data(kwargs["transform"])
         had_data = self.has_data()
         if c is not None and kwargs.get("color") is not None:
             raise ValueError("Supply a 'c' argument or a 'color' kwarg but not both; they differ but their "
