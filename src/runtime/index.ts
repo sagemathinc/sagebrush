@@ -1551,6 +1551,19 @@ function framesOf(e: any): Frame[] {
   return raisedFrames(e).frames;
 }
 
+/** The call sites of a stack that the engine gives as text, not as V8's objects: Bun's "at name (file:line:col)" lines,
+ *  Firefox's "name@file:line:col".  (Safari's "name@" has no file and no line for evaluated code: nothing to read.) */
+export function textSites(stack: string): any[] {
+  const sites: any[] = [];
+  for (const l of stack.split("\n")) {
+    const m = /^\s*at (?:(\S+) \()?(.+?):(\d+):\d+\)?\s*$/.exec(l) ?? /^(?:async\*)?([^@]*)@(.+?):(\d+):\d+$/.exec(l);
+    if (!m) continue;
+    const name = /[/<]/.test(m[1] ?? "") ? "" : m[1] ?? ""; // (Firefox names a nameless function by its place: "f/g<")
+    sites.push({ getFileName: () => m[2], getLineNumber: () => Number(m[3]), getFunctionName: () => name });
+  }
+  return sites;
+}
+
 // a captured stack's call sites, innermost first
 function sitesOf(holder: any): any[] {
   const prev = (Error as any).prepareStackTrace;
@@ -1561,17 +1574,7 @@ function sitesOf(holder: any): any[] {
   } finally {
     (Error as any).prepareStackTrace = prev;
   }
-  // JavaScriptCore (Bun) formats the stack when it is captured: parse
-  // "at name (file:line:col)" lines instead of V8 call sites.
-  if (!Array.isArray(sites)) {
-    const text = String(sites ?? holder.stack ?? "");
-    sites = [];
-    for (const l of text.split("\n")) {
-      const m = /at (?:(\S+) \()?(.+?):(\d+):\d+\)?\s*$/.exec(l);
-      if (m) sites.push({ getFileName: () => m[2], getLineNumber: () => Number(m[3]), getFunctionName: () => m[1] ?? "" });
-    }
-  }
-  return sites;
+  return Array.isArray(sites) ? sites : textSites(String(sites ?? holder.stack ?? ""));
 }
 
 // the Python frames among call sites, outermost first
