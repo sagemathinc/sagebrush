@@ -40,7 +40,7 @@ const optBool = (p: Record<string, unknown>, k: string) => {
   return v === true;
 };
 
-export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void }) {
+export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void }) {
   const P = o.place;
   const hub = o.hub ?? new WatchHub();
   // (each connection's watches, ended when it closes)
@@ -89,7 +89,7 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
     return { etag: r.etag, created: r.created };
   });
   reg("fs.mkdir", (p) => ({ path: path(p) }), (p) => P.mkdir(p.path));
-  reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); return r; });
+  reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); o.moved?.(r.from, r.to); return r; });
   reg("fs.copy", (p) => ({ from: path(p, "from"), to: path(p, "to") }), async (p) => await P.copy(p.from, p.to));
   reg("fs.trash", (p) => ({ path: path(p) }), async (p) => { const r = await P.trash(p.path); o.log?.(`[files] trashed ${r.path} (${r.id})`); return { id: r.id, path: r.path }; });
   reg("fs.trashList", () => ({}), () => ({ items: P.trashList() }));
