@@ -154,6 +154,40 @@ try {
     ok("ST-search-home-read", read > 600 && found.entry === "o2" && found.inView && later.inView, "a result in a chat left further down, opened after a reload on Home: at the result, and it stays", { read, found, later });
   }
 
+  // ---- a chat read further down, the page loaded again, a result of Search chats further up in it, and loaded again with
+  // the results still shown: at the result, not where it was read before; and the chat list is there at once, as it was
+  await open("orchard");
+  {
+    await size(1400, 500);
+    // (another chat and back: the page has then kept its list of chats, without which it draws none before it has started)
+    for (const id of ["more", "orchard"]) { await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(id)}`); await sleep(300); }
+    const again = async () => {
+      await send("Page.reload");
+      await sleep(300);
+      await until(`document.readyState === 'complete' && !!window.__sbFind && !document.body.classList.contains('first') && !!document.querySelector('#log .turn')`);
+      await sleep(500);
+    };
+    const top = () => ev(`document.getElementById('log').scrollTop`);
+    const rec = () => ev(`(() => { const r = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.includes('first-paint'))) ?? 'null'); return r && { chat: r.chat, list: JSON.stringify(r.list), rows: r.list.length, at: r.log?.at?.i }; })()`);
+    await ev(`(() => { const l = document.getElementById('log'); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 900; return true; })()`);
+    await sleep(1500); // (the record is kept a moment after a change)
+    const read = await top();
+    await again();
+    const kept = await top(), before = await rec();
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "quince");
+    await until(`window.__sbFind.search().query === "quince" && !!document.querySelector('.sb-cs-group[data-chat="orchard"] .sb-cs-hit')`);
+    await click('.sb-cs-group[data-chat="orchard"] .sb-cs-hit');
+    const found = await when((l) => l.inView);
+    await sleep(400);
+    const at = await top(), hidden = await ev(`document.getElementById('threads').hidden`);
+    await again();
+    const now = await top(), after = await rec(), first = before?.at;
+    const inView = await ev(`(() => { const n = [...document.querySelectorAll('#log .user')].find((e) => e.textContent.includes('quince'))?.getBoundingClientRect(), b = document.getElementById('log').getBoundingClientRect(); return !!n && n.bottom > b.top && n.top < b.bottom; })()`);
+    ok("ST-search-reload", read > 600 && Math.abs(kept - read) < 4 && found.inView && at < read - 300 && hidden && Math.abs(now - at) < 4 && inView && !!after?.at && after.at !== first, "loaded again with a result's chat and the results shown: at the result", { read, kept, at, hidden, now, inView, first, after: after?.at });
+    ok("ST-search-reload-list", before?.rows > 3 && after?.chat === "orchard" && after.rows === before.rows, "…and the chat list is kept as it was", { before: before?.rows, after: after?.rows });
+  }
+
   // ---- find, from the Turns list
   await open("turns");
   {
