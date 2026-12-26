@@ -199,6 +199,22 @@ async function withHistory(ws: Workspace, files: Entry[]): Promise<Entry[]> {
   }) : [];
 }
 
+/** A file that another sync (the notebook page's, ended here) listed without its contents, which never came, gives its name
+ *  up: there is nothing of it to keep in Trash. Whether it did. (The caller looked whether its contents are here.) */
+export async function unname(ws: Workspace, path: string, id: string): Promise<boolean> {
+  return ws.locked(async () => {
+    const gone = await inTx(ws.ws, ["entries", "meta"], "readwrite", async (tx) => {
+      await fenceCheck(tx, [path]);
+      const st = tx.objectStore("entries"), e: Entry | undefined = await req(st.get(path));
+      if (!e?.remote || e.cloud || e.kind === "folder" || within(path, TRASH) || (e.ident ?? e.fid ?? e.ref) !== id) return null;
+      st.delete(path);
+      return e;
+    });
+    if (gone) ws.tell({ ops: [changed(gone, "forget")] });
+    return !!gone;
+  });
+}
+
 /** The contents of each of these data files go from this browser, if they are still these (SHA-256), and nothing but the
  *  volume is to have them yet; the file stays listed, with this mark. One used at `since` or later stays, and one kept on
  *  this device by now. Whether each went. (Its versions here stay.) */

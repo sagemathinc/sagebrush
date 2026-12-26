@@ -18,6 +18,10 @@
 // entry, and to the sync its mark's token is its SHA-256. It is never written over, only listed anew (`place`); removed, it
 // just goes, for there is nothing of it to keep. Only contents.ts puts such an entry in or changes its mark.
 //
+// A file of the account's that the notebook page's sync only listed here, and whose contents never came (my-files-bind.ts
+// TAKE_OVER), is nothing to this sync but a name: it says nothing of it, and what the volume has at that path takes its place. So is
+// the notebook that a first visit made here and nobody has changed (`first`): the volume's is written into it.
+//
 // Every write, removal and rename a sync applies names the entry and the revision whose contents were just checked against
 // what the sync last saw (`expect`), and the workspace checks both again holding its lock: an edit made here a moment
 // before, in any tab, a document's too, is kept, the change refused, and the sync looks at the file again. A removal goes
@@ -29,6 +33,8 @@ import { EVERY, sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
+import { isElsewhere } from "./row-meta";
+import { keptAt } from "./sync-kept";
 import { MAX_PATH, kindOf, nameOf, normPath, within, TRASH } from "./paths";
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { canonical, type BoardDoc } from "../board/doc";
@@ -69,6 +75,8 @@ export type MyFilesOptions = {
   owned?: (entries: Entry[]) => Promise<(e: Entry) => boolean>;
   /** a file this copy made from the volume (pulled, new here): the bound account's from now on */
   adopt?: (e: Entry) => Promise<void>;
+  /** those of these entries that a first visit made here and nobody has changed: nobody's file */
+  first?: (entries: Entry[]) => Promise<Set<Entry>>;
   /** whether another account was signed in here at that time (null: not known when): what was changed then isn't the
    *  bound account's change */
   away?: (at: number | null) => Promise<boolean>;
@@ -178,7 +186,30 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const statFile = async (rel: string): Promise<Entry | null> => {
     const e = await ws.stat(at(rel));
     here();
-    return e && e.kind !== "folder" ? e : null;
+    return e && e.kind !== "folder" && !(await bare([e])).has(e) ? e : null;
+  };
+  /** Those of these entries that a first visit made. */
+  const firstOf = async (entries: Entry[]): Promise<Set<Entry>> => { const some = o.first ? entries.filter((e) => keptAt(e)) : []; return some.length ? o.first!(some) : new Set(); };
+  /** Those of these entries that aren't files to this sync: the account's that are only names, with no contents here nor
+   *  known in the volume, and what a first visit made. */
+  const bare = async (entries: Entry[], ours?: (e: Entry) => boolean): Promise<Set<Entry>> => {
+    const some = entries.filter((e) => e.remote && !e.cloud && e.kind !== "folder" && !e.trashed);
+    const firsts = await firstOf(entries);
+    if (!some.length) return firsts;
+    ours ??= await owned(some);
+    const known = some.some((e) => e.kind !== "file") ? await ws.contentIds() : { notebook: new Set<string>(), board: new Set<string>() };
+    return new Set([...firsts, ...some.filter((e) => ours!(e) && isElsewhere(e, known))]);
+  };
+  /** (…such a name at `rel`, or at a folder of its path, makes way for what comes) */
+  const makeRoom = async (rel: string) => {
+    for (let i = rel.indexOf("/"); ; i = rel.indexOf("/", i + 1)) {
+      const e = await ws.stat(at(i < 0 ? rel : rel.slice(0, i)));
+      if (e && (await bare([e])).has(e)) {
+        if (e.remote) await (await ws.cloudFiles()).unname(ws, e.path, identOf(e));
+        else { const was = await still(rel, e, undefined); if (was && (await firstOf([e])).has(e)) await unless(ws.remove(e.path, was)); }
+      }
+      if (i < 0) return;
+    }
   };
   // (how many entries there were at the last listing, in all and in each folder: `fits`. Counted when first asked)
   let last: { entries: Entry[]; total: number; trash: boolean } | null = null, room: { left: number; folders: Set<string>; in: Map<string, number> } | null = null;
@@ -258,11 +289,11 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       last = { entries, total: await ws.entryCount(), trash: !!(await ws.stat(TRASH)) };
       here();
-      const ours = await owned(all);
+      const ours = await owned(all), names = await bare(entries, ours);
       odd = new Map(entries.filter((e) => e.path.normalize("NFC") !== e.path).map((e) => [e.path.normalize("NFC"), e.path]));
       for (const e of entries) {
         const rel = relOf(e.path);
-        if (rel === null || e.kind === "folder" || e.trashed) continue;
+        if (rel === null || e.kind === "folder" || e.trashed || names.has(e)) continue;
         if (DRIVE_FOLDER.test(rel)) { skipped?.add(rel); continue; }
         // (not the account's (held, another account's), or its contents on another device (the workspace sync's, never
         //  fetched): never sent, never taken as removed, and moved aside where the volume needs its name)
@@ -284,7 +315,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     },
     async place(files) {
       here();
-      const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) })), out = await C.place(ws, o.scope, l);
+      const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) }));
+      if ((await bare(await ws.list("/", { recursive: true }))).size) for (const f of files) if (f.now === null) await makeRoom(f.path.normalize("NFC"));
+      const out = await C.place(ws, o.scope, l);
       // (nothing seen there, and refused: an empty folder may have the name, or a folder of its path be another's)
       for (const [i, f] of l.entries()) {
         if (out[i] || f.now !== null) continue;
@@ -399,21 +432,28 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       // (the entry and the revision this write made: the alias below is of that revision's text, never of a later one)
       let written: Entry, rev: number;
-      const e = await statFile(rel);
+      let e = await statFile(rel), first = false;
+      if (!e && typeof expect !== "string") {
+        // (what a first visit made there: written into, so a page that has it open goes on with it; the account's from now on)
+        const f = await ws.stat(p);
+        if (f && (await firstOf([f])).has(f)) { e = f; first = true; }
+      }
       if (e) {
         // (something of another kind has the name: what the volume has there isn't for this copy)
         if (e.kind !== kind) return "unread";
         // (never over a file that isn't the account's: the sync moves such a file aside first; nor over one listed without
         //  its contents, which is listed anew)
-        if (e.remote || !(await mine(e))) return false;
-        const was = await still(rel, e, expect);
-        if (!was) return false;
+        if (!first && (e.remote || !(await mine(e)))) return false;
+        const was = await still(rel, e, first ? undefined : expect);
+        if (!was || (first && !(await firstOf([e])).has(e))) return false;
         const { rev: base, ...expected } = was;
         const w = await ws.write(p, content, { base, expect: expected, keepEmpty: true }).catch((x) => { if (changed(x)) return null; throw x; });
         if (!w) return false;
         ({ entry: written, rev } = w);
+        if (first) await o.adopt?.(written);
       } else {
         if (typeof expect === "string") return false;
+        await makeRoom(rel);
         try { if (!(await parents(rel))) return false; } catch (x) { if (full(x)) return "full"; throw x; }
         const folder = await ws.stat(p);
         if (folder && (folder.kind !== "folder" || !(await dropEmpty(ws, folder)))) return false;

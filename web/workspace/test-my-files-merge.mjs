@@ -79,9 +79,11 @@ const brief = (t) => t && fromFile("n.ipynb", t).cells.map((c) => `${c.id}:${c.c
   ok(both("n.ipynb", base, book([cell("p", "other"), cell("q", "book")]), book([cell("a", "x = 11"), b])) === null && both("n.ipynb", base, book([cell("p", "other")]), book([a, b, cell("t", "theirs")])) === null
     && both("n.ipynb", base, book([a, b, cell("t", "theirs")]), book([cell("p", "other")])) === null, "a notebook that is another one as a whole on one side: two files");
   ok(both("n.ipynb", base, "{", book([a])) === null, "a notebook that can't be read: two files");
-  // (a run that prints nothing, by a kernel that gives no time: only its count)
-  const x1 = book([cell("a", "x = 1"), b]), x3 = book([cell("a", "x = 3"), b]), run1 = book([cell("a", "x = 1", { n: 1 }), b]);
-  ok(both("n.ipynb", x1, x3, run1) === null && both("n.ipynb", x1, run1, x3) === null, "a notebook: a cell changed on one side, and run without a word on the other: two files");
+  // (a run that prints nothing, by a kernel that gives no time: only its count. One that is the cell's place, where there was
+  //  none, is what opening a notebook leaves)
+  const x1 = (n) => book([cell("a", "x = 1", { n }), b]), x3 = (n) => book([cell("a", "x = 3", { n }), b]);
+  for (const [was, now] of [[null, 7], [5, 1], [5, 6]]) ok(both("n.ipynb", x1(was), x3(was), x1(now)) === null && both("n.ipynb", x1(was), x1(now), x3(was)) === null, "a notebook: a cell changed on one side, and run without a word on the other: two files", [was, now]);
+  ok([[x3(null), x1(1)], [x1(1), x3(null)]].every((two) => brief(both("n.ipynb", x1(null), ...two)) === "a:x = 3: / b:y = 2:2"), "…only opened on the other, which numbers its cells by their places: the change");
   ok(brief(both("n.ipynb", book([cell("a", "x = 1", { n: 1 }), cell("b", "y = 2", { n: 2 })]), book([cell("m", "mine", { n: 1 }), cell("a", "x = 1", { n: 2 }), cell("b", "y = 2", { n: 3 })]), book([cell("a", "x = 1", { n: 1 }), cell("b", "y = 20", { n: 2 })]))) === "m:mine: / a:x = 1: / b:y = 20:", "…but cells numbered by their places, one added above: both");
   const meta = (more) => J({ ...JSON.parse(base), metadata: { ...JSON.parse(base).metadata, ...more } }), md = (x) => x && JSON.parse(x).metadata;
   { const ab = both("n.ipynb", base, meta({ title: "trial" }), meta({ tag: null })), ba = both("n.ipynb", base, meta({ tag: null }), meta({ title: "trial" }));

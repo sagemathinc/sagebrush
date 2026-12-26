@@ -84,6 +84,13 @@
 //      changes only;
 //  67. a page that has the files open while another account is signed in here writes nothing any more, whoever is in when it
 //      does: a save that waited, too; signed out and in as the same account, it goes on.
+//  68. what another sync had here taken over (my-files-bind.ts TAKE_OVER, my-files-other.ts bindHere), in two browsers of that sync one after the other: each file once in both, a
+//      conflict copy only where the contents differ; a file that sync only listed gives its name up to Cloud's; what isn't
+//      this account's stays held; in two tabs, the same;
+//  69. the notebook a first visit makes in every browser: not counted and never sent while nobody has changed it, and the
+//      account's own of that name is written into it; changed, a file like any other;
+//  70. three browsers of another sync, taken over one after the other with an edit after each: no conflict copy, but for a
+//      text that Cloud never had;
 //
 //   CHROME=chromium node web/cloud/sync/test-my-files.mjs
 import { execFileSync } from "node:child_process";
@@ -129,11 +136,13 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
-  `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
+  `export { readMyFiles, MY_FILES_REASON, TAKE_OVER } from ${J(join(here, "my-files-bind.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
   `export { download, DOWNLOAD_MAX } from ${J(join(here, "place-download.ts"))};`,
   `export * as others from ${J(join(here, "e2e", "others-stay.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
+  `export { MADE, madeDigest } from ${J(join(here, "sync-kept.ts"))};`,
+  `export { openHistoryDb } from ${J(join(here, "..", "notebook", "stores.js"))};`,
   `export { PROTO, PROTO_UNSEALED } from ${J(join(here, "sync-old.ts"))};`,
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
   `export { browserName } from ${J(join(here, "browser-name.ts"))};`,
@@ -2106,6 +2115,126 @@ try {
     await unlock(q); await trySend(q);
     ok(same === false && (await q.ev(`get("/page-67.txt")`)) === "its own 67", "67: …but signed out and in again as the same account, it saves as before", same);
     await closeTab(p); await closeTab(q);
+  }
+
+  // ---- 68. what another sync had here, taken over (its rows are of the switch on): two browsers of that sync, one after the other
+  {
+    const what = "68", dir = "/t68";
+    const inPage = (P, code) => P.ev(`(async () => { const D = ${J(dir)}, ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device;
+      const store = (name, mode, f) => new Promise((res, rej) => { const tx = ws.ws.transaction(name, mode), q = f(tx.objectStore(name)); tx.oncomplete = () => res(q?.result ?? null); tx.onerror = () => rej(tx.error); });
+      const is = async () => { const b = await m.readMyFiles(ws), l = await store("meta", "readonly", (s) => s.get("sync:current")), e = (await ws.list("/", { recursive: true })).filter((x) => b?.held.includes(m.wsModule.identOf(x))); return { bound: !!b, held: e.map((x) => x.path.slice(D.length)).sort(), lease: l && [!!l.off, l.why ?? null], state: mf.view.state, sync: !!mf.sync }; };
+      // (a notebook with results: "code>result"; and as that sync has a file of another device's: listed, nothing of it here)
+      const nbr = (p, ...cells) => ws.create(p, { content: { mode: "python", cells: cells.map((x, i) => { const [code, out] = x.split(">"); return { id: "c" + i, code, outputs: out ? [{ output_type: "stream", name: "stdout", text: out }] : [], n: out ? 1 : null }; }) } });
+      const flag = async (p) => { const e = await ws.stat(p); await store("entries", "readwrite", (s) => s.put({ ...e, remote: true })); return e; };
+      const listOnly_ = async (p) => { const e = await flag(p); if (e.kind === "file") await store("fileBytes", "readwrite", (s) => s.delete(e.fid)); else if (e.kind === "board") await store("boards", "readwrite", (s) => s.delete(e.ref)); else await ws.deleteNotebook(e.ref); };
+      ${code} })()`);
+    const ON = `await store("meta", "readwrite", (s) => { s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO_UNSEALED, "sync:proto"); });`;
+    const START = `giveKey(${J(PASS)}); m.TAKE_OVER.on = true;`;
+    const show = (P) => P.ev(`(async () => { const out = {}; for (const e of await ws.list(${J(dir)}, { recursive: true })) { if (e.kind === "folder") continue; const c = e.remote ? null : await ws.read(e.path); out[e.path.slice(${dir.length})] = !c ? (e.cloud ? "(in Cloud)" : "(a name)") : e.kind === "file" ? new TextDecoder().decode(c.content) : e.kind === "board" ? c.content.nodes.map((n) => n.text).join() : c.content.cells.map((x) => x.code + ">" + (x.outputs ?? []).map((o) => [o.text].flat().join("")).join("")).join(" "); } return out; })()`);
+
+    const x = await newTab("mf-68a");
+    const r1 = await inPage(x, `${START} await ws.mkdir(D);
+      await put(D + "/same.txt", "same"); await put(D + "/differs.txt", "of x"); await put(D + "/x.txt", "only x"); await board(D + "/plan.board.json", ["one", "two"]);
+      await nbr(D + "/n.ipynb", "a = 1>1", "b = 2", "c = 3>x"); await nbr(D + "/other.ipynb", "x>x"); await nbr(D + "/here.ipynb", "came>"); await flag(D + "/here.ipynb");
+      await put(D + "/deep/er/f.txt", "deep"); await put(D + "/gone.txt", "in Trash"); await ws.remove(D + "/gone.txt");
+      await put(D + "/others.txt", "another account's"); const other = m.wsModule.identOf(await ws.stat(D + "/others.txt")), whose = await m.accountHash(${J(B)}); await store("meta", "readwrite", (s) => s.put(whose, "myfiles:made:" + other));
+      ${ON} await boot({ device: "dev-x" });
+      const asked = await is(); await mf.useHere(await mf.lookOther()); const then = await is(); for (let i = 0; i < 200 && !mf.sync; i++) await sleep(50); return { asked, then, syncs: !!mf.sync };`);
+    ok(!r1.asked.bound && J(r1.asked.lease) === J([false, null]) && r1.asked.state === "other-sync" && !r1.asked.sync, `${what}: nothing is taken over before the person says that My files takes that sync's place`, r1.asked);
+    ok(r1.then.bound && J(r1.then.lease) === J([true, "myfiles"]) && r1.syncs && J(r1.then.held) === J(["/others.txt"]), `${what}: …then all of it is, as that sync ends; held is only what was made as another account`, r1);
+    await trySend(x);
+    const mine = { "/deep/er/f.txt": "deep", "/differs.txt": "of x", "/here.ipynb": "came>", "/n.ipynb": "a = 1>1 b = 2> c = 3>x", "/other.ipynb": "x>x", "/plan.board.json": "one,two", "/same.txt": "same", "/others.txt": "another account's", "/x.txt": "only x" };
+    const sorted = (o) => J(Object.fromEntries(Object.entries(o).sort(([p], [q]) => (p < q ? -1 : 1))));
+    ok(sorted(await show(x)) === sorted(mine), `${what}: the first browser's files are as they were`, await show(x));
+
+    // (the other browser of that sync: the same files, some only listed, one changed since; in two tabs)
+    const y = await newTab("mf-68b");
+    await inPage(y, `${START} await ws.mkdir(D); await put(D + "/same.txt", "same"); await put(D + "/differs.txt", "of y"); await put(D + "/y.txt", "only y");
+      await board(D + "/plan.board.json", ["?"]); await listOnly_(D + "/plan.board.json"); await put(D + "/x.txt", "?"); await listOnly_(D + "/x.txt"); await nbr(D + "/here.ipynb", "?"); await listOnly_(D + "/here.ipynb");
+      await put(D + "/deep", "?"); await listOnly_(D + "/deep"); await board(D + "/never.board.json", ["?"]); await listOnly_(D + "/never.board.json");
+      await nbr(D + "/n.ipynb", "a = 1", "b = 2>2", "c = 3>y"); await nbr(D + "/other.ipynb", "y>y"); ${ON} await boot({ device: "dev-y" }); return true;`);
+    const y2 = await newTab("mf-68b");
+    await inPage(y2, `${START} void boot({ device: "dev-y" }); await sleep(300); return true;`);
+    await y.ev(`mf.lookOther().then((o) => mf.useHere(o))`);
+    for (const P of [y, y2]) await quiet(P.until(`!!mf.sync`, 15000));
+    const r2 = await inPage(y, `return is();`);
+    ok(r2.bound && J(r2.held) === J([]), `${what}: the second browser: all of it taken over, in one of its tabs`, r2);
+    for (let i = 0; i < 2; i++) { await quiet(y.ev(`mf.flush()`)); await quiet(y2.ev(`mf.flush()`)); }
+    await quiet(Promise.any([y.until(`settled()`, 20000), y2.until(`settled()`, 20000)]));
+    await trySend(x); await quiet(y.ev(`mf.flush()`)); await trySend(x);
+    const both = { ...mine, "/n.ipynb": "a = 1>1 b = 2>2 c = 3>y", "/y.txt": "only y" }, got = [await show(x), await show(y)];
+    ok(!(await a.ev(`get("/t68/others.txt")`)) && got[0]["/others.txt"] && !("/others.txt" in got[1]), `${what}: another account's file stays in its browser, never sent`, got);
+    delete both["/others.txt"]; delete got[0]["/others.txt"];
+    // (this browser's copies: of the two whose contents differ)
+    const copies = got.map((o) => Object.keys(o).filter((p) => p.includes("(conflict")));
+    const texts = got.map((o) => copies[0].map((p) => o[p]).sort());
+    const plain = got.map((o) => Object.fromEntries(Object.entries(o).filter(([p]) => !p.includes("(conflict"))));
+    const seen = plain.map((o, i) => sorted({ ...both, ...(i ? { "/never.board.json": "(a name)" } : {}) }));
+    ok(J(plain.map(sorted)) === J(seen), `${what}: in both browsers each file once: the same contents one file, a notebook's results of both, a name without contents Cloud's file, or a name still`, plain);
+    ok(copies[0].length === 2 && J(copies[0].sort()) === J(copies[1].sort()) && J(texts) === J([["of y", "y>y"], ["of y", "y>y"]]), `${what}: …and a conflict copy only where the contents differ`, { copies, texts });
+    const trash = [await x.ev(`ws.list("/Trash").then((l) => l.map((e) => e.path))`), await y.ev(`ws.list("/Trash").then((l) => l.map((e) => e.path))`)];
+    ok(J(trash) === J([["/Trash/gone.txt"], []]), `${what}: nothing went to Trash by it`, trash);
+    await closeTab(y2); await closeTab(y); await closeTab(x);
+  }
+
+  // ---- 70. three browsers of another sync, taken over one after the other, with an edit after each
+  {
+    const T = {}, ON = `const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device; await new Promise((ok, no) => { const tx = ws.ws.transaction("meta", "readwrite"), s = tx.objectStore("meta"); s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO, "sync:proto"); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });`;
+    // (a notebook: its code, and its results after ">")
+    const SPECIAL = /^.(ran|own|meta|att)\b/;
+    const show = (P, special = false) => P.ev(`(async () => { const o = {}; for (const e of await ws.list("/e61", { recursive: true })) if (${SPECIAL}.test(e.path.slice(4)) === ${special}) o[e.path.slice(4)] = e.kind === "notebook" ? (await ws.read(e.path)).content.cells.map((c) => c.code + (c.outputs?.length ? ">" + c.outputs[0].text : "")).join() : new TextDecoder().decode((await ws.read(e.path)).content); return o; })()`);
+    for (const n of ["x", "y", "z"]) {
+      const P = (T[n] = await newTab("mf-70" + n));
+      await P.ev(`(async () => { giveKey(${J(PASS)}); m.TAKE_OVER.on = true; await ws.mkdir("/e61"); await put("/e61/f.txt", "one"); await put("/e61/same.txt", "same"); await put("/e61/both.txt", ${J(n === "z" ? "z's own" : "one")}); await nb("/e61/n.ipynb", ["a = 1"]);
+        const N = ${J(n)}, cell = (code, out, more) => ({ id: "c0", code, outputs: out ? [{ output_type: "stream", name: "stdout", text: out }] : [], n: out ? 1 : null, ...more }), make = (p, c) => ws.create("/e61/" + p, { content: { mode: "python", cells: [c] } });
+        await make("ran.ipynb", cell("r = 1", N === "x" && "result")); await make("own.ipynb", cell("r = 1", N === "x" ? "of x" : N === "y" && "of y"));
+        await make("meta.ipynb", cell("r = 1", N === "x" && "result", { metadata: { tags: [N === "x" ? "t" : "u"] } })); await make("att.ipynb", { id: "c0", type: "markdown", code: "![](attachment:a.png)", attachments: { "a.png": { "image/png": N === "x" ? "AAAA" : "BBBB" } } });
+        ${ON} await boot({ device: "dev-61${n}" }); return true; })()`);
+      await P.ev(`mf.lookOther().then((o) => mf.useHere(o))`); await quiet(P.until(`!!mf.sync`, 15000)); await trySend(P); await trySend(P);
+      T[n + 0] = await show(P); T[n + 1] = await show(P, true);
+      // (each run on the first computer, and then edited there: another cell, so the result stays)
+      if (n === "x") { await P.ev(`(async () => { for (const p of ["ran", "own", "meta", "att"]) { const r = await ws.read("/e61/" + p + ".ipynb"); await ws.write("/e61/" + p + ".ipynb", { ...r.content, cells: [...r.content.cells, { id: "c1", code: "later" }] }, { base: r.rev }); } return true; })()`); await trySend(P); }
+      if (n !== "z") { await P.ev(`Promise.all([put("/e61/f.txt", "after ${n}"), nb("/e61/n.ipynb", ["a = 1 # ${n}"]), ${n === "x" ? `put("/e61/both.txt", "changed by x")` : 1}]).then(() => true)`); await trySend(P); await trySend(P); }
+    }
+    const want = (n) => ({ "/both.txt": n === "x" ? "one" : "changed by x", "/f.txt": n === "x" ? "one" : n === "y" ? "after x" : "after y", "/n.ipynb": n === "x" ? "a = 1" : n === "y" ? "a = 1 # x" : "a = 1 # y", "/same.txt": "same" });
+    ok(J(T.x0) === J(want("x")) && J(T.y0) === J(want("y")), "70: a file changed in Cloud since, and here as Cloud had it once: Cloud's, and no copy", { x: T.x0, y: T.y0 });
+    const copies = (o) => Object.keys(o).filter((p) => p.includes("(conflict")).map((p) => p.slice(1, 4)).sort().join();
+    ok(T.y1["/ran.ipynb"] === "r = 1>result,later" && !Object.keys(T.y1).some((p) => /^.ran .conflict/.test(p)), "70: a notebook run and then edited on the first computer, here without results: Cloud's, its result too, and no copy", T.y1);
+    ok(copies(T.y1) === "att,met,own" && Object.entries(T.y1).some(([p, t]) => /^.own .conflict/.test(p) && t === "r = 1>of y"), "70: …one with a result of its own, other metadata, or another picture: a copy", T.y1);
+    const copy = Object.keys(T.z0).filter((p) => p.includes("(conflict"));
+    ok(J(Object.fromEntries(Object.entries(T.z0).filter(([p]) => !copy.includes(p)))) === J(want("z")) && copy.length === 1 && T.z0[copy[0]] === "z's own", "70: …so in the third browser, where the version is an older one; a text Cloud never had there is kept as a copy", T.z0);
+    for (const n of ["x", "y"]) for (let i = 0; i < 2; i++) await trySend(T[n]);
+    const all = [await show(T.x), await show(T.y), await show(T.z)], ran = [await show(T.x, true), await show(T.y, true)].map((o) => o["/ran.ipynb"]);
+    ok(ran.every((t) => t === "r = 1>result,later"), "70: …the result is there in both", ran);
+    ok(J(all[0]) === J(T.z0) && J(all[1]) === J(T.z0) && J(all[2]) === J(T.z0), "70: …the same in all three", all);
+    for (const n of ["x", "y", "z"]) await closeTab(T[n]);
+  }
+
+  // ---- 69. the notebook a first visit makes in every browser (Welcome), nobody's while nobody has changed it
+  {
+    const what = "60";
+    // (one as a page makes it: its record, and its history's one version)
+    const START = `giveKey(${J(PASS)}); const cells = [{ id: "w0", code: "welcome" }]; m.MADE.Welcome = { mode: "python", sha256: await m.madeDigest(cells) };
+      const made = async () => { const e = await ws.create("/Welcome.ipynb", { content: { mode: "python", cells } }), db = await m.openHistoryDb(); await new Promise((ok, no) => { const tx = db.transaction("history", "readwrite"), s = tx.objectStore("history"); s.put({ nb: e.ref, time: "v1" }); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); db.close(); return e.ref; };`;
+    const is = `(async () => { const b = await m.readMyFiles(ws), l = (await ws.list("/")).filter((e) => /^.Welcome/.test(e.path)); return { view: view().held, first: b.first?.length ?? 0, held: b.held.length, names: l.map((e) => e.path), ref: l[0]?.ref, code: l[0]?.remote ? "(in Cloud)" : (await ws.read("/Welcome.ipynb").catch(() => null))?.content.cells.map((c) => c.code).join() ?? null, there: Object.keys(mf.sync.loadBase()?.files ?? {}).filter((p) => /^Welcome/.test(p)) }; })()`;
+    const x = await newTab("mf-69x"), y = await newTab("mf-69y"), z = await newTab("mf-69z");
+    const refs = {};
+    for (const [n, P] of [["x", x], ["y", y]]) { refs[n] = await P.ev(`(async () => { ${START} const ref = await made(); await put("/own60${n}.txt", "own"); await boot({ device: "dev-60${n}" }); return ref; })()`); await trySend(P); }
+    // (the count is read again a moment after a sync)
+    for (const P of [x, y]) await quiet(P.until(`view().held === 1`, 5000));
+    const a = [await x.ev(is), await y.ev(is)];
+    ok(a.every((v, i) => v.first === 1 && v.view === 1 && v.code === "welcome" && v.there.length === 0 && v.ref === refs["xy"[i]]), `${what}: not counted (the file from before is), and never sent`, a);
+    await x.ev(`ws.read("/Welcome.ipynb").then((r) => ws.write("/Welcome.ipynb", { ...r.content, cells: [{ id: "w0", code: "welcome, x" }] }, { base: r.rev })).then(() => true)`);
+    await trySend(x); await trySend(x); await trySend(y);
+    await quiet(y.until(`${is}.then((v) => v.there.length === 1 && v.view === 1)`, 10000));
+    const b = [await x.ev(is), await y.ev(is)], trash = await y.ev(`ws.list("/Trash").then((l) => l.map((e) => e.path))`);
+    ok(b[0].first === 0 && b[0].view === 1 && b[0].code === "welcome, x" && J(b[0].there) === J(["Welcome.ipynb"]), `${what}: changed, it is a file like others, and goes up without a word`, b[0]);
+    ok(J(b[1].names) === J(["/Welcome.ipynb"]) && b[1].view === 1 && (J(b[1].there) === J(["Welcome.ipynb"]) && b[1].code === "welcome, x" && b[1].first === 0 && b[1].ref === refs.y && !trash.length), `${what}: the other browser's own gives way to it: one notebook, the same one still if its text came`, { b: b[1], trash, refs });
+    // (changed before My files came here: a file from before)
+    const c = await z.ev(`(async () => { ${START} await made(); const r = await ws.read("/Welcome.ipynb"); await ws.write("/Welcome.ipynb", { ...r.content, cells: [{ id: "w0", code: "mine" }] }, { base: r.rev }); await boot({ device: "dev-60z" }); return true; })()`) && (await trySend(z), await quiet(z.until(`view().held === 1`, 5000)), await z.ev(`(async () => ({ view: view().held, first: (await m.readMyFiles(ws)).first ?? null, mine: (await Promise.all((await ws.list("/")).filter((e) => /^.Welcome/.test(e.path) && !e.remote).map((e) => ws.read(e.path).then((r) => r.content.cells[0].code)))).includes("mine") }))()`));
+    ok(c.view === 1 && c.first === null && c.mine, `${what}: one changed before: held and counted, as any file from before`, c);
+    for (const P of [z, y, x]) await closeTab(P);
+    { const w = await newTab("mf-69w"); await w.ev(`(async () => { giveKey(${J(PASS)}); await boot({ device: "dev-60w" }); return true; })()`); await trySend(w); await w.ev(`ws.remove("/Welcome.ipynb").then(() => true)`); await trySend(w); await closeTab(w); }
   }
 
   // ---- 45. who is signed in here, and since when (signed-in.ts), on a browser of its own

@@ -15,7 +15,7 @@
 // never come) is counted before the person is asked, and stays on that sync's server.
 import type { Entry, Workspace } from "./api";
 import { inTx, req } from "./db";
-import { MY_FILES_KEY, myFilesIn, type MyFilesBinding } from "./my-files-bind";
+import { claimFor, madeIn, MY_FILES_KEY, myFilesIn, TAKE_OVER, type MyFilesBinding } from "./my-files-bind";
 import { identOf } from "./my-files-ws";
 import { isElsewhere, type ContentHere } from "./row-meta";
 import { detectOldSync, PROTO, PROTO_KEY, PROTO_UNSEALED } from "./sync-old";
@@ -39,6 +39,9 @@ export type OtherSync = {
   /** it is in the middle of the files here (a large folder's move, a rebuild): "stuck", and doesn't get on by itself */
   half?: "moving" | "stuck";
 };
+/** Whether its files go into My files with the person's yes (TAKE_OVER): it is on, as the account that is signed in here. (Of
+ *  one that is off, or that an earlier version left, it isn't known what it had.) */
+export const takes = (o: OtherSync | null): boolean => TAKE_OVER.on && !!o?.on && !o.otherAccount;
 /** Whether the person can say yes to `o` now: nothing of it is on its way. */
 export const canSayYes = (o: OtherSync) => !o.coming && !o.half;
 
@@ -130,17 +133,30 @@ export const sayInstead = (w: Workspace, account: string, shown: Shown, away: ()
 /** This browser made `account`'s copy of `vid`, in one transaction with all that has to be so: that sync is as it was when
  *  `was` was read, and not in the middle of the files here; where there is one, the person said yes to it, none of its files is
  *  on its way, and no more of them are without their contents than the person was told of. Then every file here (`mine`) is
- *  held, and that sync is off: a page of it, or a file's contents, that is still at it is refused by the lease (sync-pins.ts
- *  underLease), and what it had still to do with a large move is forgotten. (But a notebook's contents still on their way: they go
+ *  held, but for those taken over (below), and that sync is off: a page of it, or a file's contents, that is still at it is
+ *  refused by the lease (sync-pins.ts underLease), and what it had still to do with a large move is forgotten. (But a notebook's contents still on their way: they go
  *  to another database, whole or not at all, and the notebook is held with them or without.) "changed": it isn't so any more,
  *  and nothing is written; the yes is gone, as a yes counts once. Null: another account, or nobody, is signed in here
- *  (`left`). A binding that is there already: that. */
-export async function bindHere(w: Workspace, b: { account: string; vid: string }, was: Was, left: () => boolean, mine: (e: Entry) => boolean): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
+ *  (`left`). A binding that is there already: that.
+ *
+ *  Taken over (`takes`): every file here is the account's from now on, held no more, and My files' own sync does the rest. At a
+ *  path that Cloud has too, as another browser took the same files over before:
+ *    - the same contents: one file, nothing sent;
+ *    - a notebook with the same cells: one, with this browser's results, and the other's where it has none (that sync never
+ *      carried results; merge-both.ts);
+ *    - this browser's as Cloud had it once: Cloud's, which was changed since. (A notebook too that differs from what Cloud had
+ *      only in having no results.)
+ *    - other contents: both, this browser's as a conflict copy. Which is the later one isn't known: that sync's versions and
+ *      Cloud's have nothing in common.
+ *  A file that sync only listed here (a board made elsewhere, say) stays a name until Cloud has one there (my-files-ws.ts); a
+ *  document it listed so and brought since is one like any other. Left held: another account's, and what a first visit made
+ *  (`first`, nobody's yet). */
+export async function bindHere(w: Workspace, b: { account: string; vid: string }, was: Was, left: () => boolean, mine: (e: Entry) => boolean, first: ReadonlySet<string>): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
   // (which contents are here is in another database: looked up before, so that one that came since counts as missing still,
   //  and is looked at again)
   const here = await contentHere(w, was.other ? await inTx(w.ws, "entries", "readonly", filesIn) : []);
-  let ended: Ended | null = null, ns: unknown;
-  const after = await inTx(w.ws, ["meta", "entries"], "readwrite", async (tx) => {
+  let ended: Ended | null = null, ns: unknown, came: Entry[] = [];
+  const after = await w.locked(() => inTx(w.ws, ["meta", "entries"], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta"), cur = await myFilesIn(meta);
     if (cur !== null) return cur;
     await fenceCheck(tx, []);
@@ -152,7 +168,13 @@ export async function bindHere(w: Workspace, b: { account: string; vid: string }
     };
     if (!(await asWas())) { meta.delete(YES); return "changed"; }
     if (left()) return null;
-    const made: MyFilesBinding = { ...b, at: Date.now(), held: entries.filter(mine).map((e) => identOf(e)) };
+    const all = entries.filter(mine), whose = takes(was.other) ? await madeIn(meta) : null;
+    const taken = whose ? all.filter((e) => !first.has(identOf(e)) && (whose.get(identOf(e)) ?? b.account) === b.account) : [];
+    const ids = new Set(taken.map((e) => identOf(e))), held = all.map((e) => identOf(e)).filter((id) => !ids.has(id)), nobodys = held.filter((id) => first.has(id));
+    const bound: MyFilesBinding = { ...b, at: Date.now(), held, ...(nobodys.length ? { first: nobodys } : {}) }, made = claimFor(bound, b.account, ids) ?? bound;
+    came = taken.filter((e) => e.remote && !e.cloud && e.kind !== "file" && !isElsewhere(e, here)).map(({ remote: _, ...e }) => e);
+    if (came.length) await fenceCheck(tx, came.map((e) => e.path));
+    for (const e of came) tx.objectStore("entries").put(e);
     meta.put(made, MY_FILES_KEY);
     meta.delete(YES);
     ns = ((await req(meta.get("sync:current"))) as { ns?: unknown } | undefined)?.ns;
@@ -161,10 +183,11 @@ export async function bindHere(w: Workspace, b: { account: string; vid: string }
     dropView(tx);
     ended = await syncOffIn(meta, "myfiles");
     return made;
-  });
+  }));
   if (after && typeof after === "object") {
     if (typeof ns === "string") SENDER_HOLD.delete(ns);
     syncEnded(w, ended);
+    if (came.length) w.tell({ ops: came.map((e) => ({ t: e.updated, device: "", by: "my files", op: "adopt", path: e.path, kind: e.kind })) });
   }
   return after;
 }

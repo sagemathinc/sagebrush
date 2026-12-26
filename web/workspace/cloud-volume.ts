@@ -971,10 +971,13 @@ export type VolumeOptions = {
   hooks?: { beforeCommit?: (staged: number) => Promise<void> };
   /** attempts at one sync when HEAD keeps moving under it */
   attempts?: number;
-  /** a file changed here (`mine`) and in the volume (`theirs`) since both had `base`: both changes in one, or null: both
-   *  files are kept (merge-both.ts). Without it, always both. `keepCopy`:
+  /** a file changed here (`mine`) and in the volume (`theirs`) since both had `base` (null: it isn't known): both changes in
+   *  one, or null: both files are kept (merge-both.ts). Without it, always both. `keepCopy`:
    *  as one, and `mine` as a conflict copy too */
-  merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => { bytes: Bytes; keepCopy?: true } | null;
+  merge?: (path: string, base: Bytes | null, mine: Bytes, theirs: Bytes) => { bytes: Bytes; keepCopy?: true } | null;
+  /** (`mine` came here by another way) whether it is, but for what it never had, an earlier version of the volume's: asked of
+   *  each; null: only the very same bytes are */
+  lacking?: (path: string, mine: Bytes) => ((was: Bytes) => boolean) | null;
 };
 
 /** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
@@ -1930,7 +1933,7 @@ export class VolumeSync {
           if (bytes && (size += bytes.length) <= HELD_BYTES) ready.set(p, bytes);
         }
       };
-      const merged = new Map<string, string>();
+      const merged = new Map<string, string>(), line = [headSnap];
       /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one, and `mine`, if that is to be kept
        *  beside it; null: not to be had. */
       const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<{ bytes: Bytes; mine: Bytes | null } | null> => {
@@ -1939,11 +1942,14 @@ export class VolumeSync {
         const was = baseFiles[p];
         // (what both were made from has to be sure)
         const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
-        if (!this.o.merge || !from || !was || unsure.has(p) || journal.elsewhere(p).length > 0 || (await this.files.foreign?.(p))) return null;
+        if (!this.o.merge || unsure.has(p) || journal.elsewhere(p).length > 0 || (await this.files.foreign?.(p))) return null;
         const mine = await this.files.read(p);
         if ((await sha256(mine)) !== now) return null;
-        const base = await repo.read(from, p, this.fetch).catch(noLonger);
-        const both = base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
+        // (both had it before they met here. What is here may be what the volume had once: another device brought the same file
+        //  there, and changed it since. Then the volume's is the later one)
+        const base = was !== undefined && from ? await repo.read(from, p, this.fetch).catch(noLonger) : null;
+        if (was !== undefined && !(base && (await sha256(base)) === was)) return null;
+        const both = this.o.merge(p, base, mine, theirs) ?? (was === undefined && (await this.earlier(line, p, mine)) ? { bytes: theirs } : null);
         return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
@@ -2590,6 +2596,40 @@ export class VolumeSync {
       if (!this.unmerged) console.warn("cloud: the index files made fewer:", e);
       this.unmerged = true;
       return none;
+    }
+  }
+
+  /** The file at `p` in any snapshot, whose folders may not all be there. */
+  private async there(snap: Snapshot, p: string): Promise<Node | undefined> {
+    for (let dir = "", from = 0; ; ) {
+      const to = p.indexOf("/", from), name = p.slice(from, to < 0 ? undefined : to), n = (await this.repo!.list(snap, dir, this.fetch)).find((x) => x.name === name);
+      if (to < 0) return n?.type === "file" ? n : undefined;
+      if (n?.type !== "dir") return undefined;
+      dir = p.slice(0, to);
+      from = to + 1;
+    }
+  }
+  /** Whether the volume had exactly these bytes at `p` once (or what they are taken for: VolumeOptions.lacking), in the versions
+   *  of it that led to HEAD's: as far back as `p` was there, and the volume keeps them. `line`: HEAD's snapshot, and those before it as they are read. */
+  private async earlier(line: Snapshot[], p: string, bytes: Bytes): Promise<boolean> {
+    let last = "";
+    const like = this.o.lacking?.(p, bytes);
+    for (let i = 1; ; i++) {
+      if (i === line.length) {
+        const at = line[i - 1].parent;
+        if (!at) return false;
+        const snap = await this.repo!.snapshot(at, this.fetch).catch(noLonger);
+        if (!snap) return false;
+        line.push(snap);
+      }
+      const n = await this.there(line[i], p).catch(noLonger), is = n ? `${n.size} ${n.mtime_ms}` : "";
+      if (!is) return false;
+      if (is !== last) {
+        if (n!.size === bytes.length && (await this.repo!.holds(line[i], p, bytes, this.fetch).catch(noLonger))) return true;
+        const was = like && (await this.repo!.read(line[i], p, this.fetch).catch(noLonger));
+        if (was && like!(was)) return true;
+      }
+      last = is;
     }
   }
 
