@@ -303,6 +303,44 @@ try {
   writeFileSync(join(home, "outside.txt"), "not in the saved folder\n");
   ok(await seen(`!!${row("outside.txt")}`) && !(await menu(row("outside.txt"))).includes("Earlier versions…") && !(await menu(row("proj"))).includes("Earlier versions…"), "a file outside the saved folder, or a folder: not offered");
 
+  // ---- the site names another account while something of Files is open, and is asked once more (page/signed-out.ts): till
+  //      that is answered nothing of the copy is shown or deleted, whatever was open and is pressed then
+  const doubt = async () => {
+    await ev(`(() => { const f = window.fetch; let k = 0, go; const held = new Promise((r) => { go = r; }); window.settle = () => { window.fetch = f; go(); return true; }; window.fetch = async (u, o) => { if (!String(u).startsWith("/api/share/me")) return f(u, o); if (!k++) return Response.json({ account_id: "somebody-else", name: "Ben", email: "ben@example.org", usage: 0, limits: null }); await held; return f(u, o); }; return true; })()`);
+    await sleep(5100); await ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    return seen(`/Checking who is signed in here/.test(document.querySelector("#signed-out")?.innerText ?? "")`);
+  };
+  const settled = async () => { await ev("settle()"); return seen(`!document.querySelector("#signed-out") && !!${row("other.txt")} && /saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000); };
+  const keepItems = () => ev(`(window.items = [...document.querySelectorAll('.ft-menu button')], items.length)`), pressKept = (label) => ev(`(items.find((b) => b.textContent.startsWith(${JSON.stringify(label)})).click(), true)`);
+  const oldWords = "the other one, saved", gone = `!document.querySelector('.ft-menu')`, deleted = () => requests.filter((u) => /hosts\/(delete|off)/.test(u)).length;
+  await menu(row("other.txt")); await keepItems();
+  let checks = await doubt(), closed = await ev(gone);
+  ok(checks && closed, "a file's menu open as the site names another account: closed with everything else", [checks, closed]);
+  await pressKept("Earlier versions…"); await sleep(1500);
+  const opened = await ev(`!!${dlg}`);
+  if (opened) { await seen(`${vers}.length > 0`, 5000); await ev(`(${vers}.at(-1)?.querySelector('button')?.click(), true)`); await sleep(1500); }
+  ok(!opened && !(await ev(`document.body.innerText + [...document.querySelectorAll("pre")].map((p) => p.textContent).join(" ")`)).includes(oldWords), "…its Earlier versions, pressed then, show nothing", await ev(`${dlg}?.textContent`));
+  await ev(`(${dlg}?.close(), true)`);
+  ok(await settled(), "…it's the person after all: Files is back", await line());
+  ok(await versionsOf("notes.txt", 1), "…and the earlier versions of a file too", await ev(`${dlg}?.textContent`));
+  await press(inDlg("Close"));
+  requests = [];
+  await menu(place); await keepItems();
+  checks = await doubt(); closed = await ev(gone);
+  await pressKept("Saved in Cloud…"); await sleep(500);
+  const saw = await ev(`!!${dlg}`);
+  if (saw) { await press(inDlg("Delete the copy")); await press(inDlg("Delete it for good")); await sleep(1500); }
+  ok(checks && closed && !saw && !deleted() && (await drives()) === 1 && H.drive.status().on, "a host's menu open as it does: Saved in Cloud, pressed then, opens nothing, and the copy stays", [checks, closed, saw, deleted(), await drives(), H.drive.status().on]);
+  await ev(`(${dlg}?.close(), true)`);
+  await settled();
+  await menu(place); await pick("Saved in Cloud…"); await seen(`!!${inDlg("Delete the copy")}`);
+  await press(inDlg("Delete the copy"));
+  await ev(`(window.items = [...${dlg}.querySelectorAll('button')], true)`);
+  checks = await doubt(); closed = !(await ev(`!!${dlg}`));
+  await pressKept("Delete it for good"); await sleep(1500);
+  ok(checks && closed && !deleted() && (await drives()) === 1 && H.drive.status().on, "the dialog open, its last question asked: closed, and Delete it for good, pressed as it goes, deletes nothing", [checks, closed, deleted(), await drives(), H.drive.status().on]);
+  ok(await settled(), "…and all of it is back", await line());
+
   // ---- paused, and turned off
   await menu(place);
   await pick("Saved in Cloud…");

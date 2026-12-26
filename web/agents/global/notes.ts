@@ -14,7 +14,10 @@ import { openUpload } from "./upload";
 export const NOTES_MAX = 5000, AGENT_HOUR = 120;
 export type By = "person" | { conversation: string };
 export const SECRET = "it contains what looks like a credential (a key or token); notes never hold secrets";
-export const newId = (t: number) => `${t.toString(36)}-${Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+/** An id for a note made at `t`, none that is `taken`: two of one time are told apart by four random bytes. */
+export const newId = (t: number, taken: (id: string) => boolean): string => {
+  for (;;) { const id = `${t.toString(36)}-${Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("")}`; if (!taken(id)) return id; }
+};
 
 export function openNotes(copy: Copy, now: () => number = Date.now) {
   let seen = -1, notes = new Map<string, Note>();
@@ -46,7 +49,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
       if (copy.lastHour((r) => r.kind === "note" && r.data.archived !== true).length >= AGENT_HOUR) return no(`the agents in this browser wrote ${AGENT_HOUR} notes in the last hour: stop writing notes and tell the person`);
     }
     const data: NoteData = { kind, description, body, ...(triggers.length ? { triggers } : {}), ...(w.name ? { name: w.name } : {}), ...(replaces ? { replaces } : {}), ...(person ? { confirmed: true, ...(input.pinned === true ? { pinned: true } : {}) } : {}) };
-    const r = await tried(() => copy.make("note", newId(t), data, person ? "person" : by));
+    const r = await tried(() => copy.make("note", newId(t, (id) => m.has(id)), data, person ? "person" : by));
     if (r.ok === false) return r;
     return old && !person && all().get(old.id)?.superseded_by !== r.note.id ? { ...r, warn: `it replaces ${old.id} only once the person confirms it` } : r;
   });
