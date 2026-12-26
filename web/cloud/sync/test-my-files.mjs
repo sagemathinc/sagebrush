@@ -1292,14 +1292,14 @@ try {
     await closeTab(p);
   }
 
-  // ---- 63. the record of what was agreed, in the browser's own IndexedDB: a row a file, moved over from localStorage once
+  // ---- 63. the record of what was agreed, in the browser's own IndexedDB: a row a file; one of before, in localStorage, is dropped
   {
     await a.ev(`Promise.all([1, 2, 3].map((x) => put("/rec-63/" + x + ".txt", "63 " + x)))`); await trySend(a);
     const raw = `(async () => {
       const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-my-files-record"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
       const all = (s, f, q) => new Promise((ok) => { const r = db.transaction(s).objectStore(s)[f](q); r.onsuccess = () => ok(r.result); });
       // (this folder's: the other tabs' have theirs beside it)
-      const key = Object.keys(localStorage).find((k) => k.startsWith("sagebrush-cloud-folder:") && k.includes('"dev-63"') && k.endsWith("]")), range = IDBKeyRange.bound([key], [key, []]);
+      const key = (await all("meta", "getAllKeys")).find((k) => k.includes('"dev-63"')), range = IDBKeyRange.bound([key], [key, []]);
       const files = await all("files", "getAllKeys", range), shas = await all("files", "getAll", range), meta = await all("meta", "get", key);
       db.close();
       return { key, old: localStorage.getItem(key), files: Object.fromEntries(files.map((k, i) => [k[1], shas[i]])), base: meta?.base ?? null };
@@ -1307,16 +1307,17 @@ try {
     let p = await newTab("mf-63");
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p);
     const r = await p.ev(raw), listed = await p.ev(`ls()`);
-    ok(/"moved":"indexeddb"/.test(r.old) && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and a mark in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
+    ok(!r.old && ["1", "2", "3"].every((x) => /^[0-9a-f]{64}$/.test(r.files["rec-63/" + x + ".txt"] ?? "")) && Object.keys(r.files).length === listed.length && r.base.generation === await p.ev(`head()`), "63: what was agreed is in IndexedDB, a row a file, and nothing of it in localStorage", { old: r.old, n: Object.keys(r.files).length, listed: listed.length, base: r.base });
     await closeTab(p);
-    // (as a build of before left it: all of it in localStorage. A file is removed here before the new build opens, and one in Cloud)
+    // (as a build of before left it: all of it in localStorage. A file is changed here before the new build opens, and one removed in Cloud)
     p = await newTab("mf-63");
     const old = JSON.stringify({ ...r.base, files: r.files });
-    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-my-files-record"); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction(["meta", "files"], "readwrite"); t.objectStore("meta").delete(${J(r.key)}); t.objectStore("files").delete(IDBKeyRange.bound([${J(r.key)}], [${J(r.key)}, []])); t.oncomplete = () => { q.result.close(); ok(); }; }; }); await ws.remove("/rec-63/1.txt"); return true; })()`);
+    await p.ev(`(async () => { localStorage.setItem(${J(r.key)}, ${J(old)}); await new Promise((ok, no) => { const q = indexedDB.open("sagebrush-my-files-record"); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction(["meta", "files"], "readwrite"); t.objectStore("meta").delete(${J(r.key)}); t.objectStore("files").delete(IDBKeyRange.bound([${J(r.key)}], [${J(r.key)}, []])); t.oncomplete = () => { q.result.close(); ok(); }; }; }); await put("/rec-63/1.txt", "63 1, changed here"); return true; })()`);
     await a.ev(`ws.remove("/rec-63/2.txt").then(() => true)`); await trySend(a);
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-63" }))`); await trySend(p); await trySend(a);
-    const s = await p.ev(raw), left = `ls().then((l) => l.filter((x) => x.startsWith("/rec-63/")))`, both = [await p.ev(left), await a.ev(left)];
-    ok(/"moved":"indexeddb"/.test(s.old) && Object.keys(s.files).filter((x) => x.startsWith("rec-63/")).join() === "rec-63/3.txt" && J(both) === J([["/rec-63/3.txt:file"], ["/rec-63/3.txt:file"]]), "63: a record of before moves over: what was removed here and there since stays removed, the rest stays", { both, files: Object.keys(s.files).length, old: s.old.slice(0, 90) });
+    const s = await p.ev(raw), left = `ls().then((l) => l.filter((x) => x.startsWith("/rec-63/")))`, both = [await p.ev(left), await a.ev(left)], texts = [await a.ev(`get("/rec-63/1.txt")`), await a.ev(`get("/rec-63/1 (conflict, dev-63).txt")`)];
+    const all63 = ["/rec-63/1 (conflict, dev-63).txt:file", "/rec-63/1.txt:file", "/rec-63/2.txt:file", "/rec-63/3.txt:file"];
+    ok(!s.old && Object.keys(s.files).filter((x) => x.startsWith("rec-63/")).length === 4 && both.every((l) => J([...l].sort()) === J([...all63].sort())) && J(texts) === J(["63 1", "63 1, changed here"]), "63: a record of before is dropped: contents are compared, of a file that differs both are kept, and nothing is lost", { texts, both, files: Object.keys(s.files).length, old: s.old?.slice(0, 90) });
     // (a second tab: it knows at once what the first one agreed)
     const q = await newTab("mf-63");
     await q.ev(`boot({ device: "dev-63" })`);

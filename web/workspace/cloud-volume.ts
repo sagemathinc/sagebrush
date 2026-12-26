@@ -962,7 +962,11 @@ export class VolumeSync {
     // (the record first: the journal of another says nothing)
     this.record.keep(Object.keys(files).length || next.owed || seen ? next : null);
     for (const w of [":pull", ":copies"] as const) this.record.write(w, "");
-    await this.record.kept().catch((e) => { this.record.unsaid?.(); throw e; });
+    await this.record.kept().catch(async (e) => {
+      this.record.unsaid?.();
+      await this.record.fresh().catch(() => {}); // (`agreed` is as it was)
+      throw e;
+    });
   }
 
   /** Whether this device has synced this folder with this volume before. */
