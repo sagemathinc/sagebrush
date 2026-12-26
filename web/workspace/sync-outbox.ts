@@ -28,13 +28,14 @@ import { entriesOf } from "./sync-rewrite";
 import { markerKey } from "./sync-replay";
 import { jsonTextSize } from "../notebook/stores.js";
 import { genKey, genPrefix, idbStore, cursorKey } from "./sync-confirmed";
-import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin } from "./sync-pins";
+import { RELEASE_STORES, afterReleases, metaWrite, newEpoch, epochOf, lifeMarkOf, sameLife, type LifeMark, pendingOf, stateOf, baseOf, sameAgain, again, putPending, release, pinPresent, pinOfCurrent, type NsState, type Pending, type Pin, noteSince, SINCE } from "./sync-pins";
 import { LedgerTx, isWire, queueObsolete, cleanObsoleteStep, hubOf } from "./sync-ledger";
 import { PROTO, PROTO_KEY, OLD_SYNC_HOOK, OldSyncError, detectOldSync } from "./sync-old";
 import type { Sealed } from "./sync-seal";
 import { RELEASE_OP, REFS, historyUnder, type RefPair } from "./sync-refs";
 import { DOC_KEY_OP } from "./sync-dockeys";
-import { adoptPrefix, trashedHere } from "./sync-adopt";
+import { MADE_FROM, adoptPrefix, trashedHere } from "./sync-adopt";
+import { noCopyFrom } from "./sync-nocopy";
 
 export const OUTBOX = {
   /** ops read per scan page */
@@ -252,8 +253,9 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
   const old = await detectOldSync(w);
   if (old.old) throw new OldSyncError(old.why ?? "", !!old.unreadable);
   await OLD_SYNC_HOOK.between?.();
+  let noted: number | undefined;
   for (;;) {
-    const r = await inTx(w.ws, "meta", "readwrite", async (tx) => {
+    const r = await inTx(w.ws, ["meta", "ops", "pending"], "readwrite", async (tx) => {
       const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
       // (step 5: the lifecycle the action saw, checked first in this transaction: a late enable writes nothing, not
       // even the ledger's queue)
@@ -262,6 +264,10 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
       if ((await req(meta.get(MY_FILES_KEY))) !== undefined) return { stale: true as const };
       // (EXACT-ONLY: without the marker, any sync meta written since the detection read is old sync state: refused)
       if ((await req(meta.get(PROTO_KEY))) !== PROTO && ((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true as const };
+      // (what was changed here and isn't noted is noted first, a page a transaction, the last of it with the lease: from
+      // then on each save notes its own.  The server's log may be read as soon as the lease is there)
+      const to = await noteSince(tx, ns, noted);
+      if (to !== null) return { noted: to };
       // (task #14: the namespace left queued for its ledger's deletion, the one taken out of the queue; a full queue:
       // nothing done, one cleanup step, and again (the compare-and-set read again in the next transaction))
       if (!(await queueObsolete(meta, cur?.ns, ns))) return null;
@@ -283,6 +289,11 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
       await cleanObsoleteStep(w);
       continue;
     }
+    if ("noted" in r) {
+      noted = r.noted;
+      await SINCE.between?.();
+      continue;
+    }
     if ("stale" in r) return null;
     if ("old" in r) throw new OldSyncError("meta");
     // (the waits of the namespace left told their epoch ended, by type (task #14))
@@ -298,18 +309,30 @@ export async function switchToIf(w: Workspace, ns: string, expect?: LifeMark): P
  * moves the epoch: only the enable flow (switchTo) does that. */
 export async function renewLease(w: Workspace, ns: string, epoch: number): Promise<Lease> {
   checkNs(ns);
-  return inTx(w.ws, "meta", "readwrite", async (tx) => {
-    const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
-    const e = ((await req(meta.get("sync:epoch"))) as number | undefined) ?? 0;
-    if (!cur || cur.off || cur.ns !== ns || e !== epoch) throw new Fenced({ ns, gen: cur?.gen ?? 0 });
-    const lease = { ns, gen: cur.gen + 1 };
-    metaWrite(meta, CURRENT, lease);
-    return lease;
-  });
+  for (let noted: number | undefined; ; await SINCE.between?.()) {
+    const r = await inTx(w.ws, ["meta", "ops", "pending"], "readwrite", async (tx) => {
+      const meta = tx.objectStore("meta"), cur = (await req(meta.get(CURRENT))) as (Lease & { off?: boolean }) | undefined;
+      const e = ((await req(meta.get("sync:epoch"))) as number | undefined) ?? 0;
+      if (!cur || cur.off || cur.ns !== ns || e !== epoch) throw new Fenced({ ns, gen: cur?.gen ?? 0 });
+      const to = await noteSince(tx, ns, noted);
+      if (to !== null) return to;
+      const lease = { ns, gen: cur.gen + 1 };
+      metaWrite(meta, CURRENT, lease);
+      return lease;
+    });
+    if (typeof r !== "number") return r;
+    noted = r;
+  }
 }
 /** The current lease, if any. */
 export async function currentLease(w: Workspace): Promise<Lease | undefined> {
   return inTx(w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(CURRENT))) as Promise<Lease | undefined>;
+}
+/** Whether the bytes journal record `jr` names never came here: its file is only listed (`remote`), and no pin has them. */
+async function notHere(tx: IDBTransaction, jr: JRec, jp: string): Promise<boolean> {
+  if (!(await (await entriesOf(tx)).byIdent(jr.id))?.remote) return false;
+  const pins = (await req(tx.objectStore("pins").getAll(IDBKeyRange.bound([jr.id, -Infinity], [jr.id, Infinity])))) as Pin[];
+  return !pins.some((x) => x.owner?.ns === jp && x.sha256 === jr.sha256) && !(await pinOfCurrent(tx, jr.id, jr.sha256));
 }
 // (the lease checked in `meta`'s transaction: a Fenced error, which aborts it, if it isn't the current one)
 async function fence(meta: IDBObjectStore, lease: Lease) {
@@ -364,6 +387,25 @@ export class Outbox {
     // (`stays`: the files whose version stays here, NsState.stays, as the panel lists them)
     const list = some ? (await refusalsOf(this.w.ws, this.ns)).filter((r) => r.id !== undefined) : [];
     return { ...st, ...(list.length ? { stays: { n: list.length, large: list.filter((r) => r.code === STAYS_CODE.large).length } } : {}) };
+  }
+
+  /** The server's next number for this device, `serverNext`, taken as this device's own where this browser started over in
+   * the namespace it had (sync-reset.ts keeps its numbers): the numbers after it were given to changes that never went up
+   * and were forgotten then (their files go again), and the server takes a device's changes only one after the other. Known
+   * by its having nothing else of the namespace: no change here with a number, and nothing read of the server's log. */
+  async startedOver(serverNext: number): Promise<void> {
+    await inTx(this.w.ws, ["meta", "outbox"], "readwrite", async (tx) => {
+      const meta = tx.objectStore("meta");
+      await fence(meta, this.lease);
+      const next = ((await req(meta.get(key(this.ns, "dseq")))) as number | undefined) ?? 1;
+      if (serverNext >= next || (await req(meta.get(cursorKey(this.ns))))) return;
+      if (((await req(tx.objectStore("outbox").count(IDBKeyRange.bound([this.ns], [this.ns, []])))) as number) > 0) return;
+      meta.put(serverNext, key(this.ns, "dseq"));
+      // (and this browser's writes count as new from there, not from the number it had as its files were listed: one that
+      // comes to nothing as another device's took its place has its text kept here, sync-nocopy.ts)
+      const from = (await req(meta.get(noCopyFrom(this.ns)))) as number | undefined;
+      if (from !== undefined && from > serverNext) meta.put(serverNext, noCopyFrom(this.ns));
+    });
   }
 
   /** One scan page, in ONE transaction (the coordinator's (1)): the lease checked; records made for the ops past the
@@ -784,7 +826,10 @@ export class Outbox {
         for (const r of recs) {
           pos.key = r.id;
           const jr = r as JRec;
-          if (jr.id.startsWith("e:") || jr.sent || !jr.trashed || jr.gone) continue;
+          if (jr.id.startsWith("e:") || jr.sent || jr.gone) continue;
+          // (a file whose bytes never came here goes only by what the server has of it)
+          if (!indexed && jr.kind === "file" && jr.bases?.length === 0) return { made: 0, full: false, more: true, wait: true as const };
+          if (!jr.trashed) continue;
           // (what is in Trash goes by where the server has things: nothing goes before that is known)
           if (!indexed) return { made: 0, full: false, more: true, wait: true as const };
           pos.tops = true;
@@ -964,6 +1009,14 @@ export class Outbox {
         const with1 = jr.kind === "file" && jr.sha256 ? ops.findIndex((o) => o.op === "adopt" || o.op === "write") : -1;
         const cant = with1 < 0 ? undefined : this.cantGo(stateOf(await pendingOf(tx, jr.id), this.ns), jr.sha256!, jr.size), unsentOp = cant && ops[with1];
         if (unsentOp) unsentOp.op === "adopt" ? (ops.length = 0) : ops.splice(with1, 1);
+        // (nor is a version sent whose bytes aren't here, listed from the server and never downloaded: no other device could
+        // open it.  It stays listed, as not here (sync-fetch.ts AWAY), until a device that has it sends it; where another put it
+        // in Trash since, it goes there with the echo of an op that does nothing)
+        else if (with1 >= 0 && (await notHere(tx, jr, jp))) {
+          if (ops[with1].op === "write") ops.splice(with1, 1);
+          else if (live) ops.splice(0, ops.length, mk("rename", live.path!, { to: live.path! }));
+          else ops.length = 0;
+        }
         // (something new in a folder in Trash here.  Those it is in that are in Trash by themselves there: each into its own
         // first, or it would come back alone, and stay.  And the one in Trash here, if it is inside another in Trash there, or in
         // the very one that goes in it: out of it, or that one would come back, or couldn't go)
@@ -1051,6 +1104,7 @@ export class Outbox {
           // dropped with the journal; the journal's prefix to the cleanup list; the scanner goes on)
           meta.delete(JOURNAL(this.ns));
           meta.delete(posKey);
+          if (jp === adoptPrefix(this.ns)) meta.delete(MADE_FROM);
           const clean = ((await req(meta.get(`sync:${this.ns}:clean`))) as string[] | undefined) ?? [];
           meta.put([...clean, "j:" + jp], `sync:${this.ns}:clean`);
           more = false;

@@ -2,16 +2,22 @@
 // with a build before the cutover keeps that sync state (nothing deletes it); it is detected, sync stays off there, and
 // the page says to clear the site's data by hand.  Read-only: it never writes, deletes or makes a database.
 //
-// "Old" is sync state without the new build's marker (`sync:proto` === 2, written only in the lease transaction of the
-// new build's first enable, switchToIf): any `sync:` meta key; any of the sync-only stores non-empty; any sync-only row
+// "Old" is sync state without this build's marker (`sync:proto` === PROTO, written only in the lease transaction of
+// this build's first enable, switchToIf): any `sync:` meta key; any of the sync-only stores non-empty; any sync-only row
 // family in either history database (the journal-local families, written by every journaled save, are not signals).
+// The marker 2 is of the builds before sync was end-to-end encrypted only, which synced files as they are, or encrypted:
+// the marker doesn't say which. `unsealed` says only that it is there; syncedAs tells, namespace by namespace, by what only
+// an encrypted sync leaves. The owner then clears by itself what was synced as it is (sync-reset.ts), with nothing asked of
+// the person, and never what was synced encrypted.
 import type { Workspace } from "./api";
 import { req } from "./db";
 import { FAMILIES, SYNC_NB } from "../notebook/sync-rows.js";
 
 /** The new build's marker in the workspace's meta: its value is exactly the number PROTO. */
 export const PROTO_KEY = "sync:proto";
-export const PROTO = 2;
+export const PROTO = 3;
+/** The marker of the builds whose sync wasn't always end-to-end encrypted. */
+export const PROTO_UNSEALED = 2;
 /** The workspace's stores that only sync writes. */
 export const SYNC_ONLY_STORES = ["outbox", "syncIndex", "adoptJournal", "pins", "pending", "syncLedger"] as const;
 /** The history databases' row families (sync-rows.js FAMILIES, by letter): those only sync writes (signals), and the
@@ -40,8 +46,9 @@ export const UNREADABLE_REASON = "couldn't read this browser's sync data";
 export const UNREADABLE_MESSAGE = "Sync is off here: couldn't read this browser's sync data; reload and try again.";
 
 /** The detector's answer: `old` with the first signal found (`why`), or clean; `unreadable` when it is old only
- * because something couldn't be read (R-DET-1). */
-export type OldSync = { old: boolean; why?: string; unreadable?: boolean };
+ * because something couldn't be read (R-DET-1); `unsealed` when its marker is of a build from before sync was end-to-end
+ * encrypted only (from the owner: when it cleared one); `waits`, from the owner: one that isn't cleared yet, and why. */
+export type OldSync = { old: boolean; why?: string; unreadable?: boolean; unsealed?: boolean; waits?: { reason?: string; retry: boolean } };
 /** The detector refused an enable: this browser holds old sync state, or its sync data couldn't be read. */
 export class OldSyncError extends Error {
   constructor(readonly why: string, readonly unreadable = false) { super(unreadable ? UNREADABLE_MESSAGE : OLD_SYNC_MESSAGE); this.name = "OldSyncError"; }
@@ -60,7 +67,9 @@ export async function detectOldSync(w: Workspace): Promise<OldSync> {
     const ws = w.ws;
     OLD_SYNC_HOOK.fault?.("meta");
     const tx = ws.transaction(["meta", ...SYNC_ONLY_STORES], "readonly"), meta = tx.objectStore("meta");
-    if ((await req(meta.get(PROTO_KEY))) === PROTO) return { old: false };
+    const proto = await req(meta.get(PROTO_KEY));
+    if (proto === PROTO) return { old: false };
+    if (proto === PROTO_UNSEALED) return { old: true, why: "unsealed", unsealed: true };
     if (((await req(meta.count(IDBKeyRange.bound("sync:", "sync;", false, true)))) as number) > 0) return { old: true, why: "meta" };
     for (const s of SYNC_ONLY_STORES) {
       OLD_SYNC_HOOK.fault?.("store:" + s);
@@ -76,6 +85,53 @@ export async function detectOldSync(w: Workspace): Promise<OldSync> {
     return { old: true, unreadable: true, why: (e instanceof SchemaError ? "schema: " : "unreadable: ") + ((e as Error)?.message ?? String(e)) };
   }
 }
+
+/** What was synced in this browser with a build from before sync was end-to-end encrypted only: the namespaces (an
+ * account's generation, on this device) synced as they are (`readable`), and those synced encrypted (`sealed`), by what only
+ * an encrypted sync leaves: this device's envelopes or the last one's hash, the verified state of the log, the addresses of
+ * encrypted files. One with none of it, but keys for its account here (`keys`), and nothing yet that the server has taken or
+ * given, is an encrypted one just turned on. Throws when any of it can't be read, or isn't what a build writes: then
+ * nothing is known, and nothing may be cleared. */
+export async function syncedAs(w: Workspace, keys: (account: string) => Promise<boolean>): Promise<{ readable: string[]; sealed: string[] }> {
+  OLD_SYNC_HOOK.fault?.("synced-as");
+  const tx = w.ws.transaction(["meta", "outbox"], "readonly"), meta = tx.objectStore("meta");
+  const cur = (await req(meta.get("sync:current"))) as { ns?: unknown; gen?: unknown; off?: unknown } | undefined;
+  const nat = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0, epoch = (await req(meta.get("sync:epoch"))) as unknown;
+  if (cur !== undefined && !(typeof cur?.ns === "string" && NS.test(cur.ns) && nat(cur.gen) && (cur.off === undefined || typeof cur.off === "boolean"))) throw new SchemaError("meta: the lease");
+  if (epoch !== undefined && !nat(epoch)) throw new SchemaError("meta: the epoch");
+  const used = new Set<string>(), sealed = new Set<string>(), begun = new Set<string>();
+  for (const k of (await req(meta.getAllKeys(IDBKeyRange.bound("sync:", "sync;", false, true)))) as string[]) {
+    const m = OF_NS.exec(k);
+    if (!m) continue;
+    const [, ns, what] = m;
+    if (/^(sealedPrev|sealedPull|pass:sealedPull)$/.test(what)) {
+      const v = (await req(meta.get(k))) as Record<string, unknown> | undefined;
+      // (a pull's state of a log with nothing encrypted read yet says nothing)
+      if (v === undefined) continue;
+      if (!v || typeof v !== "object" || !(what === "sealedPrev" ? nat(v.dseq) && typeof v.hash === "string" : nat(v.seq) && !!v.devices && typeof v.devices === "object")) throw new SchemaError(`meta: ${what}`);
+      sealed.add(ns);
+    } else if (/^(sealed:|addr:)/.test(what)) sealed.add(ns);
+    else if (/^(scanned|cursor|dseq|adopt|journal|outbox)$/.test(what)) {
+      const v = (await req(meta.get(k))) as Record<string, unknown> | undefined;
+      if (!(what === "journal" ? typeof v === "string" : what === "adopt" ? ADOPT_STEPS.has(v?.step as string) : what === "outbox" ? nat(v?.count) : nat(v))) throw new SchemaError(`meta: ${what}`);
+      // (a number alone is what a start over keeps)
+      if (what !== "dseq") used.add(ns);
+    }
+  }
+  for (const ns of used) {
+    if (sealed.has(ns)) continue;
+    // (what waits to be sent is looked at whatever has been read: it says what the files here were made from)
+    const recs = (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns], [ns, []])))) as { op?: unknown; accepted?: unknown }[];
+    if (!recs.every((r) => typeof (r.op as { op?: unknown } | undefined)?.op === "string" && (r.accepted === undefined || nat(r.accepted)))) throw new SchemaError("outbox: a record");
+    if (!(await req(meta.get(`sync:${ns}:cursor`))) && !recs.some((r) => r.accepted !== undefined)) begun.add(ns);
+  }
+  for (const ns of begun) if (await keys(ns.split(":")[0])) sealed.add(ns);
+  return { readable: [...used].filter((ns) => !sealed.has(ns)), sealed: [...sealed] };
+}
+// (a namespace, as sync-outbox.ts checkNs has it; and a meta key of one's, or of one of its index generations: what it is)
+const NS = /^[0-9a-f]{16,64}:[0-9]{1,15}:[0-9a-f]{16}$/;
+const ADOPT_STEPS = new Set(["walk", "close", "replay"]);
+const OF_NS = /^sync:([0-9a-f]{16,64}:[0-9]{1,15}:[0-9a-f]{16})(?:#\d+)?:(.+)$/;
 
 // (a database opened as it is, never made: null if there is none; an upgrade asked for is aborted, which is what
 // a missing database reads as (stores.js primaryDb's pattern))

@@ -197,9 +197,9 @@ Source: [`src/board-open.ts, lines 1–14`](https://github.com/sagemathinc/sageb
 
 ### Local-first: the device is the truth
 
-Sync is backup and multi-device for a signed-in account. Everything works with it off. The workspace's operations go up in order, and data files go up once each, named by SHA-256; with end-to-end encryption, a file goes up sealed, at an address keyed with the account's secret instead. Notebooks' contents sync as their patch logs; boards don't sync yet.
+Sync is backup and multi-device for a signed-in account. Everything works with it off. The workspace's operations go up in order, and data files go up once each, sealed, at an address keyed with the account's secret. Notebooks' contents sync as their patch logs; boards don't sync yet.
 
-Slice 1 (the index and files) and notebooks' patch logs, merged by patchflow, are built. End-to-end encryption is decided as the one mode before sync opens to everyone, and is being built: the client already seals index operations, files and notebooks' patches when it has the account's keys. One tab per device holds a Web Lock, opens the account socket and sends the outbox. After a lost ack, a resend is answered with the server's stored decision, so nothing is applied twice.
+Slice 1 (the index and files) and notebooks' patch logs, merged by patchflow, are built. Sync has one mode, end-to-end encrypted: the client seals index operations, files and notebooks' patches with the account's keys, and doesn't start without them. One tab per device holds a Web Lock, opens the account socket and sends the outbox. After a lost ack, a resend is answered with the server's stored decision, so nothing is applied twice.
 
 Source: [`web/workspace/sync-client.ts, lines 1–10`](https://github.com/sagemathinc/sagebrush/blob/2fc4941b3993f9a09cb4a44ab6fccd5b55d5927d/web/workspace/sync-client.ts#L1-L10)
 
