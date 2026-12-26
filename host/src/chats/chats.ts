@@ -241,7 +241,7 @@ export class Chats {
     const own = (key: string) => (chatOf(key) === key ? null : this.freshRuns.get(chatOf(key))?.session ?? randomUUID()), c = o.claude, x = o.codex;
     this.claude = new ClaudeDriver({
       ...c, mcp: ofChat(c.mcp), ...(c.settings ? { settings: ofChat(c.settings) } : {}), ...(c.env ? { env: ofChat(c.env) } : {}), system: typeof c.system === "function" ? ofChat(c.system) : c.system,
-      onTranscript: notFresh(c.onTranscript), onCompact: notFresh(c.onCompact),
+      onTranscript: notFresh(c.onTranscript), onCompact: notFresh(c.onCompact), kept: (key) => (chatOf(key) === key ? c.kept?.(key) ?? null : null),
       session: (key) => { const f = own(key), m = meta(chatOf(key))!; return { id: f ?? m.session, started: !f && m.started }; },
       started: (key) => { const l = this.logs.get(key); if (l && !l.meta.started) { l.meta.started = true; l.saveMeta(); } },
       opts: ofChat((chat) => this.optsOf(chat)),

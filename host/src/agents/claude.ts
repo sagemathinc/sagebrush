@@ -150,7 +150,7 @@ export type ClaudeOptions = {
   quiet?: readonly string[];
   /** the session's transcript after each result (the host keeps a copy), and the host's copy to put back */
   onTranscript?: (chat: string, file: string) => void;
-  kept?: (chat: string) => string;
+  kept?: (chat: string) => string | null;
   /** every account's folder: a conversation the host was killed in has its newest words there, not in the host's copy */
   configDirs?: () => (string | undefined)[];
   /** what Claude Code says of the subscription's limits (its rate_limit_event's rate_limit_info) */
@@ -419,7 +419,8 @@ export class ClaudeDriver {
           const f = findTranscript(this.o.session(chat).id, me.account.configDir);
           if (!f) return;
           this.o.onTranscript!(chat, f);
-          if (this.o.kept) writeFileSync(projectNote(this.o.kept(chat)), basename(join(f, "..")) + "\n", { mode: 0o600 });
+          const kept = this.o.kept?.(chat);
+          if (kept) writeFileSync(projectNote(kept), basename(join(f, "..")) + "\n", { mode: 0o600 });
         });
         if (bad) t.emit({ type: "turn_error", code: "persist", message: `Couldn't keep Claude Code's transcript: ${bad}`.slice(0, 2000) });
       }
