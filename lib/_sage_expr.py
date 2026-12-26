@@ -84,12 +84,19 @@ class _AlgebraicWire(str):
     def __reduce__(self):
         return _AlgebraicWire, (str(self), self.atoms)
 
-    def image(self):
-        rules = []
+    def image(self, partly=False):
+        """With radicals for the coefficients; partly: a number that has none stays."""
+        rules, kept = [], {}
         for key, value in self.atoms.items():
             t = value._symbolic_()
-            rules.extend((key, (_atoms()._coefficient_image(value) if t is None else _expr(t))._s))
-        return _call("subs", str(self), *rules)[0]
+            try:
+                rules.extend((key, (_atoms()._coefficient_image(value) if t is None else _expr(t))._s))
+            except NotImplementedError:
+                if not partly:
+                    raise
+                kept[key] = value
+        s = _call("subs", str(self), *rules)[0] if rules else str(self)
+        return _atoms()._with_atoms(s, kept) if kept else s
 
 
 def _atom_s(value):
@@ -3107,7 +3114,7 @@ class Expression:
             (x, x^(3/2))
         """
         if isinstance(self._s, _AlgebraicWire):
-            self = Expression(self._s.image())
+            self = Expression(self._s.image(True))
         self = _release(self)._log2_value()
         if _log_form(self) is True:
             return _expr(0)
