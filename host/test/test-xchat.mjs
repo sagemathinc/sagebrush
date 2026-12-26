@@ -143,7 +143,7 @@ process.env.STUB_LOG = join(home, "stub.log");
 {
   const logs = new Map();
   const mk = (id, events, title = id) => logs.set(id, { meta: { id, title, agent: "claude" }, events });
-  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => c.events.filter((e) => e.seq > n).slice(0, max) } : null; }, list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
+  const chats = { get: (id) => { const c = logs.get(id); return c ? { meta: c.meta, after: (n, max = 2000) => c.events.filter((e) => e.seq > n).slice(0, max) } : null; }, titleOf: (id) => logs.get(id)?.meta.title ?? "", list: () => [...logs.values()].map((c) => c.meta), isRunning: () => false };
   const T = Date.parse("2026-01-31T10:00:00Z"), MIN = 60_000;
   let seq = 0;
   const msg = (id, min, text, more = {}) => ({ seq: ++seq, t: T + min * MIN, method: "chat.message", params: { id, author: "person", text, ...more } });

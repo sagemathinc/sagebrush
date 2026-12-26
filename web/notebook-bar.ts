@@ -223,6 +223,10 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
   };
   const size = new ResizeObserver(fit);
   if (bar.parentElement) size.observe(bar.parentElement);
+  // (and by its own width: what holds it may have no box of its own, `display: contents`, on the Agents page)
+  let wide = -1;
+  const own = new ResizeObserver(() => { if (bar.clientWidth !== wide) { wide = bar.clientWidth; fit(); } });
+  own.observe(bar);
   const full = search.placeholder, ctx = document.createElement("canvas").getContext("2d")!;
   const room = new ResizeObserver(() => {
     const cs = getComputedStyle(search), room = search.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -235,7 +239,7 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
   const changed = new MutationObserver(fit);
   changed.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
   fit();
-  signal?.addEventListener("abort", () => { size.disconnect(); room.disconnect(); changed.disconnect(); });
+  signal?.addEventListener("abort", () => { size.disconnect(); own.disconnect(); room.disconnect(); changed.disconnect(); });
   return fit;
 }
 

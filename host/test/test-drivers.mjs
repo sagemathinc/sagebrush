@@ -421,14 +421,14 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     await within(D.turn("x9", "s1", "as whom", c0.emit, acc).done);
     const pid = logLines().filter((l) => l.argv).at(-1).pid, th = threads.get("x9");
     writeFileSync(join(h, "stub-signin"), "two");
-    ok(said(c0) === "as one" && (await within(D.turn("x9", "s2", "as whom", c1.emit, acc).done)) === "error" && c1.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)), "Codex: its sign-in is refused: the turn says so", [said(c0), c1.ev]);
+    ok(said(c0) === "as one" && (await within(D.turn("x9", "s2", "as whom", c1.emit, acc).done)) === "error" && c1.ev.some((e) => e.type === "turn_error" && e.code === "host_not_signed_in"), "Codex: its sign-in is refused: the turn says so", [said(c0), c1.ev]);
     ok((await within(D.turn("x9", "s3", "as whom", c2.emit, acc).done)) === "completed" && said(c2) === "as two" && threads.get("x9") === th && !alive(pid), "…and the next one runs on the sign-in there is now, in the same thread", c2.ev);
     const now = logLines().filter((l) => l.argv).length;
     await within(D.turn("x9", "s4", "fail", collect().emit, acc).done); await within(D.turn("x9", "s5", "as whom", c3.emit, acc).done);
     ok(said(c3) === "as two" && logLines().filter((l) => l.argv).length === now, "…a turn that fails for anything else keeps its process");
     writeFileSync(join(h, "stub-signin"), "three");
     const [c4, c5] = [collect(), collect()];
-    ok((await within(D.turn("x9", "s6", "as whom, by note", c4.emit, acc).done)) === "error" && c4.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)) && (await within(D.turn("x9", "s7", "as whom, by note", c5.emit, acc).done)) === "completed" && said(c5) === "as three", "…a refusal said in an error notification alone: the next turn is on the sign-in there is, too", [c4.ev, c5.ev]);
+    ok((await within(D.turn("x9", "s6", "as whom, by note", c4.emit, acc).done)) === "error" && c4.ev.some((e) => e.type === "turn_error" && e.code === "host_not_signed_in") && (await within(D.turn("x9", "s7", "as whom, by note", c5.emit, acc).done)) === "completed" && said(c5) === "as three", "…a refusal said in an error notification alone: the next turn is on the sign-in there is, too", [c4.ev, c5.ev]);
   }
 
   // (Codex's error notification: its words when the turn fails without its own)

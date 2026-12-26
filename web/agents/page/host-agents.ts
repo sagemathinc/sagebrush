@@ -1324,7 +1324,7 @@ const hostAgents: import("./state").HostAgents = {
     return [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name)).map((l) => {
       const its = [...drafts.values()].filter((d) => d.host === l.record.id), made = new Set(its.map((d) => d.made));
       // (one being made there now is in the list once, though its host has it already)
-      const making = (c: ChatSummary) => its.some((d) => d.making && (d.made ? d.made === c.id : !c.last && c.title === d.thread.title));
+      const making = (c: ChatSummary) => its.some((d) => d.making && (d.made ? d.made === c.id : !c.last && (c.title === d.thread.title || (!c.title && !d.named))));
       const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
       return { id: l.record.id, name: l.record.name, state: stateOf(l), words: words(l), update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };

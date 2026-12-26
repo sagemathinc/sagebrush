@@ -12,7 +12,7 @@ import { inParts } from "./test-parts.mjs";
 import { browser, fakeAgent, pair } from "./a14-cases.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
-const mine = await inParts(import.meta.url, 7, 53);
+const mine = await inParts(import.meta.url, 7, 54);
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 1200) : "")); if (!c) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

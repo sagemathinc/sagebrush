@@ -27,24 +27,26 @@ export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
     r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); };
     r.onerror = () => no(r.error);
   }).catch((e) => { db = null; throw e; }));
-  const run = async <T>(mode: IDBTransactionMode, f: (chats: IDBObjectStore, seen: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
-    const t = (await open()).transaction(["chats", "seen"], mode), q = f(t.objectStore("chats"), t.objectStore("seen"));
-    // (committed at once: a page going away doesn't wait for the answer, and a write left open would be undone)
-    if (mode === "readwrite") t.commit?.();
+  const run = async <T>(mode: IDBTransactionMode, f: (chats: IDBObjectStore, seen: IDBObjectStore, t: IDBTransaction) => IDBRequest<T>, more = false): Promise<T> => {
+    const t = (await open()).transaction(["chats", "seen"], mode), q = f(t.objectStore("chats"), t.objectStore("seen"), t);
+    // (committed at once: a page going away doesn't wait for the answer, and a write left open would be undone. `more`: `f`
+    //  still writes, once it has read, and does it then)
+    if (mode === "readwrite" && !more) t.commit?.();
     return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
   };
   return {
     get: (h, c) => run("readonly", (s) => s.get([h, c]) as IDBRequest<Row | undefined>),
     keys: () => run("readonly", (_s, seen) => seen.getAll() as IDBRequest<{ host: string; chat: string; at: number }[]>),
     put: async (r, by) => void (await run("readwrite", (s, seen) => { const w = by(); if (w === null) throw new Error("signed out"); seen.put({ host: r.host, chat: r.chat, at: r.at, by: w }); return s.put(r); })),
-    change: async (h, c, f, by) => void (await run("readwrite", (s, seen) => {
+    change: async (h, c, f, by) => void (await run("readwrite", (s, seen, t) => {
       const q = s.get([h, c]) as IDBRequest<Row | undefined>;
       q.onsuccess = () => {
         const r = q.result && f(q.result), w = r ? by() : null;
         if (r && w !== null) { seen.put({ host: r.host, chat: r.chat, at: r.at, by: w }); s.put(r); }
+        t.commit?.();
       };
       return q;
-    })),
+    }, true)),
     del: async (h, c) => void (await run("readwrite", (s, seen) => { seen.delete([h, c]); return s.delete([h, c]); })),
     // (one transaction, which waits for a write under way, on a connection of its own; the database isn't made for it)
     dropBy(by) {

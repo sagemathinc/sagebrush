@@ -453,6 +453,9 @@ try {
   const out = `[...document.querySelectorAll('.sbacct-menu *')].find((b) => b.children.length === 0 && b.textContent.trim() === "Sign out")`;
   await seen(`!!${out}`);
   await press(out);
+  const sure = `document.querySelector("dialog.sbacct-ask[open] .sbacct-foot button:last-child")`;
+  await seen(`!!${sure}`);
+  await press(sure);
   await sleep(1500);
   ok(await seen(`indexedDB.databases().then((x) => !x.some((d) => d.name === "sagebrush-host-copies-v1"))`), "signed out: what opened the copy is gone from this browser", await isDb());
 

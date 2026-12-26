@@ -174,7 +174,7 @@ try {
   await a.until(`(${PLACE}).line === "offline · 1 change waiting to sync"`, 20000);
   const loads = a.loads;
   answer = false;
-  await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child").click(); return true; })()`);
+  await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
   await a.until(`true`).then(() => new Promise((r) => setTimeout(r, 200)));
   await asks(a, "Sign out?");
   const said = await a.ev(`${DLG}.innerText`);

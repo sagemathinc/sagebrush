@@ -35,7 +35,7 @@ const { pem, keys, v1, v2, v2b, mac } = await once("builds", () => {
 });
 const privateKey = createPrivateKey(pem);
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-const home = tempHome("sbrel-"), dir = join(home, "host");
+const home = tempHome("sbrel-"), out = join(home, "build"), dir = join(home, "host");
 const linkOf = (out) => { const l = /https:\/\/\S+\/agents\/#\S+/g; return [...out.matchAll(l)].at(-1)?.[0]; };
 let basePath = process.env.PATH;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -665,7 +665,8 @@ esac`);
   ok(s?.version === "0.1.2" && s.port === P2 && await until(() => !readPending(D), 10_000, 100) && !readFailed(D).includes("0.1.3") && linkVersion(layout(D).current) === "0.1.2", "the port free again: the new version starts, on it", s);
   });
   await service("its port taken for a moment, or before it starts", async () => {
-  const { port: P2 } = await begin(v2);
+  const { port: P2 } = await begin(v2), first = await pairWith(linkOf((await inst(H, ["pair"])).out));
+  if (first.reply?.result?.paired !== "new") throw new Error("not paired"); first.client?.close();
   // (its port taken only until the new process waits for it, which then can't start for another reason: rolled back)
   {
     const odd = join(h, "sagebrush-open-models"), F = files(), had = existsSync(odd), p = s.pid;

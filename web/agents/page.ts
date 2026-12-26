@@ -107,6 +107,7 @@ import "./page/search-turns";
 import "./page/host-term";
 // (and its links to messages)
 import "./page/message-links";
+import { messageIn } from "../workspace/message-link";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
@@ -615,8 +616,8 @@ renderHeader();
     renderAll();
   }
   // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it.
-  //  Said already with a message that wasn't sent for it: that stays)
-  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
+  //  one of a message: page/message-links.ts does. Said already with a message that wasn't sent for it: that stays)
+  if (uiNext() && want && !messageIn(q) && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)
