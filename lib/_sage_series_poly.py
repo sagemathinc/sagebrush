@@ -135,15 +135,20 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         if isinstance(x, (list, tuple)):
             _admit(len(x), "Converting coefficients to a polynomial")
             return _SeriesPolynomial(self, [self._coefficient(c) for c in x])
-        return _SeriesPolynomial(self, [self._coefficient(x)])
+        return self._constant(x)
 
-    def _into(self, x):
-        """x, which meets this ring, in it: by the names of the variables."""
+    def _constant(self, x):
+        """The constant x, by itself 0 when it is O(x^n) (as Sage; R([O(x^n)]) keeps it)."""
+        x = self._coefficient(x)
+        return _SeriesPolynomial(self, [x] if x else [])
+
+    def _into(self, x, times=False):
+        """x, which meets this ring, in it: by the names of the variables (a factor O(x^n) stays)."""
         S = self._base
         if isinstance(x, (int, _SeriesPolynomial, _TowerPolynomial)) or not hasattr(x, "parent") or self._name == S._name or type(x).__name__ == "MPolynomial":
             return self(x)
         if str(getattr(x.parent(), "variable_name", str)()) == S._name:
-            return _SeriesPolynomial(self, [self._coefficient(x)])
+            return _SeriesPolynomial(self, [self._coefficient(x)]) if times else self._constant(x)
         return self(x)
 
     def _is_coefficient(self, x):
@@ -297,7 +302,7 @@ def pair(f, s, op):
         return fractions(_frac.FractionFieldElement(f, P(1), False), s, op)
     else:
         P = _common(P, s, op)
-    return P._into(f), P._into(s)
+    return P._into(f), P._into(s, op == "*")
 
 
 def fractions(a, b, op):
@@ -383,6 +388,15 @@ def involved(R, S):
     return type(R).__name__ == "_TowerRing" and type(S).__name__ == "SeriesRing_" and meets(R.gen(), S.gen())
 
 
+def _nil(c):
+    """Whether c is exactly 0 (O(x^3) isn't)."""
+    return not c._c and c._prec is None if isinstance(c, _series.Series) else not c
+
+
+def _dot(u, v):
+    return sum(a * b for a, b in zip(u, v) if not _nil(a) and not _nil(b))
+
+
 def _det(M):
     """The determinant of the square matrix M (a list of rows) without a division (Berkowitz)."""
     n = len(M)
@@ -392,10 +406,45 @@ def _det(M):
         row, col = M[r][:r], [M[i][r] for i in range(r)]
         q = [1, -M[r][r]]
         for _ in range(r):
-            q.append(-sum(a * b for a, b in zip(row, col)))
-            col = [sum(M[i][j] * col[j] for j in range(r)) for i in range(r)]
+            q.append(-_dot(row, col))
+            col = [_dot(M[i], col) for i in range(r)]
         p = [sum(q[i - j] * p[j] for j in range(max(0, i - len(q) + 1), min(i, r) + 1)) for i in range(r + 2)]
     return -p[n] if n % 2 else p[n]
+
+
+def _values(names, args, kwds):
+    """The values by name for the variables names, given by position or by
+    name; another name changes nothing."""
+    if len(args) > len(names) or set(names[:len(args)]) & set(kwds):
+        raise TypeError("expected one value for each of %s" % ", ".join(names))
+    return dict(zip(names, args), **{k: v for k, v in kwds.items() if k in names})
+
+
+def _lists(c, d):
+    """The coefficients of the series c and d from the constant one (or a pole)
+    on, as far as both are known: exact power series give lists without zeros
+    at the end (0 is [], less than every other)."""
+    precs = [s._prec for s in (c, d) if s._prec is not None]
+    low = min(0, c._v, d._v)
+    ends = [min(precs)] * 2 if precs else [s._v + len(s._c) if s._c else 0 for s in (c, d)]
+    if c._R._laurent:
+        ends = [max(ends)] * 2
+    _admit(sum(ends) - 2 * low, "Comparing two series")
+    return [[s[i] for i in range(low, n)] for s, n in zip((c, d), ends)]
+
+
+def _plain(c):
+    """The coefficients of the exact series c, which has no pole, from the constant one on."""
+    return [0] * c._v + list(c._c)
+
+
+def _exact(f):
+    """f over the polynomials of an exact field or ZZ, None where a coefficient is no polynomial."""
+    S, y = f._ring._base, f._ring._name
+    k = S._base
+    if y == S._name or any(c._prec is not None or c._v < 0 for c in f._c) or not (k is _poly.QQ or k is _poly.ZZ or k.characteristic() and k.is_field()):
+        return None
+    return _poly.PolynomialRing(_poly.PolynomialRing(k, S._name), y)([_plain(c) for c in f._c])
 
 
 def _refuse(what):
@@ -405,8 +454,9 @@ def _refuse(what):
 
 
 class _SeriesPolynomial(_TowerPolynomial):
-    """A polynomial with series coefficients. A leading coefficient that is
-    0 to its precision is dropped, as in Sage.
+    """A polynomial with series coefficients. The coefficients O(x^n) after
+    the last one known to be nonzero stay in the list; the degree and the
+    printed form leave them out, as in Sage.
 
     EXAMPLES::
 
@@ -417,15 +467,47 @@ class _SeriesPolynomial(_TowerPolynomial):
         (True, True, False, True)
         sage: f.quo_rem(y + 1), (y^2 - t^2).quo_rem(f), f.gcd(y), (y^2 - t^2).gcd(f), f.resultant(y - t), (y^2 - t).discriminant()
         ((1, -1 + x), (y - x, 0), 1, y + x, -2*x, 4*x)
+        sage: g = y + O(t^2)*y^2; g, g.degree(), g.list(), g + y^2, g.leading_coefficient(), g - y == 0, (g - y).list()
+        (y, 1, [0, 1, O(x^2)], (1 + O(x^2))*y^2 + y, 1, True, [0, 0, O(x^2)])
+        sage: sorted([y - t, y + 0*t, y + t]), (y - t)(2, 3)
+        ([y, y - x, y + x], -1)
         sage: y // (t*y + 1)
         Traceback (most recent call last):
         ...
         ArithmeticError: 1 is not divisible by x in Power Series Ring in x over Rational Field
     """
-    __slots__ = ()
+    __slots__ = ("_n",)
+
+    def __init__(self, R, coeffs):
+        self._ring = R
+        while coeffs and _nil(coeffs[-1]):
+            coeffs.pop()
+        self._c, n = coeffs, len(coeffs)
+        while n and not coeffs[n - 1]:
+            n -= 1
+        self._n = n  # (one more than the degree)
+
+    def _known(self):
+        """The polynomial without the coefficients O(x^n) above its degree."""
+        return self if self._n == len(self._c) else type(self)(self._ring, self._c[:self._n])
 
     def _pair(self, other, op="+"):
         return pair(self, other, op)
+
+    def degree(self, gen=None):
+        return _poly._sa().Integer(self._n - 1)
+
+    def __bool__(self):
+        return self._n > 0
+
+    def is_zero(self):
+        return not self._n
+
+    def is_constant(self):
+        return self._n <= 1
+
+    def leading_coefficient(self):
+        return self._c[self._n - 1] if self._n else self._ring._base(0)
 
     def _flatten(self, target):
         """In a ring in several variables, by the known coefficients.
@@ -449,7 +531,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             return a + b if op == "+" else a * b
         if op == "+":
             return type(a)(a._ring, [a[i] + b[i] for i in range(max(len(a._c), len(b._c)))])
-        n = len(a._c) + len(b._c) - 1 if a and b else 0
+        n = len(a._c) + len(b._c) - 1 if a._c and b._c else 0
         _admit(n, "Multiplying polynomials")
         cs = [a._ring._base(0)] * n
         for i, c in enumerate(a._c):
@@ -474,7 +556,7 @@ class _SeriesPolynomial(_TowerPolynomial):
             return False
         if not isinstance(a, _SeriesPolynomial):
             return a == b
-        return len(a._c) == len(b._c) and all(c == d for c, d in zip(a._c, b._c))
+        return a._n == b._n and all(c == d for c, d in zip(a._c[:a._n], b._c))
 
     def __ne__(self, other):
         r = self.__eq__(other)
@@ -485,25 +567,36 @@ class _SeriesPolynomial(_TowerPolynomial):
         S = self._ring._base
         if self.is_constant():
             return hash(self[0])
-        if any(c._prec is not None or c._v < 0 for c in self._c):
+        known = self._c[:self._n]
+        if any(c._prec is not None or c._v < 0 for c in known):
             raise TypeError("unhashable: a polynomial with a coefficient of finite precision or a pole")
-        return hash(_poly.PolynomialRing(_poly.PolynomialRing(S._base, S._name), self._ring._name)([c.list() for c in self._c]))
+        return hash(_poly.PolynomialRing(_poly.PolynomialRing(S._base, S._name), self._ring._name)([_plain(c) for c in known]))
 
     def _order(self, other, op):
         """By degree, then by the coefficients from the leading one down,
-        and those by their own from the constant one up."""
+        and those by the lists of their own from the constant one up.
+
+        EXAMPLES::
+
+            sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); y < y - t, y < y - t^2, y - t < y, y - t < y + t, t*y > 2*t*y, y^2 > y
+            (True, True, False, True, False, True)
+            sage: t = LaurentSeriesRing(QQ, 'x').gen(); y = LaurentSeriesRing(QQ, 'x')['y'].gen(); y - t < y, y < y + 1/t
+            (True, True)
+        """
         try:
             a, b = pair(self, other, "<")
         except TypeError:
             return NotImplemented
         if not isinstance(a, _SeriesPolynomial):
             return NotImplemented
-        if max(len(a._c), 1) != max(len(b._c), 1):
-            return op(len(a._c), len(b._c))
-        for c, d in zip((a._c or [a._ring._base(0)])[::-1], (b._c or [b._ring._base(0)])[::-1]):
-            e = c - d
-            if e:
-                return op(c[e._v], d[e._v])
+        if max(a._n, 1) != max(b._n, 1):
+            return op(a._n, b._n)
+        zero = a._ring._base(0)
+        for i in reversed(range(max(a._n, 1))):
+            c, d = (f._c[i] if f._c else zero for f in (a, b))
+            if c != d:
+                c, d = _lists(c, d)
+                return next((op(u, v) for u, v in zip(c, d) if u != v), op(len(c), len(d)))
         return op(0, 0)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
@@ -523,16 +616,22 @@ class _SeriesPolynomial(_TowerPolynomial):
         EXAMPLES::
 
             sage: t = QQ[['x']].gen(); y = QQ[['x']]['y'].gen(); f = t*y + 1
-            sage: f(2), f(y=t), f(x=2), f(3, x=2), f.subs(x=2), f.subs({y: t}), f(y + 1)
-            (1 + 2*x, 1 + x^2, 2*y + 1, 7, 2*y + 1, 1 + x^2, x*y + 1 + x)
+            sage: f(2), f(y=t), f(x=2), f(3, x=2), f(3, 2), f.subs(x=2), f.subs({y: t}), f(y + 1), f(z=2)
+            (1 + 2*x, 1 + x^2, 2*y + 1, 7, 7, 2*y + 1, 1 + x^2, x*y + 1 + x, x*y + 1)
         """
         R, y = self._ring, self._ring._name
-        if len(args) > 1 or args and y in kwds or set(kwds) - {y, R._base._name}:
-            raise TypeError("a polynomial over %r takes the values of %s and, by name, of %s" % (R._base, y, R._base._name))
-        x = args[0] if args else kwds.pop(y, R.gen())
-        c = [f(**kwds) if kwds else f for f in reversed(self._c)] or [R._base(0)]
-        value = R._base(0) * x + c[0]
-        for f in c[1:]:
+        kwds = _values((y, R._base._name), args, kwds)
+        x = kwds.pop(y, None)
+        if x is None:
+            if not kwds:
+                return self
+            x = R.gen()
+        cs = [f(**kwds) if kwds else f for f in reversed(self._c or [R._base(0)])]
+        if isinstance(x, _TowerPolynomial):
+            # (as a factor O(x^n) stays, as a term it is 0)
+            cs = [f if f else x ** 0 * f for f in cs]
+        value = cs[0] if len(cs) > 1 else 0 * cs[0] * x ** 0 + cs[0]  # (the zero is for the parent)
+        for f in cs[1:]:
             value = value * x + f
         return value
 
@@ -563,7 +662,9 @@ class _SeriesPolynomial(_TowerPolynomial):
             raise TypeError("no division with remainder of %s by %s" % (self, other))
         if not b:
             raise ZeroDivisionError("division by zero polynomial")
-        r, n = a.list(), len(b._c)
+        if b._n < len(b._c):
+            raise ValueError("the leading coefficient of the divisor %s isn't known: %s*%s^%d" % (b, b._c[-1], a._ring._name, len(b._c) - 1))
+        r, n = a.list(), b._n
         q = [a._ring._base(0)] * max(0, len(r) - n + 1)
         for i in reversed(range(len(q))):
             c = r.pop()
@@ -616,6 +717,10 @@ class _SeriesPolynomial(_TowerPolynomial):
             Traceback (most recent call last):
             ...
             NotImplementedError: this gcd over Power Series Ring in x over Rational Field is not implemented
+            sage: (t*y).gcd(t*y + t)  # sagebrush only (Sage: TypeError)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: this gcd over Power Series Ring in x over Rational Field is not implemented
         """
         a, b = pair(self, other, "/")
         if not isinstance(a, _SeriesPolynomial):
@@ -623,7 +728,7 @@ class _SeriesPolynomial(_TowerPolynomial):
         S, given = a._ring._base, True
         if S.is_field():
             while b:
-                a, b = b, a % b
+                a, b = b, a % b._known()
             return a.monic() if a else a
         if not a or not b:
             return a or b
@@ -635,8 +740,9 @@ class _SeriesPolynomial(_TowerPolynomial):
         for v in (b, a):
             if v.is_unit():
                 return v
-        if not a.degree() or not b.degree():
-            raise refused
+        a, b = a._known(), b._known()
+        if not a.degree() or not b.degree() or any(min(c._v for c in v._c if c) for v in (a, b)):
+            raise refused  # (a common factor x, too, is one)
         if a.degree() < b.degree():
             a, b = b, a
         while True:
@@ -666,18 +772,24 @@ class _SeriesPolynomial(_TowerPolynomial):
             if not a and not b:
                 return a._ring._base(0)
             raise ValueError("The Sylvester matrix is not defined for zero polynomials")
-        m, n = len(a._c) - 1, len(b._c) - 1
-        _admit((m + n) ** 3, "The resultant of two polynomials")
+        a, b = a._known(), b._known()
+        exact = _exact(a), _exact(b)
+        if None not in exact:
+            return a._ring._base(exact[0].resultant(exact[1]))
+        m, n = a._n - 1, b._n - 1
+        _admit((m + n) ** 4, "The resultant of two polynomials")
         zero = a._ring._base(0)
         return a._ring._base(_det([[zero] * i + p._c[::-1] + [zero] * (m + n - len(p._c) - i) for p, k in ((a, n), (b, m)) for i in range(k)]))
 
     def discriminant(self):
         """The discriminant, without a division by the leading coefficient."""
-        S, n = self._ring._base, len(self._c) - 1
+        S, n = self._ring._base, self._n - 1
         if n < 1:
             return S(0) if self else self._ring(0)
-        _admit((2 * n) ** 3, "The discriminant of a polynomial")
-        zero, f = S(0), self._c[::-1]
+        if _exact(self) is not None:
+            return S(_exact(self).discriminant())
+        _admit((2 * n) ** 4, "The discriminant of a polynomial")
+        zero, f = S(0), self._c[:self._n][::-1]
         g = [c * (n - i) for i, c in enumerate(f[:-1])]
         rows = [[zero] * i + f + [zero] * (n - 2 - i) for i in range(n - 1)] + [[zero] * i + g + [zero] * (n - 1 - i) for i in range(n)]
         for r, one in ((0, 1), (n - 1, n)):

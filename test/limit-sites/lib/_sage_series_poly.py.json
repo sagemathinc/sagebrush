@@ -14,6 +14,11 @@
   "owner": "series rings",
   "reason": "a doctest's printed error: a missing feature, no size bound"
  },
+ "lib/_sage_series_poly.py :: _SeriesPolynomial.gcd :: NotImplementedError: this gcd over Power Series Ring in x over Rational Field is not implemented #1": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "a doctest's printed error: a missing feature, no size bound"
+ },
  "lib/_sage_series_poly.py :: _SeriesPolynomial.gcd :: refused = NotImplementedError(\"this gcd over %r is not implemented\" % S) #0": {
   "class": "coverage",
   "owner": "series rings",

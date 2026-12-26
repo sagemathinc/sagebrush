@@ -572,8 +572,10 @@ def _evaluated(P, xs, args, kw):
     values = _given(args, kw)
     if type(N).__name__ == "_SeriesPolynomialRing":
         # (a value of the series' variable leaves the ring)
-        values = {k: v for k, v in (values if values is not None else dict(zip((name,), args), **kw)).items() if k in (name, B.variable_name())}
+        import _sage_series_poly
+        values = _sage_series_poly._values((name, B.variable_name()), *((args, kw) if values is None else ((), values)))
         Q = _parent_of(P.gen()(**values)) if name in values else P
+        _ffmat()._admit_vector(Q, len(xs))
         return Q, [Q(x(**values)) for x in xs]
     if values is None:
         # (more values go to the variables of the coefficients, as Sage's f(y, x) over QQ['x']['y'])

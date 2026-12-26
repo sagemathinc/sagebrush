@@ -51,3 +51,27 @@ for A in (QQ, ZZ, GF(7)):
 for O1 in (QuadraticField(-1, 'i').ring_of_integers(), ZZ):
     v = PowerSeriesRing(O1, 'x').gen()
     print([show(lambda: F(v + O(v^4))) for F in (GF(7)['x'].fraction_field(), CyclotomicField(5)['x'].fraction_field())])
+
+# A coefficient O(x^n) above the degree isn't printed, but stays: a later sum shows it.
+for A in (QQ, GF(7)):
+    t = A[['x']].gen(); y = A['x']['y'].gen(); R = A[['x']]['y']; Y = R.gen(); w = O(t^2)
+    for f in (lambda: y + w*y, lambda: R([1, w]) + Y, lambda: R(1)*w + 1, lambda: R(t) - R(t + O(t^3)) + 1, lambda: (Y*(1 + w) - Y).list(), lambda: (w*y).list(), lambda: y*w + y,
+              lambda: R([1, w]).degree(), lambda: R([1, w]).list(), lambda: R([1, w]).leading_coefficient(), lambda: R([1, w]).coefficients(), lambda: R([1, w]).dict(), lambda: ZZ(R([1, w]) == 1), lambda: ZZ(R([w]) == 0),
+              lambda: ZZ(R([w, w]).is_zero()), lambda: R([w, w]).degree(), lambda: (R([1, w]) - 1).list(), lambda: R([w])*2 + 3, lambda: R([1, w])/2 + Y, lambda: R([1, w])/t + Y, lambda: R([1, w]).reverse(),
+              lambda: (R([1, w])*t).list(), lambda: 0*R([1, w]), lambda: R([1, w]).resultant(Y + t), lambda: R([1, w]).quo_rem(Y + 1), lambda: (R([1, w])*Y + 1).list(), lambda: Y.quo_rem(R([w])), lambda: S(R([w])),
+              lambda: R(w).list(), lambda: R([w]).list(), lambda: vector([1, Y])*w + vector([Y, Y]), lambda: (Y + w)*(Y - w), lambda: R([1, w])(Y).list(), lambda: 1/(Y + 1) + R([1, w])):
+        print(show(f))
+
+# The order: by degree, then by the lists of the series' coefficients.
+for S in (QQ[['x']], ZZ[['x']], GF(7)[['x']], LaurentSeriesRing(QQ, 'x')):
+    t = S.gen(); Y = S['y'].gen(); cs = [S(0), S(1), S(-1), t, -t, 2*t, 1 + t, t - t^2, t + t^2, t + O(t^2), 1 + O(t), 1 + O(t^3), t^3, -1 - t]
+    for c in cs:
+        print([ZZ(Y + c < Y + d) for d in cs], [ZZ(c*Y + 1 <= d*Y + t) for d in cs])
+    print(sorted([Y - t, Y, Y + t, Y^2, S['y'](t), S['y'](1)]))
+
+# Common divisors, and how often a value may be given.
+t = QQ[['x']].gen(); Y = QQ[['x']]['y'].gen(); f = Y + t
+for g in (f, f^2, 2*f, (1 + t)*f, f + 1, (f + 1)*f, t*Y + 1, (t*Y + 1)*f, Y^2 - t^2, Y^2):
+    print(show(lambda: f.gcd(g)), show(lambda: g.gcd(f)), show(lambda: (t*Y + 1).gcd(g)))
+for v in (vector([Y, 1]), vector([Y/(Y + 1), t]), Y, t*Y + 1, 1/f):
+    print([show(e) for e in (lambda: v(3), lambda: v(3, 4), lambda: v(3, 4, 5), lambda: v(3, y=4), lambda: v(3, x=0), lambda: v(y=3), lambda: v(y=3, x=0), lambda: v(z=2), lambda: v(y=3, z=2))])
