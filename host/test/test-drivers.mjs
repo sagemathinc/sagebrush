@@ -5,7 +5,7 @@
 // never in argv, and Codex's thread, token use and rate limits.
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
@@ -687,6 +687,54 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     ok((await within(X.turn("x17b", "c", "what fruit", c3.emit, B).done)) === "completed" && own(c3, "codex reply to: what fruit: apricot"), "Codex (17b): 'what fruit' on account B: apricot (the joining turn's thread was recorded)", [...textOf(c3.ev).values()]);
     X.stopAll();
     delete process.env.STUB_STRICT_RESUME;
+  }
+}
+
+// ================= the person's Stop ends the commands of that turn too (each has a session of its own, and neither program
+// ends it), with all they started; what an earlier turn left running goes on, and so does the program's own
+{
+  const alive = (pid) => { try { process.kill(pid, 0); return !/^\d+ \(.*\) Z/.test(existsSync("/proc/self/stat") ? readFileSync(`/proc/${pid}/stat`, "utf8") : ""); } catch { return false; } };
+  const until = async (f, ms = 10_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (f()) return true; return false; };
+  const ids = new Map(), threads = new Map();
+  const claude = (cwd) => new ClaudeDriver({
+    cwd, bin: () => join(STUBS, "claude"), privateDir: join(home, "stop-priv"), mcp: () => "{}", system: "s", onTranscript() {},
+    session: (c) => ids.get(c) ?? (ids.set(c, { id: `00000000-0000-4000-9000-${String(ids.size).padStart(12, "0")}`, started: false }), ids.get(c)), started: (c) => { ids.get(c).started = true; },
+  });
+  const codex = (cwd) => new CodexDriver({ cwd, bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => threads.get(c), setThread: (c, t) => threads.set(c, t) });
+  for (const [name, make] of [["Claude Code", claude], ["Codex", codex]]) {
+    // (0: not known, and never signalled: that would be this very test)
+    const over = (f) => { const p = pid(f); if (p > 1) try { process.kill(p, "SIGKILL"); } catch {} };
+    const cwd = join(home, `stop-${name.length}`), pid = (f) => { try { return Number(readFileSync(join(cwd, f), "utf8")) || 0; } catch { return 0; } };
+    mkdirSync(cwd, { recursive: true });
+    const D = make(cwd), acct = name === "Codex" ? [{ id: "st", configDir: join(home, "stop-cx") }] : [], turn = (id, text) => D.turn("s1", id, text, collect().emit, ...acct);
+    ok((await within(turn("a", "shbg echo $$ > early; exec sleep 100").done)) === "completed" && await until(() => pid("early")), `${name}: a turn leaves a command running`);
+    const t = turn("b", "sh echo $$ > shell; sleep 100 & echo $! > child; setsid sh -c 'echo $$ > stay; exec sleep 100' & wait; echo went on > after");
+    await until(() => pid("child") && pid("stay")); const were = [pid("shell"), pid("child"), pid("stay")].every((p) => p > 1 && alive(p));
+    t.interrupt();
+    ok(were && await until(() => !alive(pid("shell")) && !alive(pid("child")), 5000) && !existsSync(join(cwd, "after")), `${name}: the next turn is stopped: its command has ended, with what that had started`, [were, pid("shell"), pid("child")].map((x) => (x > 1 ? alive(x) : x)));
+    ok(pid("early") > 1 && alive(pid("early")), "…the one from the turn before goes on");
+    ok(pid("stay") > 1 && alive(pid("stay")), "…and so does what the command started to stay, in a session of its own");
+    const c = collect();
+    ok((await within(D.turn("s1", "c", "hello", c.emit, ...acct).done)) === "completed", "…and so does the conversation");
+    ok(D.running("s1"), "…on a program that runs");
+    over("early"); over("stay");
+    if (name === "Codex") {
+      // (Codex may take its time to answer: its command does nothing more meanwhile, and ends soon; dropped by then, at once)
+      process.env.STUB_INTERRUPT_REFUSE_MS = "8000";
+      for (const [how, ms] of [["no answer yet", 2500], ["…and the conversation is removed right after Stop", 600]]) {
+        rmSync(join(cwd, "shell"), { force: true }); rmSync(join(cwd, "after"), { force: true });
+        const s = D.turn(`slow${ms}`, "a", "sh echo $$ > shell; sleep 0.5; echo went on > after; exec sleep 100", collect().emit, ...acct);
+        await until(() => pid("shell") > 1);
+        const p = pid("shell"), at = Date.now();
+        s.interrupt(); if (ms < 1000) D.drop(`slow${ms}`);
+        const gone = p > 1 && await until(() => !alive(p), 8000), took = Date.now() - at;
+        await sleep(Math.max(0, 800 - took));
+        ok(gone && took < ms && !existsSync(join(cwd, "after")), `${name}: ${how}: the command has ended, and did nothing more`, [p, took, existsSync(join(cwd, "after"))]);
+        over("shell");
+      }
+      delete process.env.STUB_INTERRUPT_REFUSE_MS;
+    }
+    D.stopAll();
   }
 }
 done();
