@@ -26,13 +26,19 @@ export function placeHead(o: { name: string; place: string; path: string; addres
   const status = el("span", "saved");
   const toggle = Object.assign(el("button", "mode-toggle"), { type: "button", hidden: true }) as HTMLButtonElement;
   const copyB = Object.assign(el("button", "mode-toggle place-copy", "Copy address"), { type: "button", title: o.address ?? "" }) as HTMLButtonElement;
+  copyB.setAttribute("aria-label", "Copy address");
   copyB.hidden = !o.address;
   copyB.onclick = () => o.address && copyAddress(o.address);
   const reloadB = Object.assign(el("button", "mode-toggle place-reload", "Reload"), { type: "button", title: "Read it again from where it is" }) as HTMLButtonElement;
   reloadB.hidden = !o.reload;
   if (o.reload) reloadB.onclick = o.reload;
-  head.append(el("b", "place-name", o.name), el("span", "place-where", ` · ${o.place} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `), toggle, " ", status, " ", copyB, " ", reloadB);
-  return { head, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
+  const name = el("b", "place-name", o.name), where = el("span", "place-where");
+  const named = () => { where.textContent = ` · ${o.place} · ${folderOf(o.path)}${o.extra ? ` · ${o.extra}` : ""} `; };
+  named();
+  /** its file has another name now */
+  const moved = (path: string, address: string | null) => { o.path = path; o.address = address; name.textContent = path.split("/").pop() || path; named(); copyB.title = address ?? ""; copyB.hidden = !address; };
+  head.append(name, where, toggle, " ", status, " ", copyB, " ", reloadB);
+  return { head, moved, status, toggle, copyB, reloadB, say: (t: string) => { status.textContent = t; } };
 }
 /** A place's file's address, as shown and copied (null: the place has none). */
 export const placeAddress = (loc: FileLocation, path: string) => addressOf(loc, path);

@@ -56,7 +56,8 @@
 // through a collection: /c/<collection>/<sha256>, for files of its versions.
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
-import { purgeHostRelay } from "../hostrelay/server.ts";
+import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
+import { purgeHostDrives, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
@@ -309,7 +310,7 @@ interface Who { id: string; session: string }
 const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?3 AND a.deleting IS NULL)";
 const live = (db: D1, who: Who) => guard(db, LIVE, who.id, who.session, now());
 /** Whether `who`'s session is still live, outside any transaction: what a failed guarded write is answered by. */
-const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
+export const isLive = async (db: D1, who: Who) => (await db.prepare(`SELECT ${LIVE} AS x`).bind(who.id, who.session, now()).first<{ x: number }>())?.x === 1;
 
 // ---- sessions
 
@@ -1019,15 +1020,14 @@ export function onSessionsEnded(hooks: { ending?: EndingHook; ended?: EndedHook 
   endingHook = hooks.ending ?? null;
   endedHook = hooks.ended ?? null;
 }
-/** The deleted sessions handed on.  They are gone already, so a failure is the hook's to handle (it logs it), never the
+/** The deleted sessions handed on, to the hosted relay (the pipes they opened to the account's hosts end) and to the hook.
+ * They are gone already, so a failure is the hook's to handle (it logs it), never the
  * request's answer. */
 async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSession[], before: unknown): Promise<void> {
-  if (!endedHook || sessions.length === 0) return;
-  try {
-    await endedHook(env, account, sessions, before);
-  } catch {
-    // (the hook handles its own failures; one that throws anyway doesn't fail a bulk end that already happened)
-  }
+  if (sessions.length === 0) return;
+  // (the hook handles its own failures; one that throws anyway doesn't fail a bulk end that already happened)
+  const hook = async () => { try { await endedHook?.(env, account, sessions, before); } catch {} };
+  await Promise.all([hook(), endHostRelay(env, account, "signed out", sessions.map((s) => s.session))]);
 }
 
 /**
@@ -1058,6 +1058,8 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
     // (the hook's own failure, never a reason to leave an account enabled)
   }
   await sessionsEnded(env, account, await endAllSessions(env.SHARE_DB!, account, "disabled", true), before);
+  // (and its hosts' own links: a disabled account's relay tokens admit nothing)
+  await endHostRelay(env, account, "this account was disabled");
 }
 
 async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
@@ -1815,6 +1817,10 @@ async function purgeAccount(env: ShareEnv, account: string, rid: string, admin: 
   await purgeRemotes(env, account);
   // (the account's relay tokens and metering, web/cloud/hostrelay; skipped where 0023 isn't applied yet)
   await purgeHostRelay(env, account);
+  // (an account deletion's only, as its cloud volumes: the copies of its hosts' folders, web/cloud/hostdrive, cut off from
+  //  the account now, and removed now or by the daily job; skipped where 0025 isn't applied yet. Someone who deletes what
+  //  they shared keeps them)
+  if (admin) await purgeHostDrives(env as HostDriveEnv, account);
   const counts = await db.prepare(`SELECT (SELECT COUNT(*) FROM collections WHERE owner = ?1) AS c, (SELECT COALESCE(SUM(size), 0) FROM holdings WHERE account_id = ?1) + (SELECT COALESCE(SUM(manifest_bytes), 0) FROM versions WHERE owner = ?1) AS b`).bind(account).first<{ c: number; b: number }>();
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO r2_deletes (key, prefix, account_id, purge, created) VALUES (?1, 1, ?2, ?3, ?4)").bind(await prefixOf(account), account, rid, t),
@@ -2163,7 +2169,10 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
   }
   // (a sign-out isn't activity: it doesn't count toward last_active)
   if (p === "/auth/logout" && m === "POST") {
+    // (whose it was, read before it goes: the pipes it opened to the account's hosts end with it)
+    const s = (env as HostRelayEnv).HOST_RELAY ? await sessionForSignOut(req, env).catch(() => null) : null;
     await signOut(env, ctx, cookies(req).get(SESSION));
+    if (s) ctx.waitUntil(endHostRelay(env, s.id, "signed out", [s.session]));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
   if (p === "/auth/logout-everywhere" && m === "POST" && workosMode(env)) {

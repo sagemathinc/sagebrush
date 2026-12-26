@@ -36,7 +36,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name
 from ._pd_column import Column, column_from
-from ._pd_dtypes import STR, INTS, FLOATS, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, is_missing, tuple_key
 from ._pd_datetime import DT
 from ._pd_index import Index, default_index
 from ._pd_indexing import is_scalar_key
@@ -90,6 +90,7 @@ class _Groups(object):
             if m:
                 na_rows.append(i)
                 continue
+            v = tuple_key(v)
             k = slot.get(v)
             if k is None:
                 k = slot[v] = len(keys)

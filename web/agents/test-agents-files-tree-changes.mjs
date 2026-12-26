@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +35,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -44,9 +45,9 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const key = async (k, { code = k, vk = 0, modifiers = 0 } = {}) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
   await send("Runtime.enable");
   await send("Page.enable");
@@ -56,9 +57,11 @@ try {
   const fresh = async (query) => {
     // (&chat: the chat view, where the next UI opens on Home (N1); harmless where it doesn't)
     const url = `${origin}/agents/?speed=20&chat${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (cleared from a page of the site that has no database open)
+    await send("Page.navigate", { url: `${origin}/agents/connect/` });
+    await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    await clearDatabases(send, origin);
+    await ev(`localStorage.clear()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -70,7 +73,7 @@ try {
   const there = (p, loc = REG) => ev(`${loc}.versions([${JSON.stringify(p)}]).then((v) => !('missing' in v[0]))`);
   const state = (...ps) => ev(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs))`);
   /** Until the files at `ps` are as `want` (each its text, "folder", or null: not there): true, or false after 10 s. */
-  const settled = (want, ...ps) => until(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs) === ${JSON.stringify(JSON.stringify(want))})`, 10000).catch(() => false);
+  const settled = (want, ...ps) => until(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs) === ${JSON.stringify(JSON.stringify(want))})`, 10000).catch(notYet);
   const make = (p, t) => ev(`${REG}.create(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)})).then(() => true)`);
   // (a row: by its place (the location's id) and path, as the tree says them on each row)
   const row = (path, place = "browser") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(place)} && r.dataset.path === ${JSON.stringify(path)} && !r.classList.contains('ft-place') && !r.classList.contains('ft-trashrow') && !r.classList.contains('ft-note'))`;
@@ -98,7 +101,7 @@ try {
   const press = (k, o) => key(k, o);
   const COPY = ["c", { code: "KeyC", vk: 67, modifiers: 2 }], CUT = ["x", { code: "KeyX", vk: 88, modifiers: 2 }], PASTE = ["v", { code: "KeyV", vk: 86, modifiers: 2 }], DEL = ["Delete", { vk: 46 }];
   /** Whether `expr` comes true within `ms`: a check's answer, never a stop of the suite. */
-  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, () => false);
+  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, notYet);
   const ctrlClick = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
   const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, ms);
   /** Paste into this browser's place once the move before is over: its toast comes a moment before that (the folder is
@@ -138,7 +141,7 @@ try {
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
-      async rename(a, b, x) { calls.push(["rename", a, b]); if (S.slowBefore) await new Promise((r) => setTimeout(r, S.slowBefore)); same(a, x); carry(a, b); S.tell(); if (S.slowAfter) await new Promise((r) => setTimeout(r, S.slowAfter)); return ent(b); },
+      async rename(a, b, x) { calls.push(["rename", a, b]); if (S.slowBefore) await new Promise((r) => setTimeout(r, S.slowBefore)); same(a, x); carry(a, b); S.tell(); if (S.slowAfter) await new Promise((r) => setTimeout(r, S.slowAfter)); if (S.hold) await new Promise((r) => (S.answer = r)); return ent(b); },
       async trash(p, x) { calls.push(["trash", p]); same(p, x); if (S.trashFails === p) fail("other", "the disk said no"); const to = "/Trash/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async restore(p, x) { calls.push(["restore", p]); same(p, x); const to = "/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async unlink() {},
@@ -206,7 +209,7 @@ try {
   const far = (id, files, how, f) => part(id, async () => {
     await ev(`(() => { for (const p of ${JSON.stringify(files)}) ${m}.put(p, p); ${m}.tell(); Object.assign(${m}, ${JSON.stringify(how)}); return true; })()`);
     try { await rowSoon(files[0].replace(/^(\/[^/]*)\/.*/, "$1"), M); await f(); }
-    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, noIds: false, quiet: false, listHook: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
+    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, hold: false, noIds: false, quiet: false, listHook: null }); ${m}.answer?.(); ${m}.answer = null; for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
   });
   /** The machine's next listing of its top waits until `letGo` is called. */
   const holdTop = () => ev(`(() => { let first = true; ${m}.holding = false; ${m}.listHook = async (d, now) => { if (d === "/" && first) { first = false; ${m}.holding = true; await new Promise((r) => (${m}.letGo = r)); } return now(); }; return true; })()`);
@@ -258,21 +261,88 @@ try {
     const on = await both(dest);
     ok(`SF-rename-shut-${at}`, on.ok, `a file clicked in a folder ${at === "listed" ? "just renamed, before that's listed" : "being renamed"}, which is shut under its new name: the keyboard is on the folder, and it's what's shown selected`, on.is);
   });
-  await far("SF-rename-reused", ["/qa.txt", "/qb.txt"], { slowAfter: 1500 }, async () => {
+  await far("SF-rename-reused", ["/qa.txt", "/qb.txt"], { hold: true }, async () => {
     await rename("/qa.txt", "qc.txt"); await rowSoon("/qc.txt", M);
-    await ev(`(${m}.put("/qa.txt", "another"), ${m}.tell(), true)`); await rowSoon("/qa.txt", M); await mouse(row("/qa.txt", M));
+    await ev(`(${m}.put("/qa.txt", "another"), ${m}.tell(), true)`); await rowSoon("/qa.txt", M); await mouse(row("/qa.txt", M)); await ev(`(${m}.answer(), true)`);
     await said("/Renamed qa/");
     const on = await both("/qa.txt"), gone = await deletes();
     ok("SF-rename-reused", on.ok && gone === "/qa.txt" && (await mText("/qc.txt")) === "/qa.txt", "another file made at the old name and clicked before the answer: the keyboard, the selection and Delete are about that one", { on: on.is, gone });
+  });
+  // (listed anew with a change to the row while the button is held on it: not redrawn under the pointer)
+  await far("SF-press-held", ["/qa.txt", "/qb.txt"], {}, async () => {
+    await mouse(row("/qa.txt", M)); await until(`document.activeElement === ${row("/qa.txt", M)}`, 5000);
+    const at = await ev(`(() => { const b = (window.__held = ${row("/qb.txt", M)}).getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    await ev(`(${m}.put("/qb.txt", "longer now, and another file"), ${m}.tell(), true)`); await sleep(500);
+    const same = await ev(`window.__held.isConnected`);
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+    const on = await both("/qb.txt"), drawn = await soon(`!window.__held.isConnected`, 3000);
+    ok("SF-press-held", same && on.ok && drawn, "a file pressed as its folder is listed anew: its row stays until the button is let go, the click counts, and then it's drawn as it is now", { same, on: on.is, drawn });
+  });
+  // (the renamed file's row is drawn with the field its name was typed in, until something draws the tree again)
+  await far("SF-rename-clicked", ["/qa.txt", "/qb.txt"], { hold: true, quiet: true }, async () => {
+    await mouse(row("/qb.txt", M)); await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    const field = await ev(`!!${row("/qa.txt", M)}.querySelector("input.ft-input.done")`);
+    await mouse(row("/qa.txt", M)); await soon(`[...document.querySelectorAll('#side-files-body .ft-row.sel')].map((r) => r.dataset.path).join() === "/qa.txt"`, 1500);
+    const on = [await keyboardOn(), await marked()];
+    await ev(`(${m}.answer(), true)`); await said("/Renamed qa/");
+    const then = await both("/qc.txt");
+    ok("SF-rename-clicked", field && on.join() === "/qa.txt,/qa.txt" && then.ok, "the file clicked while its new name is on its way to the host: the keyboard and the selection are on it at once, and under its new name after", { field, on, then: then.is });
+  });
+  /** The renamed row's own element pressed with the button held while the place answers and lists it, then let go. */
+  const heldOver = async (path, meanwhile) => {
+    const at = await ev(`(() => { const b = (window.__held = ${row(path, M)}).getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
+    await meanwhile();
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
+  };
+  /** The files' tabs beside the chat, by their titles. */
+  const tabsNow = () => ev(`[...document.querySelectorAll('#artifacts .tab-wrap')].map((t) => t.textContent.replace("×", "").trim()).join()`), paneText = () => ev(`document.querySelector('#artifacts')?.innerText ?? ""`);
+  for (const again of [false, true]) await far(`SF-rename-click-selects${again ? "-replaced" : ""}`, ["/qa.txt"], { hold: true, quiet: true }, async () => {
+    const was = await tabsNow();
+    await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    await heldOver("/qa.txt", async () => { if (again) await ev(`(${m}.put("/qa.txt", "the other one"), true)`); await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qa/"); await sleep(200); });
+    const on = await both("/qc.txt"); await sleep(400); const now = await tabsNow();
+    ok(`SF-rename-click-selects${again ? "-replaced" : ""}`, on.ok && now === was, `a renamed file pressed before the answer and let go after it${again ? ", another made at its old name" : ""}: the renamed one is selected, and nothing opens`, { on: on.is, was, now });
+  });
+  await far("SF-rename-click-folder", ["/qdir/x.txt"], { hold: true, quiet: true }, async () => {
+    await rename("/qdir", "qnew"); await until(`!!${m}.answer`, 5000);
+    await heldOver("/qdir", async () => { await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qdir/"); await sleep(200); });
+    const on = await both("/qnew");
+    await ev(`(${m}.put("/qdir/y.txt", "y"), ${m}.tell(), true)`); await rowSoon("/qdir", M); await sleep(500);
+    const open = await ev(`[!!${row("/qnew/x.txt", M)}, !!${row("/qdir/y.txt", M)}].join()`);
+    ok("SF-rename-click-folder", on.ok && open === "false,false", "a renamed folder pressed before the answer and let go after it: it's selected, and neither it nor one made at its old name opens", { on: on.is, open });
+  });
+  await far("SF-rename-click-later", ["/qa.txt", "/qb.txt"], { hold: true, quiet: true }, async () => {
+    await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    await mouse(row("/qa.txt", M)); await mouse(row("/qb.txt", M));
+    await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qa/"); await sleep(500);
+    const on = await both("/qb.txt"), tab = await ev(`document.querySelector('#artifacts .tab-wrap.on')?.textContent ?? ""`);
+    ok("SF-rename-click-later", on.ok && /qb\.txt/.test(tab), "a file clicked during its rename, then another: the other one is opened, and stays", { on: on.is, tab });
+  });
+  await far("SF-rename-click-twice", ["/qa.txt"], { hold: true, quiet: true }, async () => {
+    const was = await tabsNow();
+    await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000);
+    const at = await ev(`(() => { const b = ${row("/qa.txt", M)}.getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
+    for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount });
+    await ev(`(${m}.quiet = false, ${m}.tell(), ${m}.answer(), true)`); await said("/Renamed qa/");
+    const on = await both("/qc.txt"); await sleep(400); const now = await tabsNow();
+    ok("SF-rename-click-twice", on.ok && now === was, "a file double-clicked during its rename: selected, and nothing opens", { on: on.is, was, now });
+  });
+  await far("SF-new-icon", ["/qfolder/x.txt"], {}, async () => {
+    await focused(row("/qfolder", M)); await ev(`(${row("/qfolder", M)}.querySelector('.ft-plus').click(), true)`); await pick("New file…"); await typeOnly("try.txt");
+    await mouse(`document.querySelector('#side-files-body input.ft-input').closest('.ft-row').querySelector('.ft-ic')`);
+    await rowSoon("/qfolder/try.txt", M); const on = await soon(`[...document.querySelectorAll("#side-files-body .ft-row.sel")].map((r) => r.dataset.path).join() === "/qfolder/try.txt"`, 3000), opened = await soon(`/try\\.txt/.test(document.querySelector('#artifacts .tab-wrap.on')?.textContent ?? "")`, 4000), pane = await paneText();
+    ok("SF-new-icon", on && opened && !/no such file/.test(pane), "a new file's name typed, then its own icon clicked: it's made, selected and opened", { on: await marked(), pane: pane.slice(0, 200) });
   });
   // (the other way round: the file itself clicked again, and only then another made at its old name; `far` places may
   //  have no ids to tell files by)
   for (const noIds of [false, true]) {
     const id = `SF-rename-replaced${noIds ? "-no-ids" : ""}`;
-    for (const more of [false, true]) await far(id + (more ? "-more" : ""), ["/qa.txt", "/qb.txt"], { slowAfter: 1800, quiet: true, noIds }, async () => {
+    for (const more of [false, true]) await far(id + (more ? "-more" : ""), ["/qa.txt", "/qb.txt"], { hold: true, quiet: true, noIds }, async () => {
       if (noIds) { await ev(`(${m}.quiet = false, ${m}.tell(), true)`); await sleep(400); await ev(`(${m}.quiet = true, true)`); }
-      await rename("/qa.txt", "qc.txt"); await sleep(100); await mouse(row("/qb.txt", M)); await mouse(row("/qa.txt", M), more ? 2 : 0);
-      await ev(`(${m}.put("/qa.txt", "another"), ${m}.quiet = false, ${m}.tell(), true)`); await rowSoon("/qc.txt", M);
+      await rename("/qa.txt", "qc.txt"); await until(`!!${m}.answer`, 5000); await mouse(row("/qb.txt", M)); await mouse(row("/qa.txt", M), more ? 2 : 0);
+      await ev(`(${m}.put("/qa.txt", "another"), ${m}.quiet = false, ${m}.tell(), true)`); await rowSoon("/qc.txt", M); await ev(`(${m}.answer(), true)`);
       await said("/Renamed qa/");
       const on = await both("/qc.txt", more ? "/qb.txt,/qc.txt" : "/qc.txt"), gone = await deletes();
       ok(id + (more ? "-more" : ""), on.ok && gone === (more ? "/qb.txt,/qc.txt" : "/qc.txt") && (await mText("/qa.txt")) === "another", `the file clicked again while it's renamed${more ? ", beside another" : ""}, then another made at its old name: the keyboard, the selection and Delete are about the renamed one${noIds ? " (a place without ids)" : ""}`, { on: on.is, gone });
@@ -534,7 +604,7 @@ try {
     const told = await said("/already there/");
     await sleep(200);
     const again = await ev(`document.querySelector('#side-files-body input.ft-input')?.value ?? null`);
-    await typeOnly("free.txt").catch(() => {}); await key("Enter", { vk: 13 });
+    await typeOnly("free.txt").catch(notYet); await key("Enter", { vk: 13 });
     ok("SF-new-taken", told && again === "taken.txt" && (await settled(["mine", ""], "/taken.txt", "/free.txt")), "New with a name that's taken: said, the name asked for again, and the next one made", [again, await state("/taken.txt", "/free.txt")]);
   });
 

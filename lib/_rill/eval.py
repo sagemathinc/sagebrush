@@ -641,12 +641,13 @@ class Session:
                         k = konts[i]
                         if (k[0] in ("closure", "closure_exit") and k[1] is jump.frame
                                 or k[0] == "environment" and k[4] is jump.frame):
-                            mode, expr, val = self._transfer(jump, i, None, konts)
+                            k = None
                             break
                     else:
                         if self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
-                        raise
+                        i, k = 0, False
+                    mode, expr, val = self._transfer(jump, i, k, konts)
                 except RError as err:
                     if self.scopes:
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
@@ -661,9 +662,8 @@ class Session:
                     mode, expr, val = self._transfer(err, stop, handler, konts)
                 except _LoopJump as jump:
                     level, i = jump.at or (0, 0)
-                    if level != len(self.stacks):
-                        raise
-                    mode, expr, val = self._transfer(jump, i, konts[i], konts)
+                    k = level == len(self.stacks) and konts[i]
+                    mode, expr, val = self._transfer(jump, k and i, k, konts)
         finally:
             self._discard(konts, 0)
             self.frame = frame0
@@ -753,8 +753,12 @@ class Session:
         formals = definition[0][1].items
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
+            for tag, a in actuals:
+                if a is MISSING and tag:
+                    from .adapt import match_empty
+                    match = match_empty
             try:
-                plan = match(matching_call, closure.signature, None)
+                plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
                 err.call = call
                 raise
@@ -980,6 +984,8 @@ class Session:
                 return "eval", expr, None
             self.frame = caller
             self.depth -= 1
+        if handler is False:
+            raise signal
         if isinstance(signal, _ReturnJump):
             self.visible = signal.visible
             return "return", None, signal.value
@@ -1007,11 +1013,14 @@ class Session:
         self.depth -= 1
 
     def _call_context(self, err, konts):
+        # (one from an evaluation inside this one had its call, or none, found there)
+        fresh = err.scipen is None
         err.contextualized = True
-        err.scipen = self.options["scipen"]
+        if fresh:
+            err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
+        if fresh and err.call is None and self.frame is not None:
             err.call = self.frame.call
         frames = []
         for k in konts:
@@ -1141,7 +1150,8 @@ class Session:
                 t = named_head(t)
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                levels.append(t)
+                a = self._expand_dots(t.args)
+                levels.append(t if a is t.args else Lang(t.fn, a))
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
@@ -1379,7 +1389,7 @@ class Session:
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name != "[")
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
@@ -1405,7 +1415,7 @@ class Session:
         try:
             if sig is not None:
                 from .args import match
-                plan = match(e, sig, name)
+                plan = match(e, sig, name, self.options)
             check = self.preflight.get(name)
             if check is not None:
                 check(e, plan)

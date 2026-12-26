@@ -34,6 +34,28 @@ JOINED = {
     "gen.both": Function(Closure("x", "g"), evaluated=False),
     "mean.both": Function(Closure("x", DOTS), evaluated=False),
     "gen<-.coin": Function(Closure("x", "g", "value"), evaluated=False),
+    # (generics whose methods have the same formals in another order: trio() and sends() ask for the method themselves,
+    # pair() is dispatched by the evaluator; trio.both hands on to the next method)
+    "trio": Function(Closure("x", "alpha", "beta", DOTS), evaluated=False),
+    "sends": Function(Closure("x", "alpha", "beta", DOTS), evaluated=False),
+    "pair": Function(Closure("x", "alpha", "beta", DOTS)),
+    "trio<-": Function(Closure("x", "alpha", "beta", "value")),
+    **{name + ".money": Function(Closure("beta", "x", "alpha", DOTS)) for name in ("trio", "pair")},
+    **{name + ".coin": Function(Closure("beta", "x", "alpha", DOTS), evaluated=False) for name in ("trio", "pair")},
+    "trio.both": Function(Closure("x", "beta", "alpha", DOTS), evaluated=False),
+    "trio.rest": Function(Closure(DOTS)),
+    "trio<-.money": Function(Closure("x", "beta", "alpha", "value")),
+    "trio<-.coin": Function(Closure("x", "beta", "alpha", "value"), evaluated=False),
+    # (hands on what it changed: the arguments from the last to the first, another value for one, and one more)
+    "trio.moved": Function(Closure("x", "beta", "alpha", DOTS), evaluated=False),
+    # (the usual generic, (x, ...), whose methods have formals of their own: lets() asks for the method itself, gives() is
+    # dispatched by the evaluator)
+    "lets": Function(Closure("x", DOTS), evaluated=False),
+    "gives": Function(Closure("x", DOTS)),
+    **{name + ".money": Function(Closure("x")) for name in ("lets", "gives")},
+    **{name + ".coin": Function(Closure("x", "beta", "alpha", DOTS)) for name in ("lets", "gives")},
+    **{name + ".both": Function(Closure("x", "i", "j"), evaluated=False) for name in ("lets", "gives")},
+    **{name + ".rest": Function(Closure("x", "need", DOTS, required=("need",))) for name in ("lets", "gives")},
     # (what each kind of signature and of argument gives)
     "needs": Function(Closure("x", "a", required=("x",))),
     "@": Function(Closure("object", "name", required=("object", "name"))),
@@ -43,6 +65,8 @@ JOINED = {
     "order3": Function(Closure("a", DOTS, "b", required=("a",))),
     "exprs": Function(Closure("x", DOTS), expressions=True),
     "where": Function(Closure("x"), env=True),
+    "finds": Function(Closure("x"), env=True),
+    "asked": Function(Closure("x"), evaluated=False),
     "lazily": Function(Closure("x", "env"), evaluated=False),
     "applied": Function(Closure("f", "x", required=("f",))),
     "returns": Function(Closure("expr", "env"), evaluated=False),
@@ -61,6 +85,8 @@ JOINED = {
     "money": Function(Closure("x")),
     "coin": Function(Closure("x")),
     "both": Function(Closure("x")),
+    "rest": Function(Closure("x")),
+    "moved": Function(Closure("x")),
     "plain": Function(Closure("x")),
 }
 

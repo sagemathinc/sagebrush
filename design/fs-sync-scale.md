@@ -1,5 +1,7 @@
 # Agent-scale sync: membership limits, batched files and real-world verification
 
+*Status (December 2026): not built, and its first pieces are removed. The planner, scan and apply steps were on master without a command or a connection to a server, and the server access they were written for could read paths and contents. Sync is end-to-end encrypted now, so a folder on a computer syncs through a command-line device of the account and its encrypted cloud volumes. This text stays as a record, because other designs refer to its rules.*
+
 *Status: design. Commissioned by William, Nov 8 2026 (~9:15 PM PST). This is the one design change for the agent endpoint, fs-sync, its server index and git projects. Reviews: ENGINE, SEC, LIMITS/PERF, TESTS, COPY and DESIGN. Nothing here is implemented yet.*
 
 ## In plain words

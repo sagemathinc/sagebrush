@@ -165,6 +165,10 @@
    "class": "NOT-SOURCE",
    "why": "adoptJournal, meta: sync's own state"
   },
+  "workspace/sync-rebuild.ts|2|await inTx(w.ws, [META, \"adoptJournal\"], \"readwrite\", async (tx) => {": {
+   "class": "NOT-SOURCE",
+   "why": "adoptJournal, meta: sync's own state"
+  },
   "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"outbox\"], \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "outbox, meta: sync's own state"
@@ -181,19 +185,19 @@
    "class": "READ-ONLY",
    "why": "the rebuild's capture: entries READ into its journal, never written"
   },
-  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\", \"syncIndex\", \"outbox\", \"fileBytes\", \"versions\", \"versionBytes\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
-   "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row"
+   "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row; the bytes only read, for a conflict's text kept in meta (sync-nocopy.ts)"
   },
-  "workspace/sync-rebuild.ts|1|return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
-  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", \"syncIndex\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes (no entry names them) deleted"
   },
-  "workspace/sync-rebuild.ts|2|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "the announce's ack: the D11 RW reservation row only"
   },
@@ -273,6 +277,14 @@
    "class": "TOKEN",
    "why": "a confirmed page applied through applyView: each change with logServer()"
   },
+  "workspace/sync-confirmed.ts|1|const v = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+   "class": "TOKEN",
+   "why": "what a view couldn't place, applied again through applyView: each change with logServer()"
+  },
+  "workspace/sync-client.ts|1|return inTx(this.w.ws, META, \"readwrite\", (tx) => unplaced(tx.objectStore(META), ns));": {
+   "class": "NOT-SOURCE",
+   "why": "meta only"
+  },
   "workspace/sync-client.ts|1|await inTx(this.w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "meta only"
@@ -301,7 +313,7 @@
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
-  "workspace/sync-outbox.ts|2|await inTx(this.w.ws, [\"outbox\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-outbox.ts|1|await inTx(this.w.ws, [\"outbox\", \"adoptJournal\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
@@ -381,9 +393,13 @@
    "class": "EXEMPT",
    "why": "a finished run's note in its agent's branch (noteBranchRun): its runs in meta, merged in the transaction; entries only read (the root, by fid and name, and the run's file): no document, no content"
   },
-  "workspace/sync-reset.ts|1|const done = await inTx(w.ws, [\"meta\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
-   "class": "NOT-SOURCE",
-   "why": "a sync reset's last step: meta's sync keys and the sync-only stores cleared, what fences kept, the marker written; no source store in scope"
+  "workspace/sync-reset.ts|1|const done = await inTx(w.ws, [\"meta\", \"entries\", \"ops\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "a sync reset's last step: meta's sync keys and the sync-only stores cleared, what fences kept, the marker written; entries only read (each file's hash), but for the record of a large move's plan that was never published, deleted: no document, no content"
+  },
+  "workspace/sync-reset.ts|1|await inTx(w.ws, [\"meta\", \"entries\", \"ops\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "some namespaces' sync state forgotten, the others' kept: their meta keys and their records in the sync-only stores deleted, the marker written; entries only read (each file's hash), but for the record of a large move's plan that was never published, deleted: no document, no content"
   },
   "workspace/sync-reset.ts|1|const more = await inTx(w.ws, [...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
@@ -397,7 +413,7 @@
    "class": "NOT-SOURCE",
    "why": "meta and syncIndex only (the sweep's first-sight stamps and walk position, e2e PR 5d): no source store"
   },
-  "workspace/sync-client.ts|1|if (found.length) await inTx(this.w.ws, META, \"readwrite\", async (tx) => { for (const [sha, at] of found) tx.objectStore(META).put(at, addrKey(c.ns, sha)); });": {
+  "workspace/sync-client.ts|1|if (found.length) await inTx(this.w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
    "why": "meta only (the sealed files' address map)"
   },
@@ -412,6 +428,10 @@
   "workspace/hostlink/device-key.ts|1|try { await req(db.transaction(STORE, \"readwrite\").objectStore(STORE).delete(ID)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"
+  },
+  "workspace/hostlink/sign-key.ts|1|try { return await run(db.transaction(STORE, \"readwrite\").objectStore(STORE)); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   }
  }
 }

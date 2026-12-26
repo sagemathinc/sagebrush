@@ -142,11 +142,30 @@ def _negligible(H, l, small):
 
 
 def _schur(A):
-    """the complex Schur form A = Q T Q^H (Q unitary, T upper triangular): Householder reflections to
-    Hessenberg form, then the QR algorithm with Wilkinson's shifts (an exceptional shift after 10 steps
-    without a deflation), by Givens rotations"""
-    n = A.shape[0]
+    """the complex Schur form A = Q T Q^H (Q unitary, T upper triangular). A with only very small entries, whose squares
+    vanish, is scaled up first, exactly; one with very large entries is scaled down only where they overflow, as its
+    smallest entries may count: -2^-660 in [-1 2^660; -2^-660 -1], whose eigenvalues are -1+-i"""
     H = np.array(A, dtype=np.complex128)
+    far = max(_m._extreme(H, -300, 1100), 0)
+    try:
+        with np.errstate(all="ignore"):
+            Q, T = _schur_of(_m._scale2(H, far) if far else np.array(H))
+    except ArithmeticError:
+        far = _m._extreme(H, -300, 480)
+        if far >= 0:
+            raise _err("The Schur decomposition did not converge.") from None
+        try:
+            Q, T = _schur_of(_m._scale2(H, far))
+        except ArithmeticError:
+            raise _err("The Schur decomposition did not converge.") from None
+    return Q, _m._scale2(T, -far) if far else T
+
+
+def _schur_of(H):
+    """_schur without scaling, H overwritten: Householder reflections to Hessenberg form, then the QR algorithm with
+    Wilkinson's shifts (an exceptional shift after 10 steps without a deflation), by Givens rotations; an
+    ArithmeticError where a value leaves the range, or after too many steps"""
+    n = H.shape[0]
     Q = np.eye(n, dtype=np.complex128)
     for k in range(n - 2):
         x = np.array(H[k + 1:, k])
@@ -161,6 +180,8 @@ def _schur(A):
         H[:, k + 1:] = H[:, k + 1:] - 2.0 * np.outer(H[:, k + 1:] @ v, vh)
         Q[:, k + 1:] = Q[:, k + 1:] - 2.0 * np.outer(Q[:, k + 1:] @ v, vh)
         H[k + 2:, k] = 0
+    if not np.all(np.isfinite(H)):
+        raise OverflowError
     hi = n - 1
     its = total = 0
     small = 2.0 ** -1022 * n / _EPS
@@ -178,7 +199,7 @@ def _schur(A):
         its += 1
         total += 1
         if total > 30 * n * 10:
-            raise _err("The Schur decomposition did not converge.")
+            raise ArithmeticError
         d = complex(H[hi, hi])
         if its % 10 == 0:
             mu = d + 0.75 * abs(complex(H[hi, hi - 1]))
@@ -188,6 +209,8 @@ def _schur(A):
             r = _cmath.sqrt(hm * hm + b * c)
             m1, m2 = d + hm + r, d + hm - r
             mu = m1 if abs(m1 - d) <= abs(m2 - d) else m2
+        if not _cmath.isfinite(mu):
+            raise OverflowError
         x, y = complex(H[l, l]) - mu, complex(H[l + 1, l])
         for k in range(l, hi):
             if k > l:
@@ -199,6 +222,8 @@ def _schur(A):
             _rot_rows(H, k, c, s, k)
             _rot_cols(H, k, c, s, min(k + 2, hi) + 1)
             _rot_cols(Q, k, c, s)
+    if not np.all(np.isfinite(H)):
+        raise OverflowError
     return Q, np.triu(H)
 
 
@@ -761,6 +786,12 @@ def _fun_of_matrix(x, f, name, cut=False, keep=None):
         w, V = np.linalg._eig(A)
         w = np.asarray(w).astype(np.complex128)
         V = np.asarray(V).astype(np.complex128)
+        if cut and np.all(np.isfinite(w)):
+            parts = _parts_at_cut(A, w)
+            if parts:
+                F = _by_parts(A, parts, lambda P: (_mat(_fun_of_matrix(_unmat(P), f, name, cut, keep)),))[0]
+                return _box(np.array(F.T))
+            w = _on_side(A, w)
         F = _cdiv_right(V * f(w).reshape((1, -1)), V)
     F = np.asarray(F)
     if not cplx and cut and _neg_real(w):
@@ -781,28 +812,34 @@ def sqrtm(nargout, x):
         raise _err("[X, alpha, condx] = sqrtm(A) is not supported in Sagebrush.")
     A = _mat(x)
     _square(A, "sqrtm")
-    n = A.shape[0]
-    singular = False
-    if n == 0:
-        X = _unmat(A)
-    elif _route(A) == "eig":
-        X = _fun_of_matrix(x, np.sqrt, "sqrtm", cut=True)
-        singular = np.all(np.isfinite(A)) and bool(np.any(_eigvals(A) == 0))
-    else:
-        Q, T = _triangular_form(A)
-        lam = np.array(np.diag(T))
-        singular = bool(np.any(lam == 0))
-        Z = None
-        if singular:
-            Z = _zeros_together(T)
-        R = _back(Q, _sqrtm_tri(T), Z)
-        X = _box(np.array(_finish_real(R, A, not _neg_real(lam)).T))
-    X = _as_input(X, x)
+    X, singular = _sqrtm(A) if A.shape[0] else (A, False)
+    X = _as_input(_box(np.array(X.T)), x)
     if singular and nargout < 2:
         _m.warning_("Matrix is singular and may not have a square root.", "MATLAB:sqrtm:SingularMatrix")
     if nargout < 2:
         return X
     return [X, _as_input(_sqrtm_residual(A, _mat(X)), x)]
+
+
+def _sqrtm(A):
+    """(A's square root, whether A is singular)"""
+    if _route(A) == "eig":
+        X = _mat(_fun_of_matrix(_unmat(A), np.sqrt, "sqrtm", cut=True))
+        return X, bool(np.all(np.isfinite(A)) and np.any(_eigvals(A) == 0))
+    Q, T = _triangular_form(A)
+    lam = np.array(np.diag(T))
+    parts = _parts_at_cut(A, lam)
+    if parts:
+        return _by_parts(A, parts, _sqrtm)
+    singular = bool(np.any(lam == 0))
+    def root(t):
+        # (T turned by the angle t, so that no eigenvalue is at the cut; its root turned back by t / 2)
+        S = T * _cmath.exp(-1j * t) if t else np.array(T)
+        Z = _zeros_together(S) if singular else None
+        R = _back(Q, _sqrtm_tri(S), Z)
+        return R * _cmath.exp(0.5j * t) if t else R
+    R, lam = _nearest(A, lam, root, lambda R: R @ R, 1e-10)
+    return _finish_real(R, A, not _neg_real(lam)), singular
 
 
 def _sqrtm_residual(A, X):
@@ -919,13 +956,33 @@ def _logm(A):
     negative real axis)"""
     Q, T = _triangular_form(A)
     lam = np.array(np.diag(T))
-    if np.any(lam == 0):
-        F, Z, ok, _t = _parlett(T, _deriv_log, _close_log, _EPS, 250)
-        F = _back(Q, F, Z)
-    else:
-        F, ok = _logm_tri(T)
-        F = _back(Q, F)
+    parts = _parts_at_cut(A, lam)
+    if parts:
+        return _by_parts(A, parts, _logm_part)
+    singular = np.any(lam == 0)
+    oks = {}
+    def log(t):
+        # (log(A) = log(exp(-i t) A) + i t, with no eigenvalue at the cut)
+        S = T * _cmath.exp(-1j * t) if t else np.array(T)
+        if singular:
+            F, Z, ok, _t = _parlett(S, _deriv_log, _close_log, _EPS, 250)
+            F = _back(Q, F, Z)
+        else:
+            F, ok = _logm_tri(S)
+            F = _back(Q, F)
+        F = F + 1j * t * np.eye(A.shape[0]) if t else F
+        oks[id(F)] = ok, F
+        return F
+    F, lam = _nearest(A, lam, log, lambda F: A if singular else _mat(_m.expm_(_unmat(F))), 1e-6)
+    ok = oks[id(F)][0]
     return _finish_real(F, A, not _neg_real(lam)), ok, _on_cut(lam)
+
+
+def _logm_part(A):
+    """_logm for one of A's independent parts, a triangular or well-conditioned one as logm does it"""
+    if _route(A) == "eig":
+        return _mat(_fun_of_matrix(_unmat(A), np.log, "logm", cut=True)), True, _on_cut(_eigvals(A))
+    return _logm(A)
 
 
 def logm(nargout, x):
@@ -1077,3 +1134,243 @@ def funm(nargout, x, f, options=None):
                     "just over TolBlk apart made a block Parlett step ill-conditioned (a larger TolBlk may help)." % maxterms)
     F = _as_input(F, x)
     return F if nargout < 2 else [F, 0.0 if ok else 1.0]
+
+
+# ---- A^p for a p that is not a whole number, and the branch cut it shares with sqrtm and logm (lib/_matlab.py's mpower)
+
+def _evened(A):
+    """D^-1 A D for the diagonal D of powers of 2 that evens out the sizes of A's rows and columns (LAPACK's balancing,
+    which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
+    n = A.shape[0]
+    A = np.array(A)
+    out = 1.0 - np.eye(n)
+    top = 1.7976931348623157e308
+    for _ in range(40):
+        with np.errstate(over="ignore"):
+            size = np.minimum(np.abs(A), top) * out
+            c, r = np.minimum(np.sum(size, axis=0), top), np.minimum(np.sum(size, axis=1), top)
+        # (the difference of the logarithms: the quotient may overflow)
+        d = np.where((c > 0) & (r > 0), np.round((np.log2(np.where(r > 0, r, 1.0)) - np.log2(np.where(c > 0, c, 1.0))) / 2), 0.0)
+        if not np.any(d):
+            break
+        # (one row and column at a time: the largest)
+        k = int(np.argmax(np.abs(d)))
+        e = max(-1000, min(1000, int(d[k])))
+        A[:, k] = A[:, k] * 2.0 ** e
+        A[k, :] = A[k, :] * 2.0 ** -e
+    return A
+
+
+def _reach(M):
+    """whether index j can be reached from i by M's nonzero entries, for all i and j"""
+    R = np.array(M != 0, dtype=np.float64) + np.eye(M.shape[0])
+    while True:
+        S = np.array(R @ R > 0, dtype=np.float64)
+        if np.array_equal(S, R > 0):
+            return S > 0
+        R = S
+
+
+def _index_parts(same):
+    """the classes of an equivalence relation on indices, given as a boolean matrix"""
+    left, parts = np.ones(same.shape[0], dtype=bool), []
+    for i in range(same.shape[0]):
+        if left[i]:
+            parts.append(np.nonzero(same[i])[0])
+            left[parts[-1]] = False
+    return parts
+
+
+def _parts_at_cut(A, w):
+    """the index sets of A's independent parts (A is block diagonal in them, up to the order), where an eigenvalue w in
+    the third quadrant makes the branch cut matter, and None if A is one part or triangular: f is then taken of each
+    alone, so that a double eigenvalue of one doesn't blur another's"""
+    if not np.any((w.real < 0) & (w.imag < 0)) or _tri_perm(A) is not None:
+        return None
+    parts = _index_parts(_reach(np.abs(A) + np.abs(A.T)))
+    return parts if len(parts) > 1 else None
+
+
+def _by_parts(A, parts, f):
+    """f(A)'s tuple from those of A's independent parts: the matrix put together, the flags joined"""
+    got = [f(np.array(A[p][:, p])) for p in parts]
+    F = np.zeros(A.shape, dtype=np.complex128 if any(g[0].dtype.kind == "c" for g in got) else np.float64)
+    for p, g in zip(parts, got):
+        for a, i in enumerate(p):
+            F[int(i), p] = g[0][a]
+    if len(got[0]) == 3:
+        return F, all(g[1] for g in got), any(g[2] for g in got)
+    return (F,) + tuple(any(g[k] for g in got) for k in range(1, len(got[0])))
+
+
+def _on_side(A, w):
+    """the eigenvalues w of a diagonalizable A with those on the negative axis put on it (_cut_turn)"""
+    try:
+        return _cut_turn(A, w)[0]
+    except _m.MatlabError:
+        return _cut_turn(A, w, True)[0]
+
+
+def _nearest(A, w, f, back, enough):
+    """(f(t), the eigenvalues) for the turn of the cut (_cut_turn) with which f(t) gives A back within enough, relative
+    to A's largest entry: with each eigenvalue judged by itself; else with all on the axis that some matrix within
+    rounding of A has there, as a pair coupled to a double eigenvalue next to it has no value of f this precision
+    holds; else without a turn; the nearest if none is that near"""
+    best = None
+    refused = None
+    for way in (False, True, None):
+        try:
+            lam, t = (w, 0.0) if way is None else _cut_turn(A, w, way)
+        except _m.MatlabError as e:
+            refused = refused or e
+            continue
+        if way is None and best is None:
+            raise refused
+        F = f(t)
+        if not t and best is None:
+            return F, lam
+        with np.errstate(all="ignore"):
+            off = float(np.max(np.abs(back(F) - A))) if np.all(np.isfinite(F)) else _math.inf
+        off = off if off == off else _math.inf
+        if best is None or off < best[0]:
+            best = off, F, lam
+        if off <= enough * float(np.max(np.abs(A))):
+            break
+    return best[1:]
+
+
+def _from_axis(B, z, cond):
+    """whether rounding may have moved the eigenvalue z of B (_evened, its size near 1) there from the real axis. A number
+    is an eigenvalue of a matrix within e of B where B - x I's least singular value is at most e, however sensitive the
+    eigenvalue: so for z's real part, and halfway to it (else the real part is only another eigenvalue: -1 for the pair
+    -1+-0.05i beside a -1). e is 2 n eps |B|; what eig moves stays under half that.
+    Beside a double -1 all numbers near it are that close, also those between it and an independent pair -1+-1e-7i: so
+    not if z is further from the axis than 4 n eps |B| cond, cond its condition number, a bound eig's moves, those of defective eigenvalues too, stay under a quarter of"""
+    n = B.shape[0]
+    size = n * 2.220446049250313e-16 * _norm2v(B.reshape(-1))
+    if abs(z.imag) > 4 * size * cond:
+        return False
+    return all(_m._svals(B - x * np.eye(n))[-1] <= 2 * size for x in (z.real, complex(z.real, z.imag / 2)))
+
+
+def _axis_eigs(A, blur):
+    """A's eigenvalues, and for each whether it is real and negative, or can't be told from such a number (_from_axis).
+    Each strongly connected part of A (A is block triangular in them) is judged alone and at its own scale: its
+    eigenvalues are A's, and no other part moves them. blur: A judged as a whole, and without the condition numbers, so
+    that those beside a double eigenvalue count as on the axis too"""
+    R = np.ones(A.shape, dtype=bool) if blur else _reach(A)
+    vals, axis = [], []
+    for p in _index_parts(R & R.T):
+        B = _evened(np.array(A[p][:, p]))
+        down = _m._extreme(B, 0, 1)
+        B = _m._scale2(B, down)
+        v, V = np.linalg.eig(B)
+        v, V = np.asarray(v).astype(np.complex128), np.asarray(V).astype(np.complex128)
+        near = (v.real < 0) & (np.abs(v.imag) <= 0.1 * np.abs(v))
+        cond = None
+        for i in range(p.size):
+            on = bool(near[i])
+            if on and v[i].imag != 0:
+                if blur:
+                    cond = np.full(p.size, _math.inf)
+                elif cond is None:
+                    # (1 / |y x| for the unit left and right eigenvectors y and x; y is orthogonal to the x of the others)
+                    U = np.asarray(np.linalg.eig(B.T)[1]).astype(np.complex128)
+                    with np.errstate(all="ignore"):
+                        cond = 1 / np.max(np.abs(U.T @ V), axis=0)
+                on = _from_axis(B, complex(v[i]), float(cond[i]))
+            vals.append(complex(_math.ldexp(v[i].real, -down), _math.ldexp(v[i].imag, -down)))
+            axis.append(on)
+    return np.array(vals), axis
+
+
+def _paired(w, v):
+    """for each of w, the index of its own one of v, as many numbers: the nearest two first"""
+    n = w.shape[0]
+    with np.errstate(all="ignore"):
+        d = np.abs(w.reshape((-1, 1)) - v.reshape((1, -1))).reshape(-1)
+    at, used = [None] * n, set()
+    for q in np.argsort(d):
+        k, i = divmod(int(q), n)
+        if at[k] is None and i not in used:
+            at[k] = i
+            used.add(i)
+            if len(used) == n:
+                break
+    return at
+
+
+def _cut_turn(A, w, blur=False):
+    """(w, t) for the branch cut of A^p, sqrtm(A) and logm(A), the negative real axis, where one of A's computed
+    eigenvalues w is in the third quadrant (else (w, 0)): rounding may leave a negative eigenvalue just under the axis,
+    and a double one at -4 as a pair about it, whose square roots are 2i and -2i and whose logarithms are 2 pi i apart.
+    Those that can't be told from negative ones have the angle pi, as negative numbers do: w with them on the axis, and
+    the angle t to turn the cut by so that it passes under all of them (0 where none is under it). Each is judged as its
+    own one of the eigenvalues of _axis_eigs, whatever computed w (the Schur form's are less accurate). A triangular
+    A's eigenvalues are its diagonal, as given"""
+    w = np.array(w, dtype=np.complex128)
+    if not np.any((w.real < 0) & (w.imag < 0)) or _tri_perm(A) is not None:
+        return w, 0.0
+    v, axis = _axis_eigs(A, blur)
+    near = 0.0
+    rest = _math.pi
+    turned = False
+    for k, i in enumerate(_paired(w, v)):
+        z = complex(w[k])
+        if axis[i]:
+            w[k] = -abs(z)
+            if z.imag < 0:
+                near = max(near, _cmath.phase(z) + _math.pi)
+            turned = True
+        elif z.imag < 0:
+            rest = min(rest, _cmath.phase(z) + _math.pi)
+    if not turned:
+        return w, 0.0
+    if near >= rest:
+        raise _err("Powers and logarithms of a matrix with eigenvalues this near the negative real axis are not supported in Sagebrush.")
+    return w, near + min((rest - near) / 2, 0.1)
+
+
+def _norm2v(x):
+    return float(np.sqrt(np.sum(np.abs(x) ** 2)))
+
+
+def _frac_power(A, p, top=0.0):
+    """A^p for a p that is not a real integer: V diag(w.^p) inv(V), as mpower's page has it, where the eigenvectors
+    are clearly independent; else, as rounding would decide that product, A^floor(p) times the rest of the power as
+    exp(r log(A)), or sqrtm(A) for r = 1/2 (the same matrix, with no eigenvectors needed). A singular A without
+    such eigenvectors has no power defined this way: refused, but for square roots that check. top: the largest
+    singular value of the matrix A is an independent part of"""
+    if A.dtype.name in ("float32", "complex64"):
+        A = A.astype(np.complex128 if A.dtype.kind == "c" else np.float64)
+    basis = _m._eig_basis(A)
+    if A.shape[0]:
+        parts = _parts_at_cut(A, np.asarray(basis[0] if basis is not None else np.linalg.eig(A)[0]).astype(np.complex128))
+        if parts:
+            return _by_parts(A, parts, lambda P: (_frac_power(P, p, float(_m._svals(A)[0])),))[0]
+    if basis is not None:
+        w, V, W = basis
+        if w.shape[0]:
+            w = _on_side(A, w)
+        with np.errstate(all="ignore"):
+            d = w ** p
+        if not np.all(np.isfinite(d)):
+            raise _err("This matrix power is not finite at one of the matrix's eigenvalues: not supported in Sagebrush.")
+        return V @ np.diag(d) @ W
+    k = _math.floor(p.real)
+    r = p - k
+    sv = _m._svals(A)
+    singular = not sv[-1] > A.shape[0] * 2.220446049250313e-16 * sv[0]
+    if singular and (r != 0.5 or k < 0):
+        raise _err("This power of a singular matrix without a full set of independent eigenvectors is not supported in Sagebrush.")
+    if r == 0.5:
+        S, residual = sqrtm(2, _unmat(A))
+        R = _mat(S)
+        ok = np.all(np.isfinite(R)) and residual <= 1e-10 and np.max(np.abs(R)) ** 2 <= 1e6 * max(sv[0], top)
+    else:
+        L, ok, _ = _logm(A)
+        R = _mat(_m.expm_(_unmat(r * L)))
+        ok = ok and np.all(np.isfinite(R))
+    if not ok:
+        raise _err("This power of a matrix without a full set of independent eigenvectors can't be computed accurately in Sagebrush.")
+    return R if k == 0 else _mat(_m.mpower(_unmat(A), float(k))) @ R

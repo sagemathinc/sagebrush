@@ -11,7 +11,7 @@ import { isFloat } from "./contract-python";
 import { type Contract, atLine, plain, refuse } from "./infer";
 import { type Ctx, Deopt, H, INTR, box, genNow, newCtx, rollback, unbox, unboxValue, whole } from "./rt";
 import { structured } from "./structured";
-import { always, type Spec } from "./state";
+import { always, fast as flexible, type Spec } from "./state";
 import { repeats } from "./wide";
 import { type Callee, type Shares, exactObjects, sharing } from "./identity";
 import { type Direct, drawPlan, gather, median, reduce32, sample } from "./python-ops";
@@ -277,6 +277,9 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
             if (i.op === "pow") return y && [2, 3].includes((y as Inst).imm as number) && (y as Inst).op === "const" ? `${Array((y as Inst).imm).fill(l).join(" * ")} + 0` : `Math.pow(${l}, ${r}) + 0`;
           }
           const f = ARITH[i.op]?.[rk] ?? refuse(`${i.op} giving ${rk} in the JS backend`);
+          if (flexible.on && !slow && i.op === "pow" && (rk === "f64:py" || rk === "f64:np")) return `H.${rk === "f64:py" ? "fpow" : "Fpow"}(${l}, ${r}, Math.pow)`;
+          // (a Python int that is no int64 raises beside an np.int64, also where the result would be small)
+          if (slow && rk === "i64:np" && (i.op === "fdiv" || i.op === "mod")) return f(`H.narrow(${l})`, `H.narrow(${r})`);
           if (slow && rk === "f64:py") {
             // The result tag alone cannot distinguish int/int from float division.
             if (i.op === "div") {
@@ -558,12 +561,14 @@ export function emitJs(fn: Fn, contract: Contract, exactInts = false): Compiled 
  * undone. Asked for only where a function was compiled without a marker.
  */
 function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
-  const made = (t: Ty, v: any, k: string): number =>
-    t.k === "tuple" ? t.els.reduce((n, e, i) => n + (e.k === "union" ? made(e, v[i][0], v[i][1]) : made(e, v[i], "")), 0) :
-    t.k === "scalar" || t.k === "union" ? +((t.k === "union" ? k : tyKey(t)) .match(/^f..:np$/) !== null && v !== v) : 0;
+  const made = (t: Ty, v: any, k: string, box = /^f..:np$/): number =>
+    t.k === "tuple" ? t.els.reduce((n, e, i) => n + (e.k === "union" ? made(e, v[i][0], v[i][1], box) : made(e, v[i], "", box)), 0) :
+    t.k === "scalar" || t.k === "union" ? +((t.k === "union" ? k : tyKey(t)) .match(box) !== null && v !== v) : 0;
   const given = (x: any): boolean => Array.isArray(x) ? x.some(given) :
     x !== null && typeof x === "object" && "$v" in x && (typeof x.$v === "number" ? x.$v !== x.$v : x.$v instanceof Obj.FloatBox && x.$v.v !== x.$v.v);
   const n = made(fn.ret!, r, rk);
+  // (a Python float NaN has an identity where float() made it, and none where arithmetic did: the interpreter's to say)
+  if (made(fn.ret!, r, rk, /^f64:py$/)) H.bail("a float NaN that may be an object of its own");
   if (n > 1 || n && (args.some(given) || rpo(fn).some(b => b.insts.some(i => i.op === "call" || i.op === "callRuntime"))))
     H.bail("an np.float64 NaN that may be the same object as another");
 }
@@ -571,6 +576,8 @@ function exactNaN(fn: Fn, r: any, rk: string, args: any[]): void {
 /** A compiled call that a check undoes, to compare it with the interpreter's (auto.ts). */
 export interface Held {
   ms: number;
+  /** It used no array from outside the call, returned none and drew no random number: it can be run again. */
+  readonly pure: boolean;
   undo(): void;
   /** After the interpreter's call: how its result, its stores or its random numbers differ from the compiled call's. */
   differs(value: any): string | null;
@@ -609,6 +616,7 @@ function holdCall(c: Ctx, given: NDArray[], value: any): Held {
   };
   return {
     ms: 0,
+    pure: !given.length && !made.size && !gens.length,
     undo: () => rollback(c),
     differs(v) {
       if (!same(value, v)) return value instanceof NDArray || v instanceof NDArray ? "The array it returned differs." :

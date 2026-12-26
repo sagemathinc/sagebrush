@@ -272,11 +272,11 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed " +
-  "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm " +
+export const CALL_POS = new Set(("Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+  "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
-  "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
-  "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
+  "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization " +
+  "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors " +
   "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin " +
   "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent " +
   "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField IsSquare IsUnit Sqrt" +
@@ -2826,9 +2826,8 @@ class Parser {
 
   /**
    * name< ... >: a constructor (Magma has no `<` operator, so an identifier
-   * followed by `<` always starts one).  Records are implemented; the
-   * others (quo, Group, ...) are parsed and
-   * raise a runtime error until Sagebrush has them.
+   * followed by `<` always starts one).  Unknown constructors are skipped
+   * and raise a runtime error when reached.
    */
   ctorExpr(): string {
     const t = this.next();
@@ -2867,11 +2866,10 @@ class Parser {
     }
     if (t.v === "map" || t.v === "pmap" || t.v === "hom") {
       // Magma points at the '<' of a map constructor (at the name of rec< >)
-      const m = this.mapCtor(t.v, `(${lt.line}, ${lt.col})`);
-      if (m !== null) return m;
+      return this.mapCtor(t.v, `(${lt.line}, ${lt.col})`);
     }
-    if (t.v === "ext" || t.v === "ideal") {
-      // ext< F | k, ... > or ideal< P | f, ... >: the runtime checks the right-hand side
+    if (t.v === "ext") {
+      // ext< F | k, ... >: the runtime checks the right-hand side
       // (Magma points at the '<')
       const start = this.i, startW = this.witnessDepths.length;
       const base = this.expr();
@@ -2885,13 +2883,12 @@ class Parser {
         }
         const params = this.ctorParams();
         this.expect(">");
-        return this.firstValue(`_m._${t.v}(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
+        return this.firstValue(`_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params})`);
       }
       this.i = start; this.witnessDepths.length = startW;
     }
-    if (t.v === "PermutationGroup" || t.v === "sub") {
-      // PermutationGroup< n | g, ... > and sub< G | g, ... > (lib/_magma.py
-      // _group_ctor; other forms of them are not implemented yet)
+    if (["PermutationGroup", "sub", "quo", "ideal", "elt"].includes(t.v)) {
+      // These all take a parent (or degree) and a list of generators or entries.
       const start = this.i, startW = this.witnessDepths.length;
       const first = this.expr();
       if (this.eat("|")) {
@@ -2900,12 +2897,14 @@ class Parser {
         if (!this.at(">") && !this.at(":")) {
           do {
             gens.push(this.expr());
+            // A relation in a presentation is not an expression. Defer
+            // the refusal until the constructor is actually evaluated.
+            if (t.v === "quo" && this.at("=")) return this.skipCtor(t.v, pos);
           } while (this.eat(","));
         }
-        const params = t.v === "sub" ? this.ctorParams() : "";
+        const params = t.v === "sub" || t.v === "ideal" ? this.ctorParams() : "";
         this.expect(">");
-        // (it returns the group and a map: in an expression, the group, as a
-        // call's first value)
+        // A quotient or subgroup also returns its natural map in a multiple assignment.
         // (the generators evaluated in a permutation group's context, so that a cycle written there is made: in a
         // lambda; generators that bind names in this scope, a quantifier's witnesses, in place between _ctx_push and
         // _group_ctor_after, as the "!" operand's are, since a lambda would make the names its own)
@@ -2914,10 +2913,14 @@ class Parser {
         const call = binds
           ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at}${params})`
           : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at}${params})`;
-        return this.firstValue(call);
+        return t.v === "elt" ? call : this.firstValue(call);
       }
       this.i = start; this.witnessDepths.length = startW;
     }
+    return this.skipCtor(t.v, pos);
+  }
+
+  skipCtor(kind: string, pos: string): string {
     // not implemented yet: skip to the matching '>' (tuples and nested
     // constructors are the only other uses of < and >)
     let depth = 1;
@@ -2927,17 +2930,15 @@ class Parser {
       if (k.t === "op" && k.v === "<") depth++;
       else if (k.t === "op" && k.v === ">") depth--;
     }
-    return `_m._unsupported(${JSON.stringify(t.v)}, ${pos})`;
+    return `_m._unsupported(${JSON.stringify(kind)}, ${pos})`;
   }
 
   /**
    * map< A -> B | x :-> e(x) [, y :-> i(y)] >, map< A -> B | graph > (a
    * set or sequence of pairs) and map< A -> B | x -> y, ... >; the same for
-   * pmap, and hom with a rule.  Null (with the position restored) for the
-   * forms not implemented yet, such as hom< ... > by images of generators.
+   * pmap, and hom with a rule or images of generators.
    */
-  mapCtor(kind: string, pos: string): string | null {
-    const start = this.i, startW = this.witnessDepths.length;
+  mapCtor(kind: string, pos: string): string {
     const dom = this.expr();
     this.expect("->");
     const cod = this.expr();
@@ -2961,12 +2962,21 @@ class Parser {
       };
       const r = rule();
       const inv = this.eat(",") ? rule() : "None";
+      if (kind === "hom" && this.at(":")) return this.skipCtor(kind, pos);
       this.expect(">");
       return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, rule=${r}, inv=${inv}, pos=${pos})`;
     }
     if (kind === "hom") {
-      this.i = start; this.witnessDepths.length = startW;
-      return null;
+      const images: string[] = [];
+      if (!this.at(">") && !this.at(":")) {
+        do {
+          images.push(this.expr());
+          if (this.at("->")) return this.skipCtor(kind, pos); // (S.1 -> x: not implemented yet)
+        } while (this.eat(","));
+      }
+      if (this.at(":")) return this.skipCtor(kind, pos);
+      this.expect(">");
+      return `_m._hom_images(${dom}, ${cod}, [${images.join(", ")}], ${pos})`;
     }
     const first = this.expr();
     if (this.eat("->")) {
@@ -3276,7 +3286,7 @@ class Parser {
     this.expect(close);
     if (universe !== "None")
       return this.inUniverse(ctor, universe, `[${elems.map((e, k) => `_m._in_ctx(${e}, ${k + 1})`).join(", ")}]`, `[${elems.join(", ")}]`, open, ot, w0, depth, false);
-    const pos = elems.length > 1 ? `, pos=(${ot.line}, ${ot.col})` : "";
+    const pos = open === "{" || elems.length > 1 ? `, pos=(${ot.line}, ${ot.col})` : "";
     return `${ctor}([${elems.join(", ")}], universe=${universe}${pos})`;
   }
 

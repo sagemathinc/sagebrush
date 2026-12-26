@@ -1954,7 +1954,7 @@ export function toPyExc(e: any): any {
   // (JavaScriptCore sizes a result before it computes or allocates it, so
   // nothing is spent first) It says which limit: the JavaScript engine's own,
   // a hard limit and no cap of ours, or memory the computer couldn't give.
-  if (e instanceof RangeError && /Invalid string length|Invalid array length|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\.Memory\.grow|failed to grow memory|WebAssembly\.\w+\(\): Out of memory|^WebAssembly kernel workspace: /.test(e.message)) {
+  if (e instanceof RangeError && /^Failed to allocate memory|Invalid string length|Invalid array length|Array buffer allocation failed|Invalid typed array length|Maximum BigInt size exceeded|BigInt generated from this operation is too big|(Map|Set) maximum size exceeded|WebAssembly\.Memory\.grow|failed to grow memory|WebAssembly\.\w+\(\): Out of memory|^WebAssembly kernel workspace: /.test(e.message)) {
     // (a WebAssembly kernel's workspace, src/runtime/wasm_room.ts: its own words, with the bytes it needed)
     const why = /^WebAssembly kernel workspace: /.test(e.message) ? e.message : engineLimit(e.message);
     const r = why === undefined ? T.MemoryError() : T.MemoryError(why);
@@ -2017,6 +2017,8 @@ const ENGINE_LIMITS: [RegExp, string][] = [
   [/BigInt generated from this operation is too big/, "an int past the JavaScript engine's largest (2**20 bits in JavaScriptCore: Safari, Bun)"],
   [/Invalid typed array length/, "an array buffer past the JavaScript engine's length limit"],
   [/Array buffer allocation failed/, "the computer couldn't give the memory an array buffer needed"],
+  // (Node's own, its TextEncoder's among them: ERR_MEMORY_ALLOCATION_FAILED)
+  [/^Failed to allocate memory/, "the computer couldn't give the memory needed"],
   [/WebAssembly\.Memory\.grow\(\): Maximum memory size exceeded|would exceed the memory's declared maximum size|expects the delta to be a valid page count/, "a WebAssembly module's memory past its maximum (4 GiB at most: wasm32)"],
   // (Firefox's "failed to grow memory" doesn't say which: taken as the computer's)
   [/WebAssembly\.Memory\.grow|Unable to grow instance memory|failed to grow memory/, "a WebAssembly module's memory: more than the computer could give"],
@@ -2122,8 +2124,8 @@ function numAlias(d: PyDict, k: any, h: number): any {
   if (idx === null) {
     idx = d.$nidx = new Map();
     for (const pk of d.$m.keys()) {
-      if (typeof pk === "number" || typeof pk === "bigint") {
-        const h = hooks.hash(pk);
+      if (isNumericKey(pk)) {
+        const h = typeof pk === "symbol" ? 0 : hooks.hash(pk);
         const l = idx.get(h);
         if (l === undefined) idx.set(h, [pk]);
         else l.push(pk);
@@ -2315,7 +2317,14 @@ export const hooks: { hash: (x: any) => number; special: (o: any, name: string) 
   primProxy: (b) => b,
 };
 
-function primitiveKey(k: any): any {
+// A symbol keeps each boxed NaN on the Map fast path by identity. $orig
+// recovers the Python key. Its public hash stays zero for numeric aliases.
+const nanKeys = new WeakMap<object, symbol>();
+export function isNumericKey(k: any): boolean {
+  return typeof k === "number" || typeof k === "bigint" || typeof k === "symbol";
+}
+
+function primitiveKey(k: any, owner = k): any {
   switch (typeof k) {
     case "string":
     case "number":
@@ -2326,12 +2335,17 @@ function primitiveKey(k: any): any {
     case "object":
       if (k === null) return null;
       if (k instanceof FloatBox) {
+        if (Number.isNaN(k.v)) {
+          let key = nanKeys.get(owner);
+          if (key === undefined) nanKeys.set(owner, (key = Symbol()));
+          return key;
+        }
         const v = k.v + 0;
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
       // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v, k);
   }
   return undefined;
 }
@@ -2443,7 +2457,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
       }
     }
     if (p !== k && !d.$m.has(p)) (d.$orig ??= new Map()).set(p, k);
-    if (typeof p === "number" || typeof p === "bigint") {
+    if (isNumericKey(p)) {
       d.$hasNum = true;
       d.$nidx = null;
     }
