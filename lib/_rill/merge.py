@@ -20,8 +20,12 @@ sort = TRUE, suffixes = c(".x", ".y")), as merge.data.frame:
   suffixes[1] in x and suffixes[2] in y, and a column of y named as one of the keys gets suffixes[2].  A key column
   takes y's type where y's rows without a match make it wider (an integer key with a double one, as c()).
 
+A value named twice in by is one key, and a fractional position is truncated (by = 1.5 is by = 1); a "row.names"
+in by names the row names, and is an error where a column is named row.names.
+
 Refused: factor keys (R orders their rows by codes or labels depending on the rows), a key that is a number in one
-data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position, incomparables,
+data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position below 1, two
+positions of the same column (by = c(1.5, 1)), incomparables,
 no.dups = FALSE, names left duplicated after the suffixes, and data frames with a repeated column name.
 
 Memory: the plan (names, key positions, the result's names) is reserved a column at a time before it is built, and
@@ -79,7 +83,11 @@ def _flag(v, what, default):
 
 
 def _fix_by(by, df, which):
-    """fix.by(by.x, x): the key columns' positions in df."""
+    """fix.by(by.x, x): the key columns' positions in df; the row names (by = 0 or "row.names") as the text of
+    their refusal, made by the caller once both data frames' keys are fixed.  As R 4.5.3, a value named twice is
+    one key (by = c(1, 1L) or c("k", "k")), compared before a fractional position is truncated: by.x = c(1, 1),
+    by.y = 1 is one key each, and by.x = c(1, 1), by.y = c(1, 2) is two keys against one, R's error.  Each value is
+    checked as it is read, so what is kept is a key a column at most, however long by is."""
     names = df.attrs["names"].data
     call = Lang(sym("fix.by"), [(None, sym("by." + which)), (None, sym(which))])
     frames = ["merge", "merge.data.frame", "fix.by"]
@@ -88,25 +96,49 @@ def _fix_by(by, df, which):
     if not isinstance(by, RVector) or (by.attrs and set(by.attrs) != {"names"}):
         raise NotSupported("merge(by =) of this kind of value")
     if by.type == "character":
-        if "row.names" in by.data:
-            raise NotSupported('merge(by = "row.names")')
         where = {}
         for j, n in enumerate(names):
             where[n] = j if n not in where else None
         at = []
+        seen = set()
+        # (a column named row.names isn't a unique choice beside the row names; R's message is plural for two
+        # distinct invalid values, R 4.5.3: c("row.names", "bad") with a column row.names)
+        bad = []
         for s in by.data:
-            if s is None or where.get(s) is None:
-                raise _error("'by' must specify a uniquely valid column", call, frames)
-            at.append(where[s])
+            if s in seen:
+                continue
+            if not (s == "row.names" and s not in where
+                    or s is not None and s != "row.names" and where.get(s) is not None):
+                if not bad:
+                    bad.append(s)
+                elif bad[0] != s:
+                    bad.append(s)
+                    break
+                continue
+            seen.add(s)
+            at.append('merge(by = "row.names")' if s == "row.names" else where[s])
+        if bad:
+            raise _error("'by' must specify uniquely valid columns" if len(bad) > 1 else
+                         "'by' must specify a uniquely valid column", call, frames)
     elif by.type in ("integer", "double"):
-        if 0 in by.data:
-            raise NotSupported("merge(by = 0), by the row names")
-        if any(e is None or e != e or not 1 <= e <= len(names) for e in by.data):
+        n = len(names)
+        if any(e is None or e != e or not 0 <= e <= n for e in by.data):
             raise _error("'by' must match numbers of columns", call, frames)
-        if any(e != int(e) for e in by.data):
-            # (R truncates a fractional position)
-            raise NotSupported("merge(by =) of a fractional column position")
-        at = [int(e) - 1 for e in by.data]
+        if any(0 < e < 1 for e in by.data):
+            # (R 4.5.3: by = 0.5 is the error "invalid 'xinds' argument", while c(0.5, 1) joins by column 1)
+            raise NotSupported("merge(by =) of a fractional column position below 1")
+        at = []
+        seen = {}
+        for e in by.data:
+            # (R truncates a fractional position, by = 1.5 is by = 1)
+            j = int(e) - 1
+            if j in seen:
+                if seen[j] != e:
+                    # (R 4.5.3: by = c(1.5, 1) is column 1 twice, its result names k twice with a warning)
+                    raise NotSupported("merge(by =) of two positions of the same column")
+                continue
+            seen[j] = e
+            at.append(j if j >= 0 else "merge(by = 0), by the row names")
     elif by.type == "logical":
         if len(by.data) != len(names):
             raise _error("'by' must match number of columns", call, frames)
@@ -115,8 +147,6 @@ def _fix_by(by, df, which):
         at = [j for j, e in enumerate(by.data) if e]
     else:
         raise NotSupported("merge(by =) of this kind of value")
-    if len(set(at)) != len(at):
-        raise NotSupported("merge(by =) naming a column twice")
     return at
 
 
@@ -207,6 +237,9 @@ def _plan(call, args, x, y):
     if len(bx) != len(by_):
         raise _error("'by.x' and 'by.y' specify different numbers of columns", Lang(sym("merge.data.frame"), call.args),
                      ["merge", "merge.data.frame"])
+    for e in bx + by_:
+        if isinstance(e, str):
+            raise NotSupported(e)
     every = _flag(_arg(args, "all"), "all", False)
     all_x = _flag(_arg(args, "all.x"), "all.x", every)
     all_y = _flag(_arg(args, "all.y"), "all.y", every)
