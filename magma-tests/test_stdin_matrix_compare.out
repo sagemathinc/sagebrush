@@ -1,0 +1,719 @@
+true
+
+>> Q in Parent(A);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> W in Parent(A);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> I3 in Parent(A);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> H in Parent(A);
+     ^
+Runtime error in 'in': Bad argument types
+
+true
+
+>> Q in Parent(P);
+     ^
+Runtime error in 'in': Bad argument types
+
+true
+true
+true
+
+>> A in Parent(Q);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> H in Parent(R);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> G in Parent(R);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> G5 in Parent(R);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> R in Parent(H);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> R in Parent(G);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> R in Parent(A);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> D in Parent(R);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> B in Parent(A);
+     ^
+Runtime error in 'in': Arguments have no covering structure
+
+true
+true
+true
+false
+true
+
+>> 1/2 in Parent(A);
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> 1/5 in Parent(A);
+       ^
+Runtime error in 'in': Bad argument types
+
+true
+false
+
+>> 3 in Parent(P);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> 0 in Parent(R);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> 0 in Parent(P);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> "a" in Parent(A);
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> [1,2,3,4] in Parent(A);
+             ^
+Runtime error in 'in': Bad argument types
+
+false
+true
+false
+true
+true
+false
+true
+true
+true
+false
+
+>> <A,1> eq <W,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+
+>> <A,1> eq <I3,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+
+>> <A,1> eq <H,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+false
+true
+
+>> <R,1> eq <H,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+true
+
+>> <R,1> eq <G5,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+
+>> <R,1> eq <D,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+false
+false
+
+>> <P,1> eq <1,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+false
+true
+false
+false
+true
+false
+true
+false
+true
+true
+
+>> <G5,1> in {<R,1>};
+          ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <W,1> in {<A,1>};
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <I3,1> in {<A,1>};
+          ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <A,1> in {<I3,1>};
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+
+>> <A,1> in {<Q,1>};
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+false
+true
+true
+false
+{
+    <
+        [1 2]
+        [3 4],
+
+        1
+    >
+}
+1
+[
+    <
+        [1 2]
+        [3 4],
+
+        1
+    >,
+
+    <
+        [1 2]
+        [3 4],
+
+        1
+    >
+]
+true
+{
+    <
+        [1 2]
+        [3 4],
+
+        1
+    >
+}
+true
+true
+true
+true
+false
+
+>> <A,"a"> eq <D,2>;
+           ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+
+>> <A,1,2> eq <D,1>;
+           ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+true
+
+>> <R,1> in {<G,1>};
+         ^
+Runtime error in 'in': No valid universe containing all elements
+
+true
+true
+true
+false
+false
+false
+false
+true
+true
+
+>> P in Parent(Matrix(Rationals(),2,2,[1,2,3,4]));
+     ^
+Runtime error in 'in': Bad argument types
+
+false
+
+>> I3 in Parent(A);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> I3 in Parent(D);
+      ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> IdentityMatrix(Integers(),3) in Parent(D);
+                                ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> IdentityMatrix(GF(7),2) in Parent(A);
+                           ^
+Runtime error in 'in': Arguments have no covering structure
+
+false
+true
+
+>> RL in Parent(R);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> R in Parent(RL);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> R in Parent(P);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> H in Parent(P);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> H in Parent(D);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> R in Parent(D);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> G in Parent(D);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> D in Parent(H);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> D in Parent(G);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> P in Parent(G);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> A in Parent(G);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> H in Parent(G);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> G in Parent(H);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> Matrix(2,2,[1/2,1,1,1]) in Parent(H);
+                           ^
+Runtime error in 'in': Bad argument types
+
+
+>> I3 in Parent(P);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> IdentityMatrix(Integers(),3) in Parent(P);
+                                ^
+Runtime error in 'in': Bad argument types
+
+false
+
+>> 1.5 in Parent(A);
+       ^
+Runtime error in 'in': Bad argument types
+
+true
+false
+
+>> F!1 in Parent(Matrix(Rationals(),2,2,[1,2,3,4]));
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> GF(7)!1 in Parent(A);
+           ^
+Runtime error in 'in': Bad argument types
+
+true
+
+>> F!1 in Parent(P);
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> "a" in Parent(D);
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> A notin Parent(Matrix(Rationals(),2,2,[1,2,3,4]));
+     ^
+Runtime error in 'notin': Arguments have no covering structure
+
+
+>> F!3 in Parent(R);
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> P3 in Parent(A);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> P3 in Parent(D);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> P3 in Parent(P);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> P3 in Parent(Q);
+      ^
+Runtime error in 'in': Bad argument types
+
+true
+
+>> A7 in Parent(P);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> P7 in Parent(A);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> P7 in Parent(P);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+true
+
+>> PL in Parent(P);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> P in Parent(PL);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+true
+true
+
+>> P in Parent(Q);
+     ^
+Runtime error in 'in': Bad argument types
+
+true
+
+>> 2.0 in Parent(A);
+       ^
+Runtime error in 'in': Bad argument types
+
+false
+false
+
+>> 2.0 in Parent(P);
+       ^
+Runtime error in 'in': Bad argument types
+
+ModMatRngElt
+ModMatFldElt
+true
+true
+true
+true
+true
+
+>> PQ in Parent(A);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> PQ in Parent(P);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+true
+
+>> A in Parent(PQ);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> P in Parent(PQ);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> 1 in Parent(PQ);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> G3 in Parent(PQ);
+      ^
+Runtime error in 'in': Arguments are not compatible
+
+
+>> G3 in Parent(Q);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> G3 in Parent(D);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> I3 in Parent(PQ);
+      ^
+Runtime error in 'in': Bad argument types
+
+
+>> H in Parent(PQ);
+     ^
+Runtime error in 'in': Arguments are not compatible
+
+true
+
+>> GF(7)!3 in Parent(Q);
+           ^
+Runtime error in 'in': Bad argument types
+
+
+>> true in Parent(D);
+        ^
+Runtime error in 'in': Bad argument types
+
+
+>> IdentityMatrix(Rationals(),3) in Parent(Q);
+                                 ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> IdentityMatrix(Rationals(),3) in Parent(D);
+                                 ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> IdentityMatrix(Integers(),3) in Parent(Q);
+                                ^
+Runtime error in 'in': Arguments have no covering structure
+
+
+>> G in Parent(Q);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> H in Parent(Q);
+     ^
+Runtime error in 'in': Bad argument types
+
+
+>> P eq Q;
+     ^
+Runtime error in 'eq': Arguments have incompatible coefficient rings
+
+
+>> Q eq P;
+     ^
+Runtime error in 'eq': Arguments have incompatible coefficient rings
+
+
+>> P ne Q;
+     ^
+Runtime error in 'ne': Arguments have incompatible coefficient rings
+
+[3 0]
+[4 3]
+false
+
+>> <A,1> eq <R,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+
+>> <A,1> eq <A7,1>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+
+>> <2,A> eq <3,A7>;
+         ^
+Runtime error in 'eq': Arguments are not compatible
+Argument types given: Tup, Tup
+
+false
+true
+true
+false
+false
+true
+true
+false
+false
+false
+false
+false
+false
+false
+false
+true
+false
+true
+true
+true
+true
+true
+true
+false
+false
+true
+true
+true
+false
+true
+
+>> A notin Parent(Q);
+     ^
+Runtime error in 'notin': Arguments have no covering structure
+
+false
+
+>> Q notin Parent(A);
+     ^
+Runtime error in 'notin': Arguments have no covering structure
+
+
+>> 1/2 notin Parent(A);
+       ^
+Runtime error in 'notin': Bad argument types
+
+
+>> R notin Parent(H);
+     ^
+Runtime error in 'notin': Arguments are not compatible
+
+true
+false
+true
+true
+false
+false
+true
+false
+false
+true
+false
+false
+false
+true
+true
+true
+false
+true
+false
+false
+false
+true
+false
+true
+false
+false
+true
+false
+true
+true
+true
+false
+true
+true
+false
+true
+false
+false
+true
+true
+true
+true
+false
+true
+false
+true

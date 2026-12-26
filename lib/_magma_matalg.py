@@ -4,7 +4,7 @@ _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
 import _sage_ffsub as _ffsub
-from _magma import (MRange, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
+from _magma import (MRange, MReal, _FFRefusal, _MModSpace, _check_ff_presentation, _eq, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
                     _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_norm, _ff_unrelated, _ffm_like, _ffm_matrix, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
@@ -143,6 +143,8 @@ def ff_compares(x, y):
         if ff_meet(u, v) is not None:
             continue
         if not isinstance(v, _MFFMat):
+            if isinstance(v, _smat.Matrix) and v.base_ring() is _sa.ZZ and isinstance(u, _MFFMat) and (u.nrows(), u.ncols()) == (v.nrows(), v.ncols()):
+                continue  # (an integer matrix's collection: u's entries by value)
             return False
         if isinstance(u, _smat.Matrix):
             vals = [c for r in u._rows for c in r] if (u.nrows(), u.ncols()) == (v.nrows(), v.ncols()) and u.base_ring() in (_sa.ZZ, _sa.QQ) else None
@@ -513,3 +515,84 @@ def set_operands(op, a, b, pos, message):
 def cat(a, b, U):
     """a cat b, sequences which meet in the algebra U."""
     return over_algebra(MSeq(_into_algebra(a, U) + _into_algebra(b, U)), U, a, b)
+
+
+def slots_equal(a, b, mats, apart):
+    """Whether the entries of the tuples a and b agree where mats says that one is a matrix over a finite field; the
+    error apart where two of them don't meet."""
+    same = True
+    for x, y, mat in zip(a, b, mats):
+        if mat:
+            try:
+                if any(isinstance(v, _smat.Matrix) and v.base_ring() is _sa.QQ for v in (x, y)) and x.is_square() and y.is_square():
+                    # (`eq` has an error for a rational matrix beside one of a module; in a tuple they are compared)
+                    x, y = (_MFFMat(v.F, v.M) if isinstance(v, _MFFMat) else v for v in (x, y))
+                same &= bool(_eq(x, y))
+            except _FFRefusal:
+                raise
+            except MagmaError:
+                raise apart
+    return same
+
+
+def _scalar_in(x, base):
+    """Whether the number x is in the ring base of a matrix algebra; None where Magma has no common structure."""
+    if _int(x):
+        return True
+    if isinstance(base, _MFinField):
+        return _ff_into(base, x) is not None if _is_ff(x) and _ffwrap(x.parent()).p == base.p else None
+    if base is _sa.QQ:
+        return True if isinstance(x, _Fraction) else False if isinstance(x, MReal) else None
+    if base is not _sa.ZZ:
+        return None
+    if _is_ff(x):
+        return _ffsub.prime_value(x) is not None
+    return x == int(x) if isinstance(x, _Fraction) else _whole(x) is not None if isinstance(x, MReal) else None
+
+
+def _whole(x):
+    from _magma_universe import whole
+    return whole(x)
+
+
+def _entries_in(x, ring, base):
+    """Whether the entries of the matrix x over ring are in base, by value; None where Magma has no common structure
+    for the two."""
+    if ring is base or ring is _sa.ZZ:
+        return True
+    if isinstance(ring, _MFinField):
+        rows = x.M._rows
+        if base is _sa.ZZ:
+            return all(_ffsub.prime_value(v) is not None for r in rows for v in r)
+        if not isinstance(base, _MFinField) or ring.p != base.p:
+            return None
+        _check_ff_presentation(ring, base, "in")
+        paid = [_ffsub.WORK]
+        return all(_ff_into(base, v, paid) is not None for r in rows for v in r)
+    if base is not _sa.ZZ:
+        return None
+    return all(v.denominator == 1 for r in x._rows for v in r)
+
+
+def in_space(x, s, pos, op="in"):
+    """x in s, a space of matrices or a matrix algebra: by the values of the entries where one of the two is of an
+    algebra, else in the same ring only."""
+    error = lambda text: MagmaError(text, "'%s'" % op, True, pos)
+    base, m, n = _matrix_space_data(s)
+    algebra = m == n and not getattr(s, "mod", False) and not isinstance(s, _MModSpace)
+    if not isinstance(x, (_smat.Matrix, _MFFMat)):
+        r = _scalar_in(x, base) if algebra else None
+        if r is None:
+            raise error("Bad argument types")
+        return r
+    ring = x.F if isinstance(x, _MFFMat) else x.base_ring()
+    own = x.is_algebra() if isinstance(x, _MFFMat) else x.is_square() and not isinstance(x, _MModMat)
+    apart = "Arguments have no covering structure" if own and algebra else "Bad argument types" if own or algebra else "Arguments are not compatible"
+    if (x.nrows(), x.ncols()) != (m, n):
+        raise error(apart)
+    if ring is base:
+        return True
+    r = _entries_in(x, ring, base) if own or algebra else None
+    if r is None:
+        raise error(apart)
+    return r

@@ -1041,3 +1041,25 @@ def modules_equal(a, b, op, pos):
         return True
     names = tuple("ModMatFld" if x[0] is _sa.QQ else "ModMatRng" for x in (p, q))
     raise MagmaError("Arguments are not compatible\nArgument types given: %s, %s" % names, "'%s'" % op, True, pos)
+
+
+def same_slots(x, y):
+    """Whether x and y are of one structure, as cmpeq asks of the parts of two tuples: False only where the two are
+    known to differ (a sequence or a set by one element's structure)."""
+    if isinstance(x, _m.MTuple) and isinstance(y, _m.MTuple):
+        return len(x) == len(y) and _m._nested(x, lambda: all(same_slots(a, b) for a, b in zip(x, y)))
+    if isinstance(x, (_m.MSeq, _m.MSet)) and isinstance(y, (_m.MSeq, _m.MSet)):
+        if getattr(x, "kind", None) != getattr(y, "kind", None):
+            return False
+        a, b = _m._witness_elt(x), _m._witness_elt(y)
+        return a is None or b is None or _m._nested(x, same_slots, a, b)
+    if _m._is_ff(x) or _m._is_ff(y):
+        return _m._is_ff(x) and _m._is_ff(y) and _m._ffwrap(x.parent()) is _m._ffwrap(y.parent())
+    if isinstance(x, _m._MResElt) or isinstance(y, _m._MResElt):
+        return type(x) is type(y) and x.parent() == y.parent()
+    if isinstance(x, _m._MFFMat) or isinstance(y, _m._MFFMat):
+        return type(x) is type(y) and x.F is y.F
+    if isinstance(x, _m.MReal) and isinstance(y, _m.MReal):
+        return x.prec == y.prec
+    d, e = _m._desc(x), _m._desc(y)
+    return d is None or e is None or d == e
