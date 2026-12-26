@@ -68,10 +68,29 @@ test("inside with() and a formula's data, return() whose function has ended is t
   check([
     ...uses.map((use): [string, string] => [made + use, `Error: ${NONE}\n`]),
     ...uses.map((use): [string, string] => [made + `tryCatch({ ${use} }, error = function(e) conditionMessage(e))`, `[1] "${NONE}"\n`]),
-    ...["mutate(mtcars, a = z)", "filter(mtcars, z)"].map((use): [string, string] => ["library(dplyr, warn.conflicts = FALSE); " + made + use, `Error: ${NONE}\n`]),
+    // (a formula's data inside a formula's data; R has a line "Calls:" too)
+    [made + "model.frame(~ nrow(model.frame(~ z)))", `Error: ${NONE}\n`],
     // (as.list() of a running function's environment)
     ["d <- function(v) function() v; mk <- function() d(return(1)); x <- mk(); g <- function(v) environment(); as.list(g(x()))", `Error: ${NONE}\n`],
   ]);
+});
+
+test("in dplyr's verbs return() whose function has ended is dplyr's error, naming the argument and the group", { timeout: 240000 }, () => {
+  // (observed, R 4.5.3 with dplyr)
+  const made = "library(dplyr, warn.conflicts = FALSE); mk <- function() delayedAssign('z', return('late'), assign.env = globalenv()); mk(); ";
+  const first = "\u2139 In group 1: `cyl = 4`.", cause = ["Caused by error:", "! no function to return from, jumping to top level"];
+  const uses: [string, string, string[]][] = [
+    ["mutate(mtcars, a = z)", "mutate", ["\u2139 In argument: `a = z`."]],
+    ["filter(mtcars, z)", "filter", ["\u2139 In argument: `z`."]],
+    ["summarise(mtcars, a = z)", "summarise", ["\u2139 In argument: `a = z`."]],
+    ["mutate(group_by(mtcars, cyl), a = z)", "mutate", ["\u2139 In argument: `a = z`.", first]],
+    ["filter(group_by(mtcars, cyl), z)", "filter", ["\u2139 In argument: `z`.", first]],
+    ["summarise(group_by(mtcars, cyl), a = z)", "summarise", ["\u2139 In argument: `a = z`.", first]],
+  ];
+  check(uses.flatMap(([use, verb, lines]): [string, string][] => [
+    [made + use, [`Error in \`${verb}()\`:`, ...lines, ...cause].join("\n") + "\n"],
+    [made + `tryCatch(${use}, error = function(e) conditionMessage(e))`, `[1] "${[...lines, ...cause].join("\\n")}"\n`],
+  ]));
 });
 
 test("an error that exit code ends is still written, with the warnings before it, unless something may catch it", { timeout: 240000 }, () => {
@@ -90,6 +109,14 @@ test("an error that exit code ends is still written, with the warnings before it
     ["f <- function() { on.exit({ sqrt(-1); stop('b') }); log(-1); stop('a') }; f()", `${a}In addition: ${nan}Error in f() : b\nIn addition: Warning message:\nIn sqrt(-1) : NaNs produced\n`],
     ["f <- function() { on.exit(stop('b')); log(-1); stop('a') }; g <- function() { on.exit({ sqrt(-1); return(3) }); f() }; g()",
       `[1] 3\n${a}Calls: g -> f\nIn addition: ${nan}Error in f() : b\nCalls: g -> f\nWarning message:\nIn sqrt(-1) : NaNs produced\n`],
+    // (observed, R 4.5.3, which has a line "Calls:" too: the count is taken where the error arose, not in each evaluation it passes)
+    ["f <- function(v) { on.exit(return(1)); mget('v') }; h <- function() { on.exit(sqrt(-1)); log(-1); stop('a') }; f(h())",
+      `[1] 1\nError in h() : a\nIn addition: ${nan}Warning message:\nIn sqrt(-1) : NaNs produced\n`],
+    // (numbers in a call are written as options(scipen =) was at the error, observed, R 4.5.3; and in its warnings as it is
+    // when they are written: there the values and messages are observed, not the calls)
+    ["f <- function(x) { on.exit({ options(scipen = 100); return(4) }); stop('a') }; f(1e10)", "[1] 4\nError in f(1e+10) : a\n"],
+    ["options(scipen = -5); f <- function(x) { on.exit(return(4)); sqrt(-1000); stop('a') }; f(1000)",
+      "[1] 4e+00\nError in f(1e+03) : a\nIn addition: Warning message:\nIn sqrt(-1e+03) : NaNs produced\n"],
     // (nothing where tryCatch() is around it, near or in an evaluation further out)
     [f + "tryCatch(f(), error = function(e) 'caught')", "[1] 4\n"],
     [f + "g <- function() { f(); 5 }; tryCatch(sapply(1:2, function(i) g()), error = function(e) 'caught')", "[1] 5 5\n"],
@@ -119,6 +146,10 @@ test("return() from the exit code of a function that still runs, an error raised
     // (observed, R 4.5.3)
     ["h <- function(v) mget('v'); f <- function() { on.exit(h(return(5))); 1 }; f()", "[1] 5\n"],
     ["d <- function(v) function() v; g <- function(q) get('q'); f <- function() { h <- d(return(1)); on.exit({ cat('x '); g(h()) }); 3 }; f()", "x [1] 1\n"],
+    // (to a local() that an evaluation further out runs)
+    ["local({ h <- function(v) get('v'); h(return(5)); 6 })", "[1] 5\n"],
+    // (a return() on its way, which exit code's own return() ends, is no error to write)
+    ["g <- function(p) { on.exit(return(9)); p }; f <- function() { h <- function(v) mget('v'); h(g(return(5))); 6 }; f()", "[1] 6\n"],
     ["caught_then(stop('x'), 5)", "[1] 5\n"],
   ]);
   beside((run) => {

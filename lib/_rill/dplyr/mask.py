@@ -148,7 +148,7 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     except RlangError:
         raise
     except RError as err:
-        if verb is None or err.bare:
+        if verb is None:
             if isinstance(err, _NoColumn):
                 raise NotSupported("the .data pronoun outside a dplyr verb")
             raise
