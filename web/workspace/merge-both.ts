@@ -2,13 +2,13 @@
 // is plain, or null, and then both files are kept, one as a conflict copy. Never a guess: what both sides changed in one
 // place isn't settled here.
 //   - A notebook, by its cells (web/agents/notebook-merge.ts): each cell is the side's that changed it, with its output.
-//   - A board, by its records (web/board/cached.ts merge3): a card, or a field of one, is the side's that changed it.
+//   - A board, by its records (web/board/merge3.ts): a card, or a field of one, is the side's that changed it.
 //   - Any other text, by its lines (review/merge3.ts). JSON also has to be JSON still.
 //   - Anything else, as a picture: null.
 // Pure: no page, no store.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { mergeNotebookText } from "../agents/notebook-merge";
-import { merge3 } from "../board/cached";
+import { merge3 } from "../board/merge3";
 import { canonical, type BoardDoc } from "../board/doc";
 import { mergeText } from "./review/merge3";
 import { boardJson } from "./upload";
