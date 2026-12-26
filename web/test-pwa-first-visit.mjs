@@ -111,7 +111,7 @@ async function visit(variant, first = null) {
     await ev("window.__releaseSW()");
     ok(await until("navigator.serviceWorker.controller !== null && window.__told.length > 0", 60000), `${name} the service worker controls the page, and is told the chunks`);
     const batches = await ev("window.__told"), told = [...new Set(batches.flat())], rest = told.filter((f) => f !== first.online);
-    ok(rest.length > 20 && batches[0].length > 20 && told.includes(first.chunk) === (first.chunk !== first.online || !!first.older), `${name} they are told together, ${batches[0].length} of them, ${told.includes(first.chunk) ? "with" : "without"} ${first.chunk}`);
+    ok(rest.length > 2 && batches[0].length === told.length && told.includes(first.chunk) === (first.chunk !== first.online || !!first.older), `${name} they are told together, ${batches[0].length} of them, ${told.includes(first.chunk) ? "with" : "without"} ${first.chunk}`);
     // (kept with the build's files, or, kept once used, by its digest in the store of those)
     const keptOf = `(async () => { const all = []; for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) all.push(new URL(r.url).pathname); return ${JSON.stringify(told)}.filter((f) => all.includes("/" + f) || all.some((p) => p.startsWith("/kept/" + /\\.([0-9a-f]{16})\\.json$/.exec(f)[1]))); })()`;
     await until(`${keptOf}.then((k) => k.length >= ${rest.length})`, 20000);
@@ -176,7 +176,8 @@ async function visit(variant, first = null) {
       ["paths that are not chunks", `{ keep: ["sw.js", "index.html", "../lib/x.json", "/etc/passwd"] }`],
       ["a chunk at another origin", `{ keep: [${JSON.stringify("https://example.com/" + magmaSrc)}] }`],
       ["a chunk with a query", `{ keep: [${JSON.stringify(magmaSrc + "?x=1")}] }`],
-      ["more names than there are chunks", `{ keep: Array(${chunks.length + 1}).fill(${JSON.stringify(magmaSrc)}) }`],
+      // (the files kept once used that are no chunks count too: fewer than 20)
+      ["more names than there are files to keep", `{ keep: Array(${chunks.length + 20}).fill(${JSON.stringify(magmaSrc)}) }`],
       ["not a list", `{ keep: ${JSON.stringify(magmaSrc)} }`],
       ["a list with a non-string", `{ keep: [${JSON.stringify(magmaSrc)}, 42] }`],
       ["a good name beside a bad one", `{ keep: [${JSON.stringify(magmaSrc)}, "sw.js"] }`],

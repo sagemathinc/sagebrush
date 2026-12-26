@@ -3,7 +3,9 @@
 // preview, Plotly and networkx, in the notebook page.  Never used, then offline: each says what is missing and that it
 // needs a connection once.  Used once, then offline: each works.  A new version of the site keeps what hasn't changed; a
 // damaged kept copy is never used; the least recently used goes first, but nothing used in the last 10 minutes; with
-// little room a file is used and not kept.  The Agents page and the whiteboard, kept by a rule of their own (PAGES), open
+// little room a file is used and not kept.  A file read while another downloads stays, a stalled request holds no
+// download, what an older build kept stays until it is moved, "keep everything downloaded" fetches what a new version
+// changed, and what a first visit showed before the service worker was there is kept.  The Agents page and the whiteboard, kept by a rule of their own (PAGES), open
 // offline beside them, no file of theirs in this store.  A person's files and the optional packages' cache stay as they
 // were.
 //
@@ -31,13 +33,18 @@ const FAULTS = {
   "damaged-used": ["sw.js", "!== w.sha256) bytes = null;", '=== "") bytes = null;'],
   "newest-first": ["sw.js", "sort((a, b) => a.used - b.used)", "sort((a, b) => b.used - a.used)"],
   "no-ten-minutes": ["sw.js", "|| r.used > now - S.hold", ""],
+  "use-queued": ["sw.js", "ev.waitUntil(onceUsed(p).catch(() => {}))", "ev.waitUntil(storeSerial(ONCE, () => onceUsed(p)).catch(() => {}))"],
+  "keep-queued": ["sw.js", "oncePaths.has(p) ? onceFetch(p) : offlineSerial(", "oncePaths.has(p) ? offlineSerial(() => onceFetch(p)) : offlineSerial("],
+  "no-renew": ["sw.js", "onceRenew().catch(() => {});", ""],
+  "carry-deletes": ["sw.js", "if (await cache.match(k)) continue;", ""],
   "no-reserve": ["sw.js", "quota - usage - bytes.byteLength < reserve", "false"],
-  "no-carry": ["sw.js", "const r = oncePaths.has(p) && (await cache.match(k));", "const r = null;"],
+  "no-carry": ["sw.js", "if (oncePaths.has(p) && !(await onceKeep(", "if (oncePaths.has(p) && false && !(await onceKeep("],
   // (the kept-once files not the build's list but all that SHELL and LAZY leave over: PAGES' files among them)
   "left-over": ["sw.js", "new Set(KEPT_ONCE.map((p) => new URL(p, scope).pathname))", "new Set([...wanted.keys()].filter((p) => !shellPaths.has(p)))"],
-  "first-visit": ["sw.js", "await (oncePaths.has(p) ? ", "await (oncePaths.has(p) ? 0 && "],
+  "first-visit": ["sw.js", "(oncePaths.has(p) ? onceFetch(p) : ", "(oncePaths.has(p) ? Promise.resolve() : "],
   "old-words-import": ["sagebrush-worker.js", "keptOnce:[", "keptOnce:[],x:["],
   // (in the page itself: its script's hash is in the page)
+  "renderers-untold": ["page", 'const post = ServiceWorker.prototype.postMessage; ServiceWorker.prototype.postMessage = function (m, ...a) { if (!/^sagebrush-/.test(m?.keep?.[0])) return post.call(this, m, ...a); }'],
   "old-words-page": ["page", 'Object.defineProperty(Navigator.prototype, "onLine", { get: () => true })'],
 };
 const fault = process.argv.includes("--fault") ? process.argv[process.argv.indexOf("--fault") + 1] : null;
@@ -73,7 +80,8 @@ if (fault && FAULTS[fault][0] !== "page") {
 serveInstead("sw.js", SW);
 const requests = () => readFileSync(logFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).path.slice(1));
 
-const port = await freePort(), url = `http://127.0.0.1:${port}/`;
+const port = await freePort();
+let url = `http://127.0.0.1:${port}/`;
 let server;
 const serve = async () => {
   server = spawn("python3", [join(here, "serve.py"), String(port)], { stdio: "ignore", env: { ...process.env, SB_DIST: DIST, SB_SERVE_OVERRIDES: overridesFile, SB_SERVE_LOG: logFile } });
@@ -182,12 +190,13 @@ const damage = (p) => ev(`caches.open("sb-once-v1").then((c) => c.put(new URL("k
 // (the file as the page gets it: its SHA-256, or what went wrong)
 const get = (p) => ev(`fetch(${J(p)}).then(async (r) => r.ok ? [...new Uint8Array(await crypto.subtle.digest("SHA-256", await r.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("") : "status " + r.status, () => "failed")`);
 let deploys = 0;
-const deploy = async (edit = (t) => t) => {
+// (`left`: an older build's cache stays, with what couldn't be moved)
+const deploy = async (edit = (t) => t, left = false) => {
   serveInstead("sw.js", edit(SW).replace(`const VERSION = "${VERSION}";`, `const VERSION = "${(++deploys).toString(16).padStart(4, "0") + VERSION.slice(4)}";`));
   await send("Network.clearBrowserCache");
   const on = await ev(`new Promise((ok) => { setTimeout(() => ok(false), 60000); navigator.serviceWorker.addEventListener("controllerchange", () => ok(true), { once: true }); navigator.serviceWorker.getRegistration().then((r) => r.update()); })`);
   const v = (deploys).toString(16).padStart(4, "0");
-  return on && (await until(`caches.keys().then((ks) => ks.filter((k) => k.startsWith("sagebrush-")).length === 1 && ks.some((k) => k.startsWith("sagebrush-${v}")))`, 60000));
+  return on && (await until(`caches.keys().then((ks) => (${left} || ks.filter((k) => k.startsWith("sagebrush-")).length === 1) && ks.some((k) => k.startsWith("sagebrush-${v}")))`, 60000));
 };
 
 await send("Page.enable");
@@ -310,9 +319,52 @@ for (const less of [1, 0]) {
 await drop([digest(NETWORKX)]);
 ok(await deploy(), "(a build with the browser's own estimate is on)");
 
+// ---- a file being downloaded, another read meanwhile: at 300 files that one stays, and one not used for an hour goes
+// (the answer of `path` held, its headers or the second half of its body, until the function returned is called)
+const holding = (path, hold) => {
+  const until = join(tmp, "go-" + Math.random().toString(36).slice(2)), was = overrides["/" + path];
+  if (!was) serveInstead(path, readFileSync(join(DIST, path)));
+  overrides["/" + path] = { ...overrides["/" + path], hold, until };
+  writeFileSync(overridesFile, J(overrides));
+  return () => { writeFileSync(until, ""); if (was) overrides["/" + path] = was; else delete overrides["/" + path]; writeFileSync(overridesFile, J(overrides)); };
+};
+{
+  await get(NETWORKX);
+  await has(NETWORKX);
+  await drop([digest(JBIG2)]);
+  const k = await kept();
+  await seed(Array.from({ length: 300 - k.size }, (_, i) => ({ digest: filler(i), bytes: 2, used: 0 })));
+  await used({ [NETWORKX]: 2 * H, [filler(1)]: H });
+  await send("Network.clearBrowserCache");
+  const go = holding(JBIG2, "body");
+  await ev(`(window.__slow = fetch(${J(JBIG2)}).then((r) => r.arrayBuffer()).then(() => 1), 1)`);
+  await sleep(1500);
+  const read = await get(NETWORKX);
+  await sleep(500);
+  go();
+  await ev("window.__slow");
+  ok(read === digest(NETWORKX) && (await has(JBIG2)), "networkx is read while another file downloads, and that one is kept");
+  const s = await kept();
+  ok(s.has(NETWORKX) && !s.has(filler(1)) && s.size === 300, "...at 300 files: the one not used for an hour went, not networkx");
+  await drop(Array.from({ length: 300 }, (_, i) => filler(i)));
+}
+
 // ---- a page the service worker didn't control at first tells it the chunks it fetched (worker-kernel.js keepChunk)
 await ev(`(navigator.serviceWorker.controller.postMessage({ keep: [${J(NETWORKX)}, ${J(LAZY.find((p) => /^lib\/core\.src\./.test(p)))}] }), 1)`);
 ok(await has(NETWORKX), "a first visit's networkx, told by the page, is kept");
+// (what the page asks of the service worker's offline part, and its last answer within `ms`: null, none)
+const offlineAsk = (m, ms = 30000) => ev(`caches.keys().then((ks) => new Promise((done) => { const c = new MessageChannel(); setTimeout(() => done(null), ${ms}); c.port1.onmessage = (e) => { if (!(e.data.filesTotal && !("failed" in e.data)) && !("bytesDone" in e.data && !("failed" in e.data))) done(e.data); }; navigator.serviceWorker.controller.postMessage({ ...${J(m)}, build: ks.find((k) => k.startsWith("sagebrush-")).slice(10) }, [c.port2]); }))`);
+{
+  await drop([digest(NETWORKX)]);
+  await send("Network.clearBrowserCache");
+  const go = holding(NETWORKX, "headers");
+  await ev(`(navigator.serviceWorker.controller.postMessage({ keep: [${J(NETWORKX)}] }), 1)`);
+  await sleep(1000);
+  const t = Date.now(), a = await offlineAsk({ offline: "fetch", items: ["docs"] }, 25000);
+  ok(a?.done === true, `...a request for it that stalls holds no download: the documentation's took ${Date.now() - t} ms: ` + J(a));
+  go();
+  ok(await has(NETWORKX), "...and it is kept once it comes");
+}
 
 // ---- what an older build kept with the offline download (Plotly and the PDF preview were in it) is kept so from now on
 {
@@ -323,6 +375,51 @@ ok(await has(NETWORKX), "a first visit's networkx, told by the page, is kept");
   mark = requests().length;
   ok(await deploy(), "(the next version is on)");
   ok((await has(PLOTLY, PDF)) && !requests().slice(mark).some((p) => p === PLOTLY || p === PDF), "an older build's kept Plotly and PDF preview are carried over, without a request");
+}
+// (an older build's cache with `files`, {name: text or null, as served}, as "download all" left them there)
+const older = (files) => ev(`(async () => { const c = await caches.open("sagebrush-0ld0000000000001"); for (const [p, t] of Object.entries(${J(files)})) await c.put(new URL(p, location.href).href, t === null ? await fetch(p, { cache: "no-store", headers: { "x-sb-preload": "1" } }) : new Response(t)); return 1; })()`);
+// ...with no room for them now: they stay where they are, and work
+{
+  const quota = 2 * 2 ** 30, full = (t) => t.replace("estimateFn = () => navigator.storage?.estimate?.()", `estimateFn = async () => (${J({ quota, usage: quota - 512 * 2 ** 20 })})`);
+  await older({ [PLOTLY]: null });
+  await drop([digest(PLOTLY)]);
+  ok(await deploy(full, true), "(a version with no room is on)");
+  await sleep(3000);
+  ok(!(await kept()).has(PLOTLY), "no room: an older build's Plotly isn't moved");
+  await offline(true);
+  await reload();
+  r = await figure();
+  ok(r === "drawn", "...and still works offline: " + J(r));
+  await offline(false);
+  await reload();
+  ok((await deploy()) && (await has(PLOTLY)), "...with room again, the next version moves it");
+}
+
+// ---- "keep everything downloaded": a new version fetches those that were here and have changed, and only those
+{
+  const later = (p, n) => change(p, readFileSync(join(DIST, p), "utf8") + `\n// a later version ${n}\n`);
+  await drop([JPX, JBIG2, CMAPS].map(digest));
+  for (const p of [PDF, PDF_WORKER]) await get(p);
+  await has(PDF, PDF_WORKER);
+  later(PDF, 1);
+  ok((await deploy()) && !(await until(async () => (await kept()).has(PDF), 5000)), "a changed PDF preview isn't fetched by a new version alone");
+  ok((await offlineAsk({ offline: "keep", mode: "all" }))?.ok === true, `("keep everything downloaded" is on)`);
+  later(PDF, 2);
+  ok((await deploy()) && (await until(async () => (await kept()).has(PDF), 60000)), "...with that on it is, though not used since");
+  // (and those an older build had with the offline download: one with another's bytes, one under another hash)
+  await drop([PDF_WORKER, PLOTLY_PY].map(digest));
+  await older({ [PDF_WORKER]: "// an older worker", [PLOTLY_PY.replace(/[0-9a-f]{16}/, "0123456789abcdef")]: "{}" });
+  ok((await deploy()) && (await until(async () => { const k = await kept(); return k.has(PDF_WORKER) && k.has(PLOTLY_PY); }, 60000)), "...and those that an older build's offline download had, changed since");
+  await sleep(2000);
+  const all = await kept();
+  ok(![JPX, JBIG2, CMAPS].some((p) => all.has(p)), "...but none that was never here");
+  await offline(true);
+  await reload();
+  r = await showPdf("plain.pdf");
+  ok(/^drawn /.test(r), "...offline, a PDF is shown: " + J(r));
+  await offline(false);
+  await reload();
+  ok((await offlineAsk({ offline: "keep", mode: "off" }))?.ok === true, "(and off again)");
 }
 
 // ---- the site's other pages that work offline (PAGES): opened once, then offline, both open, none of their files here
@@ -348,6 +445,24 @@ ok(await has(NETWORKX), "a first visit's networkx, told by the page, is kept");
   const pkg = await ev(`(async () => ({ there: !!(await (await caches.open("sb-pkg-v1")).match("pkg/${pkgRow.digest}.json")), rows: await new Promise((ok) => { const o = indexedDB.open("sb-pkg-ledger", 2); o.onsuccess = () => { const q = o.result.transaction("e").objectStore("e").getAll(); q.onsuccess = () => (o.result.close(), ok(q.result)); }; }) }))()`);
   const row = pkg.rows.find((x) => x.digest === pkgRow.digest);
   ok(pkg.there && row?.state === "kept" && row.used === pkgRow.used && !pkg.rows.some((x) => ONCE.some((p) => digest(p) === x.digest)), "the optional packages' cache and ledger are untouched: " + J(pkg));
+}
+
+// ---- a first visit (another origin): a PDF and a figure shown before the service worker is there, then offline
+{
+  url = `http://localhost:${port}/`;
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { let go; const gate = new Promise((r) => (go = r)); window.__releaseSW = () => go(); const reg = ServiceWorkerContainer.prototype.register; ServiceWorkerContainer.prototype.register = function (...a) { return gate.then(() => reg.apply(this, a)); }; })()` });
+  await reload();
+  await ev(`(async () => { for (const [f, t] of Object.entries(${J(mine)})) await sagebrush.workspace.create("/" + f, { content: t }); return 1; })()`);
+  r = [await figure(), await showPdf("plain.pdf"), await showPdf("cjk.pdf"), await ev("navigator.serviceWorker.controller === null")];
+  ok(r[0] === "drawn" && /^drawn /.test(r[1]) && /^drawn /.test(r[2]) && r[3], "a first visit, no service worker yet: a figure and two PDFs are shown");
+  await ev("(window.__releaseSW(), 1)");
+  ok(await until("navigator.serviceWorker.controller !== null", 60000), "(the service worker is there)");
+  ok(await has(PLOTLY, PDF, PDF_WORKER, CMAPS), "...then what showed them is kept: " + J([...(await kept()).keys()]));
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  await offline(true);
+  await reload();
+  r = [await figure(), await showPdf("plain.pdf"), await showPdf("cjk.pdf")];
+  ok(r[0] === "drawn" && /^drawn /.test(r[1]) && /^drawn /.test(r[2]) && !/may be missing/.test(r[2]), "...and offline they are shown again: " + J(r));
 }
 cleanup();
 console.log(failures ? `${failures} failure(s)` : "all ok");

@@ -351,16 +351,18 @@ self.addEventListener("message", (ev) => {
 });
 
 // The library's chunks a page fetched before this script controlled it (a
-// first visit: they went past it), told by the page (web/notebook/
-// worker-kernel.js): kept now, so they are there offline.  Only a name of a
-// chunk of this build (content-addressed, in LAZY or kept once used, with a
-// digest), at most as many as there are, each downloaded as "download all"
-// does, in its queue, or kept as its use through this script would (ONCE).
+// first visit: they went past it), and Plotly's and the PDF preview's files,
+// told by the page (web/notebook/worker-kernel.js, web/keep-chunk.js): kept
+// now, so they are there offline.
+// Only a name of a chunk of this build (content-addressed, in LAZY, with a
+// digest) or of a file kept once used, at most as many as there are, each
+// downloaded as "download all" does, in its queue, or (ONCE) apart from it,
+// where a request that stalls holds nothing else.
 // A chunk this build doesn't keep (one online only, or an older page's) is
 // left out, and the rest kept.  A list with anything else in it, and any
 // failure, is ignored: this only fills the cache.
 const CHUNK_PATH = new RegExp("^" + scope.pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "lib/[a-z0-9][a-z0-9-]*\\.(?:src|pre)\\.[0-9a-f]{16}\\.json$");
-const lazyChunks = new Set([...LAZY.map((p) => new URL(p, scope).pathname), ...oncePaths].filter((p) => CHUNK_PATH.test(p) && wanted.has(p)));
+const lazyChunks = new Set([...LAZY.map((p) => new URL(p, scope).pathname).filter((p) => CHUNK_PATH.test(p) && wanted.has(p)), ...oncePaths]);
 self.addEventListener("message", (ev) => {
   const files = ev.data?.keep;
   if (ev.origin !== scope.origin || !Array.isArray(files) || files.length > lazyChunks.size) return;
@@ -369,12 +371,10 @@ self.addEventListener("message", (ev) => {
     if (typeof f !== "string" || f.length > 200) return;
     let u;
     try { u = new URL(f, scope); } catch { return; }
-    if (u.origin !== scope.origin || u.search || u.hash || !CHUNK_PATH.test(u.pathname)) return;
+    if (u.origin !== scope.origin || u.search || u.hash || !(CHUNK_PATH.test(u.pathname) || oncePaths.has(u.pathname))) return;
     if (lazyChunks.has(u.pathname)) paths.add(u.pathname);
   }
-  ev.waitUntil(offlineSerial(async () => {
-    for (const p of paths) await (oncePaths.has(p) ? fetch(p).then((r) => onceFit(r) && onceKeep(p, r.body)) : offlineKeep(p, null)).catch(() => {});
-  }).catch(() => {}));
+  ev.waitUntil(Promise.all([...paths].map((p) => (oncePaths.has(p) ? onceFetch(p) : offlineSerial(() => offlineKeep(p, null))).catch(() => {}))));
 });
 
 // fetched online for the page; a copy kept through the bounded reader when its body is a byte stream, and reported
@@ -595,10 +595,10 @@ async function pkgResponse(url, digest, ev) {
   return pkgMade(b);
 }
 
-// keep it, if the caps and the documents' reserve allow (in the queue)
-async function keepIn(S, cache, key, digest, bytes) {
+// keep it, if the caps and the documents' reserve allow (in the queue); true once it is there
+async function keepIn(S, cache, key, digest, bytes, more) {
   await reconcile(S, cache);
-  if (await cache.match(key)) return;
+  if (await cache.match(key)) return true;
   const est = (await estimateFn()) ?? {};
   const quota = est.quota ?? 0, usage = est.usage ?? 0;
   const capBytes = quota ? Math.min(S.bytes, Math.floor(quota / 10)) : S.bytes;
@@ -620,7 +620,7 @@ async function keepIn(S, cache, key, digest, bytes) {
     }
     if (total + bytes.byteLength > capBytes || count + 1 > S.entries) return null;
     for (const d of out) s.put({ ...rows.find((r) => r.digest === d), state: "deleting" });
-    s.put({ digest, bytes: bytes.byteLength, used: now, pin: 0, state: "pending" });
+    s.put({ digest, bytes: bytes.byteLength, used: now, pin: 0, state: "pending", ...more });
     return out;
   });
   if (evict === null) return;
@@ -632,6 +632,7 @@ async function keepIn(S, cache, key, digest, bytes) {
     const r = rows.find((x) => x.digest === digest);
     if (r) s.put({ ...r, state: "kept" });
   });
+  return true;
 }
 
 self.addEventListener("activate", (ev) => ev.waitUntil(Promise.all([PKG, ONCE].map((S) => caches.open(S.cache).then((c) => storeSerial(S, () => reconcile(S, c))).catch(() => {})))));
@@ -666,8 +667,10 @@ const onceUsed = (p) => ledgerTx(ONCE, (s, rows) => {
 });
 async function onceHit(p, ev) {
   const ok = await servedFrom(await caches.open(ONCE.cache), onceKey(p), p);
-  if (ok) ev.waitUntil(storeSerial(ONCE, () => onceUsed(p)).catch(() => {}));
-  return ok;
+  // (noted at once: in the queue, a download before it could still take this file for one not used lately)
+  if (ok) ev.waitUntil(onceUsed(p).catch(() => {}));
+  // (else an older build's copy that couldn't be moved here yet, carryOver)
+  return ok ?? kept(pageKey(p), p);
 }
 // (a name with a hash in it: the kept copy first; without one: the network first, as such a file of LAZY)
 async function onceResponse(req, p, ev) {
@@ -685,17 +688,25 @@ async function onceResponse(req, p, ev) {
   return res;
 }
 const onceFit = (r) => r?.status === 200 && r.type !== "opaque" && !r.redirected && !!r.body;
+// (a file's name from one build to the next: without its hash)
+const onceName = (p) => p.replace(/\.[0-9a-f]{16}\./, ".");
+// `p` asked of the server, which has a minute to begin its answer, and kept
+async function onceFetch(p) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000 * timeScale);
+  const r = await fetch(p, { cache: "no-cache", signal: ctl.signal }).finally(() => clearTimeout(timer));
+  return onceFit(r) && onceKeep(p, r.body);
+}
 // `body` kept as this build's file `p`, if it is that and the limits allow (in the queue; a copy already there is
-// checked, and a damaged one replaced)
+// checked, and a damaged one replaced); true once it is there
 const onceKeep = (p, body) => storeSerial(ONCE, async () => {
   const w = wanted.get(p), key = onceKey(p), cache = await caches.open(ONCE.cache);
   // (read as for serving, which needs no byte stream: a good copy is never taken for a damaged one)
   const had = await check(cache, key, p, true);
-  if (had) return (had.release(), body.cancel().catch(() => {}), onceUsed(p));
+  if (had) return (had.release(), body.cancel().catch(() => {}), await onceUsed(p), true);
   const release = await reserve(2 * w.size, false);
   try {
     const bytes = await readExact(body, w.size, true);
-    if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) await keepIn(ONCE, cache, key, w.sha256, bytes);
+    return !!bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256 && (await keepIn(ONCE, cache, key, w.sha256, bytes, { name: onceName(p) }));
   } finally {
     release();
   }
@@ -932,7 +943,7 @@ async function carryOver() {
     return recPut("migration", { error: catalogOk ? "unsupported" : "catalog-cap" });
   }
   await reconcileMove();
-  const cur = await caches.open(CACHE);
+  const cur = await caches.open(CACHE), names = new Set([...oncePaths].map(onceName)), had = new Set(await recGet("once"));
   for (const name of await offlineSources()) {
     const cache = await caches.open(name), keys = new Map();
     // (enumeration bounded, the correctness review; an entry not of this build's LAZY is useless to it, and deleted)
@@ -941,9 +952,14 @@ async function carryOver() {
       const p = new URL(k.url).pathname;
       if (lazyKey.get(p) === k.url) keys.set(p, k);
       else {
-        // (what this build keeps once used, kept by an older build with the offline download: kept so from now on)
-        const r = oncePaths.has(p) && (await cache.match(k));
-        if (r && onceFit(r)) await onceKeep(p, r.body).catch(() => {});
+        // (what this build keeps once used, kept by an older build with the offline download: moved to ONCE; if that
+        // can't take it now, it stays here, and is served from here, onceHit; one of another build's bytes goes)
+        if (oncePaths.has(p) && !(await onceKeep(p, (await cache.match(k))?.body).catch(() => false))) {
+          await entryVerified(cache, k, p);
+          if (await cache.match(k)) continue;
+        }
+        // (its name noted, for onceRenew)
+        if (names.has(onceName(p)) && !had.has(onceName(p))) await recPut("once", [...had.add(onceName(p))]);
         await cache.delete(k);
       }
     }
@@ -1014,7 +1030,14 @@ async function keepUp() {
   for (const it of items) (need.stored += it.stored), (need.transfer += it.transfer);
   const over = need.stored > 1.25 * keep.consent.stored || need.transfer > 1.25 * keep.consent.transfer;
   await recPut("keep", { ...keep, paused: over ? "consent" : undefined, need: over ? need : undefined });
-  if (!over) await startFetch(items.map((it) => it.id), null, true);
+  if (over) return;
+  onceRenew().catch(() => {});
+  await startFetch(items.map((it) => it.id), null, true);
+}
+// (and of the files kept once used, those that were here and are others in this build; not in the offline queue)
+async function onceRenew() {
+  const rows = await ledgerTx(ONCE, (s, rows) => rows), had = new Set([...((await recGet("once")) ?? []), ...rows.map((r) => r.name)]);
+  for (const p of oncePaths) if (had.has(onceName(p)) && !rows.some((r) => r.digest === wanted.get(p).sha256)) await onceFetch(p).catch(() => {});
 }
 
 // the API (§4, §9): a closed grammar, this build only, from a same-origin window client, answered on its port

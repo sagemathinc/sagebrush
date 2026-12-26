@@ -12,6 +12,7 @@ import { TRASH, nameOf, splitExt } from "./paths";
 import { syncSection } from "./sync-panel";
 import { learnMore } from "../docs-link";
 import { needsOnce } from "../needs-once.js";
+import { keepChunks } from "../keep-chunk.js";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
 import { PixelBudget, imageSizeOf } from "../image-size";
 import { svgPreviewWhy } from "./svg-budget";
@@ -317,8 +318,10 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
     // (closing the panel while the PDF loads stops the load: nothing drawn into the closed panel)
     const stop = new AbortController();
     onClose(() => stop.abort());
+    const used = keepChunks(PDF_CHUNK, PDF_WORKER);
     try {
       const m = await import(host.assetUrl(PDF_CHUNK));
+      used();
       if (closed) return;
       body.append(box);
       const viewer = await m.mountPdfViewer(box, bytes, stop.signal);

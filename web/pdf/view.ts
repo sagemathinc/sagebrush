@@ -5,6 +5,7 @@
 import "./polyfill";
 import * as lib from "../vendor/pdfjs/pdf.min.mjs";
 import { needsOnce } from "../needs-once.js";
+import { keepChunks } from "../keep-chunk.js";
 import { drawScale, fitScale as fitFor, shownWidth, STEP, stepFrom, zoomStep } from "./zoom";
 
 const pdfjs: any = lib;
@@ -21,8 +22,10 @@ const here = (name: string) => new URL(name, import.meta.url).href;
 // (whether one of them couldn't be had offline: it is kept only once a PDF needed it, web/build.ts KEPT_ONCE)
 let lacking = false;
 const fetchBytes = async (name: string) => {
+  const used = keepChunks(name);
   const r = await fetch(here(name)).catch((e) => { lacking ||= navigator.onLine === false; throw e; });
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  used();
   return new Uint8Array(await r.arrayBuffer());
 };
 // (the CMaps' pack: a 4-byte little-endian length, that many bytes of JSON { name: [offset, length] } with offsets

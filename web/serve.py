@@ -10,6 +10,8 @@ For a test that must see what reaches the server (G-10, web/test-runner.mjs), tw
   SB_SERVE_LOG=<file>         each request appended as a JSON line: method, path, and its Cookie and Referer
   SB_SERVE_OVERRIDES=<file>   JSON {path: {"file": <a file served instead>} | {"status": 302, "location": <url>}
                               | {"status": <another status>} (an empty body)
+                              | {"file": <a file>, "until": <a path>, "hold": "headers" or "body"} (that file, its headers,
+                              or the second half of its bytes, only once there is something at the path)
                               | {"bytes": <n>, "hang": <bool>} (n bytes with no Content-Length, then, if hang, it never ends)},
                               read on each request (so a test can change it), for that exact path, query included
 Without them it serves as before."""
@@ -119,12 +121,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return True
         if "file" in rule:
             body = open(rule["file"], "rb").read()
+
+            def hold(what):
+                while rule.get("hold") == what and not os.path.exists(rule["until"]):
+                    time.sleep(0.05)
+            hold("headers")
             self.send_response(200)
             self.send_header("Content-Type", self.guess_type(self.path.split("?")[0]))
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                self.wfile.write(body[:len(body) // 2])
+                self.wfile.flush()
+                hold("body")
+                self.wfile.write(body[len(body) // 2:])
             return True
         return False
 
