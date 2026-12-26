@@ -1942,14 +1942,15 @@ export class VolumeSync {
         const was = baseFiles[p];
         // (what both were made from has to be sure)
         const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
-        if (!this.o.merge || unsure.has(p) || journal.elsewhere(p).length > 0 || (await this.files.foreign?.(p))) return null;
+        if (!this.o.merge || (was !== undefined && unsure.has(p)) || journal.elsewhere(p).length > 0 || (await this.files.foreign?.(p))) return null;
         const mine = await this.files.read(p);
         if ((await sha256(mine)) !== now) return null;
         // (both had it before they met here. What is here may be what the volume had once: another device brought the same file
-        //  there, and changed it since. Then the volume's is the later one)
+        //  there, and changed it since. Then the volume's is the later one. Not after a pull that was cut short: the person may
+        //  have undone what it wrote. The same cells' results are put together all the same, nothing goes by that)
         const base = was !== undefined && from ? await repo.read(from, p, this.fetch).catch(noLonger) : null;
         if (was !== undefined && !(base && (await sha256(base)) === was)) return null;
-        const both = this.o.merge(p, base, mine, theirs) ?? (was === undefined && (await this.earlier(line, p, mine)) ? { bytes: theirs } : null);
+        const both = this.o.merge(p, base, mine, theirs) ?? (was === undefined && !unsure.has(p) && (await this.earlier(line, p, mine)) ? { bytes: theirs } : null);
         return both && { bytes: both.bytes, mine: both.keepCopy ? mine : null };
       };
       const readAhead = async (from: number) => {
@@ -2076,7 +2077,9 @@ export class VolumeSync {
             const one = await bothOf(p, now, bytes, sha), both = one?.bytes, is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
             const by = one?.mine ? kept?.copy ?? copyName(as(p)) : null, safe = !one?.mine || (by !== null && (await copied(by, one.mine, now, kept?.sha ?? null)));
             if (by !== null && safe) kept = { copy: by, sha: now };
-            if (both && is && safe && this.join(base, p, { ...note, is }) && (await this.noteKept())) {
+            // (one nothing was known of before has no version both started from, so nothing to note: cut short, the journal says what was
+            //  taken, or the two meet anew)
+            if (both && is && safe && (baseFiles[p] === undefined || (this.join(base, p, { ...note, is }) && (await this.noteKept())))) {
               const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
               if (!put) continue;
               // (what the volume has, if nothing of ours is left to send)

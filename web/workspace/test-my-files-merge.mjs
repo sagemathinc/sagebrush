@@ -393,6 +393,57 @@ for (const typed of [false, true]) {
   ok(b.puts.includes(copy) && b.puts.includes("n.ipynb"), "…and neither taken for one read from Cloud", b.puts);
   ok(t.state === "idle" && !t.conflicts.length && r.state === "idle" && !r.conflicts.length && b.files.size === 2, "…said once, and at rest", [t, r]);
 }
+// ---- …and one cut short as it met Cloud's files for the first time: nothing is noted then of what it put together
+const firstCut = async (then, { closed = false } = {}) => {
+  const base = memClient(), vid = await VolumeSync.create(base, mockCore, "pass"), two = [];
+  let broken = false, lost = false;
+  for (const name of ["a", "b"]) {
+    const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
+    const own = {
+      async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
+      sha: is, async read(p) { return files.get(p); },
+      async write(p, b, expect) { if (broken && p === "z.txt") throw new Error("the disk is full"); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost = closed && broken; return true; },
+      async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },
+      async rename(from, to) { files.set(to, files.get(from)); files.delete(from); return "done"; },
+    };
+    const put = (p, t) => void (t === null ? files.delete(p) : files.set(p, typeof t === "string" ? enc.encode(t) : t)), txt = (p) => (p.endsWith(".ipynb") ? brief(dec.decode(files.get(p))) : dec.decode(files.get(p)).trimEnd());
+    const open = async () => new VolumeSync(own, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, "pass"), device: name, merge: mergeBoth, store: { get: (k) => m.get(k) ?? null, set: (k, v) => void (lost || m.set(k, v)) } });
+    two.push({ files, put, all: () => [...files.keys()].map((p) => (/conflict/.test(p) ? "copy" : p) + ": " + txt(p)).sort().join("; "), open, sync: await open() });
+  }
+  const [a, b] = two;
+  a.put("t.txt", "old\n"); a.put("z.txt", "z\n");
+  await a.sync.sync();
+  a.put("n.ipynb", book([cell("p", "1"), cell("q", "2", { out: "two", n: 2 })])); a.put("t.txt", "new\n");
+  await a.sync.sync();
+  b.put("n.ipynb", book([cell("p", "1", { out: "one", n: 1 }), cell("q", "2")])); b.put("t.txt", "old\n");
+  broken = true;
+  const s = await b.sync.sync(), was = b.all();
+  broken = lost = false;
+  if (s.state !== "error" || was !== "n.ipynb: p:1:one / q:2:two; t.txt: new") return "not as this test needs it: " + s.state + " " + was;
+  if (closed) b.sync = await b.open();
+  await then(a, b);
+  for (let i = 0; i < 2; i++) for (const x of [b, a]) { const r = await x.sync.sync(); if (r.state !== "idle") return "not at rest: " + J(r); }
+  return a.all() === b.all() ? a.all() : "not the same: " + a.all() + " / " + b.all();
+};
+{
+  const N = "n.ipynb: p:1:one / q:2:two", Z = "z.txt: z";
+  let r = await firstCut(() => {});
+  ok(r === `${N}; t.txt: new; ${Z}`, "a first sync, put together and cut short: the next one goes on, and makes no copy", r);
+  r = await firstCut((_a, b) => { b.put("t.txt", "mine\n"); b.put("n.ipynb", book([cell("p", "1+1"), cell("q", "2")])); });
+  ok(r === `n.ipynb: p:1+1: / q:2:; t.txt: mine; ${Z}`, "…both edited here before the next one: edits of what was put together, so no copy", r);
+  r = await firstCut((_a, b) => { b.put("t.txt", "mine\n"); b.put("n.ipynb", book([cell("p", "1+1"), cell("q", "2")])); }, { closed: true });
+  ok(r === `copy: mine; copy: p:1+1: / q:2:; n.ipynb: p:1: / q:2:two; t.txt: new; ${Z}`, "…closed before it was known to be written, and both edited: Cloud's, and the person's beside it", r);
+  r = await firstCut((_a, b) => b.put("t.txt", "old\n"), { closed: true });
+  ok(r === `copy: old; ${N}; t.txt: new; ${Z}`, "…closed there, and the text put back as it was: that is the person's, and stays", r);
+  r = await firstCut(() => {}, { closed: true });
+  ok(r === `${N}; t.txt: new; ${Z}`, "…closed there, and nothing edited: no copy", r);
+  r = await firstCut(async (a) => { a.put("t.txt", "newer\n"); await a.sync.sync(); });
+  ok(r === `${N}; t.txt: newer; ${Z}`, "…one edited again in the other browser: that one", r);
+  r = await firstCut(async (a) => { a.put("t.txt", null); a.put("n.ipynb", null); await a.sync.sync(); });
+  ok(r === `${N}; ${Z}`, "…both deleted in the other browser: the notebook with this one's own result stays", r);
+  r = await firstCut((_a, b) => { b.put("t.txt", null); b.put("n.ipynb", null); });
+  ok(r === Z, "…both deleted here: they stay deleted", r);
+}
 // ---- what both were made from is no longer in the volume: two files, and the sync comes to rest. And what is kept of a file
 //      put together goes with the record of the volume (forget)
 for (const status of [404, 410]) {
