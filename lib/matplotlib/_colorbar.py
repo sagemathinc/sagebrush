@@ -178,6 +178,8 @@ class Colorbar:
                    Image(_png_url(px), 0.0, 1.0, lo, hi, first_row_y=hi, what=what))
         self.vmin, self.vmax = lo, hi
         ends = (hi, lo) if turned else (lo, hi)
+        # (its ticks and their labels shown on its own side, whatever tick_params hid before, as matplotlib's)
+        cax._ticks_shown(a)
         if first:
             for v in "xy":
                 cax._opts.pop(v + "warp", None)

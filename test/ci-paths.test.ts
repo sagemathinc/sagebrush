@@ -122,7 +122,7 @@ test("the site's articles and blog are web's core: the web jobs and checks, not 
     const o = classify([f]);
     assert.deepEqual(suites(o), { node: "true", web: "true", modes: "false", engine_smoke: "false", docs_only: "false" }, f);
     assert.deepEqual([o.wasm_build, o.engine_full, o.engine_cpython, o.unsafe_sweep], ["false", "false", "false", "false"], f);
-    assert.deepEqual(JSON.parse(o.web_groups).length, 10, f);
+    assert.deepEqual(JSON.parse(o.web_groups).length, 11, f);
   }
 });
 
@@ -159,10 +159,10 @@ test("the size comparison's own inputs are never docs-only", () => {
 test("the CPython package's own Python selects engine-cpython, not the engine's Rust jobs (#862's 624 s engine-rust)", () => {
   const o = (files: string[]) => { const r = classify(files); return { engine_smoke: r.engine_smoke, engine_cpython: r.engine_cpython, node: r.node }; };
   // (its sources and its tests: engine-cpython only, and no fallback)
-  for (const f of ["engine/py/python/sagebrush/cli.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py"])
+  for (const f of ["engine/py/python/sagebrush/cli.py", "engine/py/python/sagebrush/remote/fd.py", "engine/py/test_remote_fd.py"])
     assert.deepEqual(o([f]), { engine_smoke: "false", engine_cpython: "true", node: "false" }, f);
-  // (#862 exactly: those, and web notebook files)
-  const pr862 = ["engine/py/python/sagebrush/remote/enroll.py", "engine/py/python/sagebrush/remote/pair.py", "engine/py/test_remote_pair.py",
+  // (those beside web notebook files, as in #862)
+  const pr862 = ["engine/py/python/sagebrush/remote/fd.py", "engine/py/python/sagebrush/cli.py", "engine/py/test_remote_fd.py",
     "web/notebook/remote-terminal-view.ts", "web/notebook/test-host-terminal-view.mjs", "web/test-remote-host-page.mjs"];
   assert.equal(classify(pr862).engine_smoke, "false");
   assert.equal(classify(pr862).engine_cpython, "true");
@@ -204,7 +204,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
           printf '%s' engine/py/test_printed.py
   engine-cpython:
     steps:
-      - run: python3 engine/py/test_remote_pair.py
+      - run: python3 engine/py/test_remote_fd.py
 `);
   const env = { CI_PATHS_ROOT: root };
   for (const path of ["engine/py/test_matrix_checks.py", "engine/py/test_other_checks.py", "engine/py/test_a.py", "engine/py/test_b.py", "engine/py/test_continued.py"]) {
@@ -214,7 +214,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
     assert.equal(result.engine_smoke, "false", path);
     assert.equal(result.web, "false", path);
   }
-  for (const path of ["engine/py/test_remote_pair.py", "engine/py/test_commented.py", "engine/py/test_mentioned.py", "engine/py/test_printed.py", "engine/py/test_matrix_checks.py.bak"])
+  for (const path of ["engine/py/test_remote_fd.py", "engine/py/test_commented.py", "engine/py/test_mentioned.py", "engine/py/test_printed.py", "engine/py/test_matrix_checks.py.bak"])
     assert.equal(classify([path], "", env).node, "false", path);
   // A new command needs no matching classifier edit or hard-coded filename.
   writeFileSync(workflow, `jobs:\n  checks:\n    steps:\n      - run: node dist/src/cli.js engine/py/test_future.py\n  other:\n    steps: []\n`);
@@ -243,9 +243,9 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   // script, test_workspace_tools.py's schema and normPath, test_audit.py's
   // modsym fixture, and a root Cargo manifest (none today; the rule is
   // tested here, since engine/Cargo.lock is engine/'s)
-  // the page's modules the remote tests run under bun (test-pair-runner.mjs), and what
-  // it imports
-  for (const f of ["web/notebook/pair-tunnel.js", "web/notebook/remote-client.js", "web/notebook/remote-kernel.js", "web/notebook/test-pair-runner.mjs", "src/wave-policy.ts"])
+  // the page's modules the remote tests run under bun (remote_test_signer.mjs's
+  // reference)
+  for (const f of ["web/notebook/remote-client.js", "src/wave-policy.ts"])
     assert.equal(cp([f]), "true", f);
   // bench/core's tests (test_expected_inputs.py against the engine wheel, test_runner.py) run in this job
   for (const f of ["bench/core/run.py", "bench/core/expected_inputs.py", "bench/core/drivers/sagebrush_case.py", "bench/core/items.json"])
@@ -259,6 +259,17 @@ test("engine-cpython runs on pull requests that touch the CPython package's inpu
   writeFileSync(list, "README.md\n");
   const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/x" } });
   assert.match(r.stdout, /^engine_cpython=true$/m);
+});
+
+// The released agent's recorded package is read by web/workspace/test-agent-release.mjs, in web-runner: a change to only
+// it runs that job, with no browser group; the other fixtures there don't.
+test("the released agent's package selects web-runner and no browser group", () => {
+  for (const f of ["engine/py/fixtures/sagebrush-agent.json", "engine/py/fixtures/sagebrush-agent-0.9.0.tgz"]) {
+    const r = classify([f]);
+    assert.deepEqual([r.full, r.web, r.web_runner, r.web_matrix], ["false", "true", "true", "[]"], f);
+  }
+  const other = classify(["engine/py/fixtures/sage_colors.json"]);
+  assert.deepEqual([other.web, other.web_runner], ["false", "false"]);
 });
 
 // (plan-size-gate-dispatch-range r2): a dispatch or a schedule has no file list, yet its growth gate always
@@ -693,7 +704,7 @@ test("a train that changes the Agents page, its link to a host, its terminal or 
 });
 
 test("the web jobs by area (CI speed plan option 7): a change inside one area runs that area's suites", () => {
-  const ALL = ["notebook", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
+  const ALL = ["notebook", "reactive", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
   const pick = (files: string[]) => {
     const o = classify(files);
     return { groups: JSON.parse(o.web_groups), runner: o.web_runner, export: o.web_export, lookalike: o.web_lookalike };
@@ -809,14 +820,14 @@ test("a changed suite runs on its own pull request: its `// ci:` job, and the fu
   assert.deepEqual(JSON.parse(classify(["web/board/page.ts"]).web_groups), ["latex", "board-a", "board-b", "board-c", "board-unit"]);
   assert.deepEqual(JSON.parse(classify(["web/board/frame.ts"]).web_groups), ["board-a", "board-b", "board-c", "board-unit"]);
   // (the web-browser jobs: every selected group in exactly one of six jobs (the CI capacity ruling, Nov 22 2026; board
-  // and remote-terminal each in two since Dec 1 2026); latex alone, on its own build; notebook alone, the longest
-  // group; terminal last in its job, since it rebuilds web/dist)
+  // and remote-terminal each in two since Dec 1 2026); latex alone, on its own build; notebook alone; the reactive
+  // notebook with remote-preview, the shortest job, since Dec 25 2026; terminal last in its job, since it rebuilds web/dist)
   const matrix = JSON.parse(classify(["web/index.html"]).web_matrix);
   assert.deepEqual(matrix, [
     { name: "board", groups: "board-a board-c" },
     { name: "board-b", groups: "board-b board-unit preload" },
     { name: "notebook", groups: "notebook" },
-    { name: "remote-preview", groups: "remote-preview" },
+    { name: "remote-preview", groups: "reactive remote-preview" },
     { name: "terminal", groups: "space terminal" },
     { name: "latex", groups: "latex" },
   ]);
@@ -1008,7 +1019,7 @@ test("size_inputs: an engine source is a gate input, on a track and on master", 
 
 test("wasm_build: what the modules are built from or handled by builds them on a pull request; every other event builds", () => {
   const build = (files: string[], env: Record<string, string> = {}) => classify(files, "", env).wasm_build;
-  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs",
+  for (const f of ["engine/poly/src/lib.rs", "wasm/pins.json", "Cargo.lock", "scripts/build-mp.mjs", "scripts/build-raster.mjs", "scripts/build-skltree.mjs", "scripts/build-algos.mjs",
     "scripts/wasm-fetch.mjs", "scripts/wasm-artifact.mjs", "scripts/wasm-publish.mjs", ".github/actions/wasm-modules/action.yml",
     ".github/workflows/ci.yml"]) {
     assert.equal(build([f]), "true", f);

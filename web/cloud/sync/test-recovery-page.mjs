@@ -12,6 +12,8 @@
 //   - a new recovery code: whichever step fails, one of the two codes opens what the page says it does, over a reload;
 //   - a removal whose drive key couldn't be sealed for the next epoch is unfinished, for every browser, until it is;
 //   - an account whose key chain this browser has seen isn't begun anew because the server has none;
+//   - My files' drive: with no keys here nothing is made; it's claimed as the account's only once its key is stored, however
+//     often that fails before, and it is the same one then; one from before the key chain isn't the account's any more;
 //   - a browser that was removed knows it from its own copy of the chain, and keeps its place in it.
 //   CHROME=google-chrome node web/cloud/sync/test-recovery-page.mjs
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -28,7 +30,7 @@ const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + J(detail)?.slice(0, 700) : "")); if (!c) failures++; };
 const acct = (n) => `9b7f0000-00${String(n).padStart(2, "0")}-4e2e-8e2e-e2e2e2e2e2${String(n).padStart(2, "0")}`;
-const ACCOUNTS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map(acct);
+const ACCOUNTS = Array.from({ length: 28 }, (_, i) => acct(i + 1));
 const R2 = { R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) };
 const C = await startCloud({ accounts: ACCOUNTS, cloud: true, bindings: { SYNC_E2E: "1", ...R2 } });
 
@@ -36,6 +38,9 @@ const dir = mkdtempSync(join(tmpdir(), "sb-recovery-")), entry = join(dir, "entr
 writeFileSync(entry, [
   `export * as K from ${J(join(ws, "e2e", "device-keys.ts"))};`,
   `export { VolumeKeys, openAll, sealAgain, unfinished } from ${J(join(ws, "e2e", "volume-keys.ts"))};`,
+  `export { DriveKeys } from ${J(join(ws, "my-files-keys.ts"))};`,
+  `export { CloudClient } from ${J(join(ws, "cloud-client.ts"))};`,
+  `export { mockCore } from ${J(join(ws, "cloud-core-mock.ts"))};`,
   `export { e2eAccountOf } from ${J(join(ws, "e2e-here.ts"))};`,
   `export { accountHash } from ${J(join(here, "../../sync-protocol/protocol.ts"))};`,
 ].join("\n"));
@@ -597,14 +602,53 @@ try {
     ok(r.ok?.s === "none" && r.ok.n === 26, "(where nothing was seen, it is)", r);
   }
 
+  // ---- My files' drive is the account's only once its key is stored
+  {
+    const A = acct(7), one = await open(await site(A), null), two = await open(await site(A), null);
+    const drive = `window.client = new CloudClient("", { device: () => drive.device() }); client.account = ${J(createHash("sha256").update("sagebrush-account\n" + A).digest("hex"))}; window.drive = new DriveKeys({ account: ${J(A)}, core: mockCore, client, chunk: async () => ({ ...K, VolumeKeys, openAll, sealAgain, unfinished }) });
+      window.calls = []; window.answer = null; const real = window.fetch; window.fetch = async (u, i) => { const m = i?.method ?? "GET", p = new URL(String(u), location.href).pathname; if (m !== "GET") calls.push(m + " " + p.replace(/[a-z2-7]{26}/, "V")); const a = m === "PUT" && p.includes("/e2e/volume-key/") ? answer : null; return a ? new Response(JSON.stringify(a.json), { status: a.status, headers: { "content-type": "application/json" } }) : real(u, i); };
+      window.tries = async (own) => { try { const o = await drive.open(own); return { vid: o.vid, repo: !!o.repo }; } catch (e) { return { need: e.need ?? null, code: e.code ?? null }; } };`;
+    // (a drive the account had before its key chain, whose key isn't in it)
+    const before = (await one.run(`${drive} const { config } = await mockCore.newVolume(), b64 = btoa(String.fromCharCode(...config)), h = new Uint8Array(await crypto.subtle.digest("SHA-256", config)); const { vid } = await client.createVolume({ sealed_meta: "", config: b64, key_commitment: hex(h) }); return [vid, await client.claimOwnVolume(vid), await client.ownVolume()]`)).ok;
+    ok(before?.[0] === before?.[1] && before?.[0] === before?.[2], "(a drive from before the key chain is the account's own)", before);
+    r = await one.run(`calls.length = 0; return [await drive.need(), await tries(null), calls]`);
+    ok(J(r.ok) === J(["setup", { need: "setup", code: null }, []]), "no keys yet: My files asks to be set up, and nothing is made", r);
+    r = await one.run(`const m = await K.DeviceKeys.create("one", acct); await m.confirm(); return client.ownVolume()`);
+    ok(r.ok === null, "with a key chain, that drive isn't the account's own any more", r);
+    r = await one.run(`calls.length = 0; answer = { status: 503, json: {} }; const a = await tries(null), own1 = await client.ownVolume(); answer = { status: 401, json: { error: "fresh_auth_required" } }; const b = await tries(null), own2 = await client.ownVolume(); return { a, own1, b, own2, calls: [...calls] }`);
+    ok(r.ok?.a.need === null && r.ok.own1 === null && r.ok.b.need === "sign_in" && r.ok.own2 === null && r.ok.calls.filter((c) => /\/volumes$/.test(c)).length === 1, "its key couldn't be stored, or the sign-in isn't recent: not the account's drive yet, and no second one is made", r);
+    r = await one.run(`calls.length = 0; answer = null; const o = await tries(null); return { o, own: await client.ownVolume(), calls, again: await tries(o.vid) }`);
+    ok(r.ok?.o.repo && r.ok.own === r.ok.o.vid && r.ok.again.repo && r.ok.calls.length === 2 && r.ok.calls[0].startsWith("PUT ") && r.ok.calls[0].includes("/e2e/volume-key/"), "then its key is stored first, and it is claimed after; and it opens again", r);
+    const mine = r.ok?.own;
+    ok(!!mine && mine !== before?.[0], "and it is another than the drive from before, which nothing asks about", { r, before });
+    r = await one.run(`const k = await client.claimOwnVolume(${J(before?.[0])}).then((v) => v, (e) => e.status + " " + e.code); return [k, await client.ownVolume(), (await client.head(${J(before?.[0])})).generation]`);
+    ok(r.ok?.[0] === "409 conflict" && r.ok[1] === mine && r.ok[2] === 0, "that one can't be the account's again, and is still stored", r);
+    r = await one.run(`const { config, key } = await mockCore.newVolume(), h = new Uint8Array(await crypto.subtle.digest("SHA-256", config)); const { vid } = await client.createVolume({ sealed_meta: "", config: btoa(String.fromCharCode(...config)), key_commitment: hex(h) }); await new VolumeKeys(await load()).store(vid, key); return [await client.claimOwnVolume(vid), await client.ownVolume()]`);
+    ok(J(r.ok) === J([mine, mine]), "nor can one made later, whose key is in the chain: the first stays", r);
+    r = await two.run(`${drive} return [await drive.need(), await tries(${J(mine)}), calls]`);
+    ok(J(r.ok) === J(["approve", { need: "approve", code: null }, []]), "another browser asks to be approved, and changes nothing", r);
+  }
+
   // ---- the waiting list, as a browser asks for it
   {
     const A = acct(6), vid = await volume(A), one = await open(await site(A), vid), two = await open(await site(A), vid);
     await begin(one);
     r = await one.run(`return (await load()).waitingEnrollments()`);
     ok(J(r.ok) === J([]), "no browser waits", r);
-    const s = (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
-    ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([s]), "one that asks is seen by the account's others");
+    const start = async () => (await two.run(`window.en = await K.DeviceKeys.enroll("two", acct); return en.session`)).ok;
+    const waits = async (want) => { let r; for (let i = 0; i < 40; i++) { r = await one.run(`return (await load()).waitingEnrollments()`); if (J(r.ok) === J(want)) return true; await new Promise((ok) => setTimeout(ok, 100)); } return r; };
+    const first = await start();
+    ok(!!first && (await waits([first])) === true, "one that asks is seen by the account's others");
+    await two.run(`await en.cancel(); return 1`);
+    r = await waits([]);
+    ok(r === true, "and not once it gave up", r);
+    r = await two.run(`let sent = 0; try { await K.DeviceKeys.enroll("two", acct, async (m, p, x) => { const r = await K.sameOrigin(m, p, x); if (m === "POST" && p.endsWith("/1")) { sent = r.status; throw new Error("no answer"); } return r; }); } catch { return sent; }`);
+    ok(r.ok === 201 && (await waits([])) === true, "nor one whose request got no answer", r);
+    const lost = await start();
+    r = await waits([lost]);
+    // (as after a reload: nobody there gave the earlier one up)
+    const s = await start(), only = await waits([s]);
+    ok(r === true && s !== lost && only === true, "one that begins again waits once, with its last try", [r, only]);
     await one.run(`window.ap = await (await load()).approveEnrollment(${J(s)}, { pollMs: 50 }); return 1`);
     ok(J((await one.run(`return (await load()).waitingEnrollments()`)).ok) === J([]), "and not once one of them has answered");
     r = await one.run(`const k = await load(), out = []; for (const seq of [1000, 0]) { const real = k.t; k.t = async (m, p, ...a) => { const r = await real(m, p, ...a); return { ...r, json: { ...r.json, seq } }; }; await k.waitingEnrollments(); out.push(k.behind); k.t = real; } await k.waitingEnrollments(); return [...out, k.behind];`);

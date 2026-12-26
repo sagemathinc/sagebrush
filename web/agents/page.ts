@@ -17,11 +17,12 @@
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
+import { isHostChat } from "../workspace/hostlink/sign-out";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
 import "./page/host-files";
-import { newChatMenu } from "./page/host-agents";
+import { awaited, newChatMenu } from "./page/host-agents";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";
@@ -49,8 +50,6 @@ import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
 import { mountLayout } from "./layout";
-import { AgentLeg, legKey, listComputers, pageLegUrl, removeComputer, type LegEnd } from "../workspace/agent-relay";
-import { chatHere } from "./chat-here";
 import { filesIcon, modeSwitch, answerAgentsLive } from "../workspace/mode-switch";
 import "../workspace/files-toggle";
 import "../workspace/entry-url";
@@ -65,7 +64,7 @@ import { mountVersionStamp } from "../version";
 import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
-import { agentUi, checkOtherTab, mountPairing, runnerBar, setConn, wireConnBar } from "./page/connection";
+import { agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
 import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
@@ -78,8 +77,9 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
+import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
+import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -105,7 +105,7 @@ import "./page/host-term";
 import { composerHighlight, composerRender } from "./page/addresses";
 import { setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setChatHereSection, setConnectedHere, setConnectingTo, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWaitingFor, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -122,7 +122,6 @@ declare const __SB_LATEX__: boolean | undefined;
 //  it had to save saved, nothing written after, its agent let go; and Back to it finishes what it was still saving, then
 //  loads the page afresh, everything from storage as on any reload. The pages this one shares its parts with (Files,
 //  boards) keep their documents: a kernel or unsaved work may be in them)
-let leg: AgentLeg | null = null; // (Chat here's connection, being made or a pairing's)
 let back = loading(), stopped = false;
 let chatsHere = false; // (chats of the classic page, or a draft, that storage refused as it went: in this document alone)
 started();
@@ -146,7 +145,6 @@ addEventListener("pagehide", (e) => {
   if (refused || draftsUnkept()) chatsHere = true;
   agentUi?.cached();
   stopSession();
-  leg?.close(); // (one not yet a pairing's: Chat here still connecting)
   watchUse();
 });
 function watchUse() {
@@ -471,6 +469,7 @@ try {
 renderHeader();
 // (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
 let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+mountReadPlaces();
 firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
@@ -524,24 +523,6 @@ async function openWorkspace(again = false): Promise<boolean> {
 }
 await openWorkspace();
 
-// (Chat here's section of the Connect dialog: your computers; its attempts adopt their pairing into agentUi)
-const chatHereSection = chatHere({
-  list: () => listComputers(),
-  async open(r) {
-    const key = await legKey();
-    if (over) throw new Error("the page left");
-    const to = (leg = new AgentLeg({ remoteId: r.remote_id, url: pageLegUrl(r.remote_id, "agent"), key }).start());
-    const ended = await new Promise<LegEnd | null>((res) => { to.on("open", () => res(null)); to.on("end", (e) => res(e)); });
-    // (the runner's notices: its words, as they are)
-    to.on("notice", (t) => toast(t, 6000));
-    return { link: to, ended };
-  },
-  onConnecting(r) { setConnectingTo(r.name); setWaitingFor(false); setConn(null); renderHeader(); },
-  onWaiting(r) { setConnectingTo(r.name); setWaitingFor(true); renderHeader(); },
-  onFailed(r, e) { setConnectingTo(null); setWaitingFor(false); setConn(runnerBar(r.name, e)); renderHeader(); },
-  remove: (r) => removeComputer(r.remote_id),
-}, () => agentUi);
-setChatHereSection(chatHereSection);
 for (const t of ["focusin", "pointerdown", "keydown", "input"]) $("#artifacts").addEventListener(t, () => { setPersonIn(openArtifact); }, true);
 if (workspace && !over) mountPairing(workspace);
 // (a Files tab this page opened asks whether its agent is still connected here, to come back to this tab: #1620)
@@ -605,6 +586,9 @@ renderHeader();
     save();
     renderAll();
   }
+  // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it.
+  //  Said already with a message that wasn't sent for it: that stays)
+  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)
@@ -617,8 +601,9 @@ mountLayout();
 {
   // (drawn already, and read since: left where it is)
   const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  keepPlace();
   renderAll();
-  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+  if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
 //  come in the message box, and Enter send them)

@@ -13,7 +13,7 @@
 import { newWaveState, waveDecide, waveRecord, waveRunResult, waveInvalid, waveEnvelopeInvalid, jsonUtf8Bytes, sameDecision, WAVE_CAPS } from "../../src/wave-policy.ts";
 import { setTestHooks as setGateHooks } from "./remote-gate.js";
 import { payloadOf } from "./remote-kernel.js";
-import { PreviewGateway } from "./remote-ui.js";
+import { PreviewGateway } from "./remote-preview-fixture.js";
 import { requestRemoteRun } from "./stop-guard.js";
 import { page } from "./test-remote-gate.mjs";
 import { Reactive } from "../../src/notebook-reactive.ts";

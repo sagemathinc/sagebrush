@@ -12,22 +12,32 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 
 | Who | Through | What they may do |
 |---|---|---|
-| The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. |
+| The person | the page (`memory.*` verbs) | Write any kind. Their decision or profile note is **confirmed**. They pin, confirm, approve briefs, archive, and edit in place. Every edit goes into the change log (`changes.json`) and can be undone exactly. A note with the scope `global` they write and change in the page only, which signs it ([global.md](global.md)): these verbs refuse it. |
 | An agent | its tools (`memory_index`, `memory_search`, `memory_read`, `memory_write`, `memory_archive`, `memory_brief`) | Write any kind. Its decision or profile note is **relayed** until the person confirms it. It changes a note by writing a new version (`replaces`), and archives only notes its own conversation wrote. `memory_search` leaves out a note a newer one replaced, and says how many (`replaced: true` has them). Claude Code's own auto memory is off here, so there is one memory. |
 
 - The host stamps every note: its id, time, author, and source conversation (from the tool call's token, never from the arguments).
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
+- An agent's new version of its own note replaces it at once. Not if the person confirmed, pinned, approved or edited that note: then it waits for them. An agent doesn't put away a note the person confirmed or edited.
 
 **Refused**
-- What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused.
+- What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused. One the host learns later is masked too.
 - A note over 16,000 characters.
-- A private note in the global scope.
+- A private note in the global scope: a global note is on every host and in the page ([global.md](global.md)).
+- A note past 5,000 for this host, or 5,000 for every host (the person's own writing: 1,000 more). Those put away or replaced aren't counted.
 - An agent's writes past 120 an hour. The person is told; past 30 an hour, the write is kept with a warning.
 
 **Briefs**
 - A brief is given to an agent exactly as the person approved it: its fingerprint.
 - An edited brief isn't given until it's approved again.
 - A newer draft waits, and the brief says so.
+
+**Many notes at once**
+- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped; the same lesson with other triggers, or the same line with other words, is refused, and why is said. A brief of another name is another note. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile. An upload or a confirmation whose caller has gone stops there: what was made is one upload in the log, to be undone or gone on with, and the rest still waits. An undo goes on to its end.
+- What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its briefs approved in the words they have there, are theirs here. Nothing is ever pinned by a file.
+- A note the file marks `private` stays private, on the one host it's uploaded to.
+- A note with the global scope is refused, and why is said: notes for every host are uploaded in the page.
+- `memory.confirm` confirms many that wait, each in the version the person was shown.
+- Both of these need a paired device's channel. No agent's tool does either.
 
 **What an agent sees**
 

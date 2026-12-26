@@ -9,7 +9,7 @@ That doesn't make everything invisible. Each change is encrypted on its own, so 
 
 Sync is still being tested, and isn't offered everywhere yet: where it isn't, the Sync panel says that sync isn't available on this site, and nothing syncs.
 
-An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, but it stays on the server, and the server can read it, until it's deleted. When you turn sync on, your files go up again, encrypted. A notebook that synced with the test version doesn't sync yet: it stays, with its history, in the browser that has it.
+An earlier test version of sync wasn't end-to-end encrypted. This version never uses what that one stored, but it stays on the server, and the server can read it, until it's deleted. When you turn sync on, your files go up again, encrypted, and each notebook goes up again, with its history, from a browser that has it. If one of your browsers had changes that no other has yet, sync says that they aren't here until you open Sagebrush in that browser once.
 
 ## What's hidden from the server {#hidden}
 
@@ -37,7 +37,6 @@ An attacker who got a copy of the server's stored sync records would learn the s
 These are encrypted on the way and at rest, but Sagebrush's server can read them today. Making each of them end-to-end is planned:
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
-- **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
 
 ## The limits {#limits}
 

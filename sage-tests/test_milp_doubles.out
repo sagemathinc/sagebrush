@@ -1,0 +1,1316 @@
+codex GLPK row 1.141592654 3.141592654 2
+codex GLPK max 1.141592654 3.141592654 2
+codex HiGHS row 1.141592654 3.141592654 2
+codex HiGHS max 1.141592654 3.141592654 2
+most GLPK pi*1/4 /2 row 2 0.7853981634 2
+most GLPK pi*1/4 /4 row 4 0.7853981634 4
+most GLPK pi*1/4 /2 max 2 0.7853981634 2
+most GLPK pi*1/4 /4 max 4 0.7853981634 4
+most GLPK pi*1/2 /2 row 2 1.570796327 2
+most GLPK pi*1/2 /4 row 4 1.570796327 4
+most GLPK pi*1/2 /2 max 2 1.570796327 2
+most GLPK pi*1/2 /4 max 4 1.570796327 4
+most GLPK pi*1 /2 row 2 3.141592654 2
+most GLPK pi*1 /4 row 4 3.141592654 4
+most GLPK pi*1 /2 max 2 3.141592654 2
+most GLPK pi*1 /4 max 4 3.141592654 4
+most GLPK pi*2 /2 row 2 6.283185307 2
+most GLPK pi*2 /4 row 4 6.283185307 4
+most GLPK pi*2 /2 max 2 6.283185307 2
+most GLPK pi*2 /4 max 4 6.283185307 4
+most GLPK sqrt2*1/4 /2 row 2 0.3535533906 2
+most GLPK sqrt2*1/4 /4 row 4 0.3535533906 4
+most GLPK sqrt2*1/4 /2 max 2 0.3535533906 2
+most GLPK sqrt2*1/4 /4 max 4 0.3535533906 4
+most GLPK sqrt2*1/2 /2 row 2 0.7071067812 2
+most GLPK sqrt2*1/2 /4 row 4 0.7071067812 4
+most GLPK sqrt2*1/2 /2 max 2 0.7071067812 2
+most GLPK sqrt2*1/2 /4 max 4 0.7071067812 4
+most GLPK sqrt2*1 /2 row 2 1.414213562 2
+most GLPK sqrt2*1 /4 row 4 1.414213562 4
+most GLPK sqrt2*1 /2 max 2 1.414213562 2
+most GLPK sqrt2*1 /4 max 4 1.414213562 4
+most GLPK sqrt2*2 /2 row 2 2.828427125 2
+most GLPK sqrt2*2 /4 row 4 2.828427125 4
+most GLPK sqrt2*2 /2 max 2 2.828427125 2
+most GLPK sqrt2*2 /4 max 4 2.828427125 4
+most GLPK e*1/4 /2 row 2 0.6795704571 2
+most GLPK e*1/4 /4 row 4 0.6795704571 4
+most GLPK e*1/4 /2 max 2 0.6795704571 2
+most GLPK e*1/4 /4 max 4 0.6795704571 4
+most GLPK e*1/2 /2 row 2 1.359140914 2
+most GLPK e*1/2 /4 row 4 1.359140914 4
+most GLPK e*1/2 /2 max 2 1.359140914 2
+most GLPK e*1/2 /4 max 4 1.359140914 4
+most GLPK e*1 /2 row 2 2.718281828 2
+most GLPK e*1 /4 row 4 2.718281828 4
+most GLPK e*1 /2 max 2 2.718281828 2
+most GLPK e*1 /4 max 4 2.718281828 4
+most GLPK e*2 /2 row 2 5.436563657 2
+most GLPK e*2 /4 row 4 5.436563657 4
+most GLPK e*2 /2 max 2 5.436563657 2
+most GLPK e*2 /4 max 4 5.436563657 4
+most GLPK rnd*1/4 /2 row 2 0.1841129821 2
+most GLPK rnd*1/4 /4 row 4 0.1841129821 4
+most GLPK rnd*1/4 /2 max 2 0.1841129821 2
+most GLPK rnd*1/4 /4 max 4 0.1841129821 4
+most GLPK rnd*1/2 /2 row 2 0.3682259642 2
+most GLPK rnd*1/2 /4 row 4 0.3682259642 4
+most GLPK rnd*1/2 /2 max 2 0.3682259642 2
+most GLPK rnd*1/2 /4 max 4 0.3682259642 4
+most GLPK rnd*1 /2 row 2 0.7364519284 2
+most GLPK rnd*1 /4 row 4 0.7364519284 4
+most GLPK rnd*1 /2 max 2 0.7364519284 2
+most GLPK rnd*1 /4 max 4 0.7364519284 4
+most GLPK rnd*2 /2 row 2 1.472903857 2
+most GLPK rnd*2 /4 row 4 1.472903857 4
+most GLPK rnd*2 /2 max 2 1.472903857 2
+most GLPK rnd*2 /4 max 4 1.472903857 4
+most GLPK rnd2*1/4 /2 row 2 0.001329550234 2
+most GLPK rnd2*1/4 /4 row 4 0.001329550234 4
+most GLPK rnd2*1/4 /2 max 2 0.001329550234 2
+most GLPK rnd2*1/4 /4 max 4 0.001329550234 4
+most GLPK rnd2*1/2 /2 row 2 0.002659100469 2
+most GLPK rnd2*1/2 /4 row 4 0.002659100469 4
+most GLPK rnd2*1/2 /2 max 2 0.002659100469 2
+most GLPK rnd2*1/2 /4 max 4 0.002659100469 4
+most GLPK rnd2*1 /2 row 2 0.005318200937 2
+most GLPK rnd2*1 /4 row 4 0.005318200937 4
+most GLPK rnd2*1 /2 max 2 0.005318200937 2
+most GLPK rnd2*1 /4 max 4 0.005318200937 4
+most GLPK rnd2*2 /2 row 2 0.01063640187 2
+most GLPK rnd2*2 /4 row 4 0.01063640187 4
+most GLPK rnd2*2 /2 max 2 0.01063640187 2
+most GLPK rnd2*2 /4 max 4 0.01063640187 4
+most GLPK RRpi*1/4 /2 row 2 0.7853981634 2
+most GLPK RRpi*1/4 /4 row 4 0.7853981634 4
+most GLPK RRpi*1/4 /2 max 2 0.7853981634 2
+most GLPK RRpi*1/4 /4 max 4 0.7853981634 4
+most GLPK RRpi*1/2 /2 row 2 1.570796327 2
+most GLPK RRpi*1/2 /4 row 4 1.570796327 4
+most GLPK RRpi*1/2 /2 max 2 1.570796327 2
+most GLPK RRpi*1/2 /4 max 4 1.570796327 4
+most GLPK RRpi*1 /2 row 2 3.141592654 2
+most GLPK RRpi*1 /4 row 4 3.141592654 4
+most GLPK RRpi*1 /2 max 2 3.141592654 2
+most GLPK RRpi*1 /4 max 4 3.141592654 4
+most GLPK RRpi*2 /2 row 2 6.283185307 2
+most GLPK RRpi*2 /4 row 4 6.283185307 4
+most GLPK RRpi*2 /2 max 2 6.283185307 2
+most GLPK RRpi*2 /4 max 4 6.283185307 4
+most GLPK 0.1*1/4 /2 row 2 0.025 2
+most GLPK 0.1*1/4 /4 row 4 0.025 4
+most GLPK 0.1*1/4 /2 max 2 0.025 2
+most GLPK 0.1*1/4 /4 max 4 0.025 4
+most GLPK 0.1*1/2 /2 row 2 0.05 2
+most GLPK 0.1*1/2 /4 row 4 0.05 4
+most GLPK 0.1*1/2 /2 max 2 0.05 2
+most GLPK 0.1*1/2 /4 max 4 0.05 4
+most GLPK 0.1*1 /2 row 2 0.1 2
+most GLPK 0.1*1 /4 row 4 0.1 4
+most GLPK 0.1*1 /2 max 2 0.1 2
+most GLPK 0.1*1 /4 max 4 0.1 4
+most GLPK 0.1*2 /2 row 2 0.2 2
+most GLPK 0.1*2 /4 row 4 0.2 4
+most GLPK 0.1*2 /2 max 2 0.2 2
+most GLPK 0.1*2 /4 max 4 0.2 4
+most GLPK 1/3*1/4 /2 row 2 0.08333333333 2
+most GLPK 1/3*1/4 /4 row 4 0.08333333333 4
+most GLPK 1/3*1/4 /2 max 2 0.08333333333 2
+most GLPK 1/3*1/4 /4 max 4 0.08333333333 4
+most GLPK 1/3*1/2 /2 row 2 0.1666666667 2
+most GLPK 1/3*1/2 /4 row 4 0.1666666667 4
+most GLPK 1/3*1/2 /2 max 2 0.1666666667 2
+most GLPK 1/3*1/2 /4 max 4 0.1666666667 4
+most GLPK 1/3*1 /2 row 2 0.3333333333 2
+most GLPK 1/3*1 /4 row 4 0.3333333333 4
+most GLPK 1/3*1 /2 max 2 0.3333333333 2
+most GLPK 1/3*1 /4 max 4 0.3333333333 4
+most GLPK 1/3*2 /2 row 2 0.6666666667 2
+most GLPK 1/3*2 /4 row 4 0.6666666667 4
+most GLPK 1/3*2 /2 max 2 0.6666666667 2
+most GLPK 1/3*2 /4 max 4 0.6666666667 4
+most HiGHS pi*1/4 /2 row 2 0.7853981634 2
+most HiGHS pi*1/4 /4 row 4 0.7853981634 4
+most HiGHS pi*1/4 /2 max 2 0.7853981634 2
+most HiGHS pi*1/4 /4 max 4 0.7853981634 4
+most HiGHS pi*1/2 /2 row 2 1.570796327 2
+most HiGHS pi*1/2 /4 row 4 1.570796327 4
+most HiGHS pi*1/2 /2 max 2 1.570796327 2
+most HiGHS pi*1/2 /4 max 4 1.570796327 4
+most HiGHS pi*1 /2 row 2 3.141592654 2
+most HiGHS pi*1 /4 row 4 3.141592654 4
+most HiGHS pi*1 /2 max 2 3.141592654 2
+most HiGHS pi*1 /4 max 4 3.141592654 4
+most HiGHS pi*2 /2 row 2 6.283185307 2
+most HiGHS pi*2 /4 row 4 6.283185307 4
+most HiGHS pi*2 /2 max 2 6.283185307 2
+most HiGHS pi*2 /4 max 4 6.283185307 4
+most HiGHS sqrt2*1/4 /2 row 2 0.3535533906 2
+most HiGHS sqrt2*1/4 /4 row 4 0.3535533906 4
+most HiGHS sqrt2*1/4 /2 max 2 0.3535533906 2
+most HiGHS sqrt2*1/4 /4 max 4 0.3535533906 4
+most HiGHS sqrt2*1/2 /2 row 2 0.7071067812 2
+most HiGHS sqrt2*1/2 /4 row 4 0.7071067812 4
+most HiGHS sqrt2*1/2 /2 max 2 0.7071067812 2
+most HiGHS sqrt2*1/2 /4 max 4 0.7071067812 4
+most HiGHS sqrt2*1 /2 row 2 1.414213562 2
+most HiGHS sqrt2*1 /4 row 4 1.414213562 4
+most HiGHS sqrt2*1 /2 max 2 1.414213562 2
+most HiGHS sqrt2*1 /4 max 4 1.414213562 4
+most HiGHS sqrt2*2 /2 row 2 2.828427125 2
+most HiGHS sqrt2*2 /4 row 4 2.828427125 4
+most HiGHS sqrt2*2 /2 max 2 2.828427125 2
+most HiGHS sqrt2*2 /4 max 4 2.828427125 4
+most HiGHS e*1/4 /2 row 2 0.6795704571 2
+most HiGHS e*1/4 /4 row 4 0.6795704571 4
+most HiGHS e*1/4 /2 max 2 0.6795704571 2
+most HiGHS e*1/4 /4 max 4 0.6795704571 4
+most HiGHS e*1/2 /2 row 2 1.359140914 2
+most HiGHS e*1/2 /4 row 4 1.359140914 4
+most HiGHS e*1/2 /2 max 2 1.359140914 2
+most HiGHS e*1/2 /4 max 4 1.359140914 4
+most HiGHS e*1 /2 row 2 2.718281828 2
+most HiGHS e*1 /4 row 4 2.718281828 4
+most HiGHS e*1 /2 max 2 2.718281828 2
+most HiGHS e*1 /4 max 4 2.718281828 4
+most HiGHS e*2 /2 row 2 5.436563657 2
+most HiGHS e*2 /4 row 4 5.436563657 4
+most HiGHS e*2 /2 max 2 5.436563657 2
+most HiGHS e*2 /4 max 4 5.436563657 4
+most HiGHS rnd*1/4 /2 row 2 0.1841129821 2
+most HiGHS rnd*1/4 /4 row 4 0.1841129821 4
+most HiGHS rnd*1/4 /2 max 2 0.1841129821 2
+most HiGHS rnd*1/4 /4 max 4 0.1841129821 4
+most HiGHS rnd*1/2 /2 row 2 0.3682259642 2
+most HiGHS rnd*1/2 /4 row 4 0.3682259642 4
+most HiGHS rnd*1/2 /2 max 2 0.3682259642 2
+most HiGHS rnd*1/2 /4 max 4 0.3682259642 4
+most HiGHS rnd*1 /2 row 2 0.7364519284 2
+most HiGHS rnd*1 /4 row 4 0.7364519284 4
+most HiGHS rnd*1 /2 max 2 0.7364519284 2
+most HiGHS rnd*1 /4 max 4 0.7364519284 4
+most HiGHS rnd*2 /2 row 2 1.472903857 2
+most HiGHS rnd*2 /4 row 4 1.472903857 4
+most HiGHS rnd*2 /2 max 2 1.472903857 2
+most HiGHS rnd*2 /4 max 4 1.472903857 4
+most HiGHS rnd2*1/4 /2 row 2 0.001329550234 2
+most HiGHS rnd2*1/4 /4 row 4 0.001329550234 4
+most HiGHS rnd2*1/4 /2 max 2 0.001329550234 2
+most HiGHS rnd2*1/4 /4 max 4 0.001329550234 4
+most HiGHS rnd2*1/2 /2 row 2 0.002659100469 2
+most HiGHS rnd2*1/2 /4 row 4 0.002659100469 4
+most HiGHS rnd2*1/2 /2 max 2 0.002659100469 2
+most HiGHS rnd2*1/2 /4 max 4 0.002659100469 4
+most HiGHS rnd2*1 /2 row 2 0.005318200937 2
+most HiGHS rnd2*1 /4 row 4 0.005318200937 4
+most HiGHS rnd2*1 /2 max 2 0.005318200937 2
+most HiGHS rnd2*1 /4 max 4 0.005318200937 4
+most HiGHS rnd2*2 /2 row 2 0.01063640187 2
+most HiGHS rnd2*2 /4 row 4 0.01063640187 4
+most HiGHS rnd2*2 /2 max 2 0.01063640187 2
+most HiGHS rnd2*2 /4 max 4 0.01063640187 4
+most HiGHS RRpi*1/4 /2 row 2 0.7853981634 2
+most HiGHS RRpi*1/4 /4 row 4 0.7853981634 4
+most HiGHS RRpi*1/4 /2 max 2 0.7853981634 2
+most HiGHS RRpi*1/4 /4 max 4 0.7853981634 4
+most HiGHS RRpi*1/2 /2 row 2 1.570796327 2
+most HiGHS RRpi*1/2 /4 row 4 1.570796327 4
+most HiGHS RRpi*1/2 /2 max 2 1.570796327 2
+most HiGHS RRpi*1/2 /4 max 4 1.570796327 4
+most HiGHS RRpi*1 /2 row 2 3.141592654 2
+most HiGHS RRpi*1 /4 row 4 3.141592654 4
+most HiGHS RRpi*1 /2 max 2 3.141592654 2
+most HiGHS RRpi*1 /4 max 4 3.141592654 4
+most HiGHS RRpi*2 /2 row 2 6.283185307 2
+most HiGHS RRpi*2 /4 row 4 6.283185307 4
+most HiGHS RRpi*2 /2 max 2 6.283185307 2
+most HiGHS RRpi*2 /4 max 4 6.283185307 4
+most HiGHS 0.1*1/4 /2 row 2 0.025 2
+most HiGHS 0.1*1/4 /4 row 4 0.025 4
+most HiGHS 0.1*1/4 /2 max 2 0.025 2
+most HiGHS 0.1*1/4 /4 max 4 0.025 4
+most HiGHS 0.1*1/2 /2 row 2 0.05 2
+most HiGHS 0.1*1/2 /4 row 4 0.05 4
+most HiGHS 0.1*1/2 /2 max 2 0.05 2
+most HiGHS 0.1*1/2 /4 max 4 0.05 4
+most HiGHS 0.1*1 /2 row 2 0.1 2
+most HiGHS 0.1*1 /4 row 4 0.1 4
+most HiGHS 0.1*1 /2 max 2 0.1 2
+most HiGHS 0.1*1 /4 max 4 0.1 4
+most HiGHS 0.1*2 /2 row 2 0.2 2
+most HiGHS 0.1*2 /4 row 4 0.2 4
+most HiGHS 0.1*2 /2 max 2 0.2 2
+most HiGHS 0.1*2 /4 max 4 0.2 4
+most HiGHS 1/3*1/4 /2 row 2 0.08333333333 2
+most HiGHS 1/3*1/4 /4 row 4 0.08333333333 4
+most HiGHS 1/3*1/4 /2 max 2 0.08333333333 2
+most HiGHS 1/3*1/4 /4 max 4 0.08333333333 4
+most HiGHS 1/3*1/2 /2 row 2 0.1666666667 2
+most HiGHS 1/3*1/2 /4 row 4 0.1666666667 4
+most HiGHS 1/3*1/2 /2 max 2 0.1666666667 2
+most HiGHS 1/3*1/2 /4 max 4 0.1666666667 4
+most HiGHS 1/3*1 /2 row 2 0.3333333333 2
+most HiGHS 1/3*1 /4 row 4 0.3333333333 4
+most HiGHS 1/3*1 /2 max 2 0.3333333333 2
+most HiGHS 1/3*1 /4 max 4 0.3333333333 4
+most HiGHS 1/3*2 /2 row 2 0.6666666667 2
+most HiGHS 1/3*2 /4 row 4 0.6666666667 4
+most HiGHS 1/3*2 /2 max 2 0.6666666667 2
+most HiGHS 1/3*2 /4 max 4 0.6666666667 4
+GLPK pi 2 max 2 1
+GLPK pi 2 row 2 1
+GLPK pi 3 max 3 1
+GLPK pi 3 row 3 1
+GLPK pi 4 max 4 1
+GLPK pi 4 row 4 1
+GLPK pi 5 max 5 1
+GLPK pi 5 row 5 1
+GLPK pi 6 max 6 1
+GLPK pi 6 row 6 1
+GLPK pi 7 max 7 1
+GLPK pi 7 row 7 1
+GLPK pi 8 max 8 1
+GLPK pi 8 row 8 1
+GLPK pi 9 max 9 1
+GLPK pi 9 row 9 1
+GLPK pi 10 max 10 1
+GLPK pi 10 row 10 1
+GLPK pi 11 max 11 1
+GLPK pi 11 row 11 1
+GLPK pi 12 max 12 1
+GLPK pi 12 row 12 1
+GLPK pi 13 max 13 1
+GLPK pi 13 row 13 1
+GLPK e 2 max 2 1
+GLPK e 2 row 2 1
+GLPK e 3 max 3 1
+GLPK e 3 row 3 1
+GLPK e 4 max 4 1
+GLPK e 4 row 4 1
+GLPK e 5 max 5 1
+GLPK e 5 row 5 1
+GLPK e 6 max 6 1
+GLPK e 6 row 6 1
+GLPK e 7 max 7 1
+GLPK e 7 row 7 1
+GLPK e 8 max 8 1
+GLPK e 8 row 8 1
+GLPK e 9 max 9 1
+GLPK e 9 row 9 1
+GLPK e 10 max 10 1
+GLPK e 10 row 10 1
+GLPK e 11 max 11 1
+GLPK e 11 row 11 1
+GLPK e 12 max 12 1
+GLPK e 12 row 12 1
+GLPK e 13 max 13 1
+GLPK e 13 row 13 1
+GLPK sqrt2 2 max 2 1
+GLPK sqrt2 2 row 2 1
+GLPK sqrt2 3 max 3 1
+GLPK sqrt2 3 row 3 1
+GLPK sqrt2 4 max 4 1
+GLPK sqrt2 4 row 4 1
+GLPK sqrt2 5 max 5 1
+GLPK sqrt2 5 row 5 1
+GLPK sqrt2 6 max 6 1
+GLPK sqrt2 6 row 6 1
+GLPK sqrt2 7 max 7 1
+GLPK sqrt2 7 row 7 1
+GLPK sqrt2 8 max 8 1
+GLPK sqrt2 8 row 8 1
+GLPK sqrt2 9 max 9 1
+GLPK sqrt2 9 row 9 1
+GLPK sqrt2 10 max 10 1
+GLPK sqrt2 10 row 10 1
+GLPK sqrt2 11 max 11 1
+GLPK sqrt2 11 row 11 1
+GLPK sqrt2 12 max 12 1
+GLPK sqrt2 12 row 12 1
+GLPK sqrt2 13 max 13 1
+GLPK sqrt2 13 row 13 1
+GLPK 1/3 2 max 2 1
+GLPK 1/3 2 row 2 1
+GLPK 1/3 3 max 3 1
+GLPK 1/3 3 row 3 1
+GLPK 1/3 4 max 4 1
+GLPK 1/3 4 row 4 1
+GLPK 1/3 5 max 5 1
+GLPK 1/3 5 row 5 1
+GLPK 1/3 6 max 6 1
+GLPK 1/3 6 row 6 1
+GLPK 1/3 7 max 7 1
+GLPK 1/3 7 row 7 1
+GLPK 1/3 8 max 8 1
+GLPK 1/3 8 row 8 1
+GLPK 1/3 9 max 9 1
+GLPK 1/3 9 row 9 1
+GLPK 1/3 10 max 10 1
+GLPK 1/3 10 row 10 1
+GLPK 1/3 11 max 11 1
+GLPK 1/3 11 row 11 1
+GLPK 1/3 12 max 12 1
+GLPK 1/3 12 row 12 1
+GLPK 1/3 13 max 13 1
+GLPK 1/3 13 row 13 1
+GLPK 0.1 2 max 2 1
+GLPK 0.1 2 row 2 1
+GLPK 0.1 3 max 3 1
+GLPK 0.1 3 row 3 1
+GLPK 0.1 4 max 4 1
+GLPK 0.1 4 row 4 1
+GLPK 0.1 5 max 5 1
+GLPK 0.1 5 row 5 1
+GLPK 0.1 6 max 6 1
+GLPK 0.1 6 row 6 1
+GLPK 0.1 7 max 7 1
+GLPK 0.1 7 row 7 1
+GLPK 0.1 8 max 8 1
+GLPK 0.1 8 row 8 1
+GLPK 0.1 9 max 9 1
+GLPK 0.1 9 row 9 1
+GLPK 0.1 10 max 10 1
+GLPK 0.1 10 row 10 1
+GLPK 0.1 11 max 11 1
+GLPK 0.1 11 row 11 1
+GLPK 0.1 12 max 12 1
+GLPK 0.1 12 row 12 1
+GLPK 0.1 13 max 13 1
+GLPK 0.1 13 row 13 1
+GLPK 0.7 2 max 2 1
+GLPK 0.7 2 row 2 1
+GLPK 0.7 3 max 3 1
+GLPK 0.7 3 row 3 1
+GLPK 0.7 4 max 4 1
+GLPK 0.7 4 row 4 1
+GLPK 0.7 5 max 5 1
+GLPK 0.7 5 row 5 1
+GLPK 0.7 6 max 6 1
+GLPK 0.7 6 row 6 1
+GLPK 0.7 7 max 7 1
+GLPK 0.7 7 row 7 1
+GLPK 0.7 8 max 8 1
+GLPK 0.7 8 row 8 1
+GLPK 0.7 9 max 9 1
+GLPK 0.7 9 row 9 1
+GLPK 0.7 10 max 10 1
+GLPK 0.7 10 row 10 1
+GLPK 0.7 11 max 11 1
+GLPK 0.7 11 row 11 1
+GLPK 0.7 12 max 12 1
+GLPK 0.7 12 row 12 1
+GLPK 0.7 13 max 13 1
+GLPK 0.7 13 row 13 1
+GLPK 9dig 2 max 2 1
+GLPK 9dig 2 row 2 1
+GLPK 9dig 3 max 3 1
+GLPK 9dig 3 row 3 1
+GLPK 9dig 4 max 4 1
+GLPK 9dig 4 row 4 1
+GLPK 9dig 5 max 5 1
+GLPK 9dig 5 row 5 1
+GLPK 9dig 6 max 6 1
+GLPK 9dig 6 row 6 1
+GLPK 9dig 7 max 7 1
+GLPK 9dig 7 row 7 1
+GLPK 9dig 8 max 8 1
+GLPK 9dig 8 row 8 1
+GLPK 9dig 9 max 9 1
+GLPK 9dig 9 row 9 1
+GLPK 9dig 10 max 10 1
+GLPK 9dig 10 row 10 1
+GLPK 9dig 11 max 11 1
+GLPK 9dig 11 row 11 1
+GLPK 9dig 12 max 12 1
+GLPK 9dig 12 row 12 1
+GLPK 9dig 13 max 13 1
+GLPK 9dig 13 row 13 1
+GLPK 9digb 2 max 2 1
+GLPK 9digb 2 row 2 1
+GLPK 9digb 3 max 3 1
+GLPK 9digb 3 row 3 1
+GLPK 9digb 4 max 4 1
+GLPK 9digb 4 row 4 1
+GLPK 9digb 5 max 5 1
+GLPK 9digb 5 row 5 1
+GLPK 9digb 6 max 6 1
+GLPK 9digb 6 row 6 1
+GLPK 9digb 7 max 7 1
+GLPK 9digb 7 row 7 1
+GLPK 9digb 8 max 8 1
+GLPK 9digb 8 row 8 1
+GLPK 9digb 9 max 9 1
+GLPK 9digb 9 row 9 1
+GLPK 9digb 10 max 10 1
+GLPK 9digb 10 row 10 1
+GLPK 9digb 11 max 11 1
+GLPK 9digb 11 row 11 1
+GLPK 9digb 12 max 12 1
+GLPK 9digb 12 row 12 1
+GLPK 9digb 13 max 13 1
+GLPK 9digb 13 row 13 1
+GLPK 100.1 2 max 2 1
+GLPK 100.1 2 row 2 1
+GLPK 100.1 3 max 3 1
+GLPK 100.1 3 row 3 1
+GLPK 100.1 4 max 4 1
+GLPK 100.1 4 row 4 1
+GLPK 100.1 5 max 5 1
+GLPK 100.1 5 row 5 1
+GLPK 100.1 6 max 6 1
+GLPK 100.1 6 row 6 1
+GLPK 100.1 7 max 7 1
+GLPK 100.1 7 row 7 1
+GLPK 100.1 8 max 8 1
+GLPK 100.1 8 row 8 1
+GLPK 100.1 9 max 9 1
+GLPK 100.1 9 row 9 1
+GLPK 100.1 10 max 10 1
+GLPK 100.1 10 row 10 1
+GLPK 100.1 11 max 11 1
+GLPK 100.1 11 row 11 1
+GLPK 100.1 12 max 12 1
+GLPK 100.1 12 row 12 1
+GLPK 100.1 13 max 13 1
+GLPK 100.1 13 row 13 1
+GLPK 1/7 2 max 2 1
+GLPK 1/7 2 row 2 1
+GLPK 1/7 3 max 3 1
+GLPK 1/7 3 row 3 1
+GLPK 1/7 4 max 4 1
+GLPK 1/7 4 row 4 1
+GLPK 1/7 5 max 5 1
+GLPK 1/7 5 row 5 1
+GLPK 1/7 6 max 6 1
+GLPK 1/7 6 row 6 1
+GLPK 1/7 7 max 7 1
+GLPK 1/7 7 row 7 1
+GLPK 1/7 8 max 8 1
+GLPK 1/7 8 row 8 1
+GLPK 1/7 9 max 9 1
+GLPK 1/7 9 row 9 1
+GLPK 1/7 10 max 10 1
+GLPK 1/7 10 row 10 1
+GLPK 1/7 11 max 11 1
+GLPK 1/7 11 row 11 1
+GLPK 1/7 12 max 12 1
+GLPK 1/7 12 row 12 1
+GLPK 1/7 13 max 13 1
+GLPK 1/7 13 row 13 1
+GLPK r0 2 max 2 1
+GLPK r0 2 row 2 1
+GLPK r0 3 max 3 1
+GLPK r0 3 row 3 1
+GLPK r0 4 max 4 1
+GLPK r0 4 row 4 1
+GLPK r0 5 max 5 1
+GLPK r0 5 row 5 1
+GLPK r0 6 max 6 1
+GLPK r0 6 row 6 1
+GLPK r0 7 max 7 1
+GLPK r0 7 row 7 1
+GLPK r0 8 max 8 1
+GLPK r0 8 row 8 1
+GLPK r0 9 max 9 1
+GLPK r0 9 row 9 1
+GLPK r0 10 max 10 1
+GLPK r0 10 row 10 1
+GLPK r0 11 max 11 1
+GLPK r0 11 row 11 1
+GLPK r0 12 max 12 1
+GLPK r0 12 row 12 1
+GLPK r0 13 max 13 1
+GLPK r0 13 row 13 1
+GLPK r1 2 max 2 1
+GLPK r1 2 row 2 1
+GLPK r1 3 max 3 1
+GLPK r1 3 row 3 1
+GLPK r1 4 max 4 1
+GLPK r1 4 row 4 1
+GLPK r1 5 max 5 1
+GLPK r1 5 row 5 1
+GLPK r1 6 max 6 1
+GLPK r1 6 row 6 1
+GLPK r1 7 max 7 1
+GLPK r1 7 row 7 1
+GLPK r1 8 max 8 1
+GLPK r1 8 row 8 1
+GLPK r1 9 max 9 1
+GLPK r1 9 row 9 1
+GLPK r1 10 max 10 1
+GLPK r1 10 row 10 1
+GLPK r1 11 max 11 1
+GLPK r1 11 row 11 1
+GLPK r1 12 max 12 1
+GLPK r1 12 row 12 1
+GLPK r1 13 max 13 1
+GLPK r1 13 row 13 1
+GLPK r2 2 max 2 1
+GLPK r2 2 row 2 1
+GLPK r2 3 max 3 1
+GLPK r2 3 row 3 1
+GLPK r2 4 max 4 1
+GLPK r2 4 row 4 1
+GLPK r2 5 max 5 1
+GLPK r2 5 row 5 1
+GLPK r2 6 max 6 1
+GLPK r2 6 row 6 1
+GLPK r2 7 max 7 1
+GLPK r2 7 row 7 1
+GLPK r2 8 max 8 1
+GLPK r2 8 row 8 1
+GLPK r2 9 max 9 1
+GLPK r2 9 row 9 1
+GLPK r2 10 max 10 1
+GLPK r2 10 row 10 1
+GLPK r2 11 max 11 1
+GLPK r2 11 row 11 1
+GLPK r2 12 max 12 1
+GLPK r2 12 row 12 1
+GLPK r2 13 max 13 1
+GLPK r2 13 row 13 1
+GLPK r3 2 max 2 1
+GLPK r3 2 row 2 1
+GLPK r3 3 max 3 1
+GLPK r3 3 row 3 1
+GLPK r3 4 max 4 1
+GLPK r3 4 row 4 1
+GLPK r3 5 max 5 1
+GLPK r3 5 row 5 1
+GLPK r3 6 max 6 1
+GLPK r3 6 row 6 1
+GLPK r3 7 max 7 1
+GLPK r3 7 row 7 1
+GLPK r3 8 max 8 1
+GLPK r3 8 row 8 1
+GLPK r3 9 max 9 1
+GLPK r3 9 row 9 1
+GLPK r3 10 max 10 1
+GLPK r3 10 row 10 1
+GLPK r3 11 max 11 1
+GLPK r3 11 row 11 1
+GLPK r3 12 max 12 1
+GLPK r3 12 row 12 1
+GLPK r3 13 max 13 1
+GLPK r3 13 row 13 1
+GLPK r4 2 max 2 1
+GLPK r4 2 row 2 1
+GLPK r4 3 max 3 1
+GLPK r4 3 row 3 1
+GLPK r4 4 max 4 1
+GLPK r4 4 row 4 1
+GLPK r4 5 max 5 1
+GLPK r4 5 row 5 1
+GLPK r4 6 max 6 1
+GLPK r4 6 row 6 1
+GLPK r4 7 max 7 1
+GLPK r4 7 row 7 1
+GLPK r4 8 max 8 1
+GLPK r4 8 row 8 1
+GLPK r4 9 max 9 1
+GLPK r4 9 row 9 1
+GLPK r4 10 max 10 1
+GLPK r4 10 row 10 1
+GLPK r4 11 max 11 1
+GLPK r4 11 row 11 1
+GLPK r4 12 max 12 1
+GLPK r4 12 row 12 1
+GLPK r4 13 max 13 1
+GLPK r4 13 row 13 1
+GLPK r5 2 max 2 1
+GLPK r5 2 row 2 1
+GLPK r5 3 max 3 1
+GLPK r5 3 row 3 1
+GLPK r5 4 max 4 1
+GLPK r5 4 row 4 1
+GLPK r5 5 max 5 1
+GLPK r5 5 row 5 1
+GLPK r5 6 max 6 1
+GLPK r5 6 row 6 1
+GLPK r5 7 max 7 1
+GLPK r5 7 row 7 1
+GLPK r5 8 max 8 1
+GLPK r5 8 row 8 1
+GLPK r5 9 max 9 1
+GLPK r5 9 row 9 1
+GLPK r5 10 max 10 1
+GLPK r5 10 row 10 1
+GLPK r5 11 max 11 1
+GLPK r5 11 row 11 1
+GLPK r5 12 max 12 1
+GLPK r5 12 row 12 1
+GLPK r5 13 max 13 1
+GLPK r5 13 row 13 1
+GLPK r6 2 max 2 1
+GLPK r6 2 row 2 1
+GLPK r6 3 max 3 1
+GLPK r6 3 row 3 1
+GLPK r6 4 max 4 1
+GLPK r6 4 row 4 1
+GLPK r6 5 max 5 1
+GLPK r6 5 row 5 1
+GLPK r6 6 max 6 1
+GLPK r6 6 row 6 1
+GLPK r6 7 max 7 1
+GLPK r6 7 row 7 1
+GLPK r6 8 max 8 1
+GLPK r6 8 row 8 1
+GLPK r6 9 max 9 1
+GLPK r6 9 row 9 1
+GLPK r6 10 max 10 1
+GLPK r6 10 row 10 1
+GLPK r6 11 max 11 1
+GLPK r6 11 row 11 1
+GLPK r6 12 max 12 1
+GLPK r6 12 row 12 1
+GLPK r6 13 max 13 1
+GLPK r6 13 row 13 1
+GLPK r7 2 max 2 1
+GLPK r7 2 row 2 1
+GLPK r7 3 max 3 1
+GLPK r7 3 row 3 1
+GLPK r7 4 max 4 1
+GLPK r7 4 row 4 1
+GLPK r7 5 max 5 1
+GLPK r7 5 row 5 1
+GLPK r7 6 max 6 1
+GLPK r7 6 row 6 1
+GLPK r7 7 max 7 1
+GLPK r7 7 row 7 1
+GLPK r7 8 max 8 1
+GLPK r7 8 row 8 1
+GLPK r7 9 max 9 1
+GLPK r7 9 row 9 1
+GLPK r7 10 max 10 1
+GLPK r7 10 row 10 1
+GLPK r7 11 max 11 1
+GLPK r7 11 row 11 1
+GLPK r7 12 max 12 1
+GLPK r7 12 row 12 1
+GLPK r7 13 max 13 1
+GLPK r7 13 row 13 1
+GLPK r8 2 max 2 1
+GLPK r8 2 row 2 1
+GLPK r8 3 max 3 1
+GLPK r8 3 row 3 1
+GLPK r8 4 max 4 1
+GLPK r8 4 row 4 1
+GLPK r8 5 max 5 1
+GLPK r8 5 row 5 1
+GLPK r8 6 max 6 1
+GLPK r8 6 row 6 1
+GLPK r8 7 max 7 1
+GLPK r8 7 row 7 1
+GLPK r8 8 max 8 1
+GLPK r8 8 row 8 1
+GLPK r8 9 max 9 1
+GLPK r8 9 row 9 1
+GLPK r8 10 max 10 1
+GLPK r8 10 row 10 1
+GLPK r8 11 max 11 1
+GLPK r8 11 row 11 1
+GLPK r8 12 max 12 1
+GLPK r8 12 row 12 1
+GLPK r8 13 max 13 1
+GLPK r8 13 row 13 1
+GLPK r9 2 max 2 1
+GLPK r9 2 row 2 1
+GLPK r9 3 max 3 1
+GLPK r9 3 row 3 1
+GLPK r9 4 max 4 1
+GLPK r9 4 row 4 1
+GLPK r9 5 max 5 1
+GLPK r9 5 row 5 1
+GLPK r9 6 max 6 1
+GLPK r9 6 row 6 1
+GLPK r9 7 max 7 1
+GLPK r9 7 row 7 1
+GLPK r9 8 max 8 1
+GLPK r9 8 row 8 1
+GLPK r9 9 max 9 1
+GLPK r9 9 row 9 1
+GLPK r9 10 max 10 1
+GLPK r9 10 row 10 1
+GLPK r9 11 max 11 1
+GLPK r9 11 row 11 1
+GLPK r9 12 max 12 1
+GLPK r9 12 row 12 1
+GLPK r9 13 max 13 1
+GLPK r9 13 row 13 1
+GLPK r10 2 max 2 1
+GLPK r10 2 row 2 1
+GLPK r10 3 max 3 1
+GLPK r10 3 row 3 1
+GLPK r10 4 max 4 1
+GLPK r10 4 row 4 1
+GLPK r10 5 max 5 1
+GLPK r10 5 row 5 1
+GLPK r10 6 max 6 1
+GLPK r10 6 row 6 1
+GLPK r10 7 max 7 1
+GLPK r10 7 row 7 1
+GLPK r10 8 max 8 1
+GLPK r10 8 row 8 1
+GLPK r10 9 max 9 1
+GLPK r10 9 row 9 1
+GLPK r10 10 max 10 1
+GLPK r10 10 row 10 1
+GLPK r10 11 max 11 1
+GLPK r10 11 row 11 1
+GLPK r10 12 max 12 1
+GLPK r10 12 row 12 1
+GLPK r10 13 max 13 1
+GLPK r10 13 row 13 1
+GLPK r11 2 max 2 1
+GLPK r11 2 row 2 1
+GLPK r11 3 max 3 1
+GLPK r11 3 row 3 1
+GLPK r11 4 max 4 1
+GLPK r11 4 row 4 1
+GLPK r11 5 max 5 1
+GLPK r11 5 row 5 1
+GLPK r11 6 max 6 1
+GLPK r11 6 row 6 1
+GLPK r11 7 max 7 1
+GLPK r11 7 row 7 1
+GLPK r11 8 max 8 1
+GLPK r11 8 row 8 1
+GLPK r11 9 max 9 1
+GLPK r11 9 row 9 1
+GLPK r11 10 max 10 1
+GLPK r11 10 row 10 1
+GLPK r11 11 max 11 1
+GLPK r11 11 row 11 1
+GLPK r11 12 max 12 1
+GLPK r11 12 row 12 1
+GLPK r11 13 max 13 1
+GLPK r11 13 row 13 1
+HiGHS pi 2 max 2 1
+HiGHS pi 2 row 2 1
+HiGHS pi 3 max 3 1
+HiGHS pi 3 row 3 1
+HiGHS pi 4 max 4 1
+HiGHS pi 4 row 4 1
+HiGHS pi 5 max 5 1
+HiGHS pi 5 row 5 1
+HiGHS pi 6 max 6 1
+HiGHS pi 6 row 6 1
+HiGHS pi 7 max 7 1
+HiGHS pi 7 row 7 1
+HiGHS pi 8 max 8 1
+HiGHS pi 8 row 8 1
+HiGHS pi 9 max 9 1
+HiGHS pi 9 row 9 1
+HiGHS pi 10 max 10 1
+HiGHS pi 10 row 10 1
+HiGHS pi 11 max 11 1
+HiGHS pi 11 row 11 1
+HiGHS pi 12 max 12 1
+HiGHS pi 12 row 12 1
+HiGHS pi 13 max 13 1
+HiGHS pi 13 row 13 1
+HiGHS e 2 max 2 1
+HiGHS e 2 row 2 1
+HiGHS e 3 max 3 1
+HiGHS e 3 row 3 1
+HiGHS e 4 max 4 1
+HiGHS e 4 row 4 1
+HiGHS e 5 max 5 1
+HiGHS e 5 row 5 1
+HiGHS e 6 max 6 1
+HiGHS e 6 row 6 1
+HiGHS e 7 max 7 1
+HiGHS e 7 row 7 1
+HiGHS e 8 max 8 1
+HiGHS e 8 row 8 1
+HiGHS e 9 max 9 1
+HiGHS e 9 row 9 1
+HiGHS e 10 max 10 1
+HiGHS e 10 row 10 1
+HiGHS e 11 max 11 1
+HiGHS e 11 row 11 1
+HiGHS e 12 max 12 1
+HiGHS e 12 row 12 1
+HiGHS e 13 max 13 1
+HiGHS e 13 row 13 1
+HiGHS sqrt2 2 max 2 1
+HiGHS sqrt2 2 row 2 1
+HiGHS sqrt2 3 max 3 1
+HiGHS sqrt2 3 row 3 1
+HiGHS sqrt2 4 max 4 1
+HiGHS sqrt2 4 row 4 1
+HiGHS sqrt2 5 max 5 1
+HiGHS sqrt2 5 row 5 1
+HiGHS sqrt2 6 max 6 1
+HiGHS sqrt2 6 row 6 1
+HiGHS sqrt2 7 max 7 1
+HiGHS sqrt2 7 row 7 1
+HiGHS sqrt2 8 max 8 1
+HiGHS sqrt2 8 row 8 1
+HiGHS sqrt2 9 max 9 1
+HiGHS sqrt2 9 row 9 1
+HiGHS sqrt2 10 max 10 1
+HiGHS sqrt2 10 row 10 1
+HiGHS sqrt2 11 max 11 1
+HiGHS sqrt2 11 row 11 1
+HiGHS sqrt2 12 max 12 1
+HiGHS sqrt2 12 row 12 1
+HiGHS sqrt2 13 max 13 1
+HiGHS sqrt2 13 row 13 1
+HiGHS 1/3 2 max 2 1
+HiGHS 1/3 2 row 2 1
+HiGHS 1/3 3 max 3 1
+HiGHS 1/3 3 row 3 1
+HiGHS 1/3 4 max 4 1
+HiGHS 1/3 4 row 4 1
+HiGHS 1/3 5 max 5 1
+HiGHS 1/3 5 row 5 1
+HiGHS 1/3 6 max 6 1
+HiGHS 1/3 6 row 6 1
+HiGHS 1/3 7 max 7 1
+HiGHS 1/3 7 row 7 1
+HiGHS 1/3 8 max 8 1
+HiGHS 1/3 8 row 8 1
+HiGHS 1/3 9 max 9 1
+HiGHS 1/3 9 row 9 1
+HiGHS 1/3 10 max 10 1
+HiGHS 1/3 10 row 10 1
+HiGHS 1/3 11 max 11 1
+HiGHS 1/3 11 row 11 1
+HiGHS 1/3 12 max 12 1
+HiGHS 1/3 12 row 12 1
+HiGHS 1/3 13 max 13 1
+HiGHS 1/3 13 row 13 1
+HiGHS 0.1 2 max 2 1
+HiGHS 0.1 2 row 2 1
+HiGHS 0.1 3 max 3 1
+HiGHS 0.1 3 row 3 1
+HiGHS 0.1 4 max 4 1
+HiGHS 0.1 4 row 4 1
+HiGHS 0.1 5 max 5 1
+HiGHS 0.1 5 row 5 1
+HiGHS 0.1 6 max 6 1
+HiGHS 0.1 6 row 6 1
+HiGHS 0.1 7 max 7 1
+HiGHS 0.1 7 row 7 1
+HiGHS 0.1 8 max 8 1
+HiGHS 0.1 8 row 8 1
+HiGHS 0.1 9 max 9 1
+HiGHS 0.1 9 row 9 1
+HiGHS 0.1 10 max 10 1
+HiGHS 0.1 10 row 10 1
+HiGHS 0.1 11 max 11 1
+HiGHS 0.1 11 row 11 1
+HiGHS 0.1 12 max 12 1
+HiGHS 0.1 12 row 12 1
+HiGHS 0.1 13 max 13 1
+HiGHS 0.1 13 row 13 1
+HiGHS 0.7 2 max 2 1
+HiGHS 0.7 2 row 2 1
+HiGHS 0.7 3 max 3 1
+HiGHS 0.7 3 row 3 1
+HiGHS 0.7 4 max 4 1
+HiGHS 0.7 4 row 4 1
+HiGHS 0.7 5 max 5 1
+HiGHS 0.7 5 row 5 1
+HiGHS 0.7 6 max 6 1
+HiGHS 0.7 6 row 6 1
+HiGHS 0.7 7 max 7 1
+HiGHS 0.7 7 row 7 1
+HiGHS 0.7 8 max 8 1
+HiGHS 0.7 8 row 8 1
+HiGHS 0.7 9 max 9 1
+HiGHS 0.7 9 row 9 1
+HiGHS 0.7 10 max 10 1
+HiGHS 0.7 10 row 10 1
+HiGHS 0.7 11 max 11 1
+HiGHS 0.7 11 row 11 1
+HiGHS 0.7 12 max 12 1
+HiGHS 0.7 12 row 12 1
+HiGHS 0.7 13 max 13 1
+HiGHS 0.7 13 row 13 1
+HiGHS 9dig 2 max 2 1
+HiGHS 9dig 2 row 2 1
+HiGHS 9dig 3 max 3 1
+HiGHS 9dig 3 row 3 1
+HiGHS 9dig 4 max 4 1
+HiGHS 9dig 4 row 4 1
+HiGHS 9dig 5 max 5 1
+HiGHS 9dig 5 row 5 1
+HiGHS 9dig 6 max 6 1
+HiGHS 9dig 6 row 6 1
+HiGHS 9dig 7 max 7 1
+HiGHS 9dig 7 row 7 1
+HiGHS 9dig 8 max 8 1
+HiGHS 9dig 8 row 8 1
+HiGHS 9dig 9 max 9 1
+HiGHS 9dig 9 row 9 1
+HiGHS 9dig 10 max 10 1
+HiGHS 9dig 10 row 10 1
+HiGHS 9dig 11 max 11 1
+HiGHS 9dig 11 row 11 1
+HiGHS 9dig 12 max 12 1
+HiGHS 9dig 12 row 12 1
+HiGHS 9dig 13 max 13 1
+HiGHS 9dig 13 row 13 1
+HiGHS 9digb 2 max 2 1
+HiGHS 9digb 2 row 2 1
+HiGHS 9digb 3 max 3 1
+HiGHS 9digb 3 row 3 1
+HiGHS 9digb 4 max 4 1
+HiGHS 9digb 4 row 4 1
+HiGHS 9digb 5 max 5 1
+HiGHS 9digb 5 row 5 1
+HiGHS 9digb 6 max 6 1
+HiGHS 9digb 6 row 6 1
+HiGHS 9digb 7 max 7 1
+HiGHS 9digb 7 row 7 1
+HiGHS 9digb 8 max 8 1
+HiGHS 9digb 8 row 8 1
+HiGHS 9digb 9 max 9 1
+HiGHS 9digb 9 row 9 1
+HiGHS 9digb 10 max 10 1
+HiGHS 9digb 10 row 10 1
+HiGHS 9digb 11 max 11 1
+HiGHS 9digb 11 row 11 1
+HiGHS 9digb 12 max 12 1
+HiGHS 9digb 12 row 12 1
+HiGHS 9digb 13 max 13 1
+HiGHS 9digb 13 row 13 1
+HiGHS 100.1 2 max 2 1
+HiGHS 100.1 2 row 2 1
+HiGHS 100.1 3 max 3 1
+HiGHS 100.1 3 row 3 1
+HiGHS 100.1 4 max 4 1
+HiGHS 100.1 4 row 4 1
+HiGHS 100.1 5 max 5 1
+HiGHS 100.1 5 row 5 1
+HiGHS 100.1 6 max 6 1
+HiGHS 100.1 6 row 6 1
+HiGHS 100.1 7 max 7 1
+HiGHS 100.1 7 row 7 1
+HiGHS 100.1 8 max 8 1
+HiGHS 100.1 8 row 8 1
+HiGHS 100.1 9 max 9 1
+HiGHS 100.1 9 row 9 1
+HiGHS 100.1 10 max 10 1
+HiGHS 100.1 10 row 10 1
+HiGHS 100.1 11 max 11 1
+HiGHS 100.1 11 row 11 1
+HiGHS 100.1 12 max 12 1
+HiGHS 100.1 12 row 12 1
+HiGHS 100.1 13 max 13 1
+HiGHS 100.1 13 row 13 1
+HiGHS 1/7 2 max 2 1
+HiGHS 1/7 2 row 2 1
+HiGHS 1/7 3 max 3 1
+HiGHS 1/7 3 row 3 1
+HiGHS 1/7 4 max 4 1
+HiGHS 1/7 4 row 4 1
+HiGHS 1/7 5 max 5 1
+HiGHS 1/7 5 row 5 1
+HiGHS 1/7 6 max 6 1
+HiGHS 1/7 6 row 6 1
+HiGHS 1/7 7 max 7 1
+HiGHS 1/7 7 row 7 1
+HiGHS 1/7 8 max 8 1
+HiGHS 1/7 8 row 8 1
+HiGHS 1/7 9 max 9 1
+HiGHS 1/7 9 row 9 1
+HiGHS 1/7 10 max 10 1
+HiGHS 1/7 10 row 10 1
+HiGHS 1/7 11 max 11 1
+HiGHS 1/7 11 row 11 1
+HiGHS 1/7 12 max 12 1
+HiGHS 1/7 12 row 12 1
+HiGHS 1/7 13 max 13 1
+HiGHS 1/7 13 row 13 1
+HiGHS r0 2 max 2 1
+HiGHS r0 2 row 2 1
+HiGHS r0 3 max 3 1
+HiGHS r0 3 row 3 1
+HiGHS r0 4 max 4 1
+HiGHS r0 4 row 4 1
+HiGHS r0 5 max 5 1
+HiGHS r0 5 row 5 1
+HiGHS r0 6 max 6 1
+HiGHS r0 6 row 6 1
+HiGHS r0 7 max 7 1
+HiGHS r0 7 row 7 1
+HiGHS r0 8 max 8 1
+HiGHS r0 8 row 8 1
+HiGHS r0 9 max 9 1
+HiGHS r0 9 row 9 1
+HiGHS r0 10 max 10 1
+HiGHS r0 10 row 10 1
+HiGHS r0 11 max 11 1
+HiGHS r0 11 row 11 1
+HiGHS r0 12 max 12 1
+HiGHS r0 12 row 12 1
+HiGHS r0 13 max 13 1
+HiGHS r0 13 row 13 1
+HiGHS r1 2 max 2 1
+HiGHS r1 2 row 2 1
+HiGHS r1 3 max 3 1
+HiGHS r1 3 row 3 1
+HiGHS r1 4 max 4 1
+HiGHS r1 4 row 4 1
+HiGHS r1 5 max 5 1
+HiGHS r1 5 row 5 1
+HiGHS r1 6 max 6 1
+HiGHS r1 6 row 6 1
+HiGHS r1 7 max 7 1
+HiGHS r1 7 row 7 1
+HiGHS r1 8 max 8 1
+HiGHS r1 8 row 8 1
+HiGHS r1 9 max 9 1
+HiGHS r1 9 row 9 1
+HiGHS r1 10 max 10 1
+HiGHS r1 10 row 10 1
+HiGHS r1 11 max 11 1
+HiGHS r1 11 row 11 1
+HiGHS r1 12 max 12 1
+HiGHS r1 12 row 12 1
+HiGHS r1 13 max 13 1
+HiGHS r1 13 row 13 1
+HiGHS r2 2 max 2 1
+HiGHS r2 2 row 2 1
+HiGHS r2 3 max 3 1
+HiGHS r2 3 row 3 1
+HiGHS r2 4 max 4 1
+HiGHS r2 4 row 4 1
+HiGHS r2 5 max 5 1
+HiGHS r2 5 row 5 1
+HiGHS r2 6 max 6 1
+HiGHS r2 6 row 6 1
+HiGHS r2 7 max 7 1
+HiGHS r2 7 row 7 1
+HiGHS r2 8 max 8 1
+HiGHS r2 8 row 8 1
+HiGHS r2 9 max 9 1
+HiGHS r2 9 row 9 1
+HiGHS r2 10 max 10 1
+HiGHS r2 10 row 10 1
+HiGHS r2 11 max 11 1
+HiGHS r2 11 row 11 1
+HiGHS r2 12 max 12 1
+HiGHS r2 12 row 12 1
+HiGHS r2 13 max 13 1
+HiGHS r2 13 row 13 1
+HiGHS r3 2 max 2 1
+HiGHS r3 2 row 2 1
+HiGHS r3 3 max 3 1
+HiGHS r3 3 row 3 1
+HiGHS r3 4 max 4 1
+HiGHS r3 4 row 4 1
+HiGHS r3 5 max 5 1
+HiGHS r3 5 row 5 1
+HiGHS r3 6 max 6 1
+HiGHS r3 6 row 6 1
+HiGHS r3 7 max 7 1
+HiGHS r3 7 row 7 1
+HiGHS r3 8 max 8 1
+HiGHS r3 8 row 8 1
+HiGHS r3 9 max 9 1
+HiGHS r3 9 row 9 1
+HiGHS r3 10 max 10 1
+HiGHS r3 10 row 10 1
+HiGHS r3 11 max 11 1
+HiGHS r3 11 row 11 1
+HiGHS r3 12 max 12 1
+HiGHS r3 12 row 12 1
+HiGHS r3 13 max 13 1
+HiGHS r3 13 row 13 1
+HiGHS r4 2 max 2 1
+HiGHS r4 2 row 2 1
+HiGHS r4 3 max 3 1
+HiGHS r4 3 row 3 1
+HiGHS r4 4 max 4 1
+HiGHS r4 4 row 4 1
+HiGHS r4 5 max 5 1
+HiGHS r4 5 row 5 1
+HiGHS r4 6 max 6 1
+HiGHS r4 6 row 6 1
+HiGHS r4 7 max 7 1
+HiGHS r4 7 row 7 1
+HiGHS r4 8 max 8 1
+HiGHS r4 8 row 8 1
+HiGHS r4 9 max 9 1
+HiGHS r4 9 row 9 1
+HiGHS r4 10 max 10 1
+HiGHS r4 10 row 10 1
+HiGHS r4 11 max 11 1
+HiGHS r4 11 row 11 1
+HiGHS r4 12 max 12 1
+HiGHS r4 12 row 12 1
+HiGHS r4 13 max 13 1
+HiGHS r4 13 row 13 1
+HiGHS r5 2 max 2 1
+HiGHS r5 2 row 2 1
+HiGHS r5 3 max 3 1
+HiGHS r5 3 row 3 1
+HiGHS r5 4 max 4 1
+HiGHS r5 4 row 4 1
+HiGHS r5 5 max 5 1
+HiGHS r5 5 row 5 1
+HiGHS r5 6 max 6 1
+HiGHS r5 6 row 6 1
+HiGHS r5 7 max 7 1
+HiGHS r5 7 row 7 1
+HiGHS r5 8 max 8 1
+HiGHS r5 8 row 8 1
+HiGHS r5 9 max 9 1
+HiGHS r5 9 row 9 1
+HiGHS r5 10 max 10 1
+HiGHS r5 10 row 10 1
+HiGHS r5 11 max 11 1
+HiGHS r5 11 row 11 1
+HiGHS r5 12 max 12 1
+HiGHS r5 12 row 12 1
+HiGHS r5 13 max 13 1
+HiGHS r5 13 row 13 1
+HiGHS r6 2 max 2 1
+HiGHS r6 2 row 2 1
+HiGHS r6 3 max 3 1
+HiGHS r6 3 row 3 1
+HiGHS r6 4 max 4 1
+HiGHS r6 4 row 4 1
+HiGHS r6 5 max 5 1
+HiGHS r6 5 row 5 1
+HiGHS r6 6 max 6 1
+HiGHS r6 6 row 6 1
+HiGHS r6 7 max 7 1
+HiGHS r6 7 row 7 1
+HiGHS r6 8 max 8 1
+HiGHS r6 8 row 8 1
+HiGHS r6 9 max 9 1
+HiGHS r6 9 row 9 1
+HiGHS r6 10 max 10 1
+HiGHS r6 10 row 10 1
+HiGHS r6 11 max 11 1
+HiGHS r6 11 row 11 1
+HiGHS r6 12 max 12 1
+HiGHS r6 12 row 12 1
+HiGHS r6 13 max 13 1
+HiGHS r6 13 row 13 1
+HiGHS r7 2 max 2 1
+HiGHS r7 2 row 2 1
+HiGHS r7 3 max 3 1
+HiGHS r7 3 row 3 1
+HiGHS r7 4 max 4 1
+HiGHS r7 4 row 4 1
+HiGHS r7 5 max 5 1
+HiGHS r7 5 row 5 1
+HiGHS r7 6 max 6 1
+HiGHS r7 6 row 6 1
+HiGHS r7 7 max 7 1
+HiGHS r7 7 row 7 1
+HiGHS r7 8 max 8 1
+HiGHS r7 8 row 8 1
+HiGHS r7 9 max 9 1
+HiGHS r7 9 row 9 1
+HiGHS r7 10 max 10 1
+HiGHS r7 10 row 10 1
+HiGHS r7 11 max 11 1
+HiGHS r7 11 row 11 1
+HiGHS r7 12 max 12 1
+HiGHS r7 12 row 12 1
+HiGHS r7 13 max 13 1
+HiGHS r7 13 row 13 1
+HiGHS r8 2 max 2 1
+HiGHS r8 2 row 2 1
+HiGHS r8 3 max 3 1
+HiGHS r8 3 row 3 1
+HiGHS r8 4 max 4 1
+HiGHS r8 4 row 4 1
+HiGHS r8 5 max 5 1
+HiGHS r8 5 row 5 1
+HiGHS r8 6 max 6 1
+HiGHS r8 6 row 6 1
+HiGHS r8 7 max 7 1
+HiGHS r8 7 row 7 1
+HiGHS r8 8 max 8 1
+HiGHS r8 8 row 8 1
+HiGHS r8 9 max 9 1
+HiGHS r8 9 row 9 1
+HiGHS r8 10 max 10 1
+HiGHS r8 10 row 10 1
+HiGHS r8 11 max 11 1
+HiGHS r8 11 row 11 1
+HiGHS r8 12 max 12 1
+HiGHS r8 12 row 12 1
+HiGHS r8 13 max 13 1
+HiGHS r8 13 row 13 1
+HiGHS r9 2 max 2 1
+HiGHS r9 2 row 2 1
+HiGHS r9 3 max 3 1
+HiGHS r9 3 row 3 1
+HiGHS r9 4 max 4 1
+HiGHS r9 4 row 4 1
+HiGHS r9 5 max 5 1
+HiGHS r9 5 row 5 1
+HiGHS r9 6 max 6 1
+HiGHS r9 6 row 6 1
+HiGHS r9 7 max 7 1
+HiGHS r9 7 row 7 1
+HiGHS r9 8 max 8 1
+HiGHS r9 8 row 8 1
+HiGHS r9 9 max 9 1
+HiGHS r9 9 row 9 1
+HiGHS r9 10 max 10 1
+HiGHS r9 10 row 10 1
+HiGHS r9 11 max 11 1
+HiGHS r9 11 row 11 1
+HiGHS r9 12 max 12 1
+HiGHS r9 12 row 12 1
+HiGHS r9 13 max 13 1
+HiGHS r9 13 row 13 1
+HiGHS r10 2 max 2 1
+HiGHS r10 2 row 2 1
+HiGHS r10 3 max 3 1
+HiGHS r10 3 row 3 1
+HiGHS r10 4 max 4 1
+HiGHS r10 4 row 4 1
+HiGHS r10 5 max 5 1
+HiGHS r10 5 row 5 1
+HiGHS r10 6 max 6 1
+HiGHS r10 6 row 6 1
+HiGHS r10 7 max 7 1
+HiGHS r10 7 row 7 1
+HiGHS r10 8 max 8 1
+HiGHS r10 8 row 8 1
+HiGHS r10 9 max 9 1
+HiGHS r10 9 row 9 1
+HiGHS r10 10 max 10 1
+HiGHS r10 10 row 10 1
+HiGHS r10 11 max 11 1
+HiGHS r10 11 row 11 1
+HiGHS r10 12 max 12 1
+HiGHS r10 12 row 12 1
+HiGHS r10 13 max 13 1
+HiGHS r10 13 row 13 1
+HiGHS r11 2 max 2 1
+HiGHS r11 2 row 2 1
+HiGHS r11 3 max 3 1
+HiGHS r11 3 row 3 1
+HiGHS r11 4 max 4 1
+HiGHS r11 4 row 4 1
+HiGHS r11 5 max 5 1
+HiGHS r11 5 row 5 1
+HiGHS r11 6 max 6 1
+HiGHS r11 6 row 6 1
+HiGHS r11 7 max 7 1
+HiGHS r11 7 row 7 1
+HiGHS r11 8 max 8 1
+HiGHS r11 8 row 8 1
+HiGHS r11 9 max 9 1
+HiGHS r11 9 row 9 1
+HiGHS r11 10 max 10 1
+HiGHS r11 10 row 10 1
+HiGHS r11 11 max 11 1
+HiGHS r11 11 row 11 1
+HiGHS r11 12 max 12 1
+HiGHS r11 12 row 12 1
+HiGHS r11 13 max 13 1
+HiGHS r11 13 row 13 1

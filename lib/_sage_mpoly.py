@@ -898,6 +898,8 @@ class MPolynomialRing_(_ParentMethods):
             NotImplementedError: converting 1000 terms into a ring of 1100 generators exceeds sagebrush's limit of 1048576 exponent entries
         """
         dom = self._dom
+        if type(getattr(x, "_num", x)).__name__ == "_SeriesPolynomial" and getattr(x, "_den", 1) == 1:
+            return getattr(x, "_num", x)._flatten(self)
         if type(x).__name__ == "_TowerPolynomial":
             return x._flatten(self)
         if isinstance(x, MPolynomial):
@@ -1357,7 +1359,13 @@ def _number_parent(o):
     if isinstance(o, (list, tuple, dict, str)) or hasattr(o, "nrows") or hasattr(o, "dot_product") or getattr(o, "_is_ffvector", False):
         return None
     if type(o) is not bool and callable(getattr(o, "parent", None)) and not isinstance(o, type):
-        return o._K if type(o).__name__ == "NumberFieldElement" else o.parent()  # (an element of an order as the field's)
+        # rewritten from public sources: Sage's reference manual, Coercion
+        # (Basic Arithmetic Rules; the pushout page, QuotientFunctor) and
+        # Quotient Rings; Wikipedia, Quotient ring, Properties; printed answers
+        # Whether the ring meets another is for _common_base to say. (The field
+        # of an element of an order; SR; None for a point or a permutation.)
+        P = _parent_of(o)
+        return sa.SR if P is None and o.parent() is sa.SR else P
     if isinstance(o, int):
         return sa.ZZ
     if isinstance(o, _F):
@@ -2675,37 +2683,6 @@ class MPolynomial:
                 b = b * b
         return r
 
-    def nth_root(self, n):
-        """The n-th root of an n-th power; ValueError when there is none.
-
-        Of several roots, the one whose trailing coefficient (the constant
-        term, or the term of least degree in the last variable, then in the
-        one before it, ...) is 1 if the polynomial's is, else the base
-        ring's nth_root of that coefficient.
-
-        EXAMPLES::
-
-            sage: R.<x,y> = QQ[]; ((y^2 - x)^2).nth_root(2), (8*x^3)^(2/3)
-            (-y^2 + x, 4*x^2)
-            sage: x^(1/2)
-            Traceback (most recent call last):
-            ...
-            ValueError: not a 2nd power
-            sage: S.<u,v> = GF(5)[]; ((u + 2*v)^10).nth_root(5)
-            u^2 - u*v - v^2
-        """
-        R = self._ring
-        n = int(_sa().ZZ(n))
-        if not R.is_integral_domain() and not self.is_constant():
-            raise ValueError("n-th root of polynomials over rings with zero divisors not implemented")
-        if n <= 0:
-            raise ValueError("n (=%d) must be positive" % n)
-        if n == 1 or not self._d:
-            return self
-        import _sage_mpoly_more
-        if self.is_constant():
-            return R(_sage_mpoly_more._scalar_root(R, self._leading()[1], n))
-        return _sage_mpoly_more._nth_root(self, n)
 
     def __truediv__(self, o):
         R = self._ring
@@ -3397,6 +3374,19 @@ class MPolynomial:
         if self.is_constant():
             return MPolyFactorization([], self, R)
         return _squarefree_decomposition(self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient (exponents compared from the last variable on) is 1 when self's is, else the root that
+        the ring of coefficients gives.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; ((2*x*y - y^3)^4).nth_root(4), ((x - 3)^2).nth_root(2)
+            (-y^3 + 2*x*y, -x + 3)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.mpoly_root(self, n)
 
     def content(self):
         """The gcd of the coefficients (over a finite field, 1 or 0).
@@ -6442,12 +6432,22 @@ class MFraction:
 
     __rfloordiv__ = __rtruediv__
 
+    def nth_root(self, n):
+        """The n-th root, that of the numerator over that of the denominator.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; (4*x^2/(y - 1)^2).nth_root(2), (x^3/y^6)^(2/3)
+            (2*x/(-y + 1), x^2/y^4)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.fraction_root(self, n)
+
     def __pow__(self, n):
         n, k = _exponent(self._num._ring, n)
         if k != 1:
-            # (the parts of a fraction in lowest terms are coprime: it is a
-            # power when both are)
-            return MFraction(self._num.nth_root(k), self._den.nth_root(k)) ** n
+            import _sage_nthroot
+            return _sage_nthroot._fraction_root(self, k) ** n
         if n < 0:
             if not self._num:
                 raise ZeroDivisionError("fraction field element division by zero")
@@ -8346,6 +8346,18 @@ class MPolynomialIdeal:
             cur = MPolynomialIdeal(R, [MPolynomial(R, {e[1:]: c for e, c in g._d.items()}) for g in E._gens])
         return cur
 
+    def radical(self):
+        """The radical, over QQ or a finite field: its generators are a
+        reduced Groebner basis for the order degrevlex.
+
+        EXAMPLES::
+
+            sage: R.<x,y> = QQ[]; R.ideal(x^3, (x + y - 1)^2).radical()
+            Ideal (y - 1, x) of Multivariate Polynomial Ring in x, y over Rational Field
+        """
+        import _sage_nthroot
+        return _sage_nthroot.ideal_radical(self)
+
     def quotient(self, J):
         """The colon ideal (self : J).
 
@@ -8402,51 +8414,6 @@ class MPolynomialIdeal:
             cur = step
             n += 1
 
-    def radical(self):
-        """The radical of a principal or zero-dimensional ideal (in the
-        latter case, add the squarefree parts of the univariate eliminants).
-
-        EXAMPLES::
-
-            sage: R.<x,y> = QQ[]; R.ideal(x^2, y^2).radical()
-            Ideal (y, x) of Multivariate Polynomial Ring in x, y over Rational Field
-            sage: R.<x,y,z> = QQ[]; R.ideal(x^2, y^3, z).radical()
-            Ideal (z, y, x) of Multivariate Polynomial Ring in x, y, z over Rational Field
-        """
-        self._over_field("radical")
-        R = self._ring
-        if self.is_zero():
-            return R.ideal()
-        if R._order._name != "degrevlex":
-            return self.change_ring(R.change_ring(order="degrevlex")).radical().change_ring(R)
-        if len(self._gens) == 1 and not R._dom.generic:
-            h = R.one()
-            for g, _ in self.gen(0).squarefree_decomposition():
-                h *= g
-            return self._basis_ideal([_monic(h)])
-        dim = self.dimension()
-        if dim == -1:
-            return R.ideal(1)
-        if dim != 0:
-            raise NotImplementedError("radical of a positive-dimensional ideal is not available in sagebrush yet")
-        gens = list(self._gens)
-        for i in range(R._n):
-            others = [R.gen(j) for j in range(R._n) if j != i]
-            E = self.elimination_ideal(others)
-            for g in E._gens:
-                if g._d and not g.is_constant():
-                    gens.append(_sqf_part(g, R, i))
-        basis = MPolynomialIdeal(R, gens)._groebner()
-        # A redundant generator need not have the largest lead. Try
-        # removing each in decreasing order, verifying ideal equality.
-        gens = list(basis)
-        for g in basis:
-            if len(gens) <= R._n:
-                break
-            small = [h for h in gens if h is not g]
-            if groebner_basis(small, R) == list(basis):
-                gens = small
-        return self._basis_ideal(gens)
 
     def triangular_decomposition(self, algorithm=None):
         """Triangular lex systems covering the zero-dimensional variety.
@@ -9743,6 +9710,13 @@ class QuotientRing_:
         from _sage_quotient import _named_in
         return _named_in(self, o._ring._names)
 
+    def _symbolic(self):
+        """Whether the coefficients are expressions, or polynomials over them."""
+        B = self._R._base
+        while _nested(B):
+            B = _nested(B)[0].base_ring()
+        return B is _sa().SR
+
     def _to_base(self, C):
         """This quotient over the ring C, which its coefficients map to."""
         return self if self._R._base == C else self._over_field(C)
@@ -9901,7 +9875,19 @@ def _quadratic_quotient_root(base, value, name):
 
 
 class QuotientRingElement:
-    """An element of R/I, kept in normal form modulo I."""
+    """An element of R/I, kept in normal form modulo I.
+
+    EXAMPLES::
+
+        sage: R.<x,y> = QQ[]; q = R.quotient(x^2 - y)(x); I + q, q*(2*I + 1)
+        (xbar + I, (2*I + 1)*xbar)
+        sage: I^2 + q, I^2*q, q == q + I^2 + 1
+        (xbar - 1, -xbar, True)
+        sage: SR.var('x') + q
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Symbolic Ring' and 'Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 - y)'
+    """
 
     def __init__(self, Q, f):
         self._Q, self._f = Q, f
@@ -9929,7 +9915,20 @@ class QuotientRingElement:
         coercion, over the common ring of the coefficients if self's does
         not hold it.  With no such map, Sage's TypeError."""
         t = False
-        if isinstance(o, QuotientRingElement):
+        symbolic = type(o).__name__ == "Expression" and not self._Q._symbolic()
+        if symbolic:
+            # (No expression meets a quotient but over SR. I, 2*I + 1 and I^2
+            # are expressions here, but in Sage elements of QQ(I), which do;
+            # so SR(-1), the same expression as I^2, is taken too. Not 1.0*I.)
+            try:
+                if o._s[:1] in ("n", "z"):
+                    o, symbolic = _sa().QuadraticField(-1, "I")(o), False
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
+        # (an element of the ring of coefficients is a constant here)
+        if symbolic:
+            pass
+        elif isinstance(o, QuotientRingElement) and o._Q != self._Q._R._base:
             if o._Q is self._Q:
                 return self._Q, self, o
             P = self._Q._common(o._Q)
