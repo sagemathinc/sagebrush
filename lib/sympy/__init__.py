@@ -5841,6 +5841,89 @@ def _term_negative(t):
     return False
 
 
+# A symbol's name in LaTeX, as SymPy 1.14 prints it: theta_1 is \theta_{1}, x12 x_{12}, xhat \hat{x}, x__a_b x^{a}_{b}.
+_GREEK = ("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon"
+          " phi chi psi omega").split()
+_GREEK_CAPITALS = "Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split()
+_GREEK_LATIN = {"omicron": "o", "Alpha": "A", "Beta": "B", "Epsilon": "E", "Zeta": "Z", "Eta": "H", "Iota": "I",
+                "Kappa": "K", "Mu": "M", "Nu": "N", "Omicron": "O", "Rho": "P", "Tau": "T", "Chi": "X"}
+_LATEX_NAMES = ("aleph beth daleth gimel ell eth hbar hslash mho wp varepsilon varkappa varphi varpi varrho varsigma"
+                " vartheta").split()
+_ACCENTS = "ddddot dddot ddot dot mathring grave acute check breve tilde hat bar vec".split()
+_STYLES = [(k, "\\" + k + "{%s}") for k in _ACCENTS] + [
+    ("prime", "{%s}'"), ("prm", "{%s}'"), ("bold", "\\boldsymbol{%s}"), ("bm", "\\boldsymbol{%s}"),
+    ("cal", "\\mathcal{%s}"), ("scr", "\\mathscr{%s}"), ("frak", "\\mathfrak{%s}"),
+    ("norm", "\\left\\|{%s}\\right\\|"), ("avg", "\\left\\langle{%s}\\right\\rangle"),
+    ("abs", "\\left|{%s}\\right|"), ("mag", "\\left|{%s}\\right|")]
+
+
+def _name_part(s):
+    """One part of a symbol's name: a Greek letter, a name LaTeX has, or either of them or any other with the accents
+    and styles at its end."""
+    if s in _GREEK_LATIN:
+        return "o" if s == "omicron" else "\\mathrm{%s}" % _GREEK_LATIN[s]
+    if s in ("lamda", "Lamda"):
+        return "\\" + s[:3] + "bda"
+    if s in _GREEK_CAPITALS or s in _LATEX_NAMES:
+        return "\\" + s
+    low = s.lower()
+    if low in _GREEK:
+        return "\\" + low
+    for k, form in _STYLES:  # (ddot before dot)
+        if len(s) > len(k) and low.endswith(k):
+            return form % _name_part(s[:-len(k)])
+    return s
+
+
+def _symbol_latex(name):
+    if "{" in name:
+        return name  # (LaTeX already)
+    n, i = len(name), 0
+    while i < min(n, 2) and name[i] == "_":
+        i += 1
+    if i == 0 and name[:1] == "^":
+        i = 1
+    while i < n and name[i] not in "_^":
+        i += 1
+    base, supers, subs = name[:i], [], []
+    while i < n:
+        out = subs
+        if name[i] == "^" or name[i:i + 2] == "__":
+            out = supers
+            i += name[i] == "_"
+        j = i = i + 1
+        while i < n and name[i] not in "_^":
+            i += 1
+        out.append(name[j:i])
+    k = len(base)
+    while k and base[k - 1].isdecimal():
+        k -= 1
+    letters = base[:k]
+    # (any script's digits, after letters or signs such as \u00b2 and \u00bd that are no decimal digits)
+    if letters != base and letters.isalnum() and not any([c.isdecimal() for c in letters]):
+        subs.insert(0, base[k:])
+        base = letters
+    s = _name_part(base)
+    if supers:
+        s += "^{%s}" % " ".join([_name_part(p) for p in supers])
+    if subs:
+        s += "_{%s}" % " ".join([_name_part(p) for p in subs])
+    return s
+
+
+_DIGITS = tuple("0123456789")
+
+
+def _latex_times(factors):
+    """The product of printed factors: a dot between two of them where a digit would meet a digit, 2 \\cdot 2^{x}
+    (0 to 9 before it, any script's decimal digit after it)."""
+    s = last = factors[0]
+    for f in factors[1:]:
+        s += (" \\cdot " if f[:1].isdecimal() and last.rstrip("} ")[-1:] in _DIGITS else " ") + f
+        last = f
+    return s
+
+
 class _Printer(object):
 
     def __init__(self, latex):
@@ -5900,6 +5983,16 @@ class _Printer(object):
             return ("\\left(%s\\right)" if self.latex else "(%s)") % s
         return s
 
+    def base(self, b):
+        """b as the base of a power: in LaTeX a Float in braces, and a symbol with a superscript in parentheses."""
+        s = self.paren(b, PREC_POW, strict=True)
+        if self.latex:
+            if b.is_symbol() and "^" in s:
+                return "\\left(%s\\right)" % s
+            if b.is_numeric() and isinstance(_num(b), float):
+                return "{%s}" % s
+        return s
+
     # expressions
 
     def expr(self, e):
@@ -5912,7 +6005,7 @@ class _Printer(object):
         if e.is_numeric():
             return self.number(_num(e))
         if e.is_symbol():
-            return str(e)
+            return _symbol_latex(str(e)) if self.latex else str(e)
         op = _opname(e)
         if op == "abs":
             return ("\\left|{%s}\\right|" if self.latex else "Abs(%s)") % self.expr(e.operands()[0])
@@ -6015,7 +6108,7 @@ class _Printer(object):
             return ("\\sqrt{%s}" if self.latex else "sqrt(%s)") % self.expr(b)
         if self.latex and isinstance(x, tuple) and x[0] == 1:
             return "\\sqrt[%d]{%s}" % (x[1], self.expr(b))
-        bs = self.paren(b, PREC_POW, strict=True)
+        bs = self.base(b)
         if self.latex:
             if isinstance(x, tuple):
                 xs = "\\frac{%d}{%d}" % x
@@ -6055,8 +6148,8 @@ class _Printer(object):
             dens.insert(0, str(cd))
         if self.latex:
             parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
-            n = " ".join(parts) if parts else "1"
-            s = "\\frac{%s}{%s}" % (n, " ".join(dens)) if dens else n
+            n = _latex_times(parts) if parts else "1"
+            s = "\\frac{%s}{%s}" % (n, _latex_times(dens)) if dens else n
             return ("- " + s) if neg else s
         parts = ([self.number(cn)] if not _is_one(cn) else []) + nums
         n = "*".join(parts) if parts else "1"
@@ -6087,7 +6180,7 @@ class _Printer(object):
             return self.pow_str(b, v)
         if self.latex and (_kind(b) or "").startswith(_FN):
             return self.function(b, self.expr(x))
-        bs = self.paren(b, PREC_POW, strict=True)
+        bs = self.base(b)
         xs = self.paren(x, PREC_POW, strict=True)
         return ("%s^{%s}" if self.latex else "%s**%s") % (bs, self.expr(x) if self.latex else xs)
 
