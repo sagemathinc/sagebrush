@@ -681,20 +681,21 @@ export class HostChats {
   }
 
   /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
-   *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
-  changing(conversation: string, kept: Promise<{ no: string | null; said: boolean }>) {
+   *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. `may`: false
+   *  for a change of something else, which leaves standing that such a one wasn't kept. */
+  changing(conversation: string, kept: Promise<{ no: string | null; said: boolean }>, may = true) {
     // (with those before it that are still on their way: a message sent now waits for them all)
     const before = this.choosing.get(conversation), all = before ? Promise.all([kept, before]).then(([a, b]) => (a.no === null ? b : a)) : kept;
     this.choosing.set(conversation, all);
     const over = () => { if (this.choosing.get(conversation) === all) this.choosing.delete(conversation); };
     void all.then(over, over);
-    void kept.then((r) => { if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, () => {});
+    if (may) void kept.then((r) => { if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, () => {});
   }
   /** One made by itself (its agent, or that one's model), after those still on their way: messages wait till it's done, and
    *  go also when it wasn't kept. */
   choose(conversation: string, make: () => Promise<string | null>): Promise<string | null> {
     const before = this.choosing.get(conversation), p = (async () => { await before?.catch(() => {}); return make(); })(), done = () => ({ no: null, said: true });
-    this.changing(conversation, p.then(done, done));
+    this.changing(conversation, p.then(done, done), false);
     return p;
   }
   /** Is such a change on its way? (its end) */
