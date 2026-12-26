@@ -282,6 +282,19 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e({ type: "thinking_delta", text: " Then plot." });
   const html = turnNode(th, turn, { ...hooks, next: true }).innerHTML;
   check(/<details class="thinking" data-k="think:\d+"><summary>Thinking<\/summary><div>Let me look at the files\. Then plot\.<\/div><\/details>/.test(html), "#1789: once text comes, the disclosure shows it", html);
+  // (a host puts a blank line before a thought that follows another; the person's steer may have come between them)
+  apply(th, { seq: ++n, type: "user_message", id: "s1", text: "also", mode: "steer", turn_id: "k1" }, 1000);
+  const two = { ...turn, parts: [{ kind: "thinking", text: "\n\nThen plot.", at: 9 }] };
+  check(/<div>Then plot\.<\/div><\/details>/.test(turnNode(th, two, { ...hooks, next: true }).innerHTML), "a thought drawn with no empty lines above it", turnNode(th, two, { ...hooks, next: true }).innerHTML);
+  // (as a host sends them, a file between two of them: one the chat has already, written again, leaves nothing between)
+  {
+    const { thoughtsApart } = await import("../../../host/src/agents/turn.ts"), t = newThread("t-th3", "T");
+    let q = 0; const send = (id, ...es) => { const to = thoughtsApart((x) => apply(t, { seq: ++q, turn_id: id, ...x }, 1000)); for (const x of [{ type: "turn_started" }, ...es]) to(x); };
+    const file = { type: "artifact", id: "f.md", kind: "markdown", title: "f.md", body: "x" }, think = (text) => ({ type: "thinking_delta", text });
+    send("n1", think("One."), file, think("**Two**")); send("n2", think("One."), file, think("**Two**"));
+    const shown = t.entries.filter((x) => x.kind === "turn").map((x) => [...turnNode(t, x, { ...hooks, next: true }).innerHTML.matchAll(/<summary>Thinking<\/summary><div>([^<]*)<\/div>/g)].map((m) => m[1]));
+    check(JSON.stringify(shown) === JSON.stringify([["One.", "**Two**"], ["One.\n\n**Two**"]]), "a file between two thoughts: a new one stands between them; one written again doesn't, and a blank line does", shown);
+  }
   const kept = newThread("t-th2", "T");
   apply(kept, { seq: 1, turn_id: "k2", type: "turn_started" }, 1000);
   const kt = kept.entries.find((x) => x.kind === "turn");

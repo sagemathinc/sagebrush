@@ -16,7 +16,7 @@ import { Pace, sign } from "../../../host/src/drive/s3.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
 import { skipRule, walk } from "../../../host/src/drive/walk.ts";
 import { startStore, workshop } from "./drive-kit.mjs";
-import { check, spawnTracked } from "../../../host/test/kit.mjs";
+import { check, spawnTracked, until } from "../../../host/test/kit.mjs";
 
 const { ok, done } = check("drive");
 const root = mkdtempSync(join(tmpdir(), "sbdrive-"));
@@ -225,6 +225,13 @@ let state;
   writeFileSync(join(state, "saved.sqlite"), "not a database");
   const d = await saveIn(v, F, { ...R, state });
   ok(!d.error && d.sent === 0, "a damaged one too", d.error?.message);
+  // (the save before, stopped, still has it for a moment: in a process of its own, as locks are)
+  const held = join(root, "held");
+  spawnTracked(process.execPath, ["-e", `const { Database } = require("bun:sqlite"); const db = new Database(${JSON.stringify(join(state, "saved.sqlite"))}); db.exec("PRAGMA locking_mode=EXCLUSIVE; BEGIN IMMEDIATE; UPDATE files SET size = size; COMMIT"); require("fs").writeFileSync(${JSON.stringify(held)}, ""); setTimeout(() => process.exit(0), 1000)`]);
+  await until(() => existsSync(held), 15_000);
+  let again = 0;
+  const b = await saveIn(v, F, { ...R, state, progress: (p) => { again = p.ofFiles; } });
+  ok(!b.error && again === 0, "one that's in use for a moment is waited for, not made again with every file read again", [b.error?.message, again]);
   for (const n of readdirSync(join(state, "cache"))) writeFileSync(join(state, "cache", n), "damaged");
   put(F, "notes/after.md", "after\n");
   const c = await saveIn(v, F, { ...R, state });
