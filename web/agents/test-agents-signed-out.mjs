@@ -136,7 +136,7 @@ try {
   await seen(P, `${HID} && document.readyState === "complete"`, 6000);
   asks.length = 0;
   await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
-  ok(await seen(P, `!${NOTICE}`, 8000) && asks.length === 1 && /stay on your computers/.test(asks[0]) && /A message you haven't sent goes too/.test(asks[0]), "Remove these chats from this browser: asks first, and names what wasn't sent", { said, asks });
+  ok(await seen(P, `!${NOTICE}`, 8000) && asks.length === 1 && /stay on your computers/.test(asks[0]) && /This goes too, not sent or saved yet: a message\./.test(asks[0]), "Remove these chats from this browser: asks first, and names what wasn't sent", { said, asks });
   let g; for (let i = 0; i < 50 && (g = await kept(P)).dbs; i++) await sleep(100);
   ok(g.hosts === 0 && !g.lists && g.dbs === 0, "…then they are gone from it, and its pairing", g);
   ok(H.chats.list().some((c) => c.id === chat), "…and not from the host");

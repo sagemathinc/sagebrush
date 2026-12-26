@@ -13,23 +13,33 @@
 import { readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
-import { DRAFTS_KEY, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, HOST_ANSWERS, isHostChat, isNewHostChat, signingOut } from "../../workspace/hostlink/sign-out";
+import { forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
 import { copyText } from "./render";
-import { leftSaid } from "./kept-files";
+import { flushDrafts } from "./drafts";
+import { flush } from "./kept-files";
+import { keepAnswers } from "./questions";
+import { unsentSaid, wordsFor } from "./unsent";
 import { letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live";
 import { draftOf, editor } from "./state";
 import { session, state } from "./session";
 import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-/** What was typed in a computer's chat and not sent, as the page noticed: this tab's own, for the notice. */
+/** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
+ *  words themselves where they're kept (unsent.ts). Another account's are neither shown nor kept. */
 const TEXT_KEY = "sb-signed-out-text";
 const EVERY_MS = 120_000, SOON_MS = 5000;
 const text = {
-  get: () => { try { return sessionStorage.getItem(TEXT_KEY) ?? ""; } catch { return ""; } },
-  set: (t: string) => { try { if (t) sessionStorage.setItem(TEXT_KEY, t); else sessionStorage.removeItem(TEXT_KEY); } catch {} },
+  get: (): string[] => {
+    let v: { of?: unknown; keys?: unknown } | null = null;
+    try { v = JSON.parse(sessionStorage.getItem(TEXT_KEY) ?? "null"); } catch {}
+    if (v && v.of === ownerNow() && Array.isArray(v.keys)) return v.keys.filter((k) => typeof k === "string").map(wordsFor).filter(Boolean);
+    text.set([]);
+    return [];
+  },
+  set: (keys: string[]) => { try { if (keys.length) sessionStorage.setItem(TEXT_KEY, JSON.stringify({ of: ownerNow(), keys })); else sessionStorage.removeItem(TEXT_KEY); } catch {} },
 };
 
 let asked = 0, asking = false, reread = () => {};
@@ -46,18 +56,19 @@ async function ask(ms: number, behind = false) {
 }
 
 const its = (id: string) => isHostChat(id) || isNewHostChat(id);
-const readJson = (k: string): Record<string, unknown> => { try { const v = JSON.parse(localStorage.getItem(k) ?? "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
-/** What the person wrote for the computers and hasn't sent, in words for a question; "" none. */
-function unsent(): string {
-  const said = (o: Record<string, unknown>, of: (k: string) => boolean) => Object.entries(o).filter(([k, v]) => of(k) && typeof v === "string" && v.trim()).length;
-  const n = said(readJson(DRAFTS_KEY), its) + said(readJson(HOST_ANSWERS), () => true), files = hostRecords().map((h) => leftSaid(h.id)).join("");
-  return `${n ? `\n\n${n === 1 ? "A message you haven't sent goes" : `${n} messages you haven't sent go`} too.` : text.get() ? "\n\nWhat you typed and haven't sent goes too." : ""}${files ? `\n\n${files.trim()}` : ""}`;
+/** What the person wrote for the computers and hasn't sent or saved, in words for a question; "" none. */
+const unsent = (): string => { const l = unsentSaid(); return l && `\n\nThis goes too, not sent or saved yet: ${l}.`; };
+/** What was typed a moment ago is kept now, as the rest of it is; and which of it was on this tab's screen. */
+function keepTyped() {
+  flushDrafts(); flush();
+  const answers = keepAnswers();
+  text.set([...(draftOf && its(draftOf) && editor.value.trim() ? [draftOf] : []), ...answers]);
 }
 async function remove(b: HTMLButtonElement) {
   if (!confirm(`Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
-  text.set("");
+  text.set([]);
   draw();
 }
 
@@ -68,11 +79,11 @@ function draw() {
   const was = document.getElementById("signed-out"), on = hostsHidden() && hostRecords().length > 0;
   if (!on) { was?.remove(); return; }
   if (was) return;
-  const typed = text.get(), kids: Node[] = [];
-  if (typed) {
-    const box = el("textarea", { readOnly: true, value: typed, rows: Math.min(6, typed.split("\n").length + 1) });
+  const words = text.get(), typed = words.join("\n\n"), kids: Node[] = words.length ? [el("p", { textContent: "What you typed wasn't sent:" })] : [];
+  for (const w of words) {
+    const box = el("textarea", { readOnly: true, value: w, rows: Math.min(6, w.split("\n").length + 1) });
     box.setAttribute("aria-label", "What you typed and haven't sent");
-    kids.push(el("p", { textContent: "What you typed wasn't sent:" }), box);
+    kids.push(box);
   }
   const gone = el("button", { type: "button", className: "so-remove", textContent: "Remove these chats from this browser" });
   gone.onclick = () => void remove(gone);
@@ -93,8 +104,8 @@ function follow() {
     const now = hostsHidden();
     if (now === hid || signingOut()) return;
     hid = now;
-    if (!now) { text.set(""); draw(); ourHosts(); return; }
-    if (draftOf && its(draftOf) && editor.value.trim()) text.set(editor.value);
+    if (!now) { text.set([]); draw(); ourHosts(); return; }
+    keepTyped();
     const any = letGoOfHosts();
     draw();
     if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) location.reload();
@@ -106,11 +117,11 @@ export function watchSignedOut(again: () => void) {
   if (!uiNext()) return;
   reread = again;
   hid = hostsHidden();
-  if (!hid) text.set("");
+  if (!hid) text.set([]);
   draw();
   addEventListener(SIGNED_IN_EVENT, follow);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) follow(); });
-  addEventListener(HOSTS_FORGOTTEN, () => { hid = hostsHidden(); text.set(""); draw(); });
+  addEventListener(HOSTS_FORGOTTEN, () => { hid = hostsHidden(); text.set([]); draw(); });
   // (also in a tab in the background)
   onNotAdmitted.add(() => void ask(SOON_MS, true));
   addEventListener("focus", () => void ask(SOON_MS));
