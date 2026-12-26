@@ -3475,7 +3475,7 @@ class Polynomial:
             # (a polynomial in the same variable over another ring, RR or AA: the
             # result is in that ring, over RR the exact resultant of the two over RR, rounded)
             try:
-                if str(other.parent().gen()) != self._ring._name:
+                if other.parent().variable_name() != self._ring._name:
                     raise TypeError
                 B = other.base_ring()
                 if algebraic:
