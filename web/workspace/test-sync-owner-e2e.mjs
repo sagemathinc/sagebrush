@@ -158,11 +158,13 @@ try {
       const keys = { account: "a", device: { id: "d", sign: async () => new Uint8Array(64) }, recoveryUnconfirmed: false, chain: async () => ({}), epochKeys: async () => null };
       let looks = 0;
       Object.defineProperty(window, "chunkKeys", { get: () => (looks++ ? keys : null) });
-      const first = await owned();
+      await owned();
       for (let i = 0; i < 100 && !o.client; i++) await new Promise((r) => setTimeout(r, 20));
-      return { first, then: state() };
+      await o.reconciling;
+      return state();
     })()`);
-    ok(!u.first.client && u.then.client && u.then.e2e?.keys !== undefined && u.then.waiting.length === 0, "…approved just as it was looked for: found all the same", u);
+    // (one more look, and none that waited for the clock, which stands still here)
+    ok(u.client && u.e2e?.keys !== undefined && u.retries === 1 && u.waiting.length === 0, "…approved just as it was looked for: found all the same", u);
   }
 
   // ---- a chain and a device, as shipped (file contents sealed): a sealed client, with the device's keys and the whole kit
