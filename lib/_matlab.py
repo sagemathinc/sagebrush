@@ -12857,19 +12857,19 @@ def verlessthan_(toolbox, version):
     return [int(x) for x in _VERSION.split(".")] < [int(x or 0) for x in want.groups()]
 
 
-@_bs("computer")
-def computer_(*a):
+@_bi("computer")
+def computer_(nargout, *a):
     if a:
         if len(a) > 1 or not _istext(a[0]) or _text(a[0]).lower() != "arch":
             raise _err("computer: the only input is 'arch'.")
         return Char("glnxa64")
-    return Char("GLNXA64")
+    return [Char("GLNXA64"), 2.0 ** 48 - 1, Char("L")][:nargout] if nargout > 1 else Char("GLNXA64")
 
 
 @_bs("isvarname")
 def isvarname_(s):
     t = _text(s) if _istext(s) else ""
-    return bool(_re.fullmatch(r"[A-Za-z]\w{0,62}", t)) and t not in _MKW
+    return bool(_re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,2047}", t)) and t not in _MKW
 
 
 _MKW = set("break case catch classdef continue else elseif end for function global if otherwise parfor persistent return spmd switch try while".split())
