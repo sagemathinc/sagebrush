@@ -219,6 +219,34 @@ test("a part's generators as methods and replacement functions, and every kind o
   });
 });
 
+// A next, break or return() that leaves the program's functions through an argument runs what on.exit() left in each, once,
+// from the innermost out, whether the part asks by value(), by a generator or by both.  (R 4.5.3)
+const EXITS: [string, string][] = [
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) asked(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) loud(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) prim(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) asked(g(break)); c(i, n)", "[1] 1 1\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; f <- function() for (i in 1:3) asked(g(return(\"out\"))); f(); n", "[1] \"out\"\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { on.exit(cat(\"f\\n\")); for (i in 1:2) asked(k(next)); i }; f()", "g\nk1\nk2\nk3\ng\nk1\nk2\nk3\nf\n[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { on.exit(cat(\"f\\n\")); asked(k(return(7))); 8 }; f()", "g\nk1\nk2\nk3\nf\n[1] 7\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { for (i in 1:2) loud(k(asked(g(break)))); i }; f()", "g\ng\nk1\nk2\nk3\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; f <- function(x) applied(function() g(x)); for (i in 1:2) f(next); i", "g\ng\n[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; tryCatch(asked(k(stop(\"no\"))), error = function(e) \"caught\"); tryCatch(loud(k(stop(\"no\"))), error = function(e) \"caught\")", "g\nk1\nk2\nk3\n[1] \"caught\"\ng\nk1\nk2\nk3\n[1] \"caught\"\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); tryCatch(asked(x), error = function(e) cat(\"inner\\n\")); 5 }; asked(g(stop(\"no\")))", "inner\ng\n[1] 5\n"],
+  ["g <- function(x) { on.exit(return(\"R\")); x }; f <- function() { for (i in 1:2) { v <- asked(g(next)); print(v) }; \"end\" }; f()", "[1] \"R\"\n[1] \"R\"\n[1] \"end\"\n"],
+  ["g <- function(x) { on.exit(stop(\"late\")); x }; f <- function() for (i in 1:2) asked(g(next)); tryCatch(f(), error = function(e) cat(\"caught\", conditionMessage(e), \"\\n\"))", "caught late \n"],
+  ["g <- function(x) { on.exit(for (j in 1:3) { if (j == 2) break; cat(\"j\", j, \"\\n\") }); x }; for (i in 1:2) asked(g(next)); i", "j 1 \nj 1 \n[1] 2\n"],
+  ["g <- function(k) { on.exit(cat(\"g\", k, \"\\n\")); if (k > 0) asked(return(g(k - 1))); \"deep\" }; g(2)", "g 0 \ng 1 \ng 2 \n[1] \"deep\"\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; for (i in 1:2) rep(g(next), 2); f <- function() { mean(g(return(3))); 4 }; f()", "g\ng\ng\n[1] 3\n"],
+];
+
+test("on.exit() runs when a jump leaves through an argument of a part", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EXITS.map(([src]) => src));
+    for (const [i, [src, want]] of EXITS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 // Where a part's function asks for a value outside the evaluator's loop: Promise.value() in lazily(), sess.apply() in
 // applied(), a method it calls itself in asks().  All as R 4.5.3 prints it for the same functions written in R, but for a
 // function without a name, which R calls as its caller's variable (f() for <Anonymous>); its warnings name no call.

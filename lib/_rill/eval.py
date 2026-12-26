@@ -629,7 +629,7 @@ class Session:
                     else:
                         if self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
-                        raise
+                        mode, expr, val = self._transfer(jump, 0, False, konts)
                 except RError as err:
                     if self.scopes:
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
@@ -644,9 +644,8 @@ class Session:
                     mode, expr, val = self._transfer(err, stop, handler, konts)
                 except _LoopJump as jump:
                     level, i = jump.at or (0, 0)
-                    if level != len(self.stacks):
-                        raise
-                    mode, expr, val = self._transfer(jump, i, konts[i], konts)
+                    here = level == len(self.stacks)
+                    mode, expr, val = self._transfer(jump, i if here else 0, here and konts[i], konts)
         finally:
             self._discard(konts, 0)
             self.frame = frame0
@@ -916,7 +915,8 @@ class Session:
         return self._transfer(*transfer, konts)
 
     def _transfer(self, signal, stop, handler, konts):
-        """Unwind to a return or handler, running exit expressions on the same stack."""
+        """Unwind to a return or handler, running exit expressions on the same stack.  handler False: the signal goes
+        on to an evaluation around this one."""
         while len(konts) > stop:
             k = konts.pop()
             if k[0] == "closure":
@@ -934,6 +934,8 @@ class Session:
                 return "eval", expr, None
             self.frame = caller
             self.depth -= 1
+        if handler is False:
+            raise signal
         if isinstance(signal, _ReturnJump):
             self.visible = signal.visible
             return "return", None, signal.value
