@@ -192,11 +192,12 @@ export function zip(files: { name: string; bytes: Uint8Array }[]): Buffer {
 }
 
 // ---- the pages
+// (#panel: in the app's examples panel (web/examples/panel.ts) the example alone; #panel-light: and light, as the app's
+//  page is there. Short, for each of some 350 pages carries it, and the CLI all of them)
 const CSS = `
 :root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fff; --muted: #666; --rule: #ddd; --link: #2a6f2f; --code: #f4f4f2; --card: #fafaf8; }
-@media (prefers-color-scheme: dark) { :root { --fg: #e8e8e6; --bg: #161616; --muted: #9a9a9a; --rule: #333; --link: #8fd18f; --code: #222; --card: #1d1d1d; } }
-/* (in the app's examples panel (web/examples/panel.ts): the example alone, light where the app's page is) */
-:root:has(#panel-light:target) { color-scheme: light; --fg: #1d1d1f; --bg: #fff; --muted: #666; --rule: #ddd; --link: #2a6f2f; --code: #f4f4f2; --card: #fafaf8; }
+@media (prefers-color-scheme: dark) { :root:not(:has(#panel-light:target)) { --fg: #e8e8e6; --bg: #161616; --muted: #9a9a9a; --rule: #333; --link: #8fd18f; --code: #222; --card: #1d1d1d; } }
+:root:has(#panel-light:target) { color-scheme: light; }
 :root:has(#panel:target, #panel-light:target) :is(header.site, footer.site) { display: none; }
 #panel-light { position: absolute; top: 0; }
 * { box-sizing: border-box; }
