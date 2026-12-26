@@ -1374,6 +1374,22 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if op != "pow":
+            if getattr(self, "_gaussian", False) and type(other).__name__ == "NumberFieldElement":
+                from _sage_nf import _cyclo_order, QuadraticField
+                K = other._K
+                if _cyclo_order(K) or tuple(K._f) == (1, 0, 1):
+                    # I belongs to the Gaussian field. Explicit SR(I) has no such marker.
+                    g = QuadraticField(-1, "I")(self._gaussian_value().list())
+                    a, b = (other, g) if rev else (g, other)
+                    if op == "add":
+                        return a + b
+                    if op == "sub":
+                        return a - b
+                    if op == "mul":
+                        return a * b
+                    if op == "div":
+                        return a / b
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             # (over SR[x] this expression is a constant)
             return NotImplemented
@@ -4390,6 +4406,8 @@ class _SymbolicRing:
             return r
         if isinstance(v, Expression) and getattr(v, "_gaussian", False):
             return Expression(v._s)
+        if type(v).__name__ == "NumberFieldElement" and getattr(v._K, "_cyclotomic_order", None) == 4 and v._K._emb is None:
+            return _expr(v._c[0]) + _expr(v._c[1]) * I
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)

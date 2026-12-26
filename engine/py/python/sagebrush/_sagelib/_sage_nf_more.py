@@ -5,7 +5,7 @@ cyclotomic fields.  Values, errors and printing are the same whenever this loads
 import math as _math
 from fractions import Fraction as _F
 
-from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
+from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order, _cyclo_power,
                       _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded, _real_order,
                       _prime_divisors, _refuse_inexact, _sa)
 
@@ -129,6 +129,10 @@ def _embedded_image(x, K):
         (3*a, 3/2*b, True, True, False, -zeta8^3 + 2*zeta8)
     """
     S = x._K
+    if S._embedding_key == ("rational", 0):
+        return K(x._c[0])
+    if S._into_field is not None and S._into_field[0] is K:
+        return S.coerce_embedding()(x)
     if not (type(S) is type(K) is NumberField_absolute and _nf_embedded(S) and _nf_embedded(K)):
         return None
     images = K.__dict__.setdefault("_images", {})
@@ -168,7 +172,7 @@ def _embedded_hash(x):
         p, q, D = t
         return hash((p, q * q * D, q > 0))
     if _cyclo_order(x._K) is not None:
-        return _cyclo_hash(*_cyclo_lowest(_cyclo_order(x._K), x._c))
+        return _cyclo_hash(*_cyclo_normalized(x))
     n = x._K._n
     p = _F(x.trace()) / n
     y = x - p
@@ -364,8 +368,10 @@ def _in_cyclotomic(e, K):
     tag, args = op[0], op[1:]
     n = _cyclo_order(K)
 
+    step = pow(_cyclo_power(K), -1, n)
+
     def roots(terms):  # the sum of c e^(2 pi I q), for q in (1/n) ZZ
-        return K._element_class(K, [_F(c) for c in _cyclo_fold([(int(q * n) % n, c) for q, c in terms], n)])
+        return K._element_class(K, [_F(c) for c in _cyclo_fold([(int(q * n) * step % n, c) for q, c in terms], n)])
 
     def zeta(q):
         return roots([(q, 1)])
@@ -511,7 +517,7 @@ def _over_denominator(c):
     return [a.numerator * (D // a.denominator) for a in c], D
 
 
-def _cyclo_embed(m, c, K):
+def _cyclo_embed(m, c, K, power):
     n = _cyclo_order(K)
     if n % m == 0:
         stride, alternate = n // m, False
@@ -519,6 +525,11 @@ def _cyclo_embed(m, c, K):
         stride, alternate = ((n + 1) // 2) * (2 * n // m), True
     else:
         raise TypeError("the cyclotomic generator has no compatible image")
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra VI §3
+    # Without compatible places, explicit conversion reads the formal
+    # coordinates. With places, invert the target's generator exponent.
+    if power is not None:
+        stride = stride * power * pow(_cyclo_power(K), -1, n) % n
     terms = [(j * stride % n, -a if alternate and j % 2 else a)
              for j, a in enumerate(c) if a]
     return K._from_model(_cyclo_fold(terms, n))
@@ -559,16 +570,33 @@ def _cyclo_lowest(n, c):
     return n, tuple([_F(a, D) for a in c])
 
 
+def _cyclo_normalized(x):
+    """Minimal conductor and coefficients in the standard primitive root."""
+    n, c = _cyclo_lowest(_cyclo_order(x._K), x._c)
+    power = _cyclo_power(x._K)
+    if power != 1:
+        c = tuple(_cyclo_fold([(k * power % n, a) for k, a in enumerate(c) if a], n))
+    return n, c
+
+
 def _cyclo_convert(x, K):
     """x of a cyclotomic field in the cyclotomic field K, when it is an element of K (zeta9^3 of
     Q(zeta_3)); None when it isn't, or either field isn't cyclotomic."""
     m, n = _cyclo_order(x._K), _cyclo_order(K)
     if not (m and n):
         return None
-    if _cyclo_maps(x._K, K):
-        return _cyclo_embed(m, x._c, K)
+    if x._K is K:
+        return x
+    power = _cyclo_power(x._K) if _nf_embedded(x._K) and _nf_embedded(K) else None
+    if power is None and n % m:
+        # Without places only formal generator powers identify roots
+        # in a smaller order. There is no numerical choice of root.
+        if m % n or x ** (2 * n if n % 2 else n) != 1:
+            return None
+    if (2 * n if n % 2 else n) % m == 0:
+        return _cyclo_embed(m, x._c, K, power)
     d, c = _cyclo_lowest(m, x._c)
-    return _cyclo_embed(d, c, K) if (n if n % 2 == 0 else 2 * n) % d == 0 else None
+    return _cyclo_embed(d, c, K, power) if n % d == 0 else None
 
 
 def _embedded_convert(x, K):
@@ -615,7 +643,8 @@ def _real_sign(x):
     import math
     size = sum(map(abs, c))
     if size < 2 ** 53:
-        v = math.fsum(a * math.cos(2 * math.pi * k / n) for k, a in enumerate(c) if a)
+        power = _cyclo_power(x._K)
+        v = math.fsum(a * math.cos(2 * math.pi * (k * power % n) / n) for k, a in enumerate(c) if a)
         if abs(v) > size * 2.0 ** -44:
             return 1 if v > 0 else -1
     return _algebraic(x)._cmp(0)
@@ -648,7 +677,7 @@ def _cyclo_pushout(a, b):
     if not (isinstance(a, NumberFieldElement) and isinstance(b, NumberFieldElement)):
         return None
     m, n = _cyclo_order(a._K), _cyclo_order(b._K)
-    if not (m and n) or _cyclo_maps(b._K, a._K):
+    if not (m and n and _nf_embedded(a._K) and _nf_embedded(b._K)) or _cyclo_maps(b._K, a._K):
         return None
     if _cyclo_maps(a._K, b._K):
         return b._K.coerce(a), b
@@ -1119,9 +1148,10 @@ class ElementMethods:
         if n is None:
             raise NotImplementedError("%r of %r as a symbolic expression is not available in sagebrush yet" % (self, K))
         s = _expr(0)
+        power = _cyclo_power(K)
         for k, c in enumerate(self._c):
             if c:
-                s = s + _expr(c) * exp(_expr(_F(2 * k, n)) * pi * I)
+                s = s + _expr(c) * exp(_expr(_F(2 * (k * power % n), n)) * pi * I)
         return s
 
     def denominator(self):

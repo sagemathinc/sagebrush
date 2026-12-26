@@ -1,0 +1,76 @@
+Number Field in b with defining polynomial x^2 - 2
+False
+(Number Field in a0 with defining polynomial x^2 - 2*x - 1 with a0 = 2.414213562373095?, Ring morphism:
+  From: Number Field in a0 with defining polynomial x^2 - 2*x - 1 with a0 = 2.414213562373095?
+  To:   Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  Defn: a0 |--> a + 1, Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Number Field in a0 with defining polynomial x^2 - 2*x - 1 with a0 = 2.414213562373095?
+  Defn: a |--> a0 - 1)
+(AlgebraicExtensionFunctor, Rational Field)
+Number Field in b with defining polynomial x^2 - 2
+[
+(Number Field in a0 with defining polynomial x with a0 = 0, Ring morphism:
+  From: Number Field in a0 with defining polynomial x with a0 = 0
+  To:   Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  Defn: 0 |--> 0, None),
+(Number Field in a1 with defining polynomial x^2 - 2 with a1 = 1.414213562373095?, Ring morphism:
+  From: Number Field in a1 with defining polynomial x^2 - 2 with a1 = 1.414213562373095?
+  To:   Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  Defn: a1 |--> a, Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Number Field in a1 with defining polynomial x^2 - 2 with a1 = 1.414213562373095?
+  Defn: a |--> a1)
+]
+Number Field in b with defining polynomial x^2 - 2
+True
+IndexError
+b + 1
+b
+ValueError
+Number Field in h with defining polynomial x^2 - 2 with h = -1.414213562373095?
+True
+(3, ['a'], [x^2 - 2])
+[0, 1.414213562373095?]
+True
+(x^2 + 6*x + 1, 2*a - 3, 1/2*s + 3/2)
+(True, True, True, False)
+(True, True, True, True)
+(2*a - 3, 1/2*s + 3/2, False)
+True
+(x^3 + 9*x^2 + 27*x + 11, 2*c - 3, 1/2*s + 3/2)
+(True, True, True, False)
+(True, True, True, True)
+(2*c - 3, 1/2*s + 3/2, False)
+True
+(x^3 + 9*x^2 + 27*x + 11, 2*c - 3, 1/2*s + 3/2)
+(True, True, True, False)
+(True, True, True, True)
+(2*c - 3, 1/2*s + 3/2, False)
+True
+(x^2 + 6*x - 3, 2*a - 3, 1/2*s + 3/2)
+(True, True, True, False)
+(True, True, True, True)
+(2*a - 3, 1/2*s + 3/2, False)
+True
+(x^4 + 14*x^3 + 76*x^2 + 194*x + 211, 2*zeta5 - 3, 1/2*s + 3/2)
+(True, True, True, False)
+(True, True, True, True)
+(2*zeta5 - 3, 1/2*s + 3/2, False)
+True
+(x^2 + 6*x + 3, 2*d - 3, 1/2*s + 3/2)
+(True, True, True, False)
+(True, True, True, True)
+(2*d - 3, 1/2*s + 3/2, False)
+True
+(a + 1, None, True)
+(True, False, True)
+(2*a + 1, 2*a + 1)
+(True, True)
+[(x, 0, False), (x^2 - 2, -t^2, False), (x^4 - 2, t, False)]
+[(x, 0, False), (x^2 - 5, -t^2, False), (x^4 - 5, t, False)]
+[(x, 0, False), (x^2 - 54, -9*t^2, False), (x^4 - 54, 3*t, False)]
+[(x, 0, False), (x^2 - 2, t^3, False), (x^3 + 2, -t^2, False), (x^6 - 2, t, False)]
+[(x, 0, False), (x^2 - 5, t^3, False), (x^3 + 5, -t^2, False), (x^6 - 5, t, False)]
+[(x, 0, False), (x^2 - 486, 27*t^3, False), (x^3 + 486, -9*t^2, False), (x^6 - 486, 3*t, False)]
+None

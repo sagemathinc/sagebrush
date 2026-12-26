@@ -1142,7 +1142,7 @@ class AlgebraicNumber:
         if isinstance(o, AlgebraicNumber):
             return o
         K = getattr(o, "_K", None)
-        if K is not None and getattr(K, "_emb", K) is None and getattr(K, "_cyclotomic_order", None) is None:
+        if K is not None and getattr(K, "_emb", K) is None:
             return None  # (a number field without an embedding: QQbar(j) converts, j + QQbar(I) has no common parent, as in Sage)
         try:
             c = _convert(o)
@@ -2904,9 +2904,7 @@ def _from_nf_element(x):
         return _from_expr(_sa().SR(x))
     if n is None:
         return _embed_nf(K._to_user(x._c), K._chosen_root())
-    z = K.__dict__.get("_zeta")
-    if z is None:
-        z = K._zeta = _root_of_unity(n)
+    z = K._chosen_root()
     if z._gen is not None and z._c == [0, 1] and len(z._gen.g) == K._n + 1:
         # (the generator itself: the coordinates are the element's own)
         c = [_F(a) for a in x._c]

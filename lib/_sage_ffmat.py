@@ -990,7 +990,7 @@ def _order_field(R):
 
 def _embedded(K):
     """Whether the number field K comes with an embedding into the numbers."""
-    return bool(getattr(K, "_emb", None)) or hasattr(K, "_cyclotomic_order")
+    return getattr(K, "_emb", None) is not None
 
 
 def _poly_ring(R):

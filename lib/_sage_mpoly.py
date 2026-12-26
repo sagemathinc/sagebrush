@@ -3902,7 +3902,7 @@ def _has_place(K):
     """Whether the number field K has an embedding in the complex numbers
     (quadratic and cyclotomic fields, and those made with embedding=)."""
     from _sage_nf import _nf_embedded
-    return getattr(K, "_cyclotomic_order", None) is not None or _nf_embedded(K)
+    return _nf_embedded(K)
 
 
 def _quadratic(K):
@@ -3930,7 +3930,8 @@ def _sqrt_in(d, L):
     if n % abs(D):
         return None
     # the quadratic Gauss sum: the square root of the discriminant D
-    w = L.gen() ** (int(n) // abs(D))
+    from _sage_nf import _cyclo_power
+    w = L.gen() ** (int(n) // abs(D) * pow(_cyclo_power(L), -1, int(n)) % int(n))
     g = sum((int(sa.kronecker(D, a)) * w ** a for a in range(1, abs(D))), L(0))
     return g * (d / D).sqrt()
 
@@ -3939,26 +3940,14 @@ def _nf_image(K, L):
     """The image of the generator of K in L, for quadratic and cyclotomic
     fields with their embeddings; None if K is not in L or not of these."""
     m, n = getattr(K, "_cyclotomic_order", None), getattr(L, "_cyclotomic_order", None)
-    if any(o is None and not (F.degree() == 2 and _has_place(F)) for F, o in ((K, m), (L, n))):
+    if any(not _has_place(F) or (o is None and F.degree() != 2) for F, o in ((K, m), (L, n))):
         return None
     if m is None:
         a, b, D, s = _quadratic(K)
         r = _sqrt_in(D, L)
         return None if r is None else (s * r - b) / (2 * a)
-    m = int(m)
-    if n is None:
-        if m == 4:
-            return _sqrt_in(-1, L)
-        r = _sqrt_in(-3, L) if m in (3, 6) else None
-        return None if r is None else (r + (1 if m == 6 else -1)) / 2
-    n, z = int(n), L.gen()
-    if n % m == 0:
-        return z ** (n // m)
-    if m % 4 == 2 and n % (m // 2) == 0:
-        # (zeta_(2k) = -zeta_k^((k + 1)/2) for odd k)
-        k = m // 2
-        return -z ** (n // k * ((k + 1) // 2))
-    return None
+    from _sage_series_coerce import _generator_image
+    return _generator_image(K, L)
 
 
 def _into_base(B, c):

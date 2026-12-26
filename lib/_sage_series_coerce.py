@@ -70,12 +70,12 @@ def _missing(A, B):
 def _embedded_real(K):
     """Whether the generator of the number field K is embedded as a real number; None when K has no
     embedding."""
-    n = getattr(K, "_cyclotomic_order", None)
-    if n is not None:
-        return n <= 2
     e = getattr(K, "_emb", None)
     if not e:
         return None
+    n = getattr(K, "_cyclotomic_order", None)
+    if n is not None:
+        return n <= 2
     # (the text of the image can be another field's generator, named I or i)
     return "I" not in str(e) if K._embedding_key is None else K._real_embedding()
 
@@ -119,10 +119,7 @@ def _quadratic(K):
     d = lcm(*[int(t.denominator) for t in K._uf])
     c, b, a = (int(t * d) for t in K._uf)
     D = b * b - 4 * a * c
-    if _order(K):
-        e = 1  # (exp(2 pi i/n))
-    else:
-        e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
+    e = 1 if (K._embedding_key is None or K._embedding_key[1] == 1) == (a > 0) else -1
     return a, b, D, e
 
 
@@ -133,12 +130,17 @@ def _generator_image(A, T):
     if _embedded_real(A) is None or _embedded_real(T) is None or T._n % A._n:
         return None
     m, n = _order(A), _order(T)
+    if m in (1, 2) and not n:
+        return T(A.gen()._rational_())
     if n:
         # (zeta_w, w = 2n for odd n, is -zeta_n^((n+1)/2))
         w = n if n % 2 == 0 else 2 * n
-        zeta = lambda k: (T.gen() if w == n else -T.gen() ** ((n + 1) // 2)) ** (w // k)
         if m:
-            return zeta(m) if w % m == 0 else None
+            from _sage_nf import _cyclo_maps
+            return T(A.gen()) if _cyclo_maps(A, T) else None
+        from _sage_nf import _cyclo_power
+        t = T.gen() ** pow(_cyclo_power(T), -1, n)
+        zeta = lambda k: (t if w == n else -t ** ((n + 1) // 2)) ** (w // k)
     if not m and not n and A._uf == T._uf and A._n > 2 and A._chosen_root() == T._chosen_root():
         return T.gen()
     p, q = _quadratic(A), _quadratic(T)

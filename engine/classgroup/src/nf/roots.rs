@@ -4,8 +4,8 @@
 //! refinement, so Q(i) had signature (2, 0)).
 //!
 //! Approximations z_1..z_n come from Aberth's simultaneous iteration (f64
-//! starting values for the polynomial translated to its centroid, then fixed
-//! point at increasing precision).  They are certified by Weierstrass
+//! starting values or scaled circles, then fixed point at increasing
+//! precision). They are certified by Weierstrass
 //! inclusion disks (Braess and Hadeler, Numer. Math. 1973): with
 //! W_i = f(z_i) / (lc prod_{j != i} (z_i - z_j)), every root lies in the union
 //! of the disks |z - z_i| <= n |W_i|, and a union of m of them disjoint from
@@ -15,8 +15,7 @@
 //! disks are disjoint disks.  A disk meeting the real axis holds a real root
 //! when the disk around its real part, enlarged to contain it, still meets
 //! no other disk (then it holds one root, its own conjugate).  The number of
-//! real roots is checked against an exact Sturm count.  Anything that does
-//! not certify within the precision budget is an error, never a guess.
+//! real roots is checked against an exact Sturm count.
 
 use sagebrush_bigint::{BigInt, BigRational};
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -96,17 +95,65 @@ fn shift(f: &[BigInt], c: &BigInt) -> Vec<BigInt> {
     g
 }
 
+// rewritten from public sources: Knuth, TAOCP 2 §4.6.2 exercise 20 and Bini, Numerical Algorithms 13 (1996).
+/// Use the upper hull of (i, bits of |f_i|). Along an edge i..j the two
+/// terms balance at radius about 2^((bits_i - bits_j)/(j-i)). The last
+/// edge gives the scale of the root bound. Earlier edges also give small
+/// roots a chance when the roots span many orders of magnitude.
+fn scaled_seeds(f: &[BigInt], p: usize, center: &BigInt) -> Vec<Cx> {
+    let mut hull: Vec<(usize, i128)> = vec![];
+    for (k, a) in f.iter().enumerate().filter(|(_, a)| !a.is_zero()) {
+        let h = a.bits() as i128;
+        while hull.len() >= 2 {
+            let (i, u) = hull[hull.len() - 2];
+            let (j, v) = hull[hull.len() - 1];
+            if (v - u) * ((k - j) as i128) > (h - v) * ((j - i) as i128) {
+                break;
+            }
+            hull.pop();
+        }
+        hull.push((k, h));
+    }
+    // A zero of f at the origin is already known exactly.
+    let mut z = vec![(center.clone(), BigInt::zero()); hull[0].0];
+    for edge in hull.windows(2) {
+        let [(i, u), (j, v)] = [edge[0], edge[1]];
+        let count = (j - i) as i128;
+        let exponent = (u - v).div_euclid(count);
+        // p exceeds the largest coefficient length. Apply the integral
+        // part of the exponent as a shift, even outside binary64 range.
+        let q = (p as i128 + exponent) as usize;
+        let r = ((u - v).rem_euclid(count) as f64 / count as f64).exp2();
+        for k in 0..j - i {
+            let t = std::f64::consts::TAU * (k as f64 + 0.125) / count as f64;
+            z.push((fixed(r * t.cos(), q) + center, fixed(r * t.sin(), q)));
+        }
+    }
+    z
+}
+
 /// Starting values: Aberth in f64 on f translated to the centroid of its
-/// roots (an integer c), then back; a circle around c if f64 fails.
+/// roots (an integer c), then back; scaled circles if f64 fails.
 fn seeds(f: &[BigInt], p: usize) -> Vec<Cx> {
     let n = f.len() - 1;
     let lc = &f[n];
     let c = (-&f[n - 1]) / (lc * BigInt::from(n as u64)); // (rounded toward 0: any integer will do)
     let g = shift(f, &c);
-    let gl = g[n].to_f64().unwrap_or(1.0);
-    let fc: Vec<f64> = g.iter().map(|x| x.to_f64().unwrap_or(f64::NAN) / gl).collect();
-    let cf = c.clone() << p;
-    let z = if fc.iter().all(|x| x.is_finite()) { super::embed::aberth(&fc) } else { vec![] };
+    // Translation can turn many small roots into a tight cluster near
+    // -c. Prefer the original coordinates if the coefficients grew.
+    let bits = |a: &[BigInt]| a.iter().map(BigInt::bits).max().unwrap_or(0);
+    let cf = c << p;
+    let gbits = bits(&g);
+    if gbits > f64::MANTISSA_DIGITS as u64 {
+        return if gbits > bits(f) {
+            scaled_seeds(f, p, &BigInt::zero())
+        } else {
+            scaled_seeds(&g, p, &cf)
+        };
+    }
+    let gl = g[n].to_f64().unwrap();
+    let fc: Vec<f64> = g.iter().map(|x| x.to_f64().unwrap() / gl).collect();
+    let z = super::embed::aberth(&fc);
     if z.len() == n && z.iter().all(|r| r.0.is_finite() && r.1.is_finite()) {
         // (off the real axis, distinctly: Aberth's iteration for a real
         // polynomial keeps real starting values real, so a complex pair
@@ -116,10 +163,7 @@ fn seeds(f: &[BigInt], p: usize) -> Vec<Cx> {
             (fixed(re, p) + &cf, fixed(im + kick, p))
         }).collect();
     }
-    (0..n).map(|k| {
-        let t = 2.0 * std::f64::consts::PI * (k as f64 + 0.25) / n as f64;
-        (fixed(t.cos(), p) + &cf, fixed(t.sin(), p))
-    }).collect()
+    scaled_seeds(&g, p, &cf)
 }
 
 /// Aberth iterations at precision p (until the corrections are tiny or the
@@ -238,18 +282,25 @@ fn certify(f: &[BigInt], z: &[Cx], p: usize) -> Option<Vec<Root>> {
 
 /// The number of real roots, exactly (Sturm).
 pub fn real_root_count(f: &[BigInt]) -> usize {
+    sturm_info(f).0
+}
+
+/// The last nonzero remainder is a gcd of f and its derivative.
+fn sturm_info(f: &[BigInt]) -> (usize, bool) {
     let seq = super::embed::sturm(f);
     let lead = f.last().unwrap().abs();
     let bound = BigRational::new(f.iter().map(|c| c.abs()).max().unwrap() + &lead, lead);
-    super::embed::sign_changes(&seq, &-bound.clone()) - super::embed::sign_changes(&seq, &bound)
+    let count = super::embed::sign_changes(&seq, &-bound.clone()) - super::embed::sign_changes(&seq, &bound);
+    (count, seq.last().unwrap().len() == 1)
 }
 
 /// Run Aberth from z at increasing precision until the roots certify with
 /// radii below 2^-prec.
 fn drive(f: &[BigInt], mut z: Vec<Cx>, mut p: usize, prec: u32, mut iters: usize) -> Result<(Vec<Root>, usize), String> {
     let n = f.len() - 1;
-    let target = prec as usize + 16 + 2 * n.ilog2() as usize;
-    for _ in 0..10 {
+    let target = prec.checked_add(16 + 2 * n.ilog2())
+        .ok_or("root precision does not fit the disk representation")? as usize;
+    loop {
         aberth_fixed(f, &mut z, p, iters);
         if let Some(roots) = certify(f, &z, p) {
             let small = BigInt::one() << (p.saturating_sub(prec as usize + 2));
@@ -265,29 +316,45 @@ fn drive(f: &[BigInt], mut z: Vec<Cx>, mut p: usize, prec: u32, mut iters: usize
                     zk.1 += &big * BigInt::from(k as u64 + 1);
                 }
             }
+        } else {
+            // Coincident centers cannot repel one another. Separate
+            // them by a few units of the current fixed-point scale.
+            for (k, zk) in z.iter_mut().enumerate() {
+                zk.1 += BigInt::from(k as u64 + 1);
+            }
         }
         // more precision, starting from where we are
-        let np = (2 * p).max(target);
+        let np = p.saturating_mul(2).max(target);
+        if np > u32::MAX as usize || np == p {
+            return Err("root precision does not fit the disk representation".into());
+        }
         z = z.into_iter().map(|(a, b)| (a << (np - p), b << (np - p))).collect();
         p = np;
-        iters = 60;
+        // Closely spaced roots may need linearly many corrections before
+        // the fast local convergence of the iteration sets in.
+        iters = p;
     }
-    Err(format!("could not isolate the roots of a polynomial of degree {} (precision {} bits)", n, p))
 }
 
 /// All roots of a squarefree integer polynomial of degree >= 1, certified,
 /// to `prec` bits.
 pub fn isolate(f: &[BigInt], prec: u32) -> Result<Isolated, String> {
+    if f.last().is_none_or(Zero::is_zero) {
+        return Err("root isolation needs a nonzero leading coefficient".into());
+    }
     let n = f.len() - 1;
     if n == 0 {
         return Ok(Isolated { prec, roots: vec![] });
     }
     let cbits = f.iter().map(|c| c.bits()).max().unwrap_or(1) as usize;
+    let (exact, squarefree) = sturm_info(f);
+    if !squarefree {
+        return Err("root isolation needs a squarefree polynomial".into());
+    }
     let p0 = 96 + cbits;
     let z = seeds(f, p0);
     let (roots, p) = drive(f, z, p0, prec.max(32), 500)?;
     let real = roots.iter().filter(|r| r.real).count();
-    let exact = real_root_count(f);
     if real != exact {
         return Err(format!("root isolation found {} real roots, Sturm {}", real, exact));
     }
@@ -328,6 +395,65 @@ mod tests {
 
     fn b(v: &[i64]) -> Vec<BigInt> {
         v.iter().map(|&c| BigInt::from(c)).collect()
+    }
+
+    #[test]
+    fn scaled_starting_circles() {
+        let a = num_traits::pow(BigInt::from(10), 400);
+        // (x^2 - a)(a*x^2 - 1) needs two circles, both far from radius 1.
+        let f = vec![a.clone(), 0.into(), -(&a * &a + 1u32), 0.into(), a];
+        let p = 96 + f[2].bits() as usize;
+        let z = seeds(&f, p);
+        let mut bits: Vec<_> = z.iter().map(|(x, y)| x.bits().max(y.bits()) as i64 - p as i64).collect();
+        bits.sort();
+        assert!(bits.iter().zip([-664, -664, 664, 664]).all(|(b, target)| (b - target).abs() <= 2));
+        let iso = isolate(&f, 1100).unwrap();
+        assert_eq!(iso.roots.iter().filter(|r| r.real).count(), 4);
+    }
+
+    #[test]
+    fn large_and_tiny_roots_through_degree_30() {
+        let d = num_traits::pow(BigInt::from(10), 200);
+        for n in [2usize, 3, 5, 8, 17, 30] {
+            for reciprocal in [false, true] {
+                // Roots of modulus a/b, including at least one real root.
+                let (a, b) = if reciprocal { (BigInt::one(), d.clone()) } else { (d.clone(), BigInt::one()) };
+                let mut f = vec![BigInt::zero(); n + 1];
+                f[0] = -num_traits::pow(a.clone(), n);
+                f[n] = num_traits::pow(b.clone(), n);
+                let iso = isolate(&f, 72).unwrap();
+                let fine = refine(&f, &iso, 850).unwrap();
+                assert_eq!(fine.roots.len(), n);
+                assert_eq!(fine.roots.iter().filter(|z| z.real).count(), 1 + usize::from(n % 2 == 0));
+                let scale = &a << fine.prec as usize;
+                for z in &fine.roots {
+                    let norm = (&z.re * &z.re + &z.im * &z.im) * &b * &b;
+                    let pad = &z.rad * &b;
+                    assert!(z.rad < BigInt::one() << (fine.prec - 850) as usize);
+                    assert!(norm >= num_traits::pow(&scale - &pad, 2));
+                    assert!(norm <= num_traits::pow(&scale + &pad, 2));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_roots_need_squarefree_factors() {
+        assert!(isolate(&b(&[1, -2, 1]), 64).unwrap_err().contains("squarefree"));
+        assert!(isolate(&b(&[0, 0, 1]), 64).unwrap_err().contains("squarefree"));
+        assert!(isolate(&b(&[1, 0]), 64).is_err());
+    }
+
+    #[test]
+    fn close_translated_roots() {
+        // Roots 1 ± 10^-200. Both round to 1 in binary64.
+        let a = num_traits::pow(BigInt::from(10), 400);
+        let f = vec![&a - 1u32, -(&a * 2u32), a];
+        let iso = isolate(&f, 64).unwrap();
+        let fine = refine(&f, &iso, 1600).unwrap();
+        let one = BigInt::one() << fine.prec as usize;
+        assert_eq!(fine.roots.iter().filter(|z| &z.re + &z.rad < one).count(), 1);
+        assert_eq!(fine.roots.iter().filter(|z| &z.re - &z.rad > one).count(), 1);
     }
 
     #[test]

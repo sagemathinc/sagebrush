@@ -9,6 +9,7 @@ use super::zlin::ZMat;
 use crate::real::ln_fixed;
 use sagebrush_bigint::{BigInt, BigRational};
 use num_traits::{One, Signed, ToPrimitive, Zero};
+use num_integer::Integer;
 
 #[derive(Clone, Copy, Debug)]
 struct C(f64, f64);
@@ -148,13 +149,48 @@ pub(crate) fn sign_changes(seq: &[Vec<BigRational>], x: &BigRational) -> usize {
     n
 }
 
+fn finite(x: f64, what: &str) -> Result<f64, String> {
+    if x.is_finite() { Ok(x) } else { Err(format!("{what} is outside the finite binary64 range")) }
+}
+
+// rewritten from public sources: IEEE 754-2019 §§4.3.1 and 5.4.1.
+/// Round x / (den * 2^p) once. Neither integer need fit in binary64.
+/// First find the exponent of |x|/den, then divide in units of the last
+/// retained bit (including the fixed spacing for subnormal results).
+fn coordinate(x: &BigInt, den: &BigInt, p: u32) -> Result<f64, String> {
+    if x.is_zero() {
+        return Ok(0.0);
+    }
+    let a = x.abs();
+    let mut e = a.bits() as i64 - den.bits() as i64;
+    if (&a << (-e).max(0) as usize) < (den << e.max(0) as usize) {
+        e -= 1;
+    }
+    let unit = (e - p as i64 - 52).max(-1074);
+    if unit > 971 {
+        return Err("embedding coordinate is outside the finite binary64 range".into());
+    }
+    let sh = unit + p as i64;
+    let divisor = den << sh.max(0) as usize;
+    let (mut m, r) = (a << (-sh).max(0) as usize).div_rem(&divisor);
+    let twice = r << 1usize;
+    if twice > divisor || (twice == divisor && m.is_odd()) {
+        m += 1u32;
+    }
+    let v = crate::real::to_f64(&(m << unit.max(0) as usize), (-unit).max(0) as u32);
+    finite(if x.is_negative() { -v } else { v }, "embedding coordinate")
+}
+
 impl Embeddings {
     /// The embeddings, from the roots of f isolated with certified disks
     /// (nf/roots.rs): the signature is proven (and checked against Sturm).
     pub fn new(o: &Order) -> Result<Embeddings, String> {
+        if !o.den.is_positive() {
+            return Err("expected a positive order denominator".into());
+        }
         let iso = super::roots::isolate(&o.f, 64)?;
         let iprec = iso.prec;
-        let to_f = |x: &BigInt| -> f64 { crate::real::to_f64(x, iprec) };
+        let to_f = |x: &BigInt| coordinate(x, &BigInt::one(), iprec);
         let mut real: Vec<usize> = (0..o.n).filter(|&i| iso.roots[i].real).collect();
         let mut cplx: Vec<usize> = (0..o.n).filter(|&i| !iso.roots[i].real && iso.roots[i].im.is_positive()).collect();
         real.sort_by(|&a, &b| iso.roots[a].re.cmp(&iso.roots[b].re));
@@ -164,7 +200,7 @@ impl Embeddings {
             return Err(format!("the roots of the defining polynomial: {} real and {} complex pairs, degree {}", r1, r2, o.n));
         }
         let order: Vec<usize> = real.into_iter().chain(cplx).collect();
-        let roots: Vec<(f64, f64)> = order.iter().map(|&i| (to_f(&iso.roots[i].re), to_f(&iso.roots[i].im))).collect();
+        let roots = order.iter().map(|&i| Ok((to_f(&iso.roots[i].re)?, to_f(&iso.roots[i].im)?))).collect::<Result<_, String>>()?;
         // sigma_j(w_i) = sum_k b_ik t_j^k / den, in fixed point from roots
         // refined to enough bits: the b_ik can be huge and cancel (f64
         // alone gave a singular T2 form for x^3 - 1386489987 x - ...)
@@ -174,8 +210,7 @@ impl Embeddings {
         let prec = 96 + cbits + (o.n as u32) * rbits;
         let hp = emb.roots_hp(&o.f, prec)?;
         let p = prec as usize;
-        let to_f = |x: &BigInt| -> f64 { crate::real::to_f64(x, prec) };
-        let den = o.den.to_f64().unwrap();
+        let to_f = |x: &BigInt| coordinate(x, &o.den, prec);
         emb.conj = (0..o.n).map(|i| {
             hp.iter().map(|(zr, zi)| {
                 let (mut vr, mut vi) = (BigInt::zero(), BigInt::zero());
@@ -184,18 +219,21 @@ impl Embeddings {
                     vr = nr;
                     vi = ni;
                 }
-                (to_f(&vr) / den, to_f(&vi) / den)
+                Ok((to_f(&vr)?, to_f(&vi)?))
             }).collect()
-        }).collect();
+        }).collect::<Result<_, String>>()?;
         Ok(emb)
     }
 
     /// sigma_j(x) for x in order coordinates (f64).
-    pub fn sigma(&self, x: &[BigInt]) -> Vec<(f64, f64)> {
+    pub fn sigma(&self, x: &[BigInt]) -> Result<Vec<(f64, f64)>, String> {
+        if x.len() != self.conj.len() {
+            return Err("expected one coefficient per order basis element".into());
+        }
         let m = self.r1 + self.r2;
         let mut out = vec![(0.0, 0.0); m];
         for (xi, row) in x.iter().zip(&self.conj) {
-            let c = xi.to_f64().unwrap();
+            let c = finite(xi.to_f64().ok_or("cannot convert order coordinate")?, "order coordinate")?;
             if c == 0.0 {
                 continue;
             }
@@ -204,26 +242,38 @@ impl Embeddings {
                 o.1 += c * s.1;
             }
         }
-        out
+        for &(re, im) in &out {
+            finite(re, "real part of embedding")?;
+            finite(im, "imaginary part of embedding")?;
+        }
+        Ok(out)
+    }
+
+    fn weight(&self, j: usize, s_log: &[f64]) -> Result<f64, String> {
+        let w = if j < self.r1 { 1.0 } else { 2.0 } * s_log.get(j).map_or(1.0, |l| (2.0 * l).exp());
+        if w == 0.0 {
+            return Err("embedding weight underflowed".into());
+        }
+        finite(w, "embedding weight")
     }
 
     /// The T2 Gram matrix of vectors given in order coordinates.
-    pub fn t2_gram(&self, vs: &[Vec<BigInt>]) -> Vec<Vec<f64>> {
+    pub fn t2_gram(&self, vs: &[Vec<BigInt>]) -> Result<Vec<Vec<f64>>, String> {
         self.gram(vs, &[])
     }
 
     /// The Gram matrix of sum_j w_j |sigma_j(x)|^2 (complex j counted
     /// twice), w_j = exp(2 s_j) for the log-weights s (empty: T2).
-    pub fn gram(&self, vs: &[Vec<BigInt>], s_log: &[f64]) -> Vec<Vec<f64>> {
-        let s: Vec<Vec<(f64, f64)>> = vs.iter().map(|v| self.sigma(v)).collect();
+    pub fn gram(&self, vs: &[Vec<BigInt>], s_log: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+        let s: Vec<_> = vs.iter().map(|v| self.sigma(v)).collect::<Result<_, _>>()?;
         let k = vs.len();
         (0..k).map(|a| (0..k).map(|b| {
             let mut t = 0.0;
             for (j, (x, y)) in s[a].iter().zip(&s[b]).enumerate() {
-                let w = if j < self.r1 { 1.0 } else { 2.0 } * s_log.get(j).map_or(1.0, |l| (2.0 * l).exp());
+                let w = self.weight(j, s_log)?;
                 t += w * (x.0 * y.0 + x.1 * y.1);
             }
-            t
+            finite(t, "embedding Gram entry")
         }).collect()).collect()
     }
 
@@ -379,7 +429,7 @@ pub fn reduce_order(o: &Order) -> Result<Order, super::factor::FactorError> {
 /// LLL reduction (delta = 0.99) of a basis (order coordinates) for the
 /// Gram form computed by `gram` (floating point Gram-Schmidt, exact integer
 /// transformations).
-pub fn lll(basis: &[Vec<BigInt>], emb: &Embeddings) -> Vec<Vec<BigInt>> {
+pub fn lll(basis: &[Vec<BigInt>], emb: &Embeddings) -> Result<Vec<Vec<BigInt>>, String> {
     lll_weighted(basis, emb, &[])
 }
 
@@ -387,27 +437,26 @@ pub fn lll(basis: &[Vec<BigInt>], emb: &Embeddings) -> Vec<Vec<BigInt>> {
 /// reduction only for |mu| > 0.51, so that mu near 1/2 cannot oscillate) on
 /// the real vectors (sqrt(w_j) Re, Im sigma_j(x)), exact integer
 /// transformations of the basis.
-pub fn lll_weighted(basis: &[Vec<BigInt>], emb: &Embeddings, s_log: &[f64]) -> Vec<Vec<BigInt>> {
+pub fn lll_weighted(basis: &[Vec<BigInt>], emb: &Embeddings, s_log: &[f64]) -> Result<Vec<Vec<BigInt>>, String> {
     let mut b: Vec<Vec<BigInt>> = basis.to_vec();
     let k = b.len();
     if k < 2 {
-        return b;
+        return Ok(b);
     }
-    let vec_of = |x: &[BigInt]| -> Vec<f64> {
-        let sg = emb.sigma(x);
+    let vec_of = |x: &[BigInt]| -> Result<Vec<f64>, String> {
+        let sg = emb.sigma(x)?;
         let mut out = vec![];
         for (j, (re, im)) in sg.iter().enumerate() {
-            let w = if j < emb.r1 { 1.0 } else { 2.0 } * s_log.get(j).map_or(1.0, |l| (2.0 * l).exp());
-            let sw = w.sqrt();
-            out.push(sw * re);
+            let sw = emb.weight(j, s_log)?.sqrt();
+            out.push(finite(sw * re, "weighted embedding")?);
             if j >= emb.r1 {
-                out.push(sw * im);
+                out.push(finite(sw * im, "weighted embedding")?);
             }
         }
-        out
+        Ok(out)
     };
     let dot = |a: &[f64], c: &[f64]| -> f64 { a.iter().zip(c).map(|(x, y)| x * y).sum() };
-    let mut v: Vec<Vec<f64>> = b.iter().map(|x| vec_of(x)).collect();
+    let mut v: Vec<Vec<f64>> = b.iter().map(|x| vec_of(x)).collect::<Result<_, _>>()?;
     // Gram-Schmidt data: mu[i][j] (j < i), bb[i] = |b_i*|^2
     let mut mu = vec![vec![0.0f64; k]; k];
     let mut bb = vec![0.0f64; k];
@@ -450,7 +499,7 @@ pub fn lll_weighted(basis: &[Vec<BigInt>], emb: &Embeddings, s_log: &[f64]) -> V
             }
         }
         if changed {
-            v[i] = vec_of(&b[i]);
+            v[i] = vec_of(&b[i])?;
             gs(i, &v, &mut mu, &mut bb);
         }
         if bb[i] < (0.99 - mu[i][i - 1] * mu[i][i - 1]) * bb[i - 1] {
@@ -465,13 +514,69 @@ pub fn lll_weighted(basis: &[Vec<BigInt>], emb: &Embeddings, s_log: &[f64]) -> V
     if std::env::var("QCL_LLLITER").is_ok() && iters > 1000 {
         eprintln!("      lll: {} iterations (k = {})", iters, k);
     }
-    b
+    Ok(b)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::nf::order::maximal_order;
+
+    #[test]
+    fn denominator_of_1500_bits() {
+        // t = d * fourth root of 2. The basis is 1, t/d, (t/d)^2, (t/d)^3.
+        let d = (BigInt::one() << 500usize) - 1u32;
+        let den = num_traits::pow(d.clone(), 3);
+        assert_eq!(den.bits(), 1500);
+        let f = vec![-(&den * &d * 2u32), 0.into(), 0.into(), 0.into(), 1.into()];
+        let mut basis = vec![vec![BigInt::zero(); 4]; 4];
+        for (i, row) in basis.iter_mut().enumerate() {
+            row[i] = num_traits::pow(d.clone(), 3 - i);
+        }
+        let o = Order::new(&f, basis, den).unwrap();
+        let e = Embeddings::new(&o).unwrap();
+        assert_eq!((e.r1, e.r2), (2, 1));
+        let id: ZMat = (0..4).map(|i| (0..4).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
+        assert_eq!(e.sigma(&id[0]).unwrap(), vec![(1.0, 0.0); 3]);
+        let g = e.t2_gram(&id).unwrap();
+        for i in 0..4 {
+            for j in 0..4 {
+                let expected = if i == j { 4.0 * 2f64.powf(i as f64 / 2.0) } else { 0.0 };
+                assert!((g[i][j] - expected).abs() < 1e-13);
+            }
+        }
+    }
+
+    #[test]
+    fn reciprocal_embeddings_and_range_errors() {
+        let f = vec![BigInt::one(), -num_traits::pow(BigInt::from(10), 200), BigInt::one()];
+        let e = Embeddings::new(&Order::equation_order(&f).unwrap()).unwrap();
+        let t = vec![0.into(), 1.into()];
+        assert_eq!(e.sigma(&t).unwrap(), vec![(1e-200, 0.0), (1e200, 0.0)]);
+        assert!(e.t2_gram(&[t]).unwrap_err().contains("Gram"));
+        assert!(e.sigma(&[BigInt::one() << 1500usize, 0.into()]).is_err());
+        assert!(e.sigma(&[0.into(), BigInt::one() << 500usize]).is_err());
+        for bad in [f64::NAN, f64::INFINITY, -1000.0] {
+            assert!(e.gram(&[vec![1.into(), 0.into()]], &[bad]).is_err());
+        }
+        let huge = vec![-(BigInt::one() << 2201usize), 0.into(), 1.into()];
+        let err = Embeddings::new(&Order::equation_order(&huge).unwrap()).unwrap_err();
+        assert!(err.contains("finite"));
+    }
+
+    #[test]
+    fn coordinates_round_to_even() {
+        let den = (BigInt::one() << 1499usize) + 1u32;
+        let one = &den << 53usize;
+        for (offset, steps) in [(1u32, 0), (3, 2), (5, 2), (7, 4)] {
+            let x = &one + &den * offset;
+            let y = f64::from_bits(1.0f64.to_bits() + steps);
+            assert_eq!(coordinate(&x, &den, 53).unwrap(), y);
+            assert_eq!(coordinate(&-x, &den, 53).unwrap(), -y);
+        }
+        assert_eq!(coordinate(&den, &den, 1075).unwrap(), 0.0);
+        assert_eq!(coordinate(&(&den + 1u32), &den, 1075).unwrap(), f64::from_bits(1));
+    }
 
     #[test]
     fn t2_of_one_is_n() {
@@ -481,7 +586,7 @@ mod tests {
             let o = reduce_order(&o).unwrap();
             let e = Embeddings::new(&o).unwrap();
             let one = o.from_power(&[1i64, 0, 0].map(|c| sagebrush_bigint::BigRational::from_integer(c.into()))).into_iter().map(|c| c.to_integer()).collect::<Vec<_>>();
-            let g = e.t2_gram(&[one.clone()]);
+            let g = e.t2_gram(&[one.clone()]).unwrap();
             assert!((g[0][0] - 3.0).abs() < 1e-9, "{:?}: T2(1) = {}", f, g[0][0]);
         }
     }
@@ -519,8 +624,8 @@ mod tests {
         assert!(s.abs() < BigInt::from(1u64 << 20), "{}", s);
         // LLL of a skewed basis of O
         let skew: Vec<Vec<BigInt>> = vec![vec![1.into(), 0.into(), 0.into()], vec![37.into(), 1.into(), 0.into()], vec![1000.into(), 5.into(), 1.into()]];
-        let red = lll(&skew, &e);
-        let g = e.t2_gram(&red);
+        let red = lll(&skew, &e).unwrap();
+        let g = e.t2_gram(&red).unwrap();
         assert!(g[0][0] <= 3.0 + 1e-9 && g[1][1] < 10.0, "{:?}", g);
     }
 }

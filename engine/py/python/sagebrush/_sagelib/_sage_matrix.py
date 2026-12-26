@@ -5652,7 +5652,7 @@ def _entries_number_field(entries):
         return L if all(rel._below(L, F) or not isinstance(B, rel.NumberField_relative) and nf._cyclo_maps(F, B) for F in fields) else None
     if len(fields) < 2:
         return fields[0] if fields else None
-    if not all(nf._cyclo_order(F) for F in fields):
+    if not all(nf._cyclo_order(F) and nf._nf_embedded(F) for F in fields):
         return None
     K = fields[0]
     for F in fields[1:]:
@@ -8315,6 +8315,8 @@ class ComplexField_(_ParentMethods):
         # double, whatever its field's rounding mode, and refused past the doubles'
         # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
         import _sage_real as _sr
+        if one and type(re).__name__ in ("NumberFieldElement", "_TowerElement") and not _parents._has_embedding(getattr(re, "_K", None)):
+            return _sr._cc_from_mp(_sr._cc_mp()(re), allow_wide=True)
         if isinstance(re, (int, _sr._F)) and isinstance(im, (int, _sr._F)):
             C = _sr._cc_mp()
             return _sr._cc_from_mp(C(re, im), allow_wide=True)
@@ -8343,6 +8345,11 @@ class ComplexField_(_ParentMethods):
             if _beyond_doubles(x):
                 raise NotImplementedError("CC(%r): complex numbers beyond the range of doubles are not available in sagebrush yet" % (x,))
         return ComplexNumber(z)
+
+    def zeta(self, n=2):
+        """Principal primitive n-th root of unity in CC."""
+        from _sage_real import ComplexField_
+        return ComplexField_.zeta(self, n)
 
     def gen(self, i=0):
         """The imaginary unit I.

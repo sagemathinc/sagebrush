@@ -313,7 +313,7 @@ struct Field {
 }
 
 /// Relations from small elements of the LLL-reduced ideal with basis `ib`.
-fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
+fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> Result<usize, String> {
     relations_weighted(field, ib, budget, &[], seen, rels, elems, rng)
 }
 
@@ -321,11 +321,11 @@ fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut HashSet<Ve
 /// small elements are then skewed (log |sigma_j(x)| near c - s_j), so that
 /// the units they combine to are not all small.
 #[allow(clippy::too_many_arguments)]
-fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> usize {
+fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> Result<usize, String> {
     // log N(I) from the HNF diagonal
     let log_ni: f64 = (0..ib.len()).map(|i| ib[i][i].to_f64().unwrap_or(1.0).abs().max(1.0).ln()).sum();
     let t = crate::clock::Instant::now();
-    let red = if s_log.is_empty() { lll(ib, &field.embeddings) } else { lll_weighted(ib, &field.embeddings, s_log) };
+    let red = if s_log.is_empty() { lll(ib, &field.embeddings) } else { lll_weighted(ib, &field.embeddings, s_log) }?;
     T_LLL.fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
     let n = red.len();
     let mut found = 0;
@@ -354,7 +354,7 @@ fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], se
         }
         // skip norms too big to be smooth with useful probability: the
         // cofactor N(x)/N(I) as u = log / log B, at most 5
-        let sg = field.embeddings.sigma(&x);
+        let sg = field.embeddings.sigma(&x)?;
         let log_n: f64 = sg.iter().enumerate().map(|(j, (re, im))| if j < field.embeddings.r1 { re.abs().max(1e-300).ln() } else { (re * re + im * im).max(1e-300).ln() }).sum();
         if log_n - log_ni > 5.0 * field.log_bound {
             continue;
@@ -372,7 +372,7 @@ fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], se
             found += 1;
         }
     }
-    found
+    Ok(found)
 }
 
 /// The norms p^f of the prime ideals above the rational primes p below a bound (a norm can exceed it).
@@ -465,7 +465,7 @@ pub fn bnfinit_configured(f: &[BigInt], extra: &[u64], config: &BnfConfig) -> Re
         // a sweep over every factor-base prime; then the uncovered primes
         // first, and products P_i P_j of random primes for fresh relations
         let start = search.relations.len();
-        search.collect_round(&field, log_weight_spread, want, round);
+        search.collect_round(&field, log_weight_spread, want, round)?;
         tm.sieve_s += t.elapsed().as_secs_f64();
         let t = crate::clock::Instant::now();
         if debug {

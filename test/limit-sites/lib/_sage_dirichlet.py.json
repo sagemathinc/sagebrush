@@ -15,6 +15,11 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_dirichlet.py :: DirichletGroup._field :: raise NotImplementedError(\"modular forms with finite-field-valued Dirichlet characters\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "Spaces of modular forms and symbols are over QQ, a cyclotomic field or a number field."
+ },
  "lib/_sage_dirichlet.py :: DirichletGroup._root :: raise NotImplementedError(\"choice of a primitive root of unity in %r\" % K) #0": {
   "class": "coverage",
   "owner": "sage",
@@ -23,10 +28,5 @@
  "lib/_sage_dirichlet.py :: DirichletGroup._roots :: raise NotImplementedError(\"Dirichlet characters over %r\" % (K,)) #0": {
   "class": "coverage",
   "owner": "sage"
- },
- "lib/_sage_dirichlet.py :: DirichletGroup._field :: raise NotImplementedError(\"modular forms with finite-field-valued Dirichlet characters\") #0": {
-  "class": "coverage",
-  "owner": "sage",
-  "reason": "Spaces of modular forms and symbols are over QQ, a cyclotomic field or a number field."
  }
 }

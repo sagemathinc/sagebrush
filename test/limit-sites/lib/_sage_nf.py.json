@@ -9,11 +9,6 @@
   "owner": "number fields",
   "reason": "Sage's universal cyclotomic field, a different object that is not implemented (it was a field \"of order 0 and degree 1\"); refuses nothing for size"
  },
- "lib/_sage_nf.py :: CyclotomicField :: raise NotImplementedError(\"a cyclotomic field with another embedding, or with none\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Cyclotomic fields carry the standard complex embedding; another embedding, or none, needs embeddings on cyclotomic fields."
- },
  "lib/_sage_nf.py :: NumberFieldElement.__abs__ :: sage: v = K.maximal_order()(r + 1); abs(v), abs(v).parent() is v.parent() #0": {
   "class": "none",
   "owner": "number fields",
@@ -149,5 +144,15 @@
   "class": "none",
   "owner": "number fields",
   "reason": "The names of the keywords of NumberField, as Sage has them; nothing is refused by size."
+ },
+ "lib/_sage_nf.py :: _named_field :: primes = kwds.get(\"maximize_at_primes\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A parameter that is passed on, the width of a machine word, or a search budget of the relations as before; nothing is refused for its size here."
+ },
+ "lib/_sage_nf.py :: _named_field :: raise NotImplementedError(\"use change_names to specify a name change\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A map, field or comparison that isn't available; no limit on the size of a computation."
  }
 }

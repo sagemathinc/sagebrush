@@ -4694,6 +4694,27 @@ class ComplexField_(_ParentMethods):
         """
         return ComplexNumberMP(self, self._R(0), self._R(1))
 
+    def zeta(self, n=2):
+        """Principal primitive n-th root of unity rounded in this field."""
+        # rewritten from public sources: Sage 10.10 printed answers, IEEE 754-2019 §4.3
+        from _sage_qqbar import _unity_disk
+        n = 0 if n is None else int(_sa().ZZ(n))
+        if n < 1:
+            raise UnboundLocalError("a positive order is required")
+        if n <= 2:
+            return self(1 if n == 1 else -1)
+        if n == 4:
+            return self.gen()
+        # Neither coordinate vanishes. Refine until rounding both endpoints
+        # of each enclosing interval gives the same result.
+        p = int(self.precision())
+        R, digits = RealField_(p), p // 3 + 10
+        while True:
+            x, y, e = _unity_disk(_F(1, n), digits)
+            if R(x-e) == R(x+e) and R(y-e) == R(y+e):
+                return self(R(x), R(y))
+            digits *= 2
+
     def _real_field(self):
         return self._R
 
@@ -4786,6 +4807,12 @@ class ComplexField_(_ParentMethods):
         z = _embedded_value(x)
         if z is not None:
             x = z
+        elif type(x).__name__ == "NumberFieldElement" and x._K._emb is None:
+            if x._K._uf == (1, 0, 1) and not hasattr(x._K, "_cyclotomic_order"):
+                return ComplexNumberMP(self, R(x._c[0]), R(x._c[1]))
+        elif type(x).__name__ == "_TowerElement" and not x._is_rational():
+            if not _parents._has_embedding(x.parent().base_field()):
+                raise ValueError("neither the base field nor the extension has a specified place")
         if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)

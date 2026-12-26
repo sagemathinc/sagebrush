@@ -172,7 +172,8 @@ def _sqrt_in_cyclotomic(D, K):
         (-2*zeta5^3 - 2*zeta5^2 - 1, 2*zeta3 + 1)
     """
     import _sage_nf
-    n, z = int(_sage_nf._cyclo_order(K)), K.gen()
+    n = int(_sage_nf._cyclo_order(K))
+    z = K.gen() ** pow(_sage_nf._cyclo_power(K), -1, n)
     if n % 2:
         n, z = 2 * n, -z ** ((n + 1) // 2)  # (e^(2 pi i/(2 n)))
     D = _F(D)

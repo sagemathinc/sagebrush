@@ -15,18 +15,19 @@ impl RelationSearch {
             rng: RELATION_RANDOM_SEED, deficient_columns: HashSet::new() }
     }
 
-    pub fn collect_round(&mut self, field: &Field, log_weight_spread: f64, want: usize, round: usize) {
+    pub fn collect_round(&mut self, field: &Field, log_weight_spread: f64, want: usize, round: usize) -> Result<(), String> {
         let n = field.order.n;
         let one: ZMat = (0..n).map(|i| (0..n).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
         if round == 0 {
-            self.seed_relations(field, &one, log_weight_spread);
+            self.seed_relations(field, &one, log_weight_spread)?;
         }
-        self.cover_deficient_columns(field, log_weight_spread);
+        self.cover_deficient_columns(field, log_weight_spread)?;
         self.deficient_columns.clear();
-        self.collect_random_pairs(field, log_weight_spread, want);
+        self.collect_random_pairs(field, log_weight_spread, want)?;
+        Ok(())
     }
 
-    fn seed_relations(&mut self, field: &Field, one: &ZMat, log_weight_spread: f64) {
+    fn seed_relations(&mut self, field: &Field, one: &ZMat, log_weight_spread: f64) -> Result<(), String> {
         let n = field.order.n;
         let (r1, r2) = (field.embeddings.r1, field.embeddings.r2);
         let factor_base_size = field.generator_count;
@@ -39,15 +40,16 @@ impl RelationSearch {
                 self.elements.push(field.order.one().into_iter().map(|c| c * p).collect());
             }
         }
-        relations_from(field, one, 4 * n + 40, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng);
+        relations_from(field, one, 4 * n + 40, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng)?;
         for i in 0..factor_base_size {
             sagebrush_interrupt::check();
             let s_log = random_weights(r1 + r2, log_weight_spread, &mut self.rng);
-            relations_weighted(field, &field.factor_base[i].basis.clone(), n + 2, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng);
+            relations_weighted(field, &field.factor_base[i].basis.clone(), n + 2, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng)?;
         }
+        Ok(())
     }
 
-    fn cover_deficient_columns(&mut self, field: &Field, log_weight_spread: f64) {
+    fn cover_deficient_columns(&mut self, field: &Field, log_weight_spread: f64) -> Result<(), String> {
         let n = field.order.n;
         let (r1, r2) = (field.embeddings.r1, field.embeddings.r2);
         let factor_base_size = field.generator_count;
@@ -73,22 +75,23 @@ impl RelationSearch {
                     ideal_mul(&field.order, &field.factor_base[i].basis, &field.factor_base[(self.rng % nsmall as u64) as usize].basis)
                 };
                 let s_log = random_weights(r1 + r2, log_weight_spread, &mut self.rng);
-                relations_weighted(field, &ib, 2 * n + 4, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng);
+                relations_weighted(field, &ib, 2 * n + 4, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng)?;
                 if self.relations[before..].iter().any(|rel| rel.iter().any(|&(j, _)| j == i)) {
                     break;
                 }
             }
         }
+        Ok(())
     }
 
-    fn collect_random_pairs(&mut self, field: &Field, log_weight_spread: f64, want: usize) {
+    fn collect_random_pairs(&mut self, field: &Field, log_weight_spread: f64, want: usize) -> Result<(), String> {
         let n = field.order.n;
         let (r1, r2) = (field.embeddings.r1, field.embeddings.r2);
         let factor_base_size = field.generator_count;
         // (setup enlarges the bound until there is a generator; never a
         // remainder by zero here)
         if factor_base_size == 0 {
-            return;
+            return Ok(());
         }
         let mut passes = 0;
         while self.relations.len() < want && passes < 50 * factor_base_size.max(10) {
@@ -102,7 +105,8 @@ impl RelationSearch {
             let ib = ideal_mul(&field.order, &field.factor_base[a].basis, &field.factor_base[b].basis);
             // random log-weights in [-T, T]: skewed elements give large units
             let s_log = random_weights(r1 + r2, log_weight_spread, &mut self.rng);
-            relations_weighted(field, &ib, 2 * n + 4, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng);
+            relations_weighted(field, &ib, 2 * n + 4, &s_log, &mut self.seen, &mut self.relations, &mut self.elements, &mut self.rng)?;
         }
+        Ok(())
     }
 }

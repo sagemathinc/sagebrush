@@ -1,0 +1,134 @@
+[Number Field in a0 with defining polynomial x^4 - 10*x^2 + 1 with a0 = 0.3178372451957823?]
+[Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -3.146264369941973?]
+[(Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -3.146264369941973?, Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -3.146264369941973?
+  Defn: a |--> -1/2*c^3 + 9/2*c, Ring morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 with b = -1.732050807568878?
+  To:   Number Field in c with defining polynomial x^4 - 10*x^2 + 1 with c = -3.146264369941973?
+  Defn: b |--> -1/2*c^3 + 11/2*c, -1)]
+True
+True
+False
+True
+[Number Field in a0 with defining polynomial x^4 - 10*x^2 + 1 with a0 = 3.146264369941973?]
+[Number Field in a0 with defining polynomial x^4 - 10*x^2 + 1 with a0 = 3.146264369941973?]
+[Number Field in ab with defining polynomial x^4 - 10*x^2 + 1]
+[Number Field in de with defining polynomial x^6 + 40*x^3 + 1372 with de = -3.149802624737183? + 1.091123635971722?*I]
+[Number Field in ah with defining polynomial 9*x^4 - 30*x^2 + 49 with ah = -1.414213562373095? - 0.5773502691896258?*I]
+[Number Field in ta with defining polynomial x^8 - 40*x^6 + 352*x^4 - 960*x^2 + 576]
+[[Number Field in t with defining polynomial x^2 - 3 over its base field, Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> t
+        a |--> a, Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?
+  To:   Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: a |--> -t, None]]
+TypeError
+IndexError
+a0 4 -1/2*a0^3 + 9/2*a0 -1/2*a0^3 + 11/2*a0 -1
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+ba 4 1/2*ba^3 - 11/2*ba 1/2*ba^3 - 9/2*ba -1
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+ad 6 -12/155*ad^5 - 9/310*ad^4 + 16/31*ad^3 + 78/155*ad^2 - 231/155*ad + 182/155 -12/155*ad^5 - 9/310*ad^4 + 16/31*ad^3 + 78/155*ad^2 - 76/155*ad + 182/155 -1
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+de 6 -1/252*de^4 - 55/126*de -1/126*de^4 + 8/63*de -2
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+ed 6 -1/252*ed^4 - 55/126*ed -1/126*ed^4 + 8/63*ed -2
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+d 3 d d +Infinity
+True True True True True True False False False False
+True True True False True False
+True True
+1
+w 4 w -w^2 +Infinity
+True True True True True True False False False False
+True True True False True False
+True True
+1
+w 4 w^2 w 0
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+a 2 a -a +Infinity
+True True True True True True False False False False
+True True True False True False
+True True
+1
+a 2 a 1 +Infinity
+True True True True True True False False False False
+True True True False True False
+True True
+1
+a 2 1 a 0
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+ah 4 3/14*ah^3 - 17/14*ah 3/14*ah^3 - 3/14*ah -1
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+azeta4 4 1/6*azeta4^3 - 5/6*azeta4 1/6*azeta4^3 + 1/6*azeta4 -1
+True True True True True True False False False False
+True True True False True False
+True True
+True
+1
+ub 4 -1/2*ub^3 + 9/2*ub -1/2*ub^3 + 11/2*ub -1
+True True True True True True False False False False
+True True True False True False
+True
+1
+t 4 a t None
+True True True True True True False False False False
+True True True False True False
+1
+t 4 t a None
+True True True True True True False False False False
+True True True False True False
+1
+t 4 t -t None
+True True True True True True False False False False
+True True True False True False
+1
+ta 8 1/96*ta^7 - 37/96*ta^5 + 61/24*ta^3 - 15/4*ta 5/576*ta^7 - 97/288*ta^5 + 95/36*ta^3 - 53/12*ta None
+True True True True True True False False False False
+True True True False True False
+1
+d 3 d d +Infinity
+True True True True True True False False False False
+True True True False True False
+r 6 -1/252*r^4 - 55/126*r -1/126*r^4 + 8/63*r -2
+True True True True True True False False False False
+True True True False True False
+True
+2
+a 2 a -1/2*a +Infinity
+True True True True True True False False False False
+True True True False True False
+1

@@ -150,7 +150,15 @@ def field_pair(a, b):
     A, B = a._K, b._K
     if A is B or A == B:
         return a, b
+    if A._embedding_key == ("rational", 0):
+        return B(a), b
+    if B._embedding_key == ("rational", 0):
+        return a, A(b)
     if not model._has_embedding(A) or not model._has_embedding(B):
+        if A._into_field is not None and A._into_field[0] is B:
+            return B(a), b
+        if B._into_field is not None and B._into_field[0] is A:
+            return a, A(b)
         return None
     if _cyclo_order(A) and _cyclo_order(B):
         from _sage_nf_more import _cyclo_pushout
@@ -194,8 +202,10 @@ def field_order(a, b, op):
             m, n = _cyclo_order(a._K), _cyclo_order(b._K)
             if m and n and not (_cyclo_maps(a._K, b._K) or _cyclo_maps(b._K, a._K)):
                 # Compare in the intersection without building the compositum.
-                from _sage_nf_more import _cyclo_lowest
-                return op(_cyclo_lowest(m, a._c), _cyclo_lowest(n, b._c))
+                if not (model._has_embedding(a._K) and model._has_embedding(b._K)):
+                    return incompatible(a, b, op)
+                from _sage_nf_more import _cyclo_normalized
+                return op(_cyclo_normalized(a), _cyclo_normalized(b))
         pair = field_pair(a, b)
         if pair is None:
             if model._has_embedding(a._K) and model._has_embedding(b._K):
@@ -285,7 +295,9 @@ def polynomial_pair(a, b, op):
     A, B = a.base_ring(), b.base_ring() if poly else Q
     for field, base in ((A, B), (B, A)):
         if isinstance(field, NumberField_absolute) and not model._has_embedding(field):
-            if base != field and base not in (model._ZZ[0], model._parent_QQ()):
+            if base != field and (base not in (model._ZZ[0], model._parent_QQ())
+                                  or field._options != NumberField_absolute._options
+                                  or hasattr(field, "_cyclotomic_order")):
                 incompatible(a, b, op)
                 return None
     try:

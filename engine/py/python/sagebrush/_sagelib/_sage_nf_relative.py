@@ -347,8 +347,7 @@ def _tower(polynomials, names, embedding=None):
     # The last polynomial defines the base. The first must stay
     # irreducible there, not just over QQ.
     K = NumberField(polynomials[1], names[1], embedding=None if embedding is None else embedding[1])
-    if embedding is not None and embedding[0] is not None:
-        raise NotImplementedError("embedding the top generator of a relative field")
+    # Only the absolute base receives a specified place.
     return K.extension(polynomials[0], names[0])
 
 
@@ -466,6 +465,41 @@ class _TowerField(NumberField_relative):
                 return image._coordinates() if isinstance(K, _TowerField) else image.list()
             maps.sort(key=key)
         return _MapList(_RelativeMap(self, K, lambda x, h=h: h(to_A(x))) for h in maps)
+
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §§1–2
+    def gen_embedding(self):
+        return None
+
+    coerce_embedding = specified_complex_embedding = gen_embedding
+    real_embeddings = NumberField_absolute.real_embeddings
+    real_places = NumberField_absolute.real_places
+    construction = NumberField_absolute.construction
+    composite_fields = NumberField_absolute.composite_fields
+
+    def places(self, all_complex=False, prec=None):
+        A = self.absolute_field("z")
+        to_A = A.structure()[1]
+        return [_RelativeMap(self, h.codomain(), lambda x, h=h: h(to_A(x)))
+                for h in A.places(all_complex, prec)]
+
+    def change_names(self, names):
+        from _sage_poly import ring_names
+        names = ring_names(names)
+        if len(names) != len(self.gens()):
+            raise IndexError("supply one name per generator")
+        B = self.base_field().change_names(names[1:])
+        return B.extension(B[self._f.variable_name()]([B(c) for c in self._f.list()]), names[0])
+
+    def change_generator(self, alpha, name=None, names=None):
+        raise NotImplementedError("change generators in the absolute field of a tower")
+
+    def subfields(self, degree=0, name=None):
+        from _sage_nfgalois import _Hom, _Maps
+        A = self.absolute_field(self._name)
+        to_self, to_A = A.structure()
+        return _Maps((L, _Hom(L, to_self(i(L.gen()))),
+                      None if j is None else _RelativeMap(self, L, lambda x, j=j: j(to_A(x))))
+                     for L, i, j in A.subfields(degree, name))
 
     def automorphisms(self):
         lower = self.gens()[1:]
@@ -662,7 +696,10 @@ def _power_relation(u, absolute):
         _check_allocation("Number field power basis", 256 * (k + 1) * T.absolute_degree(),
                           _allocation_allowance(), "one basis")
         c = [F(0)] * k + [F(1)]
-        v = power._coordinates() if absolute else power.list()
+        if isinstance(T, NumberField_absolute):
+            v = list(power._c)
+        else:
+            v = power._coordinates() if absolute else power.list()
         v = _reduce_coordinates(v, c, rows)
         pivot = next((i for i, x in enumerate(v) if x), None)
         if pivot is None:
@@ -843,7 +880,7 @@ class _FieldMap(_NumberFieldMap):
         return self._L
 
     def __call__(self, x):
-        return self._fn(self._K(x))
+        return self._fn(self._argument(x))
 
     def __repr__(self):
         if self._K is self._L:
@@ -1055,24 +1092,113 @@ def _is_isomorphic(self, other):
     return self._uf == other._uf or bool(_images(self, other))
 
 
+# rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §§1–2
+def _composite_factors(K, L, embedded):
+    """Separate all pairs of conjugates by a single power basis."""
+    import _sage_qqbar as q
+
+    # Work in K[X]/g_L, a product of fields in general. Only quotient
+    # arithmetic and elimination over QQ are needed. For distinct pairs
+    # (a,b), the values b-k*a collide for at most one k per pair of pairs.
+    R = K["x"]
+    T = _TowerField(R, R(L._uf).monic(), "b")
+    b, a = T.gens()
+    k = 1
+    while True:
+        f, rows = _power_relation(b - k*a, True)
+        if len(rows) == T.absolute_degree():
+            break
+        k += 1
+    T._basis = (f, rows)
+    image = a.polynomial()
+    fs = q._factor(q._primitive(f))
+    if embedded:
+        u, v = q.QQbar(K.gen_embedding()), q.QQbar(L.gen_embedding())
+
+        # Exactly one root equals v-k*u. Its disk survives every refinement.
+        choices = [(g, z) for g, _ in fs for z in q._roots_of(g)]
+        d = 40
+        while len(choices) > 1:
+            x, y, r = u._ball(d)
+            z, w, s = v._ball(d)
+            ball = (z - k*x, w - k*y, s + k*r)
+            choices = [(g, t) for g, t in choices if q._meets(ball, t._ball(d))]
+            d *= 2
+        if not choices:
+            raise ArithmeticError("no root matches the two specified embeddings")
+        g, root = choices[0]
+        if K._real_embedding() and L._real_embedding():
+            root = q.AA(root)
+        yield g, image, k, root
+    else:
+        for g, _ in sorted(fs, key=lambda p: (len(p[0]), p[0][::-1])):
+            yield g, image, k, None
+
+
+def _composite_map(source, absolute, M, image):
+    phi = absolute.hom([image], M)
+    if source is absolute:
+        return phi
+    to_absolute = absolute.structure()[1]
+    return _RelativeMap(source, M, lambda x: phi(to_absolute(x)))
+
+
 def _composite_fields(self, other, names, both_maps, preserve_embedding):
-    from _sage_nf import NumberField, NumberField_absolute
-    if (not isinstance(other, NumberField_absolute) or both_maps or
-            (preserve_embedding and (self._emb or other._emb))):
-        raise NotImplementedError("composita with specified embeddings or maps")
-    # Containment for one embedding is insufficient (e.g. a
-    # non-normal cubic with itself). Require complete splitting.
-    if len(_images(other, self)) == other.degree():
-        return [self]
-    if len(_images(self, other)) == self.degree():
-        return [other]
-    try:
-        T = _tower([other.polynomial(), self.polynomial()], ("b", "a"))
-    except ValueError as e:
-        raise NotImplementedError("composita with partial splitting") from e
+    from _sage_nf import _generator_name, _nf_embedded, _unique
+    from _sage_nf_embed import _in_power_basis, _set_embedding
+    if not isinstance(other, (NumberField_absolute, _TowerField)):
+        raise TypeError("the second argument must be a number field")
+    A = self if self.is_absolute() else self.absolute_field(self._name)
+    B = other if other.is_absolute() else other.absolute_field(other._name)
+    embedded = preserve_embedding and _nf_embedded(A) and _nf_embedded(B)
+    if embedded and A is B:
+        if not both_maps:
+            return [A]
+        identity = _Embedding(A, A, A.gen())
+        return [(A, identity, identity, _sa().oo)]
     if names is None:
-        names = self._name + ("0" if self._name == other._name else other._name)
-    return [NumberField(T.absolute_polynomial(), names)]
+        names = A._name if A._name == B._name else A._name + B._name
+    name = _generator_name(names)
+    if name == B._name or (self is A and name == A._name):
+        name += "0"
+
+    seen, out = [], []
+    for g, image, k, root in _composite_factors(A, B, embedded):
+        M = NumberField_absolute(_sa().QQ[A._var](g), name, irreducible=True)
+        if root is not None:
+            _set_embedding(M, root)
+            if all(F._embedding_key and F._embedding_key[0] in ("AlgebraicReal", "AlgebraicNumber")
+                   for F in (A, B)):
+                M._embedding_key = (type(root).__name__, M._embedding_key[1])
+        M = _unique(M)
+        if any(M.is_isomorphic(F) for F in seen):
+            continue
+        seen.append(M)
+        a = M(image)
+        b = M.gen() + k*a
+        if M.degree() == A.degree():
+            M, a, b, n = A, A.gen(), A(_in_power_basis(b, a)), _sa().oo
+        elif M.degree() == B.degree():
+            M, a, b, n = B, B(_in_power_basis(a, b)), B.gen(), _sa().Integer(0)
+        else:
+            n = _sa().Integer(-k)
+        if embedded and (_sa().QQbar(a) != A.gen_embedding() or _sa().QQbar(b) != B.gen_embedding()):
+            raise ArithmeticError("the composite maps do not preserve the selected roots")
+        if M is A and self is not A:
+            to_self = A.structure()[0]
+            M, a, b = self, to_self(a), to_self(b)
+        elif other is not B and M is A:
+            n = None
+        elif other is not B and M is B:
+            to_other = B.structure()[0]
+            M, a, b, n = other, to_other(a), to_other(b), None
+        if not both_maps:
+            out.append(M)
+            continue
+        f = _composite_map(self, A, M, a)
+        h = _composite_map(other, B, M, b)
+        out.append((M, f, h, n) if self is A else [M, f, h, None])
+    return out
 
 
 # Keep the original pickle paths. The doctest collector uses _defined_in.

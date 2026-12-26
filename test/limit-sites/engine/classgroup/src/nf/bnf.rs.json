@@ -17,5 +17,15 @@
  "engine/classgroup/src/nf/bnf.rs :: bnfinit_configured :: for round in 0..crate::limits::round_limit() { #0": {
   "class": "3",
   "owner": "class group/number fields"
+ },
+ "engine/classgroup/src/nf/bnf.rs :: relations_from :: fn relations_from(field: &Field, ib: &ZMat, budget: usize, seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> Result<usize, String> { #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A parameter that is passed on, the width of a machine word, or a search budget of the relations as before; nothing is refused for its size here."
+ },
+ "engine/classgroup/src/nf/bnf.rs :: relations_weighted :: fn relations_weighted(field: &Field, ib: &ZMat, budget: usize, s_log: &[f64], seen: &mut HashSet<Vec<(usize, i64)>>, rels: &mut Vec<Relation>, elems: &mut Vec<Vec<BigInt>>, rng: &mut u64) -> Result<usize, String> { #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "A parameter that is passed on, the width of a machine word, or a search budget of the relations as before; nothing is refused for its size here."
  }
 }

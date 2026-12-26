@@ -23,3 +23,15 @@
 - The maps of a field into itself come in our own order: the identity first, then by coordinates.
 - A map that contradicts the equation of the field is a ValueError, where Sage shows a map that fixes the lower generator.
 - `maximal_order()` of a relative field answers whether an element is in it; it has no basis.
+
+**Chosen places, maps and roots of unity**
+- Sagebrush has no lazy fields: `gen_embedding()`, `coerce_embedding()` and `specified_complex_embedding()` go to `AA` or `QQbar`, with the exact number.
+- `places(all_complex=True)` rounds the exact root: the roots of `x^2 - 2` print 1.41421356237310 (Sage 1.41421356237309). `CC.zeta(4)` has real part zero (Sage about 6.12e-17).
+- Numbers of a cyclotomic field with a chosen place are ordered by real part, then imaginary part, so never both `f > w` and `w > f`, as Sage prints for `f` at $-i$ and `w` at $i$. Without a place there is no order: TypeError (Sage calls `u > 0` and `0 > u` both True).
+- A conversion keeps the number: with `f` at $-i$, `f.parent()(w)` is `-f` (Sage: `f`), and with a fifth root `b` at exponent 2 and a fifteenth root `v` at exponent 7, `b.parent()(v^3)` is `b` (Sage: `b^2`). So the numerical Gauss sum over such a field agrees with the exact one; Sage's doesn't.
+- For the equation `x - 1` the map of the generator goes to `QQ`, so that it takes fractions (Sage: `ZZ`).
+
+**Composites and changed generators**
+- With both maps asked for, the second map of two towers starts at the field that was given, and its images satisfy both equations (Sage's second map starts at another field, and applying it is a TypeError).
+- `x^2 - 2` with an embedding `QQbar(2).sqrt()` or `sqrt(2)`, composed with `QuadraticField(3)`, keeps the exact image of the generator (Sage: None).
+- A free symbolic variable is in no absolute number field: `in` is False (Sage: NotImplementedError).

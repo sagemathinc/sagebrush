@@ -1,0 +1,74 @@
+c1 Cyclotomic Field of order 5 and degree 4
+c2 Cyclotomic Field of order 5 and degree 4
+c3 False
+c4 (-0.809016994374947 + 0.587785252292473*I, True, False, False)
+c5 TypeError
+c6 False
+c7 False
+c8 False
+c9 (-zeta5^3, True, False, False)
+c10 (0, True, True, False)
+c11 (0, True, True, False)
+c12 (0, True, True, False)
+c13 (zeta8^3, True, False, False)
+c14 False
+forward (zeta5^3, True, False, False)
+inverse (zeta5^2, True, False, False)
+composition (2*zeta5^2 + zeta5 + 1, True, False, False)
+arithmetic (zeta5^2 + zeta5, True, False, False)
+coercion (zeta5^3, True, False, False)
+primitive (True, True, True, True)
+identity (True, False, True)
+maps (True, True, False)
+explicit (zeta5, zeta5, False, False)
+absent (None, None, False)
+no sum TypeError
+no comparison TypeError
+no implicit TypeError
+no algebraic ValueError
+rational (3.00000000000000, True, False, False)
+order (True, True, True, True)
+exact place (False, True, True)
+negative (-1.00000000000000*I, True, False, False)
+Gaussian (-zeta8^2, True, False, False)
+mixed (-zeta8^2 + zeta8, True, False, False)
+algebraic (True, True)
+radical (zeta8^3 - zeta8, True, False, False)
+symbolic (1/2*I - 1/2)*sqrt(2)
+nearest True
+tie True
+false AttributeError
+real ValueError
+field (0.309016994374947 + 0.951056516295154*I, True, False, False)
+default -1.00000000000000
+nonintegral TypeError
+nonpositive UnboundLocalError
+30 (True, True, False, False)
+70 (True, True, False, False)
+101 (True, True, False, False)
+192 (True, True, False, False)
+3 (True, True, True, True)
+4 (True, True, True, True)
+5 (True, True, True, True)
+6 (True, True, True, True)
+7 (True, True, True, True)
+8 (True, True, True, True)
+9 (True, True, True, True)
+10 (True, True, True, True)
+12 (True, True, True, True)
+conductor (-w^3, True, False, False)
+forward subfield (v^3, True, False, False)
+reverse subfield (zeta5^2, True, False, False)
+quadratic (zeta8^3 - zeta8, -r)
+vector (zeta5^3 + zeta5)
+matrix [zeta8^3]
+multivariate p + (zeta8^3 - zeta8)
+series zeta5^3 + p
+character True
+coefficients zeta4
+no placement TypeError
+no extension TypeError
+all conjugates [0.309016994374947 + 0.951056516295154*I, -0.809016994374947 + 0.587785252292473*I, -0.809016994374947 - 0.587785252292473*I, 0.309016994374947 - 0.951056516295154*I]
+small orders [Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+('small', 1) (True, False, (r + 1, True, False, False), I + 1)
+('small', 2) (True, False, (r - 1, True, False, False), I - 1)
