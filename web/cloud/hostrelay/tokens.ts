@@ -45,11 +45,13 @@ export function newToken(): { id: string; token: string } {
 }
 /** Is this exact session (its token's hash) still there, for its account?  What a hosted relay asks about a browser's pipe
  *  as it opens and every few minutes after (relay.ts recheck): signed out here, everywhere, or past its end, or its account
- *  disabled or being deleted: no.  A WorkOS session's hour isn't its end (its next request to the site refreshes it). */
-export async function sessionLive(env: HostRelayEnv, session: string, account: string): Promise<boolean> {
-  return !!(await env.SHARE_DB!.prepare(`SELECT 1 AS x FROM sessions s JOIN accounts a ON a.account_id = s.account_id
+ *  disabled or being deleted: no.  A WorkOS session past its hour (or past its grace, while WorkOS can't be asked: `expires`
+ *  has either) is "due": only a request to the site has WorkOS say whether it goes on. */
+export async function sessionLive(env: HostRelayEnv, session: string, account: string): Promise<boolean | "due"> {
+  const row = await env.SHARE_DB!.prepare(`SELECT s.expires <= ?3 AS due FROM sessions s JOIN accounts a ON a.account_id = s.account_id
     WHERE s.token_hash = ?1 AND s.account_id = ?2 AND a.deleting IS NULL AND a.disabled IS NULL
-      AND (s.kind = 'workos' OR s.expires > ?3) AND (s.abs_expires IS NULL OR s.abs_expires > ?3)`).bind(session, account, Math.floor(Date.now() / 1000)).first());
+      AND (s.kind = 'workos' OR s.expires > ?3) AND (s.abs_expires IS NULL OR s.abs_expires > ?3)`).bind(session, account, Math.floor(Date.now() / 1000)).first<{ due: number }>();
+  return row ? (row.due ? "due" : true) : false;
 }
 /** (a token's account isn't disabled) */
 const ENABLED = "NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = relay_tokens.account_id AND disabled IS NOT NULL)";
