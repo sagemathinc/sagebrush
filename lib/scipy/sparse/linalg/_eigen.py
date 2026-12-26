@@ -66,10 +66,6 @@ def _singular_shift(A):
     raise ValueError("array must not contain infs or NaNs")
 
 
-def _to_single(x):
-    return x.astype(np.complex64 if x.dtype.kind == "c" else np.float32)
-
-
 def _shifted_solver(a):
     """x -> a^-1 x from a's LU factors, in double precision. None if a is singular."""
     dtype = a.dtype
@@ -85,6 +81,47 @@ def _shifted_solver(a):
     if info:
         return None
     return lambda x: _nplinalg.lu_solve(lu, perm, x.astype(np.float64).reshape(-1, 1)).reshape(-1).astype(dtype)
+
+
+def _disturbed(v0, dtype, eps):
+    v0 = np.asarray(v0, dtype=dtype).reshape(-1)
+    return (v0 + eps * abs(v0).max() * np.random.default_rng(0).uniform(-1., 1., len(v0))).astype(dtype)
+
+
+def _near(a, solve, dtype):
+    """Whether the shift is so close to an eigenvalue that rounding in the products spoils the other eigenvalues."""
+    size = np.abs(a).max()
+    x = np.random.default_rng(0).uniform(-1., 1., len(a)).astype(a.dtype)
+    for _ in range(2):
+        x = solve(x / np.abs(x).max())
+        if not np.isfinite(x).all():
+            return True
+    return bool(np.abs(x).max() * size > (1e3 if dtype.char in "fF" else 1e6))
+
+
+def _all_pairs(a, k, sigma, which, mode, symmetric):
+    """The k eigenpairs the iteration would look for, from all those of the symmetric matrix a.
+
+    With a shift at an eigenvalue the iteration finds repeated eigenvalues, and those whose eigenvectors the start is
+    orthogonal to, by the luck of rounding only."""
+    if which in ("LI", "SI"):
+        return None  # (all are real: any pairs will do)
+    w, v = np.linalg.eigh(a.astype(np.float64))
+    with np.errstate(all="ignore"):
+        t = _transform(w, sigma, mode)
+    order = np.argsort(t if which in ("LA", "SA", "LR", "SR", "BE") else abs(t), kind="stable")
+    if which == "BE":
+        idx = np.concatenate([order[:k // 2], order[len(order) - (k - k // 2):]])
+    else:
+        idx = order[::-1][:k] if which[0] == "L" else order[:k]
+    if symmetric:
+        idx = np.sort(idx)
+    w, v = w[idx], v[:, idx]
+    if mode == "buckling":  # (v^T a v = 1)
+        if not (w > 0).all():
+            return None
+        v = v / np.sqrt(w)
+    return w, v
 
 
 def _original(z, sigma, mode):
@@ -147,12 +184,6 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             _unsupported("degenerate shift transformation")
         if real and np.iscomplexobj(sigma):
             _unsupported("complex shift for real A")
-        if hermitian and np.dtype(A.dtype).char in "fF" and not isinstance(A, LinearOperator):
-            # eigsh in double precision. A shift at an eigenvalue gives a product so
-            # large that single precision loses the other eigenvalues in it.
-            r = _eigen(A.astype(np.complex128 if A.dtype.kind == "c" else np.float64), k, M, sigma, which, v0,
-                       ncv, maxiter, tol, vectors, Minv, OPinv, mode, rng, hermitian)
-            return tuple(_to_single(x) for x in r) if vectors else _to_single(r)
     if maxiter is None:
         maxiter = n * 10
     if maxiter <= 0:
@@ -177,7 +208,7 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
     result, eps = dtype, np.finfo(dtype).eps
     if dtype == np.float32 and not symmetric:
         dtype = np.dtype(float)
-    metric = None
+    metric = full = None
     if sigma is None:
         if isinstance(A, LinearOperator):
             op = A.matvec if dtype == result else lambda x: A.matvec(x.astype(result))
@@ -198,6 +229,21 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             solve = _shifted_solver(a - sigma * np.eye(n, dtype=dtype))
             if solve is None:
                 _singular_shift(A)
+        if np.imag(sigma) == 0 and not a.imag.any() and (symmetric or (a == a.T).all()):
+            def full():
+                found = _all_pairs(a.real, k, np.real(sigma), which, mode, symmetric)
+                if found is None:
+                    return None
+                kind = result if result.kind == "c" or symmetric else np.complex64 if result.char == "f" else np.complex128
+                w, v = (x.astype(kind) for x in found)
+                if hermitian:
+                    w = w.real
+                return (w, v) if vectors else w if symmetric else w[::-1]
+
+            if _near(a, solve, result):
+                found = full()
+                if found is not None:
+                    return found
         if mode == "buckling":
             metric = lambda x: a @ x
             op = lambda x: solve(a @ x)
@@ -206,16 +252,23 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         else:
             op = solve
 
+    if dtype == np.float32 and sigma is not None and v0 is not None:
+        v0 = _disturbed(v0, dtype, eps)  # (for the same reason: the solves are more accurate than single precision)
     if dtype != result:
         if v0 is None:
             rng = np.random.default_rng(rng)
             v0 = _start_vector(rng, n, dtype)
         # An eigenvector that the start is exactly orthogonal to (a graph's, by its symmetry) is found through the
         # rounding of single precision only: so the start gets an error of that size.
-        v0 = np.asarray(v0, dtype=dtype).reshape(n)
-        v0 = v0 + eps * abs(v0).max() * np.random.default_rng(0).uniform(-1., 1., n)
-    Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
-                                   symmetric, rng, vectors, eps, metric)
+        v0 = _disturbed(v0, dtype, eps)
+    try:
+        Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
+                                       symmetric, rng, vectors, eps, metric)
+    except NotImplementedError:  # (a projected problem that rounding decides: no question for a symmetric matrix)
+        found = full() if full else None
+        if found is None:
+            raise
+        return found
     if dtype != result and not (done and len(z) >= k):
         # Without the noise of single precision some restarts go round in a circle: again, one product further on.
         Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, op(v0),

@@ -9,12 +9,14 @@ const want = readFileSync(file + ".out", "utf8");
 
 test("sparse linear algebra and ARPACK tutorial, SciPy 1.18.1", () => {
   const got = execFileSync(process.execPath, [cli, file + ".py"], { encoding: "utf8" });
-  // Keep the literal SciPy output in the fixture, including these five
-  // shifted projections. A refusal must name the unstable Schur order.
-  const unstable = /^(diag (?:LM|SM|SR|LI|SI) 6 0\.375 True) array\(.*\)$/gm;
+  // Keep the literal SciPy output in the fixture, including these five shifted projections, whose order rounding decides.
+  // Two are refused (every pair is as good as another there); the others have SciPy's eigenvalues, the nearest first.
+  const unstable = /^(diag (LM|SM|SR|LI|SI) 6 0\.375 True) (.*)$/gm;
   assert.equal(want.match(unstable)?.length, 5);
   const refusal = "NotImplementedError: scipy.sparse.linalg: roundoff-sensitive real Arnoldi extraction order is not in Sagebrush's scipy yet";
-  assert.equal(got, want.replace(unstable, "$1 " + refusal));
+  const same = (text: string) => text.replace(unstable, (_row, start, which, values) =>
+    `${start} ${which.endsWith("I") ? values === refusal || text === want ? refusal : values : values.match(/-?\d+\.\d+/g)?.sort()}`);
+  assert.equal(same(got), same(want));
 });
 
 test("the Schur rows catch a magnitude sort of the selected eigenpairs", () => {

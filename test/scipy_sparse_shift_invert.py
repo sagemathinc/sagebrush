@@ -1,10 +1,10 @@
 """eigsh and eigs with sigma at or next to an eigenvalue (a graph Laplacian's 0): residuals and values, not digits.
-Runs under SciPy too."""
+Runs under SciPy too, which is wrong for "centered", "tiny cayley" and "complex64": it finds such pairs by luck."""
 import warnings
 import numpy as np
 from scipy.linalg import LinAlgWarning
 from scipy.sparse import csc_array
-from scipy.sparse.linalg import eigs, eigsh
+from scipy.sparse.linalg import ArpackNoConvergence, eigs, eigsh
 
 warnings.simplefilter("error")
 
@@ -24,20 +24,20 @@ def graph(seed, n):
 bad, done = [], []
 
 
-def check(name, f, A, sigma, tol, **kw):
+def check(name, f, A, sigma, near, k=3, v0=None, **kw):
     n = len(A)
-    exact = np.linalg.eigvalsh(A.astype(float))
-    want = np.sort(exact[np.argsort(abs(exact - sigma))[:3]])
+    exact = np.linalg.eigvalsh(A.real.astype(float))
+    want = np.sort(exact[np.argsort(abs(exact - sigma))[:k]])
     for kind in (np.asarray, csc_array):
         try:
-            w, v = f(kind(A), 3, sigma=sigma, v0=1 + np.arange(n) % 5, **kw)
+            w, v = f(kind(A), k, sigma=sigma, v0=1 + np.arange(n) % 5 if v0 is None else v0, **kw)
         except (RuntimeError, ValueError, LinAlgWarning):
             # (exactly singular, which is a matter of the last bit)
             continue
         done.append(name)
         size = abs(exact).max()
-        if (w.dtype.char.lower() != ("f" if A.dtype == np.float32 else "d") or abs(np.sort(w.real) - want).max() > tol * size
-                or abs(A @ v - v * w).max() > tol * size):
+        if (w.dtype.char.lower() != ("f" if A.dtype.char in "fF" else "d") or abs(np.sort(w.real) - want).max() > near * size
+                or abs(A @ v - v * w).max() > near * size):
             bad.append((name, n, sigma, kind.__name__, np.sort(w.real).tolist(), want.tolist()))
 
 
@@ -53,6 +53,30 @@ for seed in range(8):
     s = np.linalg.eigvalsh(A)[4] * (1 + 1e-15)
     check("inside", eigsh, A, s, 1e-12)
     check("cayley", eigsh, A, s, 1e-12, mode="cayley")
-print("wrong:", len(bad), "of enough:", len(done) > 100)
+# eigenvalues that are double, a start that the wanted vectors are orthogonal to, a shift that is nearly 0
+check("twice", eigsh, np.kron(np.eye(2), p), 0, 1e-12, k=4)
+check("twice eigs", eigs, np.kron(np.eye(2), p), 0, 1e-12, k=4)
+check("centered", eigsh, p, 0, 1e-12, v0=np.arange(6) - 2.5)
+chain = np.diag(np.ones(6), 1) + np.diag(np.ones(6), -1)
+check("complex64", eigs, chain.astype(np.complex64), 1e-15, 1e-5, v0=np.arange(7) + 1)
+w, v = eigsh(csc_array(p), 3, sigma=1e-16, mode="cayley")
+print("tiny cayley", abs(p @ v - v * w).max() < 1e-12)
+
+# single precision away from an eigenvalue: as before, and a start orthogonal to the wanted vector
+chain = np.diag(np.ones(39), 1) + np.diag(np.ones(39), -1)
+check("chain32", eigsh, chain.astype(np.float32), .1, 1e-4, k=2, v0=np.ones(40), ncv=6, tol=1e-5)
+d = csc_array(np.diag(np.arange(1, 17, dtype=np.float32)))
+print(np.round(eigsh(d, 2, sigma=.1, which="SM", ncv=5, v0=1 + np.arange(16) % 5)[0]))
+try:
+    eigsh(csc_array(np.diag(np.arange(1, 41, dtype=np.float32))), 3, sigma=.1, ncv=7, maxiter=3, v0=1 + np.arange(40) % 5)
+except ArpackNoConvergence as e:
+    print(np.round(e.eigenvalues), e.eigenvalues.dtype, e.eigenvectors.dtype)
+S = p + np.eye(6)
+for which in ("LM", "SM", "LR", "SR"):
+    print(which, *[np.round(eigs(S, 3, sigma=1 + 1e-9, which=which, v0=1 + np.arange(6), return_eigenvectors=False).real, 4)])
+w, v = eigsh(S, 3, sigma=1 + 1e-9, which="SM", mode="buckling", v0=1 + np.arange(6))
+print("buckling", np.abs(v.T @ S @ v - np.eye(3)).max() < 1e-12)
+
+print("wrong:", len(bad), {name: done.count(name) for name in dict.fromkeys(done)})
 for b in bad[:5]:
     print(*b)
