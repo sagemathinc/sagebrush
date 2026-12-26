@@ -34,6 +34,7 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
+import { signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -371,6 +372,10 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
+/** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
+ *  signed in here, as this browser last heard (../signed-in.ts; no answer isn't that). Read from the storage, so a page
+ *  knows it as it starts, and every tab alike. */
+export const hostsHidden = (): boolean => signedInHere() === "" && ownerNow() !== null && !/^(\[\])?$/.test(hostsHere());
 const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
 /** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
  *  asked for. */

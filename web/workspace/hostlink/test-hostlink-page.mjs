@@ -988,6 +988,7 @@ try {
     // (Forget on a host reached by the site's own relay, and a sign-out while the site is asked)
     {
       const T = await B.tab(); await go(T, site + "/agents/");
+      await T.ev(`localStorage.removeItem("sb-hosts-owner")`); // (nobody's: an account's are hidden while signed out)
       const p = new URLSearchParams(query);
       ok(await T.ev(`h.plant(${JSON.stringify({ id: p.get("host"), key: p.get("key"), name: "own", relay: own, paired: 1 })})`), "S-8: a host remembered by the site's own relay");
       let let_; meAnswer = async () => { await new Promise((r) => { let_ = r; }); return says({ relay: "self" })(); };
