@@ -141,7 +141,7 @@ await suite(async ({ ev, seen, until, press, key, rename, go, kernels, left, sho
   await sleep(1500);
   ok("NB-few", (await kernels()) === 5, "four that wait and one that runs a cell all go on", await kernels());
   await act();
-  await press(`[...document.querySelectorAll(".act-books .act-run button")].find((b) => b.textContent === "Stop")`);
+  await press(`[...document.querySelectorAll(".act-notebooks .act-run button")].find((b) => b.textContent === "Stop")`);
   ok("NB-many", await left(4, 10000), "the fifth stopped too: of five that only wait, four stay, at once", await kernels());
   ok("NB-many-listed", await seen(`${books} === 4`, 5000), "…and four are listed", await ev(books));
   await shut();

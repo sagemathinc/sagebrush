@@ -31,6 +31,7 @@
     "sprig",
     "wasm-modules",
     "web-artifacts",
+    "web-artifacts-hosts",
     "web-browser",
     "web-export",
     "web-hosts",

@@ -27,7 +27,7 @@ let testSw = join(here, "dist-test", "sw.test.js");
 if (!existsSync(testSw)) {
   const shipped = readFileSync(join(here, "dist", "sw.js"), "utf8");
   let made = readFileSync(join(here, "sw.js"), "utf8");
-  for (const [name, hole] of [["VERSION", '"__VERSION__"'], ["SHELL", "__SHELL__"], ["LAZY", "__LAZY__"], ["DIGESTS", "__DIGESTS__"], ["STALL_LIMIT_MS", "__STALL_LIMIT_MS__"]]) {
+  for (const [name, hole] of [["VERSION", '"__VERSION__"'], ["SHELL", "__SHELL__"], ["LAZY", "__LAZY__"], ["PAGES", "__PAGES__"], ["DIGESTS", "__DIGESTS__"], ["STALL_LIMIT_MS", "__STALL_LIMIT_MS__"]]) {
     const lines = shipped.split("\n").filter((l) => l.startsWith(`const ${name} = `));
     const holes = made.split(`const ${name} = ${hole};`).length - 1;
     if (lines.length !== 1 || holes !== 1) throw new Error(`web/dist/sw.js or web/sw.js: const ${name} not there once (${lines.length}, ${holes})`);

@@ -414,9 +414,18 @@ R.jitProblem = (line: string) => {
 /** Whether its functions may be compiled without a marker: the setting now, or one it can make itself (R.hot decides). */
 const watching = (source: string) => auto.on || /compile_loops|_njit/.test(source);
 
+/** A module's source: its text, or, for a file of the embedded library, what reads it (sourceOnUse). */
+type Source = string | (() => string);
+const textOf = (source: Source): string => (typeof source === "string" ? source : source());
+
 // The compiled module, from the cache when there.
-function compileCached(source: string, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
-  const pre = precompiled(source, filename, name, sage);
+function compileCached(given: Source, filename: string, name: string, sage: boolean, jsName: string): { compiled: Compiled; script: Script } {
+  // (a file of the embedded library with a cache: the build id in the folder's name hashes the library's every file, so
+  // the file's name is its key, and with its code there its source is never read, nor its blob unpacked,
+  // src/lib-embed.ts)
+  const kept = typeof given === "function" && recording === null && compileCacheDir() !== null;
+  let source = kept ? "" : textOf(given);
+  const pre = kept ? null : precompiled(source, filename, name, sage);
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
     const compiled = compile(source, filename, name, false, false, strippedDocs(precompiledPath(filename)!) ? { sage, transform: stripDocstrings } : { sage });
@@ -426,7 +435,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   // (a package's module too, by its checked bytes, which the key covers)
   const dir = filename.startsWith(libDir()) || mounted.has(filename) ? compileCacheDir() : null;
   if (dir !== null) {
-    const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + source).digest("hex").slice(0, 32);
+    const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + (kept ? "lib\0" + filename : source)).digest("hex").slice(0, 32);
     const jsonPath = join(dir, key + ".json");
     const v8Path = join(dir, key + ".v8");
     // an entry is used only when whole: its code's hash recorded beside it
@@ -440,6 +449,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
       if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
+      if (kept) source = textOf(given);
       compiled = compile(source, filename, name, false, false, { sage, warn: syntaxWarnings(filename) });
       writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
@@ -493,7 +503,7 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState, info: Scrip
 let moduleRuns = 0;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
-export function execModule(source: string, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
+export function execModule(source: Source, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
   made?.(m);
   m.__file__ = filename;
   m.__package__ = pkg ?? (isPackage ? name : name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "");
@@ -515,7 +525,9 @@ export function execModule(source: string, filename: string, name: string, isPac
     if (e instanceof PySyntaxError) throw syntaxError(e);
     throw e;
   }
-  const info: ScriptInfo = { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped };
+  // (its lines: read when a traceback, a warning or the loop compiler asks for them)
+  let lines: string[] | undefined;
+  const info: ScriptInfo = { filename, get lines() { return (lines ??= textOf(source).split("\n")); }, lineMap: compiled.lineMap, globals: new WeakRef(m), sage, module: true, stamped: compiled.stamped };
   R.scripts.set(jsName, info);
   const fn = script.runInThisContext();
   try {
@@ -821,6 +833,10 @@ const fileRead = (p: string) => {
     throw (R.T as any).ImportError(String(e?.message ?? e));
   }
 };
+// A module's source to run it from: the CLI's embedded library's is read only when used (compileCached, execModule); any
+// other file's text, now (the browser's library too, whose missing part is an ImportError here, before the module is
+// registered).
+const sourceOnUse = (p: string): Source => (BUILD_ID !== undefined && embedded !== undefined && !mounted.has(p) && p.startsWith(LIB_VIRTUAL + "/") ? () => fileRead(p) : fileRead(p));
 export function libDir(): string {
   return embedded !== undefined ? LIB_VIRTUAL : resolvePath(__dirname, "../../lib");
 }
@@ -882,7 +898,7 @@ function libraryPackage(rest: string, also: string | null): any {
         libraryModules.set(rest, m);
         Object.defineProperty(m, R.IMPORT_NAME, { value: LIB_PACKAGE + rest, enumerable: false });
       };
-      return execModule(fileRead(file), file, PUBLIC_PACKAGE + rest, isPackage, false, made, keys, pkg);
+      return execModule(sourceOnUse(file), file, PUBLIC_PACKAGE + rest, isPackage, false, made, keys, pkg);
     } catch (e) {
       // (one that raised is gone from sys.modules, execModule, and from here: the next import runs it again)
       libraryModules.delete(rest);
@@ -937,8 +953,8 @@ R.loader.load = (name: string) => {
 // A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
 // it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
 function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {
-  const text = fileRead(file);
-  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), text);
+  const text = sourceOnUse(file);
+  if (R.loader.admit && !isVirtual(dir) && !mounted.has(file)) R.loader.admit(name, resolvePath(process.cwd(), cwdPath(file)), textOf(text));
   return execFile(text, file, name, isPackage);
 }
 // The portions of namespace package `leaf` in `dirs`, or null if a module or package of the name is there
@@ -996,7 +1012,7 @@ R.loader.nsPath = (m: any) => {
 // the module made from it is remembered as the set's, by identity, as soon as
 // it is made, for R.loader.graded's check when an import finds it in
 // sys.modules under any name.
-function execFile(text: string, file: string, name: string, isPackage: boolean): any {
+function execFile(text: Source, file: string, name: string, isPackage: boolean): any {
   const k = optKeys.get(file);
   if (k === undefined) return execModule(text, file, name, isPackage);
   gradedFile(k.id, name);
