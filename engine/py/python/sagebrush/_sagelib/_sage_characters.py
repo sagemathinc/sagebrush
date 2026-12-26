@@ -256,6 +256,26 @@ def _twice_trace(x, d):
     return total
 
 
+def _need_group(G):
+    # The kinds of error Sage raises for other arguments.
+    from sage_permgroup import PermutationGroup
+    if G is None:
+        raise AttributeError("expected a permutation group, not None")
+    if not isinstance(G, PermutationGroup):
+        from sage_all import GAPError
+        raise GAPError("expected a permutation group")
+
+
+def _within(H, G):
+    # By points, not by places in the domains. (is_subgroup would also record a membership test on a projective group.)
+    return bool(H._subgroup_query(G, "is_subgroup"))
+
+
+def _placed(g, G):
+    """The permutation g, known to lie in G, as an element of G. (G(g) would build the stabilizer chain of g's parent.)"""
+    return g if g._parent is G else G._elt(G._images(g))
+
+
 class ClassFunction:
     """A function specified by its values in conjugacy class order."""
     def __init__(self, group, values):
@@ -331,14 +351,21 @@ class ClassFunction:
 
     def _pairs(self, other):
         from sage_all import CyclotomicField
-        if self._group != other._group:
-            raise ValueError("different character domains")
         a, b = self._v, other._v
-        if self._group is not other._group:
-            from sage_permgroup import _same_positions
-            reps = self._group.conjugacy_classes_representatives()
-            if reps != other._group.conjugacy_classes_representatives():
-                b = [other(_same_positions(g, other._group)) for g in reps]
+        G, H = self._group, other._group
+        if G is not H:
+            # The same permutations, whatever ambient groups the domains record:
+            # == distinguishes those, and only on its left side.
+            if G.order() == H.order() and _within(H, G):
+                place = _placed
+            elif G == H or H == G:
+                from sage_permgroup import _same_positions as place
+            else:
+                from sage_all import GAPError
+                raise GAPError("different character domains")
+            reps = G.conjugacy_classes_representatives()
+            if reps != H.conjugacy_classes_representatives():
+                b = [other(place(g, H)) for g in reps]
         if self._K is not other._K:
             n = lcm(self._K._cyclotomic_order, other._K._cyclotomic_order)
             admit("Class function arithmetic", len(a)*256*n)
@@ -355,6 +382,8 @@ class ClassFunction:
         return ClassFunction(self._group, [-x for x in self])
 
     def __sub__(self, other):
+        if not isinstance(other, ClassFunction):
+            raise NotImplementedError("subtraction requires a class function")
         return self + (-other)
 
     def __mul__(self, other):
@@ -367,6 +396,8 @@ class ClassFunction:
             K = CyclotomicField(n)
             a, = self._convert([other], K)
             return ClassFunction(self._group, [x*a for x in self._convert(self, K)])
+        if other is None or isinstance(other, (str, list, tuple)):
+            self._class_function(other)
         return ClassFunction(self._group, [x*other for x in self])
 
     __rmul__ = __mul__
@@ -378,8 +409,91 @@ class ClassFunction:
             raise TypeError("a zero character value cannot be inverted")
         return ClassFunction(self._group, [x**k for x in self])
 
+    @staticmethod
+    def _class_function(other):
+        # The kinds of error Sage raises for other arguments.
+        if other is None:
+            raise AttributeError("expected a class function, not None")
+        if not isinstance(other, ClassFunction):
+            from sage_all import GAPError
+            raise GAPError("expected a class function on the same group")
+        return other
+
+    @staticmethod
+    def _fusion(H, G):
+        """The class of G that contains each class of its subgroup H, by position."""
+        if not _within(H, G):
+            from sage_all import GAPError
+            raise GAPError("%s is not a subgroup of %s" % (H, G))
+        return [G._class_index(_placed(h, G)) for h, _ in H._classes()]
+
+    def restrict(self, H):
+        """The restriction to a subgroup H of the domain.
+
+        EXAMPLES::
+
+            sage: chi = SymmetricGroup(4).character([3, 1, -1, 0, -1])
+            sage: chi.restrict(AlternatingGroup(4)).values()
+            [3, -1, 0, 0]
+        """
+        _need_group(H)
+        return ClassFunction(H, [self._v[i] for i in self._fusion(H, self._group)])
+
+    def induct(self, G):
+        """The class function induced to a group G that contains the domain.
+
+        EXAMPLES::
+
+            sage: AlternatingGroup(4).trivial_character().induct(SymmetricGroup(4)).values()
+            [2, 0, 2, 2, 0]
+        """
+        # I. M. Isaacs, Character Theory of Finite Groups, chapter 5: at g the value is
+        # |C_G(g)| * sum f(h)/|C_H(h)|, over representatives h of the classes of H inside the class of g.
+        _need_group(G)
+        H = self._group
+        from sage_permgroup import AlternatingGroup
+        if isinstance(G, AlternatingGroup):
+            # (at least half as many classes as the symmetric group has: refused before a stabilizer chain is built)
+            _admit_partitions(G._n, False)
+        sums = {}
+        for i, x, (_, size) in zip(self._fusion(H, G), self._v, H._classes()):
+            sums[i] = sums.get(i, 0) + x*size
+        classes, index = G._classes(), G.order()//H.order()
+        # (most classes of a large G can miss H)
+        values = [self._K.zero()]*len(classes)
+        for i, x in sums.items():
+            values[i] = x*index/classes[i][1]
+        return ClassFunction(G, values)
+
+    def tensor_product(self, other):
+        """The product of two class functions on the same group.
+
+        EXAMPLES::
+
+            sage: chi = SymmetricGroup(3).character([2, 0, -1])
+            sage: chi.tensor_product(chi).values()
+            [4, 0, 1]
+        """
+        return self * self._class_function(other)
+
+    def adams_operation(self, k):
+        """The class function g -> self(g^k), for any integer k.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(4).character([3, 1, -1, 0, -1]).adams_operation(2).values()
+            [3, 3, 3, 0, -1]
+        """
+        from operator import index
+        if not isinstance(k, int) and hasattr(k, "denominator"):
+            raise TypeError("an Adams operation needs an integer, not the rational number %s" % k)  # (2/1 too, as in Sage)
+        k = index(k)
+        # (k can be far larger than the order of g)
+        return ClassFunction(self._group, [self(g**(k % int(g.order()))) for g, _ in self._group._classes()])
+
     def scalar_product(self, other):
         from sage_all import ZZ
+        self._class_function(other)
         total = 0
         for (_, size), (x,y) in zip(self._group._classes(), self._pairs(other)):
             m = y._K._cyclotomic_order
@@ -416,10 +530,13 @@ class ClassFunction:
     def _power(self, k, exterior):
         # Newton identities for the complete and elementary symmetric
         # functions of the eigenvalues, with power sums chi(g^j).
-        from operator import index
-        k = index(k)
+        from sage_all import GAPError, _int_value
+        if isinstance(k, (list, tuple)):
+            # (ZZ would read them as digits)
+            raise TypeError("unable to convert %r to an integer" % (k,))
+        # (2.0 and '2' are read as 2, as in Sage; None is 0)
+        k = _int_value(k)
         if k <= 0:
-            from sage_all import GAPError
             raise GAPError("a character power requires a positive integer")
         admit("Character power", (k+1)*128*self._K._cyclotomic_order)
         result = []
@@ -433,11 +550,11 @@ class ClassFunction:
             result.append(a[-1])
         return ClassFunction(self._group, result)
 
-    def symmetric_power(self, k):
-        return self._power(k, False)
+    def symmetric_power(self, n):
+        return self._power(n, False)
 
-    def exterior_power(self, k):
-        return self._power(k, True)
+    def exterior_power(self, n):
+        return self._power(n, True)
 
     def determinant_character(self):
         if hasattr(self, "_det"):

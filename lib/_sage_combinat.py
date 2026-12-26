@@ -542,6 +542,10 @@ class Partition(_Element):
     def __repr__(self):
         return repr(self._p)
 
+    def _latex_(self):
+        # (the list it prints as; Sage draws a Young diagram)
+        return r"\left[" + ", ".join(map(str, self._p)) + r"\right]"
+
     def __eq__(self, other):
         # (a list of the same parts, as in Sage; a tuple never, B71-F7)
         if isinstance(other, Partition):
@@ -694,7 +698,10 @@ class Partition(_Element):
         return arms, legs
 
     def to_exp(self, k=0):
-        n = max(_int(k), self._p[0] if self._p else 0)
+        n = self._p[0] if self._p else 0
+        # (as in Sage, k is read as a length only when it is past the largest part)
+        if k is not None and k > n:
+            n = _op.index(k)
         _admit_parts(n)
         counts = [_Z(0)] * n
         for part in self._p:
