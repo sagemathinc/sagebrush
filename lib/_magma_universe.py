@@ -995,7 +995,7 @@ def element_like(c, x, spent):
         R = (_m._MModSpace(c.base_ring(), c.nrows()) if isinstance(c, _m._MModMat)
              else _smat.MatrixSpace(c.base_ring(), c.nrows(), c.ncols()))
         return part_into(R, x, spent)
-    if isinstance(c, _m._MFFMat) and c.is_square() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
+    if isinstance(c, _m._MFFMat) and c.is_algebra() and not isinstance(x, (_smat.Matrix, _m._MFFMat)):
         spent[0] += c.nrows() ** 2
         _m._admit_matrix_lifts(spent[0], 1, 1)
     elif isinstance(c, (_m._MVector, _m._MFFVec)):

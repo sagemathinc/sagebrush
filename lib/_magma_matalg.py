@@ -5,7 +5,7 @@ without one does not hold it."""
 
 from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, _MFFMatSpace, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
-                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ffm_like, _ffm_matrix, _ffm_scalar,
+                    _as_inferred, _cmpeq, _collection_universe, _common_algebra, _ff_into, _ff_universe, _ffm_like, _ffm_matrix, _ffm_scalar,
                     _ffwrap, _first_defined, _fixed_universe, _int, _is_ff, _is_matrix_algebra, _key, _m_num,
                     _matrix_algebra, _matrix_coerce, _matrix_space_data, _members, _provenance, _sa,
                     _set_kind, _smat)
@@ -14,11 +14,13 @@ from _magma import (MRange, MSeq, MSet, MagmaError, Parent, _Fraction, _MFFMat, 
 def literal_parent(items, kind, pos):
     """The universe of a literal's items, some of them matrices, or _NOINF."""
     # A field element can precede the matrix that determines the universe.
-    c = next((x for x in items if isinstance(x, _MFFMat)), None)
+    # (with a matrix of an algebra among them, the universe is the algebra)
+    ms = [x for x in items if isinstance(x, _MFFMat)]
+    c = next((x for x in ms if not x.mod), ms[0] if ms else None)
     if c is None:
         c = next((x for x in items if isinstance(x, _smat.Matrix)), None)
     where = _UNIVERSE_FAIL[kind]
-    if kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not c.is_square():
+    if kind == "set" and isinstance(c, (_smat.Matrix, _MFFMat)) and not (c.is_square() and not getattr(c, "mod", False)):
         first = next((i for i, x in enumerate(items) if _int(x)), None)
         if first is not None:
             other = next(i for i, x in enumerate(items) if x is c)
@@ -28,13 +30,17 @@ def literal_parent(items, kind, pos):
     if isinstance(c, _MFFMat):
         # _ffm_items already checked and converted a sequence.
         if kind != "seq":
+            items = _ff_universe(items, where)
+            ms = [x for x in items if isinstance(x, _MFFMat)]
+            c = next((x for x in ms if not x.mod), ms[0])
+        if kind != "seq":
             for x in items:
                 if x is _UNDEF or _int(x) or (isinstance(x, (_MFFMat, _smat.Matrix)) and _ffm_like(c, x) is not None):
                     continue
-                if c.is_square() and _is_ff(x) and _ffm_scalar(c.F, x) is not None:
+                if c.is_algebra() and _is_ff(x) and _ffm_scalar(c.F, x) is not None:
                     continue
                 raise MagmaError("No valid universe containing all elements", where, True, pos)
-        return Parent(c) if c.is_square() else _NOINF
+        return Parent(c) if c.is_algebra() else _NOINF
     if c.is_square() and not isinstance(c, _MModMat):
         U = Parent(c)
         for x in items:
@@ -241,10 +247,12 @@ def _by_value(x, U):
 def contains(x, s, U, op="in", pos=None):
     """x in s, a sequence or set over the matrix space U: x a scalar or a
     matrix.  None where the elements are compared as they are."""
+    if (_int(x) and x != 0 or _is_ff(x)) and isinstance(U, _MFFMatSpace) and (U.m != U.n or U.mod):
+        raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if _int(x) or _is_ff(x):
         # Use the same scalar matrix as the collection constructor.
         base, m, n = _matrix_space_data(U)
-        if m == n and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
+        if m == n and not getattr(U, "mod", False) and (_int(x) or isinstance(U, _MFFMatSpace) and _ffm_scalar(base, x) is not None):
             x = _matrix_coerce(U, x)
             return x in s if isinstance(s, MSet) else any(_cmpeq(x, y) for y in s)
         if type(x) is int and x == 0:  # (the zero matrix; no other number is one that isn't square)

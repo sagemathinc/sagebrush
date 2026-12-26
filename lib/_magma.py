@@ -1179,7 +1179,7 @@ class MSet:
         if len(self.keys) > 1 and any(isinstance(x, (_MSymGroup, _MDihedralGroup)) for x in self.items):
             # (Magma's order of the groups in a set is its own: not modelled)
             raise MagmaError("the order of a set of permutation groups is not supported yet")
-        if len(self.keys) > 1 and any(isinstance(x, _MFFMat) for x in self.items):
+        if len(self.keys) > 1 and self.kind != "indexed" and any(isinstance(x, _MFFMat) for x in self.items):
             raise MagmaError("the order of a set of matrices over a finite field is not supported yet")
         if len(self.keys) > 1 and any(isinstance(x, _MVector) for x in self.items):
             # (nor of vectors: {(1 0), (0 1)} prints (0 1) first)
@@ -1452,8 +1452,10 @@ def _key(x):
     if isinstance(x, _MFunRatElt):
         # (by its numerator and denominator, in lowest terms with a monic denominator)
         return ("fun", id(x.F), tuple(x.v.numerator().list()), tuple(x.v.denominator().list()))
-    if isinstance(x, _MFFMat) and x.F.n == 1 and x.is_square():
-        return ("ffmat", x.F.p, x.nrows(), tuple(int(v) for row in x.M._rows for v in row))
+    if isinstance(x, _MFFMat):
+        # (matrices of one collection are over one field: _ff_norm)
+        prime = x.F.n == 1
+        return ("ffmat", x.F.p, x.nrows(), x.ncols(), tuple(int(v) if prime else v for row in x.M._rows for v in row))
     if isinstance(x, _FFLINALL):
         raise MagmaError("a set of matrices or vectors over a finite field is not supported yet")
     if getattr(type(x), "_lazy_magma_type", None) == "GrpPerm" or isinstance(x, (_MSymGroup, _MDihedralGroup)):
@@ -6181,6 +6183,10 @@ def _in(x, s, pos=None, op="in"):
         U = _fixed_universe(s)
         if U is None and not _is_ff(x):
             U = _matalg().space_of(x, s)  # (matrices that aren't square)
+        if U is None:
+            y = next((y for y in (s.items if isinstance(s, MSet) else s) if y is not _UNDEF), None)
+            if isinstance(y, _MFFMat):
+                U = Parent(y)
         if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
             r = _matalg().contains(x, s, U, op, pos)
             if r is not None:
@@ -6432,6 +6438,14 @@ def _ff_nest_scan(xs, intern):
             k = id(x.parent())
             fields.setdefault(here, {}).setdefault(k, _ffwrap(x.parent()))
             counts[(here, k)] = counts.get((here, k), 0) + 1
+        elif isinstance(x, _MFFMat):
+            # (its entries, all over its field)
+            k, size = id(x.F.K), x.nrows() * x.ncols()
+            nodes += size
+            if nodes > _COLLECT_MAX:
+                break
+            fields.setdefault(here, {}).setdefault(k, x.F)
+            counts[(here, k)] = counts.get((here, k), 0) + size
         elif isinstance(x, (MSet, MSeq, MTuple)):
             if d > _NEST_MAX:
                 raise MagmaError("a value nested more than %d deep is not supported yet" % _NEST_MAX)
@@ -6454,6 +6468,8 @@ def _ff_leaves(xs, out, intern, slot=0):
     for x in xs:
         if _is_ff(x):
             out.append((x, slot))
+        elif isinstance(x, _MFFMat):
+            out.extend((v, slot) for row in x.M._rows for v in row)
         elif isinstance(x, MTuple):
             for i, y in enumerate(x):
                 _ff_leaves([y], out, intern, _ff_slot(intern, slot, i))
@@ -6467,6 +6483,10 @@ def _ff_rebuild(x, it, Us, intern, slot=0):
     field (Us[slot]) when there is one."""
     if _is_ff(x):
         return next(it)
+    if isinstance(x, _MFFMat):
+        F = Us.get(slot, x.F)
+        rows = [[next(it) for _ in row] for row in x.M._rows]
+        return x if F is x.F else _MFFMat(F, _sffmat.FFMatrix(F.K, rows), x.mod)
     if isinstance(x, (MSet, MSeq)):
         u = Us.get(slot, x.universe) if isinstance(x.universe, _MFinField) else x.universe
         if isinstance(u, _MPairUniverse):
@@ -9057,7 +9077,7 @@ def _type_name(x):
     if isinstance(x, (_MFFPolyRing, _MCoeffPolyRing)):
         return "RngUPol"
     if isinstance(x, _MFFMat):
-        return "AlgMatElt" if x.is_square() else "ModMatFldElt"
+        return "AlgMatElt" if x.is_algebra() else "ModMatFldElt"
     if isinstance(x, _MFFVec):
         return "ModTupFldElt"
     if isinstance(x, _AbGroup):
@@ -11144,6 +11164,8 @@ def _ffp_eval(f, x, where):
     field), a square matrix, or a polynomial of f's ring (composition)."""
     R = f.R
     if isinstance(x, _MFFMat):
+        if x.mod:
+            raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(f), _ext_type(x)), where, True)
         if not x.is_square() or x.F is not R.F:
             raise MagmaError("evaluation requires a square matrix over the polynomial's coefficient field here", where, True)
         # Horner's rule in the matrix algebra: a constant is a scalar
@@ -16495,7 +16517,10 @@ def Matrix(*args):
         if _matrix_vector_base(args[-1]) is not None:
             raise _bad_types("Matrix", args)
     if args and isinstance(args[0], _MFinField):
-        return _ffm_matrix(args[0], args[1:])
+        F, args = args[0], args[1:]
+        if len(args) == 2 and _int(args[0]) and isinstance(args[1], (MSeq, MRange, list)):
+            args = _matrix_by_columns(F, *args)
+        return _ffm_matrix(F, args)
     if args and args[0] in (_ZZ, _QQ):
         R, args = args[0], args[1:]
     base = _sa.ZZ if R is _ZZ else _sa.QQ if R is _QQ else None
@@ -16504,6 +16529,8 @@ def Matrix(*args):
     # 2.18)
     err = lambda msg: MagmaError(msg, "'Matrix'", True)
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
+    if len(args) == 2 and _int(args[0]) and isinstance(args[1], (MSeq, MRange, list)):
+        args = _matrix_by_columns(R, *args)
     if len(args) == 3:
         m, n, ent = args
         if not (_int(m) and _int(n)) or not isinstance(ent, (MSeq, MRange, list)):
@@ -16566,8 +16593,43 @@ def Matrix(*args):
         for k, x in enumerate(e for r in rows for e in r):
             if not _int(x) and not (isinstance(x, _Fraction) and x.denominator == 1):
                 raise err("Cannot coerce sequence element %d into the coefficient ring" % (k + 1))
+    if base is None:
+        F, rows = _matrix_field(rows)
+        if F is not None:
+            return _ffm_matrix(F, (rows,))
     M = _smat.matrix(base, rows) if base is not None else _smat.matrix(rows)
     return _mmat(M)
+
+
+def _matrix_by_columns(R, n, Q):
+    """The arguments m, n, Q of Matrix(n, Q) and Matrix(R, n, Q), n the number of columns."""
+    k = Q.size() if isinstance(Q, MRange) else len(Q)
+    if not isinstance(Q, MRange) and any(isinstance(x, (MSeq, MRange, MSet, list, tuple, _MFFVec, _MVector)) for x in Q):
+        raise _bad_types("Matrix", (() if R is None else (R,)) + (n, Q))
+    err = lambda msg: MagmaError(msg, "'Matrix'", True)
+    if n < 0:
+        raise err("Argument %d (%d) should be >= 0" % (1 if R is None else 2, n))
+    if not n and k:
+        raise err("Sequence should have length 0")
+    if n and k % n:
+        raise err("Sequence length (%d) is not a multiple of %d" % (k, n))
+    if not k and R is not None:
+        raise MagmaError("a matrix with no rows or no columns is not supported yet", "'Matrix'")
+    return k // n if n else 0, n, Q
+
+
+def _matrix_field(rows):
+    """The smallest finite field with all the entries, some of them elements
+    of one and the others integers, and the entries in it; None and the rows
+    when no entry is in a finite field."""
+    flat = [x for r in rows for x in r]
+    if not any(map(_is_ff, flat)):
+        return None, rows
+    if not all(_is_ff(x) or _int(x) for x in flat):
+        raise MagmaError("No valid universe containing all elements", "[ ... ]", True)
+    it = iter(_ff_universe([x for x in flat if _is_ff(x)], "[ ... ]"))
+    rows = [[next(it) if _is_ff(x) else x for x in r] for r in rows]
+    return _ffwrap(next(x for r in rows for x in r if _is_ff(x)).parent()), rows
 
 
 # ------------------------------------------------------------------ matrices over finite fields
@@ -16595,16 +16657,18 @@ class _MFFMatSpace:
     """The parent of a matrix over a finite field: Magma's full matrix
     algebra (square) or KMatrixSpace."""
 
-    def __init__(self, F, m, n):
-        self.F, self.m, self.n = F, m, n
+    def __init__(self, F, m, n, mod=False):
+        self.F, self.m, self.n, self.mod = F, m, n, mod and m == n
 
     def __repr__(self):
-        if self.m == self.n:
+        if self.m == self.n and not self.mod:
             return "Full Matrix Algebra of degree %d over %s" % (self.m, _gf_name(self.F))
         return "Full KMatrixSpace of %d by %d matrices over %s" % (self.m, self.n, _gf_name(self.F))
 
     def _magma_eq(self, o, op):
         if isinstance(o, _MFFMatSpace):
+            if o.mod != self.mod and self.m == self.n and o.m == o.n:
+                raise MagmaError("Bad argument types\nArgument types given: %s, %s" % tuple("ModMatFld" if u.mod else "AlgMat[FldFin]" for u in (self, o)), "'%s'" % op, True)
             if o.F is self.F:
                 return (o.m, o.n) == (self.m, self.n)
             if o.F.p != self.F.p and self.m == self.n and o.m == o.n:
@@ -16639,7 +16703,7 @@ def _matrix_contains(x, s, pos):
     # A rational may reduce modulo p by value, but Q does not embed here.
     if isinstance(base, _MFinField) and isinstance(x, _Fraction):
         raise MagmaError("Bad argument types", "'in'", True, pos)
-    if _matrix_scalar(base, m, n, x) is not None:
+    if not getattr(s, "mod", False) and _matrix_scalar(base, m, n, x) is not None:
         return True
     if not isinstance(x, (_smat.Matrix, _MFFMat)) or (m != n and x.is_square() and not isinstance(x, _MModMat)):
         raise MagmaError("Bad argument types", "'in'", True, pos)
@@ -16652,6 +16716,8 @@ def _matrix_contains(x, s, pos):
 def _matrix_coerce(s, x):
     base, m, n = _matrix_space_data(s)
     if not isinstance(x, (_smat.Matrix, _MFFMat)):
+        if getattr(s, "mod", False):
+            raise MagmaError("Illegal coercion\nLHS: ModMatFld\nRHS: %s" % _type_of(x), "'!'")
         c = _matrix_scalar(base, m, n, x)
         if c is None:
             raise MagmaError("Illegal coercion", "'!'")
@@ -16665,10 +16731,11 @@ def _matrix_coerce(s, x):
         raise MagmaError("Illegal coercion", "'!'")
     if isinstance(s, _MFFMatSpace):
         if isinstance(x, _MFFMat) and x.F is base:
-            return x
+            return x if x.mod == s.mod else _MFFMat(base, x.M, s.mod)
         # The matrix constructor shares one finite field work allowance across all entries.
         rows = x.M._rows if isinstance(x, _MFFMat) else x._rows
-        return _ffm_matrix(base, (rows,))
+        y = _ffm_matrix(base, (rows,))
+        return _MFFMat(base, y.M, True) if s.mod else y
     if isinstance(x, _MFFMat):
         raise MagmaError("Illegal coercion", "'!'")
     if x.base_ring() is base and isinstance(x, _MModMat) == isinstance(s, _MModSpace):
@@ -17091,11 +17158,17 @@ class _MFFMat:
     rules over a matrix of lib/_sage_ffmat.py, which does the linear
     algebra.  Checked against Magma 2.18."""
 
-    __slots__ = ("F", "M")
+    # (mod: a square matrix in a module of matrices, such as the product of a
+    # 2 x 3 and a 3 x 2 one: Magma's ModMatFldElt, in which no scalar lies)
+    __slots__ = ("F", "M", "mod")
     _magma_block = True  # (printed on a line of its own after other values)
 
-    def __init__(self, F, M):
+    def __init__(self, F, M, mod=False):
         self.F, self.M = F, M
+        self.mod = mod and M.nrows() == M.ncols()
+
+    def is_algebra(self):
+        return self.M.nrows() == self.M.ncols() and not self.mod
 
     def nrows(self):
         return self.M.nrows()
@@ -17115,7 +17188,7 @@ class _MFFMat:
         return "\n".join("[" + " ".join(cells[i * n:(i + 1) * n]) + "]" for i in range(m))
 
     def _magma_parent(self):
-        return _MFFMatSpace(self.F, self.nrows(), self.ncols())
+        return _MFFMatSpace(self.F, self.nrows(), self.ncols(), self.mod)
 
     def _magma_card(self):
         raise _bad_types("#", [self])
@@ -17127,7 +17200,7 @@ class _MFFMat:
         return _MFFVec(self.F, self.M._rows[i - 1])
 
     def __neg__(self):
-        return _MFFMat(self.F, -self.M)
+        return _MFFMat(self.F, -self.M, self.mod)
 
     __hash__ = None
 
@@ -17139,14 +17212,21 @@ def _ffm_like(c, x):
     identity)."""
     if isinstance(c, _MFFMat):
         if isinstance(x, _MFFMat):
-            return x if x.F is c.F and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()) else None
+            if (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()) or x.F.p != c.F.p:
+                return None
+            if x.F is c.F:
+                return x
+            # (over another field: by the values of its entries)
+            paid = [_ffsub.WORK]
+            rows = [[_ff_into(c.F, v, paid) for v in row] for row in x.M._rows]
+            return None if any(v is None for row in rows for v in row) else _MFFMat(c.F, _sffmat.FFMatrix(c.F.K, rows), c.mod)
         if isinstance(x, _smat.Matrix):
             # (an integer matrix goes into the algebra, reduced modulo p)
             if c.is_square() and x.base_ring() is _sa.ZZ and not isinstance(x, _MModMat) and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()):
                 return _ffm_matrix(c.F, (x._rows,))
             return None
         k = None if isinstance(x, _FFLIN) else _ffm_scalar(c.F, x)
-        if k is None or not c.is_square():
+        if k is None or not c.is_algebra():
             return None
         n, z = c.nrows(), c.F.K(0)
         return _ffm_new(c.F, [[k if i == j else z for j in range(n)] for i in range(n)])
@@ -17160,7 +17240,7 @@ def _ffm_items(items):
     field: all of one shape over one field (scalars made scalar matrices),
     as Magma's universe takes them; anything else refused in words."""
     c = next(x for x in items if isinstance(x, _FFLIN))
-    if isinstance(c, _MFFMat) and c.is_square():
+    if isinstance(c, _MFFMat) and c.is_algebra():
         _admit_matrix_lifts(sum(1 for x in items if _int(x) or _is_ff(x)), c.nrows(), c.ncols())
     out = []
     for x in items:
@@ -17314,7 +17394,8 @@ def _ffmat_check(op, a, b, pos):
         if y.F is not F:
             if y.F.p != F.p:
                 raise _incompatible("C", o, a, b, pos)
-            raise unsupported("arithmetic of matrices over two finite fields")
+            if o == "*" and not (x.is_algebra() and y.is_algebra()):
+                raise MagmaError("Arguments 1 and 2 have incompatible coefficient rings", "'*'", True, pos)
         if o in ("+", "-"):
             if (a.nrows(), a.ncols()) != (b.nrows(), b.ncols()):
                 raise _bad_types(op, (a, b), pos)
@@ -17337,9 +17418,19 @@ def _ffmat_check(op, a, b, pos):
         if not c:
             raise MagmaError("Division by zero", "'/'", True, pos)
         return
-    if o in ("+", "-") and x.is_square():
+    if o in ("+", "-") and x.is_algebra():
         return  # (the scalar times the identity, as Magma's)
+    if o in ("+", "-"):
+        raise _bad_types(op, (a, b), pos)
     raise unsupported("this arithmetic of a matrix over a finite field and a scalar")
+
+
+def _ffm_meet(a, b, op, pos):
+    """The matrices a and b over the smallest field that contains both of
+    theirs, where Magma combines and compares them."""
+    if a.F is b.F:
+        return a, b
+    return _ff_norm([a, b], "this operation", "'%s'" % op, pos, "Arguments are not compatible") or (a, b)
 
 
 def _ffmat_op(o, a, b, pos):
@@ -17364,29 +17455,26 @@ def _ffmat_op(o, a, b, pos):
         _matrix_admit(n ** 3 * (steps + (1 if e < 0 else 0)), F, "a power", "'^'")
         if e < 0:
             try:
-                return _MFFMat(F, x.M.inverse() ** (-e))
+                return _MFFMat(F, x.M.inverse() ** (-e), x.mod)
             except (ZeroDivisionError, ArithmeticError, ValueError):
                 raise MagmaError("Argument 1 is not invertible", "'^'", True, pos)
-        return _MFFMat(F, x.M ** e)
+        return _MFFMat(F, x.M ** e, x.mod)
     if isinstance(a, _MFFMat) and isinstance(b, _MFFMat):
+        a, b = _ffm_meet(a, b, o, pos)
+        F = a.F
         if o == "*":
             # (over a prime field the engine's nmod_mat_mul, under the
             # binary route's memory admission, its refusal the memory
             # guards' error; the loop's work admitted otherwise)
             if _sffmat._mul_bin(a.M._base, a.nrows(), a.ncols(), b.ncols()) is None:
                 _matrix_admit(a.nrows() * a.ncols() * b.ncols(), F, "a product", "'*'")
-            if a.nrows() == b.ncols() and (a.nrows() != a.ncols() or b.nrows() != b.ncols()):
-                # (Magma's is a square matrix of a KMatrixSpace, ModMatFldElt,
-                # not of the matrix algebra: not modelled over a finite
-                # field, WA-026)
-                raise MagmaError("a square product of matrices over a finite field not square is not supported yet", "'*'", True)
-            return _MFFMat(F, a.M * b.M)
-        return _MFFMat(F, a.M + b.M if o == "+" else a.M - b.M)
+            return _MFFMat(F, a.M * b.M, not (a.is_algebra() and b.is_algebra()))
+        return _MFFMat(F, a.M + b.M if o == "+" else a.M - b.M, a.mod and b.mod)
     c = _ffm_scalar(F, b if x is a else a)
     if o == "*":
-        return _MFFMat(F, x.M * c)
+        return _MFFMat(F, x.M * c, x.mod)
     if o == "/":
-        return _MFFMat(F, x.M * (1 / c))
+        return _MFFMat(F, x.M * (1 / c), x.mod)
     # (x + c and x - c: c times the identity)
     n = x.nrows()
     I = _sffmat.FFMatrix(F.K, [[c if i == j else F.K(0) for j in range(n)] for i in range(n)])
@@ -17411,15 +17499,17 @@ def _ffmat_eq(a, b, op, pos):
         if a.F is not b.F:
             if a.F.p != b.F.p:
                 raise _incompatible("C", op, a, b, pos)
-            # (Magma compares them in a field containing both)
-            raise MagmaError("comparison of matrices over two finite fields is not supported yet", "'%s'" % op, True, pos)
+            if (a.nrows(), a.ncols()) == (b.nrows(), b.ncols()):
+                a, b = _ffm_meet(a, b, op, pos)
         if (a.nrows(), a.ncols()) != (b.nrows(), b.ncols()):
             raise MagmaError("Arguments have incompatible degrees", "'%s'" % op, True, pos)
         return a.M._rows == b.M._rows
     x, y = (a, b) if isinstance(a, _MFFMat) else (b, a)
     if isinstance(x, _MFFMat):
         c = _ffm_scalar(x.F, y)
-        if c is not None and x.is_square():
+        if c is not None and not x.is_algebra():
+            raise _bad_types(op, (a, b), pos)
+        if c is not None:
             # (a scalar matrix equals its scalar, as Magma has it)
             z = x.F.K(0)
             return all(x.M._rows[i][j] == (c if i == j else z) for i in range(x.nrows()) for j in range(x.ncols()))
@@ -17808,7 +17898,7 @@ def Determinant(M, *, Divisor=None, Proof=None):
 
 def Transpose(M):
     if isinstance(M, _MFFMat):
-        return _MFFMat(M.F, M.M.transpose())
+        return _MFFMat(M.F, M.M.transpose(), M.mod)
     return _mod_like(M, _mmat(M.transpose()))
 
 
