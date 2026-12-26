@@ -211,6 +211,10 @@ impl Repo {
         self.index = Index::load(&self.key, fetch, ids).await?;
         Ok(())
     }
+    /// These index files as one: its bytes, for the caller to store and name in their place.
+    pub async fn merge_index(&self, ids: &[String], fetch: &mut impl Fetch) -> Result<Vec<u8>> {
+        Index::merge(&self.key, fetch, ids).await
+    }
     async fn load(&self, id: &str, fetch: &mut impl Fetch) -> Result<Snapshot> {
         let s: Snapshot = pack::metadata(&self.key, fetch, "snapshots", id).await?;
         if !valid_id(&s.tree) || s.parent.as_ref().is_some_and(|p| !valid_id(p)) {

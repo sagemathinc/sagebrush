@@ -1,0 +1,62 @@
+{
+ "engine/algo-kmeans-check/src/lib.rs ::  :: Limit, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs ::  :: pub max_iter: u32, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: check_fit :: if got.iterations == 0 || got.iterations > r.max_iter || got.why == Why::Limit && got.iterations != r.max_iter { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: exact_square :: let (mut sum, mut unit) = (0f64, i32::MAX); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: replay :: if shift != limit && (shift - limit).abs() < 1e-9 * shift.max(limit) { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: replay :: if shift <= limit { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: replay :: let (mut t, mut why) = (0, Why::Limit); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: replay :: let limit = r.tol * variance; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: replay :: let most = load.iter().copied().fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: replay :: while t < r.max_iter { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: rescale :: let ew = log(w.iter().copied().fold(0.0, f64::max)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-kmeans-check/src/lib.rs :: without_rounding :: let (mut sum, mut unit) = (0f64, i32::MAX); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

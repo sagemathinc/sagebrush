@@ -33,6 +33,9 @@ export type Host = {
   body: string; // (a static host's content key: redrawn only when the artifact's body changes)
   copy: () => string;
   nb?: NotebookHost;
+  /** A whiteboard's code: whether it runs, or has ("": it hasn't), and a Stop; `tab`: the frame's own answer to other
+   *  tabs is by this (web/shell/presence.ts). */
+  code?: () => { state: "" | "running" | "idle"; stop: () => void; tab?: string } | null;
   running: boolean;
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;

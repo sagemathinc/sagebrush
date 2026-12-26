@@ -80,7 +80,7 @@ if (mode === "write") {
     const head = await repo.snapshot(s.snapshot, fetch), packs = s.objects.filter((o) => o.role === "data");
     const all = async (f) => { asked = 0; for (const [i, p] of names.entries()) if (!same(await repo.read(head, p, f), text(i))) return -1; return asked; };
     const kept = keepParts(fetch), n = await all(kept);
-    ok(packs.length === 2 && packs.every((o) => o.bytes.length < 16 * M) && n > 60 && n <= 70, `${names.length} files of 60 folders: ${n} requests`);
+    ok(packs.length === 2 && packs.every((o) => o.bytes.length < 16 * M) && n > 2 && n <= 12, `${names.length} files of 60 folders: ${n} requests`);
     ok(await all(kept) === 0, "…again: none");
     kept.clear();
     ok(await all(kept) === n, "…and once let go of, all are asked for anew");
@@ -94,6 +94,36 @@ if (mode === "write") {
     const own = keepParts(async () => { views++; return Buffer.from("0123456789").subarray(2, 5); });
     (await own("x")).fill(0); (await own("x")).fill(0);
     ok(views === 1 && Buffer.from(await own("x")).toString() === "234", "…also of a view of something larger");
+  }
+  // Files read one after another, as a new device does: of their large pack a few parts, then all of it; the rest once.
+  {
+    const repo = await wasmCore.open(config, key, PASS), objects = new Map(), names = Array.from({ length: 120 }, (_, i) => `a/b/d${i % 12}/f${i}`);
+    let asked = 0, bytes = 0, x = 1;
+    const fetch = async (k, r) => { if (!objects.has(k)) throw missing(); const o = objects.get(k), b = r ? o.slice(r.start, r.end + 1) : o; asked++; bytes += b.length; return b; };
+    const text = names.map((_, i) => Uint8Array.from({ length: i % 2 ? 9000 : 20 }, () => (x = (x * 48271) % 2147483647) & 255));
+    const s = await repo.edit(null, names.map((path, i) => ({ path, bytes: text[i], mtime_ms: i })), fetch, { device: "", time_ms: 3 });
+    for (const o of s.objects) objects.set(o.key, o.bytes);
+    await repo.loadIndex(s.index, fetch);
+    const head = await repo.snapshot(s.snapshot, fetch), packs = s.objects.filter((o) => o.role === "data"), size = packs.reduce((n, o) => n + o.bytes.length, 0);
+    const all = async (f, list = names) => { asked = bytes = 0; for (const [i, p] of list.entries()) if (!same(await repo.read(head, p, f), text[i])) return -1; return asked; };
+    const kept = keepParts(fetch), n = await all(kept);
+    ok(size > 1 << 19 && n === packs.length + 1 + 8 && bytes < size + 80000, `${names.length} files, ${size} bytes in ${packs.length} packs: ${n} requests, ${bytes} bytes`);
+    ok(await all(kept) === 0, "…again: none");
+    kept.clear();
+    ok(await all(kept) === n, "…and once let go of, all are asked for anew");
+    const back = async (f) => { asked = bytes = 0; for (let i = names.length; i--;) if (!same(await repo.read(head, names[i], f), text[i])) return -1; return asked; };
+    const some = await back(keepParts(fetch, 1 << 22));
+    ok(some > 0 && some < 40 && bytes < size + 160000, `…backwards, in blocks of 64 KB: ${some} requests, ${bytes} bytes`);
+    ok(await all(keepParts(fetch, 1 << 16), names.slice(0, 40)) > n, "…with little room, right as well");
+    // (what is kept can't be spoilt by who was given it, the first time or later)
+    let from = 0;
+    const own = keepParts(async (k) => { from++; return Uint8Array.of(1, 2, 3); });
+    (await own("x")).fill(0); (await own("x")).fill(0);
+    ok(from === 1 && [...await own("x")].join() === "1,2,3", "what is given out is a copy");
+    // (room for three of these: what was used longest ago goes, one of more than half the room is never kept)
+    const asks = [], three = keepParts(async (k) => { asks.push(k); return new Uint8Array(k === "big" ? 160 : 100); }, 310);
+    for (const k of ["a", "b", "c", "a", "d", "a", "c", "b", "big", "big", "a", "c", "b"]) await three(k);
+    ok(asks.join() === "a,b,c,d,b,big,big", "…and what is kept never more than there is room for: asked for " + asks.join());
   }
   objects.set(pack.key, good);
   ok(same(await repo.read(head, "f1", fetch), files[1].bytes), "the restored pack reads again");
