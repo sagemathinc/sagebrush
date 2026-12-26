@@ -1,0 +1,23 @@
+// (read as web/build.ts is: the page's own script, and one in lines of its own that the list hasn't)
+await Bun.build({ entrypoints: [join(here, "agents", "page.ts")], target: "browser" });
+await Bun.build(<any>{
+  metafile: true,
+  entrypoints: /* (its worker) */ [
+    join(
+      here,
+      "agents",
+      'new-worker.ts', // (in the background)
+    ),
+    join(here, "./agents", "dotted-worker.ts"),
+    join(here, "board", "page.ts"),
+  ],
+  target: "browser",
+});
+// (what the check can't read: each of these fails, but for the one that's known)
+for (const entry of ["one.ts"]) await Bun.build({ entrypoints: [join(here, "agents", entry)] });
+const preview = join(here, "agents", "preview-worker.ts"), entrypoints = [preview], options = { "entryPoints": [preview, tmp] };
+await Bun.build({ entrypoints: [tmp] });
+await Bun.build({ entrypoints });
+await Bun.build(options);
+await Bun.build({ ...options, entrypoints: [`${preview}`] });
+options.entrypoints.push(preview);
