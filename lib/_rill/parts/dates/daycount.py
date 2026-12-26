@@ -1,6 +1,8 @@
 """Whole-number calendar. A day is an int: days since 1970-01-01. Steps K1-K6 of BASIS.md."""
 import bisect
 
+from ...adapt import NotSupported
+
 
 def is_leap(y):
     return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
@@ -51,6 +53,8 @@ def year_of(day):
 def civil(day):
     """(year, month, day of the month, day of the year from 0)."""
     y, k = year_of(day)
+    if y > 2**31 - 1:  # J8
+        raise NotSupported("a date after the year 2147483647")
     t = _BEFORE[is_leap(y)]
     m = bisect.bisect_right(t, k)
     return y, m, k - t[m - 1] + 1, k

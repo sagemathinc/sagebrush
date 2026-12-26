@@ -489,8 +489,6 @@ def plain_texts(v, spell=to_strings):
             day = math.floor(x)
             if daycount.FIRST_DAY <= day <= daycount.LAST_DAY:
                 y, m, d, _ = daycount.civil(day)
-                if y > INT_TOP:  # J3
-                    raise NotSupported("the text of a date after the year 2147483647")
                 out.append("%s-%02d-%02d" % ("NA" if y == daycount.LOW_YEAR else y, m, d))
             else:
                 out.append(spell(RVector(v.type, [x], None))[0])
@@ -1796,7 +1794,7 @@ def seq_date(sess, call, args):
         return by_days(size, start, stop, n, by)
     if stop is not None:
         stop = math.floor(stop)
-    out = by_calendar(sess, unit, size, start, stop, n)
+    out = by_calendar(unit, size, start, stop, n)
     if start is not None and stop is not None and len(out.data) == 1:  # S9
         label = names_of(got["from"])
         return new_date([float(math.floor(start))], names=label and label[:1])
@@ -1858,13 +1856,15 @@ def by_days(size, start, stop, n, by):
         return tidy(data, whole_type)
 
 
-def by_calendar(sess, unit, size, start, stop, n):
+def by_calendar(unit, size, start, stop, n):
     """S5-S7: units counted from one end; the day of the month is kept and runs over when it doesn't exist."""
     anchor = math.floor(start if start is not None else stop)
     limit = stop if start is not None else None
+    past = NotSupported("seq.Date() with a calendar step past the integer range")  # J8
+    last = daycount.day_number(INT_TOP, 12, 31)
     for day in (anchor, limit):
-        if day is not None and not daycount.FIRST_DAY + 366 <= day <= daycount.LAST_DAY:
-            raise NotSupported("seq() by month or year far outside the calendar")
+        if day is not None and not daycount.FIRST_DAY + 366 <= day <= last:
+            raise past
     y, m, d, _ = daycount.civil(anchor)
     if n is None:
         ly, lm, _, _ = daycount.civil(math.floor(limit))
@@ -1875,28 +1875,20 @@ def by_calendar(sess, unit, size, start, stop, n):
     counts = range(n) if start is not None else range(1 - n, 1)
     base = m - 1 if unit == "months" else y - 1900
     out = []
-    lost = False
     with reserve(n, "double"):
         for k in counts:
             at = base + k * size
-            if at > INT_TOP:
-                lost = True
-                out.append(None)
-                continue
-            if at < -INT_TOP and (unit == "months" or at < -INT_TOP - 1):
-                raise NotSupported("a step of so many months or years backwards")
-            if at == -INT_TOP - 1:
-                out.append(None)
-                continue
+            if abs(at) > INT_TOP:
+                raise past
             if unit == "months":
                 day = daycount.day_number(y + at // 12, at % 12 + 1, d)
             else:
                 day = daycount.day_number(1900 + at, m, d)
+            if day > last:
+                raise past
             if limit is not None and (day > limit if size > 0 else day < limit):
                 continue
             out.append(float(day))
-    if lost:
-        sess.warn("NAs introduced by coercion to integer range", None)
     return new_date(out)
 
 
@@ -1905,6 +1897,8 @@ def by_calendar(sess, unit, size, start, stop, n):
 def unit_starts(low, high, step, monday):
     """C1: first days of the intervals from the unit that holds low until high is covered."""
     unit, word, count = step
+    if daycount.civil(high)[0] == INT_TOP and unit != "days":  # J8
+        raise NotSupported("cut() by month or year in the year 2147483647")
     if unit == "days":
         if word == "week":
             low -= (daycount.weekday(low) - (1 if monday else 0)) % 7

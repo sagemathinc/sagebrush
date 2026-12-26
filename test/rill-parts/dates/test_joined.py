@@ -71,6 +71,16 @@ ok("a place too far", shows(SAY + "x <- c(d, e); x[1e308] <- d"), "Error: a plac
 ok("max = Inf", shows(SAY + "print(c(d, e), max = Inf)"), '[1] "2024-03-15" "2024-01-31"')
 ok("along.with = NULL", shows(SAY + "length(seq(d, by = 1, along.with = NULL))"), "[1] 0")
 
+# J8: beyond the integer years R has a missing or another date, so it is refused; just inside, R's value
+for x in ('seq(d, by = "2147481628 years", length.out = 2)', 'seq(d, by = "2147483647 months", length.out = 3)', 'seq(to = d, by = "715827883 quarters", length.out = 2)',
+          'seq(as.Date(784351576776), by = "month", length.out = 2)', "format(as.Date(784351576777))", "months(as.Date(784351576777))",
+          'trunc(as.Date(784351576777), "month")', 'cut(as.Date(784351576776), "month")'):
+    ok(x, shows(D + x).startswith("REFUSED"), True)
+D = 'd <- as.Date("2020-01-31"); '
+ok("the longest step", shows(D + 'print(as.numeric(seq(d, by = "2147483647 months", length.out = 2)), digits = 15)'), "[1]       18292 65362709620")
+ok("the last day", shows(D + "c(format(as.Date(784351576776)), weekdays(as.Date(784351576776)))"), '[1] "2147483647-12-31" "Tuesday"         ')
+ok("a day later", shows(D + 'print(as.numeric(seq(as.Date(784351576776), by = "day", length.out = 2)), digits = 15)'), "[1] 784351576776 784351576777")
+
 # joined.py and the part's table have the same names, and each is found
 ok("names", set(joined.JOINED), set(rdates.FUNCTIONS))
 for name in joined.JOINED:

@@ -29,9 +29,9 @@ function run(where: "engine" | "python3", file: string, ...args: string[]): Prom
 // (groups that don't depend on each other, two at a time; every argument of every function with every odd value takes
 // python3 a minute, so the engine runs a tenth of the functions of it)
 const GROUPS: [string[], number][] = [[["calendar", "pages", "cutting", "choices"], 114], [["point1", "point2", "point3", "point4"], 195], [["point5", "point6", "point7", "point8", "round18"], 173], [["round19"], 324]];
-for (const [where, odd] of [["engine", ["extreme_values:1/10", "odd_values:3/20"]], ["python3", ["extreme_values", "odd_values:1/4", "odd_values:2/4", "odd_values:3/4", "odd_values:4/4"]]] as const) {
-  test(`the author's tests (${where})`, { timeout: 300000 }, async () => {
-    const jobs: [string[], number][] = [...GROUPS, ...odd.map((group): [string[], number] => [[group], 1])];
+for (const [where, own, odd] of [["engine", GROUPS, []], ["engine", [], ["extreme_values:1/10", "odd_values:3/20"]], ["python3", GROUPS, ["extreme_values", "odd_values:1/4", "odd_values:2/4", "odd_values:3/4", "odd_values:4/4"]]] as const) {
+  test(`the author's tests (${where}${own.length ? "" : ", unusual values"})`, { timeout: 300000 }, async () => {
+    const jobs: [string[], number][] = [...own, ...odd.map((group): [string[], number] => [[group], 1])];
     const next = jobs.values();
     await Promise.all([0, 1].map(async () => {
       for (const [groups, n] of next) {
@@ -44,7 +44,7 @@ for (const [where, odd] of [["engine", ["extreme_values:1/10", "odd_values:3/20"
 
 for (const where of ["engine", "python3"] as const) {
   test(`the join: the order of evaluation, today's date, the first argument of seq(), labels (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 273 of 273 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 284 of 284 pass\n");
   });
 }
 
