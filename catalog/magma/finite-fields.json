@@ -8,14 +8,20 @@
     "kind": "function",
     "signature": "(<RngIntElt> q) -> FldFin",
     "summary": "The finite field with q elements, for a prime power q; F<a> := GF(q) names its generator a.",
+    "doc": "Use F<w> := ext<GF(p) | f> for an irreducible polynomial f of degree at least two over the prime field. The generator w is its root. For an extension of degree n use ext<F | n>.",
     "examples": [
       {
         "code": "F<a> := GF(16); F; a^4;",
         "expected": "Finite field of size 2^4\na^4\n"
+      },
+      {
+        "code": "P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; F; w^2; #F;",
+        "expected": "Finite field of size 3^2\n2\n9\n"
       }
     ],
     "differs": [
-      "Fields of more than a bounded size (in bits) are refused rather than built."
+      "Fields of more than a bounded size (in bits) are refused rather than built.",
+      "Conversions between different polynomial presentations can be refused when the embedding is unknown."
     ],
     "status": "partial",
     "see_also": [
@@ -76,8 +82,10 @@
         "expected": "3\n"
       }
     ],
-    "differs": [],
-    "status": "full",
+    "differs": [
+      "The choice of a primitive element can be unknown for a field given by a defining polynomial."
+    ],
+    "status": "partial",
     "see_also": [
       "Order",
       "IsPrimitive"
@@ -114,6 +122,24 @@
       {
         "code": "Degree(GF(81));",
         "expected": "4\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "finite fields"
+    ]
+  },
+  {
+    "name": "Degree",
+    "kind": "function",
+    "signature": "(<FldFin> E, <FldFin> k) -> RngIntElt",
+    "summary": "The degree of E over its subfield k.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(GF(3)); F<w> := ext<GF(3) | x^2 + 1>; F; w^2; #F; E := ext<F | 2>; #E; Degree(E, GF(3));",
+        "expected": "Finite field of size 3^2\n2\n9\n81\n4\n"
       }
     ],
     "differs": [],
@@ -189,7 +215,7 @@
     "name": "DefiningPolynomial",
     "kind": "function",
     "signature": "(<FldFin> F) -> RngUPolElt",
-    "summary": "The defining polynomial of a finite field over its prime field: its Conway polynomial, and X - 1 for GF(p) itself.",
+    "summary": "The defining polynomial over the prime field, or X - 1 for the prime field itself.",
     "examples": [
       {
         "code": "DefiningPolynomial(GF(16)); DefiningPolynomial(GF(7));",
