@@ -92,8 +92,6 @@ export type HostAgents = {
   keptUnread(id: string): boolean;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
-  /** a chat as this browser has it now (asks nothing of its host) */
-  here(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** every chat on a host, the last changed first */
   ids(): string[];
   /** the chats with a turn running, on the computers connected now */
