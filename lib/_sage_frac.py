@@ -442,6 +442,19 @@ def _pair(a, b, op, reverse=False):
         return a, None
     if op == "/" and not reverse and isinstance(a, QuotientElement) and _finite_polynomial(a._S._R, b) and not b.parent().is_integral_domain():
         raise TypeError("self must be an integral domain")
+    if isinstance(a, FractionFieldElement) and _tower(a) and not _tower(b) and a._num.parent().base_ring() is not _sa().SR and (
+            _is_number(b) or hasattr(b, "variable_name") or hasattr(b, "_num")) and type(b).__name__ not in ("Series", "Expression"):
+        # (in the ring where both meet: a's own would read b's variable as its own, 1/y + x as 1/y + y)
+        import _sage_frac_more
+        try:
+            return _sage_frac_more._tower_fractions(a, b)
+        except TypeError:
+            if op == "==":
+                return a, None
+            raise
+        except NotImplementedError:
+            if op != "==":
+                raise  # (never as a fraction: 1/y*RDF(1.5) was 3/2/y)
     if _tower(a) or _tower(b):
         # (a fraction and a nested polynomial: that one's own arithmetic)
         return a, None if isinstance(a, FractionFieldElement) and type(b).__name__ == "_TowerPolynomial" and not _tower(a) else a._coerce(b)
@@ -449,6 +462,8 @@ def _pair(a, b, op, reverse=False):
         t = _meet_fraction(a, b) if isinstance(a, FractionFieldElement) else _meet_quotient(a, b)
     except NotImplementedError:
         t = a, a._coerce(b)
+        if op != "==" and t[1] is not None and isinstance(a, QuotientElement) and _is_decimal(b):
+            raise  # (never as a fraction: xbar*RDF(1.5) was 3/2*xbar)
     if t is None:
         return a, None
     if not t:
@@ -465,6 +480,21 @@ def _pair(a, b, op, reverse=False):
         if isinstance(B.one(), IntegerMod_int) and B.characteristic() != 2:
             raise ZeroDivisionError
     return t
+
+
+def _is_decimal(b):
+    """Whether b is a floating-point number, an interval or a p-adic number."""
+    return isinstance(b, (float, complex)) or type(b.parent() if callable(getattr(b, "parent", None)) else b).__name__.startswith(
+        ("RealField", "_RealField", "RealDouble", "ComplexField", "ComplexDouble", "RealInterval", "ComplexInterval", "pAdic"))
+
+
+def _is_number(b):
+    """Whether b is a number of a field or of ZZ/n, no polynomial, vector, matrix or symbolic expression."""
+    if isinstance(b, (int, _F)) or _is_decimal(b):
+        return True
+    P = b.parent() if callable(getattr(b, "parent", None)) and type(b).__name__ != "Expression" else None
+    return P is not None and (not callable(getattr(P, "base_ring", None)) or type(P).__name__.startswith(
+        ("NumberField", "_Algebraic", "FiniteField", "IntegerModRing")))
 
 
 def _exact_meet(B, P, fields=None):
@@ -571,6 +601,10 @@ def _meet_quotient(a, b):
         Traceback (most recent call last):
         ...
         TypeError: unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1' and 'Finite Field of size 7'
+        sage: w*RDF(1.5)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: fractions and quotients over Real Double Field are not available in sagebrush yet
     """
     from _sage_poly import PolynomialRing
     from _sage_mpoly import MFraction, MPolynomial, _number_parent, _univariate_ring

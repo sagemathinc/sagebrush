@@ -417,6 +417,85 @@ def _meet_quotients(a, b):
     return tuple(e if e._S is U else U(_over(e._p, U._R)) for e in (a, b))
 
 
+def _tower_over(R, o, fractions=False):
+    """The ring of nested polynomials like R in which its elements meet the number o: R itself, or R over the field
+    where R's numbers and o's meet; TypeError if there is none.  (A conversion of o into R would make a fraction of a
+    decimal, and a whole number of a residue.)
+
+    EXAMPLES::
+
+        sage: y = QQ['x']['y'].gen(); y*RDF(1.5), (y + CC(0, 1)).parent()
+        (1.5*y, Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Complex Field with 53 bits of precision)
+        sage: for a in (y, 1/y):
+        ....:     try: a*GF(5)(2)
+        ....:     except TypeError: print("TypeError")
+        TypeError
+        TypeError
+    """
+    from _sage_mpoly import _common_base
+    from _sage_tower import ring
+    import sage_all as sa
+    if isinstance(o, (int, _F)):
+        return R
+    P = sa.RDF if type(o) is float else sa.CDF if type(o) is complex else o.parent() if callable(getattr(o, "parent", None)) else None
+    A = R._inner
+    k = A.base_ring()
+    if P is None or P is sa.ZZ or P is sa.QQ or P is k or P == A or P == R._base:
+        return R
+    refused = TypeError("unsupported operand parent(s): %r and %r" % (str(R), str(P)))
+    try:
+        C = _common_base(k, P)
+        if C is None:
+            raise refused
+        if C is k or C == k:
+            return R
+        if (fractions or R._field) and type(P).__name__.startswith("NumberField"):
+            raise refused  # (as Sage)
+        A = A.change_ring(C)
+        return ring(A.fraction_field() if R._field else A, R._name)
+    except (NotImplementedError, ValueError, AttributeError):
+        raise refused from None
+
+
+def _tower_fractions(a, o):
+    """The fraction a of nested polynomials and o in a common parent, for +, -, *, / and ==; TypeError if there is none.
+
+    EXAMPLES::
+
+        sage: x, y = QQ['x'].gen(), QQ['x']['y'].gen(); K.<a> = QuadraticField(2)
+        sage: 1/y + K['x'].gen(), K['x'].gen()/(1/y), 1/y + x
+        ((x*y + 1)/y, x*y, (x*y + 1)/y)
+        sage: 1/y*RDF(1.5)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        NotImplementedError: the fractions of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Double Field are not available in sagebrush yet
+        sage: 1/y == RDF(1.5), y/y == RDF(1), y/(2*y) == RR(0.5)
+        (False, True, True)
+    """
+    from _sage_mpoly import MPolynomial, _coerces_into, _is_fraction, _univariate_ring
+    t, d = a.numerator(), a.denominator()
+    R = t.parent()
+    if _is_fraction(o) or isinstance(o, MPolynomial) or _univariate_ring(o) is not None:
+        n = o.numerator() if _is_fraction(o) else o
+        if n.parent() == R or n.parent() == R._inner or _coerces_into(n.parent(), R._inner):
+            return a, a._coerce(o)
+        u, v = _tower_meet(t, o)
+        T = u.parent()
+        w = _tower_meet(d, o)[0]
+        if callable(getattr(T, "is_field", None)) and T.is_field():
+            return u / w, v
+        F = T.fraction_field()
+        return F(u, w), F(v)
+    T = _tower_over(R, o, True)
+    if T is R:
+        return a, a._coerce(o)
+    try:
+        F = T.fraction_field()
+    except (NotImplementedError, TypeError):
+        raise NotImplementedError("the fractions of %s are not available in sagebrush yet" % (T,)) from None
+    return F(T(t), T(d)), F(T(o))
+
+
 def _tower_meet(t, o):
     """(t, o) in a common parent, for a nested polynomial t of A[y] (_sage_tower)
     and a polynomial or a fraction o over another ring; TypeError if there is

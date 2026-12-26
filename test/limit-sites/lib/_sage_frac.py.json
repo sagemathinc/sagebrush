@@ -82,6 +82,11 @@
   "owner": "multivariate polynomials",
   "reason": "a doctest's expected output: Sage's own TypeError"
  },
+ "lib/_sage_frac.py :: _meet_quotient :: NotImplementedError: fractions and quotients over Real Double Field are not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "finite fields + configuration",
+  "reason": "a ring that isn't built yet (quotients and fractions of nested polynomials over a floating-point field); no limit on size"
+ },
  "lib/_sage_frac.py :: _meet_quotient :: TypeError: unsupported operand parent(s) for +: 'Univariate Quotient Polynomial Ring in w over Rational Field with modulus x^2 + 1' and 'Finite Field of size 7' #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -91,6 +96,11 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
+ },
+ "lib/_sage_frac.py :: _pair :: except NotImplementedError: #1": {
+  "class": "none",
+  "owner": "finite fields + configuration",
+  "reason": "the question where two rings meet is answered by Sage's TypeError or by the refusal in words that is passed on; refuses nothing for size"
  },
  "lib/_sage_frac.py :: _quotient :: raise NotImplementedError(\"quotients by several generators over a nonfield are not available in sagebrush\") #0": {
   "class": "coverage",
