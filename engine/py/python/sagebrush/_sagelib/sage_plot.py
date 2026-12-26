@@ -671,7 +671,7 @@ def _plot_value(f, t):
 
 def _plot_jitter():
     import sage_all
-    return 0.0 if sage_all.initial_seed() is None else sage_all.random() - 0.5
+    return sage_all.random() - 0.5
 
 
 # (about the bytes one sample takes, [t, y] in its list: what a plot's samples
@@ -1004,6 +1004,8 @@ def _plot_many(draw, functions, args, options):
             index = fill[0]
             fill = functions[index] if -len(functions) <= index < len(functions) else None
         o["fill"] = fill
+        if o.get("fillcolor") in (None, "automatic"):
+            o["fillcolor"] = color
         g = g + draw(fi, *args, **o)
     return g
 
@@ -1071,13 +1073,15 @@ def plot(f, *args, **options):
         sage: len(plot(lambda z: 1/z, (-1, 1), **K)), len(plot(lambda z: z, (1, 0), **K))
         (0, 0)
         sage: list(plot(lambda z: z, (1, 100), scale='semilogx', **K)[0].xdata)
-        [1.0, 10.000000000000002, 100.00000000000004]
+        [1.0, 10.000000000000002, 100.0]
 
-    With randomize=True (the default) each interior sample moves by
-    (random() - 1/2)*delta, as in Sage, but with Sagebrush's random(), whose
-    stream differs from Sage's (Sage: 0.31979364098031554 here)::
+    The samples are evenly spaced, so that the same call gives the same
+    picture (Sage moves them at random by default).  With randomize=True each
+    interior sample moves by (random() - 1/2)*delta, as in Sage, but with
+    Sagebrush's random(), whose stream differs from Sage's (Sage:
+    0.31979364098031554 here)::
 
-        sage: set_random_seed(107); plot(lambda z: z, (0, 1), plot_points=3, adaptive_recursion=0)[0].xdata[1]  # sagebrush only
+        sage: set_random_seed(107); plot(lambda z: z, (0, 1), plot_points=3, adaptive_recursion=0, randomize=True)[0].xdata[1]  # sagebrush only
         0.3732409798346791
 
     Fewer than two points are the two ends, as in Sage; the samples are
@@ -1136,7 +1140,7 @@ def plot(f, *args, **options):
             base = 0.0 if fill in (True, "axis") else min(ys) if fill == "min" else max(ys) if fill == "max" else float(fill)
             poly = [(pts[0][0], base)] + pts + [(pts[-1][0], base)]
         prims.append(Polygon([q[0] for q in poly], [q[1] for q in poly],
-                             color=fillcolor or lo["color"], alpha=fillalpha))
+                             color=lo["color"] if fillcolor in (None, "automatic") else fillcolor, alpha=fillalpha))
     prims += _piece_lines(pieces, lo)
     return Graphics(prims, **gopts)
 
@@ -1159,7 +1163,10 @@ def _plane_curve(f, args, options, radius=None):
     if a == b:
         raise ValueError("plot start point and end point must be different")
     gopts, p = _split(options)
-    gopts.setdefault("aspect_ratio", 1.0)
+    # (equal units only where both axes have the same scale)
+    scale = gopts.get("scale")
+    name = scale[0] if isinstance(scale, (list, tuple)) and scale else scale
+    gopts.setdefault("aspect_ratio", "automatic" if radius is None and name in ("semilogx", "semilogy") else 1.0)
     if a > b:
         return Graphics([], **gopts)
     good, cuts, extra = _sampled(f, a, b, p)
@@ -1179,8 +1186,8 @@ def _plane_curve(f, args, options, radius=None):
             pts = back + pts
         color = p.get("fillcolor")
         if color is None or color == "automatic":
-            color = lo["color"]
-        prims.append(Polygon(*zip(*pts), color=color, alpha=p.get("fillalpha", 0.5)))
+            color = (0.5, 0.5, 0.5)
+        prims.append(Polygon(*zip(*pts), color=color, alpha=p.get("fillalpha", 0.5), thickness=0))
     return Graphics(prims + _piece_lines(pieces, lo), **gopts)
 
 
@@ -2110,6 +2117,8 @@ class GraphicsArray(_InlineFigure):
             import _png
             _png.check_size(*picture._size(), 100 if dpi is None else dpi)
         save_figure(_svg_for(ext, picture._svg), filename, dpi, transparent)
+
+    save.__qualname__ = "MultiGraphics.save"  # (the name Sage's message gives)
 
 
 def graphics_array(array, nrows=None, ncols=None, figsize=None):
