@@ -67,7 +67,7 @@ def _whole(n):
     try:
         return _Integer(n)
     except TypeError:
-        if isinstance(n, _sa()._Expr) and not n.variables():
+        if _is_expression(n) and not n.variables():
             try:
                 v = n.pyobject()
             except TypeError:
@@ -810,7 +810,7 @@ def _proved_order(order):
         if not _is_number(order):
             raise TypeError
         q = int(_whole(order))
-        if isinstance(order, _sa()._Expr) and q != order:
+        if _is_expression(order) and q != order:
             # (the floor of a double, say)
             raise TypeError
         return q

@@ -14,6 +14,7 @@ from math import gcd as _gcd
 
 import _sage_ff as _ff
 from fractions import Fraction as _F
+from _parents import _is_expression
 from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal
 
 
@@ -1141,14 +1142,13 @@ def _loose(M):
         return False
     if M._poly is not None:
         return True
-    from _sage_expr import Expression
     es = [x for r in M._rows for x in r if not isinstance(x, (int, _F))]
     # (algebraic numbers alone: a symbolic matrix or vector, whose entries SR
     # doesn't take stay as they are)
     q = _sys.modules.get("_sage_qqbar")
     if not es or q is not None and all(isinstance(x, q.AlgebraicNumber) for x in es):
         return False
-    return not any(isinstance(x, Expression) for x in es)
+    return not any(_is_expression(x) for x in es)
 
 
 def _entries_meet(entries):
