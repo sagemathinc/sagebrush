@@ -17,9 +17,12 @@ import { startHost } from "../../host/src/main.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), J = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let fails = 0, checks = 0;
+let fails = 0, checks = 0, last = "none";
+/** How long the browser may take for one answer: more than any wait of a check here. */
+const ANSWER_S = 60;
 const ok = (id, cond, msg, detail) => {
   checks++;
+  last = id;
   if (!cond) fails++;
   console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + J(detail).slice(0, 900) : ""}`);
 };
@@ -43,7 +46,12 @@ try {
     await new Promise((r) => (cdp.onopen = r));
     let n = 0;
     const T = { exceptions: [], me: null };
-    T.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(J({ id, method, params })); });
+    // (an answer that doesn't come is said, with what was asked: the browser can drop one, and the suite would wait for good)
+    T.send = (method, params = {}) => new Promise((r, no) => {
+      const id = ++n, late = setTimeout(() => { waiting.delete(id); no(new Error(`the browser hasn't answered in ${ANSWER_S} s: ${method} ${J(params).slice(0, 300)} (the last check: ${last})`)); }, ANSWER_S * 1000);
+      waiting.set(id, (v) => { clearTimeout(late); r(v); });
+      cdp.send(J({ id, method, params }));
+    });
     cdp.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
@@ -52,8 +60,8 @@ try {
       else if (m.method === "Fetch.requestPaused") {
         const out = /logout/.test(m.params.request.url);
         if (out) T.me = null;
-        void T.send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: T.me || out ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(J(T.me ?? {})) });
-      } else if (m.method === "Page.javascriptDialogOpening") void T.send("Page.handleJavaScriptDialog", { accept: true });
+        T.send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: T.me || out ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(J(T.me ?? {})) }).catch(() => {});
+      } else if (m.method === "Page.javascriptDialogOpening") T.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
     };
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
     T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
@@ -232,10 +240,12 @@ try {
     const named = `[...document.querySelectorAll("dialog, #toast:not([hidden])")].some((d) => /lab box/.test(d.innerText + d.textContent))`;
     ok("PL-out-had", await A.seen(`!!document.querySelector(${J(NEXT)}) && ${named}`), "paired in the classic page, signed in: it says so, with the host's name", await A.ev(`document.querySelector("dialog[open]")?.innerText`));
     A.me = null;
-    await B.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), true)`);
+    await B.ev(`(window.wasHere = true, document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll(".sbacct-menu button")].find((b) => b.textContent === "Sign out").click(), true)`);
     ok("PL-out", await A.seen(`localStorage.getItem("sb-hosts-v1") === null && !document.querySelector(${J(NEXT)}) && !${named}`, 5000), "signed out in another tab: the name is gone from this one", await A.ev(`[localStorage.getItem("sb-hosts-v1"), document.querySelector("dialog")?.textContent]`));
 
-    // (a link of a host this browser knows: asked about by its name)
+    // (a link of a host this browser knows: asked about by its name. The page that signed out loads itself again, and that is
+    //  waited for: sent elsewhere at that moment, Chrome 159 may never answer)
+    await B.until(`!window.wasHere && document.readyState === "complete"`);
     await B.go("/agents/?speed=20&ui=next");
     A.me = B.me = { name: "Ada", email: "ada@example.com", account_id: "acct-1" };
     await fresh(A);
