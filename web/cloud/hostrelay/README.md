@@ -49,13 +49,19 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
 - **Hosts per token:** 16 (`MAX_TOKEN_HOSTS`), then 4429 with the reason.  A host among the first 16 listed is always let back in; one listed after them (a token from before the limit can have more) waits, as a new one does, for one of those to be gone.
   When the list is full, the hosts on it are asked, and those with nothing connected leave it.
 
-**Not bounded on Cloudflare: a reader that stopped reading.** (On a self-hosted site it is: the portable server's socket
-says how much waits. A pipe ends with 4413 when a reader takes nothing for `stalledMs` with more than `stalledBytes` waiting, past `bufferedBytes`, or, as the one with the most waiting, past `bufferedBytesPerId` for the host. When one side closes by itself, the other first gets what waits for it, within the same limits.) A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
-how much waits to be sent to a socket whose peer stopped reading: what's sent to it isn't bounded by the relay (the
-peer is admitted, so it's the host's own account). Durable Objects may share an isolate and its memory, so that isn't
-only that host's object's concern. A per-pipe cap needs acknowledgements in the
-protocol, and the relay forwards opaque Noise messages, so it has none. Measuring this on Cloudflare, and a flow-control
-message in the channel if needed, are open items.
+**A reader that stopped reading.** On a self-hosted site the portable server's socket says how much waits: a pipe ends with
+4413 when a reader takes nothing for `stalledMs` with more than `stalledBytes` waiting, past `bufferedBytes`, or, as the one
+with the most waiting, past `bufferedBytesPerId` for the host. When one side closes by itself, the other first gets what waits
+for it, within the same limits. A Worker's WebSocket has no `bufferedAmount`, so there an end has to say what it has read
+(`host/src/relay/marks.ts`): one that sends `"reads":1` with its connect or accept gets a mark, a text frame it sends straight
+back, for every `markBytes` or more it hasn't said it read. When both ends do, the relay tells each sender how much of what it
+sent is read, and the sender sends nothing more while `windowBytes` or more are on the way. A pipe ends with 4413 when an answer doesn't
+come (`stalledMs`, and the time the bytes before the mark take at `slowestBytesPerS`) with more than `stalledBytes` unproven, past `bufferedBytes` unproven one way, or, as the one with
+the most, past `unprovenBytesPerId` for the host.
+
+**Not bounded on Cloudflare:** an end that doesn't say what it read: what's sent to it isn't limited (the peer is admitted,
+so it's the host's own account, but objects may share an isolate and its memory). And closing a socket there doesn't
+free what it still holds: that stays until its peer reads it or goes.
 
 ## Known gap: the page sends no relay token
 
@@ -81,7 +87,8 @@ token, and the host's token. It ends, both sides, with 4403:
   account that is disabled or deleted loses its hosts' links too, and its tokens admit nothing;
 - **within `recheckMs` (three minutes)** in any case: the object's alarm looks at that exact session or token again, also
   for a pipe that only receives, or while the object sleeps. If the database can't be asked, the pipe goes on until it
-  could not be asked for `unsureMs` (ten minutes); then it ends with 4408, and the client may come again.
+  could not be asked for `unsureMs` (ten minutes); then it ends with 4408, and the client may come again. A host's own link is looked at with its pipes,
+  and with none open every `hostRecheckMs` (fifteen minutes): each pipe asked of it looks at its token and account first.
 
 A browser on the host's own computer that is connected to it directly doesn't pass here: the host ends that one.
 

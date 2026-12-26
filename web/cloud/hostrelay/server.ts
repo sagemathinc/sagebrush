@@ -138,8 +138,8 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
 
 /** What an account has open at the hosted relay ends now: the pipes these sessions of it admitted (signed out), or, without
  *  `sessions`, all its hosts' registrations and all its pipes (disabled, deleted). Every host its tokens list is asked.
- *  Best effort, a few seconds at most: one that isn't reached ends by itself within recheckMs (relay.ts). A self-hosted
- *  site ends its own (HOST_RELAY_SELF). */
+ *  Best effort, a few seconds at most: one that isn't reached ends by itself, a pipe within recheckMs, a host's link with
+ *  no pipe within hostRecheckMs (relay.ts). A self-hosted site ends its own (HOST_RELAY_SELF). */
 export async function endHostRelay(env: ShareEnv, account: string, reason: string, sessions?: string[]): Promise<void> {
   const { HOST_RELAY: ns, HOST_RELAY_SELF: self, SHARE_DB: db } = env as HostRelayServerEnv;
   if (!ns || !db || self || sessions?.length === 0) return;
@@ -148,7 +148,7 @@ export async function endHostRelay(env: ShareEnv, account: string, reason: strin
     const rows = await db.prepare("SELECT DISTINCT host FROM relay_token_hosts WHERE account_id = ?1").bind(account).all<{ host: string }>();
     const body = JSON.stringify({ which: sessions ? { sessions } : { account }, reason });
     await Promise.all(((rows as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
-      ns.get(ns.idFromName(h.host)).fetch("https://relay/end", { method: "POST", body, headers: { "x-hr-id": h.host }, signal: AbortSignal.timeout(5000) }).catch(() => { failed++; })));
+      ns.get(ns.idFromName(h.host)).fetch("https://relay/end", { method: "POST", body, headers: { "x-hr-id": h.host }, signal: AbortSignal.timeout(5000) }).then((r) => { if (!r.ok) failed++; }, () => { failed++; })));
   } catch (e) { if (!/no such table/i.test(String((e as Error)?.message))) failed++; }
   if (failed) console.log(JSON.stringify({ code: "host_relay_end_failed", count: failed }));
 }
