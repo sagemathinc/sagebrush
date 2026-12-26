@@ -16,7 +16,7 @@ const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fai
 //  webllm-worker.js: WebLLM's worker, for a model on this browser's GPU, fetched only when a chat uses one)
 // (timetravel.js: a text file's past versions, fetched as the first change to keep comes)
 // (build.json: the page's build id, page/page-version.ts; chats-early.js: the next UI's chats read as the page loads)
-const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "timetravel.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js"].sort();
+const FILES = ["agents.js", "bookmarks.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "timetravel.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js"].sort();
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");

@@ -7,8 +7,9 @@ import { isSigned, type Kept, tips } from "../../../host/src/global/records";
 import { hashOf, type Copy } from "./copy";
 
 /** A thing that can be bookmarked: `to` is where it is (a message:… address, a chat's id, a file's address), the rest what
- *  is shown of it, also when it's gone or its computer is off. */
-export type Thing = { kind: string; to: string; title?: string; lines?: string; where?: string; project?: string; pic?: string };
+ *  is shown of it, also when it's gone or its computer is off. title: a message's is its chat's; who: whose words a message
+ *  has, or a chat's agent; where: its host's name, host: its id. */
+export type Thing = { kind: string; to: string; title?: string; lines?: string; where?: string; project?: string; pic?: string; who?: string; host?: string };
 /** at: when it was bookmarked, by the clock of the browser it was done in. */
 export type Mark = Thing & { at: number };
 type Done = { id: string } | { why: string };
@@ -21,7 +22,7 @@ export function firstLines(s: string, max = 600): string {
 }
 const line = (s: string | undefined, max: number) => (s === undefined ? undefined : cutLine(scrubCredentials(s.slice(0, max * 12)), max) || undefined);
 /** What is kept of one. */
-export const shown = (t: Thing): Thing => ({ ...t, title: line(t.title, 200), where: line(t.where, 300), lines: t.lines === undefined ? undefined : firstLines(t.lines) || undefined });
+export const shown = (t: Thing): Thing => ({ ...t, title: line(t.title, 200), where: line(t.where, 300), who: line(t.who, 80), lines: t.lines === undefined ? undefined : firstLines(t.lines) || undefined });
 
 export function openMarks(copy: Copy, now: () => number = Date.now) {
   const idOf = (to: string) => `mk-${hashOf(to).slice(0, 32)}`;
@@ -35,7 +36,7 @@ export function openMarks(copy: Copy, now: () => number = Date.now) {
     for (const of of by.values()) {
       const k = last(of), d = k?.rec.data as (Mark & { gone?: boolean }) | undefined;
       // (one from a clock that is ahead isn't newer than now)
-      if (d && !d.gone) out.push({ ...d, at: Math.min(now(), Number.isFinite(d.at) ? d.at : now() - copy.age(k!)) });
+      if (d && !d.gone) out.push({ ...d, ...Object.fromEntries(("title lines where who host project pic".split(" ") as (keyof Mark)[]).map((f) => [f, typeof d[f] === "string" ? d[f] : undefined])), at: Math.min(now(), Number.isFinite(d.at) ? d.at : now() - copy.age(k!)) });
     }
     return (l = new Map(out.sort((a, b) => b.at - a.at || (a.to < b.to ? -1 : 1)).map((m) => [m.to, m])));
   }

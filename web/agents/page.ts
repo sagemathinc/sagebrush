@@ -100,6 +100,7 @@ import { mountSettings } from "./page/settings";
 import { followTheme } from "../workspace/theme";
 import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
+import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
@@ -447,6 +448,7 @@ if (uiNext()) { followTheme(); mountSettings(); }
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
+mountBookmarksPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {

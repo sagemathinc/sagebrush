@@ -4,7 +4,7 @@
 // what happens in it while Home or the board is shown.
 import { errorLine } from "../../workspace/agent-chat/events";
 import type { Thread, Turn } from "../../workspace/agent-chat/events";
-import { boardPlace, fileMode } from "./home";
+import { fileMode, overPlace } from "./home";
 import { hooks } from "./hooks";
 import { agentName, current } from "./session";
 
@@ -12,7 +12,7 @@ let log: HTMLElement | null = null;
 let first: string[] | null = null; // (what waits for it to be there, in the order it was said)
 /** Said politely, after what is being read: a line of its own for each, so the same words again are said again. */
 function say(text: string) {
-  if (fileMode || boardPlace.on) return;
+  if (fileMode || overPlace()) return;
   if (!log) {
     log = document.createElement("div");
     log.id = "said"; log.className = "vh";

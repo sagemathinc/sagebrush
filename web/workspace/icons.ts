@@ -24,6 +24,9 @@ const PATHS = {
   lock: "M6 10.5h12V20H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5",
   pin: "M9 4h6l-1 6 3.5 3.5h-11L10 10zM12 13.5V21",
   upload: "M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19.5h14",
+  bookmark: "M7 3.5h10v17l-5-4-5 4z",
+  message: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
+  chat: "M4 5h16v11H9l-5 4z",
   flag: "M6.5 21V4h11.5l-3 4 3 4H6.5",
 } as const;
 export type IconName = keyof typeof PATHS;

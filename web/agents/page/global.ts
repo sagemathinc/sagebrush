@@ -31,9 +31,13 @@ const BOARD = new Set(["post", "claim", "done", "decide"]);
 /** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
 export const onProjects = new Set<(p: GlobalPart | null) => void>();
 const tellProjects = () => { for (const f of [...onProjects]) f(part); };
+/** Told as a bookmark or a line of history changes in it (of the copy itself: onProjects). */
+export const onMarks = new Set<() => void>();
+const MARKS = new Set(["mark", "seen"]);
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const l = ids.map((id) => part?.copy.get(id)?.rec);
+  if (l.some((r) => r && MARKS.has(r.kind))) { for (const f of [...onMarks]) f(); if (l.every((r) => r && MARKS.has(r.kind))) return; }
   if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
