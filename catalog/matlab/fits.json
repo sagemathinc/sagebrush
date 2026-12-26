@@ -1,0 +1,1542 @@
+[
+  {
+    "name": "fitsread",
+    "kind": "function",
+    "signature": "data = fitsread(filename)\ndata = fitsread(filename, 'raw')\ndata = fitsread(filename, extname, index)\ndata = fitsread(___, Name, Value)",
+    "summary": "Reads an image or a table's columns from a FITS file.",
+    "doc": "Without more arguments it is the primary image, as double, with the header's `BSCALE` and `BZERO` applied and `NaN` for the value `BLANK` marks as undefined; `'raw'` gives the stored numbers in their own class. `extname` is `'primary'`, `'image'`, `'asciitable'`, `'binarytable'` or `'unknown'`, and `index` counts the extensions of that kind. A table is a cell array with an element for each column. `PixelRegion` is a cell array with a vector `[start stop]` or `[start increment stop]` for each dimension; `TableColumns` and `TableRows` choose from a table.",
+    "examples": [
+      {
+        "code": "fitswrite([1.5 2; 3 4; 5 NaN], 't.fits')\nfitsread('t.fits')\nfitsread('t.fits', 'PixelRegion', {[2 3], [1 1]})\ndelete t.fits",
+        "expected": "\nans =\n\n    1.5000    2.0000\n    3.0000    4.0000\n    5.0000       NaN\n\n\nans =\n\n     3\n     5\n\n"
+      },
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 2, {'id', 'mass'}, {'1J', '1D'});\nfits.writeCol(f, 1, 1, int32([7; 8])); fits.writeCol(f, 2, 1, [0.5; 2.25]);\nfits.closeFile(f)\nc = fitsread('t.fits', 'binarytable'); disp([c{:}])\ndelete t.fits",
+        "expected": "    7.0000    0.5000\n    8.0000    2.2500\n"
+      }
+    ],
+    "differs": [
+      "The Info argument is refused, and so is 'raw' together with an extension.",
+      "Images with one axis only and random groups are refused.",
+      "Columns of variable-length arrays or logical values, and text values that end in blanks, are refused in a table read here: matlab.io.fits.readCol reads some of them.",
+      "A file with compressed images is refused for 'image': use matlab.io.fits.readImg."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fitswrite",
+      "fitsdisp",
+      "matlab.io.fits.readImg",
+      "matlab.io.fits.readCol"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fitswrite",
+    "kind": "function",
+    "signature": "fitswrite(imagedata, filename)\nfitswrite(imagedata, filename, Name, Value)",
+    "summary": "Writes an array as the image of a FITS file.",
+    "doc": "The image's type follows the array's class: `uint8`, `int16`, `int32`, `int64`, `single` or `double`. `'WriteMode', 'append'` adds an image extension to a file that exists; without it the file is written anew. `Compression` is `'none'`, `'gzip'` or `'rice'`.",
+    "examples": [
+      {
+        "code": "fitswrite(int16([10 20; 30 40]), 't.fits')\nfitswrite([0.5 0.25], 't.fits', 'WriteMode', 'append')\nfitsread('t.fits', 'image')\ndelete t.fits",
+        "expected": "\nans =\n\n    0.5000    0.2500\n\n"
+      }
+    ],
+    "differs": [
+      "Other classes (int8, uint16, uint32, uint64, logical, char) and empty arrays are refused: convert the data first.",
+      "Compressed images of floating-point or 64-bit integer data, and the algorithms PLIO and HCOMPRESS, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "fitsread",
+      "fitsdisp",
+      "matlab.io.fits.writeImg"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "fitsdisp",
+    "kind": "function",
+    "signature": "fitsdisp(filename)\nfitsdisp(filename, Name, Value)",
+    "summary": "Shows the headers of a FITS file.",
+    "doc": "`Index` chooses header-data units by number, and `Mode` is `'standard'` (the keywords of the FITS standard), `'min'` (types and sizes) or `'full'` (every record).",
+    "examples": [
+      {
+        "code": "fitswrite(uint8([1 2 3]), 't.fits')\nfitsdisp('t.fits', 'Mode', 'min')\ndelete t.fits",
+        "expected": "HDU 1:  BYTE_IMG IMAGE_HDU [ 1 3 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "fitsread",
+      "matlab.io.fits.readCard"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.createFile",
+    "kind": "function",
+    "signature": "fptr = matlab.io.fits.createFile(filename)",
+    "summary": "Creates a FITS file and opens it.",
+    "doc": "The file must not exist yet, unless the name begins with `!`: then it is overwritten.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('t.fits');\nfits.createImg(f, 'uint8', [2 2]);\nfits.closeFile(f)\nfitsread('t.fits')\ndelete t.fits",
+        "expected": "\nans =\n\n     0     0\n     0     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.openFile",
+      "matlab.io.fits.closeFile",
+      "matlab.io.fits.createImg",
+      "matlab.io.fits.createTbl"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.openFile",
+    "kind": "function",
+    "signature": "fptr = matlab.io.fits.openFile(filename)\nfptr = matlab.io.fits.openFile(filename, mode)",
+    "summary": "Opens a FITS file for reading or for changes.",
+    "doc": "`mode` is `'readonly'` (the default) or `'readwrite'`. A name such as `a.fits[2]` opens the file at that extension.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nfitswrite([1 2; 3 4], 't.fits')\nf = fits.openFile('t.fits', 'readwrite');\nfits.fileMode(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'READWRITE'\n\n"
+      }
+    ],
+    "differs": [
+      "Of the extended file name syntax only an extension's number in brackets is supported; the rest is refused.",
+      "Files are read from the disk only, never over the network."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.openDiskFile",
+      "matlab.io.fits.createFile",
+      "matlab.io.fits.closeFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.openDiskFile",
+    "kind": "function",
+    "signature": "fptr = matlab.io.fits.openDiskFile(filename)\nfptr = matlab.io.fits.openDiskFile(filename, mode)",
+    "summary": "Opens a FITS file whose name may have brackets in it.",
+    "doc": "As `matlab.io.fits.openFile`, but the name is taken as it is.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nfitswrite([1 2; 3 4], 'night[3].fits')\nf = fits.openDiskFile('night[3].fits');\nfits.getImgSize(f)\nfits.closeFile(f)\ndelete('night[3].fits')",
+        "expected": "\nans =\n\n     2     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.openFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.closeFile",
+    "kind": "function",
+    "signature": "matlab.io.fits.closeFile(fptr)",
+    "summary": "Writes what changed in an open FITS file and closes it.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\nfits.closeFile(f)\nfitsread('t.fits')\ndelete t.fits",
+        "expected": "\nans =\n\n     4     5     6\n    -7    -8    -9\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.openFile",
+      "matlab.io.fits.createFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.deleteFile",
+    "kind": "function",
+    "signature": "matlab.io.fits.deleteFile(fptr)",
+    "summary": "Closes an open FITS file and deletes it.",
+    "doc": "The file must be open for changes.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.deleteFile(f)\nisfile('t.fits')",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.closeFile",
+      "matlab.io.fits.deleteHDU"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.fileName",
+    "kind": "function",
+    "signature": "name = matlab.io.fits.fileName(fptr)",
+    "summary": "The name of an open FITS file.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nendsWith(fits.fileName(f), 't.fits')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.fileMode",
+      "matlab.io.fits.openFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.fileMode",
+    "kind": "function",
+    "signature": "mode = matlab.io.fits.fileMode(fptr)",
+    "summary": "Whether an open FITS file is for reading only: READONLY or READWRITE.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.fileMode(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'READWRITE'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.fileName",
+      "matlab.io.fits.openFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getOpenFiles",
+    "kind": "function",
+    "signature": "fptrs = matlab.io.fits.getOpenFiles",
+    "summary": "The file pointers of the open FITS files.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nisequal(fits.getOpenFiles, f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "With more than one file open it is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.openFile",
+      "matlab.io.fits.closeFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getConstantValue",
+    "kind": "function",
+    "signature": "n = matlab.io.fits.getConstantValue(name)",
+    "summary": "The number that a constant of the FITS library has.",
+    "examples": [
+      {
+        "code": "matlab.io.fits.getConstantValue('BYTE_IMG')\nmatlab.io.fits.getConstantValue('DOUBLE_IMG')",
+        "expected": "\nans =\n\n     8\n\n\nans =\n\n   -64\n\n"
+      }
+    ],
+    "differs": [
+      "Only the constants for image types, HDU types and compression are known; another name is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.getVersion"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getVersion",
+    "kind": "function",
+    "signature": "v = matlab.io.fits.getVersion",
+    "summary": "The version of the FITS library whose behaviour is followed.",
+    "examples": [
+      {
+        "code": "matlab.io.fits.getVersion",
+        "expected": "\nans =\n\n    4.0500\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush doesn't contain the CFITSIO library: the number is that of the version it follows."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.getConstantValue"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getHDUnum",
+    "kind": "function",
+    "signature": "n = matlab.io.fits.getHDUnum(fptr)",
+    "summary": "The number of the current header-data unit, from 1.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.createImg(f, 'uint8', [4 4]);\nfits.getHDUnum(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getNumHDUs",
+      "matlab.io.fits.movAbsHDU"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getHDUtype",
+    "kind": "function",
+    "signature": "t = matlab.io.fits.getHDUtype(fptr)",
+    "summary": "The current unit's type: IMAGE_HDU, ASCII_TBL or BINARY_TBL.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.getHDUtype(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'BINARY_TBL'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getHDUnum"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getNumHDUs",
+    "kind": "function",
+    "signature": "n = matlab.io.fits.getNumHDUs(fptr)",
+    "summary": "How many header-data units a FITS file has.",
+    "doc": "A unit just created counts once it has been written, for example after a move to another unit or when the file is closed.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.closeFile(f)\nf = fits.openFile('t.fits');\nfits.getNumHDUs(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getHDUnum"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.movAbsHDU",
+    "kind": "function",
+    "signature": "t = matlab.io.fits.movAbsHDU(fptr, hdunum)",
+    "summary": "Makes a header-data unit the current one, by its number.",
+    "doc": "The result is the unit's type.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.movAbsHDU(f, 1)\nfits.movAbsHDU(f, 2)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'IMAGE_HDU'\n\n\nans =\n\n    'BINARY_TBL'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.movRelHDU",
+      "matlab.io.fits.movNamHDU"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.movRelHDU",
+    "kind": "function",
+    "signature": "t = matlab.io.fits.movRelHDU(fptr, n)",
+    "summary": "Moves by a number of header-data units from the current one.",
+    "doc": "The result is the unit's type.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.movRelHDU(f, -1)\nfits.getHDUnum(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'IMAGE_HDU'\n\n\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.movAbsHDU",
+      "matlab.io.fits.movNamHDU"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.movNamHDU",
+    "kind": "function",
+    "signature": "matlab.io.fits.movNamHDU(fptr, hdutype, extname, extver)",
+    "summary": "Moves to the unit with a type, a name and a version.",
+    "doc": "`hdutype` is `'IMAGE_HDU'`, `'ASCII_TBL'`, `'BINARY_TBL'` or `'ANY_HDU'`; an `extver` of 0 matches every version.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.movAbsHDU(f, 1);\nfits.movNamHDU(f, 'BINARY_TBL', 'STARS', 0);\nfits.getHDUnum(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.movAbsHDU",
+      "matlab.io.fits.movRelHDU"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.deleteHDU",
+    "kind": "function",
+    "signature": "t = matlab.io.fits.deleteHDU(fptr)",
+    "summary": "Deletes the current header-data unit.",
+    "doc": "The next unit becomes the current one, or the last if there is none after it. In place of a primary image an empty one is left.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nt = fits.deleteHDU(f)\nfits.getNumHDUs(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nt =\n\n    'IMAGE_HDU'\n\n\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.copyHDU",
+      "matlab.io.fits.deleteFile"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.copyHDU",
+    "kind": "function",
+    "signature": "matlab.io.fits.copyHDU(infptr, outfptr)",
+    "summary": "Appends a copy of a file's current unit to another file.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\ng = fits.createFile('!u.fits');\nfits.copyHDU(f, g)\nfits.closeFile(g)\nfitsread('u.fits')\ndelete u.fits\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     4     5     6\n    -7    -8    -9\n\n"
+      }
+    ],
+    "differs": [
+      "Random groups are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.deleteHDU",
+      "matlab.io.fits.imgCompress"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeChecksum",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeChecksum(fptr)",
+    "summary": "Writes the CHECKSUM and DATASUM keywords of the current unit.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\nfits.writeChecksum(f)\nfits.readKey(f, 'DATASUM')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    '262134'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.writeDate"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getHdrSpace",
+    "kind": "function",
+    "signature": "[nkeys, nmore] = matlab.io.fits.getHdrSpace(fptr)",
+    "summary": "How many records a header has, and how many more fit in its room.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.closeFile(f)\nf = fits.openFile('t.fits');\n[n, more] = fits.getHdrSpace(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nn =\n\n     8\n\n\nmore =\n\n    27\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readRecord"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readCard",
+    "kind": "function",
+    "signature": "card = matlab.io.fits.readCard(fptr, keyname)",
+    "summary": "The header record of a keyword, as text.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'GAIN', 2.5, 'e/ADU');\nfits.readCard(f, 'gain')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'GAIN    =                  2.5 / e/ADU'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readRecord",
+      "matlab.io.fits.readKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readRecord",
+    "kind": "function",
+    "signature": "card = matlab.io.fits.readRecord(fptr, keynum)",
+    "summary": "A header record by its number, as text.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.readRecord(f, 2)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'BITPIX  =                   16 / number of bits per data pixel'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readCard",
+      "matlab.io.fits.deleteRecord"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readKey",
+    "kind": "function",
+    "signature": "[value, comment] = matlab.io.fits.readKey(fptr, keyname)",
+    "summary": "A keyword's value and comment, as text.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'FILTER', 'red', 'colour');\n[v, c] = fits.readKey(f, 'FILTER')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nv =\n\n    'red'\n\n\nc =\n\n    'colour'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readKeyDbl",
+      "matlab.io.fits.readKeyLongStr",
+      "matlab.io.fits.writeKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readKeyLongStr",
+    "kind": "function",
+    "signature": "[value, comment] = matlab.io.fits.readKeyLongStr(fptr, keyname)",
+    "summary": "The text of a keyword that may go on over several records.",
+    "doc": "Blanks at the end of a value don't count, as the FITS standard says.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'NOTE', repmat('cloudy ', 1, 15));\nnumel(fits.readKeyLongStr(f, 'NOTE'))\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n   104\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readKey",
+      "matlab.io.fits.writeKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readKeyDbl",
+    "kind": "function",
+    "signature": "[value, comment] = matlab.io.fits.readKeyDbl(fptr, keyname)",
+    "summary": "A keyword's value as double.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'EXPTIME', 12.25, 's');\n[v, c] = fits.readKeyDbl(f, 'EXPTIME')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nv =\n\n   12.2500\n\n\nc =\n\n    's'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readKey",
+      "matlab.io.fits.readKeyLongLong"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readKeyLongLong",
+    "kind": "function",
+    "signature": "[value, comment] = matlab.io.fits.readKeyLongLong(fptr, keyname)",
+    "summary": "A keyword's value as int64.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'COUNTS', int32(123456));\nfits.readKeyLongLong(f, 'COUNTS')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  int64\n\n   123456\n\n"
+      }
+    ],
+    "differs": [
+      "Values of 2^53 or more are refused: Sagebrush's int64 arrays don't hold them."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.readKeyDbl",
+      "matlab.io.fits.readKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readKeyCmplx",
+    "kind": "function",
+    "signature": "[value, comment] = matlab.io.fits.readKeyCmplx(fptr, keyname)",
+    "summary": "A keyword's value as a complex number.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'PHASE', 3-4i);\nfits.readKeyCmplx(f, 'PHASE')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n   3.0000 - 4.0000i\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readKeyDbl",
+      "matlab.io.fits.writeKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readKeyUnit",
+    "kind": "function",
+    "signature": "unit = matlab.io.fits.readKeyUnit(fptr, keyname)",
+    "summary": "The unit in brackets at the start of a keyword's comment.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'EXPTIME', 30, 'exposure');\nfits.writeKeyUnit(f, 'EXPTIME', 's');\nfits.readKeyUnit(f, 'EXPTIME')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    's'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.writeKeyUnit"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeKeyUnit",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeKeyUnit(fptr, keyname, unit)",
+    "summary": "Writes a unit in brackets at the start of a keyword's comment.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'EXPTIME', 30, 'exposure');\nfits.writeKeyUnit(f, 'EXPTIME', 's');\nfits.readCard(f, 'EXPTIME')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'EXPTIME =                  30. / [s] exposure'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readKeyUnit"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeKey",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeKey(fptr, keyname, value)\nmatlab.io.fits.writeKey(fptr, keyname, value, comment, decimals)",
+    "summary": "Sets a header keyword, or adds it.",
+    "doc": "The value is text, a logical or numeric scalar, or a complex number. `decimals` is the number of digits after the point for a value that isn't an integer. Text too long for one record goes on in `CONTINUE` records.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'AIRMASS', 1.23456, 'at start', 3);\nfits.readCard(f, 'AIRMASS')\nfits.writeKey(f, 'AIRMASS', 2);\nfits.readCard(f, 'AIRMASS')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'AIRMASS =            1.235E+00 / at start'\n\n\nans =\n\n    'AIRMASS =                   2. / at start'\n\n"
+      }
+    ],
+    "differs": [
+      "Keywords that say how the data are laid out (NAXIS1, BITPIX, TFORM1, ...) are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.readKey",
+      "matlab.io.fits.deleteKey",
+      "matlab.io.fits.writeComment"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeComment",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeComment(fptr, comment)",
+    "summary": "Adds a COMMENT record to a header, or several for a long text.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeComment(f, 'taken through thin cloud');\nn = fits.getHdrSpace(f);\nfits.readRecord(f, n)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'COMMENT taken through thin cloud'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.writeHistory",
+      "matlab.io.fits.writeKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeHistory",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeHistory(fptr, history)",
+    "summary": "Adds a HISTORY record to a header, or several for a long text.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeHistory(f, 'dark frame subtracted');\nn = fits.getHdrSpace(f);\nfits.readRecord(f, n)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'HISTORY dark frame subtracted'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.writeComment"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeDate",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeDate(fptr)",
+    "summary": "Writes the DATE keyword with the present time (UTC).",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeDate(f);\nnumel(fits.readKey(f, 'DATE'))\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    19\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.writeKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.deleteKey",
+    "kind": "function",
+    "signature": "matlab.io.fits.deleteKey(fptr, keyname)",
+    "summary": "Deletes a keyword from a header.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'GAIN', 2);\nn = fits.getHdrSpace(f);\nfits.deleteKey(f, 'GAIN');\nn - fits.getHdrSpace(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Keywords that say how the data are laid out are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.deleteRecord",
+      "matlab.io.fits.writeKey"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.deleteRecord",
+    "kind": "function",
+    "signature": "matlab.io.fits.deleteRecord(fptr, keynum)",
+    "summary": "Deletes a header record by its number.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeKey(f, 'GAIN', 2);\nn = fits.getHdrSpace(f);\nfits.deleteRecord(f, n);\nn - fits.getHdrSpace(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Records that say how the data are laid out are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.deleteKey",
+      "matlab.io.fits.readRecord"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.createImg",
+    "kind": "function",
+    "signature": "matlab.io.fits.createImg(fptr, bitpix, naxes)",
+    "summary": "Appends an image to a FITS file: the primary one if the file is empty.",
+    "doc": "`bitpix` is a type's name (`'uint8'`, `'int16'`, `'int32'`, `'int64'`, `'single'`, `'double'`, or `'BYTE_IMG'` and so on) and `naxes` the size as MATLAB counts it, rows first. The pixels are 0 until `writeImg` sets them.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.getImgSize(f)\nfits.getImgType(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     2     3\n\n\nans =\n\n    'SHORT_IMG'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.insertImg",
+      "matlab.io.fits.writeImg",
+      "matlab.io.fits.setCompressionType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.insertImg",
+    "kind": "function",
+    "signature": "matlab.io.fits.insertImg(fptr, bitpix, naxes)",
+    "summary": "Inserts an image after the current unit.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'uint8', [2 2]);\nfits.createImg(f, 'uint8', [5 5]);\nfits.movAbsHDU(f, 1);\nfits.insertImg(f, 'int32', [3 4]);\nfits.getHDUnum(f)\nfits.getImgSize(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     2\n\n\nans =\n\n     3     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.createImg"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getImgSize",
+    "kind": "function",
+    "signature": "siz = matlab.io.fits.getImgSize(fptr)",
+    "summary": "The current image's size, rows first.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.getImgSize(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     2     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getImgType",
+      "matlab.io.fits.createImg"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getImgType",
+    "kind": "function",
+    "signature": "t = matlab.io.fits.getImgType(fptr)",
+    "summary": "The type of the current image's pixels, such as SHORT_IMG.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.getImgType(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'SHORT_IMG'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getImgSize"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.setBscale",
+    "kind": "function",
+    "signature": "matlab.io.fits.setBscale(fptr, bscale, bzero)",
+    "summary": "Sets the scaling factors for the current image's values from now on.",
+    "doc": "They hold for this file pointer only: the header's `BSCALE` and `BZERO` don't change.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.setBscale(f, 0.5, 10)\nfits.writeImg(f, [10 11 12; 13 14 15.5])\nfits.setBscale(f, 1, 0)\nfits.readImg(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  2×3 int16 matrix\n\n    0    2    4\n    6    8   11\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.writeImg",
+      "matlab.io.fits.readImg"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readImg",
+    "kind": "function",
+    "signature": "data = matlab.io.fits.readImg(fptr)\ndata = matlab.io.fits.readImg(fptr, fpixel, lpixel, inc)",
+    "summary": "Reads the current image, or a part of it, in the class it is stored in.",
+    "doc": "`fpixel` and `lpixel` are the first and last pixels, rows first, and `inc` the steps.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\nfits.readImg(f)\nfits.readImg(f, [1 1], [2 3], [1 2])\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  2×3 int16 matrix\n\n    4    5    6\n   -7   -8   -9\n\n\nans =\n\n  2×2 int16 matrix\n\n    4    6\n   -7   -9\n\n"
+      }
+    ],
+    "differs": [
+      "An integer image with scaling factors is refused: fitsread reads it as double, and setBscale(fptr, 1, 0) before readImg gives the stored integers.",
+      "Images with one axis only and random groups are refused.",
+      "Compressed images of floating-point or 64-bit integer data, and the algorithms PLIO and HCOMPRESS, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.writeImg",
+      "fitsread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeImg",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeImg(fptr, data)\nmatlab.io.fits.writeImg(fptr, data, fpixel)",
+    "summary": "Writes the current image, or a part of it that begins at a pixel.",
+    "doc": "The data are converted to the image's type; a value outside its range is an error.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\nfits.writeImg(f, int16([50 60]), [1 2]);\nfits.readImg(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  2×3 int16 matrix\n\n     4    50    60\n    -7    -8    -9\n\n"
+      }
+    ],
+    "differs": [
+      "NaN and Inf in an integer image are refused.",
+      "Images with one axis only and random groups are refused.",
+      "Compressed images of floating-point or 64-bit integer data, and the algorithms PLIO and HCOMPRESS, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.readImg",
+      "matlab.io.fits.createImg"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.isCompressedImg",
+    "kind": "function",
+    "signature": "tf = matlab.io.fits.isCompressedImg(fptr)",
+    "summary": "Whether the current unit is a compressed image.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.setCompressionType(f, 'RICE')\nfits.createImg(f, 'int32', [8 8]);\nfits.isCompressedImg(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.setCompressionType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.setCompressionType",
+    "kind": "function",
+    "signature": "matlab.io.fits.setCompressionType(fptr, comptype)",
+    "summary": "Chooses how the images created from now on are compressed.",
+    "doc": "`comptype` is `'RICE'`, `'GZIP'`, `'GZIP2'` or `'NOCOMPRESS'`.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.setCompressionType(f, 'GZIP2')\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\nfits.readKey(f, 'ZCMPTYPE')\nfits.readImg(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'GZIP_2'\n\n\nans =\n\n  2×3 int16 matrix\n\n    4    5    6\n   -7   -8   -9\n\n"
+      }
+    ],
+    "differs": [
+      "Compressed images of floating-point or 64-bit integer data, and the algorithms PLIO and HCOMPRESS, are refused.",
+      "With GZIP and GZIP2 the file is valid, but as large as without compression."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.setTileDim",
+      "matlab.io.fits.imgCompress",
+      "matlab.io.fits.isCompressedImg"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.setTileDim",
+    "kind": "function",
+    "signature": "matlab.io.fits.setTileDim(fptr, tiledims)",
+    "summary": "Sets the size of the tiles that compressed images are divided into.",
+    "doc": "The size is given rows first. Without it each row of the image is a tile.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.setCompressionType(f, 'RICE')\nfits.setTileDim(f, [4 8])\nfits.createImg(f, 'int16', [16 32]);\nfits.readKey(f, 'ZTILE1')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    '8'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.setCompressionType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.imgCompress",
+    "kind": "function",
+    "signature": "matlab.io.fits.imgCompress(infptr, outfptr)",
+    "summary": "Appends a compressed copy of a file's current image to another file.",
+    "doc": "The header's own keywords are copied. Without `setCompressionType` the algorithm is Rice's; the settings hold for one image.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.writeImg(f, int16([4 5 6; -7 -8 -9]));\ng = fits.createFile('!u.fits');\nfits.setCompressionType(g, 'RICE')\nfits.imgCompress(f, g)\nfits.isCompressedImg(g)\nfits.readImg(g)\nfits.closeFile(g)\ndelete u.fits\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n\nans =\n\n  2×3 int16 matrix\n\n    4    5    6\n   -7   -8   -9\n\n"
+      }
+    ],
+    "differs": [
+      "Compressed images of floating-point or 64-bit integer data, and the algorithms PLIO and HCOMPRESS, are refused.",
+      "An image that is compressed already is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.setCompressionType",
+      "matlab.io.fits.setTileDim",
+      "matlab.io.fits.copyHDU"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.setHCompScale",
+    "kind": "function",
+    "signature": "matlab.io.fits.setHCompScale(fptr, scale)",
+    "summary": "A setting of the HCOMPRESS algorithm, which Sagebrush doesn't have.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\ntry\n    fits.setHCompScale(f, 1)\ncatch e\n    disp(e.message)\nend\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "The compression algorithm HCOMPRESS, which setHCompScale is for (not supported in Sagebrush).\n"
+      }
+    ],
+    "differs": [
+      "Always refused: use the algorithm RICE, GZIP or GZIP2, which lose nothing."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "matlab.io.fits.setCompressionType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.setHCompSmooth",
+    "kind": "function",
+    "signature": "matlab.io.fits.setHCompSmooth(fptr, smooth)",
+    "summary": "A setting of the HCOMPRESS algorithm, which Sagebrush doesn't have.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\ntry\n    fits.setHCompSmooth(f, 1)\ncatch e\n    disp(e.message)\nend\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "The compression algorithm HCOMPRESS, which setHCompSmooth is for (not supported in Sagebrush).\n"
+      }
+    ],
+    "differs": [
+      "Always refused: use the algorithm RICE, GZIP or GZIP2, which lose nothing."
+    ],
+    "status": "stub-error",
+    "see_also": [
+      "matlab.io.fits.setCompressionType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.createTbl",
+    "kind": "function",
+    "signature": "matlab.io.fits.createTbl(fptr, tbltype, nrows, ttype, tform)\nmatlab.io.fits.createTbl(fptr, tbltype, nrows, ttype, tform, tunit, extname)",
+    "summary": "Appends an ASCII or a binary table to a FITS file.",
+    "doc": "`tbltype` is `'ascii'` or `'binary'`; `ttype`, `tform` and `tunit` are cell arrays with the columns' names, formats and units.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.getNumRows(f)\nfits.getNumCols(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     3\n\n\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.insertBTbl",
+      "matlab.io.fits.insertATbl",
+      "matlab.io.fits.writeCol"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.insertBTbl",
+    "kind": "function",
+    "signature": "matlab.io.fits.insertBTbl(fptr, nrows, ttype, tform, tunit, extname, pcount)",
+    "summary": "Inserts a binary table after the current unit.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.insertBTbl(f, 4, {'t', 'flux'}, {'1D', '3E'}, {'s', 'Jy'}, 'LIGHT', 0);\nfits.getHDUtype(f)\nfits.getNumRows(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'BINARY_TBL'\n\n\nans =\n\n     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.createTbl",
+      "matlab.io.fits.insertATbl"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.insertATbl",
+    "kind": "function",
+    "signature": "matlab.io.fits.insertATbl(fptr, rowlen, nrows, ttype, tbcol, tform, tunit, extname)",
+    "summary": "Inserts an ASCII table after the current unit.",
+    "doc": "`rowlen` is the number of characters in a row, and `tbcol` the position where each column begins, from 1.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createImg(f, 'int16', [2 3]);\nfits.insertATbl(f, 17, 2, {'n', 'x'}, [1 6], {'I4', 'E12.4'}, {'', 'm'}, 'LIST');\n[rowlen, nrows] = fits.readATblHdr(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nrowlen =\n\n    17\n\n\nnrows =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.createTbl",
+      "matlab.io.fits.insertBTbl"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.insertRows",
+    "kind": "function",
+    "signature": "matlab.io.fits.insertRows(fptr, firstrow, nrows)",
+    "summary": "Inserts empty rows into a table.",
+    "doc": "The first new row gets the number `firstrow`: 1 puts them at the top, and one more than the table has at its end.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.insertRows(f, 1, 2)\nfits.getNumRows(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     5\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.deleteRows"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.deleteRows",
+    "kind": "function",
+    "signature": "matlab.io.fits.deleteRows(fptr, firstrow, nrows)",
+    "summary": "Deletes rows of a table.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.writeCol(f, 2, 1, [5; 6; 7]);\nfits.deleteRows(f, 2, 1)\nfits.readCol(f, 2)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     5\n     7\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.insertRows"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.insertCol",
+    "kind": "function",
+    "signature": "matlab.io.fits.insertCol(fptr, colnum, ttype, tform)",
+    "summary": "Inserts a column into a table.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.insertCol(f, 2, 'flag', '1I')\nfits.getNumCols(f)\nfits.getColName(f, 'mass')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     3\n\n\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.deleteCol"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.deleteCol",
+    "kind": "function",
+    "signature": "matlab.io.fits.deleteCol(fptr, colnum)",
+    "summary": "Deletes a column of a table.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.deleteCol(f, 1)\nfits.getColName(f, 'mass')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.insertCol"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getNumCols",
+    "kind": "function",
+    "signature": "n = matlab.io.fits.getNumCols(fptr)",
+    "summary": "How many columns the current table has.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.getNumCols(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getNumRows"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getNumRows",
+    "kind": "function",
+    "signature": "n = matlab.io.fits.getNumRows(fptr)",
+    "summary": "How many rows the current table has.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.getNumRows(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getNumCols"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getColName",
+    "kind": "function",
+    "signature": "[colnum, colname] = matlab.io.fits.getColName(fptr, templt)\n[colnum, colname] = matlab.io.fits.getColName(fptr, templt, casesen)",
+    "summary": "The numbers and names of the columns that match a pattern.",
+    "doc": "In the pattern `*` is any text, `?` any character and `#` any digits.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\n[n, name] = fits.getColName(f, 'm*')\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nn =\n\n     2\n\n\nname =\n\n  1×1 cell array\n\n    {'mass'}\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getNumCols",
+      "matlab.io.fits.getColType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getColType",
+    "kind": "function",
+    "signature": "[dtype, repeat, width] = matlab.io.fits.getColType(fptr, colnum)",
+    "summary": "A column's type as it is stored, its repeat count and width.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\n[t, r, w] = fits.getColType(f, 1)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nt =\n\n    'TLONG'\n\n\nr =\n\n     1\n\n\nw =\n\n     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getEqColType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getEqColType",
+    "kind": "function",
+    "signature": "[dtype, repeat, width] = matlab.io.fits.getEqColType(fptr, colnum)",
+    "summary": "A column's type after its scaling factors, its repeat count and width.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.writeKey(f, 'TSCAL1', 0.1);\nfits.writeKey(f, 'TZERO1', 0);\nfits.getColType(f, 1)\nfits.getEqColType(f, 1)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n    'TLONG'\n\n\nans =\n\n    'TDOUBLE'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.getColType"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getAColParms",
+    "kind": "function",
+    "signature": "[ttype, tbcol, tunit, tform, scale, zero, nulstr, tdisp] = matlab.io.fits.getAColParms(fptr, colnum)",
+    "summary": "How a column of an ASCII table is described in its header.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'ascii', 2, {'n', 'x'}, {'I5', 'F8.3'}, {'', 'm'}, 'OBS');\n[name, pos, unit, form] = fits.getAColParms(f, 2)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nname =\n\n    'x'\n\n\npos =\n\n     7\n\n\nunit =\n\n    'm'\n\n\nform =\n\n    'F8.3'\n\n"
+      }
+    ],
+    "differs": [
+      "The seventh output is refused for a column without a text for undefined values."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.getBColParms",
+      "matlab.io.fits.readATblHdr"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.getBColParms",
+    "kind": "function",
+    "signature": "[ttype, tunit, typechar, repeat, scale, zero, nulval, tdisp] = matlab.io.fits.getBColParms(fptr, colnum)",
+    "summary": "How a column of a binary table is described in its header.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\n[name, unit, type, rep] = fits.getBColParms(f, 2)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nname =\n\n    'mass'\n\n\nunit =\n\n    'kg'\n\n\ntype =\n\n    'D'\n\n\nrep =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "The seventh output is refused for a column without a value for undefined elements."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.getAColParms",
+      "matlab.io.fits.readBTblHdr"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readATblHdr",
+    "kind": "function",
+    "signature": "[rowlen, nrows, ttype, tbcol, tform, tunit, extname] = matlab.io.fits.readATblHdr(fptr)",
+    "summary": "The keywords that describe an ASCII table.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'ascii', 2, {'n', 'x'}, {'I5', 'F8.3'}, {'', 'm'}, 'OBS');\n[len, n, names, pos] = fits.readATblHdr(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nlen =\n\n    14\n\n\nn =\n\n     2\n\n\nnames =\n\n  1×2 cell array\n\n    {'n'}    {'x'}\n\n\npos =\n\n     1     7\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readBTblHdr",
+      "matlab.io.fits.getAColParms"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readBTblHdr",
+    "kind": "function",
+    "signature": "[nrows, ttype, tform, tunit, extname, pcount] = matlab.io.fits.readBTblHdr(fptr)",
+    "summary": "The keywords that describe a binary table.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\n[n, names, forms, units, ext] = fits.readBTblHdr(f)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nn =\n\n     3\n\n\nnames =\n\n  1×2 cell array\n\n    {'id'}    {'mass'}\n\n\nforms =\n\n  1×2 cell array\n\n    {'1J'}    {'1D'}\n\n\nunits =\n\n  1×2 cell array\n\n    {0×0 char}    {'kg'}\n\n\next =\n\n    'STARS'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readATblHdr",
+      "matlab.io.fits.getBColParms"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.setTscale",
+    "kind": "function",
+    "signature": "matlab.io.fits.setTscale(fptr, colnum, tscale, tzero)",
+    "summary": "Sets the scaling factors for a column's values from now on.",
+    "doc": "They hold for this file pointer only: the header's `TSCALn` and `TZEROn` don't change.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.writeCol(f, 1, 1, [1; 2; 3]);\nfits.setTscale(f, 1, 0.25, 100)\nfits.readCol(f, 1)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n  100.2500\n  100.5000\n  100.7500\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readCol",
+      "matlab.io.fits.setBscale"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.readCol",
+    "kind": "function",
+    "signature": "[coldata, nullval] = matlab.io.fits.readCol(fptr, colnum)\n[coldata, nullval] = matlab.io.fits.readCol(fptr, colnum, firstrow, numrows)",
+    "summary": "Reads a column of the current table, and which elements are undefined.",
+    "doc": "The result has a row for each of the table's rows.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.writeCol(f, 2, 1, [1.5; 2.5; 3.5]);\n[x, undefined] = fits.readCol(f, 2, 2, 2)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nx =\n\n    2.5000\n    3.5000\n\n\nundefined =\n\n  2×1 logical array\n\n   0\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "Columns of text or of variable-length arrays, and complex ones with undefined elements, are refused where the result isn't documented."
+    ],
+    "status": "partial",
+    "see_also": [
+      "matlab.io.fits.writeCol",
+      "fitsread"
+    ],
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "matlab.io.fits.writeCol",
+    "kind": "function",
+    "signature": "matlab.io.fits.writeCol(fptr, colnum, firstrow, coldata)",
+    "summary": "Writes values into a column of the current table, from a row on.",
+    "doc": "The table grows when it has too few rows. A text column takes a character array with a row for each of the table's rows.",
+    "examples": [
+      {
+        "code": "import matlab.io.*\nf = fits.createFile('!t.fits');\nfits.createTbl(f, 'binary', 3, {'id', 'mass'}, {'1J', '1D'}, {'', 'kg'}, 'STARS');\nfits.writeCol(f, 1, 2, int32([20; 30; 40]));\nfits.getNumRows(f)\nfits.readCol(f, 1)\nfits.closeFile(f)\ndelete t.fits",
+        "expected": "\nans =\n\n     4\n\n\nans =\n\n  4×1 int32 column vector\n\n    0\n   20\n   30\n   40\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlab.io.fits.readCol",
+      "matlab.io.fits.createTbl"
+    ],
+    "tags": [
+      "files"
+    ]
+  }
+]

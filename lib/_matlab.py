@@ -3353,7 +3353,7 @@ class Namespace:
         f = _from_path(full)
         if f is not None:
             return f
-        if _namespace(full):
+        if _namespace(full) or (h := _path_files()) is not None and h._built_in(full):
             return Namespace(full)
         raise _undefined(full)
 
