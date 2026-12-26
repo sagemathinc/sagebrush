@@ -37,7 +37,7 @@ def FractionField_(R):
     return _FIELDS[k]
 
 
-from _parents import ParentMethods as _ParentMethods, fraction_member as _fraction_member, polynomial_member as _polynomial_member, _layer  # Sage's generic parent methods (defaults)
+from _parents import _ring_characteristic, ParentMethods as _ParentMethods, fraction_member as _fraction_member, polynomial_member as _polynomial_member, _layer  # Sage's generic parent methods (defaults)
 class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
 
@@ -103,6 +103,10 @@ class _FractionField(_ParentMethods):
             3*w
         """
         R = self._R
+        if type(R).__name__ == "_SeriesPolynomialRing":
+            return R.fraction(num) if den is None else R.fraction(num) / R.fraction(den)
+        if den is None and type(num).__name__ == "Series":
+            return self._series(num)
         if isinstance(num, FractionFieldElement) and den is None:
             if num._num.parent() == R:
                 return num
@@ -135,6 +139,103 @@ class _FractionField(_ParentMethods):
                 return FractionFieldElement(*_ring_fraction(R, num))
             return self._quotient(n, R(1))
         return self._quotient(num, R(1) if den is None else den)
+
+    def _series(self, s):
+        """The power or Laurent series s in this field.
+
+        One with an error term becomes a fraction that agrees with it to its
+        precision: the terms up to the constant one exactly, and x*N/C for the
+        others, C of least degree (_least_recurrence), as Sage's.
+
+        EXAMPLES::
+
+            sage: F = QQ['x'].fraction_field(); G = GF(7)['x'].fraction_field()
+            sage: u = LaurentSeriesRing(QQ, 'u').gen(); F(u + 1/u), G(u/2)
+            ((x^2 + 1)/x, 4*x)
+            sage: F(1 + u + u^2 + u^3 + O(u^4)), F(u^2 + O(u^3)), F(1/u + 2 + O(u^5)), G(u + u^3 + O(u^4))
+            (-1/(x - 1), x^2, (2*x + 1)/x, 6*x/(x^2 + 6))
+
+        Coefficients that have no map into the field's are refused, except in
+        a series that is constant up to its precision::
+
+            sage: v, w = PowerSeriesRing(RR, 'v').gen(), PowerSeriesRing(GF(5), 'w').gen()
+            sage: G(1 + O(w^3)), F(v)
+            (1, x)
+            sage: for f in (lambda: F(1/v), lambda: F(v + O(v^4)), lambda: G(w + O(w^4))):
+            ....:     try: print(f())
+            ....:     except TypeError: print("TypeError")
+            TypeError
+            TypeError
+            TypeError
+        """
+        R, B, v, prec = self._R, s._R._base, s._v, s._prec
+        cs = list(s._c)
+        while cs and not cs[0]:
+            cs, v = cs[1:], v + 1
+        while cs and not cs[-1]:
+            cs.pop()
+        if type(R).__name__ not in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_"):
+            if prec is not None and (len(cs) > 1 or cs and v):
+                raise TypeError("unable to convert %r to an element of %r" % (s, self))
+            return self._quotient(s, R(1))
+        refused = TypeError("unable to convert %r to an element of %r" % (s, self))
+        kind, K, S = type(B).__name__, R.base_ring(), _sa()
+        ext, algebraic, number_field = type(K).__name__ == "FiniteField_ext", K is S.AA or K is S.QQbar, kind.startswith("NumberField") or kind == "Order"
+        if kind.startswith("pAdic") and (ext or algebraic) or number_field and ext:
+            raise refused
+        if not cs:
+            return self(0)
+        constant = v == 0 and len(cs) == 1
+        if constant and (B == R or B == self):
+            return self(cs[0])
+        if constant or v >= 0 and prec is None:
+            if B == R or B == self or kind == "SeriesRing_":
+                raise refused
+            from _sage_poly import _series_list
+            from _sage_series import Series, PowerSeriesRing
+            try:
+                return self._quotient(R(_series_list(Series(PowerSeriesRing(B, s._R._name), v, cs, None), R)), R(1))
+            except ValueError:
+                if algebraic:
+                    raise
+                raise refused from None
+        # (the coefficient rings Sage takes here)
+        p, q = K.characteristic(), _ring_characteristic(B)
+        base = B.base_ring() if kind.startswith("PolynomialRing_") else None
+        exact = B is S.ZZ or B is S.QQ
+        if K is S.ZZ:
+            fits = exact or number_field
+        elif K is S.QQ:
+            fits = exact or number_field or base is S.ZZ
+        elif p and not ext:
+            fits = B is K or exact or number_field or base is S.ZZ
+        elif ext:
+            own = str(getattr(B, "_name", "")) == str(R.variable_name())
+            fits = B is K or q == p and B.is_field() and not base and kind != "FiniteField_ext" and kind != "_FractionField" or exact or (
+                base is S.ZZ or q == p and base is not None and not type(base).__name__ == "FiniteField_ext" and p > 2) and own
+        else:
+            r = B._R if kind == "_FractionField" else B if base is not None else None
+            fits = (exact or number_field or r is not None and str(r.variable_name()) == str(R.variable_name()) and (
+                r.base_ring() is S.QQ or r is B and base is S.ZZ) or algebraic and (B is S.AA or B is K))
+        if not fits and p == 2 and kind == "IntegerModRing_" and q % 2 == 0:
+            fits = True
+        if not fits:
+            raise refused
+        P = S.QQ[str(R.variable_name())] if K is S.ZZ else R
+        # (c.f. 1/u over ZZ['x'], whose coefficient is a fraction)
+        from _sage_poly import _constant_value
+        cs = P(cs).list() if base is None and kind != "_FractionField" else [P([_constant_value(c)])[0] for c in cs]
+        cs += [P.base_ring()(0)] * (len(s._c) - len(cs))
+        if prec is None:
+            return self._quotient(P(cs), P([0] * -v + [1]))
+        import _sage_rpoly
+        _sage_rpoly._admit(prec, "Converting a series of precision %d to a fraction" % prec)
+        at = lambda i: cs[i - v] if v <= i < v + len(cs) else P.base_ring()(0)
+        low = min(v, 0)
+        N, C = _least_recurrence(P.base_ring(), [at(i) for i in range(1, prec)])
+        N, C = P([0] + N), P(C)
+        head = P([at(i) for i in range(low, 1)])
+        return self._quotient(head * C + P([0] * -low + [1]) * N, P([0] * -low + [1]) * C)
 
     def _quotient(self, num, den):
         """num/den in this field: over ZZ, polynomials with rational coefficients have the denominators cleared."""
@@ -218,6 +319,45 @@ class _FractionField(_ParentMethods):
         return True
 
 
+def _least_recurrence(K, s):
+    """(N, C), lists over the field K with C[0] = 1 and N/C = s[0] + s[1]*x + ...
+    to the length of s, the linear recurrence of least order that s satisfies
+    (Berlekamp's and Massey's algorithm; a first nonzero term after zeros
+    leaves C = 1).
+
+    EXAMPLES::
+
+        sage: from _sage_frac import _least_recurrence
+        sage: _least_recurrence(QQ, [QQ(c) for c in (1, 1, 2, 3, 5, 8)]), _least_recurrence(QQ, [QQ(0), QQ(0), QQ(4)])
+        (([1, 0], [1, -1, -1]), ([0, 0, 4], [1]))
+    """
+    C, B, L, m, b = [K(1)], [K(1)], 0, 1, K(1)
+    for i in range(len(s)):
+        d = s[i]
+        for j in range(1, min(L, len(C) - 1) + 1):
+            d = d + C[j] * s[i - j]
+        if not d:
+            m += 1
+        elif not L:
+            L, b, m = i + 1, d, 1
+        else:
+            T, q = C[:], d / b
+            C = C + [K(0)] * (len(B) + m - len(C))
+            for j, y in enumerate(B):
+                C[j + m] = C[j + m] - q * y
+            if 2 * L <= i:
+                L, B, b, m = i + 1 - L, T, d, 1
+            else:
+                m += 1
+    N = []
+    for i in range(L):
+        d = K(0)
+        for j in range(min(i, len(C) - 1) + 1):
+            d = d + C[j] * s[i - j]
+        N.append(d)
+    return N, C
+
+
 def _is_poly(x, R):
     try:
         return x.parent() == R
@@ -251,7 +391,19 @@ def _tower(x):
         x = x._num
     elif isinstance(x, QuotientElement):
         x = x._p
-    return type(x).__name__ == "_TowerPolynomial"
+    return type(x).__name__ in ("_TowerPolynomial", "_SeriesPolynomial")
+
+
+def _over_series(a, b):
+    """Whether the fraction a and b meet in fractions of polynomials over a ring of series."""
+    n, m = a._num, getattr(b, "_num", b)
+    kinds = type(n).__name__, type(m).__name__
+    if "_SeriesPolynomial" in kinds:
+        return n.parent() is not getattr(m, "_ring", None) or m is b
+    if kinds == ("_TowerPolynomial", "Series"):
+        import _sage_series_poly
+        return _sage_series_poly.meets(n, m)
+    return False
 
 
 def _pair(a, b, op, reverse=False):
@@ -261,6 +413,15 @@ def _pair(a, b, op, reverse=False):
     if isinstance(a, FractionFieldElement) and _tower(a) and _sys.modules["_sage_tower"]._several(b):
         # (a vector or a list isn't a polynomial's coefficients)
         return a, None
+    if isinstance(a, FractionFieldElement) and _over_series(a, b):
+        if type(b).__name__ == "_SeriesPolynomial" and not _tower(a):
+            return a, None  # (1/x is one of its coefficients: its own arithmetic)
+        try:
+            return _sys.modules["_sage_series_poly"].fractions(a, b, op)
+        except TypeError:
+            if op == "==":
+                return a, None
+            raise
     if type(b) is type(a) and (b._S is a._S if isinstance(a, QuotientElement) else b._num.parent() is a._num.parent()):
         return a, b
     if isinstance(a, FractionFieldElement) and type(b).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
@@ -482,6 +643,8 @@ def _fraction_polynomial(R, x):
         5*s
         sage: g = RR['s'].fraction_field().gen(); QQ['s'](g/2), GF(5)['s'](2*g + 1)
         (1/2*s, 2*s + 1)
+        sage: F = g.parent(); QQ['s'](F(1, 2)), ZZ['s'](F(4*g + 6)/F(2))
+        (1/2, 2*s + 3)
         sage: GF(5)['s'](g/2)
         Traceback (most recent call last):
         ...
@@ -506,6 +669,8 @@ def _fraction_polynomial(R, x):
         if whole and num.degree() <= 0:
             return R(num[0].lift())
         raise ValueError("%r is not a constant" % (x,)) if B is _sa().ZZ or B is A else refused
+    if not whole and den.degree() == 0 and type(A).__name__ in ("_RealField", "RealField_"):
+        num, whole = num * (A(1) / den[0]), True
     if not whole:
         raise refused
     kind = type(num).__name__
@@ -555,10 +720,14 @@ def _only_converts(o, R):
         TypeError
         TypeError
         TypeError
+        sage: q = ZZ['x'].quotient(polygen(ZZ)^2 + 1, 'w'); u = QQ[['x']].gen(); q(u), q.gen() == u
+        (w, False)
     """
     if o is None or isinstance(o, (list, tuple, dict, str, range)):
         return True
     ring, name = type(R).__name__, type(o).__name__
+    if name == "Series":
+        return ring in ("PolynomialRing_", "PolynomialRing_nf_", "PolynomialRing_ff_")
     if ring not in ("PolynomialRing_", "PolynomialRing_nf_"):
         return False
     ff = _sys.modules.get("_sage_ff")
@@ -683,7 +852,7 @@ class FractionFieldElement:
             raise ZeroDivisionError("fraction field element division by zero")
         # Inexact coefficients retain the supplied numerator and denominator
         # until an explicit reduce(). Never cancel near-equal factors.
-        if (type(num).__name__ == "PolynomialInexact" or
+        if (type(num).__name__ in ("PolynomialInexact", "_SeriesPolynomial") or
                 type(num).__name__ == "_TowerPolynomial" and num.parent()._symbolic):
             reduce = False
         tower = (type(num).__name__ == "_TowerPolynomial"
@@ -793,6 +962,10 @@ class FractionFieldElement:
             self._num, self._den = n / lc, d / lc
         elif type(self._num).__name__ == "_TowerPolynomial" and self._num.parent()._symbolic:
             self._num, self._den = self._monic_pair(self._num, self._den)
+        elif type(self._num).__name__ == "_SeriesPolynomial":
+            g = self._num.gcd(self._den)
+            if g != 1:
+                self._num, self._den = self._num // g, self._den // g
 
     def numerator(self):
         """The numerator.
@@ -828,7 +1001,7 @@ class FractionFieldElement:
         if self._den == 1 or not self._num:
             return _plain_repr(self._num)
         n, d = _plain_repr(self._num), _plain_repr(self._den)
-        if not _atomic_num(n):
+        if not _atomic_num(n) or n[0] == "-" and type(self._num).__name__ == "_SeriesPolynomial":
             n = "(" + n + ")"
         if not _atomic_den(d):
             d = "(" + d + ")"
@@ -883,6 +1056,16 @@ class FractionFieldElement:
     def __radd__(self, o):
         self, o = _pair(self, o, "+", True)
         return self.__add__(o)
+
+    def is_zero(self):
+        """Whether it is 0.
+
+        EXAMPLES::
+
+            sage: x = QQ['x'].gen(); (1/x - 1/x).is_zero(), (1/x).is_zero()
+            (True, False)
+        """
+        return not self._num
 
     def __neg__(self):
         return FractionFieldElement._made(-self._num, self._den, False)
@@ -963,6 +1146,13 @@ class FractionFieldElement:
             import _sage_frac_more
             return _sage_frac_more._symbolic_compared(o, self, True)
         x = o
+        if "_SeriesPolynomial" in (type(self._num).__name__, type(getattr(o, "_num", o)).__name__):
+            import _sage_series_poly
+            try:
+                a, b = _sage_series_poly.fractions(self, o, "==")
+            except (TypeError, ValueError, ArithmeticError):
+                return False
+            return a._num * b._den == b._num * a._den
         if isinstance(o, QuotientElement):
             return o == self
         r = self._relation(o, "==")
@@ -2023,6 +2213,19 @@ class QuotientRing_:
                 return bool(self(x) == x)
             except (TypeError, ValueError):
                 return False
+        if type(x).__name__ == "Series" and type(self) is QuotientRing_:
+            # (a constant series over polynomials in this ring's variable, as Sage, or over RR;
+            # not one that the conversion makes an element, its variable being this ring's)
+            B, k = x._R._base, self._R.base_ring()
+            if type(B).__name__ in ("_RealField", "RealField_") and not x._R._laurent:
+                return k is _sa().QQ and _polynomial_member(self._R, x)
+            if not any(x._c) and _ring_characteristic(B) in (0, k.characteristic()) and not (
+                    type(B).__name__.startswith("PolynomialRing_") and x._prec is not None):
+                return _polynomial_member(self._R, x)
+            if x._R._laurent or any(x._c) and x._v or any(x._c[1:]):
+                return False
+            return (type(B).__name__.startswith("PolynomialRing_") and str(B.variable_name()) == str(self._R.variable_name())
+                    and (not any(x._c) or x._c[0].degree() == 0) and (k is _sa().ZZ or B.base_ring() is _sa().ZZ or k.characteristic() == _ring_characteristic(B)))
         if type(self) is not QuotientRing_ and type(x).__name__ != "Series":
             kind, c = _layer(x)
             if kind == "constant":
@@ -2217,6 +2420,8 @@ class QuotientElement:
         if _nowhere_in_common(self._S, o):
             return False
         x = o
+        if type(o).__name__ == "Series":
+            return NotImplemented if o._over_quotient(self) is not None else False
         self, o = _pair(self, o, "==")
         if o is None:
             # (a multivariate polynomial or fraction answers itself)

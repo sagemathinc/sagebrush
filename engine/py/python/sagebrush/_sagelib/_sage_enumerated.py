@@ -21,6 +21,19 @@ def _admit_list(n, width=1):
 class _Enumerated(_IndexedFamily):
     """The iterator fallbacks also work for finite prefixes of infinite sets."""
 
+    _empty_last_error = _EmptySetError
+
+    def is_finite(self):
+        return self.cardinality() is not _sa().oo
+
+    def last(self):
+        n = self.cardinality()
+        if n is _sa().oo:
+            raise AttributeError("infinite enumeration has no last element")
+        if not n:
+            raise self._empty_last_error()
+        return self.unrank(n - 1)
+
     def __getitem__(self, i):
         if not isinstance(i, slice) and i < 0:
             n = self.cardinality()
@@ -71,7 +84,7 @@ class FiniteEnumeratedSet(_Enumerated):
         return iter(self._elements)
 
     def __eq__(self, other):
-        return isinstance(other, FiniteEnumeratedSet) and self._elements == other._elements
+        return type(self) is type(other) and self._elements == other._elements
 
     def __hash__(self):
         return hash(self._elements)
@@ -97,6 +110,10 @@ class FiniteEnumeratedSet(_Enumerated):
         return self._elements[i]
 
 
+class _EmptyIntegerRange(FiniteEnumeratedSet):
+    """All empty ranges agree, but are distinct from a finite set."""
+
+
 def IntegerRange(begin, end=None, step=1):
     """Enumerate integers from begin (inclusive) to end (exclusive), possibly forever."""
     if end is None:
@@ -115,7 +132,7 @@ def IntegerRange(begin, end=None, step=1):
     else:
         raise TypeError("end must be an integer or infinity")
     if count is not None and count <= 0:
-        return FiniteEnumeratedSet([])
+        return _EmptyIntegerRange([])
     return _IntegerRange(begin, step, count)
 
 
@@ -217,6 +234,10 @@ def _function_name(f):
     return getattr(f, "__name__", repr(f))
 
 
+def _keep_unrank(parent):
+    return isinstance(parent, _FiniteFamily) and parent._keep_unrank
+
+
 class Family(_Enumerated):
     """A sequence, mapping, or family indexed by a set.
 
@@ -250,6 +271,7 @@ class Family(_Enumerated):
             self._sort = True
         elif indices is _sa().ZZ or indices is _sa().QQ or hasattr(indices, "cardinality"):
             self._sequence = indices
+            self._keep_unrank = _keep_unrank(indices)
             n = _size(indices)
             self._keys = NonNegativeIntegers() if n is None else range(n)
         else:
@@ -308,6 +330,22 @@ class Family(_Enumerated):
             return hash((tuple(keys), name))
         return hash(self._identity())
 
+    def __call__(self, x):
+        raise NotImplementedError("cannot construct elements of %s" % self)
+
+    def map(self, f, name=None):
+        if isinstance(getattr(self, "_sequence", None), tuple):
+            return Family(f(x) for x in self)
+        return Family(self.keys(), lambda key: f(self[key]), name=name)
+
+    def inverse_family(self):
+        if not self.is_finite():
+            raise NotImplementedError("cannot invert an infinite family")
+        if not hasattr(self, "_inverse"):
+            _admit_list(len(self._keys) if self._mapping is not None else int(self.cardinality()))
+            self._inverse = Family({self[key]: key for key in self._keys})
+        return self._inverse
+
     def keys(self):
         return self._keys[:] if isinstance(self._keys, list) else self._keys
 
@@ -325,6 +363,8 @@ class Family(_Enumerated):
             return self._function(key)
         if self._mapping is not None:
             return self._mapping[key]
+        if isinstance(key, slice) and isinstance(self._sequence, FiniteEnumeratedSet):
+            return self._sequence.unrank(key)
         if self._sequence is _sa().ZZ:
             if key < 0:
                 raise ValueError("the rank must be greater than or equal to 0")
@@ -350,20 +390,16 @@ class Family(_Enumerated):
         return super().__len__()
 
     def list(self):
-        if self._mapping is None:
-            return super().list()
-        values = self.values()
-        self._listed = True
-        return values
+        if not self.is_finite():
+            raise NotImplementedError("cannot list an infinite set")
+        return self._list(count=len(self._keys) if self._mapping is not None else None)
 
     def unrank(self, i):
+        # Unlike F[i], F.unrank(i) follows the family's iterator.
         if self._mapping is None:
             return super().unrank(i)
         i = _int(i)
-        n = len(self._keys)
-        if i < 0 and getattr(self, "_listed", False):
-            i += n
-        if not 0 <= i < n:
+        if not 0 <= i < len(self._keys):
             raise ValueError("rank out of range")
         return self[self._keys[i]]
 
@@ -373,12 +409,20 @@ class Family(_Enumerated):
             raise AttributeError("infinite enumeration has no last element")
         if not n:
             raise UnboundLocalError("empty family has no last element")
+        if self._mapping is not None:
+            return self[self._keys[-1]]
+        if self._function is not None:
+            # A listed lazy family has a positional snapshot, but its
+            # endpoints still follow the live iterator.
+            return _FiniteFamily.unrank(self, n - 1)
+        if hasattr(self._sequence, "last"):
+            return self._sequence.last()
         return self.unrank(n - 1)
 
     def cardinality(self):
         if self._mapping is not None:
             # Explicit listing switches cardinality to the number of positions.
-            return _Z(len(self._keys) if getattr(self, "_listed", False) else len(self._mapping))
+            return _Z(len(self._listed) if hasattr(self, "_listed") else len(self._mapping))
         if self._keys is _sa().ZZ or self._keys is _sa().QQ:
             return _sa().oo
         if hasattr(self._keys, "cardinality"):
@@ -405,27 +449,48 @@ class _Wrapped:
         return hash(self.value)
 
 
-def _cached_parent(cache, key, create):
-    # Keep only a weak reference so creating parents in a loop does not
-    # retain every factor forever.
-    from weakref import ref
-    try:
-        entry = cache.get(key)
-    except TypeError:
-        return create()
-    parent = entry() if entry is not None else None
-    if parent is None:
-        parent = create()
-
-        def discard(old):
-            if cache.get(key) is old:
-                del cache[key]
-
-        cache[key] = ref(parent, discard)
-    return parent
+_LIVE_SIZE = 1 << 20
 
 
-_unions = {}
+class _Parents:
+    """The parents made last, by key, up to a total size: one made again soon
+    is the same object, and parents made in a loop are freed. (A weak
+    reference would keep each until the program ends: JavaScript frees
+    nothing that one has read before the running job is over.)"""
+
+    def __init__(self):
+        self._kept, self._sizes, self._total = {}, {}, 0
+
+    def get(self, key, create):
+        try:
+            parent = self._kept.pop(key, None)
+        except TypeError:
+            return create()
+        if parent is None:
+            parent = create()
+            self._sizes[key] = size = 64 + len(getattr(parent, "_m", ()))
+            self._total += size
+        self._kept[key] = parent
+        self._trim()
+        return parent
+
+    def grown(self, parent, size):
+        """parent keeps a list of this size from now on."""
+        for key in reversed(self._kept):
+            if self._kept[key] is parent:
+                self._sizes[key] += size
+                self._total += size
+                self._trim()
+                return
+
+    def _trim(self):
+        while self._total > _LIVE_SIZE:
+            key = next(iter(self._kept))
+            del self._kept[key]
+            self._total -= self._sizes.pop(key)
+
+
+_unions = _Parents()
 
 
 class DisjointUnionEnumeratedSets(_Enumerated):
@@ -440,7 +505,7 @@ class DisjointUnionEnumeratedSets(_Enumerated):
             return parent
 
         # Equal dict families share the first live parent's iteration order.
-        return _cached_parent(_unions, (cls, family, facade, keepkey), create)
+        return _unions.get((cls, family, facade, keepkey), create)
 
     def __getnewargs__(self):
         return self._family, self._facade, self._keepkey
@@ -478,6 +543,8 @@ class DisjointUnionEnumeratedSets(_Enumerated):
             total += n
         return _Z(total)
 
+    _empty_last_error = UnboundLocalError
+
     def _pairs(self):
         # Drain each finite summand, then take one step from each infinite
         # stream introduced so far, in order of introduction.
@@ -507,7 +574,7 @@ class DisjointUnionEnumeratedSets(_Enumerated):
         if not self._facade and type(x) is _Wrapped:
             return True
         if self._keepkey:
-            return (isinstance(x, tuple) and len(x) == 2 and x[0] in self._family.keys()
+            return (isinstance(x, tuple) and x[0] in self._family.keys()
                     and x[1] in self._family[x[0]])
         return any(x in part for part in self._family)
 
@@ -604,9 +671,6 @@ def _factor(x):
 def _size(factor):
     if factor is _sa().QQ or factor is _sa().ZZ:
         return None
-    # A repeated key still occupies a position in the product.
-    if isinstance(factor, Family) and factor._mapping is not None:
-        return len(factor._keys)
     n = factor.cardinality()
     return None if n is _sa().oo else int(n)
 
@@ -614,20 +678,19 @@ def _size(factor):
 def _factor_key(f):
     """Compare independently constructed combinatorial parents by their parameters."""
     if isinstance(f, _Permutations):
-        return type(f), tuple(f._m), f._k
+        n = len(f._m)
+        # (those of 1, ..., n by n alone, which takes no time for a large n)
+        return type(f), n if f._natural or f._m == list(range(1, n + 1)) else tuple(f._m), f._k
     if isinstance(f, (_Compositions, _Partitions)):
-        bounds = f._bounds
-        if isinstance(f, _Partitions) and bounds.get("min_part") == 1:
-            bounds = bounds.copy()
-            del bounds["min_part"]
-        return type(f), f._n, frozenset(bounds.items())
+        return f._key()
     if isinstance(f, _Subsets):
         return type(f), _factor_key(f._elts), f._k
     # Ordinary values compare by value, including across numeric parents.
     return (f,)
 
 
-_products = {}
+_products = _Parents()
+_families = _Parents()  # (of _sage_combinat)
 
 
 def cartesian_product(sets):
@@ -645,12 +708,17 @@ def cartesian_product(sets):
     else:
         cls = _FiniteProduct
     key = tuple(_factor_key(f) for f in factors)
-    return _cached_parent(_products, key, lambda: cls(factors, sizes, key))
+    return _products.get(key, lambda: cls(factors, sizes, key))
 
 
 class _Product:
     def __init__(self, factors, sizes, key):
         self._factors, self._sizes, self._key = factors, sizes, key
+        self._projections = {}
+        self._keep_unrank = any(_keep_unrank(f) for f in factors)
+
+    def __getitem__(self, i):
+        raise AttributeError("Cartesian product has no attribute 'list'")
 
     def __eq__(self, other):
         return type(self) is type(other) and self._key == other._key
@@ -669,15 +737,32 @@ class _Product:
     def cartesian_factors(self):
         return self._factors
 
+    def cartesian_projection(self, i):
+        if i not in range(len(self._factors)):
+            raise ValueError("invalid factor index %s" % i)
+        if i not in self._projections:
+            self._projections[i] = lambda x: x.cartesian_projection(i)
+        return self._projections[i]
+
+    def is_finite(self):
+        return self.cardinality() is not _sa().oo
+
     def cardinality(self):
+        if hasattr(self, "_listed"):
+            return _Z(len(self._listed))
         if 0 in self._sizes:
             return _Z(0)
         if None in self._sizes:
             return _sa().oo
         n = 1
-        for size in self._sizes:
+        for size in self._rank_sizes():
             n *= size
         return _Z(n)
+
+    def _rank_sizes(self):
+        # A listed family or inner product can acquire extra positions.
+        return tuple(_size(f) if isinstance(f, (Family, _Product)) else n
+                     for f, n in zip(self._factors, self._sizes))
 
     def __contains__(self, x):
         if isinstance(x, _ProductElement):
@@ -769,20 +854,46 @@ class _Product:
 
 class _InfiniteProduct(_Product):
     def first(self):
-        return next(iter(self))
+        try:
+            return next(iter(self))
+        except StopIteration:
+            raise _EmptySetError()
+
+    def __getitem__(self, i):
+        raise AttributeError("infinite Cartesian product has no attribute 'list'")
 
 
 class _FiniteProduct(_Product, _IndexedFamily):
+    __getitem__ = _IndexedFamily.__getitem__
+
     def __len__(self):
         return int(self.cardinality())
 
+    def last(self):
+        def endpoint(f):
+            if hasattr(f, "last"):
+                return f.last()
+            i = f.cardinality() - 1
+            return f.unrank(i) if hasattr(f, "unrank") else _FiniteFamily.unrank(f, i)
+        return _ProductElement(self, tuple(endpoint(f) for f in self._factors))
+
+    def _list_size(self):
+        # Iteration visits repeated keys even before cardinality counts them.
+        count = 1
+        for f, size in zip(self._factors, self._sizes):
+            if isinstance(f, Family) and f._mapping is not None:
+                size = len(f._keys)
+            elif isinstance(f, _FiniteProduct):
+                size = f._list_size()
+            count *= size
+        return count
+
     def list(self):
-        _admit_list(int(self.cardinality()), len(self._factors))
-        return list(self)
+        return self._list(len(self._factors), self._list_size())
 
     def rank(self, x):
         r = 0
-        for f, size, v in zip(self._factors, self._sizes, self(x)):
+        for f, size, v in zip(self._factors, self._rank_sizes(), self(x)):
             j = f.rank(v) if hasattr(f, "rank") else _FiniteFamily.rank(f, v)
             r = r * size + int(j)
         return _Z(r)
@@ -795,7 +906,7 @@ class _FiniteProduct(_Product, _IndexedFamily):
         if i < 0:
             raise IndexError("rank must be nonnegative")
         values = []
-        for f, size in zip(reversed(self._factors), reversed(self._sizes)):
+        for f, size in zip(reversed(self._factors), reversed(self._rank_sizes())):
             i, j = divmod(i, size)
             values.append(f.unrank(j) if hasattr(f, "unrank") else _FiniteFamily.unrank(f, j))
         if i:

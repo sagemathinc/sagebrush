@@ -57,7 +57,7 @@ for it, within the same limits. A Worker's WebSocket has no `bufferedAmount`, so
 back, for every `markBytes` or more it hasn't said it read. When both ends do, the relay tells each sender how much of what it
 sent is read, and the sender sends nothing more while its window or more is on the way: `windowBytes`, or less when many pipes
 are open to the host, so that senders which keep to it never reach the host's total (one whose window shrank gets a mark
-too: the larger window counts until it answers). A pipe ends with 4413 when an answer doesn't
+too: the larger window counts until it answers). (The host and the page do: `host/src/relay/paced.ts`.) A pipe ends with 4413 when an answer doesn't
 come (`stalledMs`, and the time the bytes before the mark take at `slowestBytesPerS`) with more than `stalledBytes` unproven or
 its sender waiting for it, past `bufferedBytes` unproven one way, or, as the one with
 the most, past `unprovenBytesPerId` for the host.
@@ -96,6 +96,14 @@ token, and the host's token. It ends, both sides, with 4403:
   for a pipe that only receives, or while the object sleeps. If the database can't be asked, the pipe goes on until it
   could not be asked for `unsureMs` (ten minutes); then it ends with 4408, and the client may come again. A host's own link is looked at with its pipes,
   and with none open every `hostRecheckMs` (fifteen minutes): each pipe asked of it looks at its token and account first.
+
+A sign-in through WorkOS is checked there about once an hour, by the browser's next request to the site. A pipe asks
+nobody by itself, so once that hour is over and no request has renewed it, the pipe ends with 4408 at the next look. The
+browser connects again by itself, and that request has WorkOS say whether the session goes on: refused there, no new pipe
+opens. While WorkOS can't be asked, the site's own grace holds here too.
+
+For whoever runs the site: disable an account through `disableAccount` (`web/cloud/share/server.ts`), never by hand in the
+database. It ends the account's sessions, pipes and hosts' links at once; a change by hand is seen only at the next look.
 
 A browser on the host's own computer that is connected to it directly doesn't pass here: the host ends that one.
 
