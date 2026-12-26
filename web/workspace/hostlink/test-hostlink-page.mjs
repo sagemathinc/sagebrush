@@ -442,7 +442,7 @@ try {
         const free = holds(1); await P.ev(`${YES}.click()`); await until(() => free.length === 1, 5000);
         await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`);
         const [p, done] = wait(); logoutWait = p; const left = await leave(P);
-        const gone = await owner(P); free[0]();
+        const gone = await owner(P); ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-leaving"))?.gone === true`, 5000), "E-15: a sign-out begun: kept, and that what it deletes is gone", await P.ev(`localStorage.getItem("sb-hosts-leaving")`)); free[0]();
         ok(gone === null && await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1"`, 5000), "E-15: Sign out with a question on its way: asked again, the site still says who is signed in", { gone, now: await owner(P) });
         done(); await left(); await seen(P, `!!document.querySelector(".sbacct-in") && !h.asking()`, 5000);
         ok((await owner(P)) === null, "E-15: …and once it has signed them out, whose the hosts were is gone", await owner(P));
@@ -635,6 +635,15 @@ try {
       const R = await ranOut(ROWS.slice(1)); await pairIn(R);
       ok((await has(R)) === "gone" && (await mark(R)) === null, "E-9d: …hosts have all of it: it goes, and nothing waits", [await has(R), await mark(R)]);
       await R.ev(`h.forget()`); acct = "acct-1";
+      // (a sign-out whose answer was lost: what was written after it, signed out, is for whoever signs in next to say)
+      for (const [n, gone, owner1, stays] of [["f", true, null, true], ["g", false, null, false], ["h", true, "acct-1", false]]) {
+        const S = await fresh(); signedIn = false; await put(S, ROWS);
+        await S.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1"${gone ? ", gone: true" : ""} })), ${owner1 ? `localStorage.setItem("sb-hosts-owner", "${owner1}")` : `localStorage.removeItem("sb-hosts-owner")`}, true)`);
+        await reload(S); const over1 = await seen(S, `localStorage.getItem("sb-hosts-leaving") === null`, 10_000), left = await has(S);
+        signedIn = true; acct = "acct-2"; await reload(S); await seen(S, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000);
+        ok(over1 && left === (stays ? "a" : "gone") && (await has(S)) === left && (!stays || (await mark(S)) === "1"), `E-9${n}: a sign-out whose answer was lost, ${gone ? "its deletion done" : "its deletion not known to be done"}${owner1 ? ", then the same person seen signed in" : ""}, then notes written: ${stays ? "they stay, and the next one to sign in is asked" : "they go"}`, [over1, left, await has(S), await mark(S)]);
+        await S.ev(`h.forget()`); await S.ev(`(localStorage.removeItem("sb-global-whose"), true)`); acct = "acct-1";
+      }
     }
     // (the same, in a page open since before the sign-in ended, and a second link open in another tab)
     {
@@ -860,6 +869,21 @@ try {
       ok(s4 === "false,,,true" && s5 === "false,,acct-5,true", "G-8: …answered in that page: not asked again there, and it's theirs", [s4, s5]);
       await A.ev(`h.forget()`); await A.ev(`h.seen("acct-6")`); const s6 = await state();
       ok(s6.startsWith("true,,"), "G-8: …after a sign-out the next account is asked", s6);
+      await A.ev(`h.forget()`);
+      // (written signed out, after a sign-out's own deletion and before its answer was heard: whoever is seen next is asked)
+      const lost = async () => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
+      const rows = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(0); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`);
+      // (with room for the mark again)
+      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await A.until(`window.ready === true`, 10_000);
+      for (const who of ["acct-1", "acct-2"]) {
+        await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await rows()];
+        ok(got[0] === "in" && got[1] === who && now.join() === "1,1", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
+      }
+      for (const who of [null, "acct-2"]) {
+        await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows();
+        ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
+        const m10 = A.loads; await A.send("Page.reload", {}); await settle(A, m10); await A.until(`window.ready === true`, 10_000);
+      }
       await A.ev(`h.forget()`);
       signedIn = true;
     }

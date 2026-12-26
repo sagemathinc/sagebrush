@@ -1,0 +1,12 @@
+{
+ "lib/_magma_types.py ::  :: Max Maximum|NOPQ|ABC:ABC E:T #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
+ },
+ "lib/_magma_types.py ::  :: MaximalOrder|Gbijk #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
+ }
+}

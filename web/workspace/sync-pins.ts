@@ -59,6 +59,31 @@ export const SYNC_STORES = ["pending", "pins", "meta", "htokens", "hmeta"];
 /** The stores release needs: a pin kept apart has a version, an orphan has bytes, an owner has its pending record. */
 export const RELEASE_STORES = ["pending", "pins", "meta", "versions", "versionBytes", "prunable", "entries", "fileBytes"];
 
+/** The stores syncView reads, besides those. */
+export const VIEW_READ = ["ops", "outbox", "syncIndex"];
+/** What a deletion for good of `taken` here says it was made on: the sync namespace in use, and how far in its log what the
+ * person sees goes (`view`): not a large move still being applied, nor what a rebuild read whose view isn't done, nor another
+ * device's text for one of these files that waits behind a change of this device's own (as from there: what came after it is said to be
+ * unread too, which only keeps too much). */
+export async function syncView(tx: IDBTransaction, taken: Entry[]): Promise<Pick<Op, "view" | "viewNs">> {
+  const meta = tx.objectStore("meta"), get = (k: string) => req(meta.get(k)), ns = ((await get("sync:current")) as { ns?: string } | undefined)?.ns;
+  if (!ns) return {};
+  let view = ((await get(`sync:${ns}:cursor`)) as number | undefined) ?? 0;
+  const pass = (await get(`sync:${ns}:pass`)) as { phase: string; shown?: number } | undefined, gen = `${ns}#${(await get(`sync:${ns}:indexGen`)) ?? 0}`, device = ns.split(":")[2];
+  if (pass?.phase === "view") view = Math.min(view, pass.shown ?? 0);
+  else if (await get(`sync:${ns}:replay`)) view = Math.max(0, view - 1);
+  let unscanned: Op[] | undefined;
+  for (const e of taken) if (e.kind === "file" && e.fid) {
+    const r = (await req(tx.objectStore("syncIndex").get([gen, e.fid]))) as { sha256?: string; wrote?: readonly [number, string, ...unknown[]] } | undefined;
+    if (!r?.sha256 || r.sha256 === e.sha256 || !r.wrote || r.wrote[1] === device) continue;
+    // (the one a change here was made from: seen)
+    unscanned ??= (await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(((await get(`sync:${ns}:scanned`)) as number | undefined) ?? 0, true)))) as Op[];
+    const own = [await pendingOf(tx, e.fid), await req(tx.objectStore("outbox").index("byIdent").getAll([ns, e.fid])), unscanned.filter((o) => o.fid === e.fid)];
+    if (!JSON.stringify(own).includes(r.sha256)) view = Math.min(view, r.wrote[0] - 1);
+  }
+  return { viewNs: ns, view };
+}
+
 type Storage = { fileBytes: string } | { version: number };
 export type Pin = { id: string; seq: number; path: string; sha256: string; size: number; epoch: number; storage: Storage; skey: string; orphan?: boolean; owner?: { ns: string; dseq: number } };
 /** A namespace's own pending state for an identity. */
@@ -173,6 +198,19 @@ export async function changedPast(tx: IDBTransaction, ns: string): Promise<boole
  * anything: what was changed here since sync was turned off stays as it is. */
 export async function notOver(tx: IDBTransaction, ns: string): Promise<void> {
   if (await changedOff(tx, ns)) throw changedSince();
+}
+/** What was asked for or read under a lease that isn't this browser's any more: nothing of it is written. */
+export class Fenced extends Error {
+  constructor(lease: { ns: string; gen: number }) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
+}
+/** Asked in every transaction of `ns`'s sync that writes what it brings (a page of the index, a file's contents, a step of a
+ * rebuild or of the first sync), before it writes: this browser's sync is on, as `ns`'s, and with `gen` it is that very lease.
+ * Else Fenced, and nothing is written: sync was turned off here, or its place taken (my-files-other.ts bindHere), while that
+ * was under way.  A large move that is published goes on to its end without (drainConfirmed, sync-replay.ts), as its files are
+ * between two places; and what clears away (sync-reset.ts, cleanStep).  (No lease at all: never on here) */
+export async function underLease(meta: IDBObjectStore, ns: string, gen?: number): Promise<void> {
+  const cur = await readOnce<Lease>(meta, "sync:current");
+  if (cur !== undefined && (cur.off || cur.ns !== ns || (gen !== undefined && cur.gen !== gen))) throw new Fenced({ ns, gen: gen ?? cur.gen });
 }
 export const changedSince = () => new ReplayHalted("sync was turned off here, and something was changed since");
 export const syncOn = async (meta: IDBObjectStore) => (await liveLease(meta)) !== undefined;
@@ -472,17 +510,27 @@ export async function syncOffIf(w: Workspace, expect?: LifeMark, why?: OffWhy): 
   const r = await inTx(w.ws, ["meta"], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta");
     if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { applied: false, ended: null };
-    const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
-    if (!cur || cur.off) return { applied: true, ended: null };
-    metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
-    const fromEpoch = await epochOf(meta);
-    await newEpoch(meta);
-    return { applied: true, ended: { ns: cur.ns, fromEpoch } };
+    return { applied: true, ended: await syncOffIn(meta, why) };
   });
-  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
-  if (r.ended) hubOf(w.ws).post({ t: "lifecycle", ns: r.ended.ns, fromEpoch: r.ended.fromEpoch, toEpoch: r.ended.fromEpoch + 1, kind: "off" });
-  afterReleases(w);
+  syncEnded(w, r.ended);
   return r.applied;
+}
+/** The lease turned off in the transaction `meta` is of: from its commit on, a client still under way is refused in each
+ *  transaction that would write (its outbox's fence, `underLease`). What ended, for syncEnded after the commit; null: nothing was on. */
+export async function syncOffIn(meta: IDBObjectStore, why?: OffWhy): Promise<Ended | null> {
+  const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
+  if (!cur || cur.off) return null;
+  metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
+  const fromEpoch = await epochOf(meta);
+  await newEpoch(meta);
+  return { ns: cur.ns, fromEpoch };
+}
+export type Ended = { ns: string; fromEpoch: number };
+/** Once that is committed. */
+export function syncEnded(w: Workspace, ended: Ended | null) {
+  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
+  if (ended) hubOf(w.ws).post({ t: "lifecycle", ns: ended.ns, fromEpoch: ended.fromEpoch, toEpoch: ended.fromEpoch + 1, kind: "off" });
+  afterReleases(w);
 }
 /** The lifecycle epoch moved on (off, sign-out, a namespace switch), in `meta`'s transaction, and the purge of
  * every pin of an older one recorded. */
