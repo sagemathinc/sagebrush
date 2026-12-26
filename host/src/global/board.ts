@@ -66,7 +66,10 @@ export function bridgeBoard(o: { global: Global; board: () => Board; me: () => S
       all();
       global.onChange((came) => { if (came.some((k) => k.rec.kind === "browser")) return all(); for (const id of new Set(came.filter((k) => k.rec.kind !== "note").map((k) => k.rec.of))) one(id); });
     },
+    /** none of its records are here any more (global/store.ts clear): a reply would come without what it answers */
+    over: (thread: string) => !global.of(thread).length,
     write(thread: string, records: GlobalWrite[], who: Author): boolean {
+      if (!global.of(thread).length && !records.some((r) => r.kind === "post" && r.data.title !== undefined)) return false;
       const me = o.me(), said: Said = { host: me.host, name: me.name, conversation: who.conversation, ...(who.handle ? { handle: who.handle } : {}) };
       // (all of them or none: one refused by the limits leaves the thread as it was)
       if (!global.makeAll(thread, records, said)) return false;

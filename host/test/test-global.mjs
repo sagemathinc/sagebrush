@@ -50,9 +50,9 @@ const A = await browser(), B = await browser(), X = await browser();
     await A.sign("browser", B.key, { mine: true }), await B.sign("note", nid(5), note({ kind: "profile", description: "Likes short answers", confirmed: true, pinned: true })),
   ];
   const G = open([A.key]), got = G.add(l);
-  ok(got.took.length === l.length && !got.refused.length && G.count() === l.length, "ten records: taken", got.refused);
+  ok(got.took.length === l.length && !got.refused.length && G.count() === l.length - 1, "ten records: taken, and the one that a later one by the same browser stands for isn't kept", [got, G.count()]);
   const again = G.add(l);
-  ok(again.took.length === 0 && again.had === l.length && G.count() === l.length, "the same again: had, none twice");
+  ok(again.took.length === 0 && again.had === l.length && G.count() === l.length - 1, "the same again: had, none twice");
   const others = [1, 2, 3, 4].map((s) => { const g = open([A.key]); for (const r of shuffled(l, s)) g.add([r]); return g; });
   ok(others.every((g) => view(g) === view(G) && g.digest() === G.digest()), "in any order, one at a time: the same notes, the same digest");
   const n = notesOf(G.all());
@@ -329,8 +329,11 @@ const A = await browser(), B = await browser(), X = await browser();
     const rec = (triggers) => plain(nid(61), { kind: "lesson", description: "x", body: words, triggers }), size = (r) => Buffer.byteLength(JSON.stringify(r));
     const over = rec(l.triggers), under = rec([]);
     ok(size(over) > REC_MAX && JSON.stringify(over).length < REC_MAX && !checkRec(over).ok && size(under) <= REC_MAX && checkRec(under).ok, `a record's size is in bytes: ${size(over)} refused, ${size(under)} taken`);
-    const often = M.write({ kind: "fact", description: "Put away often", scope: "global" }, one).note.id, tries = Array.from({ length: VERSIONS_MAX + 1 }, (_, i) => M.change(often, { archived: i % 2 === 0 }, P));
-    ok(tries.slice(0, VERSIONS_MAX - 1).every((r) => r.ok && !r.warn) && /stays as it was, here too: there are too many versions/.test(tries[VERSIONS_MAX - 1].warn), "a change there's no room for a record of: said, not passed over", tries.map((r) => r.warn ?? r.why ?? ""));
+    const often = M.write({ kind: "fact", description: "Put away often", scope: "global" }, one).note.id, tries = Array.from({ length: 3 * VERSIONS_MAX }, (_, i) => M.change(often, { archived: i % 2 === 0 }, P));
+    ok(tries.every((r) => r.ok && !r.warn) && G.of(often).length === 2 && !notesOf(G.all()).get(often).archived, "a note changed any number of times: its last two versions are kept", [G.of(often).length, tries.map((r) => r.warn ?? r.why ?? "")]);
+    G.add(Array.from({ length: VERSIONS_MAX - 2 }, (_, i) => plain(often, note({ body: `v${i}` }), { n: 500, by: said(`host${String.fromCharCode(97 + (i % 26))}${i < 26 ? "x" : "y"}`) })));
+    const no = M.change(often, { archived: true }, P);
+    ok(G.of(often).length === VERSIONS_MAX && /stays as it was, here too: there are too many versions/.test(no.warn), "a change there's no room for a record of: said, not passed over", [G.of(often).length, no]);
   }
 }
 
@@ -346,11 +349,11 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(G.add([cut]).refused.length === 1, "a record cut short: refused");
   ok(G.add([plain(nid(2), note({ body: "ghp_" + "a".repeat(36) }))]).refused[0]?.why.includes("credential"), "one with a credential: refused");
   ok(G.add([plain(nid(2), note({ body: "\u0001".repeat(9000) }))]).refused[0]?.why === "it's too large", `over ${REC_MAX} bytes written out: refused`);
-  const many = G.add(Array.from({ length: 40 }, (_, i) => plain(nid(3), note({ body: `v${i}` }), { n: i + 1 })));
-  ok(many.took.length === VERSIONS_MAX && many.refused.length === 40 - VERSIONS_MAX, `unsigned versions of one note: ${VERSIONS_MAX}`);
+  const many = G.add(Array.from({ length: 60 }, (_, i) => plain(nid(3), note({ body: `v${i}` }), { n: i + 1 })));
+  ok(many.took.length === VERSIONS_MAX && many.refused.length === 60 - VERSIONS_MAX, `unsigned versions of one note: ${VERSIONS_MAX}`);
   ok(G.add([await A.sign("note", nid(3), note({ confirmed: true }))]).took.length === 1, "…and the person's still comes in");
   ok(checkRec(good).ok && idOf(good) === idOf(JSON.parse(JSON.stringify({ data: good.data, by: good.by, after: [], n: 1, of: good.of, kind: "note", v: 2 }))), "an id is the content's, whatever the order of its fields");
-  ok(COPY_MAX === 20_000, "a copy's limit is what the page counts on");
+  ok(COPY_MAX === 50_000, "a copy's limit is what the page counts on");
 }
 {
   // (full of others' notes, and then of the person's words on their browsers: put there as the copy writes them, but not one

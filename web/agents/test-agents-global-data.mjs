@@ -138,6 +138,30 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   const e = await P.call("memory.edit", { id: says, body: "never on holidays" }), es = (await P.call("memory.changes", {})).result.entries.filter((x) => x.action === "edit");
   ok(e.result?.note.body === "never on holidays" && es.length === 1 && es[0].changes[0].before.body === "", "an edit, and it's in what changed");
   ok((await P.call("memory.undo", { entry: es[0].id })).result && P.notes.get(says).body === "" && P.notes.get(says).provenance === "confirmed" && (await P.call("memory.undo", { entry: es[0].id })).error, "undone: the words it had, still confirmed; not twice");
+  // (older versions are cleared out: an undo goes back one change, or isn't offered)
+  {
+    const id = nid(3), edits = async () => (await P.call("memory.changes", {})).result.entries.filter((x) => x.action === "edit" && x.changes[0].id === id), edit = (body) => P.call("memory.edit", { id, body }), last = async () => (await edits()).sort((a, b) => a.changes[0].after.version - b.changes[0].after.version).at(-1);
+    const agent = (body) => { const r = said("note", id, note({ description: "Many versions", body }), {}, ...P.copy.of(id).filter((k) => !k.rec.sig).map((k) => k.rec).reverse()); return P.copy.add([r], "hostA"); };
+    await agent("one"); await agent("two"); await agent("three");
+    await edit("mine 1"); const a = await last();
+    await edit("mine 2"); await edit("mine 3"); const b = await last(), all = await edits();
+    ok(a.changes[0].before.body === "three" && b.changes[0].before.body === "mine 2" && all.length === 1, "of many versions: a change has what was there just before it, and one whose isn't kept any more isn't offered", [a, all]);
+    const u = await P.call("memory.undo", { entry: b.id });
+    ok(u.result && P.notes.get(id).body === "mine 2", "…and undone, that is there again, not something older", [u, P.notes.get(id).body]);
+    const other = nid(4), put = (body) => { const r = said("note", other, note({ description: "Two words", body }), {}, ...P.copy.of(other).filter((k) => !k.rec.sig).map((k) => k.rec).reverse()); return P.copy.add([r], "hostA"); };
+    await P.copy.add([said("note", other, note({ description: "Two words", body: "another's" }), { conversation: "y" })], "hostA"); await put("one"); await put("two"); clock.ahead += 1000; await P.call("memory.edit", { id: other, body: "mine" }); clock.ahead += 1000;
+    await put("three"); const there = (await P.call("memory.changes", {})).result.entries.filter((x) => x.changes[0].id === other);
+    await put("four"); await put("five"); const gone = (await P.call("memory.changes", {})).result.entries.filter((x) => x.changes[0].id === other);
+    clock.ahead -= 2000;
+    ok(there.length === 1 && there[0].changes[0].before.body === "two" && !gone.length, "an agent's words that were changed: told while they're kept, and not something else after", [there, gone]);
+  }
+  // (a thread that is over goes, but for one that no host has yet)
+  {
+    const id = `t${"1".repeat(10)}`, was = clock.ahead; await P.copy.make("post", id, { post: `p${"1".repeat(10)}`, title: "Quiet", kind: "note", text: "x" }, { conversation: "aaaaaaaaaaaaaaaa" });
+    clock.ahead += 61 * 86_400_000; await P.copy.clear(); const only = P.copy.of(id).length;
+    await P.copy.mark([...P.copy.rows()].filter((x) => x.id === P.copy.of(id)[0]?.id).map((x) => ({ ...x, there: true }))); await P.copy.clear(); clock.ahead = was;
+    ok(only === 1 && P.copy.of(id).length === 0 && ![...P.db.rows.values()].some((x) => x.rec.of === id), "a quiet thread that only this browser has stays; once a host has it, it goes", [only, P.copy.of(id).length]);
+  }
   // the same again from its store
   const Q = await browser({ db: P.db, key: P.key });
   ok(Q.copy.digest() === P.copy.digest() && Q.notes.get(says).provenance === "confirmed", "opened again: the same");
@@ -338,7 +362,7 @@ try {
   const before = P.copy.ids().length;
   await P.carry.met(evil); await P.carry.settled();
   ok(P.notes.get(mine).body === "" && P.notes.get(mine).provenance === "confirmed", "a host's forged version of the person's note: theirs stands");
-  ok(P.copy.ids().length - before <= HOST_HOUR && takes < 20, `a host that floods: at most ${HOST_HOUR} an hour, and it isn't asked for ever`, [P.copy.ids().length - before, takes]);
+  ok(P.copy.ids().length - before <= HOST_HOUR && takes <= HOST_HOUR / 200 + 2, `a host that floods: at most ${HOST_HOUR} an hour, and it isn't asked for ever`, [P.copy.ids().length - before, takes]);
   ok(gave >= before, "…and it was given what it lacked");
   {
     // (large ones: far fewer than its number would fill all that a browser holds)

@@ -1,7 +1,7 @@
 // The page carries the global records between the person's hosts (host/src/verbs/global.ts): with each host it's connected
 // to, what either lacks goes over, as it connects and as something new comes. One exchange at a time with each host. A
 // host that lies, or floods, is held to copy.ts's limits; one too old for it is left alone until it connects again.
-import { bytesOf, CALL_BYTES, CALL_MAX, isSigned } from "../../../host/src/global/records";
+import { bytesOf, CALL_BYTES, CALL_MAX, COPY_MAX, isSigned, WORDS_MAX } from "../../../host/src/global/records";
 import type { Copy } from "./copy";
 
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
@@ -24,7 +24,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
       for (const id of l) if (typeof id === "string") theirs.add(id);
       const last = l.at(-1);
       // (a host that repeats itself, or never ends)
-      if (!r.more || typeof last !== "string" || last <= after || theirs.size > 50_000) break;
+      if (!r.more || typeof last !== "string" || last <= after || theirs.size > COPY_MAX + WORDS_MAX) break;
       after = last;
     }
     await has((id) => theirs.has(id));
@@ -44,7 +44,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
       want = [...left, ...want.slice(CALL_MAX)];
     }
     // ---- and here that aren't there: the person's first
-    const give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.n - b.rec.n);
+    const mine = new Set(copy.ids()), give = [...copy.rows()].filter((r) => mine.has(r.id) && !theirs.has(r.id) && !w.refused.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.n - b.rec.n);
     for (let i = 0; i < give.length; ) {
       const batch: typeof give = [];
       for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }

@@ -21,7 +21,7 @@ let ids = 0;
 const memDb = () => {
   const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
   let told;
-  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
+  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); }, remove: async (l) => { for (const id of l) rows.delete(id); } };
 };
 /** the page's clock: ms ahead of the real one */
 export const clock = { ahead: 0 };

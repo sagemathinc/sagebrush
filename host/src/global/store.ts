@@ -10,11 +10,13 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { writeFileAtomic } from "../state-file.ts";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, notGiven, oldVersions, overOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (less than this isn't looked at: setBack) */
 const BACK_MS = 60_000;
+/** what's over is cleared out so often, and what isn't given any more is looked up again after so long */
+const CLEAR_MS = 6 * 3_600_000, GIVEN_MS = 3_600_000;
 /** (a P-256 public key's DER, up to its point) */
 const SPKI = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 /** Whether a record's signature is its key's over its text. */
@@ -46,7 +48,7 @@ export function openGlobal(o: GlobalOptions) {
   const macOf = (k: Kept) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global record, v2", k.id, k.person, k.from ?? null, k.since])).digest("hex");
   const same = (a: string, b: unknown) => { const x = Buffer.from(a, "hex"), y = Buffer.from(typeof b === "string" ? b : "", "hex"); return x.length === y.length && timingSafeEqual(x, y); };
   const all = new Map<string, Kept>(), about = new Map<string, Kept[]>(), size = new Map<string, number>();
-  let bytes = 0, rev = 0, digest: string | null = null, newest = 0;
+  let bytes = 0, rev = 0, digest: string | null = null, newest = 0, given: { ids: string[]; at: number } | null = null;
   const listeners: ((came: Kept[]) => void)[] = [];
 
   function keep(k: Kept, len: number) {
@@ -56,7 +58,37 @@ export function openGlobal(o: GlobalOptions) {
     all.set(k.id, k);
     const l = about.get(k.rec.of) ?? [];
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
-    if (!was) { size.set(k.id, len); bytes += len; digest = null; }
+    if (!was) { size.set(k.id, len); bytes += len; digest = null; given = null; }
+  }
+  /** Not kept any more. (One whose file can't be removed stays till the next time.) */
+  function let_go(l: Kept[]): number {
+    let n = 0;
+    for (const k of l) {
+      try { rmSync(join(dir, `${k.id}.json`), { force: true }); } catch (e) { log(`[global] ${k.id} couldn't be cleared out: ${(e as Error).message}`); continue; }
+      const left = (about.get(k.rec.of) ?? []).filter((x) => x.id !== k.id);
+      if (left.length) about.set(k.rec.of, left); else about.delete(k.rec.of);
+      bytes -= size.get(k.id) ?? 0; size.delete(k.id); all.delete(k.id); n++;
+    }
+    if (n) { rev++; digest = null; given = null; }
+    return n;
+  }
+  /** What nothing hangs on any more goes: a note's older versions, and threads that are over (records.ts). This host's own
+   *  board keeps those threads, and its agents find them there. */
+  function clear(): number {
+    setBack();
+    const n = let_go([...about.values()].flatMap((l) => overOf(l, now())));
+    if (n) log(`[global] cleared out ${n} records that nothing hangs on any more`);
+    return n;
+  }
+  /** The ids of all this host has for others: but for what is about to go. */
+  function forOthers(): string[] {
+    const t = now();
+    if (!given || t - given.at > GIVEN_MS || t < given.at) {
+      const not = new Set([...about.values()].flatMap((l) => notGiven(l, t)).map((k) => k.id)), ids = [...all.keys()].filter((id) => !not.has(id)).sort();
+      if (ids.length !== given?.ids.length || ids.some((id, i) => id !== given!.ids[i])) digest = null;
+      given = { ids, at: t };
+    }
+    return given.ids;
   }
   /** This host's clock was put back: what would now be from later is from now, or a claim would hold for as long as the
    *  clock was ahead. */
@@ -117,6 +149,9 @@ export function openGlobal(o: GlobalOptions) {
       if (!c.ok) { got.refused.push({ at, why: c.why }); return; }
       const id = idOf(c.rec), no = (why: string) => { got.refused.push({ at, id, why }); };
       if (all.has(id)) { got.had++; return; }
+      // (a version of a note that a later one here stands for)
+      const here = c.rec.kind === "note" ? about.get(c.rec.of) : undefined;
+      if (here && (!isSigned(c.rec.by) || signedRight(c.rec)) && oldVersions([...here, { id, rec: c.rec, person: false, since: 0 }]).some((k) => k.id === id)) { got.had++; return; }
       if (isSigned(c.rec.by) && !signedRight(c.rec)) return no("its signature is wrong");
       const t = JSON.stringify(c.rec), person = isSigned(c.rec.by) && keys.has(c.rec.by.key), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, person, bytesOf(t));
       if (why) return no(why);
@@ -126,7 +161,8 @@ export function openGlobal(o: GlobalOptions) {
       came.push(k);
     });
     const turned = came.length ? settle() : [];
-    tell([...came.map((k) => all.get(k.id)!), ...turned.filter((k) => !got.took.includes(k.id))]);
+    for (const of of new Set(came.filter((k) => k.rec.kind === "note").map((k) => k.rec.of))) let_go(oldVersions(about.get(of) ?? []));
+    tell([...came.map((k) => all.get(k.id) ?? k), ...turned.filter((k) => !got.took.includes(k.id))]);
     return got;
   }
   /** What a record made here says, with every key this host knows replaced by [key] in its words: a record never changes
@@ -139,7 +175,7 @@ export function openGlobal(o: GlobalOptions) {
    *  none. */
   function make(kind: Rec["kind"], of: string, data: object, by: Said, since = now(), no?: (why: string) => void): Kept | null {
     const k = made(kind, of, data, by, since, [], no);
-    if (k && !all.has(k.id)) { save(k); tell([k]); }
+    if (k && !all.has(k.id)) { save(k); if (kind === "note") let_go(oldVersions(about.get(of) ?? [])); tell([k]); }
     return k;
   }
   /** …checked, and not kept yet. `with1`: those about the same to be kept with it. */
@@ -163,13 +199,16 @@ export function openGlobal(o: GlobalOptions) {
     tell(news);
     return true;
   }
+  clear();
+  const every = setInterval(clear, CLEAR_MS); every.unref?.();
   return {
-    add, make, makeAll,
+    add, make, makeAll, clear,
+    stop: () => clearInterval(every),
     all: () => { setBack(); return all.values(); }, of: (id: string): Kept[] => { setBack(); return about.get(id) ?? []; }, get: (id: string) => all.get(id), count: () => all.size,
     /** how long this host has had one, for whoever it's given to */
     age: (k: Kept) => Math.max(0, now() - k.since),
-    ids: () => [...all.keys()].sort(),
-    digest: () => (digest ??= createHash("sha256").update([...all.keys()].sort().join("\n")).digest("hex")),
+    ids: () => [...forOthers()],
+    digest: () => { const l = forOthers(); return (digest ??= createHash("sha256").update(l.join("\n")).digest("hex")); },
     /** grows with each change here, whose word one is among them */
     rev: () => { setBack(); return rev; },
     /** a device said its signing key: what it signed before is the person's from now on */

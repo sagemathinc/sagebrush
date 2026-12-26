@@ -17,8 +17,9 @@ const browser = async () => {
   return { key, sign: async (r) => ({ ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(r)))).toString("base64url") }) };
 };
 const D = 86_400_000, T0 = Date.UTC(2026, 11, 20, 12);
-/** What two copies must agree on: all but when. */
-const same = (x) => JSON.stringify(x, (k, v) => (["at", "since", "created", "updated", "until"].includes(k) ? undefined : k === "changed" ? true : v));
+/** What two copies must agree on: all but when, and how a copy numbers a note's versions, which hangs on those it still
+ *  has (test-global-clear.mjs). */
+const same = (x) => JSON.stringify(x, (k, v) => (["at", "since", "created", "updated", "until", "version"].includes(k) ? undefined : k === "changed" ? true : v));
 const notes = (G) => same([...notesOf(G.all())].sort((a, b) => (a[0] < b[0] ? -1 : 1))), board = (G, now) => same([...boardOf(G.all(), now)].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 
 let made = 0;
@@ -33,9 +34,11 @@ async function round(seed) {
   let n = 0;
   const sign = async (C, p, kind, of, data) => { const rec = { v: 2, kind, of, ...afterOf(kind, { key: p.key }, C.G.of(of)), by: { key: p.key }, data }; const g = C.G.add([await p.sign(rec)]); for (const x of g.refused) why.add(x.why); };
   const act = async (C) => {
-    const p = pick(people), agent = { ...C.who, conversation: pick(["a", "b"]).repeat(16) }, id = pick(ofs.note), th = pick(ofs.th), post = `p${String(++n).padStart(10, "0")}`, x = r();
+    // (each browser writes in a copy of its own; the fourth has none)
+    const p = people[C.i], agent = { ...C.who, conversation: pick(["a", "b"]).repeat(16) }, id = pick(ofs.note), th = pick(ofs.th), post = `p${String(++n).padStart(10, "0")}`, x = r();
     const mk = (kind, of, data) => C.G.make(kind, of, data, agent, undefined, (w) => why.add(w)), old = [...boardOf(C.G.of(th), C.now()).values()][0], own = old?.posts.find((q) => q.by === "person");
     if (x < 0.15) return mk("note", id, { kind: "fact", description: `agent ${n}`, body: "" });
+    if (!p && (x < 0.35 || (x >= 0.5 && x < 0.66) || x >= 0.84)) return;
     if (x < 0.35) return sign(C, p, "note", id, { kind: "fact", description: `person ${n}`, body: "", confirmed: true, ...(r() < 0.2 ? { archived: true } : {}) });
     if (x < 0.5) return mk("post", th, { post, kind: "note", text: `agent ${n}`, title: `T ${n}` });
     if (x < 0.6) return sign(C, p, "post", th, { post, kind: "note", text: `person ${n}`, title: `T ${n}` });

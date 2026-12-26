@@ -99,11 +99,14 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const out: Entry[] = [];
     for (const id of all().keys()) {
       const l = inOrder(copy.of(id).filter((k) => k.rec.kind === "note")), view = (k: Kept) => { const n = notesOf([{ ...k, person: k.person }]).get(id)!; return { ...n, version: l.indexOf(k) + 1 }; };
-      let before = l.find((k) => !k.person);
+      const here = new Set(l.map((k) => k.id));
       for (const k of l) {
         if (!k.person) continue;
+        // (what it was changed from: the person's own last then, else what an agent had said by then. Not told where that
+        //  isn't kept any more (a version names the one just before it first): an undo never goes further back than one change)
+        const own = k.rec.after.length ? copy.get(k.rec.after[0]) : undefined; if (k.rec.after.length && !own) continue;
+        const said = l.filter((x) => !isSigned(x.rec.by)), before = own?.person ? own : said.some((x) => x.since > k.since && x.rec.after.length && !here.has(x.rec.after[0])) ? undefined : said.filter((x) => x.since <= k.since).at(-1);
         if (before) { const a = before.rec.data as unknown as NoteData, b = k.rec.data as unknown as NoteData; if (a.description !== b.description || a.body !== b.body) out.push({ id: k.id, at: k.since, action: "edit", by: "person", summary: `edited ${b.kind} ${id}`, changes: [{ id, before: view(before), after: view(k) }] }); }
-        before = k;
       }
     }
     out.push(...upload.uploads());

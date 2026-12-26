@@ -53,13 +53,13 @@ export type Rec = {
  *  copy's own clock: as it came, less the time that the others say they had had it. */
 export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** where it came from (a host's id), or nothing: made here */ from?: string };
 
-export const REC_MAX = 48 * 1024, COPY_MAX = 20_000, COPY_BYTES = 48 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
+export const REC_MAX = 48 * 1024, COPY_MAX = 50_000, COPY_BYTES = 96 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
 /** …and what the person says of their browsers may be so many more */
 export const WORDS_MAX = 1000;
 /** When there was one, by this copy's clock, that others say they've had for `age`. */
 export const sinceOf = (now: number, age: unknown) => now - (typeof age === "number" && age > 0 && age < now ? Math.floor(age) : 0);
 /** unsigned versions of one note, or records of one thread */
-export const VERSIONS_MAX = 20, THREAD_MAX = 600;
+export const VERSIONS_MAX = 40, THREAD_MAX = 600;
 const N_MAX = 1e9;
 /** how many a record names */
 export const AFTER_MAX = 16;
@@ -145,6 +145,9 @@ export function tips(l: Kept[]): Kept[] {
   return inOrder(l).filter((k) => !named.has(k.id));
 }
 const last = (l: Kept[]): Kept | undefined => tips(l).at(-1);
+const writerOf = (r: Rec) => (isSigned(r.by) ? r.by.key : `${r.by.host}/${r.by.conversation ?? ""}`);
+/** Whether one is by the same one as another, and made after it. (Whoever makes a version names their own last, and counts on from it.) */
+const later = (a: Kept, b: Kept) => a !== b && (a.rec.n > b.rec.n || a.rec.after.includes(b.id));
 /** What a record made now names of those there are (l), and its number. The person's: first the latest of the person's
  *  own, so theirs hang together whatever others there are, or aren't. In a thread, the latest of all. A version of a note
  *  names those of its own sort: the person's what is signed, an agent's what isn't. */
@@ -152,7 +155,9 @@ export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[]): Pick<Rec, 
   const signed = isSigned(by), all = kind === "note" ? l.filter((k) => isSigned(k.rec.by) === signed) : l;
   // (named first is what others mustn't be able to crowd out: one's own, the person's, and how the thread stands)
   const first = [signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => k.rec.kind === "done" && counts(k))]), all];
-  const names = [...new Map(first.flatMap((x) => tips(x).reverse()).map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
+  // (and of a note all that is kept: what lies between may be cleared out (oldVersions), and it comes after these all the same)
+  const old = new Set(kind === "note" ? oldVersions(all) : []), lasts = kind === "note" ? inOrder(all).reverse().filter((k) => !old.has(k)) : [];
+  const names = [...new Map([...first.flatMap((x) => tips(x).reverse()), ...lasts].map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
   return { after: names.map((k) => k.id), n: Math.min(N_MAX, 1 + Math.max(0, ...names.map((k) => k.rec.n))) };
 }
 /** (an end signed by a browser nobody here knows is nobody's) */
@@ -204,10 +209,57 @@ export function besideOf(l: Kept[]): Kept[] {
   const t = tips(l.filter((k) => k.person)), c = t.pop(), words = (k: Kept) => JSON.stringify([k.rec.data.description, k.rec.data.body, k.rec.data.archived === true]);
   return c ? t.filter((k) => words(k) !== words(c)).slice(-BESIDE_MAX) : [];
 }
+// ---- what isn't kept any more
+/** Of a note's versions, those nothing hangs on: of each one who wrote any, all but the last two (the one before the last is
+ *  what an undo goes back to), and of a browser's the last two that say whose words they are. The rule looks at nothing but
+ *  the versions, so a copy that has these and the later ones clears the same whenever it does. What a browser signed that
+ *  isn't known for the person's clears nothing: one that was removed goes on signing. `any`: it does too (for what isn't
+ *  given to others any more, which is the same in every copy, whoever it knows). */
+export function oldVersions(l: Kept[], any = false): Kept[] {
+  const by = new Map<string, Kept[]>();
+  for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
+  return [...by.values()].flatMap((own) => own.filter((k) => own.filter((x) => later(x, k) && (any || x.person || !isSigned(x.rec.by)) && !(x.rec.data.waits === true && k.rec.data.waits !== true && isSigned(k.rec.by))).length >= 2));
+}
+/** A thread in which nobody has said anything for so long is cleared out: one that was ended, and any other. */
+export const DONE_KEEP_MS = 14 * 86_400_000, QUIET_KEEP_MS = 60 * 86_400_000;
+/** …and a day before, it's given to nobody any more: two copies don't count the time to the second. */
+export const GIVE_LESS_MS = 86_400_000;
+/** Whether a thread is over for good by `now`, this copy's own clock. Never one in which something the person said still
+ *  holds; also not where this copy doesn't know the browser that signed it. */
+export function threadOver(l: Kept[], now: number): boolean {
+  const quiet = now - l.reduce((t, k) => Math.max(t, k.since), 0);
+  if (!l.length || quiet < DONE_KEEP_MS) return false;
+  const o = inOrder(l), before = seenBy(o), at = new Map(o.map((k, i) => [k.id, 1n << BigInt(i)])), sees = (a: Kept, b: Kept) => ((before.get(a.id) ?? 0n) & at.get(b.id)!) !== 0n;
+  const whose = (k: Kept) => (k.person ? "" : isSigned(k.rec.by) ? k.rec.by.key : undefined), ends = o.filter((k) => k.rec.kind === "done" && k.rec.data.open !== true), said = new Map<string, Kept[]>();
+  for (const k of o) if (k.rec.kind === "post" && whose(k) !== undefined) { const id = `${whose(k)} ${k.rec.data.post}`, x = said.get(id); if (x) x.push(k); else said.set(id, [k]); }
+  for (const v of said.values()) {
+    const c = last(v)!, d = c.rec.data as unknown as PostData;
+    if (!d.ended && !(d.until !== undefined && d.until <= now) && !ends.some((e) => whose(e) === whose(c) && sees(e, c))) return false;
+  }
+  const words = o.filter((k) => (k.rec.kind === "post" && k.rec.data.ended === undefined) || (k.rec.kind === "done" && k.rec.data.open === true));
+  return quiet >= QUIET_KEEP_MS || ends.some((e) => words.every((w) => sees(e, w)));
+}
+/** Which of those a copy has by what they're of (a note, a thread, a key) aren't kept any more. */
+export function overOf(l: Kept[], now: number): Kept[] {
+  const kind = l[0]?.rec.kind;
+  return !kind || kind === "browser" ? [] : kind === "note" ? oldVersions(l) : threadOver(l, now) ? l : [];
+}
+/** …and which aren't given to others: these, and the threads that go within a day. */
+export function notGiven(l: Kept[], now: number): Kept[] {
+  return l[0]?.rec.kind === "note" ? oldVersions(l, true) : overOf(l, now + GIVE_LESS_MS);
+}
+
 /** The version that says whose a note is: the current one, but for one that says it doesn't know (`waits`): then the
  *  person's latest that does. */
 const whose = (l: Kept[], c: Kept): Kept | undefined => (c.person && c.rec.data.waits === true ? inOrder(l.filter((k) => k.person && k.rec.data.waits !== true)).at(-1) : c);
 
+/** A note's number: it grows with every version that is kept, also as older ones are cleared out for it (two at most), and
+ *  when one comes late. By each who wrote any: how far the last two go, and the last two that say whose words they are. */
+function numberOf(l: Kept[]): number {
+  const by = new Map<string, Kept[]>(), two = (x: Kept[]) => x.map((k) => k.rec.n).sort((a, b) => b - a).slice(0, 2).reduce((s, n) => s + n, 0);
+  for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
+  return [...by.values()].reduce((s, x) => s + 3 * (two(x) + two(x.filter((k) => k.rec.data.waits !== true))), -6) + l.length + l.filter((k) => k.person).length;
+}
 /** The notes the records make, by id, each as whoever reads memory has it (memory/read.ts), its version a number that grows
  *  with each change of it, and as one turns out to be the person's. */
 export function notesOf(records: Iterable<Kept>): Map<string, Note> {
@@ -220,7 +272,7 @@ export function notesOf(records: Iterable<Kept>): Map<string, Note> {
     const claims = !w || (!person && isSigned(by1));
     const theirs = person && !!w && !said, edited = person && !!(d.edited || own.edited), approved = d.approved ?? own.approved;
     out.set(id, {
-      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: l.length + l.filter((k) => k.person).length,
+      id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: numberOf(l),
       author: { by: theirs ? "person" : "agent", host: said?.name ?? "" },
       ...(said?.conversation ? { source: { conversation: said.conversation } } : {}),
       ...(said?.handle ? { from: said.handle } : {}),
