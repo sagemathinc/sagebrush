@@ -1,0 +1,114 @@
+0 True 0 0
+0 0
+O(3^2) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+1 + O(3^6) True 1 + O(3^6) [1 + O(3^6), 2 + 2*3 + 2*3^2 + 2*3^3 + 2*3^4 + 2*3^5 + O(3^6)]
+1 + O(3^6) [1 + O(3^6), 2 + 2*3 + 2*3^2 + 2*3^3 + 2*3^4 + 2*3^5 + O(3^6)]
+2 + O(3^6) False NotImplementedError extending using the sqrt function not yet implemented []
+ValueError element is not a square NotImplementedError extending using the sqrt function not yet implemented
+3^2 + O(3^8) True 3 + O(3^7) [3 + O(3^7), 2*3 + 2*3^2 + 2*3^3 + 2*3^4 + 2*3^5 + 2*3^6 + O(3^7)]
+3 + O(3^7) [3 + O(3^7), 2*3 + 2*3^2 + 2*3^3 + 2*3^4 + 2*3^5 + 2*3^6 + O(3^7)]
+1 + O(3) True 1 + O(3) [1 + O(3), 2 + O(3)]
+1 + O(3) [1 + O(3), 2 + O(3)]
+0 True 0 0
+0 0
+O(5^2) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+1 + O(5^7) True 1 + O(5^7) [1 + O(5^7), 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + O(5^7)]
+1 + O(5^7) [1 + O(5^7), 4 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + O(5^7)]
+2 + O(5^7) False NotImplementedError extending using the sqrt function not yet implemented []
+ValueError element is not a square NotImplementedError extending using the sqrt function not yet implemented
+4 + 5 + O(5^7) True 2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + O(5^7) [2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + O(5^7), 3 + O(5^7)]
+2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + O(5^7) [2 + 4*5 + 4*5^2 + 4*5^3 + 4*5^4 + 4*5^5 + 4*5^6 + O(5^7), 3 + O(5^7)]
+1 + O(5) True 1 + O(5) [1 + O(5), 4 + O(5)]
+1 + O(5) [1 + O(5), 4 + O(5)]
+0 True 0 0
+0 0
+O(2^2) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+1 + O(2^6) True 1 + O(2^5) [1 + O(2^5), 1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5)]
+1 + O(2^5) [1 + O(2^5), 1 + 2 + 2^2 + 2^3 + 2^4 + O(2^5)]
+2 + O(2^7) False NotImplementedError extending using the sqrt function not yet implemented []
+ValueError element is not a square NotImplementedError extending using the sqrt function not yet implemented
+1 + 2^3 + O(2^6) True 1 + 2^2 + 2^3 + 2^4 + O(2^5) [1 + 2^2 + 2^3 + 2^4 + O(2^5), 1 + 2 + O(2^5)]
+1 + 2^2 + 2^3 + 2^4 + O(2^5) [1 + 2^2 + 2^3 + 2^4 + O(2^5), 1 + 2 + O(2^5)]
+1 + O(2) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+2*7^-4 + O(7^3) True 3*7^-2 + 7^-1 + 2 + 6*7 + 7^2 + 2*7^3 + 7^4 + O(7^5) [3*7^-2 + 7^-1 + 2 + 6*7 + 7^2 + 2*7^3 + 7^4 + O(7^5), 4*7^-2 + 5*7^-1 + 4 + 5*7^2 + 4*7^3 + 5*7^4 + O(7^5)]
+3*7^-2 + 7^-1 + 2 + 6*7 + 7^2 + 2*7^3 + 7^4 + O(7^5) [3*7^-2 + 7^-1 + 2 + 6*7 + 7^2 + 2*7^3 + 7^4 + O(7^5), 4*7^-2 + 5*7^-1 + 4 + 5*7^2 + 4*7^3 + 5*7^4 + O(7^5)]
+1 + O(2^2) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+-1 + O(5^8) True 2 + 5 + 2*5^2 + 5^3 - 2*5^4 - 2*5^6 - 5^7 + O(5^8) [2 + 5 + 2*5^2 + 5^3 - 2*5^4 - 2*5^6 - 5^7 + O(5^8), -2 - 5 - 2*5^2 - 5^3 + 2*5^4 + 2*5^6 + 5^7 + O(5^8)]
+2 + 5 + 2*5^2 + 5^3 - 2*5^4 - 2*5^6 - 5^7 + O(5^8) [2 + 5 + 2*5^2 + 5^3 - 2*5^4 - 2*5^6 - 5^7 + O(5^8), -2 - 5 - 2*5^2 - 5^3 + 2*5^4 + 2*5^6 + 5^7 + O(5^8)]
+2 False 0 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 False 1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+2 False 2 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 False 3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+2 False 4 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 True -4 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 True -3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+2 True -2 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 True -1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+2 True 0 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 True 1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+2 True 2 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+2 True 3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+2 True 4 ???? ?N?N YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN YNNN
+3 False 0 YN YN YN YN YN YN YN YN YN YN YN YN
+3 False 1 NN NN NN NN NN NN NN NN NN NN NN NN
+3 False 2 YN YN YN YN YN YN YN YN YN YN YN YN
+3 False 3 NN NN NN NN NN NN NN NN NN NN NN NN
+3 False 4 YN YN YN YN YN YN YN YN YN YN YN YN
+3 True -4 YN YN YN YN YN YN YN YN YN YN YN YN
+3 True -3 NN NN NN NN NN NN NN NN NN NN NN NN
+3 True -2 YN YN YN YN YN YN YN YN YN YN YN YN
+3 True -1 NN NN NN NN NN NN NN NN NN NN NN NN
+3 True 0 YN YN YN YN YN YN YN YN YN YN YN YN
+3 True 1 NN NN NN NN NN NN NN NN NN NN NN NN
+3 True 2 YN YN YN YN YN YN YN YN YN YN YN YN
+3 True 3 NN NN NN NN NN NN NN NN NN NN NN NN
+3 True 4 YN YN YN YN YN YN YN YN YN YN YN YN
+5 False 0 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 False 1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+5 False 2 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 False 3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+5 False 4 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 True -4 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 True -3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+5 True -2 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 True -1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+5 True 0 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 True 1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+5 True 2 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+5 True 3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+5 True 4 YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY YNNY
+7 False 0 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 False 1 NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN
+7 False 2 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 False 3 NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN
+7 False 4 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 True -4 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 True -3 NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN
+7 True -2 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 True -1 NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN
+7 True 0 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 True 1 NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN
+7 True 2 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+7 True 3 NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN NNNNNN
+7 True 4 YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN YYNYNN
+101 False 0 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 False 1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+101 False 2 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 False 3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+101 False 4 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 True -4 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 True -3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+101 True -2 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 True -1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+101 True 0 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 True 1 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+101 True 2 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+101 True 3 NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN NNNN
+101 True 4 YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY YNYY
+True True 6 True True
+True True 6 True True
