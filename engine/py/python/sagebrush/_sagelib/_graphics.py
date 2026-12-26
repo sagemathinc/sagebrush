@@ -1134,6 +1134,12 @@ def pixel_size(u):
     return old
 
 
+# A pyplot figure's own pixels (matplotlib's display coordinates) in the drawing: the size of one (100 to the inch), and
+# where they are counted from, right of and above the figure's lower left corner: 0, 0, or the corner of a tight save;
+# used: whether anything was placed by them (set by pyplot's Figure._svg).
+figure_pixels = {"unit": 1.0, "from": (0.0, 0.0), "used": False}
+
+
 def _marker_colors(o, color):
     """a line's or markers' marker face and edge, as plot or a Line2D was given them (mfc, mec): 'auto', a None
     marker_face/marker_edge with its _auto flag, is the line's color as it is now; none given, the color and no
@@ -1426,14 +1432,16 @@ class Rects(Primitive):
                 s = styles[i]
                 if s["hidden"] or o.get("bar_level", s["zorder"]) != s["zorder"]:
                     continue
+                # (one cut at the Axes' edges among others that are not)
+                cut = ' clip-path="url(#%s)"' % P.cid if s.get("clip") and o.get("clip") is False and getattr(P, "cid", None) else ""
                 if s["turned"] is not None:
-                    out.append(s["turned"].svg(P))
+                    out.append("<g%s>%s</g>" % (cut, s["turned"].svg(P)) if cut else s["turned"].svg(P))
                     continue
                 e, wd, al = s["edge"], abs(s["width"]), s["alpha"]
                 stroke = e and e != "none" and wd != 0
-                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s/>' % (
+                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s%s%s/>' % (
                     _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])),
-                    _esc(s["fill"]), _alpha_each(al),
+                    _esc(s["fill"]), cut, _alpha_each(al),
                     ' stroke="%s" stroke-width="%s"' % (_esc(e), "%g" % wd) if stroke else "",
                     _dash_attrs(s, s["dash"]) if stroke else ""))
                 continue
@@ -1744,11 +1752,19 @@ def _anchor(P, x, y, o):
     elif c == "axes pixels":
         # (from the box's own lower left corner, which a negative box has on its right or top)
         ox, oy = P.frac(0, 0)
+        u = figure_pixels["unit"]
+        p = (ox + x * u, oy - y * u)
+    elif c == "axes points":  # (in the drawing's units already, as the figure's)
+        ox, oy = P.frac(0, 0)
         p = (ox + x, oy - y)
     else:
-        W, H = P.fig
-        p = (x * W, H - y * H) if c == "figure fraction" else (x, H - y)  # (y up, then flipped, as matplotlib's)
+        (W, H), (left, up), u = P.fig, figure_pixels["from"], figure_pixels["unit"]
+        figure_pixels["used"] = True
+        w, h = (W, H) if c == "figure fraction" else (u, u) if c == "figure pixels" else (1, 1)
+        p = (left + x * w, H - up - y * h)  # (y up, then flipped, as matplotlib's)
     off = o.get("offset")
+    if off and o.get("offset_pixels"):
+        off = [v * figure_pixels["unit"] for v in off]
     return (p[0] + off[0], p[1] - off[1]) if p and off else p
 
 
@@ -2025,14 +2041,24 @@ class Image(Primitive):
         nr, nc = px.shape[0], px.shape[1]
         o = self.options
 
+        (vx0, vx1), (vy0, vy1) = (P.xlo, P.xhi), (P.ylo, P.yhi)
+        if o.get("clip") is False:
+            # (unclipped: what the whole figure shows of it)
+            ends = []
+            for a, b, near, wide, size, log in ((P._x0, P._x1, P.left, P.w, P.fig[0], P.xlog),
+                                                (P._y1, P._y0, P.top, P.h, P.fig[1], P.ylog)):
+                ends += [(10 ** max(-300.0, min(300.0, v)) if log else v)
+                         for v in (a - (b - a) * near / wide, a + (b - a) * (size - near) / wide)]
+            vx0, vx1, vy0, vy1 = ends
+
         def visible(lo, hi, vlo, vhi, log):
             a, b = min(lo, hi), max(lo, hi)
             a, b = max(a, min(vlo, vhi)), min(b, max(vlo, vhi))
             if log and a <= 0:
                 return None
             return (a, b) if a < b else None
-        xs = visible(self.x0, self.x1, P.xlo, P.xhi, P.xlog)
-        ys = visible(self.y0, self.y1, P.ylo, P.yhi, P.ylog)
+        xs = visible(self.x0, self.x1, vx0, vx1, P.xlog)
+        ys = visible(self.y0, self.y1, vy0, vy1, P.ylog)
         if xs is None or ys is None:
             return ""
         p0, p1 = P.map(xs[0], ys[1], clamp=False), P.map(xs[1], ys[0], clamp=False)
@@ -2101,8 +2127,10 @@ class AxLine(Primitive):
                 return ""
             d = "M%s %sH%s" % (_fmt(P.frac(a, 0)[0]), _fmt(p[1]), _fmt(P.frac(b, 0)[0]))
         dash = DASHES.get(o.get("linestyle", "-"))
-        return '<path d="%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)),
+        # (an end seen, inside the panel or unclipped: a solid line half its width longer there, matplotlib's projecting cap)
+        ends = "" if dash or o.get("clip") is not False and self.span == (0.0, 1.0) else ' stroke-linecap="square"'
+        return '<path d="%s" stroke="%s" stroke-width="%s"%s%s%s/>' % (
+            d, _esc(to_color(o.get("color"), "currentColor")), _fmt_width(o.get("thickness", 1)), ends,
             ' stroke-dasharray="%s"' % dash if dash else "",
             ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
 
@@ -2160,6 +2188,60 @@ class _Placed:
         mx, my = self.mirror
         # (y up, then flipped, as matplotlib's transAxes and its SVG: a fraction lands exactly where data there does)
         return (self.left + (1 - fx if mx else fx) * self.w, self.top + fy * self.h if my else self.top + self.h - fy * self.h)
+
+    def of(self, p):
+        """The placing the primitive p is drawn with: this one, or, with its option place (what its x and its y are:
+        "data", "axes" (fractions of the box), "figure" (fractions of the figure, y up) or "pixels" (figure_pixels), and
+        None or, called with this placing, that of the other Axes whose data and fractions they are), one whose axes read
+        those (matplotlib's transform=)."""
+        place = p.options.get("place")
+        if place is None:
+            return self
+        import copy
+        q = copy.copy(self)
+        by = place[2](self) if place[2] is not None else None
+        for i, c in enumerate(place[:2]):
+            if c == "data" and by is None:
+                continue
+            # (the value at the box's left (its bottom), and at its right (its top), as frac and _anchor place them)
+            size = self.fig[i]
+            near, wide = (self.left, self.w) if i == 0 else (size - self.top - self.h, self.h)
+            if by is not None and c in ("data", "axes"):
+                # (the other box, and what is at its ends, found at this one's)
+                start, long = (by.left, by.w) if i == 0 else (size - by.top - by.h, by.h)
+                a, b = (0.0, 1.0) if c == "axes" else (by._x0, by._x1) if i == 0 else (by._y0, by._y1)
+                lo, hi = (a + (v - start) / long * (b - a) for v in (near, near + wide))
+                if c == "data":
+                    log = by.xlog if i == 0 else by.ylog
+                    # (the ends themselves within a float's range, for what asks where the box ends)
+                    ends = [10.0 ** max(-300.0, min(300.0, v)) for v in (lo, hi)] if log else (lo, hi)
+                    if i == 0:
+                        (q.xlo, q.xhi), q._x0, q._x1, q.xlog = ends, lo, hi, log
+                    else:
+                        (q.ylo, q.yhi), q._y0, q._y1, q.ylog = ends, lo, hi, log
+                    if by._warp is not None and by._warp[0] == "xy"[i]:
+                        q._warp = by._warp
+                    elif q._warp is not None and q._warp[0] == "xy"[i]:
+                        q._warp = None
+                    continue
+            elif c == "axes":
+                lo, hi = (1.0, 0.0) if self.mirror[i] else (0.0, 1.0)
+            else:
+                unit, start = float(size), 0.0
+                if c == "pixels":
+                    unit, start, figure_pixels["used"] = figure_pixels["unit"], figure_pixels["from"][i], True
+                lo, hi = (near - start) / unit, (near + wide - start) / unit
+            if i == 0:
+                q.xlo = q._x0 = lo
+                q.xhi = q._x1 = hi
+                q.xlog = False
+            else:
+                q.ylo = q._y0 = lo
+                q.yhi = q._y1 = hi
+                q.ylog = False
+            if q._warp is not None and q._warp[0] == "xy"[i]:
+                q._warp = None
+        return q
 
     @staticmethod
     def _t(v, log):
@@ -3686,7 +3768,7 @@ class Panel:
         if o.get("overlay"):
             # (a figure's legend over its plots (Figure.legend): no data range of its own for a pointer readout)
             out = ['<g class="sb-overlay">']
-        cid = "sbclip%d" % _next_id()
+        cid = P.cid = "sbclip%d" % _next_id()
         # (matplotlib clips to the Axes box itself, clip_exact: a line just
         # past a limit drew in the margin, W51; Sage's figures keep a little
         # room for markers and lines at the edges)
@@ -3704,12 +3786,13 @@ class Panel:
         level = o.get("grid_level") or 0.5
         over = any(g[2] != "out" for g in (o.get("tick_geo") or {}).values()) and any(_z_of(p) < level for p in self.primitives)
         self._marks_over = [] if over and show_axes else None
-        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over
+        z_mode = _z_order(self.primitives) is not self.primitives or grid_z is not None or over \
+            or any(p.options.get("free") for p in self.primitives)  # (one unclipped keeps its place in the order)
         if z_mode and grid_z is None and o.get("grid"):
             # (a zorder given: the grid at its own level, pyplot's 0.5 under everything or 2.5 over the lines)
             grid_z = o.get("grid_level")
         if not z_mode:
-            out += [p.svg(P) for p in self.primitives if p.options.get("under")]
+            out += [p.svg(P.of(p)) for p in self.primitives if p.options.get("under")]
         grid = ""
         gl = o.get("gridlines")
         if o.get("grid") and gl is not None and not gl.get("plain"):
@@ -3742,7 +3825,7 @@ class Panel:
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
         def body(p):
-            b = p.svg(P)
+            b = p.svg(P.of(p))
             if p.options.get("no_layout") and b:
                 # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
                 b = '<g data-nolayout="1">' + b + '<!--/nolayout--></g>'
@@ -3942,9 +4025,11 @@ class Panel:
         # converts once, not per line; nxt marks a point whose next is the same line's)
         allx, ally, nxt = [], [], []
         vx, sa = [], False
+        panel_place = P
         for p in self.primitives:
             if p.options.get("hidden"):
                 continue
+            P = panel_place.of(p)  # (in its own coordinates: matplotlib's transform=)
             if isinstance(p, Text):
                 # (a text on the Axes: its box, as matplotlib counts a Text's window extent; none for an annotation
                 # of a point outside the axes, which it doesn't draw)
@@ -3993,7 +4078,7 @@ class Panel:
                     x0, y0, x1, y1 = min(x0, arrow[0]), min(y0, arrow[1]), max(x1, arrow[2]), max(y1, arrow[3])
                 boxes.append((x0, y0, x1, y1))
                 continue
-            if isinstance(p, (Line, Points)) and np is not None:
+            if isinstance(p, (Line, Points)) and np is not None and P is panel_place:
                 # (the points zip(xs, ys) pairs, as the scalar loop's: the shorter list's length)
                 n = min(len(p.xs), len(p.ys))
                 allx += p.xs[:n]
@@ -4045,6 +4130,8 @@ class Panel:
                     q = P.map(P.xlo, p.value, clamp=False)
                     if q is not None:
                         segs.append(((P.frac(f0, 0)[0], q[1]), (P.frac(f1, 0)[0], q[1])))
+
+        P = panel_place
 
         def crosses(a, b, x0, y0, x1, y1):
             # (a segment meeting the box: an end inside, or crossing one of its sides)
