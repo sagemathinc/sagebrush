@@ -7988,12 +7988,12 @@ def _complex_log_quotient(v, b):
 
 def _exact_pair(b):
     """The two parts of an integer, fraction or finite pair of doubles b, not 0 or 1, for _sage_cc53.py: floats, or
-    (sign, m, e) for sign*m*2^e; None for any other b. A fraction is taken to 320 bits."""
+    (sign, m, e) for sign*m*2^e; None for any other b. A fraction is taken to 320 bits, and next to 1 its distance from 1 is."""
     if isinstance(b, bool) or b == 0 or b == 1:
         return None
     if isinstance(b, (int, _Fraction)):
         n, d = abs(b.numerator), b.denominator
-        k = 0 if d == 1 else max(0, 320 + d.bit_length() - n.bit_length())
+        k = 0 if d == 1 else max(0, 320 + d.bit_length() - n.bit_length() + max(0, d.bit_length() - abs(n - d).bit_length()))
         return (1 if b > 0 else -1, (n << k) // d, -k), 0.0
     if type(b).__name__ in ("RealDoubleElement", "ComplexDoubleElement", "RealNumber", "ComplexNumber", "float", "complex"):
         b = complex(b)

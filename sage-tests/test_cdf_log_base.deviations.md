@@ -2,7 +2,7 @@
 
 ## Lines of `test_cdf_log_base.out` that are Sagebrush's; every other line is Sage's
 
-Each part of `log(z, b)` for `z` in CDF is the exact value rounded once to a double (`design/sage-deviations.md`, "Complex numbers: each part is rounded once"), so last digits differ from Sage's, which divides two rounded logarithms. A base past the doubles (`10^400`, `2^-1100`) has its own logarithm, where Sage's is `NaN + NaN*I`.
+Each part of `log(z, b)` for `z` in CDF is the exact value rounded once to a double (`design/sage-deviations.md`, "Complex numbers: each part is rounded once"), so last digits differ from Sage's, which divides two rounded logarithms. A base past the doubles (`10^400`, `2^-1100`) has its own logarithm, and so has a fraction next to 1, where Sage's is `NaN + NaN*I`.
 
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
@@ -89,3 +89,12 @@ Each part of `log(z, b)` for `z` in CDF is the exact value rounded once to a dou
 | 102 | `log(CDF(5e-324), CDF(-3)) => -73.83623627931215 + 211.14216530840497*I` | `-73.83623627931213 + 211.142165308405*I` |
 | 103 | `log(CDF(5e-324), CDF(1,2)) => -319.7826117147378 + 439.96342548854193*I` | `-319.7826117147378 + 439.96342548854204*I` |
 | 104 | `log(CDF(5e-324), CC(2,1)) => -694.5345772669089 + 400.1636765610532*I` | `-694.5345772669089 + 400.1636765610531*I` |
+| 105 | `log(CDF(3), 1+1/10^90) => NaN + NaN*I` | `1.0986122886681096e+90` |
+| 106 | `log(CDF(3), 1-1/10^90) => NaN + NaN*I` | `-1.0986122886681096e+90` |
+| 107 | `log(CDF(3), -1-1/10^90) => -0.3496991525660598*I` | `1.1131269745187053e-91 - 0.34969915256605977*I` |
+| 108 | `log(CDF(3), 1+1/10^300) => NaN + NaN*I` | `1.0986122886681097e+300` |
+| 109 | `log(CDF(3), 1-1/10^300) => NaN + NaN*I` | `-1.0986122886681097e+300` |
+| 110 | `log(CDF(1,2), 1+1/10^90) => NaN + NaN*I` | `8.047189562170502e+89 + 1.1071487177940904e+90*I` |
+| 111 | `log(CDF(1,2), 1-1/10^90) => NaN + NaN*I` | `-8.047189562170502e+89 - 1.1071487177940904e+90*I` |
+| 113 | `log(CDF(1,2), 1+1/10^300) => NaN + NaN*I` | `8.047189562170501e+299 + 1.1071487177940905e+300*I` |
+| 114 | `log(CDF(1,2), 1-1/10^300) => NaN + NaN*I` | `-8.047189562170501e+299 - 1.1071487177940905e+300*I` |
