@@ -56,7 +56,7 @@ _REAL_FLOATS = (("_sage_lang", ("RealNumber", "_RealLiteral")), ("_sage_rdf", ("
 
 
 def _is_polynomial(x):
-    return issubclass(type(x), Polynomial)
+    return type(x) is Polynomial  # (a subclass is declined: its hooks could run)
 
 
 def _from_tokens(ring, r):
