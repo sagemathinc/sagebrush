@@ -1,25 +1,13 @@
 {
  "engine/arith/src/pdivrem.rs ::  :: pub const DIVREM_Q_CAPS: qpoly::Caps = qpoly::Caps { int: crate::zmul::Caps { work: DIVREM_Q_WORK_MAX, ..crate::zmul::CAPS }, reply: qpoly::REPLY_MAX }; #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's fixed caps (zmul's request and peak; its own work cap DIVREM_Q_WORK_MAX = 2^29, calibrated in time) with its lcms and division metered and its memory on the live word ledger; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/pdivrem.rs ::  :: pub const DIVREM_Q_WORK_MAX: u64 = 1 << 29; #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_divrem",
-  "reason": "qpoly_divrem's fixed caps (zmul's request and peak; its own work cap DIVREM_Q_WORK_MAX = 2^29, calibrated in time) with its lcms and division metered and its memory on the live word ledger; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/pdivrem.rs ::  :: pub(crate) use crate::ledger::{EXACT, MAX_BITS}; #0": {
   "class": "none",
@@ -32,15 +20,9 @@
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/pdivrem.rs :: admit_z :: if fixed > cap { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "zpoly_divrem",
-  "reason": "zpoly_divrem's fixed caps (zmul's request, work and peak) with its work metered and its memory on a live word ledger within them; the fixed rows are refused before any work, the ledger's limit at each reservation; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/pdivrem.rs :: admit_z :: let cap = caps.int.peak / 8; #0": {
   "class": "none",
@@ -58,15 +40,9 @@
   "reason": "zpoly_divrem's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/pdivrem.rs :: fault_text :: DivFault::Memory => format!(\"the division's memory needs more than {} bytes ({})\", (plan.fixed + plan.limit).saturating_mul(8), HOW), #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "zpoly_divrem",
-  "reason": "zpoly_divrem's fixed caps (zmul's request, work and peak) with its work metered and its memory on a live word ledger within them; the fixed rows are refused before any work, the ledger's limit at each reservation; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/pdivrem.rs :: norm_len :: pub limit: u64, #0": {
   "class": "none",

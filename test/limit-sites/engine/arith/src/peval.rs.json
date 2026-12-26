@@ -10,15 +10,9 @@
   "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/peval.rs :: admit_b :: if fixed > cap { #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_eval",
-  "reason": "qpoly_eval's fixed caps (zmul's request, work and peak, and the reply's bound from the actual lcm within qpoly's REPLY_MAX) with its work metered on one meter and its memory on the live word ledger; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/peval.rs :: admit_b :: let cap = caps.int.peak / 8; #0": {
   "class": "none",
@@ -26,15 +20,9 @@
   "reason": "qpoly_eval's derived sizes, plumbing (the ledger's and meter's limits, the plan's sizes, the reply's reservation) or a test assertion: refuses nothing itself"
  },
  "engine/arith/src/peval.rs :: fault_text :: DivFault::Memory => format!(\"the evaluation's memory needs more than {} bytes ({})\", (fixed + limit).saturating_mul(8), HOW), #0": {
-  "class": "1+3",
-  "disposition": {
-   "1": "shared",
-   "3": {
-    "followup": "FU-B18-3"
-   }
-  },
+  "class": "none",
   "owner": "qpoly_eval",
-  "reason": "qpoly_eval's fixed caps (zmul's request, work and peak, and the reply's bound from the actual lcm within qpoly's REPLY_MAX) with its work metered on one meter and its memory on the live word ledger; each refusal names the cap and the way around it"
+  "reason": "checks the caps it is given; the ops give none (NO_CAPS, #25226 and #25247: the memory ledger decides), only a call within fixed caps (the tests) does"
  },
  "engine/arith/src/peval.rs :: fault_text :: fn fault_text(f: DivFault, work: u64, fixed: u64, limit: u64) -> String { #0": {
   "class": "none",
