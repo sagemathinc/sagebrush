@@ -599,6 +599,6 @@ assert(!recordProblems(undefined).some((q) => trackGrowth.test(q)), "a record pr
   const r = spawnSync(process.execPath, [new URL("./size-measure.mjs", import.meta.url).pathname, "--census", "--root", empty], { encoding: "utf8" });
   rmSync(empty, { recursive: true });
   assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /Error: .*(isn't built|not built|recording requires node|web\/dist|build)/);
+  assert.match(r.stderr, /[Ee]rror: .*(isn't built|not built|recording requires node|web\/dist|build)/);
 }
 console.log("test-size-measure: stateless boundaries, records, normalization, transitions and CI all pass");

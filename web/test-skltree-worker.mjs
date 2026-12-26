@@ -135,6 +135,13 @@ try {
   const caught = (code) => `try:\n    ${code}\nexcept Exception as e:\n    print(type(e).__name__, e)\n`;
   const noIndex = await without(".json", caught("import _algos"));
   check(noIndex.error === null && /^ImportError Could not fetch .*algos/.test(noIndex.stdout), `without the packs' index an ImportError (${JSON.stringify(noIndex).slice(0, 300)})`);
+  // (what calls no kernel needs none of it: the distances, and the modules' plain functions)
+  const plain = await without(".json", `from scipy.spatial.distance import cdist, pdist
+from scipy.cluster import hierarchy
+from sagebrush import kmeans
+print(pdist([[0, 0], [3, 4]]).tolist(), cdist([[0]], [[3]], "sqeuclidean").tolist(), hierarchy.is_valid_linkage([[0.0, 1.0, 3.0, 2.0]]))
+`);
+  check(plain.error === null && plain.stdout === "[5.0] [[9.0]] True\n", `without the packs' index the distances and the plain functions work (${JSON.stringify(plain).slice(0, 300)})`);
   const noArea = await without(".wasm", `import numpy as np\nfrom sagebrush import kmeans\nP = np.eye(3)\n` + caught("kmeans.fit(P, P[:2])"));
   check(noArea.error === null && /^RuntimeError Could not fetch .*algos/.test(noArea.stdout), `without an area's module a RuntimeError (${JSON.stringify(noArea).slice(0, 300)})`);
   const r = await run(PROGRAM);
