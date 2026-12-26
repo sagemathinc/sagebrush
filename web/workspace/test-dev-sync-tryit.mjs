@@ -5,7 +5,8 @@
 // self-signed certificate; the front serves web/dist with its _headers and passes the sync API, the account socket and
 // /__files to core's reference server (web/sync-protocol/reference-server.ts), in this process.  Each browser signs in
 // (the reference server's /auth/dev sets the real __Host- session cookie) and then does what a person does:
-//   2. Files sidebar, Storage…, "Turn on sync…" (the confirm accepted), then a reload: the sidebar says "Synced";
+//   2. Files sidebar, Storage…, "Turn on sync…": the first browser makes the account's keys and saves its recovery code,
+//      the second is set up from it, its digits typed there (ref-chain.mjs); then a reload: the sidebar says "Synced";
 //   3. the Files sidebar's New makes a notebook with the journal on (it was refused); a notebook made with File, New
 //      and typed in one browser is listed in the other, which, clicking it in Files before any of its history has
 //      arrived (the front holds that browser's `changed`), says "Downloading SyncTest…", writes nothing and asks for
@@ -31,6 +32,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReferenceServer, SESSION_COOKIE } from "../sync-protocol/reference-server.ts";
+import { chainRoutes, turnOn } from "./ref-chain.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.SITE ?? join(here, "..", "dist");
@@ -76,7 +78,7 @@ const headersFor = (p) => rules.filter((r) => (r.pat.endsWith("*") ? p.startsWit
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".txt": "text/plain", ".md": "text/plain", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 
 // ---- the server, and the front
-const ref = new ReferenceServer();
+const ref = new ReferenceServer(), chain = chainRoutes(ref);
 // (a browser's network cut at the front: its session's requests refused and its socket closed, as offline)
 const cut = new Set(), holdChanged = new Set();
 const sockets = new Set();
@@ -88,6 +90,7 @@ const front = Bun.serve({
     if (s && cut.has(s) && (p.startsWith("/api/") || p.startsWith("/__files/"))) return new Response("offline", { status: 503 });
     if (p === "/api/sync/v1/account") return server.upgrade(req, { data: { cookie: req.headers.get("cookie"), session: s } }) ? undefined : new Response("no", { status: 400 });
     if (p === "/api/share/me") return s ? Response.json({ account_id: ACCOUNT }) : Response.json({ error: "sign in first" }, { status: 401 });
+    if (p.startsWith("/api/sync/v1/e2e/")) return chain(req, s ? ACCOUNT : null);
     if (p === "/auth/dev" || p.startsWith("/api/sync/") || p.startsWith("/__files/")) {
       const h = new Headers();
       // (content-length too: the reference server checks a blob's PUT against it, as the site's server does; a Request
@@ -220,20 +223,14 @@ try {
   const PRE = [["/PreSyncA1.ipynb", "pre_a1 = 11"], ["/PreSyncA2.ipynb", "pre_a2 = 22"]];
   for (const b of [A, B]) obs(`${b.name} makes /Both.ipynb before sync`, await b.ev(`${W}.create("/Both.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: ${J("both = " + J(b.name))} }] } }).then((e) => e.path, (e) => "refused: " + (e?.message ?? e))`));
   for (const [p, code] of PRE) obs(`A makes ${p} before sync`, await A.ev(`${W}.create(${J(p)}, { content: { mode: "python", cells: [{ id: "c1", code: ${J(code)} }] } }).then((e) => e.path, (e) => "refused: " + (e?.message ?? e))`));
-  // ---- 2. sync turned on in each: Storage…, Turn on sync…, the confirm accepted; more than 20 s after the pages loaded
+  // ---- 2. sync turned on in each: Storage…, Turn on sync…, its steps done; more than 20 s after the pages loaded
   // (a page's notebook sync, decided at its load, would wait only that long for its sync client to start; turned on
   // later, it still turns on, step 2a)
   await sleep(22_000);
   for (const b of [A, B]) {
-    check(await b.until(`!!document.querySelector("#wssidebar .fh button[aria-label=More]")`, 10_000), `${b.name}: the Files sidebar is shown`);
-    await b.ev(`document.querySelector("#wssidebar .fh button[aria-label=More]").click()`);
-    check(await b.until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Storage…")`, 5000), `${b.name}: ⋯ offers Storage…`);
-    await b.ev(`[...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Storage…").click()`);
-    check(await b.until(`[...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Turn on sync…" && !x.disabled)`, 15_000), `${b.name}: the Storage panel offers "Turn on sync…"`);
-    await b.click("Turn on sync…");
-    const on = await b.until(`[...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Turn off sync here")`, 20_000);
+    const how = await turnOn(b, A);
     obs(`${b.name}'s dialogs`, b.dialogs.splice(0));
-    check(on, `${b.name}: sync is on ("Turn off sync here" offered)`);
+    check(how === (b === A ? "first" : "added"), `${b.name}: sync is on ("Turn off sync here" offered), ${b === A ? "the recovery code saved" : "set up from A"} (${how})`);
     obs(`${b.name}'s sync line after turning on`, await b.syncLine());
   }
   // ---- 2a. before any reload: each page's notebook sync turns on by itself once sync is on and its client runs (it
@@ -308,10 +305,15 @@ try {
   check(!!made && (await A.until(`window.sagebrush.permissions()?.doc === ${J(made)}`, 10_000)), "A: the sidebar's new notebook opens once its name is settled");
   // (what B is told while its `changed` are held is dropped, never sent later, so nothing A types may still be on its way
   // when B asks: B's one pull would get the notebook without it, and nothing would say there's more)
-  const onServer = async (doc, text, ms = 20_000) => {
-    const has = () => (ref.accounts?.get(ACCOUNT)?.docs?.get(doc)?.batches ?? []).some((b) => Buffer.from(b.body).includes(text));
-    for (const end = Date.now() + ms; !has() && Date.now() < end; ) await sleep(50);
-    return has();
+  // (what it holds is sealed: so, sent is a document whose patches have stopped coming)
+  const onServer = async (doc, ms = 20_000) => {
+    const count = () => ref.accounts?.get(ACCOUNT)?.docs?.get(doc)?.head ?? 0;
+    for (let end = Date.now() + ms, was = 0, since = Date.now(); Date.now() < end; await sleep(50)) {
+      const n = count();
+      if (n !== was) { was = n; since = Date.now(); }
+      if (n > 0 && Date.now() - since > 2000) return true;
+    }
+    return false;
   };
   // (B's `changed` held from here: it will list A's next notebook with none of its history, as one still arriving)
   holdChanged.add(B.session);
@@ -327,7 +329,7 @@ try {
   const path3 = (await notebooks()).find((x) => x.ref === ref3)?.path;
   obs("A's new notebook", { named, path: path3 });
   check(await B.until(row(path3), 20_000), `B's Files list ${path3} within 20 s`);
-  check(await onServer(ref3, "x = 1"), "A's x = 1 is on the server before B asks for the notebook (within 20 s)");
+  check(await onServer(ref3), "A's x = 1 is on the server before B asks for the notebook (within 20 s)");
   // (B opens it as a person does: its row in Files, clicked.  First with none of its history: "Downloading…", said,
   // nothing written, B's own notebook left as it was)
   const hasRecord = (b) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { try { const g = r.result.transaction("notebooks").objectStore("notebooks").get(${J(ref3)}); g.onsuccess = () => { ok(g.result ? { cells: (g.result.cells ?? []).length, j: g.result.j ?? null } : null); r.result.close(); }; g.onerror = () => ok("error"); } catch (e) { ok(String(e)); } }; r.onerror = () => ok("no db"); })`);
@@ -489,7 +491,7 @@ try {
   await sleep(1500);
   const path7 = (await notebooks()).find((x) => x.ref === ref7)?.path;
   check(await B2.until(row(path7), 20_000), `B2's Files list ${path7}`);
-  check(await onServer(ref7, "w = 7"), "A's w = 7 is on the server before B2 asks for the notebook (within 20 s)");
+  check(await onServer(ref7), "A's w = 7 is on the server before B2 asks for the notebook (within 20 s)");
   const click7 = () => B2.ev(`[...document.querySelectorAll("#wssidebar .frow")].find((r) => r.dataset.path === ${J(path7)})?.click()`);
   await click7();
   check(await B2.until(`/Downloading .*…/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 10_000), "B2, with none of its history: \"Downloading…\" said (and clicked again while it waits, below: one wait)");
