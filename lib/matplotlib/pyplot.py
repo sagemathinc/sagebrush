@@ -8137,9 +8137,20 @@ def _labelrotation(r):
     return float(angle if angle is not None else 0) % 360
 
 
+# (the advances of a digit, a point and a minus sign in Agg's DejaVu Sans, by size: _text_metrics' SIZES)
+_NUMBER_ADVANCES = {5.79: (5, 3, 7), 6.94: (6, 3, 8), 10.0: (9, 4, 12), 12.0: (11, 5, 14), 14.4: (13, 6, 17), 17.28: (15, 8, 20)}
+
+
 def _tick_text_extent(s, px, bold=False):
     # (width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
-    # measures DejaVu Sans (_tight_layout's measure)
+    # measures DejaVu Sans (_tight_layout's measure). A plain number's is worked out here, the same, so that a first
+    # figure doesn't load the tables for it (at 8.33 points a digit is higher than the line: left to them)
+    size = round(px / PT, 6)
+    if not bold and size != 8.33 and not s.strip("0123456789.\u2212"):
+        of = _NUMBER_ADVANCES.get(size)
+        d, p, m = of or [round(v * 64 * (px / PT) / 10.0) / 64 for v in _NUMBER_ADVANCES[10.0]]
+        points, minus = s.count("."), s.count("\u2212")
+        return (len(s) - points - minus) * d + points * p + minus * m, 1556 * px / 2048, float(px)
     from matplotlib._tight_layout import _line_extents
     w, a, below, _ = _line_extents(s, px / PT, 100, bold)
     return w, a, a + below
