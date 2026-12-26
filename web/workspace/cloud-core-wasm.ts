@@ -103,6 +103,7 @@ async function instance() {
 function repository(call: Awaited<ReturnType<typeof instance>>): Repo {
   return {
     async loadIndex(ids, fetch) { await call({ op: "loadIndex", ids }, fetch); },
+    async mergeIndex(ids, fetch) { return (await call({ op: "mergeIndex", ids }, fetch)).bytes[0]; },
     async snapshot(id, fetch) { return (await call<Snapshot>({ op: "snapshot", id }, fetch)).meta; },
     async list({ id }, dir, fetch) {
       const { meta } = await call<Node[]>({ op: "list", id, dir }, fetch);
