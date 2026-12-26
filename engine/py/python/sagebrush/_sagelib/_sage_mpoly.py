@@ -6384,6 +6384,13 @@ class MFraction:
         (-2*x1*x2 + x0 + x1)/(x1 + x2)
         sage: h(1, 2, 3)
         -9/5
+
+    Over a real or complex field nothing is cancelled, as in Sage::
+
+        sage: x, y = RR['x,y'].gens(); (x/3 + y)/(x/7 + 1), (x*y)/(2*x), (x^2 - y^2)/(x - y)
+        ((0.333333333333333*x + y)/(0.142857142857143*x + 1.00000000000000), x*y/(2.00000000000000*x), (x^2 - y^2)/(x - y))
+        sage: q = y/(2*x); q + 1/x, q - q + x, (q*x).parent() is q.parent()
+        ((x*y + 2.00000000000000*x)/(2.00000000000000*x^2), x, True)
     """
 
     __slots__ = ("_num", "_den")
@@ -6433,7 +6440,7 @@ class MFraction:
         return bool(self._num)
 
     def __repr__(self):
-        if self._den == 1:
+        if self._den == 1 or not self._num._d:
             return repr(self._num)
         # as Sage: parentheses unless atomic (a numerator without + or -,
         # a denominator without + - * /)
@@ -6453,7 +6460,7 @@ class MFraction:
             (\\frac{u^{10}}{v^{15}}, \\frac{u + 1}{u v^{10}}, \\frac{-u}{v})
         """
         from _sage_expr import latex
-        if self._den == 1:
+        if self._den == 1 or not self._num._d:
             return str(latex(self._num))
         return "\\frac{%s}{%s}" % (latex(self._num), latex(self._den))
 
@@ -6493,6 +6500,8 @@ class MFraction:
         a, b = t
         if not isinstance(a, MFraction):
             return a + b
+        if _ring_kind(a._num._ring._base) in ("real", "complex") and not (a._num._d and b._num._d):
+            return a if a._num._d else b  # (nothing is cancelled there: 0/(2.0*x) + x is x)
         return MFraction(a._num * b._den + b._num * a._den, a._den * b._den)
 
     def __radd__(self, o):

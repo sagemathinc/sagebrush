@@ -79,6 +79,15 @@ def _scalar(c):
     return _info(P) if is_inexact_field(P) else None
 
 
+def _inexact_parent(c):
+    """The field of an inexact number c: RDF for a Python float and CDF for a Python complex,
+    whose parents are Python's types; None for another number."""
+    if type(c) in (float, complex):
+        return _field(*_scalar(c))
+    P = _sa().parent(c)
+    return P if is_inexact_field(P) else None
+
+
 def _coarser(A, B):
     """The real field where neither of the real fields A and B is the other's: at the
     coarser precision, to the nearest unless both round another way."""
@@ -907,7 +916,7 @@ class PolynomialInexact:
         s = _scalar(other)
         if s is None:
             return None
-        S = self._ring_over(_meet_scalar(R._base, s, _sa().parent(other)))
+        S = self._ring_over(_meet_scalar(R._base, s, _inexact_parent(other)))
         o = PolynomialInexact(S, [_conv(S._base, other)] if s != "I" else [S._base(0, 1)])
         a = self._in(S)
         return (o, a) if rev else (a, o)
@@ -985,11 +994,11 @@ class PolynomialInexact:
             return NotImplemented
         if type(other) is complex and not self._complex_divides():
             _refuse_types(self, other)
-        S = self._ring_over(_meet_scalar(self._ring._base, s, _sa().parent(other)))
+        S = self._ring_over(_meet_scalar(self._ring._base, s, _inexact_parent(other)))
         F = S._base
         if s not in ("I", "exact") and s[2] < _info(self._ring._base)[2] and _nonzero(other):
             # (the inverse in the coarser number's own field, with its rounding)
-            P = _field(*s) if type(other) in (float, complex) else other.parent()
+            P = _inexact_parent(other)
             return self._in(S)._scale(_conv(F, _inverse(P, _conv(P, other))))
         c = F(0, 1) if s == "I" else _conv(F, other)
         return self._in(S)._divide(c)
@@ -1202,6 +1211,10 @@ class PolynomialInexact:
             sage: f = 1.5*t^2 - 2*t + 1
             sage: f(1/3), f(CC(0, 1)), f(SR.var('x')), f(t + 1)
             (0.500000000000000, -0.500000000000000 - 2.00000000000000*I, 1.50000000000000*x^2 - 2.00000000000000*x + 1.00000000000000, 1.50000000000000*t^2 + t + 0.500000000000000)
+            sage: g = polygen(RealField(100), 't'); h = (g - 1)*(g^2 + 1/3); h(RR(1)) == 0, h.subs({g: 1}), h(complex(1))
+            (True, 0.00000000000000000000000000000, 0.0)
+            sage: from fractions import Fraction; f(Fraction(1, 3)), h(Fraction(1, 1))  # sagebrush only (a TypeError in Sage)
+            (0.500000000000000, 0.00000000000000000000000000000)
         """
         # (as Sage: a value given by position wins over the real fields and is refused
         # beside the variable's keyword over RDF and the complex ones, other keywords are
@@ -1219,6 +1232,8 @@ class PolynomialInexact:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
+        if isinstance(x, complex) and hasattr(x, "dtype") and type(self._ring._base).__name__ == "RealField_":
+            x = complex(x)  # (NumPy's complex128, which a RealField(p) number doesn't multiply)
         f = _foreign(x)
         if f is not None:
             embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
@@ -1236,9 +1251,9 @@ class PolynomialInexact:
         if s is not None and s != "I":
             # (the field of a value is as for two polynomials, the coefficients' on the
             # left: RealField(100)[t] at RDF(2) is in RDF, RR[t] at RDF(2) in RR)
-            F = self._ring._base if s == "exact" else _meet_rings(self._ring._base, _sa().parent(x) if type(x) not in (float, complex) else _field(*s))
-            if placed and s != "exact" and _mixed(self._ring._base, x):
-                v = _horner(self._c, x, self._ring._base, F)
+            F = self._ring._base if s == "exact" else _meet_rings(self._ring._base, _inexact_parent(x))
+            if placed and self._c and not any(_info(self._ring._base)[:2]) and not any(_info(F)[:2]):
+                v = _placed(self._c, x, self._ring._base, F)
                 if v is not None:
                     return v
             x = _conv(F, x)
@@ -1450,31 +1465,73 @@ def _reciprocal(c):
         return None
     if s == "exact":
         return _sa().QQ(1) / c
-    P = _field(*s) if type(c) in (float, complex) else c.parent()
+    P = _inexact_parent(c)
     return ~P(c) if s[1] else P(1) / P(c)
 
 
-def _mixed(A, x):
-    """Whether x is an element of another RealField(p, rnd=...) than the field A, one too."""
-    P = _sa().parent(x)
-    if P is A or any(_info(A)[:2]) or type(x) is float or any(_info(P)[:2]):
-        return False
-    return (_rounding(P), P.precision()) != (_rounding(A), A.precision())
-
-
-def _horner(cs, x, A, F):
-    """The value at the number x of the polynomial with the coefficients cs in A, in the
-    field F: at F's precision, each step rounded once and the way A rounds, as Sage (so
-    RR[t] at a number that is rounded down is not: (t + 1/3)(0) is the nearest number to
-    1/3).  None for an infinity or a NaN."""
-    if not cs or any(c.is_infinity() or c.is_NaN() for c in [x, *cs]):
+def _placed(cs, x, A, F):
+    """The value at the real number x, given by position, of the polynomial with the coefficients
+    cs in the real field A, in the field F: at F's precision, each step rounded once and the way A
+    rounds, as Sage.  At 1 the coefficients are added up from the constant one, at -1 the even ones,
+    from which the odd ones are taken: a root there is found also where Horner's rule leaves a
+    rounding error, as (t - 1)*(t^2 + 1/3) over RealField(100) at RR(1).  None where Horner's rule
+    in F gives the same, and for an infinity or a NaN."""
+    unit = 1 if x == 1 else -1 if x == -1 else 0
+    P = _inexact_parent(x)
+    if F is A and (P is None or P is A or _info(P)[0]):
+        # (an integer, a rational and an element of RDF or a Python float are taken into A first)
+        if not unit:
+            return None
+        x = A(x)
+    if any(c.is_infinity() or c.is_NaN() for c in (x, *cs)):
         return None
-    W = _sa().RealField(F.precision(), rnd=_rounding(A))
-    x = x.exact_rational()
-    v = W(cs[-1])
-    for c in reversed(cs[:-1]):
-        v = W(W(v.exact_rational() * x).exact_rational() + c.exact_rational())
-    return F(v)
+    prec, way = int(F.precision()), _rounding(A)
+    # (a number n*2^e as (sign, n, e), with the sign of a zero)
+    parts = lambda c: [int(k) for k in c.sign_mantissa_exponent()]
+    x, cs = parts(x), [parts(c) for c in cs]
+
+    def rounded(s, n, e):
+        k = n.bit_length() - prec
+        if k <= 0:
+            return s, n, e
+        q, r = n >> k, n & ((1 << k) - 1)
+        if way == "RNDN":
+            up = r > 1 << k - 1 or r == 1 << k - 1 and q & 1
+        else:
+            up = r and (way == "RNDA" or way == "RNDU" and s > 0 or way == "RNDD" and s < 0)
+        return s, q + 1 if up else q, e + k
+
+    def add(a, c, sign=1):
+        (s, n, e), (u, m, f) = a, c
+        u *= sign
+        if n and m:
+            # (a number far below the other's last bit: a bit well below it rounds the same way)
+            low = max(e, f) - prec - 64
+            if e + n.bit_length() < low:
+                n, e = 1, low
+            elif f + m.bit_length() < low:
+                m, f = 1, low
+        else:
+            e, f = (e, e) if n else (f, f)
+        g = min(e, f)
+        t = s * (n << e - g) + u * (m << f - g)
+        # (0 is -0 from two of them, and from opposite numbers where the field rounds down)
+        return rounded((1 if t > 0 else -1) if t else s if s == u and not n else -1 if way == "RNDD" else 1, abs(t), g)
+
+    v = rounded(*(cs[0] if unit else cs[-1]))
+    if unit == 1:
+        for c in cs[1:]:
+            v = add(v, c)
+    elif unit:
+        for c in cs[2::2]:
+            v = add(v, c)
+        for c in cs[1::2]:
+            v = add(v, c, -1)
+    else:
+        for c in reversed(cs[:-1]):
+            v = add(rounded(v[0] * x[0], v[1] * x[1], v[2] + x[2]), c)
+    r = F(v[1]) * F(2) ** v[2]
+    return r if v[0] > 0 else -r
 
 
 def _add(a, b):
