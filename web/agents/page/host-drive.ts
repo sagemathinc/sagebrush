@@ -10,7 +10,7 @@ import { accessStore, type AccessStore, type CopyAccess } from "../../workspace/
 import { copyKeys, type CopyKeys, type Sealed } from "../../workspace/hostlink/copy-keys";
 import { DRIVE_API, hostCopy, type HostCopy } from "../../workspace/hostlink/host-copy";
 import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
-import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { copyHidden, HOSTS_FORGOTTEN, inDoubt } from "../../workspace/hostlink/sign-out";
 import { signedInAgain, signInAgainUrl } from "../../workspace/sign-in-again";
 import { sizeText } from "../../workspace/files-tree";
 import { toast } from "./dom";
@@ -111,8 +111,16 @@ const tell = () => { for (const f of [...onDrive]) try { f(); } catch {} };
 // (when it was saved is said as minutes ago)
 setInterval(() => { if (document.visibilityState === "visible") tell(); }, 60_000);
 
+/** While nobody is signed in here, or it isn't certain who is, a saved copy is neither read, changed nor deleted, whatever
+ *  was open or on its way before: this stops it, with the words for it. */
+export function onlyOwner(): void { if (copyHidden()) throw new Error(inDoubt() ? "Checking who is signed in here. Try again in a moment." : "Sign in first."); }
+/** …asked before it, and before what it gave is anybody's. */
+const owners = <A extends unknown[], T>(f: (...a: A) => Promise<T>) => async (...a: A): Promise<T> => { onlyOwner(); const r = await f(...a); onlyOwner(); return r; };
 /** The host's saved copy, for its Files location. */
-export const copyOf = (host: string): HostCopy => hostCopy(host, opens, () => import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href));
+export function copyOf(host: string): HostCopy {
+  const c = hostCopy(host, opens, () => import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href));
+  return { ...c, look: owners(c.look), list: owners(c.list), read: owners(c.read), version: owners(c.version), earlier: owners(c.earlier), readPast: owners(c.readPast) };
+}
 /** Only these hosts' copies can still be opened here. */
 export const keepCopies = (hosts: Set<string>) => access.keepOnly(hosts);
 
@@ -131,6 +139,7 @@ function askSite(again = false): Promise<Site | null | undefined> {
 }
 const SILENT = "The site didn't answer. Try again.";
 async function post(what: string, host: string, more: { grant?: string } = {}): Promise<any> {
+  onlyOwner();
   const r = await fetch(DRIVE_API + what, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ host, ...more }) });
   const v = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 401 ? "Sign in first." : String(v?.error ?? `The site answered ${r.status}.`));
@@ -263,6 +272,7 @@ function backWords(r: NonNullable<Status["restore"]>, home: string): string {
 
 /** The saving of a host's folder: turned on for one (`path`, in its Files), or seen to. */
 export function openDriveDialog(record: HostRecord, path?: string) {
+  if (copyHidden()) return;
   const L = linkOf(record), id = record.id;
   const d = el("dialog", { className: "arts-dlg sb-drive-dlg" });
   const body = el("div"), msg = el("p", { className: "sb-hosts-msg", role: "status" });
@@ -275,7 +285,7 @@ export function openDriveDialog(record: HostRecord, path?: string) {
   const say = (t: string) => { msg.textContent = t; };
   const fail = (e: unknown) => say(String((e as Error)?.message ?? e).slice(0, 300));
   /** `run`, its button off till it's over */
-  const doing = (run: () => Promise<unknown>) => async (b: HTMLButtonElement) => { b.disabled = true; say(""); try { await run(); } catch (e) { fail(e); } finally { b.disabled = false; } };
+  const doing = (run: () => Promise<unknown>) => async (b: HTMLButtonElement) => { b.disabled = true; say(""); try { onlyOwner(); await run(); } catch (e) { fail(e); } finally { b.disabled = false; } };
   const set = async (method: string, params: unknown = {}) => { await heard(L, await call<Status>(L, method, params)); };
 
   function choose() {
@@ -469,7 +479,7 @@ export function openDriveDialog(record: HostRecord, path?: string) {
 // (a host forgotten here: its copy stays in the account, and this browser can't open it any more; asked, not decided)
 onForgot.add((h) => void (async () => {
   const now = await askSite(true), s = now === undefined ? has : now;
-  if (!s?.hosts.some((x) => x.host === h.id)) return;
+  if (copyHidden() || !s?.hosts.some((x) => x.host === h.id)) return;
   const kept = sealed.get(h.id) === "sealed";
   const d = el("dialog", { className: "arts-dlg sb-drive-dlg" }), msg = el("p", { className: "sb-hosts-msg", role: "status" });
   d.append(el("h3", { textContent: "Delete its saved copy too?" }), el("p", { textContent: kept ? `The folder of ${h.name} saved in Cloud stays, and opens here read only.` : `The folder of ${h.name} saved in Cloud can't be opened in this browser any more. Another browser paired with the host still can.` }), msg,
