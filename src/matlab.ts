@@ -677,12 +677,12 @@ class Parser {
       }
       this.next();
       this.expect("=");
-      name = this.ident();
+      name = this.definedName();
     } else {
       name = this.ident();
       if (this.eat("=")) {
         outs = [name];
-        name = this.ident();
+        name = this.definedName();
       }
     }
     // (a property accessor's name: get.x)
@@ -724,6 +724,12 @@ class Parser {
     if (nested.length) f.nested = nested;
     if (jit) f.jit = true;
     return f;
+  }
+
+  /** the name of a function being defined; a class's method may be called end, what `end` in an index of its objects is */
+  private definedName(): string {
+    if (this.at("end") && this.peek(1).t === "op" && this.peek(1).v === "(") return this.next().v;
+    return this.ident();
   }
 
   /** whether the file starts with classdef (after blank lines and comments) */
@@ -1543,9 +1549,13 @@ class Emitter {
    * functions evaluated once, when the class is first used, and the class defined from all of it */
   classFile(cd: ClassDefAst, path: string, qual = cd.name): string {
     this.emit("import _matlab as _m");
-    for (const f of cd.locals) this.funcDef(f);
     const methods: string[] = [];
     this.ownIndex = /[\\/]@[^\\/]+[\\/][^\\/]+$/.test(path) || [...cd.methods.map((m) => m.f.name), ...cd.sigs.map((s) => s.name)].some((n) => n === "subsref" || n === "subsasgn");
+    // (the file's local functions: where the class has its own indexing, they index its objects as its methods do)
+    if (this.ownIndex) { this.classCtx = qual; this.helper = true; }
+    for (const f of cd.locals) this.funcDef(f);
+    this.classCtx = null;
+    this.helper = false;
     cd.methods.forEach((m, k) => {
       this.classCtx = qual;
       const self = m.f.name === cd.name && m.f.outs.length ? m.f.outs[0] : undefined;
@@ -1980,7 +1990,7 @@ class Emitter {
     if ((e.k === "index" && e.brace) || e.k === "field" || e.k === "dynfield") {
       // a comma-separated list, c{:} or s.a of a struct array: each value becomes ans in turn and
       // is displayed, as MATLAB shows idx{:} (none for an empty list)
-      this.emit(`for ${t} in ${this.csList(e, scope)}:`);
+      this.emit(`for ${t} in ${this.csList(e, scope, true)}:`);
       this.indent(() => {
         this.emit(`if ${t} is not _m.NOVAL:`);
         this.indent(() => {
@@ -2001,7 +2011,7 @@ class Emitter {
     } else if (e.k === "index" && e.brace) {
       // (c{:} and the like, a comma-separated list: each value is ans in turn, and
       // displayed so, as MATLAB shows idx{:})
-      this.emit(`for ${t} in ${this.csList(e, scope)}:`);
+      this.emit(`for ${t} in ${this.csList(e, scope, true)}:`);
       this.indent(() => {
         scope.vars.add("ans");
         this.emit(`ans = _m.cp(${t})`);
@@ -2065,7 +2075,7 @@ class Emitter {
     let code: string;
     if (r.k === "index" && !r.brace) code = this.indexExpr(r, scope, n);
     else if (r.k === "id" && !this.isVar(r.name, scope)) code = `_m.call(${this.lookup(r.name, scope)}, [], ${n})`;
-    else if (r.k === "index" && r.brace) code = `_m.cps(${this.csList(r, scope)})`;
+    else if (r.k === "index" && r.brace) code = `_m.brace_n(${this.onceBase(r.frame, this.expr(r.e, scope, true))}, ${this.argList(r.args, scope)}, ${n}${this.braceCtx()})`;
     else if (r.k === "field" || r.k === "dynfield") {
       // (a method is called for all n)
       const name = r.k === "field" ? JSON.stringify(r.name) : `_m.fieldname(${this.expr(r.name, scope)})`;
@@ -2099,7 +2109,7 @@ class Emitter {
     const name = pyName(lv.name);
     const base = scope.fn || scope.persistents.has(lv.name) ? name : `(${name} if ${inWorkspace(name)} else None)`;
     const path = lv.path.map((p) => `("f", ${JSON.stringify((p as Extract<Expr, { k: "field" }>).name)})`);
-    return path.length ? this.peekCall(base, `[${path.join(", ")}]`) : base;
+    return path.length ? this.peekCall(base, `[${path.join(", ")}]`, false) : base;
   }
 
   /** the value of lv's variable that an assignment to a part of it changes, None when there is none */
@@ -2227,13 +2237,19 @@ class Emitter {
     this.afterAssign(lv.name, scope);
   }
 
-  /** the value at a path, for its `end`s: in a class's methods, with the class for its access checks */
-  peekCall(base: string, path: string): string {
-    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
+  /** the value at a path, for its `end`s (forEnd: a class's own subsref gives it), or for growsSelf: in a class's
+   * methods, with the class for its access checks */
+  peekCall(base: string, path: string, forEnd = true): string {
+    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${this.ctxLit()}` : forEnd ? ", None" : ""}${forEnd ? ', "end"' : ""})`;
   }
 
   private ctxLit(): string {
     return JSON.stringify(this.classCtx + (this.helper ? ">" : ""));
+  }
+
+  /** ctxArg for c{...}, which only a class with its own indexing reads differently */
+  braceCtx(): string {
+    return this.ownIndex ? this.ctxArg() : "";
   }
 
   /** the class whose methods this is in, as a last argument, for access to its private methods */
@@ -2337,7 +2353,8 @@ class Emitter {
     // (in a class's methods, resolution knows the class: a private method dispatches there, and only there)
     // (nargin and nargout, where they are called, nargin() or nargin;, and narginchk and nargoutchk read the counts of
     // the function they are in: _m.counted)
-    const counts = (f: string) => scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
+    // (builtin in a class's methods: with the class's access)
+    const counts = (f: string) => name === "builtin" && this.classCtx && !imported ? `_m.builtin_in(${f}, ${this.ctxLit()})` : scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = this.impLit(scope);
       return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${this.ctxLit()}${this.pvArg()})`);
@@ -2433,9 +2450,10 @@ class Emitter {
       case "index":
         if (e.brace) {
           const base = this.onceBase(e.frame, this.expr(e.e, scope, true));
-          return `_m.brace${suffix}(${base}, ${this.argList(e.args, scope)})`;
+          return `_m.brace${suffix}(${base}, ${this.argList(e.args, scope)}${this.braceCtx()})`;
         }
-        return this.indexExpr(e, scope, "1");
+        // (the base of a further index: nargout True, _m.paren)
+        return this.indexExpr(e, scope, isBase === true ? "True" : "1");
       case "field": {
         // (a chain on a top-level variable clear may have removed: the variable's chain while it exists, read as any
         // variable's; else the name's, whose member is called when named alone; one of the two runs)
@@ -2657,16 +2675,17 @@ class Emitter {
     return `[${parts.join(", ")}]`;
   }
 
-  /** the values of c{...} or s.f as a list (a comma-separated list) */
-  csList(a: Expr, scope: Scope): string {
+  /** the values of c{...} or s.f as a list (a comma-separated list; stmt: a statement by itself) */
+  csList(a: Expr, scope: Scope, stmt = false): string {
+    const s = stmt ? "st" : "cs";
     if (a.k === "index" && a.brace) {
       const base = this.onceBase(a.frame, this.expr(a.e, scope, true));
-      return `_m.brace_cs(${base}, ${this.argList(a.args, scope)})`;
+      return `_m.brace_${s}(${base}, ${this.argList(a.args, scope)}${this.braceCtx()})`;
     }
     // (in a class's methods, with its access)
     const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
-    if (a.k === "field") return `_m.field_cs(${this.fieldBase(a.e, scope)}, ${JSON.stringify(a.name)}${ctx})`;
-    if (a.k === "dynfield") return `_m.field_cs(${this.fieldBase(a.e, scope)}, _m.fieldname(${this.expr(a.name, scope)})${ctx})`;
+    if (a.k === "field") return `_m.field_${s}(${this.fieldBase(a.e, scope)}, ${JSON.stringify(a.name)}${ctx})`;
+    if (a.k === "dynfield") return `_m.field_${s}(${this.fieldBase(a.e, scope)}, _m.fieldname(${this.expr(a.name, scope)})${ctx})`;
     return `[${this.expr(a, scope)}]`;
   }
 

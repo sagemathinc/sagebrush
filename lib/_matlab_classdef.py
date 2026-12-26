@@ -5,8 +5,11 @@ file, or the first call of a built-in only objects have (properties, methods, is
 
 What a class file uses that Sagebrush doesn't do yet is refused when the class loads, with a clear error, never
 ignored: superclasses (handle classes and inheritance), events, enumerations, property validation, Dependent and
-Abstract members, property get and set methods, and overloaded indexing: a class with a method subsindex when it is
-loaded, one with subsref or subsasgn where MATLAB would call the method (guard).
+Abstract members, property get and set methods, and a method subsindex.
+
+A class's own subsref and subsasgn are called where code outside the class indexes its objects ("a class's own indexing"
+below): once, with the whole chain, from the object on. What MathWorks' pages leave open there is refused (guard,
+count).
 """
 
 import os as _os
@@ -56,6 +59,9 @@ def field_one(obj, name, ctx):
     whose method asks, with that class's access)"""
     if type(obj) is _m.Struct or type(obj) is _m.HandleArr:
         return _m.cs_one(_m.field_cs(obj, name), "dot")
+    p = _m._pend(obj, "f", name, ctx)
+    if p is not None:
+        return value(p)
     if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
         return _m.cs_one(_m.field_cs(obj, name, ctx), "dot")
     return _m.cfield(obj, name, ctx)
@@ -133,7 +139,7 @@ _PENDING = []
 
 
 def _note_indexing(cd, mname):
-    """a method called mname: one that would change what obj(k), obj{k} and obj.name mean is noted, for guard; one that
+    """a method called mname: one that changes what obj(k), obj{k} and obj.name mean is noted; one that
     would change what x(obj) means is refused"""
     if mname == "subsindex":
         _refuse(cd.name, "overloaded indexing (the method subsindex)")
@@ -142,10 +148,10 @@ def _note_indexing(cd, mname):
 
 
 def guard(cd, mname, ctx=None):
-    """refuses indexing an object of class cd where MATLAB would call the class's own subsref or subsasgn (mname). In
-    the class's own methods (ctx, the class whose method the code is in) indexing is the built-in one; a helper
-    function in a method's file (ctx "Name>", src/matlab.ts) is no method"""
-    if mname in cd.indexing and ctx != cd.name:
+    """refuses indexing an object of class cd that has its own subsref or subsasgn (mname), where whether MATLAB calls the
+    method isn't known: in built-in functions, in a for loop's columns, in an object the functions subsref and subsasgn
+    find inside another value"""
+    if own(cd, mname, ctx):
         _refuse(cd.name, "overloaded indexing (the method %s)" % mname)
 
 
@@ -175,18 +181,332 @@ def _outside(ctx, cd):
     return ctx != cd.name and ctx != cd.name + ">"
 
 
-def one_base(arr, ctx=None):
-    """refuses arr.name as the base of a further index, for an array of other than one object"""
-    guard(arr.cls, "subsref", ctx)
-    _m._one_base(len(arr.a), "f")
+# ------------------------------------------------------------------ a class's own indexing (subsref, subsasgn, end)
+
+def own(cd, mname, ctx=None):
+    """whether indexing an object of class cd calls the class's own method mname, subsref or subsasgn. In the class's
+    methods, and in the other functions of their files (ctx, the class the code is in, or "Name>"), indexing is the
+    built-in one"""
+    return mname in cd.indexing and _outside(ctx, cd)
 
 
-def paren(obj, args, nargout, ctx):
-    """obj(args) in a method of class ctx, which has indexing methods of its own"""
-    if (type(obj) is Obj or type(obj) is ObjArr) and obj.cls.name == ctx:
-        r = _m.index(obj, args, True)
-        return [r] + [NOVAL] * (nargout - 1) if nargout > 1 else r
-    return _m.paren(obj, args, nargout)
+def paren(obj, args, nargout, ctx=None):
+    """obj(args) for an object, or for a chain of indexes of one (_m.Pend); in a method of class ctx, for any value"""
+    t = type(obj)
+    if t is not Obj and t is not ObjArr and t is not _m.Pend:
+        return _m.paren(obj, args, nargout)
+    p = _m._pend(obj, "p", args, ctx)
+    if p is not None:
+        return p if nargout is True else call_ref(p, nargout)
+    r = _m.index(obj, args, True)
+    return [r] + [NOVAL] * (nargout - 1) if nargout > 1 else r
+
+
+_KINDS = {"p": "()", "b": "{}", "f": "."}
+
+
+def _levels(path):
+    """the structure array S that describes a chain of indexes, as subsref and subsasgn get it"""
+    out = []
+    for kind, arg in path:
+        if kind != "f":
+            arg = Cell([Char(":") if a is _m.COLON else _m.cp(a) for a in arg], (1, len(arg)) if arg else (0, 0))
+        out.append({"type": Char(_KINDS[kind]), "subs": Char(arg) if kind == "f" else arg})
+    return _m.Struct(out, (1, len(out)), ["type", "subs"])
+
+
+def _run(cd, mname, nargout, args):
+    """the class's method mname called by indexing, from outside the class"""
+    m = cd.methods.get(mname)
+    if m is None or m[2]:
+        # (a signature without its file; a static method)
+        _refuse(cd.name, "overloaded indexing (the method %s)" % mname)
+    if mname != "end" and "numArgumentsFromSubscript" in cd.methods:
+        _refuse(cd.name, "overloaded indexing with the method numArgumentsFromSubscript")
+    _check_method(cd, mname, m[1], None)
+    old = _m._CD_CTX[:]
+    _m._CD_CTX[:] = [None, False]
+    try:
+        r = m[0].call(nargout, args)
+    finally:
+        _m._CD_CTX[:] = old
+    if r is NOVAL and nargout == 1:
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    return r
+
+
+def _single(args):
+    """whether subscripts each select one element whatever they index"""
+    return all(a is True or type(a) is not bool and a is not _m.COLON and _m._numel(a) == 1
+               and not (_m._istext(a) and _m._text(a) == ":") for a in args)
+
+
+def count(obj, path):
+    """how many values the chain path of the object obj stands for, the nargout of its class's subsref where the program
+    doesn't say how many it takes: as MathWorks' numel and numArgumentsFromSubscript pages have it, one, or as many as the
+    elements whose property or field is named, or that braces select. It is found by built-in indexing, without
+    calling anything; None where that doesn't tell"""
+    kind, last = path[-1]
+    if kind == "p":
+        return 1
+    if "numel" in obj.cls.methods:
+        return None
+    if kind == "b" and _single(last):
+        return 1
+    cur = obj  # (None: not known)
+    for k, arg in path[:-1]:
+        t = type(cur)
+        if k == "f":
+            if t is Obj:
+                cur = cur.props.get(arg)
+            elif t is ObjArr and arg in cur.cls.methods and arg not in cur.cls.props:
+                cur = None
+            elif t is ObjArr or t is _m.Struct or t is _m.HandleArr:
+                if len(cur.a) != 1:
+                    return None
+                cur = cur.a[0].get(arg) if t is _m.Struct else None
+            else:
+                cur = None
+            continue
+        try:
+            if cur is not None and k == "p":
+                cur = _m.index(cur, arg, True)
+                continue
+            if t is Cell:
+                vals = _m.brace_cs(cur, arg)
+                if len(vals) != 1:
+                    return None
+                cur = vals[0]
+                continue
+        except _m.MatlabError:
+            pass
+        if not _single(arg):
+            return None
+        cur = None
+    t = type(cur)
+    if kind == "f":
+        if t is ObjArr and last in cur.cls.methods and last not in cur.cls.props:
+            return 1
+        return (len(cur.a) or None) if t is ObjArr or t is _m.Struct or t is _m.HandleArr else 1
+    if t is Cell:
+        try:
+            return len(_m.brace_cs(cur, last)) or None
+        except _m.MatlabError:
+            return None
+    if t is Obj and len(path) == 1 and not any(a is _m.COLON or type(a) is bool or _m.class_(a) == "logical" or
+                                               _m._istext(a) and _m._text(a) == ":" for a in last):
+        # (obj{6:8} is 3 values, obj{'name'} 4: MATLAB Answers 101955, by MathWorks)
+        return _m._prod([_m._numel(a) for a in last]) or None
+    return None
+
+
+def _counted(obj, path, mname):
+    n = count(obj, path)
+    if n is None:
+        _refuse(obj.cls.name, "overloaded indexing (the method %s) where the number of values isn't clear" % mname)
+    return n
+
+
+def call_ref(p, nargout):
+    """the chain p of indexes made by its object's class's subsref, for nargout outputs (0: a statement)"""
+    return _run(p.obj.cls, "subsref", _m.UNSURE if nargout == 0 else int(nargout), [p.obj, _levels(p.path)])
+
+
+def value(p):
+    """the chain p where one value is wanted"""
+    if _counted(p.obj, p.path, "subsref") != 1:
+        _refuse(p.obj.cls.name, "overloaded indexing (the method subsref) for several values where one is expected")
+    return call_ref(p, 1)
+
+
+def values(p):
+    """the chain p as a comma-separated list"""
+    n = _counted(p.obj, p.path, "subsref")
+    r = call_ref(p, n)
+    return r if n > 1 else [r]
+
+
+def statement(p):
+    """the chain p, which ends in a name or braces, as a statement: its values"""
+    if _counted(p.obj, p.path, "subsref") != 1:
+        _refuse(p.obj.cls.name, "overloaded indexing (the method subsref) for several values as a statement")
+    return [call_ref(p, 0)]
+
+
+def end(obj, k, n):
+    """`end` in the k-th (from 0) of n subscripts of an object: its class's own method end, else its size; of a chain of
+    indexes that a class's subsref makes (_m.Pend): of the value it has so far"""
+    if type(obj) is _m.Pend:
+        cd = obj.obj.cls
+        kind, name = obj.path[-1]
+        if kind == "f" and name in cd.methods and name not in cd.props and all(x[0] == "p" for x in obj.path[:-1]):
+            raise _err("'end' cannot be used with a function call.")
+        if obj.val is None:
+            obj.val = value(obj)
+        return _m.end(obj.val, k, n)
+    cd = obj.cls
+    if "end" in cd.methods:
+        return _run(cd, "end", 1, [obj, float(k + 1), float(n)])
+    if cd.indexing and ("size" in cd.methods or "numel" in cd.methods):
+        _refuse(cd.name, "'end' for a class with overloaded indexing and its own size or numel, without a method end")
+    return _m._end(_m._dims(obj), k, n)
+
+
+def peek_own(base, path, ctx, how):
+    """_m.peek once a class with its own indexing is loaded"""
+    cur = base
+    for i, level in enumerate(path):
+        if (type(cur) is Obj or type(cur) is ObjArr) and cur.cls.indexing and _outside(ctx, cur.cls):
+            if how != "end":
+                return None
+            if "subsref" in cur.cls.indexing:
+                return value(_m.Pend(cur, list(path[i:])))
+        cur = _m.peek(cur, [level], ctx, "own")
+        if cur is None:
+            return None
+    return cur
+
+
+def _assign(cd, cur, path, v):
+    if type(v) is _m._NullAssign:
+        v = v.v
+    return _run(cd, "subsasgn", 1, [cur, _levels(path), v])
+
+
+def assigned(cur, path, i, v):
+    """cur, an object, after v is assigned to the part of it that path says from level i on, by its class's own
+    subsasgn; NOVAL when the assignment is the built-in one"""
+    if type(path) is _m.BuiltPath:
+        if i > path.upto:
+            guard(cur.cls, "subsasgn", _m._CD_CTX[0])
+        return NOVAL
+    if not own(cur.cls, "subsasgn", _m._CD_CTX[0]):
+        return NOVAL
+    path = list(path[i:])
+    if _counted(cur, path, "subsasgn") != 1:
+        _refuse(cur.cls.name, "overloaded indexing (the method subsasgn) where several values are selected")
+    return _assign(cur.cls, cur, path, v)
+
+
+def assigned_new(cur, args, v, at):
+    """x(args) = v, an object, for x with no value yet: the class's own subsasgn gets [] for x (MathWorks' page on code
+    patterns for these methods); NOVAL when the assignment is the built-in one. at: _m._assign_paren's"""
+    if not own(v.cls, "subsasgn", _m._CD_CTX[0]):
+        return NOVAL
+    if cur is not None or at:
+        # (an x that is [] already, a field or an element: not on that page)
+        _refuse(v.cls.name, "overloaded indexing (the method subsasgn) of [] or of a new field")
+    return _assign(v.cls, _m._empty_double(), [("p", args)], v)
+
+
+def one_target(base, path, ctx):
+    """whether [base(path)] = ... goes through a class's own subsasgn, which then takes one value"""
+    cur = base
+    for i, level in enumerate(path):
+        if (type(cur) is Obj or type(cur) is ObjArr) and own(cur.cls, "subsasgn", ctx):
+            if _counted(cur, list(path[i:]), "subsasgn") != 1:
+                _refuse(cur.cls.name, "overloaded indexing (the method subsasgn) where several values are selected")
+            return True
+        cur = _m.peek(cur, [level], ctx, "own")
+        if cur is None:
+            return False
+    return False
+
+
+def ref(nargout, A, path, ctx=None, built=False):
+    """A indexed by the function subsref; built: by builtin('subsref', ...), the built-in way for the object A whatever
+    its class (ctx: the class whose method calls it, for its access). An object further in whose class has its own
+    subsref is refused"""
+    n = len(path)
+    for k, (kind, arg) in enumerate(path):
+        last = k == n - 1
+        if type(A) is Obj or type(A) is ObjArr:
+            if not built:
+                guard(A.cls, "subsref", ctx)
+            if kind == "b":
+                raise _err("Brace indexing is not supported for variables of this type.", "MATLAB:cellRefFromNonCell")
+            if kind == "p":
+                A = _m.index(A, arg, True)
+                if last:
+                    return [A] + [NOVAL] * (nargout - 1) if nargout > 1 else A
+                continue
+            built = False
+            array = type(A) is ObjArr
+            look = get_array if array else get
+            if last and _m._is_method(A, arg):
+                r = look(A, arg, ctx, False, True).call(nargout, [])
+                return [_m.cp(x) for x in r] if type(r) is list else _m.cp(r)
+            if last and nargout > 1:
+                vals = [get(o, arg, ctx, True, True) for o in (A.a if array else [A])]
+                return [_m.cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
+            if not last and array and (arg in A.cls.props or arg in A.cls.consts):
+                _m._one_base(len(A.a), "f")
+            A = look(A, arg, ctx, last or path[k + 1][0] != "p", True)
+            if last:
+                return _m.cp(A)
+            continue
+        built = False
+        if kind == "p":
+            A = _m.paren(A, arg, nargout if last else 1)
+            if last:
+                return [_m.cp(x) for x in A] if type(A) is list else _m.cp(A)
+        elif not last:
+            # (x.name(args): a method uncalled, which the arguments call)
+            A = _m.brace_b(A, arg) if kind == "b" else _m.mfield(A, arg) if path[k + 1][0] == "p" else _m.field_b(A, arg)
+        elif kind == "f" and _m._is_method(A, arg):
+            # (a class's static method, or a map's, called once)
+            r = _m.field_n(A, arg, nargout)
+            return [_m.cp(x) for x in r] if type(r) is list else _m.cp(r)
+        elif nargout > 1:
+            vals = _m.brace_cs(A, arg) if kind == "b" else _m.field_cs(A, arg)
+            return [_m.cp(x) for x in vals[:nargout]] + [NOVAL] * (nargout - len(vals))
+        else:
+            return _m.cp(_m.brace(A, arg) if kind == "b" else _m.field(A, arg))
+
+
+def asgn(A, path, B, ctx=None, built=False):
+    """A after B is assigned to the part path says, by the function subsasgn; built and ctx: as in ref"""
+    if path[-1][0] == "p" and _m._isempty_double(B):
+        raise _err("subsasgn: [] assigned to elements in parentheses is not supported in Sagebrush; delete them with A(index) = [].")
+    if path[0][0] == "p" and _m._isempty_double(A) and (type(B) is Obj or type(B) is ObjArr) and "subsasgn" in B.cls.indexing:
+        raise _err("subsasgn: an object of class '%s' assigned into [] is not supported in Sagebrush: start from %s.empty."
+                   % (B.cls.name, B.cls.name))
+    p = _m.BuiltPath(path)
+    # (the object itself, a(2) of an array of them, and what is named in it)
+    built = built and (type(A) is Obj or type(A) is ObjArr)
+    p.upto = next((k for k, x in enumerate(path) if x[0] == "f"), len(path)) if built else -1
+    return _m.cassign(_m.cp(A), p, _m.cp(B), ctx)
+
+
+# (what builtin('name', ...) gives for an object whose class has a method of that name, too)
+_PLAIN_BUILTINS = ("size", "numel", "length", "ndims", "isempty", "class", "isa", "isobject")
+
+
+def builtin(nargout, ctx, f, args):
+    """builtin(f, args...): the built-in function f, whatever methods the arguments' classes have (ctx: the class whose
+    method calls it)"""
+    if not _m._istext(f):
+        raise _err("builtin: the first argument must be the name of a built-in function, as text.")
+    name = _m._text(f)
+    if name == "subsref" and len(args) == 2:
+        return ref(nargout, args[0], subs_path(args[1], name), ctx, True)
+    if name == "subsasgn" and len(args) == 3:
+        return asgn(args[0], subs_path(args[1], name), args[2], ctx, True)
+    if name == "end" and len(args) == 3:
+        return _m._end(_m._dims(args[0]), int(_m._scalar(args[1])) - 1, int(_m._scalar(args[2])))
+    b = _m._B.get(name)
+    if b is None or name == "builtin":
+        raise _err("builtin: '%s' is not a built-in function of Sagebrush that it can call." % name)
+    if name not in _PLAIN_BUILTINS:
+        for a in args:
+            if (type(a) is Obj or type(a) is ObjArr) and name in a.cls.methods:
+                raise _err("builtin('%s', ...) of an object whose class has a method %s is not supported in Sagebrush yet." % (name, name))
+    return b.call(nargout, list(args))
+
+
+def subs_path(S, fname):
+    import _matlab_extra
+    return _matlab_extra._subs_path(S, fname)
 
 
 def overload(name, vals, ctx):
@@ -242,6 +562,8 @@ def load(name, path, body, function_file):
         if not static:
             _m._CDM[mname] = True
     _m._CD_GEN[0] += 1
+    if cd.indexing:
+        _m._CD_IDX[0] = True
     if "subsref" in cd.indexing:
         for n in _PICKING:
             _watch(_m._B[n])
@@ -306,10 +628,14 @@ def _check_method(cd, name, attrs, ctx):
         raise _err("Cannot access method '%s' in class '%s'." % (name, cd.name), "MATLAB:class:MethodRestricted")
 
 
-def get(obj, name, ctx, call):
-    """obj.name: a property's value, or a method, called (call) or as a callable, with the access of class ctx"""
+def get(obj, name, ctx, call, built=False):
+    """obj.name: a property's value, or a method, called (call) or as a callable, with the access of class ctx (built: the
+    built-in way, whatever the class; else its own subsref gives the value, or with call False the chain, _m.Pend)"""
     cd = obj.cls
-    guard(cd, "subsref", ctx)
+    if not built and cd.indexing:
+        p = _m._pend(obj, "f", name, ctx)
+        if p is not None:
+            return value(p) if call else p
     if name in obj.props:
         _check_get(cd, name, ctx)
         return obj.props[name]
@@ -338,15 +664,18 @@ def default_object(cd):
         _m._CD_CTX[:] = old
 
 
-def get_array(arr, name, ctx, call):
+def get_array(arr, name, ctx, call, built=False):
     """arr.name for an array of objects: a property's values, the first as one value (all of them as arr.name in a
     comma-separated list, _m.field_cs); a method called with the array"""
     cd = arr.cls
-    guard(cd, "subsref", ctx)
+    if not built and cd.indexing:
+        p = _m._pend(arr, "f", name, ctx)
+        if p is not None:
+            return value(p) if call else p
     if name in cd.props or name in cd.consts:
         if not arr.a:
             raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-        return get(arr.a[0], name, ctx, True)
+        return get(arr.a[0], name, ctx, True, built)
     m = cd.methods.get(name)
     if m is not None:
         fn, attrs, static_ = m
@@ -387,7 +716,6 @@ def set_member(obj, name, path, i, v, ctx, making=False):
     """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx (making: written in its
     constructor)"""
     cd = obj.cls
-    guard(cd, "subsasgn", ctx)
     if name not in obj.props:
         if name in cd.consts:
             raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),

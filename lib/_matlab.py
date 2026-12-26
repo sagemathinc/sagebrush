@@ -2623,6 +2623,52 @@ _CDM = {}
 _CD_GEN = [0]
 # (the class whose method is assigning, for its access checks, and whether that is its constructor: _m.cassign)
 _CD_CTX = [None, False]
+# (whether a class with a subsref or subsasgn of its own is loaded)
+_CD_IDX = [False]
+
+
+class Pend:
+    """An index of an object that its class's own subsref is to make, not made yet: the object and the levels so far.
+    The inner levels of a chain (the functions named _b, mfield, and paren with nargout True) give one; each further
+    level adds itself, and the outermost calls subsref once, with all of them (lib/_matlab_classdef.py)."""
+    __slots__ = ("obj", "path", "val")
+
+    def __init__(self, obj, path):
+        self.obj = obj
+        self.path = path
+        self.val = None
+
+
+class BuiltPath(list):
+    """the path of an assignment made by the function subsasgn: the built-in way for the object it is given, up to the
+    level upto; an object further in whose class has its own subsasgn is refused"""
+    __slots__ = ("upto",)
+
+
+class Unsure(int):
+    """the nargout of a class's own subsref called for a statement, o.a or o.f(x) alone: MathWorks' pages don't say
+    whether it is 0 or 1, so a method for which it makes a difference is refused (nargs, ret)"""
+    __slots__ = ()
+
+
+UNSURE = Unsure(0)
+
+_OBJECTS = frozenset((Obj, ObjArr, Pend))
+
+
+def _unsure():
+    return _err("The class's own subsref depends on nargout, which is not known in Sagebrush for an index that is a "
+                "statement by itself: assign its result (x = obj.name), or call a method as method(obj).")
+
+
+def _pend(obj, kind, arg, ctx=None):
+    """obj indexed one level more, as a Pend, when its class's own subsref makes the index; else None"""
+    t = type(obj)
+    if t is not Pend:
+        if t is not Obj and t is not ObjArr or not obj.cls.indexing or not _cd().own(obj.cls, "subsref", ctx):
+            return None
+        obj = Pend(obj, [])
+    return Pend(obj.obj, obj.path + [(kind, arg if kind == "f" else [cp(a) for a in arg])])
 
 
 def _cd():
@@ -2645,8 +2691,11 @@ def mfield(obj, name, ctx=None):
     if t is Obj:
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
+        p = _pend(obj, "f", name, ctx)
+        if p is not None:
+            return p
         if name in obj.cls.props or name in obj.cls.consts:
-            _cd().one_base(obj, ctx)
+            _one_base(len(obj.a), "f")
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
@@ -2658,9 +2707,13 @@ def mfield(obj, name, ctx=None):
 
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
-    if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _cd().one_base(obj, ctx)
-    return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
+    if type(obj) is Obj or type(obj) is ObjArr:
+        p = _pend(obj, "f", name, ctx)
+        if p is not None:
+            return p
+        if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+            _one_base(len(obj.a), "f")
+    return field_b(obj, name) if type(obj) in (Struct, HandleArr, Pend) else cfield(obj, name, ctx)
 
 
 def cfield(obj, name, ctx):
@@ -2803,6 +2856,9 @@ def _is_method(obj, name):
 
 def field_n(obj, name, nargout, ctx=None):
     """[v1, ..., vn] = obj.name: a method called once for its outputs, or a list's values, each copied"""
+    p = _pend(obj, "f", name, ctx)
+    if p is not None:
+        return _cd().call_ref(p, nargout)
     if _is_method(obj, name):
         m = mfield(obj, name, ctx)
         return m.call(nargout, [])
@@ -2875,6 +2931,8 @@ def counted(f, args, nargout):
     its call, so that no other call has to record them"""
     if type(f) is not Builtin:
         return f
+    if type(nargout) is Unsure and f.name.startswith("nargout"):
+        raise _unsure()
 
     def g(n, *a):
         _call_counts[0] = (len(args), nargout)
@@ -3340,7 +3398,7 @@ def bare(v, name, show):
 
 
 def paren(obj, args, nargout=1):
-    """obj(args): a call, or indexing"""
+    """obj(args): a call, or indexing (nargout True: one value, the base of a further index, which may be a Pend)"""
     t = type(obj)
     if t is np.ndarray and nargout <= 1:
         # (fast paths: one element, by one or two scalar subscripts)
@@ -3368,6 +3426,8 @@ def paren(obj, args, nargout=1):
                     return x
                 return _box1(x, obj)
     if t is Builtin or t is Function or t is Anon or t is Handle:
+        if nargout is True:
+            nargout = 1
         for a in args:
             if type(a) is Undef:
                 # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
@@ -3381,6 +3441,8 @@ def paren(obj, args, nargout=1):
         if len(args) != 1:
             raise _err("Only one level of indexing is supported by a containers.Map.", "MATLAB:Containers:Map:OneLevel")
         return obj.get(args[0])
+    if t in _OBJECTS:
+        return _cd().paren(obj, args, nargout)
     if nargout > 1:
         return [index(obj, args)] + [NOVAL] * (nargout - 1)
     return index(obj, args)
@@ -3509,6 +3571,8 @@ def switch_value(v):
 def nargs(x):
     if type(x) is tuple or type(x) is list:
         return float(len(x))
+    if type(x) is Unsure:
+        raise _unsure()
     return float(x)
 
 
@@ -3526,11 +3590,15 @@ def ret(nargout, outs, name, varargout):
         outs = outs + extra
     if nargout <= 1:
         if not outs:
+            if type(nargout) is Unsure:
+                raise _unsure()
             if nargout == 1:
                 raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
             return NOVAL
         v = outs[0]
         if isinstance(v, Undef):
+            if type(nargout) is Unsure:
+                raise _unsure()
             if nargout == 0:
                 return NOVAL
             raise _err("Output argument \"%s\" (and possibly others) not assigned a value in the execution with \"%s\" function." % (v.name, name), "MATLAB:unassignedOutputs")
@@ -3972,11 +4040,22 @@ def _box1(x, a):
 
 def end(obj, k, n):
     """`end` in the k-th of n subscripts of obj"""
-    if obj is None or isinstance(obj, Undef):
-        return 0.0
-    if _iscallable(obj):
-        raise _err("'end' cannot be used with a function call.")
-    d = _dims(obj)
+    t = type(obj)
+    if t is np.ndarray:
+        d = tuple(reversed(obj.shape))
+    else:
+        if obj is None or isinstance(obj, Undef):
+            return 0.0
+        if _iscallable(obj):
+            raise _err("'end' cannot be used with a function call.")
+        if t is Obj or t is ObjArr or t is Pend:
+            return _cd().end(obj, k, n)
+        d = _dims(obj)
+    return _end(d, k, n)
+
+
+def _end(d, k, n):
+    """`end` in the k-th of n subscripts of an array of size d"""
     if n == 1:
         return float(_prod(d))
     if k < n - 1:
@@ -3996,8 +4075,8 @@ def end_chain(obj, k, n, *outer):
     return end(obj, k, n)
 
 
-def brace_cs(obj, args):
-    """c{args}: the elements, as a list"""
+def brace_cs(obj, args, ctx=None):
+    """c{args}: the elements, as a list (ctx: the class whose method asks, when it has indexing methods of its own)"""
     t = type(obj)
     if t is Cell:
         if len(args) == 1 and type(args[0]) is float:
@@ -4013,18 +4092,24 @@ def brace_cs(obj, args):
         return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
-    if t is Obj or t is ObjArr:
-        _cd().guard(obj.cls, "subsref")
+    p = _pend(obj, "b", args, ctx)
+    if p is not None:
+        return _cd().values(p)
     raise _err("Brace indexing is not supported for variables of this type.", "MATLAB:cellRefFromNonCell")
 
 
-def brace(obj, args):
-    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
-        a0 = args[0]
-        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
-        if k == a0:
-            return obj.a[k - 1]
-    vals = brace_cs(obj, args)
+def brace(obj, args, ctx=None):
+    if type(obj) is Cell:
+        if len(args) == 1 and type(args[0]) is float:
+            a0 = args[0]
+            k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+            if k == a0:
+                return obj.a[k - 1]
+    else:
+        p = _pend(obj, "b", args, ctx)
+        if p is not None:
+            return _cd().value(p)
+    vals = brace_cs(obj, args, ctx)
     if not vals:
         raise _err("Index exceeds the number of array elements. Index must not exceed %d." % _numel(obj), "MATLAB:badsubscript")
     return vals[0]
@@ -4037,14 +4122,36 @@ def _one_base(k, kind):
                    "MATLAB:index:expected_one_output_from_intermediate_indexing")
 
 
-def brace_b(obj, args):
+def brace_b(obj, args, ctx=None):
     """c{args} as the base of a further index, c{args}(k) or c{args}.f: one value only"""
     if type(obj) is not Cell or len(args) != 1 or type(args[0]) is not float:
-        vals = brace_cs(obj, args)
+        if type(obj) is not Cell:
+            p = _pend(obj, "b", args, ctx)
+            if p is not None:
+                return p
+        vals = brace_cs(obj, args, ctx)
         _one_base(len(vals), "b")
         if len(vals) == 1:
             return vals[0]
     return brace(obj, args)
+
+
+def brace_n(obj, args, n, ctx=None):
+    """[v1, ..., vn] = c{args}: the list's values, each copied, or what a class's own subsref gives for n"""
+    p = _pend(obj, "b", args, ctx)
+    return cps(brace_cs(obj, args, ctx)) if p is None else _cd().call_ref(p, n)
+
+
+def brace_st(obj, args, ctx=None):
+    """c{args} as a statement: its values, one after the other"""
+    p = _pend(obj, "b", args, ctx)
+    return brace_cs(obj, args, ctx) if p is None else _cd().statement(p)
+
+
+def field_st(obj, name, ctx=None):
+    """s.name as a statement: its values, one after the other"""
+    p = _pend(obj, "f", name, ctx)
+    return field_cs(obj, name, ctx) if p is None else _cd().statement(p)
 
 
 def field_b(obj, name):
@@ -4053,8 +4160,12 @@ def field_b(obj, name):
         if type(obj) is Struct and name not in obj.fields:
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
-    elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _cd().one_base(obj)
+    else:
+        p = _pend(obj, "f", name)
+        if p is not None:
+            return p
+        if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
+            _one_base(len(obj.a), "f")
     return field(obj, name)
 
 
@@ -4068,7 +4179,9 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
-        _cd().guard(obj.cls, "subsref", ctx)
+        p = _pend(obj, "f", name, ctx)
+        if p is not None:
+            return _cd().values(p)
         if name not in obj.cls.props and name not in obj.cls.consts:
             # (a method, called once with the array)
             return [_cd().get_array(obj, name, ctx, True)]
@@ -4101,6 +4214,8 @@ def field_cs(obj, name, ctx=None):
             # (listed by properties; no error here suggests a fix, so it is empty)
             return [np.zeros((0, 0))]
         raise _err("Unrecognized property \"%s\" for class \"MException\"." % name)
+    if t is Pend:
+        return _cd().values(_pend(obj, "f", name))
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
     raise _err("Dot indexing is not supported for variables of this type.", "MATLAB:structRefFromNonStruct")
@@ -4125,6 +4240,8 @@ def field(obj, name):
             return d[name]
     if type(obj) is Namespace:
         return obj.member(name)
+    if type(obj) is Pend:
+        return _cd().value(_pend(obj, "f", name))
     vals = field_cs(obj, name)
     if not vals:
         raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
@@ -4140,14 +4257,18 @@ def cs_one(vals, kind):
     return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
 
 
-def brace_one(obj, args):
+def brace_one(obj, args, ctx=None):
     """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
     if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
         a0 = args[0]
         k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
         if k == a0:
             return obj.a[k - 1]
-    return cs_one(brace_cs(obj, args), "brace")
+    if type(obj) is not Cell:
+        p = _pend(obj, "b", args, ctx)
+        if p is not None:
+            return _cd().value(p)
+    return cs_one(brace_cs(obj, args, ctx), "brace")
 
 
 def field_one(obj, name, ctx=None):
@@ -4159,9 +4280,12 @@ def field_one(obj, name, ctx=None):
 # ------------------------------------------------------------------ assignment
 
 
-def peek(base, path, ctx=None):
+def peek(base, path, ctx=None, how=None):
     """the value at a path (for `end` in an assignment's subscripts), read with the access of class ctx; None if it is
-    not there"""
+    not there. how, at an object whose class has indexing methods of its own: "end", its subsref is called for the rest of
+    the path; "own", read the built-in way; else None"""
+    if _CD_IDX[0] and how != "own":
+        return _cd().peek_own(base, path, ctx, how)
     cur = base
     for kind, arg in path:
         if cur is None or isinstance(cur, Undef):
@@ -4174,10 +4298,12 @@ def peek(base, path, ctx=None):
                 # not there, its elements would be lost)
                 if arg not in cur.props:
                     return None
-                cur = cfield(cur, arg, ctx)
+                cur = _cd().get(cur, arg, ctx, True, True)
                 continue
             if type(cur) in (Builtin, Function, Namespace, MapObj) or type(cur) is Struct and arg not in cur.fields:
                 return None
+        elif kind == "b" and (type(cur) is Obj or type(cur) is ObjArr):
+            return None
         try:
             cur = field(cur, arg) if kind == "f" else index(cur, arg, True) if kind == "p" else brace(cur, arg)
         except MatlabError:
@@ -4221,10 +4347,10 @@ def cs_select(base, path, name, ctx=None):
     """the elements [base(path)] = ... sets, one output each: c{subs}, s.f of a struct array, or s(subs).f, some of
     them possibly past the end. A list of subscripts, one tuple an element, their count admitted first; None for one
     output that an ordinary assignment stores. ctx: the class whose method this is"""
+    if _CD_IDX[0] and _cd().one_target(base, path, ctx):
+        return None
     prefix, subs, f = _cs_split(path)
-    cur = peek(base, prefix, ctx)
-    if type(cur) is Obj or type(cur) is ObjArr:
-        _cd().guard(cur.cls, "subsasgn", ctx)
+    cur = peek(base, prefix, ctx, "own")
     there = cur is not None and not isinstance(cur, Undef)
     if not there or _isempty_double(cur):
         cur = None
@@ -4266,7 +4392,7 @@ def _cs_none(base, path, put, ctx):
     and the subscripts that do name positions grow it, a{1:0, 3} of a 0-by-2 a to 0-by-3, as in Octave; a logical mask
     without a true, a{false(2,1), 3}, grows nothing"""
     prefix, subs, f = _cs_split(path)
-    cur = peek(base, prefix, ctx)
+    cur = peek(base, prefix, ctx, "own")
     if cur is None or isinstance(cur, Undef) or _isempty_double(cur):
         cur = Cell([], (0, 0)) if f is None else Struct([], (0, 0), [_new_field(f)])
         base = put(base, prefix, cur) if prefix else cur
@@ -4308,14 +4434,14 @@ def cs_set(base, path, vals, pos, ctx=None):
 
     def at(t):
         return prefix + ([("b", list(t))] if f is None else [("p", list(t)), ("f", f)])
-    cur = peek(base, prefix, ctx)
+    cur = peek(base, prefix, ctx, "own")
     dims = (0, 0) if cur is None or isinstance(cur, Undef) or _isempty_double(cur) else _dims(cur)
     last = tuple(max(t[k] for t in pos) for k in range(len(pos[0])))
     have = [_prod(dims)] if len(last) == 1 else list(dims) + [1] * (len(last) - len(dims))
     if any(a > b for a, b in zip(last, have)):
         # (grown once, to the last element, not one element at a time)
         base = put(base, at(last), _empty_double())
-        cur = peek(base, prefix, ctx)
+        cur = peek(base, prefix, ctx, "own")
     if not prefix and type(cur) is (Cell if f is None else Struct) and (f is None or f in cur.fields):
         # (each element where it stands)
         dims = _dims(cur)
@@ -4364,8 +4490,10 @@ def _new_field(name):
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
-    if type(cur) is Obj or type(cur) is ObjArr:
-        _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
+    if (type(cur) is Obj or type(cur) is ObjArr) and cur.cls.indexing:
+        r = _cd().assigned(cur, path, i, v)
+        if r is not NOVAL:
+            return r
     if kind == "f" and type(cur) is Obj:
         return _cd().set_member(cur, arg, path, i, v, *_CD_CTX)
     if kind == "f" and isinstance(cur, ValueObj):
@@ -4422,7 +4550,7 @@ def _asg(cur, path, i, v):
             if type(cur) is MapObj and len(arg) == 1:
                 # (s.m(k) = v: the map takes the value, every variable holding it sees it)
                 return set1(cur, arg[0], v)
-            return _assign_paren(cur, arg, v)
+            return _assign_paren(cur, arg, v, False, i)
         # x(i).f = v, x(i){...}: the element, changed, put back
         if type(cur) is MapObj:
             # (s.m(k).f = v: the map's value, changed; the map itself stays)
@@ -4470,7 +4598,7 @@ def _asg(cur, path, i, v):
                         for e in cur.a:
                             e.pop(f, None)
                     raise
-        return _assign_paren(cur, arg, nv)
+        return _assign_paren(cur, arg, nv, False, i)
     # brace
     c = cur
     if c is None or _isempty_double(c):
@@ -4707,17 +4835,26 @@ def _resize(cur, dims, filled=None):
     return cur._like(items, tuple(nw))
 
 
-def _assign_paren(cur, args, v, brace=False):
+def _assign_paren(cur, args, v, brace=False, at=None):
+    """cur(args) = v; at: the level of the path it is (_asg, which has looked for a class's own subsasgn; 0, a
+    variable's), None when nothing has looked"""
     if not brace:
         tv = type(v)
-        if type(cur) is Obj:
-            # (one object: an array of it, to index into)
-            cur = ObjArr(cur.cls, [cur], (1, 1))
+        if type(cur) is Obj or type(cur) is ObjArr:
+            if at is None and cur.cls.indexing:
+                r = _cd().assigned(cur, [("p", args)], 0, v)
+                if r is not NOVAL:
+                    return r
+            if type(cur) is Obj:
+                # (one object: an array of it, to index into)
+                cur = ObjArr(cur.cls, [cur], (1, 1))
         elif (tv is Obj or tv is ObjArr) and (cur is None or isinstance(cur, Undef) or _isempty_double(cur)):
+            if v.cls.indexing:
+                r = _cd().assigned_new(cur, args, v, at)
+                if r is not NOVAL:
+                    return r
             # (objects into a new variable, or into []: an empty array of their class first)
             cur = ObjArr(v.cls, [], (0, 0))
-        if type(cur) is ObjArr:
-            _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     return _assign_paren_any(cur, args, v, brace)
 
 
@@ -12131,6 +12268,16 @@ def str2func_(s):
 def feval_(nargout, f, *args):
     fh = _istext(f) and _not_local(_text(f)) or _fn_arg(f)
     return fh.call(nargout, list(args))
+
+
+@_bi("builtin")
+def builtin_(nargout, f, *args):
+    return _cd().builtin(nargout, None, f, args)
+
+
+def builtin_in(f, ctx):
+    """the function builtin named in a class's methods: with the class's access"""
+    return Builtin(lambda nargout, g, *a: _cd().builtin(nargout, ctx, g, a), "builtin", (1, None)) if f is _B["builtin"] else f
 
 
 @_bi("deal")

@@ -441,8 +441,8 @@ then enumerations, events and dynamic properties).
 - **Refused when the class loads, with a clear error:** superclasses
   (handle classes and inheritance), events, enumerations, property
   validation, `Dependent` and `Abstract` members, property get and set
-  methods, and the class attributes `InferiorClasses` and
-  `AllowedSubclasses`.
+  methods, the method `subsindex`, and the class attributes
+  `InferiorClasses` and `AllowedSubclasses`.
 - **Arrays of objects** (`_m.ObjArr`, of one class; 1-by-1 is the object
   itself): made by concatenation, `repmat`, `repelem`, `reshape` and
   `Name.empty`, indexed, assigned and deleted as struct arrays are, and
@@ -452,6 +452,37 @@ then enumerations, events and dynamic properties).
   with values of another class converts them with the leftmost object's
   class's constructor, and is refused (`MATLAB:UnableToConvert`) only when
   that constructor fails.
+- **A class's own indexing:** where code outside the class indexes an
+  object whose class has `subsref` or `subsasgn`, the method is called once,
+  with the whole chain from the object on: `s.obj.a(3).b` calls
+  `subsref(s.obj, S)` with a 1-by-3 `S`, method calls `obj.m(x)` included.
+  - The emitted code nests, level by level, as for any value. An inner level
+    (`field_b`, `mfield`, `brace_b`, `paren` with `nargout` True) of such an
+    object gives an `_m.Pend`, the object and the levels so far; the
+    outermost level calls the method. Other values take the same path as
+    before, and nothing is emitted twice.
+  - An assignment has its path already: `_asg` calls `subsasgn` at the first
+    object of the path whose class has one, and stores its result. `x(i) =
+    obj` for a new `x` calls it with `[]`.
+  - The class's methods, the local functions of its file and the files of
+    its @-folder index the built-in way (the context `Name` or `Name>`), and
+    so does `builtin('subsref', ...)` or `builtin('subsasgn', ...)`, for the
+    object it is given.
+  - `end` calls the class's method `end`, else takes the size. After part of
+    a chain, `obj.a(end)`, the class's `subsref` is called for `obj.a` first.
+  - Where the program doesn't say how many values it takes, `nargout` is the
+    number of elements that a last name or braces select
+    (`_matlab_classdef.count`).
+  - **Refused,** since MathWorks' pages leave them open: a statement by
+    itself (`obj.a`, `obj.m(x);`) when the method reads `nargout` or gives
+    no value; a number of values that isn't clear; the method
+    `numArgumentsFromSubscript`; one assignment to several values; an object
+    assigned into an `x` that is `[]` already, or into a new field; `for`
+    over such objects, and the built-ins that pick elements (`arrayfun`,
+    `repmat`, `flip`, ...); such an object found inside the value that the
+    functions `subsref` and `subsasgn` are given; `end` when the class has
+    its own `size` or `numel` and no `end`; `[]` assigned to `()` through
+    the function `subsasgn`.
 
 ## Display
 
