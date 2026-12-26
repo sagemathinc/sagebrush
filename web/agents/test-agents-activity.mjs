@@ -271,7 +271,7 @@ try {
   await ev(`(document.querySelector("#side-board").click(), true)`);
   await mouse("#activity-btn");
   ok("A-all", await has(D + ".win-body", /Waiting for you[^]*Morning plan[^]*lab box[^]*nightly[^]*workshop/, 10000), "one window over both computers, what waits first", await body());
-  ok("A-words", /of \d+ wakes used in 24 hours/.test(await body()), "each says how much may wake its agents");
+  ok("A-words", /of [\d,]+ wakes used in 24 hours/.test(await body()), "each says how much may wake its agents");
   await shot("overview"); await shot("overview-phone", 390, 780, true); await wide();
   await press("read");
   ok("A-prompt", await has(D + ".act-ask.open", /this prompt is sent to [^]*on workshop by itself[^]*The whole prompt, 3 lines/), "a prompt says it's sent, and that each time starts a turn", await body());
@@ -286,13 +286,13 @@ try {
   ok("A-resume", await seen(`!/are paused/.test(document.querySelector("dialog.win .win-body").innerText)`) && !(await verb(c1, "sensor.list")).paused, "and on again");
   const was = (await verb(c1, "sensor.list")).budget.limit;
   await menu("Allow");
-  ok("A-raise", await said(/50 more/) && (await verb(c1, "sensor.list")).budget.limit === was + 50, "50 more for a day");
+  ok("A-raise", await said(/1,000 more/) && (await verb(c1, "sensor.list")).budget.limit === was + 1000, "1,000 more for a day");
   await menu("Wakes");
   ok("A-daily-box", await seen(`document.activeElement?.dataset.key === ${JSON.stringify(`daily ${ID}`)}`), "a number of the person's: the box has the caret");
   await send("Input.insertText", { text: "7x" }); await press(`set ${ID}`);
   ok("A-daily-bad", await said(/whole number/) && (await verb(c1, "sensor.list")).budget.daily === null, "what isn't a number is refused, and stays to be put right", await ev(`document.querySelector(${JSON.stringify(key("daily"))})?.value`));
   await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("daily"))}); e.focus(); e.select(); })()`); await send("Input.insertText", { text: "7" }); await press(`set ${ID}`);
-  ok("A-daily", await said(/At most 7 wakes a day on lab box, and 50 more you allowed for 24 hours: 57 for now/) && (await verb(c1, "sensor.list")).budget.limit === 57, "set, and it says what more was allowed counts too", await text(D + ".win-said"));
+  ok("A-daily", await said(/At most 7 wakes a day on lab box, and 1,000 more you allowed for 24 hours: 1,007 for now/) && (await verb(c1, "sensor.list")).budget.limit === 1007, "set, and it says what more was allowed counts too", await text(D + ".win-said"));
   const bad = [];
   for (const t of ["100001", "9".repeat(310), "0"]) {
     await menu("Wakes"); await seen(`document.activeElement?.dataset.key === ${JSON.stringify(`daily ${ID}`)}`);

@@ -144,7 +144,7 @@ try {
   };
   const asked = `!!document.querySelector("dialog[open]")`;
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, books = `document.querySelectorAll(".act-books .act-run").length`;
+  const book = `document.querySelector(".act-notebooks .act-run")`, books = `document.querySelectorAll(".act-notebooks .act-run").length`;
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
@@ -474,7 +474,7 @@ try {
       if (stop) {
         // (Activity knows that it runs)
         await act();
-        const row = `[...document.querySelectorAll(".act-books .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
+        const row = `[...document.querySelectorAll(".act-notebooks .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
         await until(`/Running on lab box/.test(${row}?.innerText) && !!${button}`, 10000);
         await press(button);
         await onHost(() => !kernels()[0]?.running);
@@ -503,7 +503,7 @@ try {
       late("s1never", "s2");
       await slowly("s1never");
       await act();
-      const row = `[...document.querySelectorAll(".act-books .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
+      const row = `[...document.querySelectorAll(".act-notebooks .act-run")].find((r) => /late\\.ipynb/.test(r.innerText))`, button = `[...(${row}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop")`;
       await until(`/Running on lab box/.test(${row}?.innerText) && !!${button}`, 10000);
       const t0 = Date.now();
       await press(button);
