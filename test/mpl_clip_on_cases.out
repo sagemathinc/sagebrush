@@ -1,0 +1,35 @@
+plot cut | 193 324 177 243
+plot past | 59 324 177 302
+markers cut | 193 447 145 335
+markers past | 178 462 130 350
+scatter cut | 193 447 145 335
+scatter past | 181 460 132 348
+step cut | 193 323 178 185
+step past | 60 323 178 301
+loglog cut | 193 342 177 251
+loglog past | 77 342 177 302
+errorbar cut | 193 447 145 335
+errorbar past | 187 452 86 354
+fill_between cut | 193 320 240 335
+fill_between past | 64 320 240 336
+fill cut | 193 319 240 296
+fill past | 68 319 240 296
+bar cut | 193 293 240 335
+bar past | 90 293 240 335
+barh cut | 193 319 259 335
+barh past | 192 319 259 412
+hlines cut | 193 345 255 262
+hlines past | 64 345 255 262
+vlines cut | 290 297 221 335
+vlines past | 290 297 221 345
+contourf cut | 193 319 240 278
+contourf past | 64 319 240 278
+hist cut | 205 268 145 335
+hist past | 141 268 144 335
+imshow cut | 225 319 240 335
+imshow past | 128 319 240 431
+line set cut | 193 324 177 243
+line set past | 59 324 177 302
+scatter set cut | 193 447 145 335
+scatter set past | 181 460 132 348
+covered | none
