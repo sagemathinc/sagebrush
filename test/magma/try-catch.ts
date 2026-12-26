@@ -37,6 +37,6 @@ test("tries in one another: as many levels as other statements, else refused in 
 
 test("a call by reference tells the runtime its variables, an intrinsic that changes its argument doesn't", () => {
   const py = magmaToPython("procedure p(~x, y) x := y; end procedure; a := 1; p(~a, 2); S := [1]; Append(~S, 2);");
-  assert.match(py, /_mto=\(globals\(\), "a"\)/);
+  assert.match(py, /_mto=\(globals\(\), \(1, 52\), "a"\)/);
   assert.equal(py.match(/_mto=/g)!.length, 1);
 });
