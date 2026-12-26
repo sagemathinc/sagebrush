@@ -192,7 +192,14 @@
     "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_scale\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_scale }, #0",
     "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"qpoly_sub\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: qpoly_sub }, #0",
     "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"zpoly_divrem\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_divrem }, #0",
-    "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"zpoly_fdiv\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_fdiv }, #0"
+    "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"zpoly_fdiv\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: zpoly_fdiv }, #0",
+    "engine/arith/src/qpoly.rs :: scan :: scan_with(text, false, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX) #0",
+    "engine/arith/src/qpoly.rs :: scan_ints :: scan_with(text, true, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX) #0",
+    "engine/arith/src/qpoly.rs :: scan_with :: fn scan_with(text: &str, ints: bool, max_tokens: u64, max_digits: usize) -> Result<Factor<'_>, String> { #0",
+    "engine/arith/src/qpoly.rs :: scan_with :: if i as u64 >= max_tokens { #0",
+    "engine/arith/src/qpoly.rs :: scan_with :: if n.len() > max_digits || d.len() > max_digits { #0",
+    "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"a coefficient of more than {} hex digits\", max_digits)); #0",
+    "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"more than {} coefficients\", max_tokens)); #0"
    ],
    "owner": "qpoly_mul",
    "status": "open",

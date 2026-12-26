@@ -40,7 +40,7 @@ def _dec(s):
 def mul(a, b):
     """The product of integer polynomials (constant term first, trailing
     zeros dropped): Kronecker substitution on one NTT product in the
-    engine, refused past its caps (a product of at most 2^25 bits).
+    engine, of any size the memory allows (a MemoryError otherwise).
 
     >>> from sagebrush.poly import mul
     >>> mul([1, 1], [-1, 1])
@@ -55,7 +55,7 @@ def qmul(a, b):
     """The product of rational polynomials (int or Fraction coefficients,
     constant term first), in lowest terms with trailing zeros dropped: the
     engine's qpoly_mul (the common denominators, one integer product, each
-    coefficient reduced), refused past its caps.
+    coefficient reduced), of any size the memory allows.
 
     >>> from fractions import Fraction
     >>> from sagebrush.poly import qmul

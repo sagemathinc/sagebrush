@@ -10,6 +10,11 @@
   "owner": "qpoly_mul",
   "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
  },
+ "engine/arith/src/qpoly.rs ::  :: pub const NO_CAPS: Caps = Caps { int: zmul::NO_CAPS, reply: u64::MAX }; #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
+ },
  "engine/arith/src/qpoly.rs ::  :: pub const REPLY_MAX: u64 = zmul::PEAK_MAX; #0": {
   "class": "1+3",
   "disposition": {
@@ -275,15 +280,42 @@
   "owner": "qpoly_mul",
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/qpoly.rs :: reply :: pub d_max: u64, #0": {
+ "engine/arith/src/qpoly.rs :: reply_reserved :: pub d_max: u64, #0": {
   "class": "none",
-  "owner": "qpoly_clear",
-  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+  "owner": "poly_mul",
+  "reason": "a field of the admitted plan, a figure derived from the operands: refuses nothing itself"
  },
- "engine/arith/src/qpoly.rs :: reply :: pub limit: u64, #0": {
+ "engine/arith/src/qpoly.rs :: reply_reserved :: pub limit: u64, #0": {
   "class": "none",
-  "owner": "qpoly_clear",
-  "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
+  "owner": "poly_mul",
+  "reason": "a field of the admitted plan, a figure derived from the operands: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly.rs :: scan :: scan_with(text, false, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX) #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_mul",
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+ },
+ "engine/arith/src/qpoly.rs :: scan_any :: scan_with(text, false, u64::MAX, usize::MAX) #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "no cap: a product of polynomials is admitted by the memory ledger alone (#25226)"
+ },
+ "engine/arith/src/qpoly.rs :: scan_ints :: scan_with(text, true, zmul::REQUEST_MAX, zmul::TOKEN_DIGITS_MAX) #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_mul",
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: f.d_max = f.d_max.max(ld); #0": {
   "class": "none",
@@ -295,7 +327,7 @@
   "owner": "qpoly_mul",
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/qpoly.rs :: scan_with :: if i as u64 >= zmul::REQUEST_MAX { #0": {
+ "engine/arith/src/qpoly.rs :: scan_with :: fn scan_with(text: &str, ints: bool, max_tokens: u64, max_digits: usize) -> Result<Factor<'_>, String> { #0": {
   "class": "1+3",
   "disposition": {
    "1": "shared",
@@ -304,9 +336,9 @@
    }
   },
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
  },
- "engine/arith/src/qpoly.rs :: scan_with :: if n.len() > zmul::TOKEN_DIGITS_MAX || d.len() > zmul::TOKEN_DIGITS_MAX { #0": {
+ "engine/arith/src/qpoly.rs :: scan_with :: if i as u64 >= max_tokens { #0": {
   "class": "1+3",
   "disposition": {
    "1": "shared",
@@ -315,7 +347,18 @@
    }
   },
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+ },
+ "engine/arith/src/qpoly.rs :: scan_with :: if n.len() > max_digits || d.len() > max_digits { #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "qpoly_mul",
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
  },
  "engine/arith/src/qpoly.rs :: scan_with :: let mut f = Factor { text, tokens: 0, all_zero: true, num_bits: 0, n_max: 0, d_max: 0, sd: 0, n_sum: 0, d_sum: 0, a1: 0, a2: 0, nz_tokens: 0, nz_d_sum: 0, nz_a1: 0, nz_a2: 0 }; #0": {
   "class": "none",
@@ -332,7 +375,7 @@
   "owner": "qpoly_mul",
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
  },
- "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"a coefficient of more than {} hex digits\", zmul::TOKEN_DIGITS_MAX)); #0": {
+ "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"a coefficient of more than {} hex digits\", max_digits)); #0": {
   "class": "1+3",
   "disposition": {
    "1": "shared",
@@ -341,9 +384,9 @@
    }
   },
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
  },
- "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"more than {} coefficients\", zmul::REQUEST_MAX)); #0": {
+ "engine/arith/src/qpoly.rs :: scan_with :: return Err(format!(\"more than {} coefficients\", max_tokens)); #0": {
   "class": "1+3",
   "disposition": {
    "1": "shared",
@@ -352,6 +395,6 @@
    }
   },
   "owner": "qpoly_mul",
-  "reason": "qpoly_mul's fixed caps (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
+  "reason": "the fixed caps of the Q[x] calls but qpoly_mul (zmul's five, and the reply's bytes <= 64 MiB) and phase A's metered lcm work within them, admitted before what they size; each refusal names the cap and the way around it"
  }
 }
