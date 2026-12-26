@@ -385,7 +385,7 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     const wait = await T.ev(`({ lists: [...document.querySelectorAll("dialog.sb-hosts-dlg .sb-hosts-list")].map((x) => x.textContent).join(), items: document.querySelectorAll("dialog.sb-hosts-dlg .arts-item").length })`);
     ok(/Looking/.test(wait.lists) && wait.items === 0 && H.sessions.list().devices.length === n0, "E-2: …until it comes, no host is shown and nothing is paired", wait);
-    answer();
+    answer(); meAnswer = null; // (asked once more before anything goes: answered at once)
     ok(await seen(T, `h.records().length === 1`, 10_000) && await until(() => H.sessions.list().devices.length === n0 + 1, 5000) && (await T.ev(`h.publicKey()`)) !== key, "E-2: …then the first person's hosts and key are gone, and the new person's pairing goes on, with a key of its own", await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
     ok(await seen(A, `h.ended()[0]?.reason === "signed out"`, 5000), "E-2: …and the first person's open link is closed in their tab", await A.ev(`h.ended()`));
     ok(await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000), "E-2: …the hosts here are the second person's now", await owner(T));
@@ -1038,6 +1038,8 @@ try {
     // (Pair while the page's own first question is open: one answer for who is signed in, and what it says of a relay is
     //  never taken for the answer to the question about the relay)
     {
+      // (this account is signed in here already: a new one's first answer is asked for twice)
+      meAnswer = says({ account_id: "a", relay: "self" }); await open(own);
       const open1 = [];
       meAnswer = async () => { await new Promise((r) => open1.push(r)); return says({ account_id: "a", relay: "self" })(); };
       const P = await open(own, false);

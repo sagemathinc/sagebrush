@@ -221,19 +221,23 @@ try {
     ok(P.loads === n2 && !(await P.ev(`window.__said`)) && await P.ev(`/first words/.test(${SIDE})`) && !(await R.ev(`!!${NOTICE}`)) && (await kept(P)).hosts === 1 && (await kept(P)).lists, what, [await kept(P), (await P.ev(ALL)).slice(0, 300)]);
   }
 
-  // (the newer answer that this tab's own account is still signed in, as another tab is looked at: no page loads)
-  {
+  // (the newer answer that this tab's own account is still signed in, as another tab is looked at: no page loads. And what
+  //  one tab writes comes to another a moment late: the old answer read before the newer one is known there)
+  for (const [heard, what] of [[true, "…nor when the newer one only said that nothing has changed: the pairing, the chats and what was typed stay"], [false, "…nor when this tab hasn't heard yet that there is a newer one: asked again first"]]) {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
     await P.type("still mine"); await sleep(700);
     await sleep(5100); next.push({ tab: "R", who: "acct-2", held, asked: asked1 });
     await R.send("Page.bringToFront"); await R.ev(`(window.dispatchEvent(new Event("focus")), true)`);
     await Promise.race([asked, sleep(5000)]);
     const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    if (!heard) await R.ev(`((get) => { window.__get = get; Storage.prototype.getItem = function (k) { return k === "sagebrush-signed-in-asked" ? ${JSON.stringify(was)} : get.call(this, k); }; return true; })(Storage.prototype.getItem)`);
     await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
-    await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 15_000);
+    if (heard) await seen(R, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 15_000);
     go(); await sleep(1500);
+    if (!heard) await R.ev(`(Storage.prototype.getItem = window.__get ?? Storage.prototype.getItem, true)`);
     const k = await kept(P), words = await P.ev(`/still mine/.test(JSON.stringify({ ...localStorage }))`);
-    ok(!next.length && k.hosts === 1 && k.lists && k.dbs === 2 && words, "…nor when the newer one only said that nothing has changed: the pairing, the chats and what was typed stay", { left: next.length, k, words });
+    ok(newer && !next.length && k.hosts === 1 && k.lists && k.dbs === 2 && words, what, { newer, left: next.length, k, words });
   }
 
   // (a page's own first question, answered that late)
@@ -244,7 +248,7 @@ try {
     await Promise.race([asked, sleep(5000)]);
     const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
     await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
-    const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 15_000);
     go(); await loads;
     const there = await seen(R, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000); await sleep(1000);
     const k = await kept(P);

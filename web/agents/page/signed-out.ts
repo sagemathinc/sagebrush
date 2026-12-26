@@ -10,7 +10,7 @@
 //   stays, without the chats (host-agents.ts putAway).
 // - What was typed and not sent stays to be seen and copied, in the notice at the top. The notice has a way to sign in, and
 //   one to take the computers' chats out of this browser for good.
-import { readAccount } from "../../workspace/account";
+import { askedTwice, readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { olderThanKnown, outdated, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
@@ -72,7 +72,7 @@ async function ask(ms: number, behind = false) {
     let at = 0, epoch = 0, id: string | null = null, first!: Awaited<ReturnType<typeof readAccount>>;
     // (an answer that is out of date and says something else than what is known here: asked once more)
     for (let i = 0; i < 2; i++) {
-      at = asked = Date.now(); epoch = linkEpoch(); first = await readAccount(AbortSignal.timeout(10_000));
+      asked = Date.now(); epoch = linkEpoch(); ({ a: first, asked: at } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), asked));
       id = first.state === "in" ? first.id : null;
       // (no answer, or a sign-out is under way)
       if (!(id || first.state === "out") || signingOut()) return;

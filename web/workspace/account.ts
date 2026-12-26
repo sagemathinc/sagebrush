@@ -5,7 +5,7 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
+import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -29,6 +29,15 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   }
 }
 
+/** An answer that names another account than the one whose hosts these are takes all of that one's out of this browser. So
+ *  the site is asked once more first, for what another tab has heard since comes to this one a moment late: the later
+ *  answer counts, the first one only where there is no other. With when it was asked for. */
+export async function askedTwice(a: AccountState, asked: number): Promise<{ a: AccountState; asked: number }> {
+  if (a.state !== "in" || !a.id || (ownerNow() ?? a.id) === a.id) return { a, asked };
+  const at = Date.now(), b = await readAccount(AbortSignal.timeout(10_000));
+  return b.state === "none" ? { a, asked } : { a: b, asked: at };
+}
+
 /** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
  *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
@@ -40,7 +49,7 @@ export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked(
  *  once. */
 const askSite = async (): Promise<AccountState> => {
   for (let i = 0; i < 2; i++) {
-    const asked = Date.now(), a = await readAccount(AbortSignal.timeout(10_000));
+    const t = Date.now(), { a, asked } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), t);
     if (a.state === "none" || signingOut()) return a;
     const id = a.state === "in" ? a.id : null;
     if (await outdated(id, asked)) continue;
@@ -261,7 +270,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   if (host.side) slot.classList.add("sbacct-side");
   slot.hidden = true;
   // (asked now: until it's read, who is signed in here isn't known (signed-in.ts))
-  const asked = accountAsked();
+  const begun = accountAsked();
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
   let gone = false, offDoc: (() => void) | null = null;
   let leaving = false;
@@ -377,8 +386,9 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
   // (whichever read, one that fails outright is "none", hidden, as any other error is: never an uncaught rejection)
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
-  const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
+  const ready = read.catch((): AccountState => ({ state: "none" })).then(async (first) => {
     clearTimeout(timer);
+    let { a, asked } = await askedTwice(first, begun);
     // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
     //  An answer that is out of date is neither written nor shown: asked again)
     const id = a.state === "in" ? a.id : null;
