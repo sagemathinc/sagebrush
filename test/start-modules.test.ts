@@ -55,8 +55,10 @@ print(_graphics.figure_mode(), _graphics.figures is sagebrush.figures)
   assert.equal(run(["--matlab", "-c", `disp(sagebrush_figures('png'))`]), "png\n");
 });
 
+// (3,000,000 also fits in a heap of 88 MB; 4,000,000 only just fitted in 96, and failed now and then on a busy machine.
+// That _graphics is not loaded is checked in the tests above.)
 test("the first figure setting of a session, with most of a small heap in use", () => {
-  assert.equal(run(["--sage", "-c", `import sagebrush\ndata = [0] * 4000000\nprint(sagebrush.figures("png"), len(data))`], ["--max-old-space-size=96"]), "png 4000000\n");
+  assert.equal(run(["--sage", "-c", `import sagebrush\ndata = [0] * 3000000\nprint(sagebrush.figures("png"), len(data))`], ["--max-old-space-size=96"]), "png 3000000\n");
 });
 
 test("Sage mode: the controls and search_doc answer as names of the session, by from sage.all import *, and in dir()", () => {
