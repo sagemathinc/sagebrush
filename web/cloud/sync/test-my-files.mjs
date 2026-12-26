@@ -1344,6 +1344,15 @@ try {
     await a.ev(`put("/index-65.txt", "one more")`); await trySend(a); await trySend(p);
     const one = await p.ev(`asked()`), came = await p.ev(`get("/index-65.txt")`);
     ok(there > 1 && again === 0 && one >= 1 && one <= 2 && came === "one more", "65: the index is kept here: a page opened again asks for none of it, and then for what is new", { there, again, one, came });
+    // (a tab that stops syncing while it still writes some of it: another tab takes over once that is done, not before)
+    const q = await newTab("mf-65", count);
+    await q.ev(boot); await q.ev(`sleep(500)`);
+    const second = await q.ev(`(window.t65 = setInterval(() => { if (view().holder) { window.held65 = Date.now(); clearInterval(t65); } }, 5), view().holder)`);
+    const wrote = await p.ev(`(async () => { const { index } = mf; let at = 0; index.last = index.last.then(() => sleep(1500)).then(() => { at = Date.now(); }); mf.stop(); await index.last; return at; })()`);
+    await quiet(q.until(`!!window.held65`, 20000));
+    const took = await q.ev(`window.held65 ?? null`);
+    ok(!second && wrote > 0 && took >= wrote, "65: …another tab syncs only once this one writes no more of it", { second, wrote, took });
+    await closeTab(p); p = q;
     const gone = await p.ev(`mf.clear({ read: true, hold: true }).then((r) => r.done)`), left = await p.ev(kept);
     ok(gone && left === 0, "65: …and goes when this browser's copies are deleted", { gone, left });
     await closeTab(p);
