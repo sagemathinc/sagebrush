@@ -37,7 +37,8 @@ if (!process.argv.includes("--plant")) {
   console.log(`ok ${ROUNDS} rounds`);
   if (process.env.SEED) process.exit(0);
 }
-// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is)
+// (each fault, and a seed near which it is found: the cases, then rounds from there on until it is. Two versions stay apart in
+//  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
   ["…or after one that was cut short", "this.rested = false;", "", 1],
@@ -93,7 +94,7 @@ let missed = 0;
 for (const [what, find, put, seed] of PLANTS) {
   if (process.env.ONLY && !what.includes(process.env.ONLY)) continue;
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
-  const M = await load(source.replace(find, () => put)), bad = (await cases(M)) ?? (await run(M, Number(process.env.SEED ?? seed), span, {}));
+  const M = await load(source.replace(find, () => put)), bad = (await cases(M)) ?? (await run({ ...M, apart: true }, Number(process.env.SEED ?? seed), span, {}));
   console.log(bad ? `ok ${what}: found at seed ${bad.seed}: ${bad.what.split("\n")[0].slice(0, 160)}` : `FAIL not found: ${what}`);
   if (!bad) missed++;
 }
