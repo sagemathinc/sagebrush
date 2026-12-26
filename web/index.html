@@ -1564,7 +1564,11 @@ function makeKernel(owner) {
     if (k === kernel) statusEl.textContent = "Restarted so the new permission applies (variables are gone)";
     return true;
   }
-  return { kernel: k, journal: j, used: 0, started: false, stopRunnerInfo, policyChanged, rotateIfWidened, generation: () => gen, raiseEpoch: (x) => { if (Number.isInteger(x) && x > epoch && x <= EPOCH_MAX) epoch = x; return epoch; } };
+  // (for another tab's Activity: something ran in this interpreter, and whether something does now)
+  let ran = false;
+  k.on("execute", (r) => { if (r.kind === "code") ran = true; });
+  k.on("restart", () => { ran = false; });
+  return { kernel: k, ranNow: () => (!ran || !k.worker ? null : [...k.pending.keys()].some((id) => k.runs.has(id)) ? "running" : "idle"), journal: j, used: 0, started: false, stopRunnerInfo, policyChanged, rotateIfWidened, generation: () => gen, raiseEpoch: (x) => { if (Number.isInteger(x) && x > epoch && x <= EPOCH_MAX) epoch = x; return epoch; } };
 }
 // The interpreter of a notebook (made if needed); the least recently used
 // beyond MAX_KERNELS stop (their notebooks' outputs are stale when reopened).
@@ -4789,10 +4793,25 @@ $("#boardbtn").onclick = () => toBoard("/board/?recent=" + encodeURIComponent(nb
     const ed = /[?&](tex|code)=/.exec(location.search)?.[1];
     const procs = [{ tab: TAB, kind: ed ? "other" : "notebook", name: ed ? document.title.replace(/ — Sagebrush$/, "") : nbName.value || "Untitled", path: ed ? window.sagebrush?.code?.path : path, mode: ed === "tex" ? "latex" : ed ?? nb.mode,
       state: busy ? "running" : document.hidden ? "hidden" : "idle", since: Math.round(performance.timeOrigin), heap: performance.memory?.usedJSHeapSize }];
+    // (each notebook of this tab whose interpreter something ran in: the shown one's row, and one for each left with its own)
+    for (const [id, e] of kernels) {
+      const state = e.ranNow();
+      if (!state) continue;
+      const kernel = { state, key: id, end: state === "running" ? "Stop" : "Restart" };
+      if (id === current.id) { procs[0].kernel = kernel; continue; }
+      let at;
+      try { at = await ws?.pathOf("notebook", id); } catch {}
+      procs.push({ tab: TAB, kind: "notebook", name: at?.split("/").pop() ?? "Notebook", path: at, state, since: Math.round(performance.timeOrigin), kernel });
+    }
     if (term) procs.push({ tab: TAB, kind: "terminal", name: "bash", mode: "bash", state: term.busy ? "running" : "idle", since: term.since });
     return procs;
   };
-  answerPresence(here);
+  answerPresence(here, (id, how) => {
+    const e = kernels.get(id), state = e?.ranNow(), shown = id === current.id;
+    if (state === "running" && how === "Stop") { if (shown) nb.interrupt(); else e.kernel.interrupt(); return true; }
+    if (state === "idle" && how === "Restart") { if (shown) nb.restart(); else e.kernel.restart(); return true; }
+    return false;
+  });
   // (open FILE: a notebook or board in a new tab, as the File menu's Open… does; a data file in its preview here)
   const openPath = async (p) => {
     const w = await wsNow();

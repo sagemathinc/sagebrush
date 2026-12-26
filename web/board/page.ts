@@ -1707,6 +1707,8 @@ if (openAsFailed && host.store) {
   host.store.load = async () => { const r = await load0(); return r ? { ...r, notice: openAsFailed + (r.notice ? "\n\n" + r.notice : "") } : r; };
 }
 const mounted = mountBoard(document.getElementById("board")!, host);
+// (for the page whose pane this is in, of this very origin: Activity)
+if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
 // (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's
 //  editor, and hears whether everything here is kept, {t: "may-close", id, ok}; only from the frame's own parent, of this
 //  very origin. Marked in one step with the board: from here there may be something to keep)
@@ -1763,10 +1765,13 @@ if (ws && !file && !TAURI) {
     } catch {}
     const procs: any[] = [{ tab: TAB, kind: "board" as const, name: document.title.replace(/\s*[\u00b7\u2014-]\s*Sagebrush$/, "") || "board", path, mode,
       state: document.hidden ? "hidden" : "idle", since: Math.round(performance.timeOrigin), heap: (performance as any).memory?.usedJSHeapSize }];
+    const state = mounted.kernel();
+    if (state === "running") procs[0].state = state;
+    if (state) procs[0].kernel = { state, key: "board", ...(state === "running" ? { end: "Stop" } : {}) };
     if (term) procs.push({ tab: TAB, kind: "terminal", name: "bash", mode: "bash", state: term.busy ? "running" : "idle", since: term.since });
     return procs;
   };
-  answerPresence(here);
+  answerPresence(here, (_, how) => { if (how !== "Stop" || mounted.kernel() !== "running") return false; mounted.stop(); return true; });
   const termBtn = document.querySelector<HTMLButtonElement>('#board [data-sbb="term"]');
   const termEnd = document.querySelector<HTMLButtonElement>('#board [data-sbb="termend"]');
   if (termBtn && ws) {
