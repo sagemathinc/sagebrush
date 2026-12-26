@@ -2202,7 +2202,7 @@ class NumberFieldElement(_RationalValue):
             if other.degree() > 0:
                 return False
             other = other[0]
-        if type(other).__name__ == "FractionFieldElement":
+        if type(other).__name__ in ("FractionFieldElement", "RealIntervalElement"):
             return NotImplemented  # (N(3) == 3*x/x in Frac(N[x]))
         if _is_expression(other) or _inexact_number(other):
             from _sage_order import field_order, operator

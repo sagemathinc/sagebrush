@@ -13,6 +13,22 @@ def unsupported(a, b, op):
         return symbolic(a, b, op)
     if b is None:
         return op(1, 0)
+    if model._is_a(b, model._INTERVAL):
+        if model._is_a(a, model._NUMBER_FIELD):
+            from _sage_nf_more import _algebraic, _nf_real
+            if not model._has_embedding(a._K):
+                return incompatible(a, b, op)
+            if _nf_real(a._K):
+                return op(b._comparison_interval(a), b)
+            a = _algebraic(a)
+        elif type(a).__name__ != "AlgebraicNumber":
+            return NotImplemented
+        re = b.parent()(a.real())
+        if re._lo == re._hi == b._lo == b._hi:
+            return op(a.imag(), 0)
+        return op(re, b) if re != b else False
+    if model._is_a(a, model._ALGEBRAIC) and (model._is_a(b, model._SERIES) or model._is_a(b, model._FRACTIONS)):
+        return NotImplemented
     if model._is_a(b, model._POLYNOMIALS):
         from _sage_ff import Polynomial_ff
         if isinstance(b, Polynomial_ff) and model._characteristic(b):
@@ -55,7 +71,7 @@ def expression_order(x, y, symbol, left):
                 or model._is_real(y)):
             return None
         if model._is_a(y, model._ALGEBRAIC):
-            from _sage_expr import _AlgebraicRelation
+            from _sage_expr_atoms import _AlgebraicRelation
             return _AlgebraicRelation(x, y, symbol, left)
 
         def numeric(v):

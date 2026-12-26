@@ -68,6 +68,8 @@ export type Marker = {
   vi?: number;
   /** the sender's intent revision when the pass began */
   rev0?: number;
+  /** how often it was planned again, that revision having changed */
+  again?: number;
   /** the tops a plan put beside an occupant that stays, at a free `name (k)`, or left where they are carried (their
    * view's folder not a folder, no-folder): [identity, path, its view's path] (at publication) */
   settled?: [string, string, string?][];
@@ -200,6 +202,10 @@ async function marker(tx: IDBTransaction, ns: string, rid: string, phase: Phase)
 // ---- the plan (r5 §2, r6, r7, r8 N1/N3/N8)
 
 class Cap extends Error {}
+/** What the plan was made from changed before it was published: a look at this device's changes, begun before the plan's
+ * pause, may end after its pass.  Planned again, this often at most. */
+class Changed extends Cap {}
+const PLAN_AGAIN = 5;
 type PlanCtx = { V: Viewer; st: IDBObjectStore; maps: Mapping[]; added: Mapping[]; planned: Set<string>; now: number };
 
 const srcOwner = (maps: Mapping[], p: string): Mapping | undefined => {
@@ -674,6 +680,13 @@ async function drive(w: Workspace, ns: string): Promise<void> {
         if (beforePublication(m.phase)) await setMarker(w, ns, m.rid, (x) => x, true);
         throw e;
       }
+      if (e instanceof Changed && (m.again ?? 0) < PLAN_AGAIN) {
+        // (nothing of it was visible: the plan dropped, and from its pass again, under the same deadline and pause, which this
+        // step's time counts towards; the sender still held; what the dropped plan read isn't the new one's)
+        const dt = Date.now() - t0;
+        await setMarker(w, ns, m.rid, (x) => ({ ...x, phase: "pass", pos: undefined, vi: undefined, rev0: undefined, settled: [], closure: undefined, validation: undefined, again: (x.again ?? 0) + 1, times: { ...x.times, [m!.phase]: (x.times?.[m!.phase] ?? 0) + dt, pause: (x.times?.pause ?? 0) + dt } }), true, true);
+        continue;
+      }
       const failed = e instanceof Cap ? e.message : undefined;
       const fails = (m.fails ?? 0) + 1;
       const msg = failed ?? (fails >= D11.fails ? `the view of a large move couldn't be applied here: ${String((e as Error)?.message ?? e).slice(0, 200)} (reload to try again, or Delete my synced data)` : undefined);
@@ -692,8 +705,9 @@ async function drive(w: Workspace, ns: string): Promise<void> {
   }
 }
 
-/** The marker changed (if still `rid`'s); `dropPlan`: an unpublished plan dropped with it (nothing visible changes). */
-async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) => Marker, dropPlan: boolean) {
+/** The marker changed (if still `rid`'s); `dropPlan`: an unpublished plan dropped with it (nothing visible changes), and the
+ * sender goes on, unless another plan comes at once (`held`). */
+async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) => Marker, dropPlan: boolean, held = false) {
   await inTx(w.ws, ["entries", META], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), m = (await req(meta.get(markerKey(ns)))) as Marker | undefined;
     if (!m || m.rid !== rid) return;
@@ -707,7 +721,7 @@ async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) =
         st.delete(queueKey(rid));
         st.put({ path: RW, rid, kind: "reserved", published: false, rev: rec.rev + 1, n: 0, fails: 0, at: rec.at } satisfies ERecord);
       }
-      SENDER_HOLD.delete(ns);
+      if (!held) SENDER_HOLD.delete(ns);
     }
   });
 }
@@ -716,7 +730,7 @@ async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) =
 async function restart(w: Workspace, ns: string, m: Marker): Promise<Marker> {
   const now = Date.now();
   const pre = beforePublication(m.phase);
-  const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, failed: undefined, fails: 0, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
+  const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, ...(pre ? { closure: undefined, validation: undefined } : {}), failed: undefined, fails: 0, again: undefined, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
   await inTx(w.ws, META, "readwrite", async (tx) => { tx.objectStore(META).put(n, markerKey(ns)); });
   return n;
 }
@@ -945,7 +959,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
         REPLAY.reads?.("end", "validate", tx0);
         return "more";
       }
-      if (rev !== m.rev0) throw new Cap("sync's plan for a large move saw its inputs change: reload to try again");
+      if (rev !== m.rev0) throw new Changed("sync's plan for a large move saw its inputs change: reload to try again");
       REPLAY.cut?.("publish", m);
       st.put({ ...rec, published: true, sweep: 1, rev: rec.rev + 1 } satisfies ERecord);
       dropView(tx0);

@@ -4136,24 +4136,25 @@ def cs_list(*vals):
 
 
 def cs_one(vals, kind):
-    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
-    a list of several values is MATLAB's error, as its comma-separated-lists page words
-    it for a brace list, not the list's first value"""
-    if len(vals) == 1:
-        return vals[0]
-    if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+    """the one value of c{...} or s.f where only one is allowed"""
+    return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
+
+
+def brace_one(obj, args):
+    """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
+    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
+        a0 = args[0]
+        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+        if k == a0:
+            return obj.a[k - 1]
+    return cs_one(brace_cs(obj, args), "brace")
 
 
 def field_one(obj, name, ctx=None):
-    """obj.name where only one value is allowed (an operand of && or ||): a property of an
-    object or struct array is a comma-separated list, one value an element (cs_one), but a
-    method of an object array is called once, with the whole array, as obj.name is anywhere"""
-    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
-        return _cd().get_array(obj, name, ctx, True)
-    return cs_one(field_cs(obj, name, ctx), "dot")
+    """obj.name where only one value is allowed"""
+    if type(obj) is Struct and len(obj.a) == 1 and name in obj.a[0]:
+        return obj.a[0][name]
+    return _cd().field_one(obj, name, ctx)
 
 # ------------------------------------------------------------------ assignment
 
@@ -15091,42 +15092,36 @@ for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
 
 
 # (lib/_matlab_numeric_more.py: not imported by MATLAB mode's start, so in the lazy matlab-more chunk)
-for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart",
-           "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
-           "trimdata", "resize", "allfinite"):
-    _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
+_lazy_family("_matlab_numeric_more", (
+    "rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart", "vecnorm", "dec2base", "residue",
+    "validatestring", "isoutlier", "rmoutliers", "paddata", "trimdata", "resize", "allfinite"))
 
 # (lib/_matlab_everyday.py: lazy too)
-for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
-           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
-           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
-    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
+_lazy_family("_matlab_everyday", (
+    "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
+    "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
+    "swapbytes", "rgb2hsv", "hsv2rgb"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
 
 # (lib/_matlab_json.py: jsonencode and jsondecode, lazy too)
-for _n in ("jsonencode", "jsondecode"):
-    _B[_n] = _lazy_builtin("_matlab_json", _n)
+_lazy_family("_matlab_json", ("jsonencode", "jsondecode"))
 
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
-for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
-    _B[_n] = _lazy_builtin("_matlab_extra", _n)
+_lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"))
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
-for _n in ("hamming", "hann", "freqz", "pwelch", "spectrogram"):
-    _B[_n] = _lazy_builtin("_matlab_signal", _n)
+_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram"))
 
 # (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-for _n in ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"):
-    _B[_n] = _lazy_builtin("_matlab_optim", _n)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
-for _n in ("ode15s", "ode23s"):
-    _B[_n] = _lazy_builtin("_matlab_ode_stiff", _n)
+_lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))
 
 
 def _keep_single(name, data=(0,), keep=()):

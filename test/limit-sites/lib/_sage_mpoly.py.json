@@ -566,6 +566,10 @@
   "owner": "finite fields + configuration",
   "reason": "Factorization in several variables over a finite field by one substitution: charged to the finite field work allowance, unlimited by default, opt-in through lib/_limits.py."
  },
+ "lib/_sage_mpoly.py :: _split_prime :: if \"not in the engine\" in str(e) or \"too large to pack\" in str(e): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",
   "owner": "multivariate polynomials"

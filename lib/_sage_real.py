@@ -7244,6 +7244,11 @@ class RealIntervalElement:
         u = _F(1, 2 ** p) * (1 + abs(hi))
         return self._F_._mk(lo - u, hi + u)
 
+    def _comparison_interval(self, o):
+        if type(o).__name__ == "NumberFieldElement" and o._is_rational() and _parents._has_embedding(o._K):
+            o = o._rational_()
+        return self._o(o)
+
     def __eq__(self, o):
         if type(o).__name__ == "Expression":
             from _sage_order import symbolic
@@ -7253,7 +7258,7 @@ class RealIntervalElement:
         if type(o).__name__ == "Polynomial":
             return NotImplemented  # (the polynomial compares)
         try:
-            o = self._o(o)
+            o = self._comparison_interval(o)
         except (TypeError, ValueError):
             return False
         return self._lo == self._hi == o._lo == o._hi
@@ -7275,14 +7280,14 @@ class RealIntervalElement:
         if type(o).__name__ == "Polynomial":
             return NotImplemented  # (the polynomial compares)
         try:
-            o = self._o(o)
+            o = self._comparison_interval(o)
         except (TypeError, ValueError):
             return True
         return self._hi < o._lo or o._hi < self._lo
 
     def _beside(self, o):
         """o as an interval to order self with, or None (an array answers for each of its values)."""
-        if type(o).__name__ in ("ndarray", "Polynomial") or isinstance(o, (str, bytes)):
+        if type(o).__name__ in ("ndarray", "Polynomial", "AlgebraicNumber", "NumberFieldElement") or isinstance(o, (str, bytes)):
             return None
         try:
             return self._o(o)

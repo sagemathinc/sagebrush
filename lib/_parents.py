@@ -408,6 +408,7 @@ class FactorizationOrder:
     _factor_type = "factorization.Factorization"
     _unit = 1
     _scalar = False
+    _ordered_product = False
 
     for _name in ("append", "clear", "extend", "insert", "pop", "remove", "reverse",
                   "__delitem__", "__iadd__", "__imul__"):
@@ -442,7 +443,11 @@ class FactorizationOrder:
     def __mul__(self, other):
         return _arithmetic()._multiply(self, other)
 
-    __rmul__ = __mul__
+    def __rmul__(self, other):
+        if not self.is_commutative():
+            import sage_all
+            return sage_all.Factorization([(other, 1)]) * self
+        return self * other
 
     def __pow__(self, n):
         return _arithmetic()._power(self, n)
@@ -469,7 +474,7 @@ class FactorizationOrder:
         return all(e >= 0 for p, e in self)
 
     def is_commutative(self):
-        return True
+        return not self._ordered_product
 
     def universe(self):
         return parent_of(self[0][0]) if self else parent_of(self._unit)
@@ -485,8 +490,11 @@ class FactorizationOrder:
 
     def _combine(self, other, choose):
         import sage_all
+        if not self.is_commutative() or not other.is_commutative():
+            raise NotImplementedError("Choose a commutative ring to compute a factorization gcd or lcm.")
         left, right = dict(self), dict(other)
-        powers = [(p, choose(left.get(p, 0), right.get(p, 0))) for p in dict.fromkeys(list(left) + list(right))]
+        bases = ([p for p in left if p in right] if choose is min else dict.fromkeys(list(left) + list(right)))
+        powers = [(p, choose(left.get(p, 0), right.get(p, 0))) for p in bases]
         return sage_all.Factorization(powers)
 
     def gcd(self, other):
@@ -498,14 +506,30 @@ class FactorizationOrder:
     def subs(self, *args, **kwds):
         import sage_all
         def sub(p):
-            return p.subs(*args, **kwds) if hasattr(p, "subs") else p
-        return sage_all.Factorization([(sub(p), e) for p, e in self], sub(self._unit))
+            if (hasattr(p, "nrows") and p.base_ring() is not sage_all.SR
+                    and not hasattr(p.base_ring(), "variable_names")):
+                return p
+            if hasattr(p, "subs"):
+                return p.subs(*args, **kwds)
+            if hasattr(parent_of(p), "is_abelian"):
+                raise TypeError("Permutation factors do not support substitution.")
+            return p
 
-    def __call__(self, *args, **kwds):
-        import sage_all
-        def evaluate(p):
-            return p(*args, **kwds) if callable(p) else p
-        return sage_all.Factorization([(evaluate(p), e) for p, e in self], evaluate(self._unit))
+        if len(args) > 1:
+            raise TypeError("Supply a single substitution mapping.")
+        if self and args and _is_a(self[0][0], _POLYNOMIALS):
+            if _is_a(self[0][0], _SEVERAL):
+                if not isinstance(args[0], dict):
+                    raise AttributeError("Use a mapping to substitute in a multivariate factorization.")
+            elif not args[0]:
+                args = ()
+        unit = sub(self._unit)
+        pairs = [(sub(p), e) for p, e in self]
+        if not unit or any(not p and e > 0 for p, e in pairs):
+            return self.universe()(0)
+        return sage_all.Factorization(pairs, unit)
+
+    __call__ = subs
 
     def _ordered(self, other, op, symbol):
         """Comparison hook for the arithmetic module."""
@@ -556,7 +580,39 @@ class FactorizationOrder:
     def __ge__(self, other):
         return self._compare_factorization(other, _op.ge)
 
+    # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§7–8
     def _set_powers(self, pairs, unit, scalar, sort=True):
+        if not scalar and pairs and not _is_a(pairs[0][0], _POLYNOMIALS):
+            parent = parent_of(pairs[0][0])
+            if hasattr(parent, "is_commutative"):
+                self._ordered_product = not parent.is_commutative()
+            elif hasattr(parent, "nrows") and hasattr(parent, "ncols"):
+                self._ordered_product = parent.nrows() > 1
+            elif hasattr(parent, "is_abelian"):
+                self._ordered_product = not parent.is_abelian()
+            if not self.is_commutative() or hasattr(parent, "is_abelian") or hasattr(parent, "nrows"):
+                if isinstance(unit, int) and unit == 1:
+                    unit = parent.one()
+            if hasattr(parent, "nrows") and self.is_commutative():
+                # Scalar matrices may also be mutable and hence unhashable.
+                entries = {}
+                for p, e in pairs:
+                    k = p[0, 0] if parent.nrows() else 1
+                    entries[k] = entries.get(k, 0) + e
+                keys = sorted(entries) if sort else entries
+                list.__init__(self, [(parent(k), entries[k]) for k in keys if entries[k]])
+                self._unit, self._scalar = unit, scalar
+                return
+        if not self.is_commutative():
+            terms = []
+            for p, e in pairs:
+                if terms and terms[-1][0] == p:
+                    e += terms.pop()[1]
+                if e:
+                    terms.append((p, e))
+            list.__init__(self, terms)
+            self._unit, self._scalar = unit, scalar
+            return
         powers = {}
         for p, e in pairs:
             powers[p] = powers.get(p, 0) + e
@@ -568,6 +624,8 @@ class FactorizationOrder:
             self.sort()
 
     def sort(self):
+        if not self.is_commutative():
+            return
         if self and all(_is_a(p, _POLYNOMIALS) or type(p).__name__ == "Polynomial_padic" for p, e in self):
             list.sort(self, key=lambda t: (t[0].degree(), t[1], t[0]))
         elif self and type(self[0][0]).__name__ == "Expression":
@@ -582,11 +640,11 @@ class FactorizationOrder:
         if not self:
             return str(self._unit)
         parts = []
-        if self._unit != 1:
+        if self._unit != (1 if self.is_commutative() else self.universe().one()):
             parts.append(str(self._unit) if self._scalar else "(%s)" % self._unit)
         for p, e in self:
             s = str(p)
-            if (parts or len(self) > 1 or e != 1) and (" + " in s or " - " in s or not self._scalar and s.startswith("-")):
+            if (parts or len(self) > 1 or e != 1) and (" + " in s or " - " in s or "\n" in s or not self._scalar and s.startswith("-")):
                 s = "(%s)" % s
             parts.append(s if e == 1 else "%s^%d" % (s, e))
         return " * ".join(parts)
@@ -637,7 +695,25 @@ def polynomial_order(a, b, op):
     if type(b).__name__ == "Expression":
         from _sage_order import symbolic
         return symbolic(a, b, op)
+    if type(b).__name__ in ("_SeriesPolynomial", "FractionFieldElement"):
+        return NotImplemented
+    if _is_a(b, _SERIES):
+        if _is_a(a, _TOWER):
+            return op(*a._series_pair(b, "<"))
+        return NotImplemented
+    if _is_a(a, _TOWER) and not a.parent()._symbolic and _is_a(b, _ALGEBRAIC):
+        if a.base_ring().base_ring() in (_ZZ[0], _parent_QQ()):
+            return op(1, 0) if a.degree() > 0 else op(a[0], b)
     if _is_a(b, _SEVERAL):
+        if _is_a(a, _TOWER):
+            if a.parent()._symbolic:
+                if _characteristic(b):
+                    from _sage_order import incompatible
+                    return incompatible(a, b, op)
+                from sage_all import SR
+                value = SR(b._num) / SR(b._den) if _is_a(b, _FRACTIONS) else SR(b)
+                return op(a, a.parent()([value]))
+            return op(*a._pair(b))
         # Its ring owns variable merging, also for constants and zero.
         return NotImplemented
     if type(b).__name__ == "RealIntervalElement":
@@ -1067,7 +1143,9 @@ class ParentMethods:
             return False   # a finite domain is a field
         B = self.base_ring()
         if B is not self and B != self:
-            return B.is_integral_domain()
+            while not hasattr(B, "is_integral_domain") and not B.is_field():
+                B = B.base_ring()  # (RR['z'])
+            return not hasattr(B, "is_integral_domain") or B.is_integral_domain()
         return True
 
     def _all_names_(self):

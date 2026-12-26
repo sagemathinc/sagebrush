@@ -25,6 +25,12 @@ def _multiply(self, other, sign=1):
         return NotImplemented
     else:
         terms, u = [(other, 1)], 1
+    if not self.is_commutative() or (isinstance(other, FactorizationOrder) and not other.is_commutative()):
+        if isinstance(other, FactorizationOrder) and u != other.universe().one():
+            terms.insert(0, (u, 1))
+        if sign < 0:
+            terms = [(p, -e) for p, e in reversed(terms)]
+        return sage_all.Factorization(list(self) + terms, self.unit())
     if sign < 0:
         u = _inverse_unit(u)
     pairs = list(self) + [(p, e * sign) for p, e in terms]
@@ -43,9 +49,27 @@ def _inverse_unit(u):
 
 
 def _power(self, n):
-    """Power the unit and scale the stored exponents in their original order."""
+    """Scale commuting exponents or repeat an ordered product."""
     if not isinstance(n, int):
         return NotImplemented
+    if not self.is_commutative():
+        import sage_all
+        if not n:
+            return sage_all.Factorization([])
+        if n == 1:
+            return self
+        terms = list(self)
+        identity = self.universe().one()
+        if self.unit() != identity:
+            terms.insert(0, (self.unit(), 1))
+        if n < 0:
+            terms = [(p, -e) for p, e in reversed(terms)]
+        if len(terms) == 1:
+            p, e = terms[0]
+            terms = [(p, e * abs(n))]
+        else:
+            terms *= abs(n)
+        return sage_all.Factorization(terms, identity)
     unit = self.unit()
     u = _inverse_unit(unit) ** (-n) if n < 0 else unit ** n
     state = dict(self.__dict__, _unit=u)
