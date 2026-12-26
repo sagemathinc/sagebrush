@@ -1,0 +1,183 @@
+(4, 4, [16, 1, 2, 4], [16, 1, 2, 4], 4, [4, 1])
+{3, 27, 11, 19}
+{0, 1, 2, 17, 9}
+{1, 3, 2/3}
+{1/2, -2, 3/2, -1/3, 42, 8}
+\left\{1, 3, \frac{1}{2}\right\}
+{(), (3,), (3, 4), (4,)}
+{{}, {3, 4}, {3}, {4}}
+[{16, 1}, {16, 2}, {1, 2}]
+{{2}, {1, 4}, {1, 2, 4}, {1, 2}, {2, 4}, {1}, {}, {4}}
+{0, 1, 2, b, b + 1, b + 2, 2*b, 2*b + 1, 2*b + 2}
+{2, 4, 6, 8, 10}
+(6, 6, [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5], 5, [5, 3, 1])
+{8, 1, 2, 3}
+{8, 3}
+{1}
+{0, 1, 16, 17, 8}
+{32, 16, 64, 5}
+{0, 3, 4, 5, 8, 9, 11, 19, 24, 27}
+ValueError
+UnboundLocalError
+IndexError
+TypeError
+ValueError
+TypeError
+Set of elements of Integer Ring
+(+Infinity, False, False, [-1, -2, -3])
+NotImplementedError
+ValueError
+Set of elements of Rational Field
+TypeError
+[2, 3, 5, 7]
+{2/3, 1, 3}
+[{0}, {1}, {2}, {9}, {17}]
+[{0}, {1}, {2}, {17}, {9}]
+[{0, 1, 2, 9, 17}]
+{0, 1, 2, 9, 17}
+[0, 1, 2, 17, 9]
+[(0, 7), (1, 7), (2, 7), (17, 7), (9, 7)]
+[(0, 7), (1, 7), (2, 7), (17, 7), (9, 7)]
+{0, 1, 2, 9, 17}
+(Set of elements of {0, 1, ...}, [5, 8, 11, 14])
+[1, 2, 3, 4, 5]
+Set of elements of The Cartesian product of (Integer Ring, {0})
+2
+(False, False, 0)
+(False, False)
+([0.500000000000000, 1/2], {1/2})
+(1, True)
+(False, False)
+(1, True)
+(False, False)
+2
+(1, True, False)
+(True, False, {2})
+(True, False, True)
+1
+(True, True, False)
+(True, False)
+[2, 1]
+(True, True, True, False, False, False)
+(True, True, False, True, False, True)
+TypeError
+TypeError
+TypeError
+(True, True, False, False, True)
+TypeError
+TypeError
+{0, 1}
+{1}
+{}
+({}, [3])
+({8, 1}, [8, 1], 8, 8, 1, [8, 1], {1, 2})
+ValueError
+IndexError
+(0, 1, 1, 1)
+(1, None, 1, 8, 1)
+ValueError
+ValueError
+EmptySetError
+StopIteration
+UnboundLocalError
+({}, {})
+Set of elements of [[]]
+(2, True, [])
+TypeError
+ValueError
+633825300114114700748351602688
+(False, {1/2})
+True
+(14, 14, 14, 9)
+(1, 1)
+14
+(2, 4, 2, [{}, {0.500000000000000}, {1/2}, {0.500000000000000, 1/2}])
+[{}, {1/2}, {0.500000000000000}, {0.500000000000000, 1/2}]
+(2, [0, 1])
+(True, 1)
+[1, 1]
+ValueError
+(True, 0, 0, 0, 0)
+(False, 0, 0, 0, 1)
+(False, 0, 0, 0, 1)
+(False, 0, 0, 0, 1)
+(True, None, 0, 0, 0)
+(False, True, False)
+(True, True)
+2
+1
+2
+(2, True, 2, True)
+(7461864723258187526, -3523014627193176567, -8937238921576009037)
+TypeError Element has no defined underlying set
+True
+TypeError unhashable type: 'list'
+ValueError underlying object cannot be an integer
+False
+True
+True
+[0, 0, 2, 2]
+([8, 2, 4, 6], 6)
+{}
+({}, 0, [])
+{0, 1, 2, 3, 4, -4, -3, -1}
+[(1,), (1/2,)]
+[(1,), (b,)]
+[{1/4}, {1}]
+TypeError
+TypeError
+TypeError
+[0, 1, 2, 17, 9]
+([0, 1, 2, 17, 9], [0, 1, 2, 17, 3, 9], [0, 1, 2, 9, 17])
+[{1}, {3}, {2/3}]
+True
+NotImplementedError
+NotImplementedError
+(True, False, False, True)
+TypeError
+AttributeError
+Set of elements of Symbolic Ring
+(True, +Infinity)
+True
+{1/2}
+(Set-theoretic union of {1/2} and Set of elements of Integer Ring, True, False, +Infinity, 1/2)
+[[], [1], [1, 2]]
+[0, 1, 4]
+[1, 9, 25]
+[[1, 2, 3], [2, 1], [1, 2], [1]]
+ValueError
++Infinity
+(False, [11, 7, 5, 3])
+ValueError
+[9000000, 9000001, 9000002]
+[9899997, 9899998, 9899999]
+[16, 17, 18, 14, 15]
+[{1, 2, 3}]
+({1, 2, 3}, {1: frozenset({1, 2, 3})})
+(1, {}, 1, 1, 2)
+(1, {}, 1, 1, 2)
+1
+1
+((False, False), (False, False), True)
+((False, False), (False, False), True)
+(1, 4, 16)
+2
+([0, 4, 8, 12, 16], [0, 16, 4, 8, 12], [0, 16, 4, 8, 12])
+[[1, 3, 2], [1, 2, 3], [2, 1, 3], [3, 2, 1], [3, 1, 2], [2, 3, 1]]
+[{3, 4}, {1, 4}, {2, 3}, {1, 2}, {2, 4}, {1, 3}]
+[(True, True, True, True), (False, True, True, False), (False, False, False, False)]
+[(True, False, True, True), (False, False, True, False), (False, False, False, False)]
+AttributeError
+AttributeError
+AttributeError
+AttributeError
+[1, 0, 1]
+(+Infinity, False, False, [[2]])
+(+Infinity, False, False, [])
+TypeError
+([0, 1, 2, 3, 4, 5, -1, -5, -4, -3, -2], -2, 6, -1, -1)
+([0, 1, 2, 3, 4, 5, -1, -5, -4, -3, -2], -2, 6, -1, -1)
+[1, 1, 1, 1, 1, 1]
+[1, 1, 1, 1, 1, 1]
+([14, 15, 16, 17, 18], [16, 17, 18, 14, 15], [16, 17, 18, 14, 15])
+([1, 2, 1/2, -2, -1], [1, 2, 1/2, -2, -1])

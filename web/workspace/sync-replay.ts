@@ -26,8 +26,8 @@ import { inTx, req, hex } from "./db";
 import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
-import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
-import { VIEW_STORES, applyView, viewer, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
+import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, keepUnread, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
+import { VIEW_STORES, applyView, viewer, noFolderYet, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
 import { ReplayHalted, capNow, changedPast, changedSince, notOver, type Lease } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
@@ -53,6 +53,8 @@ export type Marker = {
   kind: "move" | "debts" | "forget";
   /** a "forget" by another device's emptied Trash (#22856) */
   emptied?: true;
+  /** a "forget" of this device's own */
+  own?: true;
   /** …what a later op of the same read brings back (sync-confirmed.ts laterOps): left as it is until that one */
   later?: string[];
   /** this device's own ops read with the large op, after it (comingKey): intents still, until their own page */
@@ -138,9 +140,9 @@ const keptViews = new WeakMap<Workspace, { rid: string; views: FolderViews }>();
 
 /** (N6) the marker of a large forget's view, in its publication's transaction: replayed from its ledger once the
  * confirmed rewrite has made every row gone (producer-complete). */
-export function startForget(tx: IDBTransaction, ns: string, gen: string, emptied: boolean, later: string[] = [], coming = false) {
+export function startForget(tx: IDBTransaction, ns: string, gen: string, emptied: boolean, later: string[] = [], coming = false, own = false) {
   const now = Date.now();
-  tx.objectStore(META).put({ gen, rid: hex(8), kind: "forget", ...(emptied ? { emptied: true as const } : {}), ...(coming ? { coming: true as const } : {}), ...(later.length ? { later } : {}), ranges: [], phase: "forget", start: now, deadline: now + D11.deadlineMs, times: {} } satisfies Marker, markerKey(ns));
+  tx.objectStore(META).put({ gen, rid: hex(8), kind: "forget", ...(emptied ? { emptied: true as const } : {}), ...(own ? { own: true as const } : {}), ...(coming ? { coming: true as const } : {}), ...(later.length ? { later } : {}), ranges: [], phase: "forget", start: now, deadline: now + D11.deadlineMs, times: {} } satisfies Marker, markerKey(ns));
 }
 
 /** Whether a replay is pending for `ns` (a barrier: later confirmed pages, and the rebuild's stage, wait for it). */
@@ -1081,7 +1083,10 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
           await req(st.add(n));
           // (its one server op, with its row: exactly once, never with a staging path (r8 N3))
           if (own) await w.logServer(tx, ops, { op: x.op ?? "rename", path: x.was ?? x.from, to: L, kind: n.kind }, n);
-          if (rest === "" && x.to !== x.want) listed.push([L, noFolder(x) ? "no-folder" : "conflict"]);
+          if (rest === "" && x.to !== x.want) {
+            listed.push([L, noFolder(x) ? "no-folder" : "conflict"]);
+            if (noFolder(x) && x.top) noFolderYet(meta, ns, x.top);
+          }
           await breathe();
         }
         moved += rows.length;
@@ -1123,7 +1128,11 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const key = new Map(rows.map((x) => [x.id.slice(3), x.id]));
       const again: string[] = [], debts: string[] = [];
       // (deleted though in place, by a device that hadn't read that it was brought back: kept and made again (#22856))
-      if (m.phase === "forget" && m.emptied) await keepOvertaken(tx, ns, idbStore(tx, m.gen), key.keys(), (await comingOf(tx, ns, m)) ?? []);
+      // (or by this one; or where it is, by one that starts over: what it hadn't read of)
+      if (m.phase === "forget") {
+        const store = idbStore(tx, m.gen), coming = (await comingOf(tx, ns, m)) ?? [];
+        await (m.own ? keepUnread(tx, ns, store, key.keys(), coming) : keepOvertaken(tx, ns, store, key.keys(), coming, () => !!m.emptied));
+      }
       const later = new Set(m.later);
       const v = await applyView({
         w, tx, ns, store: idbStore(tx, m.gen), cap, coming: await comingOf(tx, ns, m), views: viewsOf(w, m.rid), prefetch: { ids: [...key.keys()], prefix: m.gen },

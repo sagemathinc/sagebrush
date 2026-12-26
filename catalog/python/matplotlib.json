@@ -75,6 +75,40 @@
     "upstream_version": "Matplotlib 3.11.1"
   },
   {
+    "name": "matplotlib.axes.Axes.get_xaxis_transform",
+    "kind": "method",
+    "signature": "(self, which='grid')",
+    "summary": "The transform of what is at an x of the data and at a y in fractions of the Axes' height, for transform=.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([3, 4], [0.5, 0.5], transform=ax.get_xaxis_transform())\nprint(*[round(float(v), 2) for v in ax.get_xlim()])\nplt.close(fig)",
+        "expected": "2.95 4.05\n"
+      }
+    ],
+    "differs": [
+      "which='tick1' and which='tick2' are the same transform as 'grid'; moved spines are not in Sagebrush."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.axes.Axes.get_yaxis_transform",
+    "kind": "method",
+    "signature": "(self, which='grid')",
+    "summary": "The transform of what is at a y of the data and at an x in fractions of the Axes' width, for transform=.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0.5, 0.5], [3, 4], transform=ax.get_yaxis_transform())\nprint(*[round(float(v), 2) for v in ax.get_ylim()])\nplt.close(fig)",
+        "expected": "2.95 4.05\n"
+      }
+    ],
+    "differs": [
+      "which='tick1' and which='tick2' are the same transform as 'grid'; moved spines are not in Sagebrush."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
     "name": "matplotlib.axes.Axes.get_xscale",
     "kind": "method",
     "signature": "(self)",

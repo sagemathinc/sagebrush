@@ -85,6 +85,17 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
+    if (bh) {
+      h.settle = nb.settle;
+      h.stay = nb.stay;
+      h.moved = (path) => {
+        if (!nb.moved(path)) return false;
+        const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
+        bh.moved(path, address);
+        chrome?.renamed(path, address, null);
+        return true;
+      };
+    }
     nb.hidden(shownHost() !== h);
     void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
     return;
@@ -115,6 +126,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {
         if (await h.leave!()) return { ok: true };
