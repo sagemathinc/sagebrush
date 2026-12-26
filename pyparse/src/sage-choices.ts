@@ -33,7 +33,8 @@ export function implicitAllowed(before: string | null, isKeyword: (word: string)
   return before === null || !isKeyword(before);
 }
 
-/** `print x`: no product, so that Python's "Missing parentheses in call to 'print'" stays (as in Sage 10.10). */
+/** `print x`: no product, so that Python's "Missing parentheses in call to 'print'" stays (as in Sage 10.10, where
+ *  "x.print a" is no product either). */
 export const NOT_A_FACTOR = ["print", "exec"];
 
 /** The prompts of a pasted session, at a line's start.  "..." alone is Python's Ellipsis; "sage:" and "....:" alone

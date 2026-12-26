@@ -286,6 +286,14 @@ function review(): void {
   means("x.0_1; A.0_x; x.0j; x.0jx; x.0rr", "x.gen(0)*_1; A.gen(0)*_x; x.gen(0)*j; x.gen(0)*jx; x.gen(0)*rr", im);
   for (const s of ["x.0e5", "x.0rj", "x.0jr"]) refused(s, choices.GENERATOR_NUMBER, [1, 2, 1, s.length + 1], im);
   means("1_2; 1_0.5", "Integer(12); RealNumber('1_0.5')");
+  for (const s of ["x.0x1f", "x.0x", "x.0x1fr"]) refused(s, choices.GENERATOR_NUMBER, [1, 2, 1, s.length + 1], im);
+  means("x.0X1F; x.0b1; x.10x1", "x.gen(0)*X1F; x.gen(0)*b1; x.gen(10)*x1", im);
+  // a product after a range in square brackets, not after another list
+  const three = { implicit: 3 };
+  means("[1..3] x + [1..2] y; [1..3] 2; [[1..2]..3]x; [1..3][0]", "ellipsis_range(Integer(1),...,Integer(3))*x + ellipsis_range(Integer(1),...,Integer(2))*y; ellipsis_range(Integer(1),...,Integer(3))*Integer(2); ellipsis_range(ellipsis_range(Integer(1),...,Integer(2)),...,Integer(3))*x; ellipsis_range(Integer(1),...,Integer(3))[Integer(0)]", three);
+  means("[1..3](y); [a..b, step=2](c)(d); [[1..3]](y); [f(1..3)](y)", "ellipsis_range(Integer(1),...,Integer(3))*y; ellipsis_range(a,...,b,step=Integer(2))*c*d; [ellipsis_range(Integer(1),...,Integer(3))](y); [f(ellipsis_iter(Integer(1),...,Integer(3)))](y)", { implicit: 10 });
+  means("[1..3](y)", "ellipsis_range(Integer(1),...,Integer(3))(y)", three);
+  for (const s of ["[1, 2] x", "[[1..3]] x", "[(1..3)] x", "[1..3][0] x", "x.print a", "x.exec a"]) same(s, !typed(s, three).error, false);
   // 4: an expression has no top to make its numbers at
   const e = lowerSage(parseSage("2^3 + x.0 + 1.5", "eval"), { hoist: true });
   same("eval, hoist", differ(e, parse("Integer(2)**Integer(3) + x.gen(0) + RealNumber('1.5')", "eval"), false), null);

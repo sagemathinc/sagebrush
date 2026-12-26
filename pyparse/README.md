@@ -121,7 +121,7 @@ node --test dist/test/pyparse-sage.test.js
 SAGE_SYNTAX_LIBRARY=/usr/lib/python3.14 node --test dist/test/pyparse-sage.test.js   # and a whole library, about 13 s
 ```
 
-They compare about 3,400 printed answers of Sage 10.10 with our trees (`test/fixtures/pyparse-sage/`), and Python files
+They compare about 3,500 printed answers of Sage 10.10 with our trees (`test/fixtures/pyparse-sage/`), and Python files
 read by both parsers, which must give the same tree apart from numbers and `^`. An answer that differs has to be listed
 in `differences.json`, with our meaning. Speed: `node dist/test/bench.js [--sage] FILE...`, in `pyparse/`.
 

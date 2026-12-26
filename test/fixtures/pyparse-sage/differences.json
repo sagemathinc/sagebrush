@@ -48,6 +48,11 @@
     0,
     "2 [1..3]",
     null
+   ],
+   [
+    0,
+    "[1..3][1..2]",
+    null
    ]
   ]
  },
@@ -306,27 +311,47 @@
     1,
     "2f\"{2^3}\"",
     null
+   ],
+   [
+    3,
+    "[1..3] f\"a\"",
+    null
    ]
   ]
  },
  {
-  "title": "Implicit multiplication after a range in square brackets",
+  "title": "Implicit multiplication with ...",
   "own": true,
-  "why": "[1, 2] x is no product in Sage either. A range is a call in Sage's text, and only that makes the difference.",
+  "why": "Sage makes a product with Ellipsis. \"...\" is no factor here.",
   "rows": [
    [
     3,
-    "[1..3] x",
+    "x ...",
     null
    ],
    [
     3,
-    "[1..3]x",
+    "[x ...]",
     null
    ],
    [
-    3,
-    "[1..3] 2",
+    2,
+    "(x) ...",
+    null
+   ],
+   [
+    1,
+    "2 ...",
+    null
+   ],
+   [
+    1,
+    "[1 ...]",
+    null
+   ],
+   [
+    1,
+    "[1...3]",
     null
    ]
   ]
@@ -567,6 +592,62 @@
   ]
  },
  {
+  "title": "R.<x>,= S",
+  "own": true,
+  "why": "Sage reads this only with something between the comma and the \"=\", as in \"R.<x>, = S\". A blank has no meaning here, as in Python.",
+  "rows": [
+   [
+    0,
+    "R.<x>,= S",
+    "R, = S; (x,) = R._first_ngens(1)"
+   ],
+   [
+    0,
+    "R.<x>,=S",
+    "R, = S; (x,) = R._first_ngens(1)"
+   ]
+  ]
+ },
+ {
+  "title": "A backslash beside the dot of R.<x>",
+  "own": true,
+  "why": "\".<\" is one token here and follows the name directly, so no line can end beside its dot.",
+  "rows": [
+   [
+    0,
+    "R\\\n.<x> = S",
+    null
+   ],
+   [
+    0,
+    "R.\\\n<x> = S",
+    null
+   ]
+  ]
+ },
+ {
+  "title": "A backslash at the end of the last line",
+  "own": true,
+  "why": "Sage drops it, in every statement. We give Python's error: a line has to follow.",
+  "rows": [
+   [
+    0,
+    "R.<x> = f(1)\\\n",
+    null
+   ],
+   [
+    0,
+    "a = 5\\\n",
+    null
+   ],
+   [
+    0,
+    "f(x) = 2\\\n",
+    null
+   ]
+  ]
+ },
+ {
   "title": "Python's own numbers followed by a dot",
   "own": true,
   "why": "A SyntaxError in Sage.",
@@ -668,7 +749,7 @@
  {
   "title": "A generator's number",
   "own": true,
-  "why": "We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError.",
+  "why": "We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError. After x. Sage reads 0x1f, 0b1 and 0o7 as numbers, which gives x.Integer(0x1f), a call of an attribute that nothing has.",
   "rows": [
    [
     0,
@@ -734,6 +815,31 @@
     1,
     "x.0e-1",
     "x.gen(0)*e-Integer(1)"
+   ],
+   [
+    0,
+    "x.0x1f",
+    null
+   ],
+   [
+    1,
+    "x.0x1f",
+    null
+   ],
+   [
+    0,
+    "x.0b1",
+    null
+   ],
+   [
+    0,
+    "x.0o7",
+    null
+   ],
+   [
+    0,
+    "x.0X1F",
+    null
    ]
   ]
  },
@@ -1240,18 +1346,6 @@
     0,
     "f\"{f'{2e+1}'}\"",
     "f\"{f'{RealNumber(\"2e+1\")}'}\""
-   ]
-  ]
- },
- {
-  "title": "time x = 1",
-  "own": false,
-  "why": "Belongs to the cell splitter, not to the grammar.",
-  "rows": [
-   [
-    0,
-    "time x = 1",
-    null
    ]
   ]
  }

@@ -139,6 +139,7 @@ interface Seen {
   type: number;
   start: number;
   end: number;
+  range?: boolean; // the "]" of a range, [1..3]
 }
 const NOTHING: Seen = { type: -1, start: -1, end: -1 };
 
@@ -185,6 +186,7 @@ export class TokState {
   /** Sage's own token rules, for the grammar sage.gram (null: none; `sage` alone is `^` and `^^`) */
   private syntax: SageSyntax | null;
   private seen: Seen[] = [NOTHING, NOTHING, NOTHING, NOTHING]; // the last tokens, the newest first
+  private ranges: boolean[] = []; // for each open bracket: whether a ".." stood directly in it
   private gens = 0; // in "R.<x> = v": 1 up to the ">", 2 up to the statement's end
   private tail: number | null = null; // the character after a number's suffix
   private dotted = false; // the number's "." is followed by a word of its own (5.j)
@@ -407,7 +409,8 @@ export class TokState {
       for (const _ of rest) this.nextc();
       rest = "";
     }
-    const product = this.syntax!.implicit > 0 && !/^[eE][0-9]/.test(rest) && !IMAGINARY_PYTHON.test(rest);
+    // (no product after "x.0x", which starts like the number 0x1f)
+    const product = this.syntax!.implicit > 0 && !(this.buf[at] === 48 && this.cur === at + 1 && rest.startsWith("x")) && !/^[eE][0-9]/.test(rest) && !IMAGINARY_PYTHON.test(rest);
     if ((this.buf[at] === 48 && isDigit(this.buf[at + 1])) || (rest !== "" && !this.isKeyword(rest) && !product)) {
       return this.errorOver(choices.GENERATOR_NUMBER, at - 1, this.cur + utf8.encode(rest).length);
     }
@@ -512,7 +515,7 @@ export class TokState {
     if (!this.onlySpaces(a.end, t.start)) return "";
     const name = t.type === T.NAME, spaced = t.start > a.end;
     if (name ? this.isKeyword(decodeBytes(this.buf, t.start, t.end)) : this.buf[t.start] === C.dot) return "";
-    if (a.type === T.RPAR) return level >= 2 ? "*" : "";
+    if (a.type === T.RPAR || a.range) return level >= 2 ? "*" : "";
     // (1: also with blanks between, but not after "x.0r")
     if (a.type === S.SAGE_GEN) return (name && level >= 1 && isDigit(this.buf[a.end - 1])) || (spaced && level >= 3) ? "*" : "";
     if (a.type === T.NUMBER) {
@@ -521,13 +524,15 @@ export class TokState {
       return (name && /^[0-9_.]+(?:[eE][+-]?[0-9_]+)?$/.test(text)) || (spaced && level >= 3) ? "*" : "";
     }
     if (a.type !== T.NAME || !spaced || level < 3 || !this.endsValue(a)) return "";
-    if (b.type !== T.DOT && choices.NOT_A_FACTOR.includes(decodeBytes(this.buf, a.start, a.end))) return "";
+    if (choices.NOT_A_FACTOR.includes(decodeBytes(this.buf, a.start, a.end))) return "";
     return choices.implicitAllowed(b.type === T.NAME ? decodeBytes(this.buf, b.start, b.end) : null, (w) => this.isKeyword(w)) ? "*" : "!";
   }
 
   /** Notes the token just read, for the rules that look back. */
   private note(token: RawToken): void {
     const t: Seen = { type: token.type, start: this.start, end: this.cur };
+    if (this.level > 0 && (t.type === T.LPAR || t.type === T.LSQB || t.type === T.LBRACE || t.type === S.SAGE_RANGE)) this.ranges[this.level - 1] = t.type === S.SAGE_RANGE;
+    else if (t.type === T.RSQB) t.range = this.ranges[this.level];
     const rules = this.rules();
     if (rules === null) {
       if (token.type === T.NUMBER) token.metadata = "python"; // (in a t-string)
@@ -1010,7 +1015,7 @@ export class TokState {
             }
           }
         }
-        if (c === C.lpar && this.syntax !== null && (this.rules()?.implicit ?? 0) >= 10 && this.seen[0].type === T.RPAR && this.onlySpaces(this.seen[0].end, this.start)) {
+        if (c === C.lpar && this.syntax !== null && (this.rules()?.implicit ?? 0) >= 10 && (this.seen[0].type === T.RPAR || this.seen[0].range) && this.onlySpaces(this.seen[0].end, this.start)) {
           // ("adjacent parentheses", the level that takes a call for a product: an empty token between them)
           this.backup(c);
           pStart = pEnd = this.start = this.cur;

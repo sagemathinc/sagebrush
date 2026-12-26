@@ -1,6 +1,6 @@
 # Where our Sage syntax differs from Sage 10.10
 
-Sage's side is what Sage 10.10 prints or answers, asked through `sage-out`; the 3,435 answers are in `test/fixtures/pyparse-sage/answers.json`. The tables of the first part are printed from `differences.json` beside it, and `test/pyparse-sage.test.ts` fails when an answer differs and is not listed, or is listed and no longer differs. `⏎` is a line's end. Where both sides refuse, the message and its place may differ and are not listed: ours always point into the typed text.
+Sage's side is what Sage 10.10 prints or answers, asked through `sage-out`; the 3,517 answers are in `test/fixtures/pyparse-sage/answers.json`. The tables of the first part are printed from `differences.json` beside it, and `test/pyparse-sage.test.ts` fails when an answer differs and is not listed, or is listed and no longer differs. `⏎` is a line's end. Where both sides refuse, the message and its place may differ and are not listed: ours always point into the typed text.
 
 "Our choice" marks what no page and no answer of Sage's asks for. The refusals among them, with their messages, are in `pyparse/src/sage-choices.ts`; three can be turned round there by changing one line: `SUBSCRIPT_RANGE`, `BACKSLASH` and `implicitAllowed`. The others need a rule in `pyparse/gen/sage.gram` or `pyparse/src/lexer.ts` as well.
 
@@ -22,6 +22,7 @@ In Sage this calls x, so for a list it fails with "'list' object is not callable
 | `x[1..3, step=2]` | `x(ellipsis_range(Integer(1),Ellipsis,Integer(3), step=Integer(2)))` | refused: a range is not an index: write x[1:4] for a list, x[[1..3]] for a matrix |
 | `x[1.. ⏎   20, step=3]` | `x(ellipsis_range(Integer(1),Ellipsis, ⏎   Integer(20), step=Integer(3)))` | refused: a range is not an index: write x[1:4] for a list, x[[1..3]] for a matrix |
 | `2 [1..3]` | `Integer(2) (ellipsis_range(Integer(1),Ellipsis,Integer(3)))` | refused: a range is not an index: write x[1:4] for a list, x[[1..3]] for a matrix |
+| `[1..3][1..2]` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))(ellipsis_range(Integer(1),Ellipsis,Integer(2)))` | refused: a range is not an index: write x[1:4] for a list, x[[1..3]] for a matrix |
 
 ### The value of R.<x> = v (our choice)
 Sage puts the names into whatever bracket comes last, or nowhere. We take a name, an attribute, a call or an index.
@@ -80,15 +81,19 @@ No product with a plain string in Sage either; only the letter before it (f, t) 
 |---|---|---|
 | `x f"s"` | `x*f"s"` | refused: invalid syntax |
 | `2f"{2^3}"` | `Integer(2)*f"{Integer(2)**Integer(3)}"` | refused: invalid syntax |
+| `[1..3] f"a"` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))*f"a"` | refused: invalid syntax |
 
-### Implicit multiplication after a range in square brackets (our choice)
-[1, 2] x is no product in Sage either. A range is a call in Sage's text, and only that makes the difference.
+### Implicit multiplication with ... (our choice)
+Sage makes a product with Ellipsis. "..." is no factor here.
 
 | Input | Sage 10.10 prints | Here |
 |---|---|---|
-| `[1..3] x` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))*x` | refused: invalid syntax |
-| `[1..3]x` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))*x` | refused: invalid syntax |
-| `[1..3] 2` | `(ellipsis_range(Integer(1),Ellipsis,Integer(3)))*Integer(2)` | refused: invalid syntax |
+| `x ...` | `x*Ellipsis` | refused: invalid syntax |
+| `[x ...]` | `[x*Ellipsis]` | refused: invalid syntax. Perhaps you forgot a comma? |
+| `(x) ...` | `(x)*Ellipsis` | refused: invalid syntax |
+| `2 ...` | `Integer(2)*Ellipsis` | refused: invalid syntax |
+| `[1 ...]` | `[Integer(1)*Ellipsis]` | refused: invalid syntax. Perhaps you forgot a comma? |
+| `[1...3]` | `[Integer(1)*Ellipsis3]` | refused: invalid syntax. Perhaps you forgot a comma? |
 
 ### A number before a keyword (our choice)
 The digits stay a Python int in Sage, or its text is broken. We make them Sage's Integer, as everywhere, and with implicit multiplication the word stays a keyword.
@@ -153,6 +158,31 @@ Sage leaves the form unchanged, or puts a comma after the comment, so it is a Sy
 | `f(x # c ⏎ ) = 2` | `f(x # c ⏎ ) = Integer(2)` | `var("x"); f = symbolic_expression(Integer(2)).function(x)` |
 | `R.<x> = f(# c ⏎ )` | `R = f(# c ⏎ , names=('x',)); (x,) = R._first_ngens(1)` | `R = f(names=('x',)); (x,) = R._first_ngens(1)` |
 
+### R.<x>,= S (our choice)
+Sage reads this only with something between the comma and the "=", as in "R.<x>, = S". A blank has no meaning here, as in Python.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `R.<x>,= S` | `R.<x>,= S` | `R, = S; (x,) = R._first_ngens(1)` |
+| `R.<x>,=S` | `R.<x>,=S` | `R, = S; (x,) = R._first_ngens(1)` |
+
+### A backslash beside the dot of R.<x> (our choice)
+".<" is one token here and follows the name directly, so no line can end beside its dot.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `R\ ⏎ .<x> = S` | `R = S; (x,) = R._first_ngens(1)` | refused: invalid syntax |
+| `R.\ ⏎ <x> = S` | `R = S; (x,) = R._first_ngens(1)` | refused: invalid syntax |
+
+### A backslash at the end of the last line (our choice)
+Sage drops it, in every statement. We give Python's error: a line has to follow.
+
+| Input | Sage 10.10 prints | Here |
+|---|---|---|
+| `R.<x> = f(1)\ ⏎ ` | `R = f(Integer(1), names=('x',)); (x,) = R._first_ngens(1)` | refused: unexpected EOF while parsing |
+| `a = 5\ ⏎ ` | `a = Integer(5)` | refused: unexpected EOF while parsing |
+| `f(x) = 2\ ⏎ ` | `__tmp__=var("x"); f = symbolic_expression(Integer(2)).function(x)` | refused: unexpected EOF while parsing |
+
 ### Python's own numbers followed by a dot (our choice)
 A SyntaxError in Sage.
 
@@ -183,7 +213,7 @@ Sage writes a call of gen; for a real number that is an AttributeError when it r
 | `.5.5` | `RealNumber('.5').gen(5)` | refused: invalid syntax |
 
 ### A generator's number (our choice)
-We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError.
+We take plain decimal digits directly after the dot, with or without r or l, and refuse the rest. x.0.1 is a generator of a generator, where Sage's text is a SyntaxError. With implicit multiplication x.0e-1 is x.0 times e, minus 1, where Sage makes no product and its text is a SyntaxError. After x. Sage reads 0x1f, 0b1 and 0o7 as numbers, which gives x.Integer(0x1f), a call of an attribute that nothing has.
 
 | Input | Sage 10.10 prints | Here |
 |---|---|---|
@@ -200,6 +230,10 @@ We take plain decimal digits directly after the dot, with or without r or l, and
 | `x.9007199254740993.0` | `x.gen(9007199254740993).0` | `x.gen(9007199254740993).gen(0)` |
 | `x().0.1` | `x().gen(0).1` | `x().gen(0).gen(1)` |
 | `x.0e-1` | `x.gen(0)e-1` | `x.gen(0)*e-Integer(1)` |
+| `x.0x1f` | `x.Integer(0x1f)` | refused: a generator's number is written in plain digits, as in x.0 |
+| `x.0b1` | `x.Integer(0b1)` | refused: a generator's number is written in plain digits, as in x.0 |
+| `x.0o7` | `x.Integer(0o7)` | refused: a generator's number is written in plain digits, as in x.0 |
+| `x.0X1F` | `x.Integer(0X1F)` | refused: a generator's number is written in plain digits, as in x.0 |
 
 ### Ranges with *a, another keyword than step, := or two pairs of dots (our choice)
 Another keyword is a TypeError in Sage when it runs. Of the rest, Sage's text hands it on as it is; no page we have says what they should mean.
@@ -350,13 +384,6 @@ The same value: Sage avoids the quotes with str().join(map(chr, ...)).
 | `f'{f"{1.5}"}'` | `f'{f"{RealNumber(str().join(map(chr, [49, 46, 53])))}"}'` | `f'{f"{RealNumber('1.5')}"}'` |
 | `f"{f'{2e+1}'}"` | `f"{f'{RealNumber(str().join(map(chr, [50, 101, 43, 49])))}'}"` | `f"{f'{RealNumber("2e+1")}'}"` |
 
-### time x = 1
-Belongs to the cell splitter, not to the grammar.
-
-| Input | Sage 10.10 prints | Here |
-|---|---|---|
-| `time x = 1` | `__time__ = cputime(); __wall__ = walltime(); x = Integer(1); print("Time: CPU {:.2f} s, Wall: {:.2f} s".format(cputime(__time__), walltime(__wall__)))` | refused: invalid syntax |
-
 ## When it runs, in cells, and in messages
 
 | Input | Sage 10.10 answers | Here | |
@@ -370,6 +397,7 @@ Belongs to the cell splitter, not to the grammar.
 | `sage:  5` and `  5` (blanks before the first word) | 5 | IndentationError from the parser alone | the cell splitter has to take the blanks off (step 4) |
 | `x.0 = 5` | cannot assign to function call here. ... | cannot assign to generator here. ... | our words |
 | `f(𝑎) = 𝑎 + 1`, where nothing is called a | NameError: name 'a' is not defined | the function a + 1 | our choice; for `R.<𝑎> = QQ[]` both bind a, and the ring prints 𝑎 |
+| `preparse('time x = 1', do_time=True)` | text that runs x = 1 and prints the time | the parser has no such option | plain `preparse` and a cell leave the word `time`: a SyntaxError in both |
 | `1 = 2` | ValueError: The name "1" is not a valid Python identifier. | SyntaxError: cannot assign to literal here. ... | Python's words for the typed text |
 | `del 5` | cannot delete function call | cannot delete literal | the same |
 | `f(3) + 2^` and every other SyntaxError | line and columns of the rewritten text | of the typed text | the purpose of this work |
