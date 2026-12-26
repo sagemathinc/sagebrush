@@ -66,6 +66,11 @@ for x in ("d + 0:9, 4", "d + c(8, 0, 2, 4, 6), 4", "d + c(0, 9), 3"):
     ok(x, shows(D + "cut(%s)" % x).startswith("REFUSED"), True)
     ok(x + ", labels", shows(D + "length(cut(%s, labels = FALSE))" % x)[:3], "[1]")
 
+# an assignment to a place that no vector has is an error, and max = Inf prints everything
+ok("a place too far", shows(SAY + "x <- c(d, e); x[1e308] <- d"), "Error: a place beyond 2^52 can't be assigned")
+ok("max = Inf", shows(SAY + "print(c(d, e), max = Inf)"), '[1] "2024-03-15" "2024-01-31"')
+ok("along.with = NULL", shows(SAY + "length(seq(d, by = 1, along.with = NULL))"), "[1] 0")
+
 # joined.py and the part's table have the same names, and each is found
 ok("names", set(joined.JOINED), set(rdates.FUNCTIONS))
 for name in joined.JOINED:

@@ -1570,6 +1570,9 @@ def replace(name):
         value = incoming(x, args[-1][1], name == "[[<-")
         if name == "[<-" and kind(x) == "date" and not value.data:
             return x  # X4: nothing to put in changes nothing
+        for _, at in args[1:-1]:
+            if isinstance(at, RVector) and at.type == "double" and any(v is not None and 2.0**52 < v < math.inf for v in at.data):
+                raise RError("a place beyond 2^52 can't be assigned", None)
         out = own(name, [(None, plain(x))] + args[1:-1] + [("value", value)])
         if not isinstance(out, RVector):
             raise NotSupported("this assignment into a date or a time difference")
