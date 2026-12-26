@@ -9,6 +9,7 @@ import { $, toast } from "./dom";
 import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
 import { current, save, session, state } from "./session";
+import { openProjectPage } from "./project-page";
 import { nowIn } from "./project-who";
 import { listPlace, renderSidebar, sidebarKey } from "./sidebar";
 import { hostAgents } from "./state";
@@ -24,7 +25,7 @@ function asName(title: string): string {
 }
 const LOST = "Your projects can't be opened in this browser now.";
 
-function dialog(title: string, ...kids: Node[]) {
+export function dialog(title: string, ...kids: Node[]) {
   document.querySelector<HTMLDialogElement>("dialog.project-dlg")?.close();
   const d = el("dialog", { className: "arts-dlg host-chat-dlg project-dlg" }, el("h3", { textContent: title }), ...kids), back = listPlace();
   d.addEventListener("close", () => { d.remove(); back(); });
@@ -147,13 +148,14 @@ function nameWindow(title: string, value: string, label: string, run: (name: str
   name.select();
 }
 export const newProject = () => nameWindow("New project", "", "Make it", async (n) => { const p = await globalPart(true), r = p && (await p.projects.create(n)); return !r ? LOST : "why" in r ? r.why : null; });
-const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
+export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
 
 /** A project's ⋯ in the chat list. `empty`: no chat is in it. */
 export function projectMenu(id: string, at: HTMLElement, empty: boolean) {
   document.querySelector(".tmenu")?.remove();
   const menu = el("div", { className: "tmenu" }), item = (label: string, f: () => void, danger = false) => { const b = el("button", { type: "button", textContent: label, className: danger ? "danger" : "", onclick: () => { menu.remove(); f(); } }); b.setAttribute("role", "menuitem"); menu.append(b); };
   menu.setAttribute("role", "menu");
+  item("About…", () => openProjectPage(id));
   item("Rename", () => rename(id));
   if (empty) item("Remove", () => void globalPart(true).then((p) => p?.projects.remove(id)).then((r) => { if (!r) toast(LOST, 5000); else if ("why" in r) toast(r.why, 5000); }), true);
   document.body.append(menu);

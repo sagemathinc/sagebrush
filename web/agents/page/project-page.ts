@@ -1,0 +1,98 @@
+// The Agents page: a project's own window, from its name in the chat list (host/docs/global.md, Projects): what a project is,
+// who is in it, what it gives them and what it doesn't. What it says of who writes to whom and who is given what is what the
+// hosts do (host/src/messages/messages.ts; memory/read.ts and board/store.ts scopesFor; verbs.ts AND_HOSTS): a change there
+// is a change of these words. Its agents are drawn in place as they work, come and go; nothing else in it moves.
+import type { Thread } from "../../workspace/agent-chat/events";
+import { calledTag, projectNames } from "../project-names";
+import { showChat } from "./home";
+import { hooks } from "./hooks";
+import { openMemoryWindow } from "./memory";
+import { type Agent, agentsIn, worksWith } from "./project-who";
+import { dialog, rename } from "./projects";
+import { ago } from "./questions";
+import { isRunning, state } from "./session";
+import { hostAgents } from "./state";
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const and = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
+const HERE = "this browser";
+
+export function openProjectPage(id: string) {
+  const d = dialog(calledTag(id)), head = d.querySelector("h3")!, button = (textContent: string, onclick: () => void, className = "") => el("button", { type: "button", textContent, onclick, className });
+  d.classList.add("host-page-dlg", "project-page");
+  const list = el("div", { className: "pp-list" }), none = el("p", { className: "muted", textContent: "No agents yet. Drag one here in the chat list, or start a new chat." }), count = el("span", { className: "hp-v" });
+  const rows = new Map<string, { el: HTMLElement; now: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string }>();
+  /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
+  function row(a: Agent) {
+    let r = rows.get(a.chat);
+    if (!r) {
+      const name = el("span", { className: "pp-name" }), as = el("span", { className: "pp-as" }), at = el("span", { className: "pp-at" }), now = el("span", { className: "pp-now" });
+      const b = button("", () => { d.close(); if (a.host.id) hostAgents?.open(a.chat); else void showChat(a.chat); }, "pp-row");
+      b.dataset.agent = a.chat;
+      b.append(name, as, at, now);
+      rows.set(a.chat, (r = { el: b, now, name, as, at, said: "" }));
+      list.append(b);
+    }
+    // (the space: its words are read out one after another)
+    const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
+    put(r.name, a.title); put(r.as, a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : ""); put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
+    const off = a.host.state !== "on", t = a.updated > 0 && Number.isFinite(a.updated) ? ago(a.updated) : "", kind = JSON.stringify([off, a.running, a.waiting, t]);
+    if (r.said === kind) return;
+    r.said = kind;
+    const dot = (cls: string) => el("span", { className: cls });
+    r.now.replaceChildren(" ", ...(a.waiting && !off ? [dot("pp-ask"), "waits for you"] : a.running && !off ? [dot("dot"), "working"] : !t ? ["not started"] : [`${off ? "not connected" : "idle"}, last active ${t}${t === "just now" ? "" : " ago"}`]));
+  }
+  function its(): Agent[] {
+    const here = (state.threads as Thread[]).filter((t) => t.project === id).map((t): Agent => ({ chat: t.id, title: t.title, host: { id: "", name: HERE, state: "on" }, running: isRunning(t), waiting: false, updated: t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) }));
+    return [...agentsIn(id), ...here];
+  }
+  const together = el("dd"), key = el("dd", { textContent: id });
+  together.style.minHeight = "2lh";
+  /** Which of the computers that have its agents work together, as they say (asked while Details is open). */
+  let asked = 0;
+  async function drawTogether() {
+    const mine = ++asked, hosts = [...new Map(agentsIn(id).map((a) => [a.host.id, a.host])).values()];
+    if (hosts.length < 2) { together.textContent = hosts.length ? `Its agents are all on ${hosts[0].name}.` : "It has no agents on a computer."; return; }
+    const says = await Promise.all(hosts.map(async (h) => [h, await worksWith(h.id)] as const));
+    if (mine !== asked) return;
+    const known = says.filter(([, s]) => s), apart = known.flatMap(([h, s]) => hosts.filter((x) => x.id > h.id && !s!.has(x.id)).map((x) => `${h.name} and ${x.name} don't work together now, so their agents can't write to each other.`)), quiet = says.filter(([, s]) => !s).map(([h]) => h.name);
+    together.textContent = [...apart, ...(!apart.length && !quiet.length ? [`${and(hosts.map((h) => h.name))} work together.`] : []), ...(quiet.length ? [`Not connected now: ${and(quiet)}.`] : [])].join(" ");
+  }
+  const lines = (title: string, ...l: string[]) => el("section", { className: "pp-says" }, el("h4", { textContent: title }), el("ul", {}, ...l.map((textContent) => el("li", { textContent }))));
+  const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }), el("dl", {},
+    el("dt", { textContent: "Messages" }), el("dd", { textContent: "An agent that gets one acts on it with what it may do on its own computer. An open model gets them, but can't write any." }),
+    el("dt", { textContent: "Chats in this browser" }), el("dd", { textContent: "are only listed here: they get no messages, and none of the project's notes." }),
+    el("dt", { textContent: "Computers" }), together, el("dt", { textContent: "Project id" }), key));
+  details.addEventListener("toggle", () => { if (details.open) void drawTogether(); });
+  const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
+  x.setAttribute("aria-label", "Close");
+  d.prepend(el("div", { className: "hp-head" }, head, x));
+  d.append(
+    el("p", { className: "pp-what", textContent: "A group of your agents that work on one thing, on any of your computers." }),
+    el("div", { className: "pp-h" }, el("h4", { textContent: "Agents" }), count), none, list,
+    lines("What it gives them",
+      "Those that have a name can write to each other, also from one computer to another when the two work together.",
+      "What an agent writes reaches the others as its word, never as yours.",
+      "Notes and board threads for the project are given to its agents on the computer they were written on. They aren't copied to the others."),
+    lines("What it doesn't", "It opens no files, terminals or commands of one computer to agents on another."),
+    el("div", { className: "row" },
+      Object.assign(button("New chat", () => { d.close(); document.querySelector<HTMLElement>(`#threads .thost[data-key="project:${id}"] .tnew-host`)?.click(); }, "primary"), { autofocus: true }),
+      button("Notes", () => { d.close(); void openMemoryWindow({ scope: `group:${id}` }); }), button("Rename…", () => { d.close(); rename(id); })),
+    details);
+  function draw() {
+    if (!d.isConnected) return;
+    const p = projectNames().find((q) => q.id === id), l = its();
+    if (!p) { d.close(); return; }
+    if (head.textContent !== p.name) head.textContent = p.name;
+    for (const [chat, r] of rows) if (!l.some((a) => a.chat === chat)) { r.el.remove(); rows.delete(chat); }
+    l.forEach(row);
+    none.hidden = l.length > 0;
+    const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
+    if (count.textContent !== t) count.textContent = t;
+  }
+  hooks.sideRender.push(draw);
+  const clock = setInterval(draw, 30_000);
+  d.addEventListener("close", () => { clearInterval(clock); const i = hooks.sideRender.indexOf(draw); if (i >= 0) hooks.sideRender.splice(i, 1); });
+  draw();
+  d.showModal();
+}

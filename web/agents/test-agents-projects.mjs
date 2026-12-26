@@ -151,7 +151,7 @@ try {
 
   // ---- renamed
   await press(`${sec(CC)} .thread-more`);
-  ok(await P.ev(`[...document.querySelectorAll(".tmenu button")].map((b) => b.textContent).join()`) === "Rename", "PJ-menu: one with chats can be renamed, not removed");
+  ok(await P.ev(`[...document.querySelectorAll(".tmenu button")].map((b) => b.textContent).join()`) === "About…,Rename", "PJ-menu: one with chats can be renamed, not removed");
   await item("Rename"); await P.until(`!!${D}`); await fill("Name", "CoCalc server"); await go("Rename"); await shut();
   ok(await seen(`document.querySelector('${sec(CC)} .thost-name')?.textContent === "CoCalc server"`) && await until(() => names(H1).some((p) => p.name === "CoCalc server") && names(H2).some((p) => p.name === "CoCalc server")) && H1.global.of(CC).length === 2 && H2.messages.tagsOf(other).join() === CC, "PJ-rename: one record more, and every chat is where it was", names(H1));
   ok(/project "CoCalc server"/.test((await H2.tools.call(docs, "list_agents", {})).text), "…and the agents read the new name");
