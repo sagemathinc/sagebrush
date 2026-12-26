@@ -160,6 +160,34 @@ test("dplyr's verbs and the pipe read a call with a string for its head as the s
   assert.match(got[0], /^ {2}g x\n1 a 3\n2 b 1\n3 a 2\n/);
 });
 
+test("a function's own missing argument is an empty subscript of `[`, and an error anywhere else", { timeout: 60000 }, () => {
+  // (as in R 4.5.3, whose header names the call that has the argument; what is empty is in programs.json)
+  const missing = (name: string, call: string, calls = "") =>
+    `Error in ${call} : argument "${name}" is missing, with no default\n${calls}`;
+  same([
+    ["f <- function(x, i) x[i]; f(factor(1))", missing("i", "f(factor(1))")],
+    ["f <- function(x, i) x[i]; f(table(1))", missing("i", "f(table(1))")],
+    ["f <- function(x, i) x[i]; f(I(1))", missing("i", "f(I(1))")],
+    ["f <- function(x, i) x[i]; f(as.Date(1))", missing("i", "f(as.Date(1))")],
+    ["f <- function(d, drop) d[1, drop = drop]; f(factor(1))", missing("drop", "f(factor(1))")],
+    ["f <- function(d, drop) d[1, 1, drop = drop]; f(mtcars)", missing("drop", "f(mtcars)")],
+    ["f <- function(m, i) { g <- function() m[i]; g() }; f(1:3)", missing("i", "g()", "Calls: f -> g\n")],
+    ["f <- function(m, i) g(m, i); g <- function(m, ...) m[...]; f(1:3)", missing("i", "f(1:3)", "Calls: f -> g\n")],
+    ["f <- function(x, i) sapply(list(x), \"[\", i); f(1:3)", missing("i", "f(1:3)", "Calls: f -> sapply -> lapply\n")],
+    ["f <- function(x, i) paste(x, i); f(1)", missing("i", "f(1)")],
+    ["f <- function(x, i) mean(i); f(1)", missing("i", "f(1)")],
+    ["f <- function(x, i) seq(x, i); f(1)", missing("i", "f(1)")],
+    // (R says "missing subscript" for `[[`, and assigns to all of x; Rill did and does stop here)
+    ["f <- function(x, i) x[[i]]; f(1:3)", missing("i", "f(1:3)")],
+    ["f <- function(x, i) { x[i] <- 0L; x }; f(1:3)", missing("i", "f(1:3)")],
+    // (R: argument "k" is missing)
+    ["f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)", "Error in d[i, j, k] : incorrect number of dimensions\nCalls: f\n"],
+    // (a second drop for a table: R's message, without a header of its own there)
+    ["t <- table(c(1, 1, 2)); t[1, drop = TRUE, drop = FALSE]",
+      'Error in t[1, drop = TRUE, drop = FALSE] : \n  formal argument "drop" matched by multiple actual arguments\n'],
+  ]);
+});
+
 test("no call with too few or too many arguments, of any function of base, ends in a Python exception", { timeout: 120000 }, () => {
   // (each program by itself: run_cases() lets a Python exception through)
   const text = engine(["-c", `import _rill
