@@ -633,11 +633,16 @@ esac`);
   // (new options the host won't start with after all: the ones before come back)
   extra = (words) => (words.includes("--name=broken") ? ["--no-such-option"] : []);
   const F2 = files();
-  // (its reason is what the start said before the wait was over: on a slow machine that may be nothing yet, and it's waited
-  //  longer then)
-  for (const wait of ["6", "60"]) { r = await inst(H, ["install", "--name-host", "broken", "--wait", wait]); if (/no-such-option/.test(r.out)) break; }
-  s = await st();
-  ok(r.code === 1 && /NOT STARTED/.test(r.out) && /no-such-option/.test(r.out) && /it runs again: sagebrush-host 0\.1\.2/.test(r.out) && !/Started:/.test(r.out) && files() === F2 && s?.version === "0.1.2" && s.port === P2, "options the host doesn't come up with: the unit and config from before are put back, and the host runs again", { reason: /no-such-option/.test(r.out), why: whyNot(r.out), end: r.out.slice(-300), s });
+  // (its reason is what the start said before the wait was over: on a slow machine that may be nothing yet. Where that alone is
+  //  missing it's done once more, with a longer wait)
+  let back, reason;
+  for (const wait of ["6", "60"]) {
+    r = await inst(H, ["install", "--name-host", "broken", "--wait", wait]);
+    s = await st();
+    back = r.code === 1 && /NOT STARTED/.test(r.out) && /it runs again: sagebrush-host 0\.1\.2/.test(r.out) && !/Started:/.test(r.out) && files() === F2 && s?.version === "0.1.2" && s.port === P2; reason = /no-such-option/.test(r.out);
+    if (!back || reason) break;
+  }
+  ok(back && reason, "options the host doesn't come up with: the unit and config from before are put back, and the host runs again", { reason, code: r.code, port: s?.port, P2, why: whyNot(r.out), end: r.out.slice(-300), s });
   // (a new version that won't start: rolled back, its reason in the note, and the options before it back too)
   extra = (words) => (linkVersion(layout(D).current) === "0.1.2" && words.includes("--name=new") ? ["--no-such-option"] : []);
   await inst(H, ["rollback", "--now"]);
