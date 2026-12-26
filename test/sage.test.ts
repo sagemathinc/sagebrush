@@ -96,6 +96,22 @@ exec("from sage import *", ns_root)
 print(rings_sage is sys.modules["sage"], ns_int["Integer"](17) + 1, "sage" in ns_root)
 from sage.ext_data.magma import sage as magma_sage
 print(magma_sage.__name__, magma_sage is sys.modules["sage.ext_data.magma.sage"])
+import sage.ext_data.gap as gap, sage.schemes.generic.notes as notes, sage.ext_data.pari.simon
+print(hasattr(gap, "sage"), hasattr(notes, "sage"), hasattr(ext_data, "sage"), hasattr(gap, "Integer"), hasattr(gap, "__all__"))
+imported("sage.ext_data.gap", "sage")
+imported("sage.schemes.generic.notes", "sage")
+imported("sage.ext_data.gap", "Integer")
+from sage.ext_data.gap import joyner
+ns_pari = {}
+exec("from sage.ext_data.pari import *", ns_pari)
+print(joyner.__name__, sorted(k for k in ns_pari if k != "__builtins__"))
+import sage.doctest.tests as dt, sage.modular.drinfeld_modform as dm
+imported("sage.doctest.tests", "sage")
+imported("sage.modular.drinfeld_modform", "sage")
+ns_dm = {}
+exec("from sage.modular.drinfeld_modform import *", ns_dm)
+import sage.ext_data.pari as pari
+print(hasattr(dm, "QQ"), sorted(k for k in ns_dm if k != "__builtins__"), hasattr(pari, "buzzard"), "sage.ext_data.pari.buzzard" in sys.modules)
 `;
   // Sage 10.10 exposes both constructors (ClasscallMetaclass, True, True).
   // Sagebrush refuses them like missing exports; the other rows match Sage 10.10.
@@ -120,6 +136,15 @@ print(magma_sage.__name__, magma_sage is sys.modules["sage.ext_data.magma.sage"]
     "True 18 False",
     // (a submodule named sage, not the root)
     "sage.ext_data.magma.sage True",
+    // (namespace packages, no __init__.py: no name sage, nor the Sage layer's names, as in Sage 10.10)
+    "False False False False False",
+    "ImportError sage.ext_data.gap sage True False",
+    "ImportError sage.schemes.generic.notes sage True False",
+    "ImportError sage.ext_data.gap Integer True False",
+    "sage.ext_data.gap.joyner ['simon']",
+    "ImportError sage.doctest.tests sage True False",
+    "ImportError sage.modular.drinfeld_modform sage True False",
+    "False [] False False",
     "",
   ].join("\n"));
 });
