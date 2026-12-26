@@ -1261,6 +1261,12 @@ class Parser {
               this.emit(`del ${own.py}`);
               return;
             }
+            // (a procedure's reference: Magma can't delete it, and the variable passed keeps its value)
+            const fn = this.fns[this.fns.length - 1];
+            if (fn && fn.depth === this.capturing && fn.refs.includes(target.py)) {
+              this.emit(`_m._ref_delete(${JSON.stringify(magmaName(target.py))})`);
+              return;
+            }
             // in a function the name is its local, for the whole function
             if (this.capturing) this.uses.push({ name: target.py, bound: false, kind: "d", tok: target.tok });
             // (at the top level, a session forgets the name once it is gone: magma-session.ts)
@@ -1331,7 +1337,7 @@ class Parser {
         if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
         this.store(r, val);
         // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
-        if (r.mayBeUnassigned) this.emit(`if ${r.py} is _m._NOVAL: ${this.atTop() ? `_m._unset(globals(), [${JSON.stringify(r.py)}])` : `del ${r.py}`}`);
+        if (r.mayBeUnassigned) this.atTop() ? this.emit(`if ${r.py} is _m._NOVAL: _m._unset(globals(), [${JSON.stringify(r.py)}])`) : this.unwrote(r.py);
       });
     } else {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
@@ -1483,6 +1489,18 @@ class Parser {
     return fn?.procedure && fn.depth === this.capturing && fn.refs.length > 1 ? fn.refs : [];
   }
 
+  /** py, just written, may be without a value (_NOVAL): it is unassigned then, and so are the references that are one
+   * variable with it (wrote gave them the same). */
+  unwrote(py: string) {
+    const refs = this.aliasedRefs(), k = refs.indexOf(py);
+    if (k < 0) return void this.emit(`if ${py} is _m._NOVAL: del ${py}${this.atTop() ? `; _m._forget(globals(), ${JSON.stringify(py)})` : ""}`);
+    this.emit(`if ${py} is _m._NOVAL:`);
+    this.block(() => {
+      refs.forEach((r, j) => { if (j !== k) this.emit(`if _mal is not None and _mal[${j}] == _mal[${k}]: del ${r}`); });
+      this.emit(`del ${py}`);
+    });
+  }
+
   /** wrote()'s writes for a witness, in the expression that assigns it (after "(py := ...)"): the references the call
    * passed the same variable at take its value. */
   aliases(py: string): string {
@@ -1520,7 +1538,7 @@ class Parser {
       if (t.kind !== "name") return this.store(t, `_m._present(${tmp}[${k}])`);
       // a missing return value (return x, _;) leaves the variable unassigned
       this.store(t, `${tmp}[${k}]`);
-      this.emit(`if ${t.py} is _m._NOVAL: del ${t.py}${this.atTop() ? `; _m._forget(globals(), ${JSON.stringify(t.py)})` : ""}`);
+      this.unwrote(t.py);
     });
   }
 
@@ -1890,14 +1908,7 @@ class Parser {
           this.block(() => {
             this.emit(`${r} = ${err}[1][${JSON.stringify(r)}]`);
             this.wrote(r);
-            // (a quantifier there found no witness: the variable and those that are one with it have no value now, which
-            // _mlost_ says to the caller if an error leaves this procedure too: _m._refs_back)
-            this.emit(`if ${r} is _m._NOVAL:`);
-            this.block(() => {
-              const all = this.aliasedRefs(), k = all.indexOf(r);
-              if (k >= 0) all.forEach((q, j) => { if (j !== k) this.emit(`if _mal is not None and _mal[${j}] == _mal[${k}]: del ${q}; _mlost_${q} = 1`); });
-              this.emit(`del ${r}; _mlost_${r} = 1`);
-            });
+            this.unwrote(r); // (a quantifier there found no witness)
           });
           saveRefs?.add(r);
         }
