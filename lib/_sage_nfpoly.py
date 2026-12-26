@@ -715,6 +715,17 @@ class Polynomial_nf:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: K.<i> = QuadraticField(-1); R.<x> = K[]; (-(x + i)^2).is_square(), (i*x^2).is_square()
+            (True, False)
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 

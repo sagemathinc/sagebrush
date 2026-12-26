@@ -43,11 +43,15 @@ export interface Dispatcher {
   /** Compiled without the person having marked it: a NaN's object is then part of the result (see exactNaN). */
   exact: boolean;
   bigints: number;
+  /** fastmath=True: the browser's own exp, sin, ... whose last digits can differ from Python's. */
+  fast?: boolean;
   /** The call just made is the interpreter's to run, or to repeat after it was undone (wide.ts); told the time that took. */
   repeat?: (ms: number) => void;
   why: Map<string, number>;
 }
 
+/** The function being compiled is marked with fastmath=True. */
+export const fast = { on: false };
 /** Compile also what gains nothing by it, for the tests. */
 export const always = { on: false };
 export const known = new WeakMap<object, string>();
