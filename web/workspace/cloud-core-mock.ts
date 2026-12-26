@@ -211,7 +211,11 @@ class MockRepo implements Repo {
       last.delete(c.path);
       last.set(c.path, c);
     }
-    const isDir = (p: string) => { for (const q of tree.keys()) if (q.startsWith(p + "/")) return true; return false; };
+    // (how many files each folder has, at any depth)
+    const dirs = new Map<string, number>();
+    const count = (p: string, n: number) => { for (let i = p.indexOf("/"); i >= 0; i = p.indexOf("/", i + 1)) dirs.set(p.slice(0, i), (dirs.get(p.slice(0, i)) ?? 0) + n); };
+    for (const p of tree.keys()) count(p, 1);
+    const isDir = (p: string) => !!dirs.get(p);
     const objects: StagedObject[] = [];
     const newBlobs = new Map<string, string>(); // blob id -> pack id
     const packs: string[] = [];
@@ -224,7 +228,7 @@ class MockRepo implements Repo {
           if (wroteBefore.has(c.path)) continue;
           throw new CoreError("Unsupported", `${c.path} is a directory: delete its files`);
         }
-        tree.delete(c.path);
+        if (tree.delete(c.path)) count(c.path, -1);
         continue;
       }
       if (c.bytes.length > MAX_FILE_BYTES) throw new CoreError("TooLarge", `${c.path} is ${c.bytes.length} bytes`);
@@ -248,6 +252,7 @@ class MockRepo implements Repo {
           objects.push({ key: packKey(pack), bytes, sha256: pack, role: "data" });
         }
       }
+      if (!tree.has(c.path)) count(c.path, 1);
       tree.set(c.path, { size: c.bytes.length, mtime_ms: c.mtime_ms, mode: c.mode ?? 0o644, blobs });
     }
     // (the commit validator's limits: a push past them is refused here, before anything is uploaded)
