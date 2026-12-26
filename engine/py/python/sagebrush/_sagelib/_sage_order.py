@@ -182,9 +182,17 @@ def field_pair(a, b):
 
 def field_order(a, b, op):
     """Order at a common place, preserving quadratic reflected dispatch."""
-    from _sage_nf import NumberFieldElement, _inexact_number, _is_algebraic, _is_expression
+    from _sage_nf import NumberField_absolute, NumberFieldElement, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression
     from _sage_nf_more import _algebraic
     if isinstance(b, NumberFieldElement):
+        if op in (operator.eq, operator.ne) and not (type(a._K) is type(b._K) is NumberField_absolute):
+            # Magma mode's fields have no embedding: the same root of unity in
+            # two cyclotomic fields is one number, else only rationals meet.
+            if hasattr(a._K, "_cyclotomic_order") and hasattr(b._K, "_cyclotomic_order"):
+                return op(_cyclotomic_coordinates(a), _cyclotomic_coordinates(b))
+            if a._is_rational() and b._is_rational():
+                return op(a._c[0], b._c[0])
+            return op is operator.ne
         if (a._K is not b._K and a._is_rational() and b._is_rational()
                 and model._has_embedding(a._K) and model._has_embedding(b._K)):
             return op(a._c[0], b._c[0])

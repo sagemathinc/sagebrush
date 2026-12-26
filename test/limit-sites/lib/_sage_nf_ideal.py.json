@@ -4,11 +4,6 @@
   "owner": "number fields",
   "reason": "The cache evicts entries without restricting a computation."
  },
- "lib/_sage_nf_ideal.py :: IdealFactorization :: ....: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "ordinary error or text",
-  "reason": "an example in a docstring that shows the refusal"
- },
  "lib/_sage_nf_ideal.py :: IdealFactorization._order_ideals :: raise TypeError(\"unsupported operand parent(s): ideals of two number fields\") #0": {
   "class": "none",
   "owner": "ordinary error or text",

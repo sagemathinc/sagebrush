@@ -2583,7 +2583,9 @@ def _equals_dyadic(q, c):
         return False
     # (by size first: the exact value of RR(2)^(10^9) has 10^9 bits)
     k = q.numerator.bit_length() + q.denominator.bit_length() + 2
-    if abs(c) > 2 ** k or c != 0 and abs(c) < _F(1, 2 ** k):
+    if c == 0:
+        return q == 0
+    if abs(c) > 2 ** k or abs(c) * 2 ** k < 1:
         return False
     return _F(c.exact_rational()) == q
 
