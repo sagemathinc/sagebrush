@@ -79,16 +79,6 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: IntegerListsLex.__init__ :: raise NotImplementedError(\"IntegerListsLex requires positive parts in Sagebrush\") #0": {
-  "class": "coverage",
-  "owner": "Sage kernel",
-  "reason": "Only positive parts are supported for these integer lists."
- },
- "lib/_sage_combinat.py :: IntegerListsLex._element :: key = (self._n, self._min, self._max, self._lo, self._hi, self._slope) #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
- },
  "lib/_sage_combinat.py :: Partitions :: sage: Partitions(100, max_part=100).cardinality(), Partitions(200, length=20).cardinality() #0": {
   "class": "none",
   "owner": "Sage kernel",
@@ -174,10 +164,10 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: Partitions._parts :: return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, self._min_slope) #0": {
+ "lib/_sage_combinat.py :: Partitions._parts :: return _integer_lists(self._n, self._min, self._max, self._lo, self._hi, self._slope, min_slope=self._min_slope) #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
+  "reason": "constraint parameters of integer-list families and their structural equality key; they bound which lists belong, refusing nothing"
  },
  "lib/_sage_combinat.py :: Partitions.cardinality :: return _Z(_bounded_partitions(self._n, self._min, self._max, self._lo, self._hi)) #0": {
   "class": "none",
@@ -314,10 +304,10 @@
   "owner": "Sage kernel",
   "reason": "Detect the CLI to reproduce frozenset iteration order for integer and nested sets."
  },
- "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, min_slope=None): #0": {
+ "lib/_sage_combinat.py :: _integer_lists :: def _integer_lists(n, minp, maxp, lo, hi, slope, floor=(), ceiling=(), min_slope=None): #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
+  "reason": "constraint parameters of integer-list families and their structural equality key; they bound which lists belong, refusing nothing"
  },
  "lib/_sage_combinat.py :: _integer_lists :: slope <= 0. A composition can start afresh at maxp after each part. #0": {
   "class": "none",
@@ -334,10 +324,10 @@
   "owner": "Sage kernel",
   "reason": "The user-specified bounds define which integer lists belong to the family."
  },
- "lib/_sage_combinat.py :: _integer_lists.options :: bottom = max(minp, remaining - maxp * (slots - 1)) #0": {
+ "lib/_sage_combinat.py :: _integer_lists.options :: bottom = minp if slots is None else max(minp, remaining - maxp * (slots - 1)) #0": {
   "class": "none",
   "owner": "Sage kernel",
-  "reason": "The user-specified bounds define which integer lists belong to the family."
+  "reason": "Part, slope and length constraints define the integer lists requested by the caller."
  },
  "lib/_sage_combinat.py :: _power_of_two :: if need > limit: #0": {
   "class": "2",
