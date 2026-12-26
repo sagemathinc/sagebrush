@@ -1235,6 +1235,18 @@ try {
     ok(r.state === "error" && /CorruptBlob/.test(r.message) && fresh.names() === "mine.txt" && fresh.trash.length === 0, "a corrupted snapshot: error (CorruptBlob), nothing applied, nothing removed: " + JSON.stringify(r));
   }
 
+  // ---- an index file, or a snapshot, that came broken once: that look ends in an error, the next one asks again
+  for (const kind of ["index", "snapshots"]) for (const [what, broken] of [["cut short", (b) => b.slice(0, -1)], ["changed", (b) => { const x = b.slice(); x[x.length >> 1] ^= 1; return x; }]]) {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles();
+    const open = async (files, device, client) => new VolumeSync(files, { vid: v, client, repo: await VolumeSync.open(client, mockCore, v, pass), device, store: memStore() });
+    fa.put("a", "a");
+    await (await open(fa, "dev-a", base)).sync();
+    const asked = [], client = { ...base, async read(vid, k, ...x) { const b = await base.read(vid, k, ...x); if (k !== kind) return b; asked.push(k); return asked.length === 1 ? broken(b) : b; } };
+    const sb = await open(fb, "dev-b", client), first = await sb.sync(), none = fb.names(), then = await sb.sync(), n = asked.length;
+    await sb.sync();
+    ok(first.state === "error" && none === "" && then.state === "idle" && fb.text("a") === "a" && n === 2 && asked.length === 2, `${kind}: one that came ${what} is asked for again at the next look, and kept once it is whole: ` + JSON.stringify([first, then, n, asked.length]));
+  }
+
   // ---- the page's ?cloud= hook: a new volume needs a strong passphrase; a wrong one asks again; cancel is null
   {
     ok(cloudParam("?cloud=new") === "new" && cloudParam("?cloud=" + vid) === vid && cloudParam("?cloud=../x") === null && cloudParam("") === null, "?cloud= parsed: new, a volume id, nothing else");

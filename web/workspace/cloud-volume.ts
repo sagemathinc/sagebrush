@@ -848,8 +848,9 @@ export class VolumeSync {
     const fetch = (this.parts = keepParts(volumeFetch(o.client, o.vid)));
     this.fetch = async (key, range) => {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
-      const b = this.kept.get(key) ?? (await fetch(key));
-      this.kept.set(key, b);
+      const had = this.kept.get(key), b = had ?? (await fetch(key));
+      // (one that came broken isn't: it is asked for again at the next look)
+      if (!had && (await sha256(b)) === key.slice(key.indexOf("/") + 1)) this.kept.set(key, b);
       return b.slice();
     };
     this.record = o.record?.(this.baseKey()) ?? new TextRecord(o.store ?? defaultBaseStore(), this.baseKey());
