@@ -287,6 +287,18 @@ try {
     const free = await until(b, "T.locks().then((l) => !l.length)"), r = await a.ev("T.signOut()"), got = times(await a.ev("T.saved()"), N);
     ok(refused && heard && sent === 0 && free && SIGNED.test(r.status) && !got.some((t) => v.slice(1).includes(t)), `a history cleared on purpose while B ${saving ? "is about to write its" : "holds a"} copy: not written after all (${JSON.stringify([v, got, heard, sent])})`);
   }
+  for (const other of [false, true]) for (const how of ["seal", "flush"]) {
+    // (a notebook simply open, a save of its history under way that has sent nothing yet; then TimeTravel's Clear)
+    const [a, c] = await fresh(N, N);
+    const v = await a.ev(`(async () => { T.lag = 1500; T.edit("x = 1"); T.edit("x = 2"); await T.kept(); T.w = T.writes.length; T.saving = T.main.recorder.${how}(); return T.versions(); })()`);
+    await sleep(300);
+    await (other ? c : a).ev("T.clear()");
+    const sent = await a.ev("T.writes.length - T.w");
+    await a.ev("T.saving"); await a.ev("(T.lag = 0, 1)");
+    const later = await a.ev(`(async () => { for (let i = 0; i < 100 && T.versions().some((t) => ${JSON.stringify(v)}.includes(t)); i++) await new Promise((r) => setTimeout(r, 50)); const t = T.edit("x = 3"); await T.kept(); await T.main.recorder.seal(); return t; })()`);
+    const got = times(await a.ev("T.saved()"), N);
+    ok(v.length === 4 && sent === 0 && !got.some((t) => v.includes(t)) && later && got.includes(later), `a history cleared${other ? " in another tab" : ""} as a ${how} of it is under way: not written after all, and what is made later is (${JSON.stringify([v, got, later, sent])})`);
+  }
   {
     // (B's versions all in this browser's history before A looks: A saves them, and B, asked to hold them, looks first)
     //  (its folder has a sealed file from an earlier page, and one of B's own: neither is read again)

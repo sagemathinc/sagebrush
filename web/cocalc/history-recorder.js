@@ -89,11 +89,9 @@ function keptOf(session) {
   if (sessions.has(session)) return sessions.get(session);
   const kept = { running: new Map(), left: new Map() };
   sessions.set(session, kept);
-  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all, nor by a save under way that
-  //  hasn't sent it yet: publish)
+  // (TimeTravel cleared on purpose: what is still held of it here is never saved after all. The recorders: clearedNow)
   onHistoryCleared((id) => {
     for (const [queue, o] of kept.left) if (id === (o.id ?? historyId(session, o.path))) kept.left.delete(queue);
-    for (const r of [kept.held, ...kept.running.keys()]) if (r && id === historyId(session, r.path)) r.finalPatches = [];
   });
   return kept;
 }
@@ -215,8 +213,7 @@ const HOLD_RETRY_MS = 5000, HOLD_RETRY_MAX_MS = 60_000; // (twice as long after 
  *  be let go of, at most a second later; `say(saved)` once it is known whether anything is to be saved, and once it is. */
 export function holdHistories(session, store, say = () => {}) {
   const kept = keptOf(session), env = store?.env ?? globalThis;
-  kept.held = store?.recorder;
-  kept.held?.hold();
+  store?.recorder?.hold();
   // (another account's, found by an earlier sign-out here, are not this tab's to save, so never to be waited for; a later
   //  sign-out here reads what is left of them again)
   dropForeign(kept);
@@ -267,6 +264,9 @@ export class HistoryRecorder {
     this.hide = () => this.seal();
     this.page.addEventListener?.("pagehide", this.hide);
     this.off = history.on(() => this.changed());
+    this.cleared = new Set(); // (the versions a Clear has forgotten: their ids)
+    this.given = new Set(); // (…those a save has been given: fresh)
+    this.offCleared = onHistoryCleared((id) => { if (id === historyId(session, path)) this.clearedNow(); });
     if (history.patches().length) this.changed();
   }
 
@@ -301,6 +301,7 @@ export class HistoryRecorder {
     this.input?.close();
     this.reset();
     this.off?.();
+    this.offCleared();
     this.afterSave?.();
     this.page.removeEventListener?.("pagehide", this.hide);
   }
@@ -377,6 +378,14 @@ export class HistoryRecorder {
     //  under way goes on in its folder)
     this.reseed = true;
   }
+  // The history was cleared on purpose, here or in another tab: none of its versions so far is saved from now on, not by a
+  // save under way either that hasn't sent them yet (publish). By their ids: whether this tab's history is empty by now
+  // isn't known, and one that opens again has none for a moment, though it wasn't cleared.
+  clearedNow() {
+    for (const e of [...this.history.patches(), ...(this.finalPatches ?? [])]) this.cleared.add(e.time);
+    for (const id of this.given) this.cleared.add(id);
+    if (this.finalPatches) this.finalPatches = [];
+  }
   takeFlushed() {
     const made = this.history.patches();
     if (made.length > this.finalPatches.length) this.finalPatches = [...made];
@@ -440,13 +449,14 @@ export class HistoryRecorder {
   fresh() {
     const found = new Map();
     for (const e of this.finalPatches ?? this.history.patches()) {
-      if (this.queue.ids.has(e.time) || found.has(e.time)) continue;
+      if (this.queue.ids.has(e.time) || this.cleared.has(e.time) || found.has(e.time)) continue;
       // Imported patches may omit wall. Give the project copy a numeric
       // range even when an undated journal starts or ends a segment.
       const copy = { ...e };
       copy.wall ??= this.now();
       if (!e.meta?.journal) Object.assign(copy, { author: accountOf(this.session), at: copy.wall });
       found.set(e.time, copy);
+      this.given.add(e.time);
     }
     return [...found.values()];
   }
@@ -816,11 +826,8 @@ export class HistoryRecorder {
       this.createdDir = true;
     }
     await this.preflight(name, bytes, base == null);
-    // (a history cleared while this was on its way: keptOf. What the project has already isn't new)
-    if (this.finalPatches) {
-      const held = new Set(this.finalPatches.map((e) => e.time));
-      if (batch.some((e) => !held.has(e.time) && !this.queue.ids.has(e.time))) { this.uncertain = null; throw { code: "PAUSED" }; }
-    }
+    // (a history cleared while this was on its way. What the project has already isn't new)
+    if (batch.some((e) => this.cleared.has(e.time) && !this.queue.ids.has(e.time))) { this.uncertain = null; throw { code: "PAUSED" }; }
     const path = `${this.dir}/${name}`;
     try {
       if (base == null) await this.files.create(path, bytes);
