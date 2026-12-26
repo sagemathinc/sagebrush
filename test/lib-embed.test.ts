@@ -246,3 +246,30 @@ test("the CLI decodes no package at startup: a corrupted package fails only its 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The CLI's bundle is ASCII (scripts/ascii-source.mjs): one character above U+00FF would make V8 keep all of it as a
+// two-byte string, about 95 ms of every start.
+test("asciiSource: the same strings, templates, regular expressions and names, in ASCII; what would change is refused", async () => {
+  const { asciiSource } = await import(join(ROOT, "scripts", "ascii-source.mjs"));
+  const same = (text: string, want: unknown) => {
+    const ascii = asciiSource(text);
+    assert.match(ascii, /^[\x00-\x7f]*$/, text);
+    assert.deepEqual(new Function(text)(), want, text);
+    assert.deepEqual(new Function(ascii)(), want, ascii);
+  };
+  same('const ʹ = "xʹé\\\\ü\\n😀", t = `a${"→"}ß`, r = /^[ʹ-ʻ]+$/, u = /^[🙂-🙆é]$/u, v = /^[🙂-🙆é]$/v; return [ʹ, t, r.test("ʹʺ"), r.test("x"), u.test("🙃"), u.test("é"), u.test("e"), v.test("🙃"), v.test("e"), "\u2028".length];',
+    ["xʹé\\ü\n😀", "a→ß", true, false, true, true, false, true, false, 1]);
+  // (names above U+FFFF: a declaration, a property, a shorthand, a private name, a label, one with an escape of its own)
+  same("const 𝑥 = 1, o = { 𝑥, 𝒜: 2, 'é': 3 }; class C { #𝑥 = 4; get() { return this.#𝑥; } } 𝑦: for (;;) break 𝑦; return [𝑥, o.𝑥, o.𝒜, o.é, new C().get(), Object.keys(o), \\u{1d465}];", [1, 1, 2, 3, 4, ["𝑥", "𝒜", "é"], 1]);
+  // (templates in templates; text that only looks like a tagged one; a tagged one whose expression has the character)
+  same("return [`a${`b${1}é`}ß`, \"String.raw`π`\", 'x`é`', String.raw`A${`é`}\\n`, 6 / 2 /*é*/ / 3];", ["ab1éß", "String.raw`π`", "x`é`", "Aé\\n", 1]);
+  // (between tokens: a comment, a no-break space, a line comment ended by U+2028)
+  same("// é → 😀\n/*! ß */ return\u00a0[1, // ü\u20282\n];", [1, 2]);
+  // (a long base64 string, set aside while the rest is parsed, and text like its mark)
+  same(`return ["${"QUJD".repeat(3000)}", "@@0_0@@@@1_0@@", "é"].map((s) => s.length);`, [12000, 14, 1]);
+  assert.equal(asciiSource("#!/usr/bin/env node\nf('é')"), "#!/usr/bin/env node\nf('\\u00e9')");
+  assert.equal(asciiSource("plain \\u00e9"), "plain \\u00e9");
+  for (const text of ["String.raw`é`", "String.raw`a\\`é`", "String.raw`A${`n=${1}`}é`", "const raw = String.raw; raw`é`", "a.b()`x${1}é${2}`"]) assert.throws(() => asciiSource(text), /a tagged template/, text);
+  for (const text of ['"\\é"', '"\\\\\\é"', "`\\é`", "/\\é/"]) assert.throws(() => asciiSource(text), /a backslash before/, text);
+  assert.throws(() => asciiSource("f('é'"), /doesn't parse/);
+});
