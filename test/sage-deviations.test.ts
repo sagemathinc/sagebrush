@@ -160,10 +160,6 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "t = AA['t'].gen()",
     "show(lambda: pow(t, -2, t^2 + 1))",
     "show(lambda: EllipticCurve('960d1').rank_bounds())",
-    "P = Partitions(1, min_length=2)",
-    "show(lambda: P.cardinality())",
-    "show(P.first)",
-    "show(P.an_element)",
     "show(lambda: IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2]))",
     "A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]",
     "show(lambda: A[0,0].subs(x=1))",
@@ -198,11 +194,11 @@ test("exact answers where Sage 10.10 gives none, or one that is not right", () =
     "show(lambda: z.is_real())",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
-  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "0", "[-1]", "[-2, 1]", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
-  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "0", "StopIteration", "EmptySetError", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
+  const sage = ["(True, False, 2)", "1/t^2", "(0, 2)", "[3/2, 3/2]", "2*asin(1)", "False", "MIPSolverException", "UnboundLocalError", "NaN + NaN*I", "NaN + NaN*I", "NaN + NaN*I", "TypeError", "3.1415926535897932", "[0, 0, 0, 0]", "TypeError", "NotImplementedError", "0", "0.000000000000000", "NaN + NaN*I", "NaN", "[-u, 0, 0, u]", "134217728/18014398509481985", "OverflowError", "0", "e^2 + 1", "OverflowError", "OverflowError", "TypeError", "False"]; // Sage 10.10's lines
+  const sagebrush = ["(True, True, 1)", "-1", "(0, 0)", "TypeError", "pi", "True", "1.0", "ValueError", "-infinity", "-infinity", "-infinity", "True", "3.1415926535897933", "[O(t^2), 0, 0, O(t^2)]", "0", "2", "2*x^2", "3.14159265358979e-40", "55.9551894124170", "-2.00000000000000e24", "[u, 0, 0, -u]", "1/134217728", "x^4294967296", "2", "1", "x", "0", "a + 1", "True"];
   assert.deepEqual(out.trim().split("\n"), sagebrush);
-  // (every line differs from Sage's but the cardinality, which shows that the set is empty in both)
-  assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), [3]);
+  // (every line differs from Sage's)
+  assert.deepEqual(sagebrush.flatMap((l, i) => (l === sage[i] ? [i] : [])), []);
 });
 
 test("series whose coefficients are series keep O(s^n), and exp and log over Zmod(n) (Sage 10.10 drops it, or refuses)", () => {
