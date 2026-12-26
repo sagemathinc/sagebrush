@@ -2662,6 +2662,58 @@ class Parser {
     return { code: [...pos, ...opts].join(", "), refs, refPos, refAt, kwNames: kw.map(([k]) => k), nPos: pos.length };
   }
 
+  /** The call of e with the arguments a, just read, from the "(" lp on.  h0: where the callee `head` begins; named: it is
+   * one name; located: a call said at its "(".  (A method of its own: postfix is on the stack once for each open bracket,
+   * with all its variables.) */
+  called(e: string, a: ReturnType<Parser["args"]>, lp: Tok, { head, h0, located, named }: { head: Tok; h0: number; located: boolean; named: boolean }): string {
+    if (a.refs.length) {
+      if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");
+      this.refSink?.push(...a.refs);
+      this.lastRef = a.refAt!;
+      this.refCalls.push({ from: h0, to: this.i, at: a.refAt! });
+    }
+    // a procedure statement's call: the callee is told which arguments
+    // are references (_m._refcall), as AssignNames checks them
+    // (a program's function given a parameter it doesn't declare: Magma's error at the "(", before the call;
+    // its captures are keyword arguments too, never parameters)
+    // (a procedure call statement given parameters: checked against what its program declares, at the "(",
+    // before the call (its captures are never parameters); any other call's through _m._call, below)
+    const viaCall = located || !named;
+    // (a program's function or procedure given parameters, called directly: checked against what it declares, at
+    // the "(", before the call (its captures are never parameters); a call through _m._call is checked there)
+    const optsAt = `${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}`;
+    if (a.kwNames.length && a.refs.length) e = `_m._opts_ok_stmt(${e}, ${optsAt})`;
+    else if (a.kwNames.length && !viaCall) e = `_m._opts_ok(${e}, ${optsAt})`;
+    if (a.kwc) e = `_m._kwc(${e}, ${lp.line}, ${lp.col}, ${a.kwc})`;
+    if (a.refs.length) {
+      // (the same variable at two or more of them, P(~x, ~x): the procedure told which are one variable,
+      // _mal, so that a write to one is seen through the others, as Magma's references are)
+      const ids = a.refs.map((r, k) => (r.kind === "name" ? a.refs.findIndex((q) => q.kind === "name" && q.py === r.py) : k));
+      // (inside a procedure told _mal, two of its own references passed on may be one variable too: known
+      // only when it runs, _m._ref_groups)
+      const fn = this.fns[this.fns.length - 1];
+      const own = fn && fn.procedure && fn.refs.length >= 2 ? a.refs.filter((r) => r.kind === "name" && fn.refs.includes(r.py)).length : 0;
+      const keys = a.refs.map((r, k) => (r.kind !== "name" ? `${k}` : own >= 2 && fn.refs.includes(r.py)
+        ? `(("r", _mal[${fn.refs.indexOf(r.py)}]) if _mal is not None else ${JSON.stringify(r.py)})` : JSON.stringify(r.py)));
+      const mal = own >= 2 ? `, _mal=_m._ref_groups([${keys.join(", ")}])` : new Set(ids).size < ids.length ? `, _mal=(${ids.join(", ")},)` : "";
+      // (the variables they are: after an error in the procedure, what it did to them stays, _m._refs_given;
+      // an intrinsic that changes its argument has done nothing then)
+      const names = a.refs.map((r) => (r.kind === "name" ? r.py : null));
+      const inPlace = named && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v)));
+      for (const n of names) if (n !== null) this.tryRefs?.add(n);
+      const to = inPlace || !names.some((n) => n !== null) ? ""
+        : `, _mto=(${this.atTop() ? "globals()" : "None"}, ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
+      e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code}${mal}${to})`;
+    }
+    else {
+      // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
+      // that isn't a function at its "(", as Magma does)
+      const call = viaCall ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
+      e = this.firstValue(call);
+    }
+    return e;
+  }
+
   postfix(card = false): string {
     // (a generator's computed index, P.i: its subscripts and calls are its own, a map application or a coercion
     // after it is the generator's, P.i @ m; only at this level: the flag is taken here)
@@ -2692,52 +2744,7 @@ class Parser {
         this.callsParsed++;
         const a = this.args(")", oneName && links === 1 && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v))));
         this.expect(")");
-        if (a.refs.length) {
-          if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");
-          this.refSink?.push(...a.refs);
-          this.lastRef = a.refAt!;
-          this.refCalls.push({ from: h0, to: this.i, at: a.refAt! });
-        }
-        // a procedure statement's call: the callee is told which arguments
-        // are references (_m._refcall), as AssignNames checks them
-        // (a program's function given a parameter it doesn't declare: Magma's error at the "(", before the call;
-        // its captures are keyword arguments too, never parameters)
-        // (a procedure call statement given parameters: checked against what its program declares, at the "(",
-        // before the call (its captures are never parameters); any other call's through _m._call, below)
-        const named = oneName && links === 1;
-        const viaCall = (located && links === 1) || !named;
-        // (a program's function or procedure given parameters, called directly: checked against what it declares, at
-        // the "(", before the call (its captures are never parameters); a call through _m._call is checked there)
-        const optsAt = `${JSON.stringify([...new Set(a.kwNames)])}, (${lp.line}, ${lp.col}), ${a.nPos}`;
-        if (a.kwNames.length && a.refs.length) e = `_m._opts_ok_stmt(${e}, ${optsAt})`;
-        else if (a.kwNames.length && !viaCall) e = `_m._opts_ok(${e}, ${optsAt})`;
-        if (a.kwc) e = `_m._kwc(${e}, ${lp.line}, ${lp.col}, ${a.kwc})`;
-        if (a.refs.length) {
-          // (the same variable at two or more of them, P(~x, ~x): the procedure told which are one variable,
-          // _mal, so that a write to one is seen through the others, as Magma's references are)
-          const ids = a.refs.map((r, k) => (r.kind === "name" ? a.refs.findIndex((q) => q.kind === "name" && q.py === r.py) : k));
-          // (inside a procedure told _mal, two of its own references passed on may be one variable too: known
-          // only when it runs, _m._ref_groups)
-          const fn = this.fns[this.fns.length - 1];
-          const own = fn && fn.procedure && fn.refs.length >= 2 ? a.refs.filter((r) => r.kind === "name" && fn.refs.includes(r.py)).length : 0;
-          const keys = a.refs.map((r, k) => (r.kind !== "name" ? `${k}` : own >= 2 && fn.refs.includes(r.py)
-            ? `(("r", _mal[${fn.refs.indexOf(r.py)}]) if _mal is not None else ${JSON.stringify(r.py)})` : JSON.stringify(r.py)));
-          const mal = own >= 2 ? `, _mal=_m._ref_groups([${keys.join(", ")}])` : new Set(ids).size < ids.length ? `, _mal=(${ids.join(", ")},)` : "";
-          // (the variables they are: after an error in the procedure, what it did to them stays, _m._refs_given;
-          // an intrinsic that changes its argument has done nothing then)
-          const names = a.refs.map((r) => (r.kind === "name" ? r.py : null));
-          const inPlace = oneName && links === 1 && IN_PLACE.has(head.v) && !this.bindings.some((b) => b.has(pyName(head.v)));
-          for (const n of names) if (n !== null) this.tryRefs?.add(n);
-          const to = inPlace || !names.some((n) => n !== null) ? ""
-            : `, _mto=(${this.atTop() ? "globals()" : "None"}, ${names.map((n) => (n === null ? "None" : JSON.stringify(n))).join(", ")})`;
-          e = `_m._refcall(${e}, [${a.refPos.join(", ")}], ${a.code}${mal}${to})`;
-        }
-        else {
-          // (a callee that isn't a name, 2(3), (f)(x), g()(3), goes through _m._call too, which refuses a value
-          // that isn't a function at its "(", as Magma does)
-          const call = viaCall ? `_m._call(${lp.line}, ${lp.col}, ${e}${a.code ? ", " + a.code : ""})` : `${e}(${a.code})`;
-          e = this.firstValue(call);
-        }
+        e = this.called(e, a, lp, { head, h0, located: located && links === 1, named: oneName && links === 1 });
       } else if (this.at("[")) {
         // (its errors are said at the "[", as Magma does: in c[i][j], at
         // the first one)
