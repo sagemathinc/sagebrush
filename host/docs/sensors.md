@@ -63,7 +63,7 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 
 - **The agent proposes** with `sensor_propose`, for the calling conversation. The tool is tagged `uses: ["run"]`: an open model is offered it only where the person allows that model to run things. The person's approval of a sensor doesn't stand in for that allowance.
 - **The agent tests** a script with `sensor_test {language, script, timeout_seconds?}` before it proposes it: run once at once, just as the schedule would run it, in one of the same slots, with a state file kept for its conversation's tests. It hears what the script printed and whether it would have woken it; nothing is recorded and nobody is woken. It's the agent's own command, so it isn't approved, it ends with its turn, and it's refused to an agent on any mode but the default. Tagged `uses: ["run"]`, as proposing is.
-- **The person approves** the exact proposal they were shown, by its sha256 (`sensor.pending` gives the whole spec and its sha; `sensor.approve {id, sha}` refuses any other).
+- **The person approves** the exact proposal they were shown, by its sha256 (`sensor.pending` gives the whole spec and its sha; `sensor.approve {id, sha}` refuses any other). One with `fresh` instructions is approved with `fresh: true` too, which a page sends when it has shown them; without it, it's refused, and the person is told to reload the page.
   - A title or purpose with a control or invisible character (bidi controls, zero-width characters) is refused.
   - A script or prompt with them is proposed, but they're counted and marked by line and column in `sensor.pending`, and the agent is told so.
 - **Only the host's approved copy ever runs:**

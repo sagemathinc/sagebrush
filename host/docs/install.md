@@ -251,7 +251,8 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, a
   upgrade is cancelled. A version `bin/current` or `bin/previous` runs is never replaced in place by a download.
 - **Health and rollback:** a new version is on trial until it has been up for 30 seconds. The service doesn't run it
   directly but through `bin/start`, a few lines of sh written by `install` and never changed by an upgrade, so a version
-  that can't run at all, or that hangs, is gone back from too. It counts each start before it runs the program (a start
+  that can't run at all, or that hangs, is gone back from too. (A `bin/start` that isn't the host's own is never replaced
+  nor run: the service then runs `bin/current`, and a new version counts its own starts.) It counts each start before it runs the program (a start
   that only waits for its port, or that was stopped when asked to, isn't counted), ends one that isn't up after 2 minutes,
   and after two failed starts the third runs the previous version, which writes a note that says why the last start failed
   when the new one could tell; every version rolled back this way is remembered (`state/failed-versions.json`, with
@@ -262,8 +263,9 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/start`, a
 - **State files:** a version may keep a state file in a newer format, which the one before can't read. While it's on trial, a
   copy of each is kept first (`state/before-<version>`), and if it's gone back from they're put back as they were, by the new
   version itself before it switches (the one before may be from before there were copies); what the new version had written
-  is kept in `state/newer-<version>`. After the trial the copies go, so a rollback by hand later
-  doesn't change the files. Removing a device ends the trial at once: no older copy may bring one back.
+  is kept in `state/newer-<version>` (`newer-<version>+2` and so on if there's one already: each trial's stays). After the
+  trial the copies go, so a rollback by hand later doesn't change the files. The host writes down each file it keeps there
+  (`state/kept-files`) before it makes it, and only ever deletes those: anything else with such a name stays. Removing a device ends the trial at once: no older copy may bring one back.
 - **The admin endpoint** the command line uses (`upgrade`, `rollback`, `pair`, and `install` over a running host) is a Unix
   socket in `state/`, a folder only the user can enter; its name and a token new at each start are in `state/admin.json`
   (0600). It's never a TCP port, which another user of the computer could take while the host restarts, to answer in

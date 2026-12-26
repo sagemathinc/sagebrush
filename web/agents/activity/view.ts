@@ -183,7 +183,7 @@ export function mountActivity(o: ViewOptions): View {
       ...(held?.approved ? changes(held.approved, p) : held?.no ? [!held.old && el("p", "act-note", {}, `What changes can't be shown: ${held.no}`)] : []).filter((x): x is Node | string => !!x),
       el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p.id, s), ...told(p.id, s),
       el("div", "act-acts", {},
-        button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }, `yes ${key} ${p.sha}`); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
+        button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha, ...(s.fresh ? { fresh: true } : {}) }, () => { reading = null; return `Approved “${s.title}”.`; }, `yes ${key} ${p.sha}`); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
         decline, button("Close", `shut ${key}`, () => { reading = null; draw(); })));
     return card;
   }

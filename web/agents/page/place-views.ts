@@ -4,7 +4,7 @@
 // through this page: web/latex/place-ws.ts), a board of another place in the board frame (/frame/board/, an opaque
 // origin: its code runs there, never as this site), and what isn't text (a picture, a PDF, anything binary) shown as it
 // is, read only, with Download.
-import type { FileLocation } from "../../workspace/locations";
+import { type FileLocation, isGone } from "../../workspace/locations";
 import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
@@ -190,7 +190,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   if (asked.length) typing(); else frame.addEventListener("load", typing);
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);
   const changed = (path: string) => { if (alive) frame.contentWindow?.postMessage({ t: "place-changed", fid, path }, location.origin); };
-  const missing = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found" || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));
+  const missing = (e: unknown) => isGone(e) || /no such|not found|isn't there|missing/i.test(String((e as Error)?.message ?? e));
   // (what the frame is told of the place's files stands for a moment, or until the place says something changed: the
   //  editor looks at a file several times as it opens, and each look needn't cross the network)
   const stands = new Map<string, { at: number; v: Promise<unknown> }>();

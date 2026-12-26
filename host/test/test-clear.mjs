@@ -14,7 +14,7 @@ import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("clear");
 const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname, LOG = join(home, "stub.log");
-Object.assign(process.env, { STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "claude-config"), CODEX_HOME: join(home, "codex-home") });
+Object.assign(process.env, { STUB_LOG: LOG, STUB_REQUESTS: join(home, "requests.log"), CLAUDE_CONFIG_DIR: join(home, "claude-config"), CODEX_HOME: join(home, "codex-home") });
 const start = () => startHost({ dir: join(home, "state"), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
 let H = start();
 const connect = async () => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
@@ -99,8 +99,30 @@ try {
   const said = evs(w.id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
   ok(/and a new one/.test(said) && !/heron/.test(said), "…signed in, its agent has only what came after", said);
 
+  // ---- what its agent asked, and what was stopped, before: told to nobody after
+  const asks = async (id, q) => { H.chats.ask(id, [{ text: q }]); return evs(id).findLast((e) => e.method === "chat.ask").params.id; };
+  const got = () => readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text).at(-1);
+  const q1 = H.chats.create("claude", "asked"), q2 = H.chats.create("claude", "asked, restart"), q3 = H.chats.create("claude", "closed after"), q4 = H.chats.create("claude", "stopped"), q5 = H.chats.create("claude", "not cleared"), q6 = H.chats.create("claude", "a note"), q7 = H.chats.create("claude", "a note, restart");
+  for (const x of [q6, q7]) { await say(x.id, "hello"); await ends(x.id, 1); H.chats.leaveNote(x.id, "[From a sensor: the build is red]"); }
+  for (const x of [q1, q2, q3, q5]) { await say(x.id, "hello"); await ends(x.id, 1); x.q = await asks(x.id, "Which chocolate?"); }
+  for (const x of [q1, q2, q5]) H.chats.dismiss(x.id, x.q);
+  await say(q4.id, "slower work"); await until(() => kinds(q4.id).includes("turn_info")); H.chats.interrupt(q4.id); await ends(q4.id, 1);
+  for (const x of [q1, q2, q3, q4, q6, q7]) await client.call("chat.clear", { conversation: x.id });
+  const later = H.chats.dismiss(q3.id, q3.q);
+  const poem = async (x, n) => { await say(x.id, "Write me a poem"); await ends(x.id, n); return got(); };
+  const p5 = await poem(q5, 2), p1 = await poem(q1, 2), p3 = await poem(q3, 2);
+  ok(/Which chocolate/.test(p5) && !/chocolate/.test(p1), "a question closed before the clear isn't in what its agent is given after it (it is where nothing was cleared)", [p5, p1]);
+  ok(later === true && !/chocolate/.test(p3), "…nor one asked before it, and closed after", p3);
+  const p6 = await poem(q6, 2);
+  ok(/poem/.test(p6) && !/build is red/.test(p6), "…nor what a sensor had left for its next turn", p6);
+  H.chats.leaveNote(q7.id, "[From a sensor: the disk is full]");
+
   // ---- a restart
   client.close?.(); H.stop(); H = start(); client = await connect();
+  const p2 = await poem(q2, 2), p4 = await poem(q4, 2), p7 = await poem(q7, 2);
+  ok(!/build is red/.test(p7) && /disk is full/.test(p7), "after a restart too: of what a sensor left, only what came after the clear", p7);
+  ok(!/chocolate/.test(p2), "after a restart too: nothing of the question", p2);
+  ok(!/From this host/.test(p4), "…nor that the person stopped a turn that its agent knows nothing of", p4);
   await say(d.id, "fresh words"); await ends(d.id, 3);
   ok(threads().slice(n).join() === "thread/start" && H.chats.get(d.id).meta.thread !== thread, "after a restart too: its next message begins a new thread", threads().slice(n));
   await say(c.id, "after all that"); await until(() => kinds(c.id).at(-1) === "turn_finished" && !H.chats.isRunning(c.id));

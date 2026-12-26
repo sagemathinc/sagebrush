@@ -272,7 +272,8 @@ try {
   ok("A-script-quiet", await has(pre, /^echo five\s*$/, 8000), "…though nothing else about it changed: that one", await text(D));
   {
     const own = await propose(nightly, { ...OLD, title: "On its own", fresh: { instructions: "Write notes.md." } });
-    await verb(c1, "sensor.approve", { id: own, sha: (await verb(c1, "sensor.pending")).proposals.find((y) => y.id === own).sha });
+    await press(`read ${ID}/${own}`); await has(D + ".act-ask.open", /What each new session is told\s+Write notes\.md\./); await press("yes");
+    ok("A-fresh-approved", await said(/Approved “On its own”/) && !(await verb(c1, "sensor.pending")).proposals.length, "approved where its instructions are shown", await text(D));
     await verb(c1, "sensor.run", { id: own }); await press(`row ${ID}/${own}`); await has(D + ".act-more", /Last\s+woke, just now/, 15000); await press(`runs ${ID}/${own}`);
     ok("A-fresh-run", await seen(`/started a new session: fine/.test(document.querySelector("dialog.win .act-runs li")?.innerText ?? "")`), "its runs say that each started a new session", await text(D));
     await verb(c1, "sensor.end", { id: own });

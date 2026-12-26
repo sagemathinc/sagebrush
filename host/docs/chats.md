@@ -35,8 +35,10 @@ conversations open as usual.
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn, `started` (a queued message, when its turn begins),
   `possibly_delivered` (a steer whose outcome a restart didn't find: never run again), or `dropped`, with a `reason`
-  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same words were
-  sent again after an install failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran. Then,
+  when it wasn't an interrupt (`stopped`, `restart`, `storage`, `not_started`, `withdrawn`, `said_again`: the same message, words
+  and what was open beside it, was sent again after an install or a sign-in failed; `late`: it waited for a sign-in and was sent over a day ago). A dropped message never ran.
+  A steer already `delivered` is `queued` again (`ended`) when its turn was cut off, or its agent wasn't signed in, before
+  it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
 - `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
@@ -95,7 +97,8 @@ list of processes couldn't be read as the turn began, every command.
 **When the host stops, or is killed,** the turn that ran is ended in its log with an error, `host_stopped` (as the host
 stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and
 once: what was queued, a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
-(`delivered`, no `read`). Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
+(`delivered`, no `read`), which gets a `queued` receipt then, so another stop doesn't lose it. After the person's Stop
+nothing that waited runs, also if the host was killed right after it. Sent again meanwhile, it's a duplicate. A turn's `turn_started` event names the messages it has
 (`messages`, their ids); from there on they ran. Dropped at the start (`restart`), so it can be sent again: a message sent
 more than a day ago (but for what waits behind a turn that goes on, below), and one that was never accepted (neither a
 receipt nor a turn). An update that can't wait for the turns (`now`) does the same: it cuts them off, and starts none.
@@ -175,7 +178,8 @@ chat.remove {conversation}                                  -> {removed}
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
 everything, with a `chat.cleared` event where it happened; the choices, sensors and watches stay. While a turn runs it's
 refused, or with `stop: true` that turn is stopped first, and what waits behind it dropped, as by `chat.interrupt`. A message that
-waits for a sign-in, or for an install that failed, is dropped too. The
+waits for a sign-in, or for an install that failed, is dropped too, and nothing said for its next turn is told any more: a
+question closed, a turn stopped, a sensor's note. The
 agent's own look back at its conversation (`find_message`, `chat_read`, `chat_search`) finds nothing from before; an
 address of a message there still opens.
 

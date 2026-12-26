@@ -9,7 +9,7 @@
 
 import { editState, type Change, type EditState } from "../../board/edit-state";
 import { bytesAre, editRecords, fromEditRecords, roundTrips, serialize } from "../../board/lossless";
-import { boardMerge3, canon, keyOf, TEXT_FIELDS, type Rec } from "../../board/merge";
+import { boardMerge3, canon, keyOf, type Rec } from "../../board/merge";
 import { FORMAT, VERSION, formatError, isBoard } from "../../board/doc";
 import { imageSizeOf, MAX_PIXELS, MAX_SIDE } from "../../image-size";
 
@@ -23,46 +23,185 @@ type Pictures = { [name: string]: { w: number; h: number; src?: string } };
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
 interface Read { doc: any; end: string }
-/** A file's text as a board that can be edited without losing anything, or why not.  An empty file is an empty board. */
-export function readBoard(text: string): Read {
+/** A file's text as a board, or why it isn't one.  An empty file is an empty board. */
+function parseBoard(text: string): Read {
   if (!text.trim()) return { doc: { format: FORMAT, version: VERSION, title: "Untitled", nodes: [], edges: [] }, end: "\n" };
   let doc: any;
   try { doc = JSON.parse(text); } catch { throw new Error("The file isn't a whiteboard as it is now."); }
   const bad = formatError(doc);
   if (bad) throw new Error(bad);
   if (!isBoard(doc)) throw new Error("The file isn't a whiteboard as it is now.");
-  // (a page without an id: one by its place, the same each time the same file is read)
-  if (Array.isArray(doc.pages) && doc.pages.some((p: any) => p.id == null)) {
-    const taken = new Set<string>(JSON.stringify(doc).match(/"p-\d+"/g) ?? []);
-    doc = { ...doc, pages: doc.pages.map((p: any, i: number) => { if (p.id != null) return p; let id = `p-${i + 1}`; for (let k = 1; taken.has(`"${id}"`); k++) id = `p-${i + 1}${"0".repeat(k)}`; taken.add(`"${id}"`); return { id, ...p }; }) };
-  }
+  return { doc, end: /\n$/.test(text) ? "\n" : "" };
+}
+/** …as one that can be edited without losing anything, or why not.  `like`: the pages it had before (withPageIds). */
+export function readBoard(text: string, like?: Page[]): Read {
+  const r = parseBoard(text), doc = withPageIds(r.doc, like);
   const same = roundTrips(doc);
   if (same.ok === false) throw new Error(same.at === "format" ? "The file doesn't say it's a Sagebrush whiteboard." : `Part of this whiteboard (${same.at}) can't be edited here.`);
-  return { doc, end: /\n$/.test(text) ? "\n" : "" };
+  return { doc, end: r.end };
 }
 const write = (r: Read) => serialize(r.doc) + (r.end && !serialize(r.doc).endsWith("\n") ? r.end : "");
 
-/** The two sides' boards joined, item by item and field by field; null where both changed the same words (the person is
- *  asked), or it can't be told.  Where both changed another field of one item, `mine` holds. */
+// ---- which page is which, where the file gives them no ids
+type Page = { id?: string | null; title?: unknown; nodes?: any[]; [k: string]: unknown };
+/** An id given here: made of what was on the page then. */
+const GIVEN = /^p-[0-9a-f]{14}(-\d+)?$/;
+const hash = (s: string) => {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return ((b >>> 0) % 2 ** 24).toString(16).padStart(6, "0") + (a >>> 0).toString(16).padStart(8, "0");
+};
+const onIt = (p: Page) => { const { id: _, ...rest } = p; return canon(rest); };
+/** Its notes, each as [id, what it says of itself]; `whole`: those with nothing changed. */
+const notesOf = (p: Page, whole: boolean) => { const out = new Set<string>(), walk = (l: any[]) => { for (const { children, ...n } of l) { out.add(whole ? canon(n) : String(n.id)); if (Array.isArray(children)) walk(children); } }; walk(p.nodes ?? []); return out; };
+
+/** For each page of `now`, which of `was` it is (-1: none that can be told): by its id, else by what's on it, never by its
+ *  place alone.  Two it may as well be: neither (a page made and one deleted, so an edit of that one is asked about). */
+function samePages(now: Page[], was: Page[]): number[] {
+  const at = now.map((p) => (p.id == null ? -1 : was.findIndex((q) => q.id === p.id))), had = new Set(at);
+  const may = (i: number, j: number) => at[i] < 0 && !had.has(j) && (now[i].id == null || GIVEN.test(String(was[j].id)));
+  const take = (i: number, j: number) => { at[i] = j; had.add(j); };
+  // (as it was; of several alike, any is as good)
+  const as = new Map<string, [number[], number[]]>();
+  [now, was].forEach((l, k) => l.forEach((p, i) => { const c = onIt(p); (as.get(c) ?? as.set(c, [[], []]).get(c)!)[k].push(i); }));
+  for (const [x, y] of as.values()) for (const i of x) { const j = y.find((j) => may(i, j)); if (j !== undefined) take(i, j); }
+  // (changed: the only two that have a title and a note in common, then the only two that have either)
+  const name = (p: Page) => (typeof p.title === "string" ? p.title.trim() : "");
+  const whole = (p: Page) => notesOf(p, true), N = now.map(whole), W = was.map(whole);
+  const share = (x: Set<string>, y: Set<string>) => [...x].some((n) => y.has(n));
+  const only = (like: (i: number, j: number) => boolean) => {
+    const pairs: [number, number][] = [];
+    now.forEach((_, i) => was.forEach((_, j) => { if (may(i, j) && like(i, j)) pairs.push([i, j]); }));
+    for (const [i, j] of pairs) if (pairs.every(([x, y]) => (x === i) === (y === j))) take(i, j);
+  };
+  const named = (i: number, j: number) => !!name(now[i]) && name(now[i]) === name(was[j]), noted = (i: number, j: number) => share(N[i], W[j]);
+  only((i, j) => named(i, j) && noted(i, j));
+  only((i, j) => named(i, j) || noted(i, j));
+  // (no page moved, and in its place one of the same title with a note of that id: that page, its notes changed)
+  if (now.length === was.length && at.every((j, i) => j < 0 || j === i)) only((i, j) => i === j && name(now[i]) === name(was[j]) && share(notesOf(now[i], false), notesOf(was[j], false)));
+  return at;
+}
+/** The board with an id for each page: those of `like` that they are, else made of what's on them (never of their place:
+ *  a page put before them would have it), the same each time the same file is read. */
+function withPageIds(doc: any, like: Page[] = []): any {
+  if (!Array.isArray(doc.pages) || !doc.pages.some((p: Page) => p.id == null)) return doc;
+  const pages: Page[] = doc.pages, at = samePages(pages, like), taken = new Set<string>(JSON.stringify(doc).match(/"p-[0-9a-f-]+"/g)?.map((x) => x.slice(1, -1)) ?? []);
+  const ids = pages.map((p, i) => { const id = p.id ?? like[at[i]]?.id ?? null; if (id !== null) taken.add(String(id)); return id; });
+  return { ...doc, pages: pages.map((p, i) => {
+    if (p.id != null) return p;
+    let id = ids[i];
+    if (id == null) { const h = `p-${hash(onIt(p))}`; id = h; for (let k = 2; taken.has(id); k++) id = `${h}-${k}`; taken.add(id); }
+    return { ...{ id }, ...p, id };
+  }) };
+}
+
+// ---- two sides' boards joined
+/** What says only where a note is: both moved it, and it's where the person put it. */
+const PLACE = ["x", "y", "w", "h"];
+type Join = { b: any; m: any; t: any };
+/** The three with one id for each page; null where that can't be told. */
+function onePageId(o: Join): Join | null {
+  const b = withPageIds(o.b);
+  if (!Array.isArray(b.pages)) return { b, m: withPageIds(o.m), t: withPageIds(o.t) };
+  const sides = [o.m, o.t], at = sides.map((d) => (Array.isArray(d.pages) ? samePages(d.pages, b.pages) : []));
+  // (a page one side hasn't, and has another it didn't have: the page deleted, or changed past knowing it.  No matter
+  //  while the other left it as it was)
+  const made = sides.map((d, k) => (d.pages ?? []).filter((p: Page, i: number) => at[k][i] < 0 && (p.id == null || GIVEN.test(p.id))).map(onIt));
+  for (const k of [0, 1]) for (const [j, p] of b.pages.entries()) {
+    if (at[k].includes(j) || !GIVEN.test(p.id) || !made[k].length || !Array.isArray(sides[1 - k].pages)) continue;
+    const i = at[1 - k].indexOf(j);
+    if (i < 0 || onIt(sides[1 - k].pages[i]) !== onIt(p) || made[0].some((c: string) => made[1].includes(c))) return null;
+  }
+  // (an id written into the file since: the page's from then on)
+  const now = new Map<string, string>();
+  for (const [k, d] of sides.entries()) for (const [i, j] of at[k].entries()) {
+    const was = b.pages[j]?.id, id = d.pages[i].id;
+    if (j < 0 || id == null || id === was) continue;
+    if ((now.get(was) ?? id) !== id) return null;
+    now.set(was, id);
+  }
+  // (…but what names it by the one before would name nothing)
+  for (const d of [o.b, ...sides]) for (const was of now.keys()) if (JSON.stringify({ ...d, pages: d.pages?.map((p: Page) => ({ ...p, id: null })) }).includes(was)) return null;
+  const called = (id: string) => now.get(id) ?? id, pages = b.pages.map((p: Page) => ({ ...p, id: called(p.id as string) }));
+  const side = (d: any, k: number) => withPageIds(Array.isArray(d.pages) ? { ...d, pages: d.pages.map((p: Page, i: number) => (at[k][i] < 0 ? p : { ...{ id: "" }, ...p, id: pages[at[k][i]].id })) } : d);
+  const r = { b: { ...b, pages }, m: side(o.m, 0), t: side(o.t, 1) };
+  return Object.values(r).some((d) => formatError(d)) ? null : r;
+}
+/** The pictures of the three, by name: each side's put in, changed or taken out; null where both changed one. */
+function joinPictures({ b, m, t }: Join): { all: Pictures; out: Pictures } | null {
+  const im = [b, m, t].map((d) => new Map(Object.entries((d.images ?? {}) as Pictures))), all: [string, Pictures[string]][] = [], out: typeof all = [];
+  for (const n of new Set(im.flatMap((x) => [...x.keys()]))) {
+    const [x, y, z] = im.map((p) => p.get(n)), [cx, cy, cz] = [x, y, z].map((p) => (p === undefined ? "" : canon(p)));
+    if (cy !== cz && cy !== cx && cz !== cx) return null;
+    const p = cy === cx ? z : y;
+    (p === undefined ? out : all).push([n, (p ?? x)!]);
+  }
+  return { all: Object.fromEntries(all), out: Object.fromEntries(out) };
+}
+const among = (l: string[], ...of: string[][]) => l.filter((k) => of.every((x) => x.includes(k))).join("\n");
+/** Whether both put them in an order of their own, and not the same one. */
+const bothMoved = (b: string[], m: string[], t: string[]) => among(b, m) !== among(m, b) && among(b, t) !== among(t, b) && among(m, t) !== among(t, m);
+/** Siblings in one order: as the side has them that moved any (both: the person's), the other's own after what they follow. */
+function oneOrder(keys: string[], b: string[], m: string[], t: string[]): string[] {
+  const moved = (l: string[]) => { const x = new Set(b), y = new Set(l); return b.filter((k) => y.has(k)).join("\n") !== l.filter((k) => x.has(k)).join("\n"); };
+  const [first, other] = !moved(m) && moved(t) ? [t, m] : [m, t], want = new Set(keys), out = first.filter((k) => want.has(k)), has = new Set(out);
+  const add = (k: string, i: number) => { has.add(k); out.splice(i, 0, k); };
+  other.forEach((k, i) => { if (want.has(k) && !has.has(k)) { const p = other.slice(0, i).findLast((x) => has.has(x)); add(k, p === undefined ? 0 : out.indexOf(p) + 1); } });
+  for (const k of keys) if (!has.has(k)) add(k, out.length);
+  return out;
+}
+
+/** The two sides' boards joined, item by item and field by field, each side's changes in it; null where that can't be (the
+ *  person is asked): both changed the same words, picture or field, or the pages' order, one deleted what the other changed, or it can't be
+ *  told which page is which.  A note both moved is where `mine` has it. */
 export function mergeBoards(base: string, mine: string, theirs: string): string | null {
   try {
-    const [b, m, t] = [readBoard(base), readBoard(mine), readBoard(theirs)];
-    // (the pictures by name, both sides' kept: one field of the board's record, whole, would be one side's)
-    const pics = { ...(b.doc.images ?? {}), ...(t.doc.images ?? {}), ...(m.doc.images ?? {}) };
-    if (Object.keys(pics).length) for (const x of [m, t]) x.doc.images = pics;
-    const A = editRecords(m.doc), r = boardMerge3(editRecords(b.doc), A, editRecords(t.doc), { work: 2_000_000 });
+    const T = parseBoard(theirs), o = onePageId({ b: parseBoard(base).doc, m: parseBoard(mine).doc, t: T.doc }), pics = o && joinPictures(o);
+    if (!o || !pics) return null;
+    const docs = [o.b, o.m, o.t], any = Object.keys(pics.all).length > 0;
+    if (docs.some((d) => !roundTrips(d).ok)) return null;
+    // (the pictures joined already: the same in the three)
+    const images = any || (!!o.m.images === !!o.t.images ? !!o.m.images : !o.b.images);
+    for (const d of docs) if (images) d.images = pics.all; else delete d.images;
+    // (one's place among its siblings apart: an item put before it doesn't change it)
+    const recs = docs.map(editRecords), [B, M, S] = recs.map((l) => new Map(l.map(({ pos: _, ...r }) => [keyOf(r), r as Rec])));
+    // (two made with one id are two; of edges, both are kept)
+    for (const [k, r] of M) if (r.type !== "edge" && !B.has(k) && S.has(k) && canon(r) !== canon(S.get(k))) return null;
+    // (edges between the same two are told apart by their order only: one taken out by a side, and the other changed any)
+    const [eb, em, et] = [B, M, S].map((x) => { const l = new Map<string, unknown[]>(); for (const { id: _, ...r } of x.values()) if (r.type === "edge") { const k = canon([r.page, r.from, r.to]); l.set(k, [...(l.get(k) ?? []), r]); } return l; });
+    for (const [k, x] of eb) {
+      const y = em.get(k) ?? [], z = et.get(k) ?? [], as = canon(x);
+      if (x.length > 1 && canon(y) !== canon(z) && canon(y) !== as && canon(z) !== as && (y.length < x.length || z.length < x.length)) return null;
+    }
+    // (an edge that led nowhere before stays as it is in the file)
+    const nowhere = [...M].filter(([k, r]) => r.type === "edge" && S.has(k) && canon(r) === canon(S.get(k)) && [M, S].every((x) => [r.from, r.to].some((id) => !x.has(keyOf({ type: "item", page: r.page, id })))));
+    for (const [k] of nowhere) for (const x of [B, M, S]) x.delete(k);
+    const r = boardMerge3([...B.values()], [...M.values()], [...S.values()], { work: 2_000_000 });
     if ("refused" in r) return null;
-    const at = new Map(r.records.map((x) => [keyOf(x), x])), ours = new Map(A.map((x) => [keyOf(x), x]));
+    const at = new Map(r.records.map(({ pos: _, ...x }) => [keyOf(x), x as Rec]));
     for (const p of r.reports) {
-      if (p.kind === "text-overlap") return null;
-      if (p.kind !== "conflict") continue;
-      if (TEXT_FIELDS.includes(p.field)) return null;
-      const x = at.get(p.key), o = ours.get(p.key);
-      if (!x || !o) continue;
-      if (Object.hasOwn(o, p.field)) x[p.field] = o[p.field]; else delete x[p.field];
+      if (p.kind === "reordered" || p.kind === "both-added-edge") continue;
+      if (p.kind !== "conflict" || !PLACE.includes(p.field)) return null;
+      const x = at.get(p.key)!, own = M.get(p.key)!;
+      for (const f of p.field === "x" || p.field === "y" ? ["x", "y"] : [p.field]) if (Object.hasOwn(own, f)) x[f] = own[f]; else delete x[f];
+    }
+    for (const [k, x] of nowhere) at.set(k, x);
+    // (the order again, of each group's, page's and board's own)
+    const of = (r: Rec) => (r.type === "item" ? canon([r.page, r.parent]) : canon([r.type, r.type === "edge" ? r.page : ""]));
+    const lists = [[...at.values()], ...recs].map((l) => { const m = new Map<string, string[]>(); for (const r of l) (m.get(of(r)) ?? m.set(of(r), []).get(of(r))!).push(keyOf(r)); return m; });
+    for (const [g, keys] of lists[0]) {
+      const type = at.get(keys[0])!.type, [b, m, t] = lists.slice(1).map((l) => l.get(g) ?? []);
+      if (type === "doc") continue;
+      if (type === "page" && bothMoved(b, m, t)) return null;
+      oneOrder(keys, b, m, t).forEach((k, pos) => { at.get(k)!.pos = pos; });
     }
     const doc = fromEditRecords([...at.values()]);
-    const out = write({ doc, end: t.end });
+    // (a picture one side took out, and the board has: still there)
+    const said = JSON.stringify({ ...doc, images: null });
+    for (const [n, p] of Object.entries(pics.out)) if (p && said.includes(JSON.stringify(n).slice(1, -1))) doc.images = { ...doc.images, [n]: p };
+    const out = write({ doc, end: T.end });
     return bytesAre(out, doc).ok && roundTrips(doc).ok ? out : null;
   } catch { return null; }
 }
@@ -131,6 +270,7 @@ export class BoardFile {
     return held;
   }
   hasCode(): boolean { for (const r of this.file.values()) if (typeof r.code === "string" && r.code.trim()) return true; return false; }
+  private pages(): Page[] { return fromEditRecords([...this.file.values()]).pages ?? []; }
   /** The board as the frame is given it. */
   shown(): string { return serialize(fromEditRecords([...this.file.values()])); }
   private whole(): string {
@@ -161,7 +301,7 @@ export class BoardFile {
 
   /** The file's text as it is now, changed elsewhere: the changes for the frame, or null (too many: the whole board). */
   now(text: string): Change[] | null {
-    const r = readBoard(text), before = new Map(this.state.records().map((x) => [keyOf(x), x as Rec])), was = this.file;
+    const r = readBoard(text, this.pages()), before = new Map(this.state.records().map((x) => [keyOf(x), x as Rec])), was = this.file;
     this.file = this.apart(r.doc);
     let next: EditState;
     try { next = this.open(); } catch (e) { this.file = was; throw e; }
@@ -197,6 +337,8 @@ export interface BoardFrame {
   hasCode(): boolean;
   /** whether something is being written there that isn't an edit yet */
   writing(): boolean;
+  /** whether the frame keeps changes that couldn't be saved, for the person to download */
+  kept(): boolean;
   dispose(): void;
 }
 
@@ -238,22 +380,24 @@ export function openingOver(frame: HTMLIFrameElement): { el: HTMLElement; done: 
 }
 
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void }): BoardFrame {
+export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** what writing() or kept() says has changed */ holds?: () => void }): BoardFrame {
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
-  let text: string | null = null, can = false, why = "", alive = true, writing = false, ran = false, code = false, shownOnly = "";
+  let text: string | null = null, can = false, why = "", alive = true, writing = false, kept = false, stale = false, ran = false, code = false, shownOnly = "";
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
   const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
   const drop = () => {
     clearTimeout(timer); timer = 0;
-    port?.close(); port = null; board = null; waiting = []; writing = false;
+    port?.close(); port = null; board = null; waiting = []; writing = kept = stale = false;
     for (const f of settling.values()) f(false);
     settling.clear();
   };
-  /** The frame afresh: with its channel where the board can be edited, else only shown. */
+  /** The frame afresh: with its channel where the board can be edited, else only shown. Not while it keeps changes that
+   *  couldn't be saved: once they're downloaded or discarded. */
   const load = () => {
+    if (kept) { stale = true; return o.say("Not up to date: some of your changes couldn't be saved. Download or discard them first"); }
     drop();
     if (!alive || text === null) return;
     shownOnly = "";
@@ -271,7 +415,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     f.src = `/frame/board/?pane=1#sb-nonce=${mine}`;
     let loads = 0;
     // (another document in it: the channel isn't that one's)
-    f.onload = () => { if (++loads > 1 && f === frame && port) load(); };
+    f.onload = () => { if (++loads > 1 && f === frame && port) { kept = false; load(); } };
     frame = f;
     ready = () => {
       if (!board) return f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: given, name: o.name }, "*");
@@ -288,7 +432,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   let ready = () => {};
   const onMessage = (e: MessageEvent) => {
     if (!alive || !frame || e.source !== frame.contentWindow || e.data?.version !== 1) return;
-    if (e.data.sagebrush === "ready") { if (board && (port || e.data.nonce !== nonce)) return load(); ready(); }
+    if (e.data.sagebrush === "ready") { kept = false; if (board && (port || e.data.nonce !== nonce)) return load(); ready(); }
     else if (e.data.sagebrush === "error") o.say(`Not shown as a whiteboard: ${String(e.data.message ?? "").slice(0, 200)}`);
   };
   addEventListener("message", onMessage);
@@ -314,6 +458,9 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       const to = port, bytes = await enginePart(m.engine, m.name, () => port === to);
       return void (port === to && post({ sagebrush: "enginePart", id, ...(bytes ? { bytes } : {}) }, bytes ? [bytes] : []));
     }
+    // (and one that no longer can: what's kept there of its last edits)
+    if (m.sagebrush === "settled") { settling.get(id)?.(m.ok === true); settling.delete(id); return; }
+    if (m.sagebrush === "writing") { writing = m.on === true; kept = m.kept === true; if (!kept && stale) load(); o.holds?.(); return; }
     if (!board) return;
     switch (m.sagebrush) {
       case "edit": {
@@ -337,8 +484,6 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
         return;
       }
       case "resync": waiting = null; later(); return;
-      case "writing": writing = m.on === true; return;
-      case "settled": settling.get(id)?.(m.ok === true); settling.delete(id); return;
       case "imageGet": {
         const images: { name: string; type: string; bytes: ArrayBuffer }[] = [], missing: string[] = [], more: string[] = [];
         let size = 0;
@@ -362,6 +507,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   return {
     el,
     writing: () => writing,
+    kept: () => kept,
     hasCode: () => board?.hasCode() ?? code,
     show(t) {
       if (t === text) return !shownOnly;
@@ -396,7 +542,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       });
     },
     async settle() {
-      if (!port || !board) return true;
+      if (!port) return true;
       const id = uuid();
       return new Promise<boolean>((r) => {
         const t = setTimeout(() => { settling.delete(id); r(false); }, 9000);

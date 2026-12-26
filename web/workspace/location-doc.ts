@@ -41,7 +41,7 @@
 //   (copy).ext) where the location takes new files, all within bounded time; else handed back to the page (a
 //   download), the doc kept open so a Try again can keep it.
 import { lf, withEnds } from "./line-ends";
-import type { FileLocation } from "./locations";
+import { type FileLocation, isGone } from "./locations";
 import { copyPath } from "./copy-name";
 
 export type DocState =
@@ -83,7 +83,6 @@ const dec = (b: Uint8Array): Form | null => {
 /** `text` with the file's own line endings: what wasn't changed keeps each of its endings. */
 const withEndings = (f: Form, text: string) => (f.raw === f.text ? text : withEnds(f.raw, text));
 const msg = (e: unknown) => String((e as Error)?.message ?? e);
-const missingErr = (e: unknown) => (e as { code?: string })?.code === "missing" || (e as { code?: string })?.code === "not_found";
 /** p, or a refusal after ms: a location that never answers never holds a close or a write forever */
 export function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let t: ReturnType<typeof setTimeout>;
@@ -205,9 +204,9 @@ export class LocationDoc {
     try { r = await this.fetch(); }
     catch (e) {
       if (n !== this.readNo || !this.alive || (chosen && !chosen())) return false;
-      if (missingErr(e)) { this.looked(null, asked); this.hear(); }
+      if (isGone(e)) { this.looked(null, asked); this.hear(); }
       if ((e as { code?: string })?.code === "too_large") this.tooLarge(msg(e), asked, chosen !== null, typed);
-      else if (!missingErr(e)) this.set({ kind: "away", why: msg(e) });
+      else if (!isGone(e)) this.set({ kind: "away", why: msg(e) });
       else if (this.unsaved()) { this.theirs = null; this.set({ kind: "conflict", why: "missing" }); }
       else { this.goneVersion = null; this.set({ kind: "gone", why: this.base ? "deleted or moved" : msg(e) }); }
       this.lookAgain();
@@ -618,7 +617,7 @@ export class LocationDoc {
         try { r = await this.fetch(); }
         catch (e) {
           if (!mine()) return;
-          if (missingErr(e)) { this.theirs = null; again(null, "missing"); } else again(msg(e));
+          if (isGone(e)) { this.theirs = null; again(null, "missing"); } else again(msg(e));
           return;
         }
         if (!mine()) return;

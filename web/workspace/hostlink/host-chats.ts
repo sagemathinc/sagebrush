@@ -496,6 +496,9 @@ export class HostChats {
       : late ? { error: { code: 0, message: TURN_OVER } }
       : await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(p.context ? { context: p.context } : {}) });
     p.going = false;
+    // (too late there, on a busy host say, isn't its no: it goes again as one without an answer does, its first time too)
+    const tooLate = r.error?.code === LATE && this.sent.get(id) === p && p.at !== undefined && (p.late = (p.late ?? 0) + 1) < LATE_MAX;
+    if (tooLate) p.doubt = true;
     if (!p.doubt && (r.error || r.unsent)) place.gave = true;
     // (whether it's there isn't known: those after it wait till the host's log has been read)
     if (!(r.result as { state?: string } | undefined)?.state && (p.doubt || !(r.error || r.unsent))) this.order.missed(place); else this.settled(p);
@@ -532,8 +535,7 @@ export class HostChats {
     // (it was to go again and didn't: decided anew, and without the one before it, it's the person's)
     if (held) { p.refused ||= without; void this.catchUp(conversation); }
     if (!r.error) return { unsure: why(r), id };
-    // (too late there, on a busy host say, isn't its no: it goes again as one without an answer does)
-    if (r.error.code === LATE && (p.late = (p.late ?? 0) + 1) < LATE_MAX) { void this.catchUp(conversation); return { unsure: why(r), id }; }
+    if (tooLate) { void this.catchUp(conversation); return { unsure: why(r), id }; }
     // (refused now, which says nothing of the time before: its log does)
     p.refused = true;
     void this.catchUp(conversation);
@@ -876,6 +878,8 @@ export class HostChats {
           const turn = runningTurn(t);
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
+          // (its turn was over before the agent had it: it isn't in that one, and waits below it)
+          for (const x of t.entries) if (x.kind === "turn" && x.parts.some((q) => q.kind === "steer" && q.id === u.id)) x.parts = x.parts.filter((q) => !(q.kind === "steer" && q.id === u.id));
           if (u.mode === "steer") { u.receipt = "queued"; if (typeof p.reason === "string") u.receipt_reason = p.reason; }
           else u.mode = "queued";
         } else if (p.state === "dropped") dropped(u); // (Stop dropped it before it ran: the host says which, each one)
@@ -903,8 +907,10 @@ export class HostChats {
         if (ev.type === "turn_started") {
           // (a turn the host never finished (it stopped while the turn ran) isn't running any more)
           for (const x of t.entries) if (x.kind === "turn" && !x.outcome && x.turn_id !== p.turn_id) unfinished(x, e.t);
-          // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued)
-          for (const x of t.entries) if (x.kind === "user" && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
+          // (what waited for this turn runs in it: messages queued behind the last one, and steers it queued. What it doesn't
+          //  name goes on waiting: a command has a turn of its own)
+          const its = Array.isArray(p.messages) ? p.messages : null;
+          for (const x of t.entries) if (x.kind === "user" && (!its || its.includes(x.id)) && (x.mode === "queued" || (x.mode === "steer" && x.receipt === "queued"))) { x.mode = "sent"; delete x.receipt; delete x.receipt_reason; }
         }
         // (one taken for unfinished that goes on after all)
         const back = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === p.turn_id && x.cut?.by === "nobody" && x.error?.code === "host_stopped");

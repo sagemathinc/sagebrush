@@ -121,6 +121,9 @@ export interface FileLocation {
   pin?(path: string, on: boolean): Promise<void>;
 }
 
+/** Whether a place's refusal says that the file isn't there: each kind of place has a word of its own for it. */
+export const isGone = (e: unknown) => ["missing", "not_found", "not_a_folder"].includes((e as { code?: string } | null)?.code ?? "");
+
 // (one registry per page, whichever bundle asks: the page's own and a lazy chunk (sagebrush-cloud.js, built apart, with
 //  its own copy of this module) register into, and the Files section reads from, the same one)
 type Registry = { registered: Map<string, FileLocation>; watchers: Set<() => void> };

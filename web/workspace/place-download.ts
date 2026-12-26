@@ -25,7 +25,7 @@ export function leaveOut(l: LeftOut, path: string, why: string) { l.others++; if
 export function whyLeft(e: unknown): string | null {
   switch (codeOf(e)) {
     case undefined: case "stopped": case "offline": case "too_large": return null;
-    case "not_found": return "gone meanwhile";
+    case "not_found": case "missing": return "gone meanwhile";
     case "conflict": case "is_a_folder": case "not_a_folder": return "changed meanwhile";
     default: return "can't be read";
   }

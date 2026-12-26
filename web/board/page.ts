@@ -656,7 +656,10 @@ function showKept(copies: readonly Kept[]) {
     return row;
   }));
 }
-/** What is being written ended, and every edit answered by the host: false if one isn't in 4 s, or editing has ended. */
+/** Whether changes that couldn't be saved are kept here (a copy of a board whose changes were all saved has none). */
+const unsavedKept = (ch: EditChannel) => ch.copies().some((c) => c.txs.length > 0);
+/** What is being written ended, and every edit answered by the host: false if one isn't in 4 s, editing has ended, or
+ *  changes that couldn't be saved are kept here to download. */
 async function settleEdits(ch: EditChannel): Promise<boolean> {
   if (!mountedYet) return true;
   await Promise.race([mounted.keepWriting().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
@@ -665,7 +668,7 @@ async function settleEdits(ch: EditChannel): Promise<boolean> {
     ch.flush();
     await new Promise((r) => setTimeout(r, 25));
   }
-  return !mounted.writing() && !mounted.unkept() && !(ch.isEnded && ch.pending);
+  return !mounted.writing() && !mounted.unkept() && !(ch.isEnded && ch.pending) && !unsavedKept(ch);
 }
 let mountedYet = false;
 // (?pane=1 in a frame: a file open in a pane of a page that has its own head over it: no name of ours there, and a board
@@ -710,6 +713,12 @@ if (fromParent) {
             // (pictures by reference: the board names them only, and their bytes come apart: the host's own
             // changes may name pictures this browser doesn't hold, fetched before they are shown)
             const p = m.pictures === "by-reference" ? (pics = new PictureChannel((x, t) => port.postMessage(x, t ?? []), { blob: (n) => host.images.blob(n), put: (b) => host.images.put(b) })) : null;
+            // (whether something is being written, not an edit yet, or kept here to download: the host asks before its page is left)
+            let writing = false, keeps = false;
+            const sayWriting = () => {
+              const on = mountedYet ? mounted.writing() : false, kept = !!editCh && unsavedKept(editCh);
+              if (on !== writing || kept !== keeps) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on), kept: (keeps = kept) });
+            };
             const ch = (editCh = new EditChannel(m.text, revision, (x) => port.postMessage(x), {
               // (resolved once the editor shows it: the channel takes the user's actions against what they see)
               show: (d, note) => {
@@ -721,7 +730,7 @@ if (fromParent) {
                 return (editShowing = editShowing.then(() => p.fetch(names)).then(toEditor).then(() => {}, (e) => console.warn("board: pictures not fetched:", e)));
               },
               allowed: (on, why) => setEditing({ allowed: on, ...(why ? { why } : {}) }),
-              kept: (c) => showKept(c),
+              kept: (c) => { showKept(c); sayWriting(); },
               say: (md) => setEditing({ ...editingNow, why: md }),
             }, undefined, { pictures: p ? byReference(p) : inlinePictures({ sizeOf: (n) => host.images.sizeOf(n), dataUrl: (n) => host.images.dataUrl(n) }) }));
             // (in the site's own pane, that page gives the engine's parts, from the browser's cache)
@@ -738,9 +747,6 @@ if (fromParent) {
               if (ev.data?.sagebrush === "settle" && ev.data.version === 1 && typeof ev.data.id === "string") return void settleEdits(ch).then((ok) => { sayWriting(); port.postMessage({ sagebrush: "settled", version: 1, id: ev.data.id, ok }); });
               ch.receive(ev.data);
             });
-            // (and whether something is being written, not an edit yet: the host asks before its page is left)
-            let writing = false;
-            const sayWriting = () => { const on = mountedYet ? mounted.writing() : false; if (on !== writing) port.postMessage({ sagebrush: "writing", version: 1, on: (writing = on) }); };
             setInterval(sayWriting, 300);
             port.start();
             (window as any).sagebrushEdit = ch;

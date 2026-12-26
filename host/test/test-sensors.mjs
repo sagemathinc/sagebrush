@@ -237,6 +237,18 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok(pend.length === 1 && pend[0].conversation === id && pend[0].spec.script.includes("pong"), "sensor.pending: the whole script, for the person to read");
     ok((await client.call("sensor.approve", { id: pend[0].id, sha: "x" })).error?.code === -32602 && (await client.call("sensor.approve", { id: pend[0].id, sha: "1".repeat(64) })).error?.code === -32602, "sensor.approve: a sha that isn't one, or isn't the proposal's: refused");
     ok((await client.call("sensor.approve", { id: pend[0].id, sha: pend[0].sha })).result.approved === true, "sensor.approve: the person approves what they saw");
+    // (one with instructions for new sessions: approved only by a page that says it showed them)
+    {
+      const spec = { kind: "script", title: "tidy", language: "sh", script: "echo hi", schedule: { kind: "daily", times: ["03:00"], timezone: "UTC" } }, one = async (more, id2) => { await H.tools.call(id, "sensor_propose", { ...spec, ...more, ...(id2 ? { replaces: id2 } : {}) }); return (await client.call("sensor.pending", {})).result.proposals.find((x) => x.spec.title === "tidy"); };
+      const a = await one({ fresh: { instructions: "Tidy the logs." } }), no = await client.call("sensor.approve", { id: a.id, sha: a.sha });
+      ok(a.spec.fresh.instructions === "Tidy the logs." && no.error?.code === -32602 && /reload the page to read all of it/.test(no.error.message) && !!(await client.call("sensor.approved", { id: a.id })).error && !!(await client.call("sensor.run", { id: a.id })).result?.started === false, "a sensor with instructions for new sessions: approving it without saying that they were shown is refused, and it doesn't run", no);
+      ok(!!(await client.call("sensor.approve", { id: a.id, sha: a.sha, fresh: "yes" })).error && (await client.call("sensor.approve", { id: a.id, sha: a.sha, fresh: true })).result?.approved === true, "…with that said it's approved");
+      const b = await one({ fresh: { instructions: "Tidy it all." } }, a.id), no2 = await client.call("sensor.approve", { id: b.id, sha: b.sha }), still = (await client.call("sensor.approved", { id: a.id })).result;
+      ok(b.id === a.id && b.sha !== a.sha && /reload the page/.test(no2.error?.message) && still.sha === a.sha && still.spec.fresh.instructions === "Tidy the logs.", "a new version that changes only those: the same, and the one approved before stays", [no2, still]);
+      const c = await one({}, a.id);
+      ok((await client.call("sensor.approve", { id: c.id, sha: c.sha })).result?.approved === true, "…one without any is approved as ever");
+      await client.call("sensor.end", { id: a.id });
+    }
     ok((await client.call("sensor.run", { id: pend[0].id })).result.started === true, "sensor.run: the person runs it now");
     {
       const slow = await H.tools.call(id, "sensor_propose", { kind: "script", title: "slow", language: "sh", script: "sleep 1", schedule: { kind: "daily", times: ["03:00"], timezone: "UTC" } });

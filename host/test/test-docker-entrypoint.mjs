@@ -2,7 +2,7 @@
 // with SB_HOST_SERVICE=1, run again after exit 75 (an upgrade's restart), and any other exit passed on.
 //   bun host/test/test-docker-entrypoint.mjs
 // ci: checks.1 order=68 runner=bun
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { check, tempHome } from "./kit.mjs";
 
@@ -15,18 +15,19 @@ const setup = (codes) => {
   writeFileSync(img, `#!/bin/sh
 echo "$@" >> "${h}/adopt.log"
 mkdir -p "$4/bin"
-cat > "$4/bin/start" <<'X'
+cat > "$4/bin/\${START:-start}" <<'X'
 #!/bin/sh
+# sagebrush-host start: a stand-in
 n=$(cat "$HOME/n" 2>/dev/null || echo 0); n=$((n + 1)); echo $n > "$HOME/n"
 echo "start $n service=$SB_HOST_SERVICE args=$*" >> "$HOME/starts.log"
 set -- ${codes.join(" ")}
 shift $((n - 1)); exit "$1"
 X
-chmod +x "$4/bin/start"
+chmod +x "$4/bin/\${START:-start}"
 `, { mode: 0o755 });
   return { h, dir, img };
 };
-const run = ({ h, dir, img }, args = []) => Bun.spawnSync(["sh", entry, ...args], { env: { HOME: h, PATH: process.env.PATH, SB_HOST_DIR: dir, SB_IMAGE_HOST: img }, stdout: "pipe", stderr: "pipe" });
+const run = ({ h, dir, img }, args = [], env = {}) => Bun.spawnSync(["sh", entry, ...args], { env: { ...env, HOME: h, PATH: process.env.PATH, SB_HOST_DIR: dir, SB_IMAGE_HOST: img }, stdout: "pipe", stderr: "pipe" });
 let s = setup([75, 75, 0]);
 let r = run(s, ["--relay", "wss://r.example"]);
 const starts = readFileSync(join(s.h, "starts.log"), "utf8").trim().split("\n");
@@ -37,6 +38,10 @@ s = setup([75, 3]);
 r = run(s);
 ok(r.exitCode === 3 && readFileSync(join(s.h, "starts.log"), "utf8").trim().split("\n").length === 2, "any other exit code ends the container with that code");
 ok(/restarting \(upgrade\)/.test(r.stderr.toString()), "a restart says why");
+s = setup([75, 0]); mkdirSync(join(s.dir, "bin"), { recursive: true });
+writeFileSync(join(s.dir, "bin", "start"), `#!/bin/sh\necho mine >> "${s.h}/mine.log"\n`, { mode: 0o755 });
+r = run(s, [], { START: "current" });
+ok(r.exitCode === 0 && readFileSync(join(s.h, "starts.log"), "utf8").trim().split("\n").length === 2 && !existsSync(join(s.h, "mine.log")), "a bin/start of the person's own isn't run: bin/current is", { code: r.exitCode, err: r.stderr.toString() });
 // (docker exec CONTAINER sagebrush-host ...: the image's executable until the folder has one, then the folder's)
 {
   const cli = new URL("../docker/cli.sh", import.meta.url).pathname, h = tempHome("sbdock-"), dir = join(h, "host"), img = join(h, "img");

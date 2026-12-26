@@ -220,6 +220,18 @@ if (process.platform === "linux") await part("install and uninstall", async () =
   copyFileSync(v1, exeOf(dirQ, "0.1.1")); writeFileSync(`${exeOf(dirQ, "0.1.1")}.part-0123abcd`, "half"); writeFileSync(join(dirQ, "state", "install.lock"), "sagebrush-host 999999999\n"); writeFileSync(join(dirQ, "config.json"), JSON.stringify({ v: 1, data: {} }));
   r = await exec(v1, ["install", "--no-start", "--dir", dirQ, "--name", "quit"]);
   ok(r.code === 0 && linkVersion(layout(dirQ).current) === "0.1.1", "install where an install before was killed half way: goes on", r.out);
+  // (a bin/start the person wrote themselves stays as it is, and the service runs bin/current)
+  {
+    const d = join(home, "own-start"), mine = "#!/bin/sh\n# mine\nexec \"$(dirname \"$0\")/current\" \"$@\"\n", f = layout(d).start, unit = () => readFileSync(unitPath("ownstart", home), "utf8");
+    r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "ownstart"]);
+    const usual = unit(); writeFileSync(f, mine, { mode: 0o755 });
+    const r2 = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "ownstart"]), kept = readFileSync(f, "utf8") === mine, runs = unit();
+    ok(r.code === 0 && r2.code === 0 && kept && /bin\/start isn't sagebrush-host's, so it was left as it is/.test(r2.out) && usual.includes(`${f}`) && !runs.includes(`${f}`) && runs.includes(layout(d).current), "installed again over a bin/start of the person's own: it's left as it is, said, and the service runs bin/current", { out: r2.out, kept, runs });
+    const r3 = await exec(v1, ["adopt", "--dir", d]);
+    ok(r3.code === 0 && readFileSync(f, "utf8") === mine, "…and by adopt", r3.out);
+    rmSync(f); r = await exec(v1, ["install", "--no-start", "--dir", d, "--name", "ownstart"]);
+    ok(r.code === 0 && unit() === usual && existsSync(f), "…taken away, the next install is as usual", r.out);
+  }
   // (a lock that can't be one: said at once, never waited on or spun on)
   for (const [what, make, undo] of [["a folder", (f) => mkdirSync(f), (f) => rmSync(f, { recursive: true })], ["someone else's", (f) => { writeFileSync(f, "held by backup\n"); utimesSync(f, new Date(0), new Date(0)); }, (f) => { ok(readFileSync(f, "utf8") === "held by backup\n", "(it's still there, as it was)"); rmSync(f); }], ["a link to nothing", (f) => symlinkSync("nowhere", f), (f) => rmSync(f)]]) {
     const f = join(dirQ, "state", "install.lock"), t0 = Date.now();

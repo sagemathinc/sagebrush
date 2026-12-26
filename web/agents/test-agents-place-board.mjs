@@ -180,7 +180,7 @@ try {
       async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     });
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")], put = () => { R.registered.set("machine:test", make()); for (const f of [...R.watchers]) f(); };
-    window.__host = { writes: 0, text: (p) => files.has(p) ? new TextDecoder().decode(files.get(p).b) : null, theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); },
+    window.__host = { writes: 0, text: (p) => files.has(p) ? new TextDecoder().decode(files.get(p).b) : null, put: (p, t) => { files.set(p, { b: enc.encode(t), v: ++gen }); tell(); }, theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); },
       // (away and back: registered anew, as a host that reconnects is)
       line: (on) => { away = !on; tell(); },
       away: (on) => { away = on; if (!on) put(); else for (const f of [...R.watchers]) f(); tell(); }, readOnly: (on) => { ro = on; put(); tell(); } };
@@ -319,6 +319,36 @@ try {
   ok("PB-opened", await ev(`!${shown}.querySelector(".frame-opening")`), "the board drawn: no Opening… over it");
   await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
 
+  // (changes that can't be saved here (the board too large with them), kept in the frame to download: neither the tab
+  //  closed nor the file renamed takes them away unasked; once discarded, both go on)
+  {
+    const tab = `document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/large.board.json"]')`, keptBar = `document.getElementById("sbb-unsaved")`, bar = () => ev(`document.querySelector('.pane-bar:not([hidden])')?.innerText ?? ""`);
+    await ev(`(window.__host.put("/large.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "Large", nodes: [{ id: "n0", text: "Large.", x: 0, y: 0 }], edges: [], images: { logo: { w: 8, h: 6, src: "data:image/png;base64," + "A".repeat(8 * 2 ** 20 - 3000) } } })), true)`);
+    await dbl("large.board.json"); await sleep(500); await editable(60000);
+    await until(`${node("n0")}?.text`, 30000, inBoard);
+    await change(`d.nodes.find((n) => n.id === "n0").text = "Too much. ".repeat(500);`);
+    const kept = await until(`!!${keptBar}`, 15000, inBoard), asks = await until(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`, 3000);
+    await press(tab);
+    const why = await until(`/Some of your changes to large\\.board\\.json couldn't be saved/.test(document.querySelector('.pane-bar:not([hidden])')?.innerText ?? "")`, 15000);
+    ok("PB-kept-close", kept && asks && why && (await inBoard(`!!${keptBar}`).catch(() => false)), "changes that couldn't be saved: the tab isn't closed over them, nor the page left without a question", { kept, asks, bar: await bar(), log: await inBoard("JSON.stringify([sagebrushEdit.isEnded, sagebrushEdit.log.slice(-6)])").catch(String) });
+    await ev(`(${row("large.board.json")}.focus(), true)`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+    await need(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+    await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`);
+    await send("Input.insertText", { text: "larger.board.json" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    ok("PB-kept-rename", await until(`/Some of your changes to large\\.board\\.json couldn't be saved/.test(document.querySelector("#toast")?.textContent ?? "")`, 15000), "…nor its file renamed, which would begin the frame again", await ev(`document.querySelector("#toast")?.textContent`));
+    // (another writer's change meanwhile, the board no longer to be edited: the frame isn't begun again over them)
+    await ev(`(window.__host.readOnly(true), window.__host.theirs("/large.board.json", JSON.stringify({ format: "sagebrush-board", version: 1, title: "Large", nodes: [{ id: "n0", text: "Small now.", x: 0, y: 0 }], edges: [] })), true)`);
+    await sleep(1500);
+    ok("PB-kept-theirs", await inBoard(`!!${keptBar}`).catch(() => false), "…nor taken away by a change to the file", await line());
+    await ev(`(window.__host.readOnly(false), true)`); await sleep(500);
+    await inBoard(`(() => { for (let b; (b = ${keptBar}?.querySelector('[data-sbb="unsaved-discard"]')); ) b.click(); return true; })()`);
+    ok("PB-kept-discarded", await until(`${node("n0")}?.text === "Small now."`, 20000, inBoard), "…discarded: the board as the file has it");
+    await press(tab);
+    ok("PB-kept-closed", await until(`!${shown}?.querySelector("iframe.board-frame")`, 15000), "…and the tab closes", await bar());
+  }
+
   // (New whiteboard on the host: named by its file, ready to be drawn on)
   await ev(`([...document.querySelectorAll('#side-files-body .ft-row.ft-place')].find((r) => r.dataset.place === "machine:test").querySelector('.ft-plus').click(), true)`);
   await need(`[...document.querySelectorAll('.ft-menu button')].some((b) => /New whiteboard/.test(b.textContent))`, 5000);
@@ -386,7 +416,7 @@ try {
     await need(`${shown}.querySelector(".place-name").textContent === "broken.board.json" && !${shown}.querySelector(".frame-opening")`);
     const height = await ev(`${shown}.querySelector(".place-head").offsetHeight`), none = await ev(`${note}.textContent`);
     await dbl("run-writes.board.json");
-    ok("PB-where", none === "" && (await until(`${note}?.textContent === "Runs in this browser"`, 10000)) && (await ev(`${note}.scrollWidth <= ${note}.clientWidth && ${shown}.querySelector(".place-head").offsetHeight === ${height}`)), "a whiteboard with code on a host: where it runs is said, and the head keeps its height", { none, height, now: await ev(`[${note}?.textContent, ${note}?.scrollWidth, ${note}?.clientWidth, ${shown}.querySelector(".place-head").offsetHeight]`) });
+    ok("PB-where", none === "" && (await until(`${note}?.textContent === "Runs in this browser"`, 10000)) && (await ev(`(${note}.scrollWidth <= ${note}.clientWidth || ${note}.clientWidth > 90) && /runs in this browser, not on Test host\./.test(${note}.title) && ${shown}.querySelector(".place-head").offsetHeight === ${height}`)), "a whiteboard with code on a host: where it runs is said, as much as there's room for and whole in its title, and the head keeps its height", { none, height, now: await ev(`[${note}?.textContent, ${note}?.scrollWidth, ${note}?.clientWidth, ${shown}.querySelector(".place-head").offsetHeight]`) });
     await need(`${node("c1")}?.code.includes("out.csv") && !!document.querySelector(".board-code-run")`, 20000, inBoard);
     await inBoard(`(document.querySelector(".board-code-run").click(), true)`);
     await need(`document.body.innerText.includes("wrote 42")`, 90000, inBoard);

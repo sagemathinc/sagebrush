@@ -588,13 +588,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       else asPlace(loc);
     },
     // (a file or folder about to move: what's open of it beside the chat saved first)
-    moving: async (a) => {
+    moving: async (a, to) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
-      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); }).map(([, h]) => h);
+      const open = [...hosts.entries()].filter(([key]) => { const f = fileOfHost(key); return f?.place === a.place && under(f.path); });
+      const pathThen = (key: string) => (to.place === a.place ? to.path + fileOfHost(key)!.path!.slice(a.path.length) : undefined);
       // (nothing typed in it from here till it's moved: it would go to the file as it was, left behind)
-      const back = () => { for (const h of open) { h.el.inert = false; h.stay?.(); } };
-      for (const h of open) h.el.inert = true;
-      try { await Promise.all(open.map((h) => (h.settle ? h.settle() : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
+      const back = () => { for (const [, h] of open) { h.el.inert = false; h.stay?.(); } };
+      for (const [, h] of open) h.el.inert = true;
+      try { await Promise.all(open.map(([key, h]) => (h.settle ? h.settle(pathThen(key)) : h.flush?.().catch(() => {})))); } catch (e) { back(); throw e; }
       return back;
     },
     // (a file or folder moved or renamed, within a place or to another one: each tab of it, or of what's in it, follows it:

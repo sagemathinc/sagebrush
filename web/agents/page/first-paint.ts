@@ -172,7 +172,7 @@ async function act(focused: boolean) {
   else if (a.id) press(`#${CSS.escape(a.id)}`);
 }
 /** Send pressed before the page was there: the message sent as it was, by the page's own button, once its chat is shown
- *  and its agents are known; given up a few seconds after (its words stay in the box). */
+ *  and its agents are known; given up a few seconds after (its words stay in the box, changed there since, say), and said. */
 function sendEarly() {
   const s = F?.send;
   if (!s || settling || (asking && unanswered()) || over || fileMode || state.current !== (inChat(s.chat) ? s.chat : landed) || editor.value.trim() !== s.text.trim()) return;
@@ -184,6 +184,8 @@ const unanswered = () => !hostAgents?.remote(current()) && !live() && !pageAgent
 /** A message sent while it isn't known which agent the page has: it stays in the box and goes once that's known, so no
  *  demo answers it in the agent's place. Whether it waits. */
 export function sendWaits(text: string) {
+  // (sent now, or waiting anew: an earlier one that waits is this one)
+  if (F?.send && state.current === F.send.chat) F.send = null;
   if (!F || !asking || !uiNext() || !text.trim() || !unanswered()) return false;
   F.send = { chat: state.current, text };
   void showWaits();
@@ -202,7 +204,13 @@ async function showWaits() {
   turning = false;
 }
 hooks.threadRender.push(() => { if (F?.send) setTimeout(sendEarly); });
-const soLong = () => setTimeout(() => { if (F && !fresh) F.send = null; }, 5000);
+const soLong = () => setTimeout(() => {
+  const s = F?.send;
+  if (!s || fresh) return;
+  F!.send = null;
+  if (s.chat && inChat(s.chat) && state.current !== s.chat) toast("Your message wasn't sent: it's in the box of the chat you wrote it in.", 8000);
+  else if (editor.value.trim()) toast(NOT_SENT, 8000);
+}, 5000);
 let drew = false;
 /** The page's first drawing, before anything it waits for (its files, its agents): the chat list and the chat. */
 export function firstDraw() {

@@ -104,19 +104,22 @@ try {
     const files = new Map(Object.entries(${JSON.stringify(FILES)}).map(([p, t]) => [p, { b: enc.encode(t), v: 1 }]));
     files.set("/pic.png", { b: b64(${JSON.stringify(PNG)}), v: 1 });
     files.set("/data.bin", { b: new Uint8Array([0, 1, 2, 0, 255, 254, 0, 7]), v: 1 });
-    let gen = 1; const subs = new Set();
+    let gen = 1; const subs = new Set(), had = new Map();
     const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
     const tell = () => { for (const f of [...subs]) f(); };
     const entry = (p, f) => ({ path: p, kind: "file", size: f.b.length, mtime_ms: 0, version: String(f.v) });
     const loc = {
       id: "machine:test", label: "Test machine", kind: "machine", caps: {}, place: { name: "testbox" },
       writable: () => true, status: () => "online", onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
+      recent: async (p) => had.get(p) ?? null,
       async list(dir) { return dir === "/" ? [...files].map(([p, f]) => entry(p, f)) : []; },
-      async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "missing" }); return { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; },
+      // (a file that's gone: in the words of a host's own answer)
+      async read(p) { const f = files.get(p); if (!f) throw Object.assign(new Error("no such file"), { code: "not_found" }); const r = { bytes: f.b.slice(), version: String(f.v), sha256: await sha(f.b) }; if (/\.space\.json$/.test(p)) had.set(p, r); return r; },
       async versions(ps) { return ps.map((p) => files.has(p) ? { path: p, version: String(files.get(p).v) } : { path: p, missing: true }); },
       async writeIfUnchanged(p, bytes, base) { const f = files.get(p); if (!f) return { missing: true }; const now = await sha(f.b); if (now !== base) return { conflict: true, current: { version: String(f.v), sha256: now } }; f.b = bytes.slice(); f.v = ++gen; window.__testLoc.writes++; tell(); return { ok: true, version: String(f.v), sha256: await sha(f.b) }; },
       async create(p, bytes) { if (window.__slow) await new Promise((r) => setTimeout(r, window.__slow)); if (files.has(p)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(p, { b: bytes.slice(), v: ++gen }); tell(); return entry(p, files.get(p)); },
-      async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
+      async rename(a, b) { if (files.has(b)) throw Object.assign(new Error("exists"), { code: "exists" }); files.set(b, files.get(a)); files.delete(a); had.delete(a); tell(); return entry(b, files.get(b)); },
+      async trash() { throw new Error("no"); }, mkdir: async () => { throw new Error("no"); }, async unlink() {},
     };
     window.__testLoc = { files, writes: 0, text: (p) => new TextDecoder().decode(files.get(p).b), theirs: (p, t, quiet) => { const f = files.get(p); f.b = enc.encode(t); f.v = ++gen; if (!quiet) tell(); } };
     const R = globalThis[Symbol.for("sagebrush.file-locations.v1")];
@@ -503,6 +506,54 @@ try {
   const away = await until(`${spaceSaid} === "(deleted or moved)"`, 5000).catch(() => false);
   await ev(`(window.__testLoc.files.set("/Room.space.json", window.__gone), window.__testLoc.theirs("/Room.space.json", ${JSON.stringify(space({}, ["a"]))}), true)`);
   ok("FV-3d-place-back", away && (await until(`${V}?.space?.nodes?.length === 1 && !${spaceSaid}`, 10000).catch(() => false)), "…deleted there: said; there again: shown", { away, said: await ev(spaceSaid) });
+
+  // (its machine away: the space as it was last read here, only to look at; back: read again, and edited)
+  await ev(`(document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/Room.space.json"]').click(), true)`);
+  await until(`!${shown}?.querySelector('.space-frame')`, 5000).catch(() => {});
+  await ev(`(window.__testLoc.go(true), window.__wrote = window.__testLoc.writes, true)`);
+  await press(row("Room.space.json"));
+  const D = `${shown}?.querySelector('.space-frame')?.contentDocument`, tool = (c) => ev(`(${D}.querySelector('[data-c="${c}"]').click(), true)`);
+  const draw = async () => { if (await ev(`${D}.querySelector('[data-c="tools"]').hidden`)) await tool("edit"); await tool("add"); await tool("note"); return until(`${V}.unsaved`, 5000).catch(() => false); };
+  const seen = await until(`${V}?.space?.nodes?.length === 1 && ${spaceSaid} === "Not connected"`, 15000).catch(() => false);
+  const was3d = { seen, said: await ev(spaceSaid), pane: await ev(`${shown}?.textContent.slice(0, 200)`) };
+  await ev(`(${V}?.select("a"), true)`); await sleep(700);
+  ok("FV-3d-away", seen && (await ev(`${spaceSaid} === "Not connected" && window.__testLoc.writes === window.__wrote`)), "a space of a machine that's away: the copy kept here, only to look at", { ...was3d, now: await ev(spaceSaid) });
+  await ev(`(window.__testLoc.go(false), true)`);
+  ok("FV-3d-away-back", (await until(`!${spaceSaid}`, 10000).catch(() => false)) && (await draw()), "…back: it can be edited", await ev(spaceSaid));
+
+  // (its file renamed with an edit in the view not saved: the same view, the edit in it, saved to the file's new name;
+  //  not renamed into another kind of file, which would close the view)
+  const rename = async (name, place, to) => {
+    await ev(`(${row(name, place)}.focus(), true)`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "F2", code: "F2", windowsVirtualKeyCode: 113 });
+    await until(`!!document.querySelector('#side-files-body input.ft-input')`, 5000);
+    await ev(`(document.querySelector('#side-files-body input.ft-input').select(), true)`);
+    await send("Input.insertText", { text: to });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  };
+  const drawn = await ev(`${V}?.space?.nodes?.length`), theSame = `${V}?.__same === 1 && ${V}.unsaved && ${V}.space.nodes.length === ${drawn}`;
+  await ev(`(((v) => { v.__same = 1; })(${V}), true)`);
+  await rename("Room.space.json", "machine:test", "Room.json");
+  ok("FV-3d-renamed-kind", (await until(`/Unsaved changes in the 3D view/.test(document.querySelector('#toast')?.textContent)`, 5000).catch(() => false)) && (await ev(`window.__testLoc.files.has("/Room.space.json") && ${theSame}`)), "a space with an edit not saved, renamed to another kind of file: not renamed, said why, the edit still there", await ev(`[document.querySelector('#toast')?.textContent, [...window.__testLoc.files.keys()].join()]`));
+  await rename("Room.space.json", "machine:test", "Hall.space.json");
+  await until(`window.__testLoc.files.has("/Hall.space.json") && ${shown}?.querySelector('.place-head .place-name')?.textContent === "Hall.space.json"`, 8000).catch(() => {});
+  const stays = await ev(theSame).catch(() => false);
+  await tool("save").catch(() => {});
+  ok("FV-3d-renamed", stays && (await until(`!${V}.unsaved && JSON.parse(window.__testLoc.text("/Hall.space.json")).nodes.length === ${drawn}`, 8000).catch(() => false)), "…renamed as a space: the edit is still in the view, and saved there", { stays, now: await ev(`[${shown}?.querySelector('.place-head')?.textContent, ${spaceSaid}, ${V}?.unsaved, ${V}?.space?.nodes?.length, [...window.__testLoc.files.keys()].join()]`).catch(String) });
+  await ev(`(window.__testLoc.theirs("/Hall.space.json", ${JSON.stringify(space({}, ["a"]))}), true)`);
+  ok("FV-3d-renamed-theirs", await until(`${V}?.space?.nodes?.length === 1`, 8000).catch(() => false), "…and it follows the file there");
+  // (…this browser's own, in a folder that's renamed)
+  await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser"); await R.mkdir("/deep"); await R.createByPerson("/deep/In.space.json", new TextEncoder().encode(${JSON.stringify(space())})); return true; })()`);
+  await until(`!!${row("deep", "browser")}`, 10000); await press(row("deep", "browser"));
+  await until(`!!${row("In.space.json", "browser")}`, 10000); await press(row("In.space.json", "browser"));
+  await until(`${V}?.space?.nodes?.length === 2 && ${shown}.querySelector('.place-name').textContent === "In.space.json"`, 20000);
+  const edited3d = await draw();
+  await ev(`(((v) => { v.__same = 1; })(${V}), true)`);
+  await rename("deep", "browser", "deeper");
+  await until(`/deeper/.test(${shown}?.querySelector('.place-head')?.textContent)`, 8000).catch(() => {});
+  const goesOn = await ev(`${V}?.__same === 1 && ${V}.unsaved && ${V}.space.nodes.length === 3`).catch(() => false);
+  await tool("save").catch(() => {});
+  ok("FV-3d-renamed-own", edited3d && goesOn && (await until(`globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("browser").read("/deeper/In.space.json").then((r) => JSON.parse(new TextDecoder().decode(r.bytes)).nodes.length === 3)`, 8000).catch(() => false)), "a space of this browser's, its folder renamed with an edit not saved: the same", { edited3d, goesOn, now: await ev(`[${shown}?.querySelector('.place-head')?.textContent, ${spaceSaid}, ${V}?.unsaved, ${D}?.body.innerText.slice(0, 600)]`).catch(String) });
 
   // (a whiteboard of this browser's: the pane has the site's name and the file's, its own bar neither again)
   await ev(`(async () => { const R = globalThis[Symbol.for("sagebrush.file-locations.v1")]; await R.registered.get("browser").createByPerson("/Mine.board.json", new TextEncoder().encode(JSON.stringify({ format: "sagebrush-board", version: 1, title: "Untitled board", nodes: [], edges: [] }))); return true; })()`);

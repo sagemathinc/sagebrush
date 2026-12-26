@@ -69,6 +69,7 @@ const A = H.chats.create("claude", "main").id;
   const m = metaOf(A);
   ok(m.session === before.session && m.started === before.started && H.chats.freshRun(A) === null, "the conversation's session is the one it was", m);
   ok(readFileSync(kept, "utf8").startsWith(copy) && !H.chats.claude.procs.has(freshKey(A)), "its record on the host is its own session's, and the run's program is gone", readFileSync(kept, "utf8").length);
+  ok(!events(A).some((e) => e.params.event?.type === "turn_error") && events(A).filter((e) => e.params.event?.type === "turn_finished").every((e) => e.params.event.outcome === "completed"), "…and it ends as any turn, with nothing said to be wrong", events(A).filter((e) => e.params.event?.type === "turn_error"));
   const line = events(A).find((e) => e.method === "chat.message" && e.params.fresh);
   ok(line?.params.author === "host" && line.params.fresh.instructions === F.instructions && line.params.text.includes("disk at 91%"), "the log says which run it was, and its instructions", line?.params);
   ok(events(A).filter((e) => e.method === "chat.receipt" && e.params.reason === "no_steer").length === 0, "…and a steer isn't said to be one its agent couldn't take");

@@ -1,14 +1,15 @@
 // What the host's agents used, added up (host/src/chats/usage-book.ts), and its verbs, usage.get and usage.rows: each
 // turn's last record counted once, live or from the logs, through restarts, kills and a lost or damaged file; days where the
-// person is; a removed conversation's sums kept; numbers and ids only; the person's paired clients only.
+// person is, a turn all on the day it ended, as the page has its own; a removed conversation's sums kept; numbers and ids only; the person's paired clients only.
 //   bun host/test/test-usage-book.mjs
 // ci: checks.1 order=67 runner=bun
 import { Database } from "bun:sqlite";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConversationLog } from "../src/chats/log.ts";
-import { dayIn, HALF_HOUR, MAX_CHATS, PAGE_ROWS, UsageBook } from "../src/chats/usage-book.ts";
+import { dayIn, QUARTER_HOUR, MAX_CHATS, PAGE_ROWS, UsageBook } from "../src/chats/usage-book.ts";
 import { usesOf } from "../../web/workspace/agent-chat/use-sums.ts";
+import { dayAt, dayOf, mineOf } from "../../web/agents/usage/data.ts";
 import { PRICES_VERSION } from "../../web/workspace/agent-chat/prices.ts";
 import { ownEntries } from "../src/release/own.ts";
 import { startHost } from "../src/main.ts";
@@ -102,7 +103,60 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   ok(same(by("UTC"), [["2026-12-21", 11]]) && same(by("America/Los_Angeles"), [["2026-12-20", 1], ["2026-12-21", 10]]), "a turn is on the day it was where the person is", [by("UTC"), by("America/Los_Angeles")]);
   const day = { from: Date.UTC(2026, 11, 20, 18, 30), to: Date.UTC(2026, 11, 21, 18, 30), tz: "Asia/Kolkata" };
   ok(w.B.get(day).days[0]?.input === 11 && w.B.get({ ...day, from: day.from - 86_400_000, to: day.from }).days.length === 0, "…also where a day begins at half past");
-  ok(dayIn("America/New_York")(Date.UTC(2026, 10, 1, 4) / HALF_HOUR) === "2026-11-01" && dayIn("America/New_York")(Date.UTC(2026, 10, 2, 4, 30) / HALF_HOUR) === "2026-11-01", "…and on the day the clocks change");
+  ok(dayIn("America/New_York")(Date.UTC(2026, 10, 1, 4) / QUARTER_HOUR) === "2026-11-01" && dayIn("America/New_York")(Date.UTC(2026, 10, 2, 4, 30) / QUARTER_HOUR) === "2026-11-01", "…and on the day the clocks change");
+  w.B.stop();
+}
+
+// ================= a turn that goes on past midnight
+{
+  const w = world(), a = w.chat(6), days = () => w.all().days.map((d) => [d.day, d.paid, d.input, d.usd]), want = [["2026-12-21", "extra", 120, 0.12]];
+  await w.start();
+  clock = Date.UTC(2026, 11, 20, 23, 59);
+  w.say(a, "t1", { type: "turn_started" }); w.say(a, "t1", rec([use(100, 0, { cost_usd: 0.1 })], { paid: "plan" }));
+  ok(same(days(), [["2026-12-20", "plan", 100, 0.1]]), "a turn still running, before midnight: on that day so far", days());
+  await w.again();
+  clock += 60_000;
+  w.say(a, "t1", rec([use(120, 0, { cost_usd: 0.12 })], { paid: "extra" })); w.say(a, "t1", { type: "turn_finished", outcome: "completed" });
+  const rows = () => w.B.rows({ from: 0, to: T0 * 2, tz: "UTC" }, 0).rows.map((r) => [r.day, r.paid, r.input, r.usd]);
+  ok(same(days(), want) && same(rows(), want) && w.all().first === clock, "…its last record after midnight: all of it there, once, and nothing left or taken off the day before", [days(), rows(), w.all().first]);
+  ok(same(w.all().chats, [{ chat: a, input: 120, usd: 0.12 }]) && w.B.get({ from: 0, to: Date.UTC(2026, 11, 21), tz: "UTC" }).chats.length === 0, "…its conversation too", w.all().chats);
+  await w.again(() => rmSync(join(w.dir, "usage"), { recursive: true }));
+  ok(same(days(), want) && same(rows(), want), "…the same when it's made again from the logs", [days(), rows()]);
+  // (one an older host left, which counted by the half hour: made again)
+  await w.again(() => { const db = new Database(join(w.dir, "usage", "usage.db")); db.run("UPDATE used SET half = half / 2"); db.run("PRAGMA user_version = 1"); db.close(); });
+  ok(same(days(), want), "…and one from an older version is", days());
+  w.B.stop();
+}
+
+// ================= the same days as the page has for its own chats, in any zone
+{
+  const zone = process.env.TZ, w = world(), a = w.chat(7), turns = [], DAY = 86_400_000;
+  await w.start();
+  let seed = 11; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  // (around the days the clocks change there, and around the zones' midnights: each turn says twice what it used)
+  const zones = [["Asia/Kathmandu", "2026-06-10"], ["Pacific/Chatham", "2026-04-05"], ["Pacific/Chatham", "2026-09-27"], ["Australia/Eucla", "2026-06-10"], ["Australia/Lord_Howe", "2026-10-04"], ["America/New_York", "2026-03-08"], ["America/New_York", "2026-11-01"], ["America/Santiago", "2026-09-06"], ["Europe/Berlin", "2026-10-25"], ["UTC", "2026-06-10"]];
+  const starts = [];
+  try {
+    for (const [tz, day] of zones) { process.env.TZ = tz; for (const by of [-1, 0, 1, 2]) starts.push(dayAt(day, by)); }
+    for (const at of [...new Set(starts)].sort((x, y) => x - y)) for (const off of [-1, 0, 1, 5 * 60_000 + rnd(9 * 60_000), 14 * 60_000]) {
+      const n = turns.length + 1;
+      clock = at + off; w.say(a, `t${n}`, rec([use(n, 0)]));
+      clock += rnd(40 * 60_000); w.say(a, `t${n}`, rec([use(n * 2, 1)]));
+      turns.push({ chat: a, agent: "claude", at: clock, event: rec([use(n * 2, 1)]) });
+    }
+    const off = [];
+    for (const [tz, day] of zones) for (const by of [-1, 0, 1]) {
+      process.env.TZ = tz;
+      const from = dayAt(day, by), to = dayAt(day, by + 1), sum = (l) => l.map((d) => [d.day, d.input, d.output]), mine = sum(mineOf(turns, from, to).answer.days), its = sum(w.B.get({ from, to, tz }).days);
+      if (!mine.length || !same(mine, its) || mine.some((d) => d[0] !== dayOf(from))) off.push([tz, day, by, mine, its]);
+    }
+    // (100 tokens at five past midnight in Kathmandu, 5:45 from UTC: today's, and none of yesterday's)
+    process.env.TZ = "Asia/Kathmandu";
+    const K = w.chat(8), today = dayAt("2026-12-20"), d = (from, to) => w.B.get({ from, to, tz: "Asia/Kathmandu" }).days.map((x) => [x.day, x.input]);
+    clock = today + 5 * 60_000; w.turn(K, "t1", rec([use(100, 0)]));
+    ok(same(d(today, today + DAY), [["2026-12-20", 100]]) && d(today - DAY, today).length === 0, "a day that begins at a quarter past or to: what was used just after midnight is that day's alone", [d(today, today + DAY), d(today - DAY, today)]);
+    ok(!off.length, "each day has what the page's own counting has, in zones of quarter hours and where the clocks change", off.slice(0, 3));
+  } finally { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; }
   w.B.stop();
 }
 
@@ -131,7 +185,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   const total = () => { const s = {}; for (const [, x] of want) for (const [m, v] of Object.entries(x)) s[m] = (s[m] ?? 0) + v; return s; };
   for (let step = 0; step < 600 && !bad; step++) {
     const ids = [...w.logs.keys()], id = ids[rnd(ids.length)], r = rnd(100);
-    clock += rnd(3 * HALF_HOUR);
+    clock += rnd(6 * QUARTER_HOUR);
     if (!ids.length || r < 6) w.chat(n++);
     else if (r < 80) {
       const t = open.get(id) ?? { turn: `t${step}`, m: {} }, m = `m-${rnd(3)}`;
@@ -183,7 +237,7 @@ ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_toke
   await w.start();
   w.B.stop();
   const db = new Database(join(w.dir, "usage", "usage.db"));
-  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 5, 6, 7, 1, 8, 2, 0.5, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / HALF_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
+  db.transaction(() => { for (let c = 1; c <= N; c++) { db.run("INSERT INTO chats VALUES (?, ?, 1, '', '[]', 1, ?)", [c, idOf(c + 1000), PRICES_VERSION]); for (let i = 0; i < 40; i++) db.run("INSERT INTO used VALUES (?, ?, 'claude', ?, '', 'plan', 5, 6, 7, 1, 8, 2, 0.5, 0)", [Math.floor((T0 - i * 7 * 86_400_000) / QUARTER_HOUR) + (c % 40), c, i % 2 ? OPUS : "claude-sonnet-5-6"]); } })();
   db.close();
   await w.start();
   const t = performance.now(), a = w.B.get({ from: T0 - 400 * 86_400_000, to: T0 + 86_400_000, tz: "America/Los_Angeles" }), ms = performance.now() - t;

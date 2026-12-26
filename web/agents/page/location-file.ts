@@ -579,9 +579,19 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   }
   // (a space: the 3D view, as this browser's)
   if (isSpace(path)) {
-    const at = following(loc), dl = placeDownload(at, path);
+    const at = following(loc);
+    let dl = placeDownload(at, path);
     if (dl) head.head.append(" ", dl);
-    mountSpaceView(h, spaceFilesOf(at), path, head);
+    mountSpaceView(h, spaceFilesOf(at), path, head, (to) => {
+      path = to; name = to.split("/").pop() || to; key = keptKey(a.location!, to);
+      own = handed.get(key) ?? readKept(key);
+      drops.get(h)!.key = key;
+      head.moved(to, placeAddress(at, to));
+      const now = placeDownload(at, to);
+      if (dl && now) dl.replaceWith(now);
+      dl = now;
+      look();
+    });
     return;
   }
   // (a picture, a PDF: shown as it is, read only, with Download)
@@ -666,7 +676,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } } }) : null;
+  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => guardLeave() }) : null;
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
@@ -699,7 +709,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   box.addEventListener("input", (e) => { if (!(e as InputEvent).isComposing) composed(); });
   box.addEventListener("focusout", composed);
   // (while it closes too: until the close has written or copied it, the text is only here)
-  const isUnsaved = () => !!bd?.writing() || doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
+  const isUnsaved = () => !!bd?.writing() || !!bd?.kept() || doc.unsaved() || doc.state().kind === "conflict" || doc.state().kind === "failed";
   unsavedDocs.set(isUnsaved, key);
   // (the place registered again under its id (a machine back, Cloud loaded again), or gone: the doc on the old one is let
   //  go, never written through again, and the tab opened on the new one, the person's text and place in it carried over)
@@ -812,10 +822,21 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     }
     return !isUnsaved();
   };
+  // (what's being written on a board, and its edits on their way: they're the frame's till they're kept, and so is what
+  //  couldn't be)
+  const notHere = async () => !bd || (await bd.settle()) ? null : bd.kept() ? `Some of your changes to ${name} couldn't be saved. Download or discard them, at the bottom of the whiteboard, first.` : `Your last change to ${name} isn't kept yet. Try again in a moment.`;
+  if (bd) h.settle = async () => {
+    const no = await notHere();
+    if (no) throw new Error(no);
+    clearTimeout(timer);
+    await doc.save();
+  };
   h.release = async () => {
     if (shownAsIs) { await shownAsIs.dispose(); doc.dispose(); letGo(); return { ok: true }; }
-    // (what's being written on a board, and its edits on their way, first: they're the frame's till then)
-    if (bd && !(await bd.settle()) && bd.writing()) return { ok: false, why: `Your last change to ${name} isn't kept yet. Try again in a moment.` };
+    // (only a board is waited for: a text's close has begun by the time this returns, so what happens to its place in the
+    //  same moment, its host forgotten say, finds it closing)
+    const no = bd ? await notHere() : null;
+    if (no) return { ok: false, why: no };
     // (no edits while it closes; the newest text written, or kept as a copy beside it; if neither, it stays, its text
     //  downloadable)
     closing = true;
