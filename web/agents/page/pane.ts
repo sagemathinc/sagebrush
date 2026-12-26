@@ -33,6 +33,9 @@ export type Host = {
   body: string; // (a static host's content key: redrawn only when the artifact's body changes)
   copy: () => string;
   nb?: NotebookHost;
+  /** A whiteboard's code: whether it runs, or has ("": it hasn't), and a Stop; `tab`: the frame's own answer to other
+   *  tabs is by this (web/shell/presence.ts). */
+  code?: () => { state: "" | "running" | "idle"; stop: () => void; tab?: string } | null;
   running: boolean;
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;
@@ -50,6 +53,9 @@ export type Host = {
   settle?: () => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
+  /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
+   *  variables and the cells that run); false: it doesn't, and is opened anew there. */
+  moved?: (path: string) => boolean;
   /** Its file is at `path` of the place `place` now: let go, what isn't written yet handed to the view opened there. */
   handOver?: (place: string, path: string) => Promise<void>;
   /** After a failed close: what it kept frozen, as a file to download. */
@@ -116,15 +122,18 @@ let again = 0;
 const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
 // (a chat made on its host since has another id there)
 const threadOf = (id: string): Thread | undefined => (id === FILES.id ? FILES : session.chat(id) ?? session.chat(hostAgents?.nowId(id) ?? id) ?? undefined);
+/** A chat was made on its host, and has another id there: the notebooks that go on beside it are that one's. */
+export function chatMade(was: string, now: string) { for (const [k, h] of [...hosts]) if (ownerOf(k) === was && goesOn(h)) moveHost(h, now, k.slice(was.length + 1)); }
 /** The file a host is of, as its chat has it now (a file renamed since has its new name). */
-function fileOf(k: string): string | null {
+export function fileOf(k: string): { place: string; path: string } | null {
   const a = threadOf(ownerOf(k))?.artifacts.find((x) => x.id === k.slice(k.indexOf("\u0000") + 1));
-  return a?.path ? `${a.location ?? "browser"}\u0000${a.path}` : null;
+  return a?.path ? { place: a.location ?? "browser", path: a.path } : null;
 }
+const sameFile = (a: ReturnType<typeof fileOf>, b: ReturnType<typeof fileOf>) => !!a && !!b && a.place === b.place && a.path === b.path;
 /** The notebook of the file `key` is of, that goes on in another place. */
 function elsewhere(key: string): Host | undefined {
   const f = uiNext() && !hosts.has(key) ? fileOf(key) : null;
-  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && fileOf(k) === f) return h;
+  if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && sameFile(fileOf(k), f)) return h;
 }
 /** …taken here: one notebook, whichever chat shows it. (Its tab a kept one: the next file clicked doesn't close it.) */
 export function takeOver(key: string): Host | undefined {
@@ -232,7 +241,7 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
   return false;
 }
 
-const openHere = () => { const here = "browser\u0000"; return [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.startsWith(here) ? [{ h, path: f.slice(here.length) }] : []; }); };
+const openHere = () => [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.place === "browser" ? [{ h, path: f.path }] : []; });
 /** The paths of this browser's files that this page has open, in any chat. */
 export const openFiles = (): string[] => openHere().map((x) => x.path);
 /** This browser's copies are about to be deleted (web/workspace/my-files.ts): every file of this browser's open here, in
@@ -255,6 +264,15 @@ export function letFilesGo(over: Promise<void>): Leaving {
     for (const f of hooks.notebooks) f();
   });
   return { files: open.map((x) => x.path), left };
+}
+
+/** A file whose view had nothing to show, drawn anew. */
+export function mountAnew(h: Host) {
+  h.dispose?.();
+  hosts.delete(h.key);
+  h.el.remove();
+  setHeadKey("");
+  renderArtifacts();
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */

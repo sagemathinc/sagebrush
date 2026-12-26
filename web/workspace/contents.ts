@@ -31,14 +31,15 @@ const when = (m: Pick<Mark, "mtime">, now: number) => Math.min(m.mtime ?? now, n
 /** Each of `files` listed at its path without its contents, where what is there is still what the caller saw: nothing
  *  (`now` null), or such a file with the mark `now` (its token). Whether each was, or that there is no room. */
 export async function place(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[]): Promise<Placed[]> {
-  const out: Placed[] = [];
+  const out: Placed[] = [], known = new Map<string, number>();
   for (let i = 0; i < files.length; i += AT_ONCE) {
     const some = files.slice(i, i + AT_ONCE);
-    out.push(...(await placeSome(ws, vid, some, i + AT_ONCE < files.length).catch(async (e) => {
+    out.push(...(await placeSome(ws, vid, some, i + AT_ONCE < files.length, known).catch(async (e) => {
       if (!(e instanceof WorkspaceError && e.code === "exists")) throw e;
       // (a name that is taken, or looks the same as one that is: that one alone isn't placed)
       if (some.length === 1) return [false];
       const each: Placed[] = [];
+      known.clear();
       for (const f of some) each.push(...(await place(ws, vid, [f])));
       return each;
     })));
@@ -47,58 +48,60 @@ export async function place(ws: Workspace, vid: string, files: { path: string; m
 }
 /** How many entries are only listed where `most` fit: some places are left to the person, for new files, and Trash. */
 const listMost = (most: number) => most - Math.max(1, Math.floor(most / 100));
-/** How many entries were counted a moment ago, in all ("") and by folder, with those listed since: to count them takes
- *  longer the more there are, so that while a long list is made they are only counted again from time to time, or once there
- *  are nearly as many as fit. */
-const counted = new WeakMap<Workspace, { at: number; n: Map<string, number> }>();
-const COUNTED_MS = 2000, NEARLY = 1000;
-async function placeSome(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[], more = false): Promise<Placed[]> {
+/** Counted once for all the files of one call, with those listed since, but where there are nearly as many as fit: to count
+ *  the entries takes longer the more there are. */
+const NEARLY = 1000;
+async function placeSome(ws: Workspace, vid: string, files: { path: string; mark: Omit<Mark, "vid">; now: string | null }[], more = false, known = new Map<string, number>()): Promise<Placed[]> {
   return ws.locked(async () => {
     const told: Op[] = [];
     const done = await inTx(ws.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
       const ev = await fenceCheck(tx, files.map((f) => f.path)), st = tx.objectStore("entries"), t = Date.now();
-      const folders = new Set<string>(["/"]), full = new Map<string, number>(), maxEntries = listMost(ws.limits.maxEntries), maxFolderEntries = listMost(ws.limits.maxFolderEntries);
-      let total: number | null = null, was = counted.get(ws);
-      if (!was || Math.abs(t - was.at) > COUNTED_MS) counted.set(ws, (was = { at: t, n: new Map() }));
-      const known = was.n, lately = (what: string, most: number) => { const n = known.get(what); return n !== undefined && n + NEARLY < most ? n : undefined; };
-      const room = async (folder: string): Promise<"full" | "all" | null> => {
+      const maxEntries = listMost(ws.limits.maxEntries), maxFolderEntries = listMost(ws.limits.maxFolderEntries);
+      const folders = new Set<string>(["/"]), full = new Map<string, number>(), counted = new Set<string>();
+      let total: number | null = null;
+      // (what was counted for those before these, unless so near to full that what the person made since matters)
+      const lately = (what: string, most: number) => { const n = known.get(what); return n !== undefined && n + NEARLY < most ? n : undefined; };
+      // (one more in `up`)
+      const more = (up: string) => { if (total !== null) total++; if (full.has(up)) full.set(up, full.get(up)! + 1); };
+      const inside = async (folder: string) => ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
+      // (whether there is no room for one more in `folder`, `n` in all)
+      const lacks = async (folder: string, n: number): Promise<"full" | "all" | null> => {
         total ??= lately("", maxEntries) ?? (await ev.count());
-        if (total + 1 > maxEntries) return "all";
-        const before = full.has(folder) ? undefined : lately(folder, maxFolderEntries);
-        if (before !== undefined) full.set(folder, before);
-        if (!full.has(folder)) {
-          let n = folder === "/" ? total : await req(st.count(subtree(folder)));
-          if (n + files.length > maxFolderEntries) n = ((await req(st.getAllKeys(subtree(folder)))) as string[]).filter((k) => k.indexOf("/", folder === "/" ? 1 : folder.length + 1) === -1).length;
-          full.set(folder, n);
-        }
-        if (full.get(folder)! + 1 > maxFolderEntries) return "full";
-        full.set(folder, full.get(folder)! + 1);
-        total++;
-        return null;
+        if (total + n > maxEntries) return "all";
+        if (!full.has(folder)) full.set(folder, lately(folder, maxFolderEntries) ?? (folder === "/" ? total : await req(st.count(subtree(folder)))));
+        // (counted with all that is in its folders until it matters)
+        if (full.get(folder)! >= maxFolderEntries && !counted.has(folder)) { full.set(folder, await inside(folder)); counted.add(folder); }
+        return full.get(folder)! >= maxFolderEntries ? "full" : null;
       };
       const done: Placed[] = [];
       for (const { path, mark, now } of files) {
         const e: Entry | undefined = await req(st.get(path)), cloud: Mark = { vid, ...mark };
         if (now !== null) {
           if (!e?.remote || !e.cloud || e.cloud.vid !== vid || tokenOf(e.cloud) !== now) { done.push(false); continue; }
-          const next: Entry = { ...e, size: mark.size, updated: when(mark, t), cloud };
+          // (what was here last is still what a page may have read)
+          const { had } = e.cloud, next: Entry = { ...e, size: mark.size, updated: when(mark, t), cloud: had === undefined ? cloud : { ...cloud, had } };
           st.put(next);
           told.push(changed(next, "write"));
           done.push(true);
           continue;
         }
         if (e) { done.push(false); continue; }
-        // (a folder of its path that isn't there takes a place too: the first of them, in the one above it)
-        const folder = parentOf(path);
-        let first = "";
-        for (let f = folder; !folders.has(f) && !(await req(st.get(f))); f = parentOf(f)) first = f;
-        const no = (first && (await room(parentOf(first)))) || (await room(folder));
+        // (each folder of its path that isn't there takes a place too, the first of them in the one above it)
+        const folder = parentOf(path), make: string[] = [];
+        for (let f = folder; !folders.has(f) && !(await req(st.get(f))); f = parentOf(f)) make.push(f);
+        const no = await lacks(make.length ? parentOf(make.at(-1)!) : folder, make.length + 1);
         if (no) { done.push(no); continue; }
-        if (!folders.has(folder)) { await ws.folders(tx, folder, told); folders.add(folder); }
+        if (!folders.has(folder)) {
+          const from = told.length;
+          await ws.folders(tx, folder, told);
+          for (const { path: f } of told.slice(from)) more(parentOf(f));
+          folders.add(folder);
+        }
         await ws.lookalike(st, path);
         const kind = kindOf(path), id = newIdent(kind);
         const next: Entry = { path, kind, created: when(mark, t), updated: when(mark, t), size: mark.size, ...(kind === "file" ? { ref: path, fid: id, rev: 0, migrated: true } : { ref: id }), ident: id, nkey: nkeyOf(path), remote: true, cloud };
         st.put(next);
+        more(folder);
         told.push(changed(next, "adopt"));
         done.push(true);
       }
@@ -182,18 +185,21 @@ export async function unlist(ws: Workspace, vid: string, files: { path: string; 
 }
 
 /** The contents of each of these data files go from this browser, if they are still these (SHA-256), and nothing but the
- *  volume is to have them yet; the file stays listed, with this mark. Whether each went. (Its versions here stay.) */
-export async function letGo(ws: Workspace, vid: string, files: { path: string; sha: string; mark: Pick<Mark, "at" | "v"> }[]): Promise<boolean[]> {
+ *  volume is to have them yet; the file stays listed, with this mark. One used at `since` or later stays, and one kept on
+ *  this device by now. Whether each went. (Its versions here stay.) */
+export async function letGo(ws: Workspace, vid: string, files: { path: string; sha: string; mark: Pick<Mark, "at" | "v"> }[], since = Infinity): Promise<boolean[]> {
   const out: boolean[] = [];
   for (let i = 0; i < files.length; i += AT_ONCE) {
     const some = files.slice(i, i + AT_ONCE), told: Op[] = [];
     await ws.locked(async () => {
       out.push(...(await inTx(ws.ws, ["entries", "fileBytes", "meta", "pins"], "readwrite", async (tx) => {
         await fenceCheck(tx, some.map((f) => f.path));
-        const st = tx.objectStore("entries"), done: boolean[] = [];
+        const st = tx.objectStore("entries"), done: boolean[] = [], keeps = new Map<string, boolean>([["/", false]]);
+        const kept = async (p: string): Promise<boolean> => { if (!keeps.has(p)) keeps.set(p, !!((await req(st.get(p))) as Entry | undefined)?.keep || (await kept(parentOf(p)))); return keeps.get(p)!; };
+        const usedSince = async (id: string) => Math.max(noting?.get(id) ?? 0, Number(await req(tx.objectStore("meta").get(USED + id))) || 0) >= since;
         for (const { path, sha, mark } of some) {
           const e: Entry | undefined = await req(st.get(path));
-          const is = !!e && e.kind === "file" && !!e.migrated && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha));
+          const is = !!e && e.kind === "file" && !!e.migrated && e.blob === undefined && !!e.fid && e.sha256 === sha && !e.remote && !e.missing && !e.cloud && !e.trashed && !within(path, TRASH) && !(await pinOfCurrent(tx, e.fid, sha)) && !(await kept(path)) && !(e.ident && (await usedSince(e.ident)));
           if (is) {
             const { sha256: _, ...rest } = e, next: Entry = { ...rest, remote: true, cloud: { vid, ...mark, size: e.size ?? 0, had: sha } };
             tx.objectStore("fileBytes").delete(e.fid!);
@@ -210,6 +216,16 @@ export async function letGo(ws: Workspace, vid: string, files: { path: string; s
   return out;
 }
 
+/** The old versions here of these data files go, which are only listed. (One that is another by now keeps its own.) */
+export async function dropHistory(ws: Workspace, files: Entry[]): Promise<void> {
+  const some = files.filter((e) => e.kind === "file" && e.fid);
+  const old = await inTx(ws.ws, "versions", "readonly", async (tx) => {
+    const by = tx.objectStore("versions").index("byFile"), n = await Promise.all(some.map((e) => req(by.count(IDBKeyRange.bound([e.fid, -Infinity], [e.fid, Infinity])))));
+    return some.filter((_, i) => n[i]);
+  });
+  for (const e of old) await ws.dropVersions(e.path, { expect: { fid: e.fid! } }).catch((x) => { if (!(x instanceof WorkspaceError && ["conflict", "missing"].includes(x.code))) throw x; });
+}
+
 /** A document's contents as this browser keeps them: `content`, and the text it writes of a record of them (what a sync
  *  would send). */
 export type Doc = { content: unknown; text: (record: unknown) => Uint8Array };
@@ -217,8 +233,10 @@ export type Doc = { content: unknown; text: (record: unknown) => Uint8Array };
 /** `bytes`, read from the volume for the file `id` when it had the mark `was`, are its contents here from now on, if it
  *  still has that mark, wherever it is by now, in Trash too. Whether they are. The mark stays, with what they are, until the
  *  sync has them in its record. `doc`: a notebook's or a board's, read from those bytes. */
-export async function install(ws: Workspace, id: string, was: Mark, bytes: Uint8Array, doc?: Doc): Promise<boolean> {
-  const sha = await sha256Hex(bytes);
+export async function install(ws: Workspace, id: string, was: Mark, given: Uint8Array, doc?: Doc): Promise<boolean> {
+  if (given.length > ws.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${ws.limits.maxFileBytes} bytes`);
+  // (its own copy: what the caller does with the buffer meanwhile isn't the file's)
+  const bytes = given.slice(), sha = await sha256Hex(bytes);
   return ws.locked(async () => {
     const find = async (tx: IDBTransaction): Promise<Entry | null> => {
       const e = await (await entriesOf(tx)).byIdent(id);

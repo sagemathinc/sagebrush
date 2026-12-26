@@ -106,9 +106,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   // (a document's text's SHA-256 at its record's revision, by its identity: hashed once per change, not at every sync.
   //  The record is read again when its entry changed, and every docCheckMs: the notebook page saves without moving the
   //  entry's time (at most every 30 s), and such a save must not be missed)
-  const docSha = new Map<string, { entry: number; rev: string; at: number; sha: string }>();
-  // (the documents saved since their record was read, by their ref: read again though that was a moment ago)
-  const resaved = new Set<string>();
+  const docSha = new Map<string, { entry: number; rev: string; at: number; sha: string; saves: number }>();
+  // (how often each document was saved, as this page heard, by its ref: what was read before the last save doesn't count,
+  //  however late that read ends)
+  const saves = new Map<string, number>();
   const here = () => {
     if (ws.identity.workspace !== workspace || ws.identity.generation !== generation) throw new Error("this browser's workspace has changed");
     if (ws.quarantined) throw new Error("this browser's storage needs attention first (see Storage)");
@@ -129,12 +130,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const shaOf = async (e: Entry): Promise<string | null> => {
     if (e.remote && e.cloud) return tokenOf(e.cloud);
     if (e.kind === "file" && e.sha256) return e.sha256;
-    const k = identOf(e), was = e.kind === "file" ? undefined : docSha.get(k), now = Date.now();
+    const k = identOf(e), was = e.kind === "file" ? undefined : docSha.get(k), now = Date.now(), nth = (e.ref && saves.get(e.ref)) || 0;
     let s: string;
-    if (was && !(e.ref && resaved.has(e.ref)) && was.entry === e.updated && now >= was.at && now - was.at < MY_FILES_WS.docCheckMs) s = was.sha;
+    if (was && was.saves === nth && was.entry === e.updated && now >= was.at && now - was.at < MY_FILES_WS.docCheckMs) s = was.sha;
     else {
-      // (before the read: a save during it is looked at again)
-      if (e.ref) resaved.delete(e.ref);
       const c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined;
       if (c === undefined) return null;
       const rev = `${c.rev ?? ""} ${c.updated ?? ""}`;
@@ -144,7 +143,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (b === null) return null;
         s = await sha256(b);
       }
-      if (e.kind !== "file") docSha.set(k, { entry: e.updated, rev, at: now, sha: s });
+      if (e.kind !== "file") docSha.set(k, { entry: e.updated, rev, at: now, sha: s, saves: nth });
     }
     return asPulled(relOf(e.path), e, s);
   };
@@ -228,7 +227,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       // (those in Trash as they were at that same moment: one put back while two listings were read would be in neither)
       if (marks) for (const e of all) if (within(e.path, TRASH) && e.cloud?.vid === o.scope && ours(e)) marks.push({ id: identOf(e), path: e.path, trashed: true, mark: e.cloud });
       // (and those gone from Trash too, read after: one that goes in between is in both, and said once)
-      if (marks) { const there = new Set(marks.map((m) => m.id)); for (const m of await (await ws.cloudFiles()).emptied(ws)) if (m.mark.vid === o.scope && !there.has(m.id)) marks.push(m); }
+      if (marks) { const there = new Set(marks.map((m) => m.id)); for (const m of await (await ws.cloudFiles()).emptied(ws)) if (m.mark.vid === o.scope && !there.has(m.id)) marks.push({ ...m, gone: true }); }
       return out;
     },
     async place(files) {
@@ -249,22 +248,24 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       return out;
     },
-    async letGo(files) {
+    async letGo(files, since) {
       here();
-      return (await ws.cloudFiles()).letGo(ws, o.scope, files.map((f) => ({ ...f, path: at(f.path) })));
+      return (await ws.cloudFiles()).letGo(ws, o.scope, files.map((f) => ({ ...f, path: at(f.path) })), since);
     },
     async full(folder) { return (await ws.cloudFiles()).isFull(ws, folder === EVERY ? null : folder ? at(folder) : "/"); },
     async mark(changes) {
       here();
       // (contents fetched for a file that was listed here are the account's, as those a pull writes are: said before the
       //  mark that says so goes)
-      for (const { was, mark } of changes) if (!mark) {
-        const e = await ws.stat(was.trashed ? was.path : at(was.path));
-        if (!e || identOf(e) !== was.id || e.remote) continue;
+      // (by its identity: it may have been moved since it was listed)
+      const took = new Map(changes.filter((c) => !c.mark && c.was.mark.sha !== undefined).map((c) => [c.was.id, c.was.mark]));
+      if (took.size) for (const e of await ws.list("/", { recursive: true, trash: true })) {
+        const m = took.get(identOf(e));
+        if (!m || e.remote) continue;
         await o.adopt?.(e);
         // (a document's two SHA-256s are this copy's to know from now on)
-        const { at: p, sha, as } = was.mark;
-        if (sha !== undefined && as !== undefined && !was.trashed && was.path === p) { const a = load<Aliases>("aliases"); a[p] = { local: as, remote: sha }; save("aliases", a); }
+        const p = relOf(e.path);
+        if (p !== null && m.as !== undefined && p === m.at) { const a = load<Aliases>("aliases"); a[p] = { local: m.as, remote: m.sha! }; save("aliases", a); }
       }
       return (await ws.cloudFiles()).mark(ws, changes);
     },
@@ -273,7 +274,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       return e && !e.missing ? shaOf(e) : null;
     },
     fresh() { docSha.clear(); },
-    saved(ref) { resaved.add(ref); },
+    saved(ref) { saves.set(ref, (saves.get(ref) ?? 0) + 1); },
     listed: (rel) => rel.normalize("NFC"),
     maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {
@@ -450,14 +451,18 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
       }
       // (and what is only listed here: but for what the person did to it that the volume hasn't yet)
-      const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string }[] = [];
+      const entries = await ws.list("/", { recursive: true }), ours = await owned(entries), listed: { path: string; now: string; e: Entry }[] = [];
       for (const e of entries) {
         const c = away(e), rel = relOf(e.path);
         if (!c || rel === null || c.at !== rel || c.out || !ours(e)) continue;
-        listed.push({ path: e.path, now: tokenOf(c) });
+        listed.push({ path: e.path, now: tokenOf(c), e });
         for (let i = rel.lastIndexOf("/"); i > 0; i = rel.lastIndexOf("/", i - 1)) folders.add(rel.slice(0, i));
       }
-      if (listed.length) await (await ws.cloudFiles()).unlist(ws, o.scope, listed);
+      if (listed.length) {
+        const C = await ws.cloudFiles();
+        await C.dropHistory(ws, listed.map((l) => l.e));
+        await C.unlist(ws, o.scope, listed);
+      }
       for (const d of [...folders].sort((a, b) => b.length - a.length)) {
         const e = await ws.stat(at(d));
         if (e?.kind !== "folder" || (await ws.list(e.path)).length) continue;

@@ -8,7 +8,8 @@
 //   4. "Keep on this device": a file, a folder, what comes into it; no room for it;
 //   5. a file that isn't here, deleted from Trash too: it is gone from the account, and isn't listed again;
 //   6. everything kept;
-//   7. this browser's copies deleted (a sign-out): none of them is taken for deleted by the person.
+//   7. this browser's copies deleted (a sign-out), with their history: none of them is taken for deleted by the person;
+//   8. nothing of this where every file is held.
 //
 //   [PLANT=<n>] CHROME=chromium node web/cloud/sync/test-my-files-room.mjs
 import { execFileSync } from "node:child_process";
@@ -41,6 +42,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
   `export { ROOM, roomOf, oldest, isPhone } from ${J(join(here, "my-files-room.ts"))};`,
+  `export { browserLocation } from ${J(join(here, "location-browser.ts"))};`,
   `export { BRING } from ${J(join(here, "bring.ts"))};`,
   `export { bringFrom } from ${J(join(here, "bring-from.ts"))};`,
   `export * as signedIn from ${J(join(here, "signed-in.ts"))};`,
@@ -55,22 +57,24 @@ const PLANTS = [
   ["a tab that says nothing isn't heeded", "if ([...said.values()].includes(null))\n      return null;", ""],
   ["contents that come back as they were are another revision", "had === sha ? 0 : 1", "1"],
   ["Trash is emptied without a word", "if (e.cloud && !e.cloud.out && e.ident)", "if (false)"],
-  ["what is kept goes like any other", "if (stays(e) || !ours(e))", "if (!ours(e))"],
+  // (looked at twice: as it's counted, and once more as it goes)
+  ["what is kept goes like any other", "if (stays(e) || !ours(e))", "if (!ours(e))", /!\(?await kept\(path\)\)?/, "true"],
   ["a file that wasn't read back goes", "sure.get(rel(f.path)) === f.sha", "true"],
   ["a read counts for nothing", /Math\.max\(e\.updated, used\w*\.get\(identOf\w*\(e\)\) \?\? 0\)/, "e.updated"],
-  ["copies deleted at a sign-out are said to be deleted by the person", "if (e.cloud) {\n          await o.adopt?.(e);", "if (false) {\n          await o.adopt?.(e);"],
 ];
 if (process.env.PLANT) {
-  const [what, find, put] = PLANTS[Number(process.env.PLANT) - 1];
-  if (js.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); process.exit(2); }
-  js = js.replace(find, () => put);
+  const [what, ...at] = PLANTS[Number(process.env.PLANT) - 1];
+  for (let i = 0; i < at.length; i += 2) {
+    if (js.split(at[i]).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); process.exit(2); }
+    js = js.replace(at[i], () => at[i + 1]);
+  }
   console.log(`planted: ${what}`);
 }
 
 const PAGE = `<!doctype html><title>room</title><script type="module">
 import * as m from "/m.js";
 const enc = new TextEncoder(), dec = new TextDecoder(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-m.MY_FILES.pullMs = 1000; m.MY_FILES.settleMs = 100; m.MY_FILES.countMs = 50; m.MY_FILES.requestMs = 8000; m.MY_FILES.retryMs = 300; m.MY_FILES.readMs = 200; m.MY_FILES.askMs = 500; m.MY_FILES.pagesMs = 100; m.ROOM.restMs = 0;
+m.MY_FILES.pullMs = 1000; m.MY_FILES.settleMs = 100; m.MY_FILES.countMs = 50; m.MY_FILES.requestMs = 8000; m.MY_FILES.retryMs = 300; m.MY_FILES.readMs = 200; m.MY_FILES.askMs = 500; m.MY_FILES.pagesMs = 100; window.rest = m.ROOM.restMs; m.ROOM.restMs = 0;
 ${TEST_KEYS}
 // (what came down of the packs, the files' and the folders')
 window.down = 0;
@@ -80,7 +84,7 @@ let source = null;
 m.BRING.chunk = async () => ({ bringFile: (ws, e, progress) => (fetches.push(e.path), m.bringFrom(ws, e, async (_ws, vid) => {
   const client = new m.CloudClient("");
   client.account = await m.accountHash(${J(A)});
-  source ??= testKeys(${J(A)}, m.core).open(vid).then(({ repo }) => ({ client, repo: { ...repo, read: async (...x) => { const b = await repo.read(...x); const g = gate; if (g) await g(); return b; } }, index: null }));
+  source ??= testKeys(${J(A)}, m.core).open(vid).then(({ repo }) => ({ client, repo: Object.assign(Object.create(repo), { async read(...x) { const b = await repo.read.apply(this, x), g = gate; if (g) await g(); return b; } }), index: null }));
   return source.catch((x) => { source = null; throw x; });
 }, progress)) });
 window.opened = []; window.pages = [];
@@ -90,7 +94,7 @@ window.boot = async (name, { listOnly = true, silent = false, room = null, open 
   if (room !== null) localStorage.setItem("sagebrush-myfiles-room", String(room));
   await m.signedIn.setSignedInHere(${J(A)});
   window.ws = await m.Workspace.open({ name: "room-ws", mainName: "room-main" });
-  window.mf = new m.MyFiles({ ws, account: ${J(A)}, device: "dev-" + name, keys: testKeys(${J(A)}, m.core), ...(silent ? {} : { open: () => opened }), bring: (e) => m.BRING.chunk().then((c) => c.bringFile(ws, e, () => {})) });
+  window.mf = new m.MyFiles({ ws, account: ${J(A)}, device: "dev-" + name, keys: testKeys(${J(A)}, m.core), ...(silent ? {} : { open: () => { const f = window.asked; window.asked = null; f?.(); return opened; } }), bring: (e) => m.BRING.chunk().then((c) => c.bringFile(ws, e, () => {})) });
   await mf.start();
   return view();
 };
@@ -102,6 +106,10 @@ window.view = () => { const v = mf.view; return { state: v.state, pending: v.pen
 window.text = (p) => ws.read(p).then((r) => (r.content instanceof Uint8Array ? dec.decode(r.content) : r.content));
 window.put = (p, t) => ws.putFile(p, enc.encode(t)).then(() => true);
 window.at = async (p) => { const e = await ws.stat(p); return e ? { remote: !!e.remote, cloud: !!e.cloud, size: e.size, kind: e.kind, updated: e.updated } : null; };
+// (what the workspace's stores have: of a file's old versions, and of when files were used)
+const inStore = (name, f) => new Promise((y, n) => { const q = indexedDB.open("room-ws"); q.onerror = () => n(q.error); q.onsuccess = () => { const db = q.result, r = f(db.transaction(name).objectStore(name)); r.onsuccess = () => { db.close(); y(r.result); }; r.onerror = () => { db.close(); n(r.error); }; }; });
+window.versions = (fid) => inStore("versions", (st) => st.index("byFile").count(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity])));
+window.uses = () => inStore("meta", (st) => st.count(IDBKeyRange.bound("myfiles:used:", "myfiles:used:\uffff")));
 window.told = (f) => f.then(() => "done", (e) => [e.code, e.message]);
 window.names = async () => (await ws.list("/", { recursive: true })).filter((e) => e.kind !== "folder").map((e) => e.path).sort();
 window.generation = async () => (await new m.CloudClient("").head(mf.view.vid)).generation;
@@ -148,6 +156,9 @@ try {
       oldest([f("x", 5, 1), f("y", 5, 3), f("z", 5, 2)], 0, 12, 1e9), oldest([f("x", 5, 1), f("y", 5, 3)], 0, 10, 1e9), oldest([f("x", 5, 1), f("y", 5, 2)], 100, 10, 1e9), isPhone({ userAgentData: { mobile: true } }), isPhone({ userAgent: "X11; Linux x86_64" })]; })()`);
   ok(J(n) === J([2, 0.5, 200, 200, null, 7, ["x"], [], ["x", "y"], true, false]), "0: a tenth of what the browser offers, at most 2 GB; 200 MB on a phone or where it isn't said; or what was chosen; what was used longest ago goes first", n);
 
+  const rests = await a.ev(`(() => { const { oldest, ROOM } = M, was = ROOM.restMs, now = Date.now(), f = (path, min) => ({ path, size: 5, used: now - min * 60000 }); ROOM.restMs = rest; try { return [oldest([f("x", 32), f("y", 41)], 0, 1, now), oldest([f("x", 1), f("y", 39)], 0, 1, now)]; } finally { ROOM.restMs = was; } })()`);
+  ok(J(rests) === J([["y"], []]), "0: …but none used in the last half hour (a use is written down every ten minutes at most, so that one noted 32 minutes ago may have been used since)", rests);
+
   // ---- 1. the oldest go, once they are read back from Cloud
   await a.ev(`(async () => { for (let i = 0; i < 8; i++) { await big("/f" + i + ".bin"); await new Promise((r) => setTimeout(r, 5)); } await ws.create("/n.ipynb", { content: { mode: "python", cells: [{ code: "x".repeat(5000) }] } }); await big("/kept/k.bin", 3000); })()`);
   await flush(a);
@@ -189,6 +200,19 @@ try {
   await flush(a);
   ok(await until(a, `stays().then((l) => l.length === 2)`), "2: …until it is", await stays(a));
 
+  // (chosen to go, and while the other tabs are asked what they have open one is kept, a folder too, and one is opened)
+  await a.ev(`mf.setSpace(1e9)`);
+  await a.ev(`big("/late/keep.bin").then(() => big("/late/in/k.bin")).then(() => big("/late/open.bin")).then(() => big("/late/go.bin"))`);
+  await flush(a);
+  await sleep(600);
+  await a.ev(`(fetches.length = 0, window.asked = () => { opened = ["/late/open.bin"]; void keep("/late/keep.bin", true); void keep("/late/in", true); void ws.read("/late/open.bin"); }, mf.setSpace(1), true)`);
+  ok(await until(a, `stays().then((l) => !asked && !l.includes("/late/go.bin"))`), "2: chosen to go, one does", await stays(a));
+  await looks(a);
+  const lates = (await stays(a)).filter((p) => p.startsWith("/late/")), back = await a.ev(`fetches`);
+  ok(J(lates) === J(["/late/in/k.bin", "/late/keep.bin", "/late/open.bin"]) && !back.length, "2: …but not those kept, or opened, just then: they never went", { lates, back });
+  await a.ev(`(opened = [], keep("/late/keep.bin", false).then(() => keep("/late/in", false)).then(() => ws.remove("/late")).then((t) => ws.emptyTrash([t.path])))`);
+  await flush(a);
+
   // ---- 3. an editor that has read a file before it went
   await a.ev(`mf.setSpace(1e9)`);
   await a.ev(`put("/e.txt", "one").then(() => put("/c.txt", "one"))`);
@@ -210,8 +234,15 @@ try {
   await a.ev(`mf.setSpace(1)`);
   await until(a, `stays().then((l) => l.length === 2)`);
   await a.ev(`ws.rename("/kept", "/mine").then(() => keep("/f1.bin", true))`);
+  // (what a list says of a folder that is kept: whether all of it is here)
+  const saysOf = () => a.ev(`M.browserLocation(ws, "", () => true).list("/").then((l) => l.filter((x) => x.pinned).map((x) => x.path.slice(1) + " " + x.cached).sort())`);
+  await a.ev(`(window.gate = () => new Promise((r) => { window.pass = () => { gate = null; r(); }; }), true)`);
+  await sleep(300);
+  const some = await saysOf();
+  await a.ev(`(window.pass ? pass() : (gate = null), true)`);
   ok(await until(a, `stays().then((l) => l.includes("/f1.bin"))`), "4: a file to be kept on this device comes to it by itself", await stays(a));
   await flush(a);
+  ok(J(await saysOf()) === J(["f1.bin all", "mine all"]) && some.includes("f1.bin partial") , "4: …which the list says of it, and of a folder", [some, await saysOf()]);
   await b.until(`names().then((l) => l.includes("/mine/k.bin"))`, 30000);
   await b.ev(`big("/mine/sub/new.bin", 2000)`);
   await flush(b);
@@ -257,6 +288,13 @@ try {
   await until(a, `stays().then((l) => l.length < 6)`);
   await flush(a);
   await a2.send("Page.close");
+  // (one that isn't here, with an old version of it that is)
+  await a.ev(`mf.setSpace(1e9)`);
+  await a.ev(`put("/h.txt", "before").then(() => ws.write("/h.txt", new TextEncoder().encode("after")))`);
+  await flush(a);
+  const hfid = await a.ev(`ws.stat("/h.txt").then((e) => e.fid)`), hist = await a.ev(`versions(${J(hfid)})`);
+  await a.ev(`mf.setSpace(1)`);
+  const gone = await until(a, `at("/h.txt").then((x) => x.remote)`), kept = await a.ev(`versions(${J(hfid)})`);
   const before = await a.ev(`account()`);
   // (the marks of what was fetched stay, as where a page is closed just before they go)
   await a.ev(`(async () => { mf.setSpace(1e9); const C = await ws.cloudFiles(); await flush0(); await text("/f4.bin"); mf.sync.files.mark = async (l) => l.map(() => false); await mf.flush(20000); })()`.replace("await flush0(); ", ""));
@@ -269,6 +307,7 @@ try {
   const cleared = await a.ev(`mf.clear({ hold: true })`);
   const left = await a.ev(`stays()`);
   ok(marked.cloud && !marked.remote && cleared.done && !left.includes("/f4.bin"), "7: the copies here deleted, with one whose mark still says that it was fetched", { marked, cleared, left });
+  ok(hist > 0 && gone && kept === hist && (await a.ev(`versions(${J(hfid)})`)) === 0, "7: …and the old versions of one that wasn't here", { hist, gone, kept, now: await a.ev(`versions(${J(hfid)})`) });
   // (no tab goes on until that one is gone)
   await a.send("Page.close");
   const again = await tab(0);
@@ -276,6 +315,15 @@ try {
   await again.until(settled, 30000);
   await looks(again);
   ok(J(Object.keys(await again.ev(`account()`))) === J(Object.keys(before)), "7: …the account has every one of them, but for what the person had deleted", { now: Object.keys(await again.ev(`account()`)), before: Object.keys(before) });
+
+  // ---- 8. a browser that holds every file: when each is used isn't written down
+  await b.send("Page.close");
+  const c = await tab(1, { listOnly: false });
+  await c.until(settled, 30000);
+  const u0 = await c.ev(`uses()`);
+  await c.ev(`put("/u.txt", "used").then(() => text("/u.txt")).then(() => text("/e.txt"))`);
+  await sleep(800);
+  ok((await c.ev(`uses()`)) === u0 && (await again.ev(`text("/e.txt").then(() => new Promise((r) => setTimeout(r, 800))).then(uses)`)) > 0, "8: in a browser that holds every file, when one is used isn't written down; where some go, it is", { u0, now: await c.ev(`uses()`) });
 
   const errors = tabs.flatMap((P) => P.errors).filter((e) => !/Failed to fetch|NetworkError|net::/.test(e));
   ok(errors.length === 0, "no page exceptions", errors.slice(0, 3));

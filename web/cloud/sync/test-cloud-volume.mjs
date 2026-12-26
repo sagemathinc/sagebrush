@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { buildEntry, startCloud } from "./test-harness.mjs";
 
 const M = await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")));
-const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY } = M;
+const { VolumeSync, CloudClient, CloudError, CoreError, mockCore, conflictName, inOrder, sha256, mountCloud, cloudParam, passphraseProblem, PASSPHRASE_COPY, INDEX, small } = M;
 
 const { myFilesFiles, Given, claimFor } = M;
 const { workspaceFiles } = await import("data:text/javascript," + encodeURIComponent(buildEntry("../../workspace/cloud-volume-ws.ts")));
@@ -371,6 +371,8 @@ async function races(seed, count, mine = false) {
   const flying = [];
   const leaked = [];
   let quiet = true, texts = 0, clock = 1e12, left = 40, depth = 0;
+  // (half of the rounds: the index files made fewer as often as can be)
+  INDEX.many = seed % 2 ? 2 : 8;
   const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
   const devices = [];
   const secret = (text) => /^(held|theirs) /.test(text); // (what isn't the account's)
@@ -715,6 +717,7 @@ async function agents(seed, count) {
   const busy = pick([0.02, 0.1, 0.3]), others = pick([0, 0.02, 0.06]), kills = pick([0, 0.01, 0.04]), faults = pick([0, 0, 0.02]), outages = pick([0, 0.01]), lates = pick([0, 0, 0.1]), most = pick([0, 0, 1, 3]);
   const log = [], told = new Set(), dropped = new Set(), flying = [];
   let quiet = true, lines = 0, clock = 1e12, left = 60, depth = 0;
+  INDEX.many = seed % 2 ? 2 : 8;
   const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass);
   const linesOf = (bytes) => dec.decode(bytes).split("\n").filter(Boolean);
   const fail = (what) => ({ what, seed, log, settings: { busy, others, kills, faults, outages, lates, most } });
@@ -1045,6 +1048,7 @@ try {
       loadIndex: (ids, f) => repo1.loadIndex(ids.filter((id) => !id.startsWith("ffff") || realIds.has(id)), f),
       snapshot: (...a) => repo1.snapshot(...a), list: (...a) => repo1.list(...a), read: (...a) => repo1.read(...a),
       diff: (...a) => repo1.diff(...a), edit: (...a) => repo1.edit(...a),
+      mergeIndex: async () => { throw new CoreError("CorruptBlob", "an index file"); },
     };
     for (const id of (await client1.head(vid)).index) realIds.add(id);
     const fs = memFiles();
@@ -1052,8 +1056,10 @@ try {
     r = await s7.sync();
     ok(r.state === "idle", "at the index limit, nothing of ours to push: a pull is fine: " + JSON.stringify(r).slice(0, 120));
     fs.put("blocked.txt", "can't go yet");
-    r = await s7.sync();
-    ok(r.state === "needs-compaction" && r.index_files === 1000 && fs.text("blocked.txt") === "can't go yet", "at the index limit with a change: needs-compaction, the file kept, none blamed: " + JSON.stringify(r));
+    const warn = console.warn, said = [];
+    console.warn = (...x) => said.push(String(x[0]));
+    try { r = await s7.sync(); } finally { console.warn = warn; }
+    ok(said.length === 1 && r.state === "needs-compaction" && r.index_files === 1000 && fs.text("blocked.txt") === "can't go yet", "at the index limit with a change, its index files not to be made fewer: needs-compaction, the file kept, none blamed: " + JSON.stringify(r));
 
     const huge = new Uint8Array((64 << 20) + 1);
     f1.files.set("huge.bin", huge);
@@ -1063,6 +1069,113 @@ try {
     await s2.sync();
     ok(f2.text("small-beside.txt") === "goes" && !f2.files.has("huge.bin"), "…the other changes pushed, the large file not");
     f1.files.delete("huge.bin");
+  }
+
+  // ---- the index files made fewer, in a push: HEAD never names many, and whatever it names, or ever named, is there
+  {
+    const many = INDEX.many;
+    try {
+      const v = await VolumeSync.create(client1, mockCore, pass), fa = memFiles(), fb = memFiles();
+      const open = async (files, client, device, o = {}) => new VolumeSync(files, { vid: v, client, repo: await VolumeSync.open(client, mockCore, v, pass), device, store: memStore(), ...o });
+      INDEX.many = 3;
+      const a = await open(fa, client1, "dev-a"), b = await open(fb, client2, "dev-b"), counts = [], heads = [];
+      const reads = async (h) => { // (what a HEAD names, by a reader of its own: how many files are in it)
+        const repo = await VolumeSync.open(client2, mockCore, v, pass), fetch = (k) => { const [kind, ...id] = k.split("/"); return client2.read(v, kind, id.at(-1)); };
+        await repo.loadIndex(h.index, fetch);
+        const snap = await repo.snapshot(h.snapshot, fetch), list = await repo.list(snap, "", fetch);
+        for (const n of list) await repo.read(snap, n.name, fetch);
+        return list.length;
+      };
+      let good = true;
+      for (let i = 0; i < 24; i++) {
+        const [f, s] = i % 3 === 2 ? [fb, b] : [fa, a];
+        await s.sync(); // (the other's)
+        f.put(`f${i}.txt`, `text ${i}`);
+        good &&= (await s.sync()).state === "idle";
+        const h = await client1.head(v);
+        counts.push(h.index.length); heads.push(h);
+      }
+      ok(good && Math.max(...counts) <= 7 && counts.filter((n, i) => n < counts[i - 1]).length > 3, "24 pushes by two devices, their index files made fewer now and then: " + counts.join(" "));
+      let all = true;
+      for (const [i, h] of heads.entries()) all &&= (await reads(h)) === i + 1;
+      ok(all, "…and each version ever is read whole by the HEAD of its time: nothing it names is gone");
+      // (two at the same moment, both making them fewer)
+      const due = async () => { const h = await client1.head(v); return small(await Promise.all(h.index.map(async (id) => ({ id, size: (await client1.read(v, "index", id)).length })))).length > 0; };
+      const until = async () => { while (!(await due())) { fa.put("more.txt", "more " + Math.random()); await a.sync(); } await b.sync(); };
+      await a.sync(); await until();
+      let go; const wait = new Promise((r) => (go = r)), there = Promise.withResolvers(), merged = { a: 0, b: 0 };
+      const count = async (who) => { const repo = await VolumeSync.open(client1, mockCore, v, pass), merge = repo.mergeIndex.bind(repo); repo.mergeIndex = async (...x) => { const got = await merge(...x); merged[who]++; return got; }; return repo; };
+      const slow = await open(fa, client1, "dev-a", { store: a.store, repo: await count("a"), hooks: { beforeCommit: async () => { there.resolve(); await wait; } } });
+      const quick = await open(fb, client2, "dev-b", { store: b.store, repo: await count("b") });
+      const g0 = (await client1.head(v)).generation;
+      fa.put("both-a.txt", "a's"); fb.put("both-b.txt", "b's");
+      const first = slow.sync(); await there.promise;
+      const second = await quick.sync(); go();
+      const late = await first, h2 = await client1.head(v);
+      await b.sync();
+      ok(merged.a >= 1 && merged.b === 1 && second.state === "idle" && late.state === "idle" && h2.generation === g0 + 2 && fa.text("both-b.txt") === "b's" && fb.text("both-a.txt") === "a's" && (await reads(h2)) === fa.files.size, "two devices at the same moment, each with index files made one: one commits, the other looks again, and both changes are there: " + JSON.stringify([merged, second.state, late.state, h2.index.length]));
+      // (closed between the upload and the commit)
+      await a.sync(); await until();
+      const was = await client1.head(v);
+      const cut = await open(fa, client1, "dev-a", { store: a.store, hooks: { beforeCommit: async () => { throw new Error("closed (test)"); } } });
+      fa.put("cut.txt", "cut");
+      const broke = await cut.sync().catch((e) => ({ state: "threw", message: e.message })), still = await client1.head(v);
+      const n = await reads(still), after = await (await open(fa, client1, "dev-a", { store: a.store })).sync(), h3 = await client1.head(v);
+      ok(broke.state !== "idle" && JSON.stringify(still) === JSON.stringify(was) && n === fa.files.size - 1 && after.state === "idle" && (await reads(h3)) === fa.files.size && h3.index.length < was.index.length, "closed before its commit: HEAD as it was, all of it there; the next one does it: " + JSON.stringify([broke, still.index.length, h3.index.length]));
+    } finally { INDEX.many = many; }
+  }
+  // (a volume that stands at the limit already, from before: out of it at the next change)
+  {
+    const many = INDEX.many, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fs = memFiles();
+    try {
+      INDEX.many = Infinity;
+      const s = new VolumeSync(fs, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+      for (let i = 0; i < 1000; i++) { fs.put(`f${i % 50}.txt`, `text ${i}`); await s.sync(); }
+      const full = (await base.head()).index.length;
+      INDEX.many = many;
+      fs.put("one.txt", "one more");
+      const r = await s.sync(), h = await base.head(), other = memFiles();
+      await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+      ok(full === 1000 && r.state === "idle" && h.index.length < 10 && other.names() === fs.names() && other.text("f49.txt") === "text 999", `a volume of ${full} index files, then one change: it goes up, ${h.index.length} left, and a new device has everything: ` + JSON.stringify(r).slice(0, 100));
+    } finally { INDEX.many = many; }
+  }
+  // (never in the way of a change: the made one doesn't get up, on a slow line say; or comes out longer than one may be)
+  for (const [what, most, long] of [["the made one never gets up", 800, 0], ["no small one either", 1, 0], ["they come out long", Infinity, 9], ["…where HEAD has no more room", Infinity, 200]]) {
+    const was = { ...INDEX }, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fs = memFiles(), tried = [], made = new Set();
+    try {
+      INDEX.many = Infinity; // (index files that nobody made fewer yet)
+      const start = new VolumeSync(fs, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+      const n = long === 200 ? 1000 : 40;
+      for (let i = 0; i < n; i++) { fs.put(`f${i % 20}.txt`, `text ${i}`); await start.sync(); }
+      Object.assign(INDEX, { many: 8, max: 100_000, slow: 800 });
+      const repo = await VolumeSync.open(base, mockCore, v, pass), merge = repo.mergeIndex.bind(repo);
+      repo.mergeIndex = async (ids, f) => { const b = await merge(ids, f), out = ids.length > long && long ? enc.encode(dec.decode(b) + " ".repeat(INDEX.max)) : b; tried.push(ids.length); made.add(await sha256(out)); return out; };
+      const client = { ...base, putObject: async (vid, push, name, b) => { if (made.has(name) && b.length > most) throw new CloudError(408, "timeout", "too slow"); return base.putObject(vid, push, name, b); } };
+      const s = new VolumeSync(fs, { vid: v, client, repo, device: "dev-a", store: memStore() }), states = [];
+      await s.sync();
+      for (let i = 0; i < 4; i++) { fs.put("small.txt", "abc" + i); states.push((await s.sync()).state); }
+      const h = await base.head(), other = memFiles();
+      await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+      ok(states.join() === "idle,idle,idle,idle" && h.generation === n + 4 && tried.length > 1 && other.text("small.txt") === "abc3" && other.names() === fs.names() && (most === 1 ? h.index.length === n + 4 : h.index.length < n), `index files made fewer never keep a change back: ${what}: each of four goes up; made of ${tried.join()}; ${n} index files, now ${h.index.length}`);
+    } finally { Object.assign(INDEX, was); }
+  }
+  // (which ones: never a big one for a few small, nor again and again)
+  {
+    const pushes = (start, n, each = () => 900) => {
+      let l = start.map((size, i) => ({ id: "s" + i, size })), own = 0, sent = 0, most = 0, biggest = 0;
+      for (let i = 0; i < n; i++) {
+        const ones = new Set(small(l, l.length >= 1000));
+        if (ones.size) { const size = l.reduce((s, f) => (ones.has(f.id) ? s + f.size : s), 0); l = [...l.filter((f) => !ones.has(f.id)), { id: "m" + i, size }]; sent += size; biggest = Math.max(biggest, size); }
+        const size = each(i); l.push({ id: "p" + i, size }); own += size; most = Math.max(most, l.length);
+      }
+      return { times: Math.round(sent / own * 10) / 10 + 1, most, biggest };
+    };
+    let x = 7; const any = () => { x = (x * 48271) % 2147483647; return 300 + Math.floor(2 ** ((x % 1000) / 80)); };
+    const sized = (l) => small(l.map((size, i) => ({ id: String(i), size }))).length;
+    ok(sized([548, 548, 548, 548, 1226, 1226, 1226, 1226]) === 8 && sized([500, 500, 500, 500, 2100, 2100, 2100, 2100]) === 0 && sized([10, 548, 548, 548, 548, 1226, 1226, 1226, 1226, 9000]) === 9 && sized(Array(7).fill(500)) === 0, "eight index files within a fourfold are made one, with all smaller ones, wherever that fourfold begins");
+    const all = [pushes([], 1000), pushes([], 10000), pushes([4e6], 10000), pushes(Array(100).fill(4e6), 10000), pushes([], 10000, any), pushes(Array(60).fill(1e6), 10000)];
+    // (the last: 60 MB that are there in 60 files, each sent again once, beside 9 MB of new ones)
+    ok(all.every((r, i) => r.times < (i < 5 ? 8 : 20) && r.biggest <= INDEX.max && r.most < 150) && all[1].most < 40, "1,000 and 10,000 pushes: each change's index entries sent a few times in all, in a big volume too, and never many files: " + JSON.stringify(all));
   }
 
   // ---- never empty: a volume that's gone, a HEAD that can't be read, a corrupted object
@@ -1476,6 +1589,22 @@ try {
       ok(rb.state === "error" && /CorruptBlob/.test(rb.message) && fb.text("aa-gone.txt") === "removed on a later" && fb.trash.length === 0 && storeB.get(`sagebrush-cloud-volume:${va}:dev-b`) === baseBefore,
         `pull ${i} fails partway: error, the remote removal NOT applied, nothing to Trash, the base unchanged: ` + JSON.stringify(rb) + " " + fb.names());
     }
+  }
+
+  // ---- …and one whose pack came broken once: asked for again, in the same sync
+  for (const [what, broken] of [["cut short", (b) => b.slice(0, -1)], ["changed", (b) => { const x = b.slice(); x[x.length >> 1] ^= 1; return x; }]]) {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles(), first = new Set();
+    const sa = new VolumeSync(fa, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+    for (const n of ["a", "b", "c"]) { fa.put(n, n); await sa.sync(); }
+    const asked = [], client = { ...base, async read(vid, kind, id, range) {
+      const b = await base.read(vid, kind, id, range);
+      if (kind === "data") asked.push(id);
+      if (kind !== "data" || first.size === 2 || first.has(id)) return b;
+      first.add(id);
+      return first.size === 2 ? broken(b) : b;
+    } };
+    const r = await new VolumeSync(fb, { vid: v, client, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+    ok(r.state === "idle" && fb.names() === "a,b,c" && fb.text("b") === "b" && asked.length > new Set(asked).size, `a pack that came ${what} the first time is asked for again: ` + JSON.stringify([r.state, fb.names(), asked.length]));
   }
 
   // ---- a local edit landing during a pull, at the exact step named: never written over, never in Trash. `a` is the

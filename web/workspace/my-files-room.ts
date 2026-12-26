@@ -5,9 +5,9 @@
 //
 // Let go of, a few at a time, by the one tab that syncs: only a file that was read back from Cloud with just these bytes
 // (my-files-read.ts), that no tab or page has open, and that wasn't used in the last half hour (VolumeSync.letGo looks at
-// the file once more as it does it). Never a notebook or a board: their pages save them without looking whether they are
+// the file once more as it does it: used, or kept, since it was chosen, it stays). Never a notebook or a board: their pages save them without looking whether they are
 // still here. They count for nothing, then: what they take can't be had back.
-import type { Entry, Workspace } from "./api";
+import { USED_EVERY_MS, type Entry, type Workspace } from "./api";
 import type { BaseStore, VolumeSync } from "./cloud-volume";
 import type { ReadBack } from "./my-files-read";
 import { DRIVE_FOLDER, identOf } from "./my-files-ws";
@@ -18,8 +18,8 @@ export const ROOM = {
   part: 10, most: 2 * GB, small: 200 * MB,
   /** what the person may choose instead */
   choices: [200 * MB, GB, 2 * GB, 5 * GB, 20 * GB],
-  /** a file used since this long ago stays */
-  restMs: 30 * 60_000,
+  /** a file used since this long ago stays: half an hour, and as long as a use of it may not have been written down */
+  restMs: 30 * 60_000 + USED_EVERY_MS,
   /** let go of until this part of the room is taken, so that it isn't done again for each file */
   until: 0.9,
   atOnce: 50,
@@ -122,14 +122,14 @@ export class Room {
     const { store, sync, read, going } = this.o, est = await estimate();
     const room = roomOf(setting(store), est?.quota, isPhone());
     if (room === Infinity || !going()) return;
-    const { here } = await this.look(), sure = read.files(), rel = (p: string) => p.slice(1).normalize("NFC");
+    const since = Date.now(), { here } = await this.look(), sure = read.files(), rel = (p: string) => p.slice(1).normalize("NFC");
     const may = here.filter((f) => f.sha && sure.get(rel(f.path)) === f.sha);
     if (!oldest(may, sizeOf(here) - sizeOf(may), room, Date.now()).length) return;
     const said = await this.o.open();
     if (!said) return;
     const open = new Set(said), free = may.filter((f) => !open.has(f.path)), go = oldest(free, sizeOf(here) - sizeOf(free), room, Date.now());
     const shaOf = new Map(may.map((f) => [f.path, f.sha!]));
-    for (let i = 0; i < go.length && going(); i += ROOM.atOnce) await sync.letGo(new Map(go.slice(i, i + ROOM.atOnce).map((p) => [rel(p), shaOf.get(p)!])));
+    for (let i = 0; i < go.length && going(); i += ROOM.atOnce) await sync.letGo(new Map(go.slice(i, i + ROOM.atOnce).map((p) => [rel(p), shaOf.get(p)!])), since);
   }
 }
 const estimate = async () => { try { return await globalThis.navigator?.storage?.estimate?.(); } catch { return undefined; } };

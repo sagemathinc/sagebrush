@@ -18,8 +18,9 @@
  *  who read it before. */
 export type Mark = { vid: string; at: string; v: string; size: number; mtime?: number; out?: true; sha?: string; as?: string; had?: string };
 
-/** An entry with a mark, by its identity; `path` where it is, or was before it was put in Trash. */
-export type Marked = { id: string; path: string; trashed: boolean; mark: Mark };
+/** An entry with a mark, by its identity; `path` where it is, or was before it was put in Trash. `gone`: it was deleted
+ *  from Trash too (EMPTIED). */
+export type Marked = { id: string; path: string; trashed: boolean; mark: Mark; gone?: true };
 
 /** What is left of such an entry deleted from Trash too, until the volume has it no more: its mark, in the workspace's meta
  *  under this and its identity. Without it nothing would say that it was deleted, and it would be listed again. */

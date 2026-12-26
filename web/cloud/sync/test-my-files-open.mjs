@@ -22,6 +22,8 @@ const CLOUD = {
   "c.py": "cloud_code = 'words of the program'\n",
   "p.tex": "\\documentclass{article}\n\\begin{document}\nWords of the paper\n\\input{part}\n\\end{document}\n",
   "part.tex": "Words of the part\n",
+  "n2.ipynb": J({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [code("second_answer = 7 * 6")] }),
+  "r.board.json": J({ format: "sagebrush-board", version: 1, title: "r", nodes: [{ id: "t1", type: "text", x: 40, y: 40, text: "Words of the first board" }] }),
 };
 // (the server: `how` is "answer", "wait" (until `go`) or "fail")
 let how = "answer", waiting = [];
@@ -57,7 +59,7 @@ try {
   const card = `document.querySelector(".sb-bring")`;
 
   const all = Object.keys(CLOUD), entries = await list(all);
-  ok(entries.every((e) => e?.remote), "five files are listed, none of them here", entries);
+  ok(entries.every((e) => e?.remote), "seven files are listed, none of them here", entries);
   const urls = { "n.ipynb": "/?nb=" + entries[0].ref, "b.board.json": "/board/?doc=local:" + entries[1].ref, "c.py": "/?code=" + entries[2].fid, "p.tex": "/?tex=" + entries[3].fid };
   const words = { "n.ipynb": "cloud_answer = 41 + 1", "b.board.json": "Words of the board", "c.py": "words of the program", "p.tex": "Words of the paper" };
 
@@ -88,6 +90,29 @@ try {
     how = "answer";
   }
   ok(await P.until(`${W}.then((ws) => ws.stat("/part.tex")).then((e) => !e.remote)`, 20000).then(() => true, () => false) || !asked.includes("part.tex"), "what the LaTeX file reads in is fetched if it is asked for", asked);
+  // what is opened or renamed while one is fetched
+  const ref = (p) => entries[all.indexOf(p)].ref;
+  await go2("/");
+  await P.until(`!!globalThis.sagebrush?.notebook?.store`, 30000);
+  how = "wait";
+  await P.ev(`(window.__opened = sagebrush.open(${J(ref("n2.ipynb"))}), true)`);
+  await P.until(`${card}?.textContent.includes("Fetching n2.ipynb")`, 15000).catch(() => {});
+  await P.ev(`(() => { const b = document.createElement("button"); b.dataset.f = "new"; document.querySelector("#filemenu").append(b); b.click(); b.remove(); return true; })()`);
+  await P.until(`document.querySelector("#nbname").value.startsWith("Untitled")`, 20000).catch(() => {});
+  go();
+  await P.ev(`__opened.then(() => 1, () => 1)`);
+  await new Promise((r) => setTimeout(r, 1000));
+  ok((await P.ev(`document.querySelector("#nbname").value`)).startsWith("Untitled") && !(await text()).includes("second_answer") && !(await stat("n2.ipynb")).remote, "a new notebook made while another is fetched stays; the other is here by then", await P.ev(`document.querySelector("#nbname").value`));
+  await P.ev(`sagebrush.open(${J(ref("n2.ipynb"))}).then(() => 1)`);
+  ok(await shows("second_answer = 7 * 6"), "…and opens when it's asked for");
+  how = "wait";
+  await go2("/board/?doc=local:" + ref("r.board.json"));
+  await P.until(`${card}?.textContent.includes("Fetching r.board.json")`, 15000).catch(() => {});
+  const other = await P.ev(`${W}.then(async (ws) => { await ws.rename("/r.board.json", "/moved.board.json"); const e = await ws.create("/r.board.json", { content: { title: "r", nodes: [{ id: "t1", type: "text", x: 40, y: 40, text: "Words of the second board" }] } }); return e.ref; })`);
+  go();
+  ok((await shows("Words of the first board")) && !(await text()).includes("Words of the second board"), "a board renamed while it is fetched, and another made at its old name: the one asked for is shown", (await text()).slice(0, 600));
+  const both = await P.ev(`${W}.then(async (ws) => Promise.all(["/moved.board.json", "/r.board.json"].map(async (p) => { const r = await ws.read(p); return [r.entry.ref, r.content.nodes[0].text]; })))`);
+  ok(J(both) === J([[ref("r.board.json"), "Words of the first board"], [other, "Words of the second board"]]), "…and each keeps its own words", both);
   ok(P.errors.length === 0, "no page exceptions", P.errors);
 } catch (e) {
   console.error(e);

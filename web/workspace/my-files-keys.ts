@@ -10,7 +10,7 @@
 //   and is tried again by whichever of the account's browsers sees it isn't done.
 import { accountHash } from "../sync-protocol/protocol";
 import type { CloudClient, CloudDevice } from "./cloud-client";
-import { b64, sha256, volumeFetch } from "./cloud-volume";
+import { b64, keepParts, sha256, volumeFetch } from "./cloud-volume";
 import type { Bytes, Core, Repo } from "./cloud-core";
 import type { FileLocation, FolderWalk } from "./locations";
 import { e2eAccountOf } from "./e2e-here";
@@ -156,14 +156,20 @@ export class DriveKeys implements MyFilesKeys {
     const mk = await new (await this.chunk()).VolumeKeys(this.device_!).openOlder(vid);
     let repo: Repo;
     try { repo = await core.openWithKey(await client.read(vid, "config"), mk); } finally { mk.fill(0); }
-    const head = await client.head(vid), fetch = volumeFetch(client, vid);
+    const head = await client.head(vid), fetch = keepParts(volumeFetch(client, vid), 32 << 20);
     await repo.loadIndex(head.index, fetch);
     const snap = head.snapshot ? await repo.snapshot(head.snapshot, fetch) : null;
     // (each file's size as it is listed: told before any of it is read, so one that is too large isn't read at all)
     const sizes = new Map<string, number>();
-    return {
+    const older: OlderFiles = {
       label: "My files",
-      async readInParts(path, part) { part(new Uint8Array(0), sizes.get(path) ?? 0); const b = await repo.read(snap!, path.slice(1), fetch); part(b, b.length); },
+      // (stopped: nothing more is read, and what comes of a read under way is dropped)
+      async readInParts(path, part, o = {}) {
+        const on = <T>(x: T): T => { if (o.signal?.aborted) throw Object.assign(new Error("stopped"), { code: "stopped" }); return x; };
+        part(on(new Uint8Array(0)), sizes.get(path) ?? 0);
+        const b = await repo.read(snap!, path.slice(1), async (key, range) => on(await fetch(on(key), range)));
+        part(on(b), b.length);
+      },
       async walk(dir, max, o = {}) {
         const out: FolderWalk = { files: [], folders: [], bytes: 0, left: { links: 0, others: 0, first: [] } }, todo = [dir === "/" ? "" : dir.slice(1)];
         for (let d; snap && (d = todo.shift()) !== undefined; ) {
@@ -180,6 +186,9 @@ export class DriveKeys implements MyFilesKeys {
         return out;
       },
     };
+    // (whatever one ends with, but for its files: nothing that came is kept)
+    const done = (e: unknown) => { fetch.clear(); throw e; };
+    return { label: older.label, readInParts: (...x) => older.readInParts(...x).catch(done), walk: (...x) => older.walk(...x).catch(done) };
   }
   /** A new volume, one for all the tries to store its key. */
   private async make() {

@@ -6,9 +6,11 @@ import { round } from "./marks-model.mjs";
 const enc = new TextEncoder(), dec = new TextDecoder(), VID = "a".repeat(26);
 let opened = 0;
 
-/** A real workspace, as marks-model.mjs uses one (memWorkspace); `max`: what a folder of it holds at most (0: as always). */
-async function make(_name, max = 0) {
+/** A real workspace, as marks-model.mjs uses one (memWorkspace); `max`: what a folder of it holds at most (0: as always);
+ *  `less`: others of its limits. */
+async function make(_name, max = 0, less) {
   const n = ++opened, ws = await M.Workspace.open({ name: "marks-" + n, mainName: "marks-main-" + n }), C = await ws.cloudFiles(), limits = ws.limits;
+  if (less) ws.limits = { ...limits, ...less };
   // (…but Trash, which is there from the start: what a few entries at most would do to it no real limit does)
   if (max) {
     await ws.create("/x", { content: enc.encode("x") }), await ws.remove("/x"), await ws.emptyTrash(["/Trash/x"]);
@@ -61,9 +63,9 @@ export async function rules() {
   ok(x?.remote && x.cloud.vid === VID && x.size === 3 && n?.kind === "notebook" && n.remote && n.ref, "each is an entry that says so, a notebook one of a notebook");
   ok((await ws.list("/d", { recursive: true })).length === 2 && !(await ws.list("/", { recursive: true })).some((e) => e.missing), "they are listed like any other, and nothing is said to be missing");
   for (const [what, f] of Object.entries({
-    "read": () => ws.read("/d/e/x.txt"), "a read of its bytes": () => ws.readBytes("/d/e/x.txt", 100), "a notebook's read": () => ws.read("/n.ipynb"),
+    "read": () => ws.read("/d/e/x.txt"), "a read of its bytes": () => ws.readUpTo("/d/e/x.txt", 100), "a notebook's read": () => ws.read("/n.ipynb"),
     "written": () => ws.write("/d/e/x.txt", enc.encode("new")), "a notebook's write": () => ws.write("/n.ipynb", { cells: [] }), "duplicated": () => ws.duplicate("/d/e/x.txt"),
-  })) { if (what === "a read of its bytes" && !ws.readBytes) continue; ok((await code(f())) === "missing", `${what}: refused, for it isn't on this device`); }
+  })) { ok((await code(f())) === "missing", `${what}: refused, for it isn't on this device`); }
   ok((await ws.contents(await ws.stat("/d/e/x.txt"))) === undefined && (await ws.stat("/d/e/x.txt")).remote, "…and it is as it was");
   ok((await code(ws.create("/d/e/x.txt", { content: enc.encode("mine") }))) === "exists", "nothing is made over it");
   ok(String(await C.place(ws, VID, [{ path: "/d/e/x.txt", mark: { ...mark("d/e/x.txt"), v: "2".repeat(64) }, now: null }])) === "false", "listed where something is that the caller didn't see: no");
@@ -98,7 +100,18 @@ export async function rules() {
   // let go of
   const s = await sha("/f/e/x.txt"), fid = (await ws.stat("/f/e/x.txt")).fid;
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: "0".repeat(64), mark: mark("f/e/x.txt") }])) === "false" && (await bytesOf(fid)), "contents changed since aren't let go of");
-  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }])) === "true" && !(await bytesOf(fid)), "those the volume has are, and the browser has room again");
+  // (nor one kept on this device since it was chosen, itself or a folder it is in, one used since, or one whose bytes a save on its way needs)
+  {
+    const go = async (since) => String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }], since)), no = [], t = Date.now(), ident = (await ws.stat("/f/e/x.txt")).ident;
+    const store = (names, f) => new Promise((y, n) => { const tx = ws.ws.transaction(names, "readwrite"); f(tx); tx.oncomplete = () => y(); tx.onabort = () => n(tx.error); });
+    for (const p of ["/f/e/x.txt", "/f"]) { await C.keep(ws, p, true); no.push(await go()); await C.keep(ws, p, false); }
+    C.used(ws, ident, t); no.push(await go(t)); await new Promise((y) => setTimeout(y, 500)); no.push(await go(t));
+    await store(["meta", "pins"], (tx) => { tx.objectStore("pins").put({ id: fid, seq: 7, sha256: s, storage: { fileBytes: fid } }); tx.objectStore("meta").put(7, "sync:cur:" + fid); });
+    no.push(await go());
+    await store(["meta", "pins"], (tx) => { tx.objectStore("pins").delete([fid, 7]); tx.objectStore("meta").delete("sync:cur:" + fid); });
+    ok(no.join() === "false,false,false,false,false" && (await bytesOf(fid)), "nor what is kept on this device by now, was used since it was chosen, or is still to be sent", no);
+    ok((await go(t + 1)) === "true" && !(await bytesOf(fid)), "those the volume has are, and the browser has room again");
+  }
   const g = await ws.stat("/f/e/x.txt");
   ok(g.remote && g.cloud.at === "f/e/x.txt" && g.size === 6 && g.sha256 === undefined, "the file stays listed, with its size");
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }, { path: "/n.ipynb", sha: s, mark: mark("n.ipynb") }])) === "false,false", "one that isn't here can't be");
@@ -112,6 +125,14 @@ export async function rules() {
   await clean();
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: await sha("/f/e/x.txt"), mark: mark("f/e/x.txt") }])) === "true", "…and let go of once more");
   Object.assign(g, await ws.stat("/f/e/x.txt"));
+
+  // …also where Cloud had another meanwhile, that was only listed here
+  {
+    const now = async (v) => { const e = await ws.stat("/f/e/x.txt"); return String(await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: { ...mark("f/e/x.txt"), v: v.repeat(64) }, now: M.tokenOf(e.cloud) }])); };
+    ok((await now("4")) === "true" && (await now("5")) === "true" && (await back("another")) === 0, "changed in Cloud, and back as it was, before it is fetched again: no other revision either");
+    await clean(), await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: await sha("/f/e/x.txt"), mark: mark("f/e/x.txt") }]);
+    Object.assign(g, await ws.stat("/f/e/x.txt"));
+  }
 
   // kept on this device
   ok((await C.keptBy(ws, "/f/e/x.txt")) === null, "nothing is kept on this device by itself");
@@ -135,6 +156,43 @@ export async function rules() {
   ok(String(await C.mark(ws, [{ was: left, mark: { ...left.mark, out: true } }])) === "true" && !(await C.emptied(ws)).length, "…and goes once the volume has it no more");
   await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: mark("f/e/x.txt"), now: null }]);
   Object.assign(g, await ws.stat("/f/e/x.txt"));
+
+  // the workspace's own limits, one place left to the person: the folders made on the way count, however deep, in one go as
+  // one by one
+  const all = async (w) => (await w.list("/", { recursive: true })).map((e) => e.path).sort().join();
+  for (const [limits, paths, want, there] of [
+    [{ maxEntries: 3 }, ["a", "d/b"], "true,all", "/a"], [{ maxEntries: 4 }, ["a", "d/b"], "true,true", "/a,/d,/d/b"],
+    [{ maxEntries: 6 }, ["a/b/c/d", "e/f/g/h", "x"], "true,all,true", "/a,/a/b,/a/b/c,/a/b/c/d,/x"], [{ maxEntries: 6 }, ["a/b/c/d/e/f"], "all", ""],
+    [{ maxFolderEntries: 3 }, ["a", "d/b", "c"], "true,true,full", "/a,/d,/d/b"], [{ maxFolderEntries: 4 }, ["a", "d/b", "c"], "true,true,true", "/a,/c,/d,/d/b"],
+    [{ maxFolderEntries: 4 }, ["d/e/a", "d/e/b", "d/e/c", "d/x", "d/y", "d/z"], "true,true,true,true,true,full", "/d,/d/e,/d/e/a,/d/e/b,/d/e/c,/d/x,/d/y"],
+  ]) {
+    const w = await make("", 0, limits), did = String(await w.C.place(w.real, VID, paths.map((p) => ({ path: "/" + p, mark: mark(p), now: null })))), is = await all(w.real), mine = await code(w.real.create("/mine", { content: enc.encode("mine") }));
+    ok(did === want && is === there && mine === "done", `${JSON.stringify(limits)}, ${paths} listed in one go: ${want}, and the person can still make one (${did}: ${is}; ${mine})`);
+  }
+  // …many at a time, with more than fits: the folders made for the first count for the last, and what the person makes meanwhile
+  {
+    const many = [...Array(900)].map((_, i) => `n${i % 30}/${i}`).concat([...Array(200)].map((_, i) => `r${i}`)).map((p) => ({ path: "/" + p, mark: mark(p), now: null }));
+    for (const [max, most, person] of [[1080, 1070, 0], [2100, 2100, 0], [400, 396, 3]]) {
+      const w = await make("", 0, { maxEntries: max }), { locked } = w.real;
+      let n = 0;
+      if (person) w.real.locked = function (...x) { const go = () => locked.apply(this, x); return ++n === 2 ? (w.real.locked = locked, (async () => { for (let i = 0; i < person; i++) await w.real.create("/mine" + i, { content: enc.encode("mine") }); return go(); })()) : go(); };
+      const did = await w.C.place(w.real, VID, many), is = (await w.real.list("/", { recursive: true, trash: true })).length;
+      ok(is <= most && is >= Math.min(1130, most) - 3 && did.filter((x) => x === true).length + 30 + person >= Math.min(1130, most) - 3, `1,100 files listed in one go where ${max} entries fit${person ? ", and the person makes some meanwhile" : ""}: ${is}`);
+    }
+  }
+  // …and that of a file's size; what the caller does with its buffer meanwhile isn't the file's
+  {
+    const w = await make("", 0, { maxFileBytes: 3 });
+    await w.C.place(w.real, VID, ["big", "y"].map((p) => ({ path: "/" + p, mark: mark(p), now: null })));
+    const put = async (p, b) => { const e = await w.real.stat("/" + p); return w.C.install(w.real, e.ident, e.cloud, b); };
+    ok((await code(put("big", enc.encode("four")))) === "limit" && (await w.real.stat("/big")).remote, "contents larger than a file may be aren't put in");
+    // (its entry known first: nothing is waited for between the call and the buffer's next use)
+    const e = await w.real.stat("/y"), b = enc.encode("abc"), going = w.C.install(w.real, e.ident, e.cloud, b);
+    b.set(enc.encode("def"));
+    await going;
+    const y = await w.real.read("/y"), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(dec.decode(y.content))))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    ok(dec.decode(y.content) === "abc" && y.entry.sha256 === hash && y.entry.cloud.sha === hash, "a buffer used again as its contents are put in: what is there has the SHA-256 that is said of it");
+  }
 
   // off the list
   ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: "@no" }, { path: "/mine.txt", now: M.tokenOf(g.cloud) }])) === "false,false", "only one that isn't here goes off the list, with the mark the caller saw");

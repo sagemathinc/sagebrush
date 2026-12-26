@@ -308,6 +308,9 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if type(x).__name__ == "Series":
+            from _sage_poly import _series_list
+            return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
             # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
             return Polynomial_nf(self, [self._base(x)])
@@ -1032,34 +1035,16 @@ class Polynomial_nf:
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 
     def _order(self, b, op):
-        """self op b: by degree, then by the coefficients from the leading one down.  Two coefficients that
-        differ compare as elements of the field do.
-
-        EXAMPLES::
-
-            sage: K.<a> = QuadraticField(2); R.<t> = K[]; t < a*t, t^2 > 9*t, sorted([a*t, t, R(a)])
-            (True, True, [a, t, a*t])
-        """
-        R = self._ring
-        if type(b) is not Polynomial_nf:
-            from _sage_poly import Polynomial
-            if type(b) is Polynomial:
-                if b.variable_name() != R._name:
-                    return NotImplemented
-            elif not (_parents.is_exact_number(b) or getattr(b, "_K", None) is R._base):
-                return NotImplemented
-            b = self._coerce(b)
-        elif b._ring is not R and b._ring != R:
-            return NotImplemented
-        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
+        return _parents.polynomial_order(self, b, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
+        if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
+                or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
+            return self._order(b, _parents._op.eq)
         if isinstance(b, (str, bytes)):
             return False  # (no number, though the field reads '2')
-        if _inexact_number(b):
-            return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):
             b = self._coerce(b)
             if b is None:
@@ -1580,8 +1565,12 @@ class Polynomial_nf:
         if len(self._c) > 1:
             r = _call("nf_factor", t=self._field_t(), f=self._engine())
             items = [(self._from_engine(g), int(e)) for g, e in r["factors"]]
-        key = _element_key(self._ring._base)
-        items.sort(key=_cmp_to_key(lambda s, t: _cmp_factor(s, t, key)))
+        from _sage_nf import _real_order
+        if _real_order(self.base_ring()):
+            items.sort(key=lambda t: (t[0].degree(), t[1], t[0]))
+        else:
+            key = _element_key(self._ring._base)
+            items.sort(key=_cmp_to_key(lambda s, t: _cmp_factor(s, t, key)))
         return NFFactorization(items, unit, self._ring)
 
     def roots(self, ring=None, multiplicities=True):
@@ -1883,6 +1872,8 @@ class NFFactorization(_FactorizationOrder, list):
             sage: R.<y> = K[]; f = a*y^2 - 5*a; f.factor().value() == f
             True
         """
+        if not self:
+            return self._unit
         r = Polynomial_nf(self._ring, [self._unit])
         for g, e in self:
             r = r * g ** e
