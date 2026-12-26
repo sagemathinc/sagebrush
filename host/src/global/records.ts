@@ -8,7 +8,7 @@
 //     (or a host's word that the person said so): information, whoever carried it.
 //   - `person` on a kept record is the copy's own finding that the key is a browser of the person's (trustedKeys).
 //     Everything else asks that, never the record's own words.
-import { BRIEF_NAME, DESC_MAX, HANDLE_RE, ID_RE, type Kind, KINDS, type Note, NOTE_MAX, oneLine, OWN_WORD, TRIGGERS_MAX } from "../memory/read.ts";
+import { BRIEF_NAME, byAge, DESC_MAX, HANDLE_RE, ID_RE, type Kind, KINDS, type Note, NOTE_MAX, oneLine, OWN_WORD, TRIGGERS_MAX } from "../memory/read.ts";
 
 /** One by the person: the public half of the signing key it's signed with (P-256, uncompressed, base64url). */
 export type Signed = { key: string };
@@ -22,6 +22,11 @@ export type NoteData = {
   pinned?: boolean; confirmed?: boolean; approved?: string;
   /** a version of the person's of an agent's note: the agent's */
   author?: Said;
+  /** …and when they last changed its words, so no newer one of the agent's stands in for it by itself */
+  edited?: number;
+  /** a version the person made of a note whose signer wasn't known where they made it (put away, say): they didn't take
+   *  its words for theirs, so it still waits, unless another version says whose it is */
+  waits?: boolean;
 };
 export type PostData = { post: string; /** the thread's, in its first post */ title?: string; kind: "note" | "question" | "proposal"; text: string; until?: number; ended?: "withdrawn" };
 export type Rec = {
@@ -50,6 +55,8 @@ export const REC_ID = /^[0-9a-f]{40}$/, KEY = /^B[A-Za-z0-9_-]{86}$/, SIG = /^[A
 export const THREAD_ID = /^t[0-9a-f]{10}$/, POST_ID = /^p[0-9a-f]{10}$/;
 const PLACE = /^[A-Za-z0-9_-]{4,64}$/, CONV = /^[\w.-]{1,100}$/;
 export const isSigned = (b: Rec["by"]): b is Signed => "key" in b;
+/** How many bytes a text is, as it's sent and kept (UTF-8). */
+export const bytesOf = (s: string) => new TextEncoder().encode(s).length;
 
 const sorted = (x: unknown): unknown => Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x as object).filter((k) => (x as any)[k] !== undefined).sort().map((k) => [k, sorted((x as any)[k])])) : x;
 /** What is hashed and signed: every field in one order, after a label of its own, so one text is one record and nothing
@@ -68,9 +75,9 @@ const opt = (x: unknown, ok: (x: any) => boolean) => x === undefined || ok(x);
 const flag = (x: unknown) => typeof x === "boolean";
 const saidOk = (b: unknown) => obj(b) && only(b, ["host", "name", "conversation", "handle", "says"]) && typeof b.host === "string" && PLACE.test(b.host) && text(b.name, 80, true) && opt(b.conversation, (c) => typeof c === "string" && CONV.test(c)) && opt(b.handle, (h) => typeof h === "string" && HANDLE_RE.test(h)) && opt(b.says, (s) => s === "person");
 const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any, now: number) => boolean }> = {
-  note: { of: ID_RE, ok: (d, now) => only(d, ["kind", "description", "body", "created", "triggers", "name", "replaces", "archived", "imported", "pinned", "confirmed", "approved", "author"]) && KINDS.includes(d.kind) && d.kind !== "handoff" && text(d.description, DESC_MAX, true) && !!d.description && text(d.body, NOTE_MAX) && time(d.created, now)
+  note: { of: ID_RE, ok: (d, now) => only(d, ["kind", "description", "body", "created", "triggers", "name", "replaces", "archived", "imported", "pinned", "confirmed", "approved", "author", "edited", "waits"]) && KINDS.includes(d.kind) && d.kind !== "handoff" && text(d.description, DESC_MAX, true) && !!d.description && text(d.body, NOTE_MAX) && time(d.created, now)
     && opt(d.triggers, (t) => Array.isArray(t) && t.length <= TRIGGERS_MAX && t.every((x) => text(x, 60, true))) && opt(d.name, (n) => typeof n === "string" && BRIEF_NAME.test(n)) && (d.kind === "brief") === (d.name !== undefined) && opt(d.replaces, (r) => typeof r === "string" && ID_RE.test(r))
-    && [d.archived, d.imported, d.pinned, d.confirmed].every((x) => opt(x, flag)) && opt(d.approved, (a) => typeof a === "string" && /^[0-9a-f]{64}$/.test(a)) && opt(d.author, saidOk) },
+    && [d.archived, d.imported, d.pinned, d.confirmed, d.waits].every((x) => opt(x, flag)) && opt(d.edited, (e) => time(e, now)) && opt(d.approved, (a) => typeof a === "string" && /^[0-9a-f]{64}$/.test(a)) && opt(d.author, saidOk) },
   post: { of: THREAD_ID, ok: (d) => only(d, ["post", "title", "kind", "text", "until", "ended"]) && typeof d.post === "string" && POST_ID.test(d.post) && opt(d.title, (t) => text(t, 200, true) && !!t) && ["note", "question", "proposal"].includes(d.kind) && text(d.text, NOTE_MAX) && !!d.text.trim() && opt(d.until, (u) => Number.isSafeInteger(u) && u > 0) && opt(d.ended, (e) => e === "withdrawn") },
   claim: { of: THREAD_ID, ok: (d) => only(d, ["release"]) && opt(d.release, flag) },
   done: { of: THREAD_ID, ok: (d) => only(d, ["open"]) && opt(d.open, flag) },
@@ -89,7 +96,7 @@ export function check(x: unknown, now: number): { ok: true; rec: Rec } | { ok: f
   if (signed ? !only(x.by as any, ["key"]) || typeof (x.by as any).key !== "string" || !KEY.test((x.by as any).key) || typeof x.sig !== "string" || !SIG.test(x.sig) : !saidOk(x.by) || x.sig !== undefined) return no("who it's by isn't said as it must be");
   if ((x.kind === "decide" || x.kind === "browser") && !signed) return no("only the person's own browser says that");
   if (x.kind === "browser" && x.of === (x.by as any).key) return no("a browser can't speak for itself");
-  if (JSON.stringify(x).length > REC_MAX) return no("it's too large");
+  if (bytesOf(JSON.stringify(x)) > REC_MAX) return no("it's too large");
   return { ok: true, rec: x as Rec };
 }
 
@@ -135,46 +142,53 @@ export function currentOf(l: Kept[]): Kept | undefined {
   const said = l.filter((k) => !isSigned(k.rec.by)), one = first(said);
   return one ? last(said.filter((k) => sameAgent(k.rec.by, one.rec.by))) : last(l);
 }
-/** The number a new version has: above the versions that count against it. (The person's always counts over others', so an
- *  absurd number in somebody else's can't use theirs up.) */
-export const nextN = (l: Kept[], person: boolean) => Math.min(N_MAX, 1 + Math.max(0, ...l.filter((k) => (person ? k.person : !isSigned(k.rec.by))).map((k) => k.rec.n)));
+/** The number a new version has: above the versions that count against it. For the person's these are all the signed ones,
+ *  also by a key that isn't known here: it may be another browser of theirs. (An absurd number in somebody else's can't
+ *  use theirs up: at the highest there is, the time decides, see `answers`.) */
+export const nextN = (l: Kept[], person: boolean) => Math.min(N_MAX, 1 + Math.max(0, ...l.filter((k) => isSigned(k.rec.by) === person).map((k) => k.rec.n)));
+/** The versions that a new one of the person's, with that number, must be later than. */
+export const answers = (l: Kept[], n: number) => l.filter((k) => k.person || (isSigned(k.rec.by) && k.rec.n >= n));
+/** The version that says whose a note is: the current one, but for one that says it doesn't know (`waits`): then the
+ *  person's latest that does. */
+const whose = (l: Kept[], c: Kept): Kept | undefined => (c.person && c.rec.data.waits === true ? last(l.filter((k) => k.person && k.rec.data.waits !== true)) : c);
 
 /** The notes the records make, by id, each as whoever reads memory has it (memory/read.ts), its version a number that grows
  *  with each change of it, and as one turns out to be the person's. */
 export function notesOf(records: Iterable<Kept>): Map<string, Note> {
-  const by = new Map<string, Kept[]>(), cur = new Map<string, Kept>(), out = new Map<string, Note>();
+  const by = new Map<string, Kept[]>(), cur = new Map<string, Said | undefined>(), out = new Map<string, Note>();
   for (const k of records) if (k.rec.kind === "note") { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
   for (const [id, l] of by) {
-    const c = currentOf(l)!, d = c.rec.data as unknown as NoteData, person = c.person, by1 = c.rec.by;
-    cur.set(id, c);
-    const said: Said | undefined = d.author && (person || isSigned(by1)) ? d.author : isSigned(by1) ? undefined : by1;
+    const c = currentOf(l)!, d = c.rec.data as unknown as NoteData, person = c.person, by1 = c.rec.by, w = whose(l, c), own = (w ?? c).rec.data as unknown as NoteData, said = w && writer(w.rec);
+    cur.set(id, said);
     // (what says it's the person's, and this copy can't tell: shown as nobody's word yet)
-    const claims = !person && (isSigned(by1) || by1.says === "person");
-    const theirs = person && !said;
+    const claims = !w || (!person && (isSigned(by1) || by1.says === "person"));
+    const theirs = person && !!w && !said, edited = person ? Math.max(d.edited ?? 0, own.edited ?? 0) : 0, approved = d.approved ?? own.approved;
     out.set(id, {
       id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: d.created, updated: c.rec.at, version: l.length + l.filter((k) => k.person).length,
       author: { by: theirs ? "person" : "agent", host: said?.name ?? "" },
       ...(said?.conversation ? { source: { conversation: said.conversation } } : {}),
       ...(said?.handle ? { from: said.handle } : {}),
-      provenance: person && (theirs || d.confirmed) ? "confirmed" : OWN_WORD(d.kind) ? "relayed" : "agent",
+      provenance: person && !!w && (theirs || own.confirmed) ? "confirmed" : OWN_WORD(d.kind) ? "relayed" : "agent",
       ...(d.replaces ? { replaces: d.replaces } : {}),
       ...(d.triggers?.length ? { triggers: [...d.triggers] } : {}),
       ...(d.name ? { name: d.name } : {}),
       ...(d.archived ? { archived: true } : {}),
       ...(d.imported ? { imported: true } : {}),
-      ...(person && d.pinned ? { pinned: true } : {}),
-      ...(person && d.approved ? { approved: { fingerprint: d.approved, at: c.rec.at } } : {}),
+      ...(person && (d.pinned || own.pinned) ? { pinned: true } : {}),
+      ...(person && approved ? { approved: { fingerprint: approved, at: c.rec.at } } : {}),
+      ...(edited ? { edits: [{ at: edited, fields: ["text"] }] } : {}),
       ...(claims ? { claims: true } : {}),
+      ...(person ? { signed: true } : {}),
     });
   }
   // (what a newer one stands in for: at once when the newer one is the person's, or they confirmed it; an agent's only
-  //  for one of its own that nobody vouched for)
-  for (const n of [...out.values()].sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1))) {
+  //  for one of its own that nobody vouched for, nor changed the words of)
+  for (const n of [...out.values()].sort(byAge)) {
     const old = n.replaces && n.replaces !== n.id ? out.get(n.replaces) : undefined;
     if (!old || old.superseded_by || old.kind !== n.kind || n.superseded_by === old.id) continue;
-    const c = cur.get(n.id)!, o = cur.get(old.id)!, by = writer(c.rec), was = writer(o.rec);
+    const by = cur.get(n.id), was = cur.get(old.id);
     // (pinned or put away by the person since, it's still that agent's)
-    if ((c.person && n.provenance === "confirmed") || (!n.claims && !old.claims && old.provenance !== "confirmed" && !old.pinned && !old.approved && by && was && sameAgent(by, was))) old.superseded_by = n.id;
+    if ((n.signed && n.provenance === "confirmed") || (!n.claims && !old.claims && old.provenance !== "confirmed" && !old.pinned && !old.approved && !old.edits && by && was && sameAgent(by, was))) old.superseded_by = n.id;
   }
   return out;
 }
@@ -185,13 +199,13 @@ export function dataOf(n: Note, person: boolean, author?: Said): NoteData {
     ...(n.triggers?.length ? { triggers: n.triggers } : {}), ...(n.name ? { name: n.name } : {}), ...(n.replaces ? { replaces: n.replaces } : {}),
     ...(n.archived ? { archived: true } : {}), ...(n.imported ? { imported: true } : {}),
     ...(person && n.pinned ? { pinned: true } : {}), ...(person && n.provenance === "confirmed" ? { confirmed: true } : {}), ...(person && n.approved ? { approved: n.approved.fingerprint } : {}),
-    ...(person && author ? { author } : {}),
+    ...(person && author ? { author } : {}), ...(person && n.edits?.length ? { edited: n.edits.at(-1)!.at } : {}), ...(person && n.claims ? { waits: true } : {}),
   };
 }
 /** The agent a note is by, as its records say; none when it's the person's own. */
 export function agentOf(l: Kept[]): Said | undefined {
-  const c = currentOf(l);
-  return c && writer(c.rec);
+  const c = currentOf(l), w = c && whose(l, c);
+  return w && writer(w.rec);
 }
 
 // ---- the board's threads

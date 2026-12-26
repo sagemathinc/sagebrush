@@ -72,6 +72,8 @@ const versionOf = (o: Record<string, unknown>) => (o.version === undefined ? und
 export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: string) => string | undefined = () => undefined) {
   /** Refused if the note isn't the version the person read any more. */
   const asRead = (id: string, version: number | undefined) => { const n = version === undefined ? null : mem.get(id); if (n && n.version !== version) refused(`the note changed since it was shown (version ${n.version}, not ${version}): look again`); const why = signed(id); if (why) refused(why); };
+  /** Refused if the note a new one is to replace is one that only a browser can. */
+  const stands = (old: unknown) => { const why = typeof old === "string" && !mem.get(old)?.superseded_by ? signed(old) : undefined; if (why) refused(why); };
   t.register({
     name: "memory.list",
     params: (raw) => {
@@ -100,7 +102,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: stri
   t.register({
     name: "memory.write",
     params: (raw) => only(obj(raw), FIELDS),
-    handler: (p) => { const r = mem.write(p, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: (p) => { stands(p.replaces); const r = mem.write(p, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.edit",
@@ -114,7 +116,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: stri
       only(o, ["pinned", "confirm", "archived", "approve"], ["id", "version"]);
       return { id: idOf(o), version: versionOf(o), what: { pinned: bool(o, "pinned"), confirm: bool(o, "confirm"), archived: bool(o, "archived"), approve: bool(o, "approve") } };
     },
-    handler: (p) => { asRead(p.id, p.version); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
+    handler: (p) => { asRead(p.id, p.version); if (p.what.confirm) stands(mem.get(p.id)?.replaces); const r = mem.change(p.id, p.what, { by: "person" }); return r.ok ? { note: mem.shown(r.note), ...(r.warn ? { warn: r.warn } : {}) } : refused(r.why); },
   });
   t.register({
     name: "memory.undo",
@@ -144,7 +146,7 @@ export function registerMemoryVerbs(t: VerbTable, mem: Memory, signed: (id: stri
       deviceOf(ctx);
       const confirmed: string[] = [], no: { at: number; why: string }[] = [], breath = breather(0);
       const one = ({ id, version }: { id: string; version: number }, at: number) => {
-        try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
+        try { if (!version) refused("version: the note as you were shown it"); asRead(id, version); stands(mem.get(id)?.replaces); } catch (e) { no.push({ at, why: (e as Error).message }); return; }
         const r = mem.change(id, mem.get(id)?.kind === "brief" ? { approve: true } : { confirm: true }, { by: "person" });
         if (r.ok) confirmed.push(id); else no.push({ at, why: r.why });
       };

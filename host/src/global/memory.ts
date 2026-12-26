@@ -2,7 +2,8 @@
 // what the records say, wherever they came from, becomes this host's copy of the note, so its agents search and read it
 // as any other (memory/store.ts).
 //   - What the person wrote or confirmed through this host alone (an older page) is this host's word for it: it holds
-//     here, and waits for the person everywhere else (a note of theirs says so in its record, says: "person").
+//     here, and waits for the person everywhere else (a note of theirs says so in its record, says: "person"). So does
+//     what it made of an older note: that a newer one stands in for it (superseded_here).
 //   - The person's own signed version decides everywhere, here too.
 //   - Not in a record: a note's checks and its PR (they'd be looked up with another host's sign-in), and handoffs.
 import type { Memory, Note } from "../memory/store.ts";
@@ -14,7 +15,8 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   let adopting = false;
   const mine = (n: Note) => n.scope === "global" && !n.private && !n.untrusted && n.kind !== "handoff";
   /** This host's own word that it's the person's, which no unsigned record takes back. */
-  const vouched = (n: Note) => !n.untrusted && (n.provenance === "confirmed" || !!n.pinned || !!n.approved);
+  const vouched = (n: Note) => !n.untrusted && (n.provenance === "confirmed" || !!n.pinned || !!n.approved || !!n.edits?.length);
+  const signed = (id: string) => currentOf(global.of(id))?.person === true;
 
   /** the notes that say they replace one another, both ways: what one is hangs on these alone */
   const kin = new Map<string, Set<string>>();
@@ -31,24 +33,35 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     const was = adopting;
     adopting = true;
     try {
-      for (const [id, n] of notesOf(ids ? [...around(ids)].flatMap((x) => global.of(x)) : global.all())) {
-        const here = memory.get(id), signed = currentOf(global.of(id))!.person;
-        if (here && !signed && vouched(here)) continue;
-        // (what this host knows of its own note and a record doesn't say stays)
-        try { memory.adopt(here && !here.untrusted ? { ...n, ...(here.checks ? { checks: here.checks } : {}), ...(here.pr ? { pr: here.pr } : {}), ...(here.edits ? { edits: here.edits } : {}) } : n); } catch (e) { log(`[global] ${id}: ${(e as Error).message}`); }
+      const said = notesOf(ids ? [...around(ids)].flatMap((x) => global.of(x)) : global.all());
+      const adopt = (n: Note) => { try { memory.adopt(n); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } };
+      for (const [id, n] of said) {
+        const here = memory.get(id), newer = n.superseded_by ? said.get(n.superseded_by) : undefined;
+        if (here && !n.signed && vouched(here)) {
+          // (only one the person signed or confirmed in the page stands in for it, here too)
+          if (newer?.signed && newer.provenance === "confirmed" && here.superseded_by !== newer.id) { const { superseded_here: _h, ...was } = here; adopt({ ...was, superseded_by: newer.id }); }
+          continue;
+        }
+        if (!here || here.untrusted) { adopt(n); continue; }
+        // (what this host knows of its own note and a record doesn't say stays. That a newer one stands in for it too,
+        //  unless the person signed a version of either)
+        const mark = here.superseded_here && here.superseded_by && !n.signed && !signed(here.superseded_by) && (n.superseded_by ?? here.superseded_by) === here.superseded_by;
+        adopt({ ...n, ...(here.checks ? { checks: here.checks } : {}), ...(here.pr ? { pr: here.pr } : {}), ...(mark ? { superseded_by: here.superseded_by, superseded_here: true as const } : {}) });
       }
     } finally { adopting = was; }
   }
-  /** A note of this host's as a record, if there's anything new in it. */
-  function put(n: Note) {
+  /** A note of this host's as a record, if there's anything new in it; or why it can't be one. */
+  function put(n: Note): string | undefined {
     if (!mine(n)) return;
     const l = global.of(n.id), cur = currentOf(l), data = dataOf(n, false);
     if (cur && JSON.stringify(dataOf(notesOf(l).get(n.id)!, false)) === JSON.stringify(data)) return;
     const was = agentOf(l), conv = n.source?.conversation, me = o.me();
     const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(n.from ? { handle: n.from } : {}) };
-    global.make("note", n.id, data, n.author.by === "person" ? { ...by, says: "person" } : by, n.updated);
+    let no: string | undefined;
+    global.make("note", n.id, data, n.author.by === "person" ? { ...by, says: "person" } : by, n.updated, (why) => { no = why; });
+    return no;
   }
-  memory.onChange((n) => { if (adopting || !mine(n)) return; put(n); sync([n.id]); });
+  memory.onChange((n) => { if (adopting || !mine(n)) return; const why = put(n); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
   global.onChange((came) => {
     link(came);
     if (came.some((k) => k.rec.kind === "browser")) return sync();
@@ -57,7 +70,10 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   });
   link(global.all());
   // (as the host starts: what was written before there were records, or as it stopped)
-  for (const n of memory.all()) if (mine(n) && !global.of(n.id).length) put(n);
+  const older = memory.all().filter((n) => mine(n) && !global.of(n.id).length);
+  // (which of them a newer one stands in for, only this host knows: kept with the note before there's a record of it)
+  for (const n of older) if (n.superseded_by && !n.superseded_here) { try { memory.adopt({ ...n, superseded_here: true }); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } }
+  for (const n of older) put(n);
   sync();
   return {
     /** Why the person's change to a note can't be made through this host, or undefined: it's signed, so only a browser

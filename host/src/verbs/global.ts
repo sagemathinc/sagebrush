@@ -9,7 +9,7 @@
 //   global.give {records}             -> {took: [ids], had, refused: [{at, id?, why}]}
 // Notification to every paired client: global.new {ids} (records this host has now; at most 200 ids, else none: ask).
 import { ERR } from "../protocol.ts";
-import { CALL_BYTES, CALL_MAX, HAVE_MAX, KEY, REC_ID } from "../global/records.ts";
+import { bytesOf, CALL_BYTES, CALL_MAX, HAVE_MAX, KEY, REC_ID } from "../global/records.ts";
 import type { Gave, Global } from "../global/store.ts";
 import type { Sessions } from "../sessions.ts";
 import { type CallContext, int, obj, str, VerbError, type VerbTable } from "../verbs.ts";
@@ -47,7 +47,7 @@ export function registerGlobalVerbs(t: VerbTable, w: { global: Global; sessions:
       for (const id of p.ids) {
         const k = w.global.get(id);
         if (!k) continue;
-        const n = JSON.stringify(k.rec).length;
+        const n = bytesOf(JSON.stringify(k.rec));
         if (left || (records.length && bytes + n > CALL_BYTES)) { left++; continue; }
         records.push(k.rec); bytes += n;
       }

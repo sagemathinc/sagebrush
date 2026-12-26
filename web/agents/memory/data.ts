@@ -4,6 +4,7 @@
 import { asker, askers, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
 import type { Check } from "../../../host/src/checks/checks";
+import { byAge } from "../../../host/src/memory/read";
 
 export type Note = {
   id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
@@ -36,7 +37,7 @@ export const approvedNow = (n: Note) => !!n.approved && !n.untrusted && !!n.asAp
  *  the approved ones the newest). */
 export function replaced(h: Host, n: Note): boolean {
   if (n.kind !== "brief" || !n.name) return !!n.superseded_by;
-  const now = [...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)).reduce<Note | undefined>((a, x) => (a && a.created >= x.created ? a : x), undefined);
+  const now = [...h.notes.values()].filter((x) => x.kind === "brief" && x.name === n.name && x.scope === n.scope && !x.archived && approvedNow(x)).reduce<Note | undefined>((a, x) => (a && byAge(a, x) >= 0 ? a : x), undefined);
   return now !== n && (!!n.superseded_by || (!!now && approvedNow(n)));
 }
 /** What its computer looks up for a note: its task's pull request first (unless one of its own checks is that), then its

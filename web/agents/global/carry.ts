@@ -1,7 +1,7 @@
 // The page carries the global records between the person's hosts (host/src/verbs/global.ts): with each host it's connected
 // to, what either lacks goes over, as it connects and as something new comes. One exchange at a time with each host. A
 // host that lies, or floods, is held to copy.ts's limits; one too old for it is left alone until it connects again.
-import { CALL_BYTES, CALL_MAX, isSigned } from "../../../host/src/global/records";
+import { bytesOf, CALL_BYTES, CALL_MAX, isSigned } from "../../../host/src/global/records";
 import type { Copy } from "./copy";
 
 export type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown; timeout?: unknown };
@@ -47,7 +47,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
     const give = [...copy.rows()].filter((r) => !theirs.has(r.id) && !w.refused.has(r.id)).sort((a, b) => Number(isSigned(b.rec.by)) - Number(isSigned(a.rec.by)) || a.rec.at - b.rec.at);
     for (let i = 0; i < give.length; ) {
       const batch: typeof give = [];
-      for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = JSON.stringify(give[i].rec).length; if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }
+      for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }
       const r = await ask("global.give", { records: batch.map((x) => x.rec) }), no = new Set<number>((Array.isArray(r.refused) ? r.refused : []).map((x: any) => x?.at));
       for (const at of no) if (batch[at]) w.refused.add(batch[at].id);
       const took = new Set(batch.filter((_, at) => !no.has(at)).map((x) => x.id));

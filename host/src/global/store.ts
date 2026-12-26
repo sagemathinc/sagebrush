@@ -10,7 +10,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { writeFileAtomic } from "../state-file.ts";
-import { after, check, COPY_BYTES, COPY_MAX, follows, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
+import { after, bytesOf, check, COPY_BYTES, COPY_MAX, follows, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (a P-256 public key's DER, up to its point) */
@@ -59,7 +59,7 @@ export function openGlobal(o: GlobalOptions) {
   function save(k: Kept) {
     const t = fileOf(k);
     writeFileAtomic(join(dir, `${k.id}.json`), t);
-    keep(k, t.length);
+    keep(k, bytesOf(t));
   }
   for (const f of readdirSync(dir)) {
     const id = f.replace(/\.json$/, "");
@@ -68,7 +68,7 @@ export function openGlobal(o: GlobalOptions) {
       const t = readFileSync(join(dir, f), "utf8"), x = JSON.parse(t), c = check(x.rec, now());
       const k: Kept | null = c.ok ? { id, rec: c.rec, person: x.person === true, ...(typeof x.from === "string" ? { from: x.from } : {}) } : null;
       if (!k || idOf(k.rec) !== id || !same(macOf(k), x.mac)) throw new Error("it isn't as this host wrote it");
-      keep(k, t.length);
+      keep(k, bytesOf(t));
     } catch (e) { log(`[global] ${f} is left out: ${(e as Error).message}`); }
   }
 
@@ -100,7 +100,7 @@ export function openGlobal(o: GlobalOptions) {
       const id = idOf(c.rec), no = (why: string) => { got.refused.push({ at, id, why }); };
       if (all.has(id)) { got.had++; return; }
       if (isSigned(c.rec.by) && !signedRight(c.rec)) return no("its signature is wrong");
-      const t = JSON.stringify(c.rec), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, t.length);
+      const t = JSON.stringify(c.rec), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, bytesOf(t));
       if (why) return no(why);
       const k: Kept = { id, rec: c.rec, person: isSigned(c.rec.by) && keys.has(c.rec.by.key), ...(from ? { from } : {}) };
       try { save(k); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
@@ -117,17 +117,18 @@ export function openGlobal(o: GlobalOptions) {
     const m = (x: unknown): unknown => (typeof x === "string" ? scrubCredentials(x, known) : Array.isArray(x) ? x.map(m) : x);
     return Object.fromEntries(Object.entries(data).map(([k, x]) => [k, ["title", "text", "description", "body", "triggers"].includes(k) ? m(x) : x]));
   }
-  /** A record made here, by an agent of this host's (or this host's word that the person said it). */
-  function make(kind: Rec["kind"], of: string, data: object, by: Said, at = now()): Kept | null {
-    const k = made(kind, of, data, by, at);
+  /** A record made here, by an agent of this host's (or this host's word that the person said it). `no`: told why there's
+   *  none. */
+  function make(kind: Rec["kind"], of: string, data: object, by: Said, at = now(), no?: (why: string) => void): Kept | null {
+    const k = made(kind, of, data, by, at, [], no);
     if (k && !all.has(k.id)) { save(k); tell([k]); }
     return k;
   }
   /** …checked, and not kept yet. `with1`: those about the same to be kept with it. */
-  function made(kind: Rec["kind"], of: string, data: object, by: Said, at: number, with1: Kept[] = []): Kept | null {
+  function made(kind: Rec["kind"], of: string, data: object, by: Said, at: number, with1: Kept[] = [], no?: (why: string) => void): Kept | null {
     const known = o.known?.() ?? [], rec: Rec = { v: 1, kind, of, n: nextN([...(about.get(of) ?? []), ...with1], false), at, by, data: masked(data as Record<string, unknown>, known) };
     const c = check(JSON.parse(JSON.stringify(rec)), now()), why = c.ok ? (inName(rec.data.name, known) ? "a key this host knows is in its name" : full(c.rec, 0, with1.length)) : c.why;
-    if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); return null; }
+    if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); no?.(String(why)); return null; }
     return { id: idOf(c.rec), rec: c.rec, person: false };
   }
   /** What an agent of this host's does in a thread, in several records: all of them, or none. Each comes after what it
@@ -141,7 +142,7 @@ export function openGlobal(o: GlobalOptions) {
       for (const k of wrote) rmSync(at(k), { force: true });
       return false;
     }
-    for (const k of news) keep(k, fileOf(k).length);
+    for (const k of news) keep(k, bytesOf(fileOf(k)));
     tell(news);
     return true;
   }
