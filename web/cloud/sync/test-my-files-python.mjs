@@ -58,15 +58,7 @@ try {
     const run = async (py) => {
       code = py;
       const n = answers.length + 1;
-      // (the composer is drawn anew as an answer ends)
-      await b.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`);
-      if (!(await b.ev(`!!document.querySelector("#editor textarea")`))) {
-        const [x, y] = await b.ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-        for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-        await b.until(`!!document.querySelector("#editor textarea")`);
-      }
-      await b.ev(`document.querySelector("#editor textarea").focus()`);
-      await b.send("Input.insertText", { text: `run number ${n}` });
+      await b.draft(`run number ${n}`);
       for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
       await b.until(`document.getElementById("log").innerText.includes("run ${n} answered") && document.querySelector("#stop").hidden`, 120000);
       return answers[n - 1];

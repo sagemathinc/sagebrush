@@ -38,11 +38,12 @@ const openFile = async (P, name) => {
   await P.until(`[...document.querySelectorAll("#artifacts .file-path")].filter(${VIS}).some((x) => x.textContent.startsWith(${J(name)})) && [...document.querySelectorAll("#artifacts .saved")].filter(${VIS}).some((x) => x.textContent === "Saved")`, 20000);
 };
 const clickAt = async (P, find) => {
+  await P.until(`!!(${find})`, 10000).catch(() => {});
   const at = await P.ev(`(() => { const e = ${find}; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + 20, r.y + r.height / 2]; })()`);
   if (!at) throw new Error("nothing to click: " + find);
   for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
 };
-const block = (text) => `[...document.querySelectorAll("#artifacts .mb-block")].filter(${VIS}).find((x) => x.textContent.trim() === ${J(text)})`;
+const block = (text) => `[...document.querySelectorAll("#artifacts .me *, #artifacts .mb-block")].filter(${VIS}).find((x) => x.textContent.trim() === ${J(text)})`;
 try {
   const a = await r.tab(0), b = await r.tab(1);
   await synced(a);
@@ -79,7 +80,7 @@ try {
 
   // ---- 2. the caret in the text, nothing typed: the other's change is shown, the caret stays
   await put(b, "/draft.md", whole.replace("# Draft of b", "# Draft of b\n\nA new paragraph above."));
-  await a.until(`[...document.querySelectorAll("#artifacts .mb-block")].some((x) => x.textContent.includes("A new paragraph above."))`, 20000);
+  await a.until(`[...document.querySelectorAll("#artifacts .file-body")].some((x) => x.textContent.includes("A new paragraph above."))`, 20000);
   await sleep(300);
   const stayed = await a.ev(FOCUS);
   await keys(a, " next");

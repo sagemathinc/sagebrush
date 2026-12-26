@@ -533,11 +533,13 @@ async function openWorkspace(again = false): Promise<boolean> {
   $("#review").hidden = true;
   if (workspace) { stopReviewButton?.(); stopReviewButton = showWhenBranches(workspace, $("#review")); }
   // (an account's files, and it isn't signed in here: said where the files would be; nothing went wrong)
-  $("#ws-error").hidden = !!workspace || locked;
-  showLocked(locked);
+  // (the next UI. The classic one has no Files beside the chat: it says so here)
+  const inFiles = locked && uiNext();
+  $("#ws-error").hidden = !!workspace || inFiles;
+  showLocked(inFiles);
   // (the sentence once, then the error's own words in the muted details; a failed [Retry] says so anew, and the same
   // text is cleared first, so role=alert announces it again)
-  const msg = workspace || locked ? "" : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
+  const msg = workspace || inFiles ? "" : locked ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : `${again ? "Still couldn't open the storage. " : ""}This browser's storage couldn't be opened, so Claude can't connect on this page. If Sagebrush is open in another tab, close it, then try again.`;
   const t = $("#ws-error-text");
   if (again && msg && t.textContent === msg) {
     t.textContent = "";

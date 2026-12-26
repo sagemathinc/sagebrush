@@ -4,8 +4,9 @@
 // that page went up while it was the only tab). On the built page, in both UIs:
 //   - the page's sync owner is started once the workspace opens (its first reconcile done), with no client while sync
 //     isn't on in this browser (nothing at all happens for a person who never turned it on);
-//   - with sync on here for the account (the workspace's lease) and that account signed in (/api/share/me, answered
-//     through the tab's own request interception), the owner starts its client: the outbox's sender runs from this page.
+//   - with the lease of a sync that wasn't end to end encrypted here, and its account signed in (/api/share/me, answered
+//     through the tab's own request interception), the owner starts no client: only encrypted sync runs (sync-owner.ts;
+//     that one is tested against the sync server in web/cloud/sync/test-sync-encrypted-page.mjs).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=chromium bun web/agents/test-agents-page-sync.mjs
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -70,9 +71,9 @@ try {
     await leaseOn();
     signedIn = true;
     await load(`&ui=${ui}`);
-    await P.until(`!!__pageSync.owner.client`, 20000).catch(() => {});
-    const s1 = await P.ev(`({ client: !!__pageSync.owner.client, own: __pageSync.owner.own.state })`);
-    ok(`PS-${ui}-client`, s1.client, `${ui} UI: sync on here for the account signed in: the page's owner runs the sync client (the outbox's sender)`, s1);
+    await P.until(`!!__pageSync.owner.own.reason`, 20000).catch(() => {});
+    const s1 = await P.ev(`({ client: !!__pageSync.owner.client, own: __pageSync.owner.own })`);
+    ok(`PS-${ui}-readable`, !s1.client && s1.own.state === "off" && !!s1.own.reason, `${ui} UI: what was synced here before sync was encrypted: the page's owner looks at it for the account signed in, and sends nothing of it`, s1);
   }
   errors.push(...P.errors.slice(since));
   const real = errors.filter((e) => !/WebSocket|api\/sync|Failed to fetch|NetworkError/.test(String(e)));
