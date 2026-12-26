@@ -679,17 +679,19 @@ try {
   await A.call("fakeAnswer", "batch", { t: "error", code: "rate", detail: { message: "m", retry_after: 60_000 } }, 300);
   const sk9 = await A.call("fakeState");
   check(!!b9 && J(sk9.sent.filter((t) => t !== "doc_claim")) === J(["pull", "batch"]) && sk9.held && sk9.waiting.length === 0, "9 (d): a kick during the flight, then the batch refused for a while: held, no second lap: " + J({ sent: sk9.sent, held: sk9.held, waiting: sk9.waiting }));
-  // (an older hold's timer never lifts a newer one: rate (its timer 400 ms), a new connection, readonly)
-  await A.call("fakeStart", ACCOUNT, N9, 400);
+  // (an older hold's timer never lifts a newer one: rate, a new connection, readonly, and then the first one's timer)
+  await A.call("fakeStart", ACCOUNT, N9);
+  await A.call("fakeHolds", 50_000);
   await A.call("fakeConnect");
   await A.call("fakeWait", "pull");
-  await A.call("fakeAnswer", "pull", { t: "error", code: "rate", detail: { message: "m", retry_after: 1 } }, 50);
+  await A.call("fakeAnswer", "pull", { t: "error", code: "rate", detail: { message: "m", retry_after: 50_000 } }, 50);
+  const first9 = await A.call("fakeHeld");
   await A.call("fakeConnect");
   await A.call("fakeWait", "pull");
   await A.call("fakeAnswer", "pull", { t: "error", code: "readonly", detail: { message: "m" } }, 50);
-  await sleep(700);
+  const then9 = await A.call("fakeHeld"), timers9 = await A.call("fakeHoldsEnd");
   const so9 = await A.call("fakeState");
-  check(J(so9.sent) === J(["pull", "pull"]) && so9.held && so9.waiting.length === 0, "9: the rate hold's old timer doesn't lift the readonly hold after it: " + J({ sent: so9.sent, held: so9.held }));
+  check(first9 && then9 && timers9 === 1 && J(so9.sent) === J(["pull", "pull"]) && so9.held && so9.waiting.length === 0, "9: the rate hold's old timer doesn't lift the readonly hold after it: " + J({ first: first9, then: then9, timers: timers9, sent: so9.sent, held: so9.held }));
   // (nothing an older connection's flight learns or fails at may act on the
   // newer one.  (a) markSent's write held while the connection is replaced, then committed: no batch from the old flight)
   const empty9 = { t: "batches", owner, doc: N9, epoch: 1, head: head9, items: [], more: false };
