@@ -208,8 +208,13 @@ for name, (use, values) in {
         "quantile_values": (lambda v: A.quantile_values(v, [0.5]), doubles), "quantile_values, probs": (lambda v: A.quantile_values(doubles[:9], v), [0.5] * N),
         "fivenum_values": (A.fivenum_values, doubles), "format_numbers": (A.format_numbers, doubles), "format_common": (A.format_common, doubles),
         "numbers_as_text": (lambda v: A.numbers_as_text(v, 7), doubles), "format_pval": (A.format_pval, doubles),
-        "column_widths": (A.column_widths, texts), "make_names": (A.make_names, texts), "unique_names": (A.unique_names, texts)}.items():
+        "column_widths": (A.column_widths, texts), "make_names": (A.make_names, texts), "unique_names": (A.unique_names, texts),
+        "common_type": (A.common_type, [i([1])] * N), "common_type, nothing in them": (A.common_type, [i([])] * N),
+        "sort_order": (lambda v: A.sort_order(sess, v), [i([1])] * N)}.items():
     check("little memory, values that don't say how many: " + name, lambda: stopped(use, values), ("refused", "refused"))
+check("common_type of a generator", lambda: (A.common_type(v for v in [i([1]), NULL, d([2.5])]), A.common_type(iter([]))),
+      (("double", [("double", [1.0]), ("double", [2.5])]), ("logical", [])))
+check("sort_order of a generator", lambda: A.sort_order(sess, (v for v in [i([2, 1, 2]), i([3, 9, 1])])), [2, 3, 1])
 check("places of a long extent", lambda: refused(lambda: A.places(i([1]), 100000, map(str, range(100000)))), "refused")
 # (many rows and no column: the places are counted, though nothing comes out)
 Tall = RVector("integer", [1] * 2000000, {"dim": i([2000000, 1])})

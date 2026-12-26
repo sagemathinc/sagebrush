@@ -1531,7 +1531,7 @@ def read_double(text):
 def common_type(vectors):
     """(type, vectors): the type c() gives plain vectors, and each of them in it."""
     from .base import RANK, coerce
-    vectors = [v for v in vectors if v is not NULL]
+    vectors = _listed(v for v in vectors if v is not NULL)
     if any(not isinstance(v, RVector) or has_class(v, "factor") for v in vectors):
         raise NotSupported("a common type with this kind of value")
     type = max((v.type for v in vectors), key=RANK.__getitem__, default="logical")
@@ -1715,7 +1715,7 @@ def text_key(sess=None):
 def sort_order(sess, columns):
     """The places (from 1) of the rows sorted by several columns, stable, NA last."""
     out = None
-    for column in reversed(list(columns)):
+    for column in reversed(_listed(columns)):
         # (the last key first, each pass leaving equal rows as the pass before it had them)
         now = column if out is None else take(column, out)
         by = _builtin("order", [(None, now)]).data
