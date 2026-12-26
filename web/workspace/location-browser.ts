@@ -108,8 +108,9 @@ export function browserLocation(ws: Workspace, label = "This browser"): FileLoca
     // (Trash is listed as itself; elsewhere, what's in Trash is left out)
     // (each notebook and board is read to size it: a listing reads every document in the folder once)
     async list(dir) { dir = norm(dir); const got = await ws.list(dir); return Promise.all((dir === TRASH ? got : got.filter((e) => !e.trashed)).map(sized)); },
-    async read(path) {
+    async read(path, o) {
       path = norm(path);
+      if (o?.max !== undefined && ((await ws.stat(path))?.size ?? 0) > o.max) throw Object.assign(new Error(`${path} is too large`), { code: "too_large" });
       const n = await readNow(path);
       if (!n) throw new WorkspaceError("missing", `${path} isn't there`);
       return { bytes: n.bytes, version: n.version, sha256: n.sha256 };

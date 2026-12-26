@@ -84,7 +84,7 @@
       }
     ],
     "differs": [
-      "Only the rationals and prime fields are supported. The sub and quo constructors take full spaces over prime fields.",
+      "The supported fields are the rationals and finite fields. The sub and quo constructors take full spaces over prime fields. Some operations on subspaces and degree-zero vectors are refused.",
       "A set of two or more vectors is not printed or iterated over (Magma lists it in an order of its own)."
     ],
     "status": "partial",
@@ -93,6 +93,104 @@
       "RSpace",
       "Vector"
     ],
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "VectorSpace",
+    "kind": "function",
+    "signature": "(<FldFin> K, <RngIntElt> n) -> ModTupFld",
+    "summary": "The full vector space of degree n over the finite field K.",
+    "examples": [
+      {
+        "code": "K<z> := GF(9); V := VectorSpace(K, 2); V; Dimension(V);",
+        "expected": "Full Vector space of degree 2 over GF(3^2)\n2\n"
+      }
+    ],
+    "differs": [
+      "Collections declared over this space are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "KSpace",
+    "kind": "function",
+    "signature": "(<FldFin> K, <RngIntElt> n) -> ModTupFld",
+    "summary": "The full vector space of degree n over the finite field K.",
+    "examples": [
+      {
+        "code": "K := KSpace(GF(9), 2); K; Dimension(K);",
+        "expected": "Full Vector space of degree 2 over GF(3^2)\n2\n"
+      }
+    ],
+    "differs": [
+      "Collections declared over this space are refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "KMatrixSpace",
+    "kind": "function",
+    "signature": "(<FldFin> K, <RngIntElt> m, <RngIntElt> n) -> ModMatFld",
+    "summary": "The space of all m by n matrices over the finite field K.",
+    "examples": [
+      {
+        "code": "M := KMatrixSpace(GF(7), 2, 3); M; Dimension(M);",
+        "expected": "Full KMatrixSpace of 2 by 3 matrices over GF(7)\n6\n"
+      }
+    ],
+    "differs": [
+      "Only finite fields are supported. Coercion into a square matrix space is refused."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Dimension",
+    "kind": "function",
+    "signature": "(<ModTupFld> V) -> RngIntElt",
+    "summary": "The dimension of the vector space V.",
+    "examples": [
+      {
+        "code": "K<z> := GF(9); V := VectorSpace(K, 2); V; Dimension(V);",
+        "expected": "Full Vector space of degree 2 over GF(3^2)\n2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Dimension",
+    "kind": "function",
+    "signature": "(<ModMatFld> M) -> RngIntElt",
+    "summary": "The dimension of the full matrix space M over its base field.",
+    "examples": [
+      {
+        "code": "M := KMatrixSpace(GF(7), 2, 3); M; Dimension(M);",
+        "expected": "Full KMatrixSpace of 2 by 3 matrices over GF(7)\n6\n"
+      }
+    ],
+    "differs": [
+      "Supported for finite fields."
+    ],
+    "status": "partial",
     "upstream_version": "Magma 2.18",
     "tags": [
       "matrices"
@@ -110,7 +208,7 @@
       }
     ],
     "differs": [
-      "Only the rationals and prime fields are supported. The sub and quo constructors take full spaces over prime fields."
+      "The supported fields are the rationals and finite fields. The sub and quo constructors take full spaces over prime fields. Some operations on subspaces and degree-zero vectors are refused."
     ],
     "status": "partial",
     "see_also": [
