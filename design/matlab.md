@@ -759,7 +759,7 @@ Sagebrush's matplotlib (lib/matplotlib, SVG):
   1.2 times the radius, as Octave does ("0%" for a sliver).
 - **Not yet:**
   - lighting (`camlight`, `lighting` and `material` do nothing);
-  - polar axes, `annotation`, `uifigure` and apps, `animatedline`;
+  - polar axes, `uifigure` and apps;
   - raster output: `print`, `saveas` and `exportgraphics` write SVG;
   - an interactive view of the figures that show the SVG alone (see the
     interactive 3-D view above).
