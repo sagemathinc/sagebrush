@@ -1547,6 +1547,8 @@ def _univariate_subs(f, args, kwds, strict=False):
         return f
     if type(v) in (list, tuple, dict):
         raise TypeError("no common canonical parent for substitution")
+    if _is_polynomial(f) and _is_polynomial(v):
+        return f(v)  # (both over ZZ or QQ: composed in the engine; Horner's rule below takes cubic time on them)
     matrix = _is_matrix(v)
     if type(v).__name__ in ("Vector", "FFVector") or (matrix and v.nrows() != v.ncols()):
         # Only ZZ acts on a module without an identity. A constant term
