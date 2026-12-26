@@ -7,6 +7,7 @@
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import { confirmedIndex } from "../../workspace/sync-confirmed";
+import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
@@ -25,6 +26,7 @@ endSignInAgain();
 let account: string | null = null, email = "";
 let mf: MyFiles | null = null;
 let ui: KeysUI | null = null;
+let chunk: { showVersions(mf: MyFiles, path: string, ui: HistoryUI): Promise<void> } | null = null;
 let view: MyFilesView | null = null;
 let starting: Promise<void> | null = null;
 /** its code couldn't be loaded */
@@ -47,6 +49,11 @@ export const myFilesKeys = (): Notice | null => (view ? ui?.notice() ?? null : n
 export const myBrowsers = (): (() => void) | null => (view && ui?.has ? () => void ui!.browsers() : null);
 /** Whether something in that list is worth a look: a dot in the account's menu, no more. */
 export const browsersLook = (): boolean => !!view && !!ui?.has && ui.needsLook();
+/** Shows the earlier versions of My files' file at `path`; null while My files isn't on here. */
+export const earlierVersions = (path: string, ui: HistoryUI): (() => void) | null => {
+  const m = mf, c = chunk;
+  return m && c && view ? () => void flushOpen().then(() => c.showVersions(m, path, ui)) : null;
+};
 /** `f` whenever the view changes; returns the unsubscribe. */
 export function onMyFiles(f: () => void): () => void {
   subs.add(f);
@@ -94,7 +101,8 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+    chunk = m;
     ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo }));
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });

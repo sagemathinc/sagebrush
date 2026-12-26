@@ -13,6 +13,7 @@ import { type Download, leftWords, type Moved, saveBlob } from "./place-download
 import { byTree, sortTree } from "./name-order";
 import { copyPath, extAt } from "./copy-name";
 import { FILES_BIG_KEY as BIGS, FILES_KEEP_KEY as KEEP, FILES_OPEN_KEY as OPEN, FILES_RECENT_KEY as RECENT, FILES_SEEN_KEY as SEEN } from "./hostlink/sign-out";
+import { sizeText } from "./size-text";
 
 export type HostState = "connected" | "connecting" | "offline";
 export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number; mtime?: number; target?: string;
@@ -44,6 +45,8 @@ export interface TreeHooks {
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
   preview?(box: HTMLElement, name: string, bytes: Uint8Array): void;
+  /** what shows a file's earlier versions, where its place keeps them for the person to look at (null: it doesn't) */
+  earlier?(a: TreeAddr): (() => void) | null;
   /** the 3D view, where this page offers it: a folder's 3D view (`kind` "folder") and a notebook's View in 3D
    *  ("notebook"), by ⋯ and right-click */
   view3d?(a: TreeAddr, kind: "folder" | "notebook"): void;
@@ -59,7 +62,7 @@ export interface TreeHooks {
   shown?(): TreeAddr | null;
 }
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-export const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(n < 10 << 20 ? 1 : 0)} MB` : `${(n / (1 << 30)).toFixed(2)} GB`);
+export { sizeText };
 const ago = (t: number) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
 const joinPath = (dir: string, name: string) => (dir === "/" ? "/" + name : `${dir}/${name}`);
 const parentOf = (p: string) => p.replace(/\/[^/]*$/, "") || "/";
@@ -1662,6 +1665,7 @@ export function createFiles(hooks: TreeHooks) {
       ...(isItem && p?.io.pin && !r.off ? [[r.entry?.pinned ? "Stop keeping on this device" : "Keep on this device", () => void pin(r)] as Item] : []),
       ...(isItem && p?.io.download ? [["Download", () => void downloadRows(sel), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
+      ...(isFile && sel.length < 2 && !r.off && hooks.earlier?.(addrOf(r)) ? [["Earlier versions…", hooks.earlier(addrOf(r))!, "", false, "", "What this file was before: look at it, or bring it back"] as Item] : []),
       ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void trashRows(sel), "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
       ...(r.kind === "place" ? [

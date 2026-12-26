@@ -14,6 +14,7 @@ import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
 import { DriveKeys } from "./my-files-keys.ts";
 import { KeysUI } from "./my-files-keys-ui.ts";
+export { showVersions } from "./files-history.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */

@@ -28,7 +28,8 @@
 import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
-import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { DriveHistory, type Version } from "./cloud-history";
 import { mergeBoth } from "./merge-both";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
@@ -76,6 +77,8 @@ export const MY_FILES = {
   pagesMs: 500,
   /** what My files takes in Cloud is asked at most this often, and only once something changed there */
   usedMs: 60_000,
+  /** what was read to look back is kept this long after the last look */
+  pastMs: 120_000,
 };
 
 /** What has to happen before My files opens in this browser. */
@@ -566,6 +569,7 @@ export class MyFiles {
    *  account signed in again, it's opened again. */
   private lockIfAway() {
     if (!this.sync || !this.away()) return;
+    this.forgetPast();
     this.h.keys.close();
     this.client.forget();
     this.keysAt = 0;
@@ -687,6 +691,7 @@ export class MyFiles {
       const files = read.files();
       const stay = open.filter((p) => files.delete(p.slice(1).normalize("NFC")));
       this.quiet();
+      this.forgetPast();
       // (first: a file missing here is no removal from then on)
       await sync.forget(files);
       read.forget();
@@ -1092,6 +1097,57 @@ export class MyFiles {
   /** the generation what is said is of */
   private usedAt = -1;
 
+  // ---- looking back: a file's earlier versions (cloud-history.ts)
+  private past: { of: DriveHistory; until: ReturnType<typeof setTimeout> } | null = null;
+  private forgetPast() { if (this.past) clearTimeout(this.past.until); this.past = null; }
+  /** What My files was, read from Cloud (it needs the network). Any tab's: the sync isn't asked, nor in its way. */
+  async history(): Promise<DriveHistory> {
+    const { sync } = this;
+    if (!sync || this.away()) throw new Error("My files isn't open here");
+    if (!this.online()) throw new Error("this browser is offline, and earlier versions are in Cloud");
+    if (!this.past) {
+      const o = await this.h.keys.open(sync.vid).catch((e) => { if (e instanceof NeedsKeys) return null; throw e; });
+      if (!o || this.sync !== sync || this.stopped) throw new Error("My files isn't open here yet");
+      this.past ??= { of: new DriveHistory(o.repo, this.client, sync.vid, () => this.sync === sync && !this.stopped && !this.away()), until: setTimeout(() => {}, 0) };
+    }
+    clearTimeout(this.past.until);
+    this.past.until = setTimeout(() => this.forgetPast(), MY_FILES.pastMs);
+    return this.past.of;
+  }
+  /** The file at `path` ("/a/b.txt") made what it was in `v`, as a new version. What is there now has to be in Cloud
+   *  first, so it stays one of the file's versions: a file with changes Cloud doesn't have is left as it is. Null when it is
+   *  that already; else what undoes it, as long as nobody changed the file since. */
+  async bringBack(path: string, v: Pick<Version, "snapshot" | "path">): Promise<(() => Promise<void>) | null> {
+    const h = await this.history(), bytes = await h.read(v), { sync } = this, rel = path.slice(1).normalize("NFC");
+    if (!sync) throw new Error("My files isn't open here");
+    // (written as a change of the person's: in Cloud for certain only once it is read back)
+    const { files } = sync, write = (files.put ?? files.write) as typeof files.write, to = await sha256(bytes);
+    if (!(await files.owned(rel))) throw new Error("this file isn't in My files yet");
+    for (let tries = 0; tries < 3; tries++) {
+      await this.flush();
+      files.fresh?.();
+      const now = await files.sha(rel);
+      if (now === to) return null;
+      if (now !== null && (await sync.pending()).paths.some((p) => p.normalize("NFC") === rel)) throw new Error("its last changes aren't in Cloud yet; try again once they are");
+      const was = now === null ? null : await h.newest();
+      if (this.away()) throw new Error("My files isn't open here any more");
+      const done = await write(rel, bytes, now);
+      if (done === "unread") throw new Error("this browser can't open that version");
+      // (changed meanwhile, by the person or a sync: looked at again)
+      if (!done) continue;
+      // (read once: a document is known by its text here from now on, the same before and after it is sent)
+      await files.read(rel);
+      const after = await files.sha(rel);
+      return async () => {
+        const changed = () => new Error("it was changed since; what it was is in its earlier versions");
+        if (now === null) { if (!(await files.remove(rel, after))) throw changed(); return; }
+        const before = await h.read({ snapshot: was!, path: rel });
+        if ((await sha256(before)) !== now || (await write(rel, before, after)) !== true) throw changed();
+      };
+    }
+    throw new Error("it keeps changing; try again in a moment");
+  }
+
   private conflictKey() { return `sagebrush-myfiles-conflicts:${this.sync?.vid ?? ""}`; }
   private keptConflicts(): string[] {
     try { const v = JSON.parse(this.store?.get(this.conflictKey()) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
@@ -1192,6 +1248,7 @@ export class MyFiles {
     // (the lock is let go of below: another tab's from then on, until this one has it again)
     this.view = { ...this.view, holder: false };
     this.quiet();
+    this.forgetPast();
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
