@@ -10391,6 +10391,8 @@ def _refcall(*args, **kw):
         elif any(a is _UNASSIGNED for a in args):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
+        if _user_fn(prog):
+            _REFCALL[0] = None  # (the calls in a program's body are none of them this one)
         return f(*args, **kw)
     finally:
         _REFCALL[0] = old
@@ -11571,6 +11573,8 @@ def IsPrime(n, *, Proof=None):
         return False
     if isinstance(n, (_sp.Polynomial, _MFFPoly)):
         _nonzero_poly("IsPrime", n)
+        if isinstance(n, _MFFPoly) and n == 0:
+            raise _arg_error("IsPrime", "Argument 1 is not non-zero")
         return IsIrreducible(n)
     if isinstance(n, _MResElt):
         raise MagmaError("Algorithm not possible for this type of element", "'IsPrime'", True)
@@ -13751,10 +13755,11 @@ def Intseq(n, b=10, s=None):
     return MSeq(d)
 
 
-def Seqint(s, b=10):
+def Seqint(s, b=None):
+    given = (s,) if b is None else (s, b)
+    b = 10 if b is None else b
     if b < 2:
         raise MagmaError("Argument 2 (%d) should be >= 2" % b, "'Seqint'")
-    given = (s,) if b == 10 else (s, b)
     s = list(s)
     if not all(_int(d) for d in s):
         raise _bad_types("Seqint", given)
@@ -14603,7 +14608,10 @@ def Sort(s, f=None):
         return _carry(MSet((items[i] for i in order), kind="indexed", universe=_declared(s)), s)
     # the permutation taking positions in the result to positions in s
     # (keeping a declared universe as the default sort does, CORR-CBA-2)
-    return _multi([_carry(MSeq((items[i] for i in order), _declared(s)), s), Perm(i + 1 for i in order)])
+    done = _carry(MSeq((items[i] for i in order), _declared(s)), s)
+    if _REFCALL[0] is not None and _REFCALL[0][1] == (0,):
+        return done  # (Sort(~S, f): no permutation asked for, nothing printed)
+    return _multi([done, Perm(i + 1 for i in order)])
 
 
 def _index_of(name, s, x):
@@ -17979,7 +17987,7 @@ _FF_SIGS = {
     # (a polynomial over a finite field: NumberField's own message; anything else over one: Bad argument types)
     "NumberField": lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly),
     "Dimension": lambda a: (len(a) == 1 and isinstance(a[0], (_MFFVecSpace, _MFFMatSpace))) or None,
-    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1,
+    "Degree": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFVecSpace)), "Coefficients": _P1, "LeadingCoefficient": _P1, "IsIrreducible": _P1, "IsPrime": _P1,
     "Factorization": _P1, "Factorisation": _P1,
     # (a sequence over a product universe, or over a polynomial ring over a finite field: its universe)
     "Universe": lambda a: (len(a) == 1 and isinstance(_fixed_universe(a[0]), (_MPairUniverse, _MFFPolyRing, _MFFMatSpace))) or None,
@@ -19165,6 +19173,10 @@ def _common_kind(name, args):
     return args
 
 
+# (what Sort(~S) and Reverse(~S) take, by reference; the other intrinsics' calls by reference aren't checked)
+_BY_REF_TYPES = {"Sort": ("SeqEnum", "SetIndx"), "Reverse": ("SeqEnum",)}
+
+
 def _takes(name, args):
     """Whether Magma's intrinsic `name` takes arguments of these types.  True as well where that isn't known: more than
     two arguments, a type the table doesn't have, a name it doesn't have."""
@@ -19204,7 +19216,11 @@ def _guarded(name, f):
                 continue  # the sequence's universe checks the new element
             if isinstance(a, (_MCoeffPoly, _MCoeffPolyRing, _MMRing, _MMPoly, _MMIdeal)) and name not in a._intrinsics:
                 raise MagmaError("%s of this polynomial or its ring is not supported yet" % name, "'%s'" % name)
-        if tuple(map(type, args)) not in taken and _REFCALL[0] is None:
+        by_ref = _REFCALL[0] is not None and _REFCALL[0][0] is intrinsic
+        if by_ref:
+            if name in _BY_REF_TYPES and args and _dispatch_type(args[0]) not in _BY_REF_TYPES[name]:
+                raise _bad_types(name, args, _call_pos(name))
+        elif tuple(map(type, args)) not in taken:
             if not _takes(name, args):
                 raise _bad_types(name, _common_kind(name, args), _call_pos(name))
             if all(type(a) in _ONE_TYPE for a in args):
