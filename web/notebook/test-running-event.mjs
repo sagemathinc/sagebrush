@@ -176,6 +176,12 @@ try {
       (kind !== "insertAway" || [v.detached, v.record, v.editor.cells, v.exported].every((cs) => cs[1].outputs[1]?.execution_count === 2)),
       `${kind}: renumber the original result at its current position before reopen`, v);
   }
+  for (const kind of ["readOnly", "readOnlyOther"]) {
+    const v = r.late[kind], [rev, n] = v.before;
+    check(J(n) === '["9"]' && J(v.held) === J(v.before), `${kind}: nothing is stored while the notebook is read-only`, v);
+    check(J(v.after) === J(kind === "readOnly" ? [rev + 1, ["1"]] : v.before) && J(v.later) === J(v.after),
+      kind === "readOnly" ? "readOnly: the number shown is stored once it can be edited, once" : "readOnlyOther: another notebook opened meanwhile: the first one's record stays as it was", v);
+  }
   const recovery = r.late.recover;
   check(recovery.attempts === 2 && recovery.copy?.outputs[0].text === "[1] 2\n" &&
     [recovery.first, recovery.editor].every((v) => !v.parked && v.states[0] !== "ok" && !v.cells[0].outputs.length) &&

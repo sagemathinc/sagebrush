@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=10 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=10 runner=bun chrome
 // A notebook of a paired host in the Agents page's next UI, run on that host (page/host-kernel.ts), in headless Chrome
 // against the assembled host (host/src/main.ts) and the built sagebrush program (build/cli/pyjs.cjs). A cell runs in the
 // notebook's folder on the host, and what it prints is saved to the host's file. Stop interrupts it and keeps its
@@ -266,6 +266,23 @@ try {
   await sleep(500);
   await ev(`__cut(false)`);
   ok("HN-drop-queued", await seen(`${out("where")}.trim() === "sees it: True"`, 40000), "a cell run while it's away runs when it's back", await ev(out("where")));
+
+  // (away for longer: it takes no typing then, and says so where "Saved" is, nothing else moving; also on a narrow pane)
+  for (const [at, width] of [["", 1600], ["-narrow", 390]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(`!!${nb} && /^Saved in lab box$/.test(${word("hnb-saved")})`, 15000);
+    // (the result of the cell run last is in the file: written half a second after it ends)
+    for (let was = "", since = Date.now(); Date.now() - since < 1500; await sleep(50)) { const now = readFileSync(file, "utf8"); if (now !== was) { was = now; since = Date.now(); } }
+    const places = () => ev(`JSON.stringify([document.querySelector("#artifacts .hnb-saved").offsetTop, document.querySelector("#artifacts .hnb-saved").offsetHeight])`), was = await places();
+    const locked = `${cell("first")}.querySelector("textarea").readOnly`;
+    await ev(`__cut(true)`);
+    ok(`HN-away${at}`, (await seen(`/^Read only while lab box is away$/.test(${word("hnb-saved")}) && ${locked}`, 20000)) && (await places()) === was, "its host away: the notebook says it's read only now, in the same place", [await ev(word("hnb-saved")), await ev(locked), was, await places()]);
+    ok(`HN-away${at}-nothing`, !(await seen(`/Not saved/.test(document.querySelector("#artifacts").innerText)`, 1500)), "…nothing was typed, so nothing is said not to be saved", await ev(`document.querySelector("#artifacts").innerText.match(/.*Not saved.*/)?.[0] ?? ""`));
+    await shot(`away${at}`);
+    await ev(`__cut(false)`);
+    ok(`HN-away${at}-back`, await seen(`/^Saved in lab box$/.test(${word("hnb-saved")}) && !${locked}`, 40000), "…back: it takes typing again, and says it's saved", [await ev(word("hnb-saved")), await ev(locked)]);
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // ---- the page reloaded: the same kernel, with its variables
   const before = JSON.parse(readFileSync(join(hostOpts.dir, "kernels.json"), "utf8"));
