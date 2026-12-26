@@ -1185,7 +1185,8 @@ jobs:
       # (the sync allow-list logic, web/sync/env.ts, is one file for both servers: the hosted one imports it)
       - name: the hosted sync server's suites, and its wire check (web-sync.10)
         if: matrix.shard == 'hosted-sync'
-        timeout-minutes: 30
+        # (26 to 30 minutes on Dec 26 2026, with My files' suites grown; 30 cut off runs whose 30 suites had all passed; the job has 40)
+        timeout-minutes: 37
         run: |
           node scripts/web-tests.mjs run web-sync.10
           node web/cloud/sync/check-wire.mjs
