@@ -198,7 +198,7 @@ def test_choices():
     ok('choices', z == 0)
     z = call('^', cplx([None]), cplx([1 + 1j])).data[0]
     ok('choices', z.real != z.real and call('^', cplx([None]), dbl([2])).data == [None] and call('^', cplx([None]), dbl([0])).data == [1])
-    ok('choices', refused(call, '^', cplx([1.5 + 1j]), dbl([4e7])) and call('^', cplx([1.0 + .001j]), dbl([33554432])).data[0] is not None)
+    ok('choices', abs(call('^', cplx([.6 + .8j]), dbl([1e8])).data[0] - (0.09437934 - 0.9955363j)) < 1e-7 and call('^', cplx([1.0 + .001j]), dbl([33554432])).data[0] is not None)
     s = Session()
     v = call('%%', dbl([7, 8, 9]), dbl([2, 5]), s=s)
     ok('choices', v.data == [1, 3, 1] and len(s.warnings) == 1)

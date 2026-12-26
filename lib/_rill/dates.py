@@ -538,7 +538,9 @@ def print_value(x, write, opts, quote=True):
         with _print_reservation(_unclassed(x)):
             # (a one-cell matrix prints as a matrix, R 4.5.3)
             if len(x.data) == 1 and "dim" not in x.attrs:
-                write("Time difference of %s %s\n" % (fmt.format_real(x.data, opts.digits, opts.scipen)[0], unit))
+                shown = (fmt.format_complex(x.data, opts) if x.type == "complex"
+                         else fmt.format_real(x.data, opts.digits, opts.scipen))
+                write("Time difference of %s %s\n" % (shown[0], unit))
             else:
                 shown, heading = _unclassed(x), None
                 dim, dimnames = x.attrs.get("dim"), x.attrs.get("dimnames")

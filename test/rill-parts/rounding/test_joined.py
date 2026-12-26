@@ -9,6 +9,7 @@ from _rill import packed
 from _rill.operators import OPERATORS
 from _rill.parts.rounding import edges, joined
 from _rill.values import Lang, sym
+from by_decimals import _pi, polar_power
 from rill_stub import NotSupported, RError, RVector, Session, chr_, dbl, int_, lgl
 
 count, failed = 0, []
@@ -84,9 +85,92 @@ for size, bits in TIES.items():
         x = float(f"{k}5e{size}")
         same = (edges._signifier(float(len(str(k))))(x) > x) == (ups[k - 1] == "1")
         ok(same == (x != 2.455e-06), ("signif, tie", x))     # (R takes that one up: DIFFERENCES.md)
+# R48, whole numbers half way between two multiples of 10^d, (2j+1) * 5 * 10^(d-1) for j = 0, 1, ...: here the even multiple;
+# R 4.5.3 gives the same for the first 1,600 with d = 1 to 4, 6 to 8, 10, 12 to 14 and 16, and goes these ways with the
+# others (a bit is 1 where its result is above x; with d = 18 as far as doubles are exact)
+HALVES = {
+    5: ("fdf7fd5fffd555fffffff55555557fffffffffffff555555555555555fffffffffffffffffffffffffff555555555555555555555555555555ff"
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffff555555555555555555555555555555555555555555555555555555555557ffff"
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff555555555555"
+        "5555555555555555555555555555555555555555555555555555"),
+    9: ("fdd5d557f5555557fd5555555555557fffd55555555555555555555555555ffffffff55555555555555555555555555555555555555555555555"
+        "5555557ffffffffffffffd5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555"
+        "5555555555555ffffffffffffffffffffffffffffff5555555555555555555555555555555555555555555555555555555555555555555555555"
+        "5555555555555555555555555555555555555555555555555555"),
+    11: ("55555155550555555555005555555555555555550000555555555555555555555555555555555555400000005555555555555555555555555555"
+         "55555555555555555555555555555555555555555555500000000000000055555555555555555555555555555555555555555555555555555555"
+         "55555555555555555555555555555555555555555555555555555555555555555555555555555555555555555540000000000000000000000000"
+         "0000555555555555555555555555555555555555555555555555"),
+    15: ("ffdff57ffd555fffffd5555557ffffffffffd555555555555557ffffffffffffffffffffd555555555555555555555555555555fffffffffffff"
+         "ffffffffffffffffffffffffffffd5555555555555555555555555555555555555555555555555555555555555ffffffffffffffffffffffffff"
+         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffd55555555555555555555555555555555555555555555555555555555555"
+         "5555555555555555555555555555555555555555555555555555"),
+    17: ("5df57f555fff555555fffffd555555555555ffffffffffd5555555555555555555555557ffffffffffffffffffffd55555555555555555555555"
+         "555555555555555555555555555fffffffffffffffffffffffffffffffffffffffffd55555555555555555555555555555555555555555555555"
+         "5555555555555555555555555555555555555555555555555555557fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+         "fffffffffffffffffffff5555555555555555555555555555555"),
+    18: ("fdd7f55ffd55557fffd5555555557ffffffff555555555555555555557ffffffffffffffff55555555555555555555555555555555555555557f"
+         "ffffffffffffffffffffffffffffffff555555555555555555555555555555555555555555555555555555555555555555555555555555555fff"
+         "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+}
+OTHERWISE = {5: 436, 9: 126, 11: 119, 15: 338, 17: 334, 18: 269}
+for d in range(1, 19):
+    n = 4 * len(HALVES[d]) if d in HALVES else 1600
+    theirs = f"{int(HALVES[d], 16):0{n}b}" if d in HALVES else "01" * 800
+    rule, differ = edges._rounder(float(-d)), 0
+    for j in range(n):
+        x = (2 * j + 1) * 5 * 10 ** (d - 1)
+        got = rule(float(x))
+        ok(got == float((j + j % 2) * 10 ** d), ("round, tie", x, -d))
+        differ += (got > x) != (theirs[j] == "1")
+    ok(differ == OTHERWISE.get(d, 0), ("round, ties R takes the other way", -d, differ))
 for i in range(4000):                                        # S24: x itself with more than 22 digits
     x = any_double()
     ok(all(edges._signifier(d)(x) == x for d in (22.5, 23.0, 30.0, 1e10, math.inf)), ("signif, many digits", x))
+
+
+def part():
+    how = rnd.randrange(7)
+    return (rnd.gauss(0, 1) if how == 0 else float(rnd.randint(-9, 9)) if how == 1 else rnd.choice((1, -1)) * 10 ** rnd.uniform(-60, 60) if how == 2
+            else round(rnd.uniform(-20, 20), 2) if how == 3 else rnd.choice((0.0, -0.0, 1.0, -1.0, 0.5, 2.0, 1 / 3)) if how == 4 else any_double() if how == 5
+            else 1 + rnd.choice((1, -1)) * 10 ** rnd.uniform(-16, -3))
+
+
+def exactly(z, w=None):
+    a, b, s = edges._gauss(z)
+    if w is None:
+        return edges._whole_power(a, b, s, 2)
+    c, d, t = edges._gauss(w)
+    size = c * c + d * d
+    return complex(edges._scaled(a * c + b * d, size, t - s), edges._scaled(b * c - a * d, size, t - s))
+
+
+# P26, P27: pairs of doubles and numbers in units of 2^-160 beside the exact way: the same double, or no answer
+sure = [0, 0, 0]
+for i in range(6000):
+    z, w = complex(part(), part()), complex(part(), part())
+    if w == 0 or z == 0:
+        continue
+    for k, got, want in ((0, edges._paired_quotient(z, w), exactly(z, w)), (1, edges._paired_square(z), exactly(z))):
+        ok(got is None or repr(got) == repr(want), (("/", "^2")[k], z, w))
+        sure[k] += got is not None
+    if i % 40 == 0 and max(abs(w.real), abs(w.imag)) < 1e9:
+        a, b, _ = edges._gauss(z)
+        ok(repr(edges._polar_power(z, a, b, w)) == repr(polar_power(z, a, b, w)), ("^", z, w))
+for z in (3 + 4j, -2 - 1.5j, 0.3 + 0.7j, complex(-2, -0.0), complex(-2, 0.0), 5j, 1 + 1j, 1e-200 + 1e200j):
+    for w in (0.5 + 0j, 1 / 3 + 0j, 2 - 1j, -0.25 + 3j, 1000.5 + 0j):
+        a, b, _ = edges._gauss(z)
+        ok(repr(edges._near_power(z, a, b, w, 160)) == repr(polar_power(z, a, b, w)), ("^", z, w))        # the fewest places are enough
+ok(sure[0] > 2400 and sure[1] > 3000, sure)
+import decimal
+with decimal.localcontext(decimal.Context(prec=70)):
+    for made, value in zip(edges._half_pi_and_log_2(160), (_pi(65) / 2, decimal.Decimal(2).ln())):
+        ok(abs(made - int(value * 2 ** 160)) <= 2, "pi/2 and log 2")
+for z, w in ((1 + 1e-300j, 2.5), (1 + 1e-16j, 1e15 + 3j), (.6 + .8j, 1e300), (1j, 1e300 + 1j), (1j, 2.5 + 2j), (-1 + 0j, 3 + 2j), (1 + 1e-300j, 1e299j),
+             (3 + 4j, 700.5), (1e-300 + 1e-320j, 1e15j), (2 + 0j, 1e-300j), (1e308 + 1e308j, .5), (5e-324 + 0j, 1 / 3), (.6 + .8j, 1.7e308 + 1e-300j),
+             (1.46 - 2.2446391759864362e+244j, 1100), (1j, -5.3e-202 - 7.9e34j), (1e222 + 1.22j, 7.86e24), (2 - 2j, 1.8455316907652936e20 + 5.7e-137j)):
+    a, b, _ = edges._gauss(z)                                # far ends: more places, the same double
+    ok(repr(edges._polar_power(z, a, b, complex(w))) == repr(polar_power(z, a, b, complex(w))), ("^, far ends", z, w))
 
 
 def series(start):

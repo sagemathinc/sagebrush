@@ -315,9 +315,10 @@ def _digits_function(name, start, single, single_complex):
         kind = 'complex' if x.type == 'complex' else 'double'
         with reserve(size, kind):
             if kind == 'complex':
-                if any(type(z) is PartNA for z in x.data):
+                if any(type(z) is PartNA and not _plain_na(z, False) for z in x.data):
                     raise NotSupported(f'{name}() of a complex number with one missing part')
-                data = [single_complex(x.data[i % n], wanted[i % m]) for i in range(size)]
+                data = [single_complex(z, d) if type(z) is not PartNA else None if d is None and name == 'round' else z             # P25
+                        for z, d in ((x.data[i % n], wanted[i % m]) for i in range(size))]
             else:
                 values = x.data if x.type == 'double' else _as_floats(x)
                 rules = {}
@@ -355,6 +356,76 @@ def _scaled(n, d, shift):
     return quotient(n << shift, d) if shift >= 0 else quotient(n, d << -shift)
 
 
+def _halves(x):
+    """x as the sum of two doubles whose products are exact (Dekker).  P26"""
+    t = 134217729.0 * x
+    t -= t - x
+    return t, x - t
+
+
+def _products(p, q, r, s):
+    """p*q + r*s as (nearest double, what is missing, |p*q| + |r*s|), each of p, q, r, s given with its halves.  P26"""
+    x, xh, xl = p
+    y, yh, yl = q
+    one = x * y
+    rest = xl * yl - (((one - xh * yh) - xl * yh) - xh * yl)
+    x, xh, xl = r
+    y, yh, yl = s
+    two = x * y
+    rest += xl * yl - (((two - xh * yh) - xl * yh) - xh * yl)
+    total = one + two
+    back = total - one
+    return total, ((one - (total - back)) + (two - back)) + rest, abs(one) + abs(two)
+
+
+def _paired_quotient(z, w):
+    """z/w by pairs of doubles, None if a part isn't sure or a number is very large or small.  P26"""
+    p, q, r, t = z.real, z.imag, w.real, w.imag
+    if not t:                                           # one division for each part
+        return complex(p / r if p else 0.0, q / r if q else 0.0)
+    if not r:
+        return complex(q / t if q else 0.0, -p / t if p else 0.0)
+    if (p and not 1e-70 < abs(p) < 1e70 or q and not 1e-70 < abs(q) < 1e70
+            or not 1e-70 < abs(r) < 1e70 or not 1e-70 < abs(t) < 1e70):
+        return None
+    a, b, c, d = (p, *_halves(p)), (q, *_halves(q)), (r, *_halves(r)), (t, *_halves(t))
+    size, low, _ = _products(c, c, d, d)
+    sh, sl = _halves(size)
+    out = []
+    for n, rest, terms in (_products(a, c, b, d), _products(b, c, a, (-t, -d[1], -d[2]))):
+        if not n and not rest:
+            out.append(0.0)                             # D2
+            continue
+        q = n / size
+        qh, ql = _halves(q)
+        one = q * size
+        left = (n - one) - (ql * sl - (((one - qh * sh) - ql * sh) - qh * sl))
+        off = (left + (rest - q * low)) / size
+        blur = terms / size * 1e-29
+        part = q + (off - blur)
+        if part != q + (off + blur):
+            return None
+        out.append(part)
+    return complex(*out)
+
+
+def _paired_square(z):
+    """z^2 by pairs of doubles, None as above.  P26"""
+    a, b = z.real, z.imag
+    if a and not 1e-130 < abs(a) < 1e130 or b and not 1e-130 < abs(b) < 1e130:
+        return None
+    ah, al = _halves(a)
+    bh, bl = _halves(b)
+    n, rest, terms = _products((a, ah, al), (a, ah, al), (b, bh, bl), (-b, -bh, -bl))
+    blur = terms * 1e-29
+    part = n + (rest - blur)
+    if part != n + (rest + blur):
+        if n or rest:
+            return None
+        part = 0.0
+    return complex(part, (a + a) * b + 0.0)
+
+
 def _real_ratio(x, y):
     """x/y of doubles, y a zero"""
     if x == 0 or x != x:
@@ -377,6 +448,9 @@ def complex_quotient(z, w):
     if w == 0:                                          # D3, D8
         return complex(_real_ratio(z.real, w.real), _real_ratio(z.imag, w.real))
     if _finite(z) and _finite(w):                       # D1
+        near = _paired_quotient(z, w)
+        if near is not None:
+            return near
         a, b, s = _gauss(z)
         c, d, t = _gauss(w)
         size = c * c + d * d
@@ -400,65 +474,6 @@ def complex_quotient(z, w):
 
 # ---------------------------------------------------------------- complex powers
 
-LARGEST = 2.0 ** 25                                     # P10
-_pi_store = {}
-
-
-def _pi(digits):
-    """P5"""
-    if digits not in _pi_store:
-        import decimal
-        one = 10 ** (digits + 10)
-
-        def arc(n):
-            total = term = one // n
-            k, sign = 1, 1
-            while term:
-                term //= n * n
-                k, sign = k + 2, -sign
-                total += sign * (term // k)
-            return total
-        with decimal.localcontext() as c:
-            c.prec = digits + 5
-            _pi_store[digits] = decimal.Decimal(4 * (4 * arc(5) - arc(239))) / one
-    return _pi_store[digits]
-
-
-def _arc_tangent(t):
-    """For 0 <= t <= 1 in the current precision."""
-    import decimal
-    turns = 0
-    while t > decimal.Decimal('0.05'):
-        t = t / (1 + (1 + t * t).sqrt())
-        turns += 1
-    square, total, power, k = t * t, t, t, 1
-    while True:
-        power = -power * square
-        k += 2
-        new = total + power / k
-        if new == total:
-            return total * 2 ** turns
-        total = new
-
-
-def _sine_cosine(r):
-    """For |r| < 0.8 in the current precision."""
-    import decimal
-    square = r * r
-    results = []
-    for term, k in ((r, 1), (decimal.Decimal(1), 0)):
-        total = term
-        while True:
-            term = -term * square / ((k + 1) * (k + 2))
-            k += 2
-            new = total + term
-            if new == total:
-                break
-            total = new
-        results.append(total)
-    return results
-
-
 def _repeated_squaring(a, b, k):
     """(a + bi)^k for whole a, b and k >= 1, exactly, from the highest bit down.  P2"""
     p, q = a, b
@@ -478,87 +493,86 @@ def _whole_power(a, b, s, k):
     return complex(_scaled(p, size, -s * k), _scaled(-q, size, -s * k))
 
 
-def _log_modulus(square):
-    """Half the logarithm of the exact squared modulus, in the current precision.  P15"""
-    import decimal
-    import fractions
-    def number(q):
-        return decimal.Decimal(q.numerator) / decimal.Decimal(q.denominator)
-    e = square - 1
-    if abs(e) > fractions.Fraction(1, 8):
-        return number(square).ln() / 2
-    t = number(e / (2 + e))
-    total, power, k = t, t, 1
-    while t:
-        power *= t * t
-        k += 2
-        new = total + power / k
-        if new == total:
-            break
-        total = new
-    return total
+_constants = {}
+
+
+def _half_pi_and_log_2(places):
+    """In units of 2^-places.  P5"""
+    if places not in _constants:
+        def series(n, sign):                            # of atan(1/n) with -1, of artanh(1/n) with 1
+            total, term, k, turn = 0, (1 << places + 16) // n, 1, 1
+            while term:
+                total += turn * term // k
+                term, k, turn = term // (n * n), k + 2, turn * sign
+            return total
+        _constants[places] = 8 * series(5, -1) - 2 * series(239, -1) >> 16, 2 * series(3, 1) >> 16
+    return _constants[places]
+
+
+def _exponential(x, y, places):
+    """exp(x + iy) in units of 2^-places, as (real part, imaginary part, k), to be multiplied by 2^k.  P27"""
+    half_pi, log_2 = _half_pi_and_log_2(places)
+    k, turn = (2 * x + log_2) // (2 * log_2), (2 * y + half_pi) // (2 * half_pi)
+    x, y = x - k * log_2 >> 7, y - turn * half_pi >> 7
+    re_, im_, p, q, n = 1 << places, 0, 1 << places, 0, 0
+    while not (-2 < p < 2 and -2 < q < 2):
+        n += 1
+        p, q = (p * x - q * y) // n >> places, (p * y + q * x) // n >> places
+        re_ += p
+        im_ += q
+    for _ in range(7):
+        re_, im_ = (re_ - im_) * (re_ + im_) >> places, re_ * im_ >> places - 1
+    re_, im_ = ((re_, im_), (-im_, re_), (-re_, -im_), (im_, -re_))[turn % 4]
+    return re_, im_, k
+
+
+def _near_power(z, a, b, w, places):
+    """exp(w log z) with this many places and a bound for the error, None if that leaves two doubles.  P3, P27"""
+    one = 1 << places
+    e = math.frexp(max(abs(z.real), abs(z.imag)))[1]
+    x, y = ((n << places - e) // d if e < places else n // (d << e - places) for n, d in map(float.as_integer_ratio, (z.real, z.imag)))
+    first = x / one, math.copysign(y / one, z.imag)
+    log, angle = (int(v * 2.0 ** 60) << places - 60 for v in (math.log(math.hypot(*first)), math.atan2(first[1], first[0])))
+    size = places
+    while 3 * size > 2 * places + 10:                   # z / exp(log + i angle) is 1 + a tiny rest, whose cube is lost
+        p, q, k = _exponential(-log, -angle, places)
+        p, q = (x * p - y * q >> places - k) - one, x * q + y * p >> places - k
+        log += p - ((p - q) * (p + q) >> places + 1)
+        angle += q - (p * q >> places)
+        size = max(abs(p), abs(q)).bit_length()
+    unit = a * b == 0 and abs(z.real + z.imag) == 1
+    log = 0 if unit else log + e * _half_pi_and_log_2(places)[1]
+    (u, below), (v, under) = w.real.as_integer_ratio(), w.imag.as_integer_ratio()
+    growth = u * log // below - v * angle // under
+    if growth < -800 * one:                             # below half the smallest double
+        return 0j
+    turned = u * angle // below + v * log // under
+    exact = False
+    if (v == 0 or unit) and (a * b == 0 or abs(a) == abs(b)):                       # P4: one part may be exactly 0
+        turn, rest = divmod(u * round(4 * math.atan2(z.imag, z.real) / math.pi), 2 * below)
+        if rest == 0:
+            turned, exact = turn * _half_pi_and_log_2(places)[0], True
+    p, q, k = _exponential(min(growth, places + 1200 << places), turned, places)
+    blur, parts = int(abs(w.real) + abs(w.imag)) + 2 << 26, []
+    for n in (p, q):
+        if n == 0 and exact:
+            parts.append(0.0)
+            continue
+        low, high = _scaled(n - blur, 1, k - places), _scaled(n + blur, 1, k - places)
+        if abs(n) <= blur or low != high:
+            return None
+        parts.append(low)
+    return complex(*parts)
 
 
 def _polar_power(z, a, b, w):
-    """exp(w log z) with guard digits.  P3, P4"""
-    import decimal
-    import fractions
-    D = decimal.Decimal
-    u, v = fractions.Fraction(w.real), fractions.Fraction(w.imag)
-    eighth = None                                       # angle of z in units of pi/4, if whole
-    if b == 0:
-        eighth = 0 if a > 0 else int(math.copysign(4, z.imag))
-    elif a == 0:
-        eighth = 2 if b > 0 else -2
-    elif abs(a) == abs(b):
-        eighth = (1 if a > 0 else 3) * (1 if b > 0 else -1)
-    unit = abs(z.real) in (0, 1) and abs(z.imag) in (0, 1) and abs(z.real) + abs(z.imag) == 1
-    size = max(abs(w.real), abs(w.imag))
-    spent = max(0, math.frexp(size)[1] * 3 // 10)       # digits the exponent's size uses up
-    guard = 50 + spent
-    n, d = z.real.as_integer_ratio(), z.imag.as_integer_ratio()
-    while guard < 2000:
-        with decimal.localcontext(decimal.Context(prec=guard, Emax=decimal.MAX_EMAX, Emin=decimal.MIN_EMIN)):
-            pi = _pi(guard)
-            x, y = D(n[0]) / D(n[1]), D(d[0]) / D(d[1])
-            square = fractions.Fraction(z.real) ** 2 + fractions.Fraction(z.imag) ** 2
-            log = _log_modulus(square)
-            if eighth is not None:
-                angle = eighth * pi / 4
-            else:
-                low, high = sorted((abs(x), abs(y)))
-                angle = _arc_tangent(low / high)
-                if abs(y) > abs(x):
-                    angle = pi / 2 - angle
-                if x < 0:
-                    angle = pi - angle
-                if y < 0:
-                    angle = -angle
-            du, dv = D(u.numerator) / D(u.denominator), D(v.numerator) / D(v.denominator)
-            growth = du * log - dv * angle
-            if growth < -800:                           # below half the smallest double
-                return 0j
-            if size > LARGEST and not (unit and v == 0 and u.denominator == 1):
-                raise NotSupported('a complex power with an exponent this large')
-            exact = eighth is not None and v * (not unit) == 0
-            if exact:
-                quarters = u * eighth / 2               # the angle in units of pi/2
-                turn = round(quarters)
-                rest = quarters - turn
-                r = D(rest.numerator) / D(rest.denominator) * pi / 2
-            else:
-                whole = du * angle + dv * log
-                turn = int((whole / (pi / 2)).to_integral_value())
-                r = whole - turn * (pi / 2)
-                one_term = turn == 0 and (v == 0 or u == 0 or eighth == 0)
-                if not one_term and abs(r) < D(10) ** (spent + 29 - guard):
-                    guard *= 2                          # lost too much; again with more
-                    continue
-            sine, cosine = _sine_cosine(r)
-            re_, im_ = ((cosine, sine), (-sine, cosine), (-cosine, -sine), (sine, -cosine))[turn % 4]
-            scale = min(growth, D(100000)).exp()
-            parts = [0.0 if p == 0 else float(p * scale) for p in (re_, im_)]
-            return complex(*parts)
+    """z^w, with more places as long as two doubles are left.  P27"""
+    places = 160 + max(0, math.frexp(max(abs(w.real), abs(w.imag)))[1] - 30)
+    while places < 8000:
+        found = _near_power(z, a, b, w, places)
+        if found is not None:
+            return found
+        places *= 2
     raise NotSupported('a complex power whose angle is this close to an axis')
 
 
@@ -582,13 +596,10 @@ def _infinite(z):
 
 
 def _logarithm(z):
-    """log z as annex G has it.  P16; for finite z from the exact squared modulus, P22"""
-    import decimal
-    import fractions
+    """log z as annex G has it; of a finite z's modulus the sign is enough beside an exponent that isn't finite.  P16, P22"""
     if _finite(z):
-        with decimal.localcontext(decimal.Context(prec=40, Emax=decimal.MAX_EMAX, Emin=decimal.MIN_EMIN)):
-            square = fractions.Fraction(z.real) ** 2 + fractions.Fraction(z.imag) ** 2
-            size = float(_log_modulus(square)) or (square > 1) * 5e-324 - (square < 1) * 5e-324      # never 0 unless it is
+        a, b, s = _gauss(z)
+        size = float(_sign(a * a + b * b - (1 << 2 * s)))
     else:
         size = INF if _infinite(z) else NAN
     return complex(size, math.atan2(z.imag, z.real))
@@ -628,6 +639,8 @@ def complex_power(z, w, real_exponent=False):
         return _limit_power(z, w)
     if z == 1 and math.copysign(1, z.imag) > 0:         # P13
         return 1 + 0j
+    if w == 2 and (near := _paired_square(z)) is not None:
+        return near
     a, b, s = _gauss(z)
     if w.imag == 0 and abs(w.real) <= 1024 and w.real == math.floor(w.real):
         k = int(w.real)
@@ -640,7 +653,8 @@ def complex_power(z, w, real_exponent=False):
 
 
 def _shows_parts(name, x, y, real_x):
-    """Whether one missing part of an operand leaves the other part of the result defined, or NaN, in R: refused.  P24"""
+    """Whether one missing part of an operand leaves the other part of the result defined, or NaN, in R: refused, but for a
+    plain NA.  P24"""
     missing_x, missing_y = type(x) is PartNA, type(y) is PartNA
     if not (missing_x or missing_y or name == '/' and x is None and real_x):
         return False
@@ -655,6 +669,25 @@ def _shows_parts(name, x, y, real_x):
     if missing_x:
         return missing_y or y is not None and y == 1
     return x is not None and (x == 0 or _infinite(complex(x)))
+
+
+def _plain_na(v, real):
+    """Whether v is an NA as one writes it, real or made complex: its imaginary part is 0"""
+    return v is None and real or type(v) is PartNA and v.na == 'r' and v.imag == 0
+
+
+def _beside_plain_na(name, x, y, real_x, real_y):
+    """x / y or x ^ y if one is a plain NA and the other a complex number, a plain NA or missing altogether.  P25"""
+    one, two = (None if v is None or type(v) is PartNA else complex(v) for v in (x, y))
+    if name == '^':
+        if two == 1 and _plain_na(x, real_x):
+            return cplx_of(None, 0.0)
+        return complex_power(one, two, _plain_na(y, real_y))
+    if one is None:
+        if two is None or not _plain_na(x, real_x):
+            return None
+        return cplx_of(None, NAN) if two == 0 else cplx_of(NAN, None) if two != two or abs(two.real) == INF == abs(two.imag) else None
+    return complex(NAN, NAN) if one.imag != one.imag else cplx_of(None, NAN) if one.real != one.real else None
 
 
 # ---------------------------------------------------------------- %% and %/%
@@ -797,13 +830,19 @@ def _values(name, call, sess, a, b):
         left = a.data if na == n else [a.data[i % na] for i in range(n)]
         right = b.data if nb == n else [b.data[i % nb] for i in range(n)]
         if several:
-            real = b.type != 'complex'
-            if any(_shows_parts(name, x, y, a.type != 'complex') for x, y in zip(left, right)):                     # P24
-                raise NotSupported(f'the operator {name} for a complex number with one missing part and this other operand')
-            left, right = _as_complex(RVector(a.type, left)), _as_complex(RVector(b.type, right))
-            if name == '/':
-                return kind, [complex_quotient(x, y) for x, y in zip(left, right)]
-            return kind, [complex_power(x, y, real) for x, y in zip(left, right)]
+            real_a, real_b = a.type != 'complex', b.type != 'complex'
+            f = complex_quotient if name == '/' else complex_power
+            if not any(v is None or type(v) is PartNA for operand in (left, right) for v in operand):
+                return kind, [f(complex(x), complex(y)) for x, y in zip(left, right)]
+            data = []
+            for x, y in zip(left, right):
+                if x is not None and y is not None and type(x) is not PartNA and type(y) is not PartNA:
+                    data.append(f(complex(x), complex(y)))
+                    continue
+                if not all(type(v) is not PartNA or _plain_na(v, False) for v in (x, y)) and _shows_parts(name, x, y, real_a):      # P24
+                    raise NotSupported(f'the operator {name} for a complex number with one missing part and this other operand')
+                data.append(_beside_plain_na(name, x, y, real_a, real_b))
+            return kind, data
         if not counted:
             made = vector_ops.binary(sess, call, name, RVector(a.type, left, None), RVector(b.type, right, None))
             return made.type, made.data
@@ -1437,9 +1476,3 @@ def _operator(name):
             sess.warn(message, its_call)
         return result
     return function
-
-
-def _as_complex(v):
-    if v.type == 'complex':
-        return [None if e is None or type(e) is PartNA else complex(e) for e in v.data]
-    return [None if e is None else complex(float(e), 0.0) for e in v.data]
