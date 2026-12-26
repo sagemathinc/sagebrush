@@ -8,7 +8,7 @@
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
-import { cases, round } from "./marks-model.mjs";
+import { cases, KINDS, round } from "./marks-model.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
@@ -31,11 +31,23 @@ if (!process.argv.includes("--plant")) {
     if (process.env.LOG) console.log(bad.log.join("\n"));
     process.exit(1);
   }
+  // (the rarest of them comes about eight times in a thousand rounds)
+  const never = ROUNDS < 400 ? [] : KINDS.filter((k) => !count[k] && (ROUNDS >= 2000 || k !== "in Trash again"));
+  if (never.length) { console.log(`FAIL no round came to: ${never.join("; ")}`); process.exit(1); }
   console.log(`ok ${ROUNDS} rounds`);
   if (process.env.SEED) process.exit(0);
 }
 // (each fault, and a seed near which it is found: the cases, then rounds from there on until it is)
 const PLANTS = [
+  ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
+  ["…or after one that was cut short", "this.rested = false;", "", 15323665],
+  ["…or of one a commit without an answer was to delete", "!unanswered.has(p) && ", "", 1],
+  ["a cleared list's record keeps the sum of all its marks", "marks.filter((m) => m.trashed || m.path !== m.mark.at)", "marks", 1],
+  ["a path whose entry this sync moved counts as a loss", "this.moved(m.at, tokenOf(m), null, true);", "void 0;", 1],
+  ["…or its name here for the volume's own", "tokenOf(m), null, true)", "tokenOf(m), null)", 1],
+  ["…or that the volume has it is forgotten", "files[at] = was;", "void 0;", 6208211],
+  ["…or is, once the record is kept again", "if (!m.sent || m.was === null || b.files[at] !== m.was)", "", 10224908],
+  ["what a file's contents fetched since are isn't known for the volume's", "states.includes(t) && !states.includes(sha) ? [...states, sha] : states", "states", 1],
   ["the marks aren't compared with the record's sum", 'sumOf(tokens.values()) === (base?.cloud ?? "")', "true", 1],
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
   ["one put back from Trash is still taken for the volume's", "|| !!drop && !(m.at in agreed) && !drop.has(m.at)", "", 948339],
@@ -43,8 +55,8 @@ const PLANTS = [
   ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],
   ["what was fetched here is the account's only at the path it was listed at", "took.has(identOf(e))", "changes.some((c) => c.was.id === identOf(e) && at(c.was.path) === e.path)", 1],
   ["a copy with marks and no record can't be let go of", "if (p in (base?.owed", "if (p in (base.owed", 1],
-  ["the marks aren't changed once a commit is made", "if (marks.length || by.size)", "if (false)", 1],
-  ["…or once one is found to have landed", "await this.stamp(landed.sent, were);", "", 1],
+  ["the marks aren't changed once a commit is made", "marks.length || by.size ? await this.stamp(sent) : []", "[]", 1],
+  ["…or once one is found to have landed", "await this.stamp(landed.sent, were, marked.agree)", "[]", 1],
   ["…or are changed again by a commit already told", " && was.mark.v !== sent.snapshot", "", 1],
   ["a mark goes on standing for what the volume has changed", "await this.outdated(marks.some(({ mark: m }) => !m.out && !(m.at in agreed)) ? null : marks, agreed, undefined, new Set(drop));", "", 1],
   // (either of the two is enough by itself)
@@ -52,7 +64,8 @@ const PLANTS = [
   ["…or for what was deleted here as the volume let go of it", "if (back.size)", "if (false)", 1],
   ["…or for one whose contents came in just then", "m.sha !== undefined && !m.out && tokenOf(m) === local.get(path)", "false", 1],
   ["…and were written since", "(away || of) && agreed", "away && agreed", 1],
-  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 3173],
+  ["…or takes marks later than it for outdated", "were, marked.agree)", "were)", 1],
+  ["a commit found landed is taken for sure though the marks aren't", "marked.agree ? undefined : UNSURE", "undefined", 19205726],
   ["a move and what becomes of its source are sent apart", "c.from === undefined || c.of !== undefined ? undefined :", "true ? undefined :", 1],
   ["…or the move alone, its old path gone since the sync looked", "|| await this.files.sha(from) !== null)", "|| true)", 1],
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],

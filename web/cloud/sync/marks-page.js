@@ -102,11 +102,12 @@ export async function rules() {
     await w.C.place(w.real, VID, ["big", "y"].map((p) => ({ path: "/" + p, mark: mark(p), now: null })));
     const put = async (p, b) => { const e = await w.real.stat("/" + p); return w.C.install(w.real, e.ident, e.cloud, b); };
     ok((await code(put("big", enc.encode("four")))) === "limit" && (await w.real.stat("/big")).remote, "contents larger than a file may be aren't put in");
-    const b = enc.encode("abc"), going = put("y", b);
+    // (its entry known first: nothing is waited for between the call and the buffer's next use)
+    const e = await w.real.stat("/y"), b = enc.encode("abc"), going = w.C.install(w.real, e.ident, e.cloud, b);
     b.set(enc.encode("def"));
     await going;
     const y = await w.real.read("/y"), hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(dec.decode(y.content))))].map((x) => x.toString(16).padStart(2, "0")).join("");
-    ok(y.entry.sha256 === hash && y.entry.cloud.sha === hash, "a buffer used again as its contents are put in: what is there has the SHA-256 that is said of it");
+    ok(dec.decode(y.content) === "abc" && y.entry.sha256 === hash && y.entry.cloud.sha === hash, "a buffer used again as its contents are put in: what is there has the SHA-256 that is said of it");
   }
 
   // off the list
