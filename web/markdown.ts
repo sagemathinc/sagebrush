@@ -26,6 +26,9 @@ export interface Options {
   texParens?: boolean;
   // true for a person's message: its lines are kept as written, where Markdown runs a paragraph's together
   lines?: boolean;
+  // a chat's: a link's address the page has a use of its own for (a message's, workspace/message-link.ts), as the HTML to
+  // show; null: any other, whose rule is below. `text`: the link's words alone, escaped (no markup of theirs)
+  link?: (href: string, text: string) => string | null;
   // a cell's attachments: name -> {mime: base64, or a list of its lines}
   attachments?: Record<string, Record<string, string | string[]>> | null;
   // false for what code produced: no images from other sites (an image's
@@ -175,7 +178,9 @@ export function render(src: string, opts: Options = {}): string {
         const text = this.parser.parseInline(t.tokens);
         // (Marked leaves character references in a link's address as written: read once, as a browser reads an
         // attribute value, before the check (`#a&amp;b` is `#a&b`, and a reference spelling a scheme is caught))
-        const href = markdownLink(decodeHTMLAttribute(written(t.href)));
+        const at = decodeHTMLAttribute(written(t.href)), own = opts.link?.(at, text.replace(/<[^>]*>/g, "").replace(/</g, "&lt;"));
+        if (own) return own;
+        const href = markdownLink(at);
         if (href === null) return text;
         const ext = /^https?:/i.test(href);
         return `<a href="${esc(href)}"${t.title ? ` title="${esc(written(t.title))}"` : ""}${ext ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;

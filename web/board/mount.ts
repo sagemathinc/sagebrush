@@ -147,6 +147,8 @@ export interface BoardHost {
   title?(title: string): void;
   /** where "Sagebrush" in the top bar goes */
   home?: string;
+  /** the title shown for a board, where it isn't its own (a new board nobody named: its file's name) */
+  titleOf?(d: BoardDoc): string | undefined;
   /** Examples…: the gallery's panel (web/examples/open.ts), where the site has it: whether it opened (else said) */
   examples?: {
     panel(): Promise<boolean>;
@@ -167,6 +169,8 @@ export interface BoardHost {
    * key is left to the browser, as on a page that is itself a saved board
    * (an exported file), whose ⋯ menu still downloads it again */
   saveKey?: boolean;
+  /** whether what is edited here goes to the file after all: by the page this one is a frame of */
+  savedElsewhere?: () => boolean;
   /** whether exportHtml can carry the engine, and about how much more that is ("6 MB") */
   exportPython?(d: BoardDoc): string | null;
   /** New board: a new board of its own, in this language, opened in this
@@ -734,7 +738,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     placed = items.map(({ id, kind, x, y, w, h }) => ({ id, kind, x, y, w, h }));
     host.title?.(d.title ?? "");
     // (not while it is being renamed)
-    if (!$("title").querySelector("input")) $("title").textContent = d.title ?? "";
+    if (!$("title").querySelector("input")) $("title").textContent = host.titleOf?.(d) ?? d.title ?? "";
     // (the tour's caption: not over TimeTravel's bar; a notice, until the next edit)
     // (and on a board of pages, always: its arrows go on to the next page, UI-118-2)
     $("tour").hidden = view || (!v.steps?.length && !v.intro && !notice && pageCount(d) < 2);
@@ -1644,7 +1648,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (on) closeTimeTravel();
     editor.setOn(on);
     if (editor.on === on) host.mode?.toggled(on);
-    if (on && editor.on && host.saveKey === false && !toldWhereEdits) {
+    if (on && editor.on && host.saveKey === false && !host.savedElsewhere?.() && !toldWhereEdits) {
       toldWhereEdits = true;
       say("**Changes to this file are kept in this browser, not in the file.** To keep them in a file, download it again (File ▸ Download ▸ HTML).");
     }
@@ -2823,6 +2827,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   return {
     board,
     bench,
+    /** Settled once the document the page opened with is shown, or none was to come, or it couldn't be. */
+    opened: Promise.resolve(opened),
     /** What is being written where it is, ended and kept in the document (the host saves it): before
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),

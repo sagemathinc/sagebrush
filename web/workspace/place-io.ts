@@ -66,6 +66,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     label: loc.label,
     live: () => loc.status() === "online",
     ...(loc.reach ? { reach: () => loc.reach!() } : {}),
+    ...(loc.recent ? { kept: async (path: string) => !!(await loc.recent!(path)) } : {}),
     writable: () => loc.writable(),
     ...(o.maxBytes ? { maxBytes: o.maxBytes } : {}),
     async list(path) {

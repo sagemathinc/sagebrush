@@ -15,10 +15,11 @@ import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, until } from "../../../host/test/kit.mjs";
+import { fileCache } from "../file-cache.ts";
 import { hostLocation, HOST_TRASH_DIR, READ_MAX, WATCH_ALL, WATCH_MAX } from "./host-location.ts";
 import { LocationDoc } from "../location-doc.ts";
 import { download, DOWNLOAD_MAX, leftWords } from "../place-download.ts";
-import { walk } from "./host-download.ts";
+import { ENTRIES_MAX, walk } from "./host-download.ts";
 
 const { ok, done } = check("host-location");
 // (the host's home and a folder outside it, both in one temp folder, removed at the end unless KEEP=1)
@@ -300,6 +301,46 @@ try {
   ok(L.status() === "offline", "(dropped again)");
   ok(await until(() => L.status() === "online" && told > 0, 9000), "a host that can be reached again is connected again by itself (tried again after a few seconds), and told");
 
+  // ---- the files this browser keeps (file-cache.ts): the location's reads, writes, moves and deletions
+  {
+    const rows = new Map(), k = (a, b) => JSON.stringify([a, b]);
+    const cache = fileCache({ get: async (a, b) => rows.get(k(a, b)), put: async (r) => void rows.set(k(r.place, r.path), r), del: async (a, b) => void rows.delete(k(a, b)), seen: async () => [...rows.values()].map((r) => ({ place: r.place, path: r.path, at: 1, size: r.bytes.length })), clear: async () => rows.clear() });
+    const calls = [];
+    let answered = null; // (told of each answer before the location has it)
+    const K = hostLocation({ ...conn, call: async (m, p, ms) => { calls.push(m); const r = await conn.call(m, p, ms); answered?.(m); return r; } }, { id: H.transport.keys.id, label: "test host", place: "test-host", cache });
+    const text = async (p) => { const r = await K.recent(p); return r && dec(r.bytes); };
+    writeFileSync(join(home, "keep.txt"), "first\n");
+    ok((await K.recent("/keep.txt")) === null && L.recent === undefined, "nothing is kept of a file not read yet, nor by a location without a cache");
+    const r1 = await K.read("/keep.txt");
+    ok((await text("/keep.txt")) === "first\n" && (await K.recent("/keep.txt/")).sha256 === r1.sha256 && (await K.versions(["/keep.txt"]))[0].version === (await K.recent("/keep.txt")).version, "a file read is kept, with the version the host has");
+    const w = await K.writeIfUnchanged("/keep.txt", enc("second\n"), r1.sha256);
+    ok((await text("/keep.txt")) === "second\n" && (await K.recent("/keep.txt")).sha256 === w.sha256, "a file written is kept as written");
+    writeFileSync(join(home, "keep.txt"), "theirs, longer\n");
+    ok((await text("/keep.txt")) === "second\n" && (await K.versions(["/keep.txt"]))[0].version !== (await K.recent("/keep.txt")).version, "changed on the host: the kept one is known to be another version");
+    ok("conflict" in (await K.writeIfUnchanged("/keep.txt", enc("mine\n"), (await K.recent("/keep.txt")).sha256)) && readFileSync(join(home, "keep.txt"), "utf8") === "theirs, longer\n", "a write on the kept version is a conflict, nothing written over");
+    await K.create("/made.txt", enc("made\n"));
+    ok((await text("/made.txt")) === "made\n" && (await K.versions(["/made.txt"]))[0].version === (await K.recent("/made.txt")).version, "a file made here is kept");
+    await K.rename("/made.txt", "/moved.txt");
+    ok((await K.recent("/made.txt")) === null && (await K.recent("/moved.txt")) === null, "moved: kept under neither name");
+    await K.read("/moved.txt"); await K.trash("/moved.txt");
+    ok((await K.recent("/moved.txt")) === null, "in the Trash: not kept");
+    await K.read("/keep.txt"); rmSync(join(home, "keep.txt"));
+    await K.versions(["/keep.txt"]);
+    ok((await K.recent("/keep.txt")) === null, "found gone on the host: not kept");
+    writeFileSync(join(home, "large.txt"), "x".repeat(100_000));
+    await K.read("/large.txt"); calls.length = 0;
+    const again = await K.read("/large.txt");
+    ok(again.bytes.length === 100_000 && !calls.includes("fs.read"), "a larger file that hasn't changed isn't sent again", calls);
+    writeFileSync(join(home, "large.txt"), "y".repeat(100_001));
+    ok(dec((await K.read("/large.txt")).bytes) === "y".repeat(100_001), "one that has is");
+    // (the host forgotten as the answer with one of its files comes)
+    writeFileSync(join(home, "late.txt"), "late\n");
+    let over = false;
+    answered = (m) => { if (m === "fs.read" && !over) { over = true; K.close(); } };
+    await K.read("/late.txt").catch(() => {});
+    ok(over && ![...rows.values()].some((r) => r.path === "/late.txt") && (await K.recent("/large.txt")) === null, "a location let go keeps nothing more, not a file still on its way either, and shows nothing kept");
+  }
+
   // ---- for a download: a file of any size in parts, and a folder as a .zip
   {
     const big = Buffer.alloc(3_000_001); for (let i = 0; i < big.length; i += 4) big.writeUInt32LE((i * 2654435761) >>> 0, Math.min(i, big.length - 4));
@@ -432,6 +473,17 @@ try {
     ok(both.files?.length === n && both.folders.length === n, "20,000 folders beside them: taken too", both.message);
     const more = await tooMany({ ...empty, "/d": [...dirs, dir("e")], "/d/e": [] });
     ok(/^more than 20,000 folders,/.test(more), "\u2026one more folder: refused, said as folders", more);
+    // (links and what isn't a file: left out, but looked at, so they're bounded too)
+    const links = (n) => Array.from({ length: n }, (_, i) => ({ name: `l${i}`, kind: "link" })), half = ENTRIES_MAX / 2;
+    const all = await go({ "/d": [dir("s"), ...links(half - 1)], "/d/s": links(half) }).catch((e) => e);
+    ok(all.left?.links === ENTRIES_MAX - 1, "links, as many as are looked at for one download: counted as left out", all.message);
+    const over = await tooMany({ "/d": [dir("s"), ...links(half)], "/d/s": links(half) });
+    ok(/^more than 100,000 files, folders and links,/.test(over), "\u2026one more, in one folder or several: refused", over);
+    for (const kind of ["link", "other", undefined]) {
+      let asked = 0;
+      const e = await walk(async (_m, { offset, limit }) => { if (++asked > 200) throw code("denied"); return { entries: Array.from({ length: limit }, (_, i) => ({ name: `x${offset + i}`, kind })), total: offset + 2 * limit, version: "1" }; }, abs, "/d", DOWNLOAD_MAX, quick).catch((e) => e);
+      ok(e.reason === "too_large" && asked === 51, `a list of nothing but ${kind === "link" ? "links" : kind ? "what isn't a file" : "what has no kind"}, and no end: given up`, { asked, said: e.message });
+    }
   }
 } finally {
   clearInterval(pump);

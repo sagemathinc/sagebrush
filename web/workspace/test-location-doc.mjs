@@ -914,6 +914,11 @@ for (const gone of [false, true]) {
   { const L = stand({ "/u13.txt": "A" }); let p = page(L, "/u13.txt"); await clean(p.d); await L.theirs("/u13.txt", "odd"); await until(() => p.d.text() === "odd"); p.d.edit("mine"); p.d.dispute();
     const kept = { text: p.d.text(), base: p.d.baseSha() }; p.d.dispose(); const { d } = open(L, "/u13.txt"); void d.restore(kept.text, kept.base); await asked(d, "changed");
     ok(L.now("/u13.txt") === "odd" && d.text() === "mine", "L15: asked about a version the view can't show, put back after a rename: asked again", { file: L.now("/u13.txt"), st: d.state() }); }
+  // (a version the view can't show, then one it can: a change on each side is joined again)
+  { const L = stand({ "/u18.txt": "A" }); const d = new LocationDoc(L, "/u18.txt", { text: (t) => { if (t === "odd") d.cantShow(); }, state: () => {}, merge: (_b, m, t) => `${m}+${t}` }); await clean(d);
+    await L.theirs("/u18.txt", "odd"); await until(() => d.unshown()); await L.theirs("/u18.txt", "B"); await until(() => d.text() === "B"); await clean(d);
+    L.quiet = true; await L.theirs("/u18.txt", "C"); L.quiet = false; d.edit("BB"); await d.save(); await clean(d);
+    ok(L.now("/u18.txt") === "BB+C", "L18: after a version the view couldn't show, changes on both sides are joined as before", { file: L.now("/u18.txt"), st: d.state() }); }
   // (gone, typed over, back)
   { const L = stand({ "/u14.txt": "A" }); const { d } = open(L, "/u14.txt"); await clean(d); await L.theirs("/u14.txt", null); await until(() => d.state().kind === "gone"); d.edit("AB");
     ok(d.state().kind === "conflict" && d.state().why === "missing" && d.unsaved(), "L16: typed over a file that went: asked (Save as new)", d.state());

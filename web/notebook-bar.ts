@@ -108,6 +108,13 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
   return toggle;
 }
 
+const autoPlain = (opt: HTMLOptionElement) => opt.textContent!.replace(/^Auto /, "");
+/** Auto's list closed: the chosen time says "Auto 10 s". */
+export function labelAuto(auto: HTMLSelectElement) {
+  for (const opt of auto.options) opt.textContent = autoPlain(opt);
+  const opt = auto.selectedOptions[0];
+  if (opt && opt.value !== "about") opt.textContent = "Auto " + opt.textContent;
+}
 /** Auto's value as a time budget (ms; Infinity: always, 0: never). */
 export const budgetOf = (v: string) => (v === "always" ? Infinity : v === "never" ? 0 : Number(v) || 10000);
 /**
@@ -120,12 +127,7 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
   const { nb, autorun: autorunEl, runStale: runStaleEl } = o;
   // (its entries just the times, "2 s", "Always", …; closed, the chosen one says "Auto 2 s" (decided Nov 12: "Auto",
   //  beside the Run buttons, with About to explain it): the prefix put on the chosen entry, and taken off as it opens)
-  const autoPlain = (opt: HTMLOptionElement) => opt.textContent!.replace(/^Auto /, "");
-  function autoLabel() {
-    for (const opt of autorunEl.options) opt.textContent = autoPlain(opt);
-    const opt = autorunEl.selectedOptions[0];
-    if (opt && opt.value !== "about") opt.textContent = "Auto " + opt.textContent;
-  }
+  const autoLabel = () => labelAuto(autorunEl);
   for (const ev of ["pointerdown", "keydown"]) autorunEl.addEventListener(ev, (e) => { if (ev === "keydown" && !/^(ArrowUp|ArrowDown| |Enter|F4)$/.test((e as KeyboardEvent).key)) return; for (const opt of autorunEl.options) opt.textContent = autoPlain(opt); });
   autorunEl.addEventListener("blur", autoLabel);
   autorunEl.onchange = () => {
@@ -145,14 +147,18 @@ export function reactiveControls(o: { nb: any; autorun: HTMLSelectElement; runSt
       autorunEl.value = v;
       autoLabel();
     }
-    const s = r?.staleSummary();
-    runStaleEl.hidden = !s?.cells.length;
-    if (s?.cells.length) {
+    // (there as long as the notebook is reactive, greyed with nothing stale, and as wide whatever it counts: a run moves
+    //  none of the buttons beside it. How long it would take is in its tooltip)
+    const s = r?.staleSummary(), n = s?.cells.length ?? 0;
+    runStaleEl.hidden = !nb.reactiveOn;
+    runStaleEl.disabled = !n;
+    runStaleEl.textContent = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
+    runStaleEl.title = n ? "" : BAR_TEXT.runstale[1];
+    if (s && n) {
       // (an estimate from the cells' last run times: "+" when some were never timed)
       const t = s.ms < 1000 ? "under 1 s" : s.ms < 90000 ? `${Math.round(s.ms / 1000)} s` : `${Math.round(s.ms / 60000)} min`;
       const est = s.untimed === s.cells.length ? "" : `${s.ms < 1000 ? "<1 s" : `~${t}`}${s.untimed ? "+" : ""}`;
-      runStaleEl.textContent = `Run ${s.cells.length} stale${est ? ` (${est})` : ""}`;
-      runStaleEl.title = `Run the ${s.cells.length} stale cell${s.cells.length > 1 ? "s" : ""}` + (est ? `: about ${t} by their last runs${s.untimed ? ` (${s.untimed} not timed yet)` : ""}` : " (not timed yet)");
+      runStaleEl.title = `Run the ${n === 1 ? "stale cell" : `${n} stale cells`}` + (est ? `: about ${t} by their last runs${s.untimed ? ` (${s.untimed} not timed yet)` : ""}` : " (not timed yet)");
     }
   }
   let shown = 0;
@@ -215,8 +221,10 @@ export function fitBar(bar: HTMLElement, search: HTMLInputElement, free = () => 
     if (free()) return;
     for (const step of ["fit1", "fit2"]) { if (oneRow()) return; bar.classList.remove("fit1", "fit2"); bar.classList.add(step); }
   };
-  const size = new ResizeObserver(fit);
-  if (bar.parentElement) size.observe(bar.parentElement);
+  // (its own width, which is its place's: what's around it may have no box to watch. Its height is what this changes)
+  let wide = -1;
+  const size = new ResizeObserver(() => { const w = bar.clientWidth; if (w !== wide) { wide = w; fit(); } });
+  size.observe(bar);
   const full = search.placeholder, ctx = document.createElement("canvas").getContext("2d")!;
   const room = new ResizeObserver(() => {
     const cs = getComputedStyle(search), room = search.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -298,7 +306,11 @@ const CSS = `
 .sbnb-bar button.primary, .sb-docdlg button.primary { background: var(--nbb-accent); border-color: var(--nbb-accent); color: var(--nbb-on-accent); }
 .sbnb-bar button.stop { color: var(--nbb-err); }
 .sbnb-bar [data-nb="runall"]::before { content: "▶ "; } .sbnb-bar [data-nb="stop"]::before { content: "■ "; }
-.sbnb-bar [data-nb="runstale"] { border-color: var(--nbb-accent2); color: var(--nbb-accent); }
+.sbnb-bar [data-nb="runstale"] { border-color: var(--nbb-accent2); color: var(--nbb-accent); font-variant-numeric: tabular-nums; }
+.sbnb-bar [data-nb="runstale"]:disabled { border-color: var(--nbb-line); color: var(--nbb-muted); opacity: .6; cursor: default; }
+/* (Stop is as wide as the Run all it stands in for, Run stale as with two digits: a line of no height holds that width) */
+.sbnb-bar :is([data-nb="stop"], [data-nb="runstale"])::after { content: "▶ ${BAR_TEXT.runall[0]}"; display: block; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
+.sbnb-bar [data-nb="runstale"]::after { content: "Run 88 stale"; }
 .sbnb-bar [data-nb="autorun"] { padding-left: 10px; }
 .sbnb-bar .sb-caret { display: inline-block; width: .38em; height: .38em; margin: 0 .15em 0 .55em; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: translateY(-.22em) rotate(45deg); vertical-align: middle; }
 .sbnb-bar .nb-docsearchbox { position: relative; flex: 6 1 2.4em; min-width: 2.4em; max-width: 22em; align-self: stretch; display: flex; }
