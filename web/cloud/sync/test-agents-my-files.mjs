@@ -143,9 +143,9 @@ try {
     const on = await shown("early.ipynb"), chip = await a.ev(`document.querySelector("#chip80 .chip-place").textContent`);
     // (run, so that it's the same one that goes on under its new name)
     // (clicked, as a person does: while the notebook still opens, only that keeps the focus there, page/pane-hosts.ts)
-    const six = `[...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7" && x.offsetParent)`;
-    await a.until(`!!${six}`, 20000);
-    const at = await a.ev(`(() => { const t = ${six}; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`);
+    const six = `[...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7" && x.offsetParent && x.checkVisibility({ visibilityProperty: true }))`; // (a notebook is shown once it's all there)
+    await a.until(`(() => { const t = ${six}; if (!t) return false; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); window.__at = [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; return true; })()`, 20000);
+    const at = await a.ev("window.__at");
     for (const type of ["mousePressed", "mouseReleased"]) await a.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
     await a.until(`(() => { const t = ${six}; if (!t || document.activeElement !== t) return false; window.__ranIn = t.closest(".cell"); return true; })()`, 20000);
     for (const type of ["keyDown", "keyUp"]) await a.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
