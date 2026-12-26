@@ -76,6 +76,21 @@ for i in range(10):
     show(f"saturation in a box {i}", saturation, xs, saturation(xs, 50, 10) + noise, bounds=(0, np.inf), digits=3)
     show(f"hill in a box {i}", hill, xs, hill(xs, 10, 4, 2.5) + 0.3 * noise, bounds=(0, np.inf), digits=3)
 
+# evenly spaced from close to 0: from there a short first step, too, ends behind the pole.  (SciPy itself ends there at 0 and 2:
+# 2.3 -2.47 and 12.8 -0.382; and with a loss, at 6 and 7, says "The maximum number of function evaluations is exceeded.")
+xs = np.linspace(0.1, 30, 20)
+print("saturation, spaced from 0.1, exact", curve_fit(saturation, xs, saturation(xs, 25, 0.6))[0].round(6))
+for i in range(8):
+    v, k = 5.0 * (i + 1), 0.3 * (i + 1)
+    ys = saturation(xs, v, k) + 0.01 * v * np.sin(37 * (np.arange(20.0) + 20 * i) ** 2)
+    show(f"saturation, spaced from 0.1, {i}", saturation, xs, ys, digits=3)
+    show(f"with a loss {i}", saturation, xs, ys, method="trf", loss="soft_l1", f_scale=0.01 * v, digits=3)
+# the best of several minima is the one of the loss, not of the squares, which would be 24.5, 0.147 here
+r = np.random.RandomState(53)
+ys = saturation(np.linspace(0.1, 30, 20), 25, 0.6) + 0.02 * r.standard_normal(20)
+ys[r.randint(0, 20, 4)] += r.uniform(-8, 8, 4)
+show("least by the loss", saturation, xs, ys, method="trf", loss="cauchy", f_scale=0.1, digits=3)
+
 gap = y.copy()
 gap[3] = np.nan
 show("omit", decay, x, gap, sigma=sd, nan_policy="omit")
