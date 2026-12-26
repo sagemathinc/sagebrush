@@ -230,5 +230,83 @@ function client(m, name) {
   }
 }
 
+// ---- closed (SYNC_CLOSED "1"): the same storage, and the lists as they were. Nobody begins; who has something reads and
+// deletes all of it, and writes nothing; unset again, it goes on
+{
+  const dir = join(process.env.TMPDIR || "/tmp", "sync-closed-" + process.pid), all = { SYNC_ADMIT: "all", SYNC_URL_KEY: "url-key", FILES_ORIGIN: "https://files.test", SYNC_TEST_PIN_MS: "1000" }, shut = { ...all, SYNC_CLOSED: "1" };
+  const D = "device-shut-0001", nb = "aaaaaaaaaaa1", bytes = Buffer.from("what is in the file"), sha = (b) => createHash("sha256").update(b).digest("hex");
+  let m = deployment("shut", all, dir), c;
+  const post = async (s, path, body) => { const r = await c.go(path, { method: "POST", headers: { cookie: s, origin: c.origin, "content-type": "application/json" }, body: JSON.stringify(body) }); return { code: r.status, body: await r.json().catch(() => null) }; };
+  const put = async (s, b) => (await c.go(`/api/sync/v1/blob/${sha(b)}`, { method: "PUT", headers: { cookie: s, origin: c.origin, "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(b) }, body: b }));
+  const get = async (s, b) => { let r = await c.go(`/api/sync/v1/blob/${sha(b)}`, { headers: { cookie: s, "sec-fetch-site": "same-origin" } }); return { code: r.status, to: r.headers.get("location") }; };
+  const patch = (n, body) => ({ t: "batch", doc: nb, epoch: 1, fgen: { clientS001: 0 }, patches: [{ cseq: n, id: `${String(n).padStart(11, "0")}_clientS001`, parents: [], size: body.length }], body: Buffer.from(body).toString("base64") });
+  const again = async (bindings) => { await m.dispose(); m = deployment("shut", bindings, dir); c = client(m, "shut"); };
+  /** all of what the account has, as a new device reads it */
+  const read = async (s, device) => {
+    const x = await c.socket(s), h = x.status === 101 ? await x.hello(device) : {};
+    const p = x.status === 101 ? await x.ask({ t: "pull", doc: nb, epoch: 1, after: 0 }) : null;
+    return { x, state: h.welcome?.state, paths: h.index?.ops?.map((o) => o.path) ?? [], patches: p?.items?.length ?? null, file: await get(s, bytes) };
+  };
+  try {
+    await migrate(m, "shut");
+    c = client(m, "shut");
+    let s = await c.signIn(ROLL), o = await c.signIn(OPEN);
+    ok((await c.enable(s)) === 200, "closed: on before it");
+    let x = await c.socket(s);
+    await x.hello(D);
+    const up = await put(s, bytes);
+    const a = await x.ask({ t: "ops", ops: [{ dseq: 1, t: 1, by: "person", op: "create", path: "/f.txt", kind: "file", fid: "0123456789abcdef", sha256: sha(bytes), size: bytes.length }, { dseq: 2, t: 2, by: "person", op: "create", path: "/n.ipynb", kind: "notebook", ref: nb }] });
+    await x.ask({ t: "doc_claim", doc: nb, epoch: 1, client: "clientS001" });
+    const b = await x.ask(patch(1, "one"));
+    x.ws.close();
+    const before = await read(s, "device-shut-0002");
+    before.x.ws.close();
+    ok(up.status === 201 && a?.ops?.length === 2 && b?.t === "ack" && before.patches === 1 && before.paths.length === 2 && before.file.code < 400, "closed: a file and a notebook before it: " + JSON.stringify([up.status, a, b, before.paths, before.patches, before.file]));
+    await again(shut);
+    s = await c.signIn(ROLL); o = await c.signIn(OPEN);
+    // (who has nothing can't begin, and is told so in words an open page shows)
+    const st = await c.status(o), en = await post(o, "/api/sync/v1/enable", {}), st2 = await c.status(o);
+    ok(st.body?.available === false && st.body.state === "off" && /can't be turned on any more/.test(st.body.message) && en.code === 403 && /can't be turned on any more/.test(JSON.stringify(en.body)) && st2.body?.state === "off", "closed: an account with nothing there can't begin: " + JSON.stringify([st, en]));
+    ok((await c.socket(o)).status === 403 && (await put(o, bytes)).status >= 400, "closed: …nor by its socket or an upload");
+    // (who has something: all of it is read, in this browser and in another one)
+    const sst = await c.status(s), now = await read(s, D), e2 = await post(s, "/api/sync/v1/enable", {});
+    ok(sst.body?.available === true && sst.body.state === "readonly" && sst.body.generation === 1 && Number.isSafeInteger(sst.body.limit_bytes), "closed: one that has something: read-only, said with what Delete needs: " + JSON.stringify(sst.body));
+    ok(now.state === "readonly" && JSON.stringify([now.paths, now.patches, now.file.code]) === JSON.stringify([before.paths, before.patches, before.file.code]) && e2.code === 200 && e2.body.state === "readonly", "closed: …all of it is read, by a device it knew: " + JSON.stringify([now.state, now.paths, now.patches, now.file, e2]));
+    const other = await read(s, "device-shut-0003");
+    ok(JSON.stringify([other.paths, other.patches]) === JSON.stringify([before.paths, before.patches]), "closed: …and by one it didn't");
+    other.x.ws.close();
+    // (nothing is written, in any way; "readonly" is what a page keeps its changes at: test-sync.mjs, test-workspace-sync-client.mjs)
+    const more = Buffer.from("more"), refused = [
+      await now.x.ask({ t: "ops", ops: [{ dseq: 3, t: 3, by: "person", op: "mkdir", path: "/after", kind: "folder" }] }),
+      await now.x.ask({ t: "doc_claim", doc: nb, epoch: 1, client: "clientS002" }),
+      await now.x.ask(patch(2, "two")),
+    ].map((r) => r?.code);
+    const pm = await put(s, more), pj = await pm.json().catch(() => null);
+    ok(refused.every((r) => r === "readonly") && pm.status === 409 && pj?.error === "readonly", "closed: a change, a notebook's edit and an upload are refused as read-only: " + JSON.stringify([refused, pm.status, pj]));
+    now.x.ws.close();
+    const same = await read(s, "device-shut-0003");
+    ok(JSON.stringify([same.paths, same.patches]) === JSON.stringify([before.paths, before.patches]), "closed: …and nothing of them is there");
+    same.x.ws.close();
+    // (nothing of it is kept of the account: once it is unset all goes on)
+    await again(all);
+    s = await c.signIn(ROLL);
+    x = await c.socket(s);
+    const h = await x.hello(D), g = await x.ask({ t: "ops", ops: [{ dseq: 3, t: 3, by: "person", op: "mkdir", path: "/after", kind: "folder" }] });
+    ok(h.welcome?.state === "active" && h.welcome.next_dseq === 3 && g?.t === "ack", "closed, and unset again: the change that waited goes up: " + JSON.stringify([h.welcome, g]));
+    x.ws.close();
+    // (deleting: all of it, and then it is as an account that never began)
+    await again(shut);
+    s = await c.signIn(ROLL);
+    const del = await post(s, "/api/sync/v1/delete", { confirm: "delete", generation: 1 });
+    let gone = null;
+    for (let i = 0; i < 100 && gone?.body?.state !== "off"; i++) { gone = await c.status(s); if (gone.body?.state !== "off") await new Promise((r) => setTimeout(r, 200)); }
+    const left = await (await m.getR2Bucket("SHARE_BUCKET", "shut")).list(), e3 = await post(s, "/api/sync/v1/enable", {});
+    ok(del.code === 202 && gone.body?.state === "off" && gone.body.available === false && left.objects.length === 0 && e3.code === 403, "closed: Delete deletes it all, and nothing begins again: " + JSON.stringify([del, gone.body, left.objects.length, e3]));
+  } finally {
+    await m.dispose().catch(() => {});
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 console.log(failures ? `FAIL: ${failures} of ${count} checks` : `ok: sync's admission and its rollback, ${count} checks`);
 process.exit(failures ? 1 : 0);
