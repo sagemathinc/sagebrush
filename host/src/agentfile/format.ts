@@ -64,7 +64,7 @@ export type Event = { t: number; method: string; params: Record<string, unknown>
 //  no turn_usage, which this host never spent)
 type Kind = "s" | "n" | "b" | "o" | "l";
 const EVENTS: Record<string, Record<string, Kind>> = {
-  "chat.message": { id: "s", author: "s", from: "s", text: "s", steer: "b", answers: "s", turn_id: "s" },
+  "chat.message": { id: "s", author: "s", from: "s", text: "s", steer: "b", answers: "s", turn_id: "s", theirs: "b" },
   "chat.receipt": { id: "s", state: "s", turn_id: "s" },
   "chat.notice": { text: "s" },
   "chat.cleared": {},

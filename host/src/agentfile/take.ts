@@ -60,8 +60,8 @@ export function openImport(o: {
     return null;
   }
 
-  /** Those taken in from a file of the same agent. */
-  const here = (source: string) => o.chats.list().filter((c) => c.came === source).map((c) => ({ title: line(c.title, 80), handle: o.messages.handleOf(c.id), at: c.created }));
+  /** Those taken in from a file of the same agent, the latest last. */
+  const here = (source: string) => o.chats.list().filter((c) => c.came === source).map((c) => ({ title: line(c.title, 80), handle: o.messages.handleOf(c.id), at: c.created })).sort((a, b) => a.at - b.at);
   return {
     here,
     begin(a: Asked): Place {

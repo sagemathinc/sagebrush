@@ -1,8 +1,8 @@
 // `sagebrush-host agent export CHAT FILE`: an agent of the host that runs here as a file (make.ts). `agent import FILE`:
-// such a file (format.ts) taken in by it. With only the file it
-// says what's in it and changes nothing. To take it in, the person says two things a file can't be believed on: that it's
-// their own (what "the person" says in it will count as their words, and the agent may do here what their other agents may), and whether
-// the old agent is stopped, so that two never go on as one.
+// such a file (format.ts) taken in by it. With only the file it says what's in it and changes nothing. To take it in, the
+// person says what a file can't be believed on: whether it's their own (then what "the person" says in it counts as their
+// words, and the agent may do here what their other agents may) or another's; and of their own, whether the old agent is
+// stopped, so that two never go on as one.
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { adminCall } from "../release/ask.ts";

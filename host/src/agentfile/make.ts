@@ -16,7 +16,7 @@ export type Make = {
   agent: { program: Program; title: string; name?: string; model?: string; effort?: string }; from: { name: string; id: string }; by: string;
 };
 export type Made = { size: number; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
-const FILES = 500_000_000, NOT_OTHERS = new Set(["thinking_delta", "tool_call_started", "tool_call_finished", "turn_meta"]);
+const FILES = 500_000_000, NOT_OTHERS = new Set(["thinking_delta", "tool_call_started", "tool_call_finished", "turn_meta", "turn_error"]);
 
 /** The log's events in order, whole: its closed chunks, then what follows them. */
 function* logOf(chat: string): Generator<unknown> {
@@ -29,21 +29,21 @@ export function make(j: Make): Made {
   let keys = 0, others = 0, tools = 0, lost = 0, bytes = 0;
   const mask = (s: string) => { const t = scrubCredentials(s, j.known); if (t !== s) keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   // ---- its events; a message's pieces put together, so that a key over two of them is seen
-  const log: Event[] = [], whole = new Map<string, { text: string[]; into: Record<string, any> }>();
+  const log: Event[] = [], runs: { text: string[]; into: Record<string, any> }[] = [], open = new Map<string, { of: string; run: (typeof runs)[number] }>();
   for (const x of logOf(j.chat)) {
     const e = eventOf(x);
     if (!e) continue;
     const p = e.params as Record<string, any>, ev = p.event;
-    if (j.other && e.method === "chat.message" && p.author !== "person") { others++; continue; }
+    if (j.other && (e.method === "chat.notice" || (e.method === "chat.message" && p.author !== "person"))) { others++; continue; }
     if (j.other && ev && NOT_OTHERS.has(ev.type)) { if (ev.type === "tool_call_started") tools++; continue; }
     if (ev?.type === "text_delta" || ev?.type === "thinking_delta") {
-      const k = `${p.turn_id}\n${ev.type}\n${ev.message ?? log.length}\n${ev.revision ?? ""}`, had = whole.get(k);
-      if (had) { had.text.push(ev.text); continue; }
-      whole.set(k, { text: [ev.text], into: ev });
-    }
+      const of = `${ev.type}\n${ev.message ?? ""}\n${ev.revision ?? ""}`, had = open.get(p.turn_id);
+      if (had?.of === of) { had.run.text.push(ev.text); continue; }
+      const run = { text: [ev.text], into: ev }; runs.push(run); open.set(p.turn_id, { of, run });
+    } else if (ev) open.delete(p.turn_id);
     log.push(e);
   }
-  for (const { text, into } of whole.values()) into.text = text.join("");
+  for (const { text, into } of runs) into.text = text.join("");
   if (!log.some((e) => e.method === "chat.message")) throw new Error("there's no message in this chat yet");
 
   const f = new AgentFile(j.out), left: string[] = [];
@@ -82,7 +82,7 @@ export function make(j: Make): Made {
     f.add("log.jsonl", events.map((e) => JSON.stringify(e)).join("\n") + "\n");
     // (for people: relative addresses, which a reader of Markdown opens beside it)
     f.add("transcript.md", `# ${line(j.agent.title) || "A chat"}\n${events.flatMap((e) => {
-      const p = e.params as Record<string, any>, says = e.method === "chat.message" && p.author !== "host" ? (p.author === "agent" ? `@${p.from}` : "Person") : p.event?.type === "text_delta" ? "Agent" : null;
+      const p = e.params as Record<string, any>, says = e.method === "chat.message" && p.author !== "host" ? (p.author === "agent" ? `@${p.from}` : p.theirs ? "Someone else" : "Person") : p.event?.type === "text_delta" ? "Agent" : null;
       return says ? [`\n**${says}**, ${new Date(e.t).toISOString().slice(0, 16).replace("T", " ")} UTC\n\n${String(p.text ?? p.event.text).replaceAll("agentfile:files/", "files/")}\n`] : [];
     }).join("")}`);
 
@@ -99,7 +99,7 @@ export function make(j: Make): Made {
     if (keys) left.push(`What looks like a key, in ${keys} ${keys === 1 ? "place" : "places"}: it says [key] there now. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("What it may do, its project, notes, sensors, watches and schedules, and the files it worked on", "Sign-ins and keys");
     const messages = events.filter((e) => e.method === "chat.message").length;
-    f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...j.from }, agent: j.agent, counts: { messages, events: events.length }, left_out: left });
+    f.finish({ made: Date.now(), by: j.by, from: { kind: "sagebrush", ...j.from }, agent: { ...j.agent, title: mask(j.agent.title) }, counts: { messages, events: events.length }, left_out: left });
     return { size: statSync(j.out).size, messages, files: [...given.values()].filter(Boolean).length, context: c?.messages ?? null, keys, left_out: left };
   } catch (e) { f.abort(); throw e; }
 }

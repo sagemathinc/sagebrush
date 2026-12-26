@@ -39,7 +39,7 @@ function* events(text: string, now: number, dropped: { n: number }): Generator<E
 export type Look = { manifest: Manifest; bytes: number; messages: number; first: string; last: string; /** its context: how many messages, and whether it starts at a summary */ context: { messages: number; compacted: boolean } | null };
 export async function look(o: Opened, now = Date.now()): Promise<Look> {
   let messages = 0, first = "", last = "";
-  for (const e of events(dec.decode(await member(o, "log.jsonl")), now, { n: 0 })) if (e.method === "chat.message") { messages++; if (e.params.author === "person") { last = line(e.params.text, 160); first ||= last; } }
+  for (const e of events(dec.decode(await member(o, "log.jsonl")), now, { n: 0 })) if (e.method === "chat.message") { messages++; if (e.params.author === "person") { last = line(String(e.params.text).replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `(a picture${alt ? `: ${alt}` : ""})`), 160); first ||= last; } }
   const c = `context/${o.manifest.agent.program}.jsonl`, x = o.zip.has(c) ? contextOf(o.manifest.agent.program, dec.decode(await member(o, c)), { id: "x", cwd: "/", now }) : null;
   return { manifest: o.manifest, bytes: o.bytes, messages, first, last, context: x && { messages: x.messages, compacted: x.compacted } };
 }

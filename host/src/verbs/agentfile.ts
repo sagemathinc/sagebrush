@@ -22,12 +22,12 @@ export function registerAgentFileVerbs(t: VerbTable, f: AgentFiles) {
   const reg = <T>(name: string, params: (o: Record<string, unknown>) => T, run: (p: T) => unknown) =>
     t.register({ name, params: (raw) => params(obj(raw)), handler: async (p) => { try { return await run(p); } catch (e) { throw e instanceof VerbError ? e : new VerbError(ERR.BAD_PARAMS, (e as Error)?.message ?? String(e)); } } });
   reg("agentfile.export", (o) => { only(o, ["conversation", "other", "context"]); return { chat: id(o, "conversation"), other: yes(o, "other"), context: yes(o, "context") }; }, ({ chat, ...w }) => f.out(chat, w));
-  reg("agentfile.read", (o) => { only(o, ["id", "offset"]); return { id: id(o), offset: int(o, "offset", 0, Number.MAX_SAFE_INTEGER) }; }, (p) => { const r = f.read(p.id, p.offset, VERB_READ_MAX); return { data: Buffer.from(r.data).toString("base64"), size: r.size }; });
+  reg("agentfile.read", (o) => { only(o, ["id", "offset"]); return { id: id(o), offset: int(o, "offset") }; }, (p) => { const r = f.read(p.id, p.offset, VERB_READ_MAX); return { data: Buffer.from(r.data).toString("base64"), size: r.size }; });
   reg("agentfile.put", (o) => {
     only(o, ["id", "offset", "data"]);
     const s = str(o, "data", { max: Math.ceil(VERB_WRITE_MAX / 3) * 4 }), data = Buffer.from(s, "base64");
     if (!data.length || data.toString("base64") !== s) no("data: the bytes, base64 with its padding");
-    return { id: o.id === undefined ? null : id(o), offset: int(o, "offset", 0, Number.MAX_SAFE_INTEGER), data };
+    return { id: o.id === undefined ? null : id(o), offset: int(o, "offset"), data };
   }, (p) => f.put(p.id, p.offset, p.data));
   reg("agentfile.look", (o) => { only(o, ["id"]); return { id: id(o) }; }, async (p) => {
     const { manifest: m, ...l } = await f.lookAt(p.id);

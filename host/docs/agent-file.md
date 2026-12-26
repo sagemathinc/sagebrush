@@ -2,12 +2,40 @@
 
 `name.sbagent` holds a chat and what its agent still had in its context, so that the agent can go on somewhere else.
 
+    sagebrush-host agent export CHAT FILE               one of this host's agents as a file, for yourself
+    sagebrush-host agent export CHAT FILE --for-other   the same for someone else
     sagebrush-host agent import FILE                    what's in it; nothing is changed
     sagebrush-host agent import FILE --mine --copy      take it in as a second one, with a name of its own
     sagebrush-host agent import FILE --mine --moved     the old one is stopped: this one goes on, under its name
+    sagebrush-host agent import FILE --theirs           someone else made the file
 
-`--name NAME` gives it another name. An agent that was taken in here already isn't taken in again unless you add `--again`. For now a host takes in only a file the person made for themselves (`--mine`): in
-another person's file, their words would count as this person's.
+CHAT is its agent's name, its title or its id. `--name NAME` gives an agent taken in another name. One that was taken in here
+already isn't taken in again unless you add `--again`.
+
+## Making one
+
+For yourself, everything in the chat goes in: messages, answers, tool calls, thinking, the files you attached, and what the
+agent still has in its context. For someone else (`--for-other`) only what the two of you wrote, with your attached files: no
+tool calls, thinking, or messages from other agents. `--context` adds the agent's context, which holds things the chat
+doesn't show, such as what it read in your files; its thinking stays out.
+
+What looks like a key becomes `[key]`, in the chat and in the context. A password in ordinary words can't be recognised, and
+attached files go in as they are. What the agent may do, its project, notes, sensors, watches and schedules stay behind. The
+command says what was left out. An agent at work can't be exported until it's done; an open model's can't yet.
+
+## Someone else's
+
+With `--theirs` a new agent begins from the file. It asks before it changes anything, as in the mode that asks. With your first
+message it gets the summary and the end of the chat, quoted, and is told that whoever wrote there isn't you: what they
+allowed is no permission here. Their messages are marked as theirs, also for your other agents.
+
+`--theirs --as-mine` goes on from all that agent knew, as if you had said it. Do that only if you trust whoever made the file:
+what they told the agent then counts as said by you. It still asks before it changes anything.
+
+## In the Agents page
+
+The page's own requests (`src/verbs/agentfile.ts`) do the same, with the file in pieces: it stands in `<host folder>/incoming`
+until it's fetched or taken in, for an hour at most.
 
 ## From CoCalc
 
@@ -38,7 +66,7 @@ told what it is now, where, and that things mentioned earlier may not be here.
 
 **The file** is a zip (`src/agentfile/format.ts`): `manifest.json`, `log.jsonl`, `context/claude.jsonl` or
 `context/codex.jsonl`, `files/…` and, for people, `transcript.md`. It has a version: a host refuses one newer than it knows,
-in words. `src/agentfile/write.ts` makes one, for `src/agentfile/from-cocalc.ts`.
+in words. `src/agentfile/write.ts` writes one, for `src/agentfile/make.ts` and `src/agentfile/from-cocalc.ts`.
 
 **It's read as a stranger's**, whoever made it:
 - only those names, no hidden file, nothing outside its folder; each part must have the size and SHA-256 the manifest says;
@@ -50,6 +78,7 @@ in words. `src/agentfile/write.ts` makes one, for `src/agentfile/from-cocalc.ts`
 and tool calls. The old place's instructions stay behind, so this host's count. It gets a new id: two agents never write to
 one session. If the file has no context, the agent gets the end of the chat, quoted, with its first message.
 
-**How it's done.** The command reads and checks the file in its own process, so a long chat never sits in the host's memory.
+**How it's done.** A file is made and read in a process of its own (`src/agentfile/worker.ts`), so a long chat never sits in the
+host's memory.
 The host says where the parts go (`src/agentfile/take.ts`: `<host folder>/incoming`), then moves the chat in whole, and its
 files to `Attachments` in the home folder, where the files attached to a chat are. If a step fails, nothing is left.

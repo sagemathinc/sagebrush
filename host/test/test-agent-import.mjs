@@ -61,9 +61,9 @@ try {
   const file = make("a.sbagent", { parts: { "context/claude.jsonl": J(session), "files/pics/a b.png": PNG } });
   const before = [H.chats.list().length, listing(join(dir, "incoming")), listing(work)];
   const seen = await cli(file);
-  ok(seen.code === 0 && /Numbat list \(@support\)/.test(seen.out) && / 3 to the agent/.test(seen.out) && /Look at the numbat list/.test(seen.out) && /from its last summary on/.test(seen.out) && /2 watches/.test(seen.out) && /--mine --copy/.test(seen.out) && /--mine --moved/.test(seen.out), "with only the file: what's in it, and the two ways to take it in", seen);
+  ok(seen.code === 0 && /Numbat list \(@support\)/.test(seen.out) && / 3 to the agent/.test(seen.out) && /Look at the numbat list/.test(seen.out) && /from its last summary on/.test(seen.out) && /2 watches/.test(seen.out) && /--mine --copy/.test(seen.out) && /--mine --moved/.test(seen.out), "with only the file: what's in it, and the ways to take it in", seen);
   const other = await cli(file, "--copy"), both = await cli(file, "--mine", "--copy", "--moved");
-  ok(other.code === 1 && /only a file you made yourself/.test(other.err) && /Nothing was changed/.test(both.out), "one that isn't said to be the person's own: refused; both ways at once: neither", [other.err, both.out]);
+  ok([other, both].every((x) => x.code === 0 && /Nothing was changed/.test(x.out)), "whose it is not said, or both ways at once: neither", [other, both]);
   ok(JSON.stringify([H.chats.list().length, listing(join(dir, "incoming")), listing(work)]) === JSON.stringify(before), "…and nothing was made", listing(join(dir, "incoming")));
 
   // ================= Claude Code, a copy
