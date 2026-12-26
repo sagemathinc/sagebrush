@@ -43,6 +43,8 @@ export type RelayLinkOptions = {
   log: (s: string) => void;
   /** a pipe opened: its raw socket; answer with what to do with its messages and its close */
   accept(raw: RawSock): { message(m: string | Uint8Array): void; closed(): void };
+  /** it's connected to the relay (again) */
+  onUp?(): void;
   /** pipes at once (the relay has its own limit per id too) */
   maxPipes?: number;
 };
@@ -82,7 +84,7 @@ export function relayLink(o: RelayLinkOptions) {
         let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
         if (m?.t === "challenge" && typeof m.nonce === "string" && !up)
           ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.token ? { token: o.token } : {}) }));
-        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); }
+        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); o.onUp?.(); }
         else if (m?.t === "open" && up && typeof m.pipe === "string" && PIPE_RE.test(m.pipe)) pipe(m.pipe);
       };
       const c = await closed;

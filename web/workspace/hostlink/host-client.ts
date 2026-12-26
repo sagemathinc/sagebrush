@@ -135,8 +135,8 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
     try { o.onClose?.(ended); } catch {}
   };
   const kill = (code: number, reason: string) => { try { ws.close(code, reason); } catch {} end(code, reason); };
-  // (open or opening, it's closed by a sign-out, in this tab or another)
-  untrack = trackLink(() => kill(1000, "signed out"));
+  // (open or opening, it's closed by a sign-out, in this tab or another, and the host is told: this browser's key is gone)
+  untrack = trackLink(() => { if (ch && !ended) try { for (const m of ch.seal(JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "device.leave", params: {} }))) ws.send(m as Uint8Array<ArrayBuffer>); } catch {} kill(1000, "signed out"); });
   // (the handshake has `limit` to finish: a socket that opens but never answers fails, and the next way is tried)
   const late = () => { if (!ch) kill(4408, "the host didn't answer in time"); };
   // (to this device, `limit` starts once the socket is open: until then the browser may be asking the person)

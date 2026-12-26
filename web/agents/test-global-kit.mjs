@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { startHost } from "../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { openBoard } from "./global/board.ts";
-import { openCarry } from "./global/carry.ts";
+import { openCarry } from "../../host/src/global/carry.ts";
 import { idOf, openCopy } from "./global/copy.ts";
 import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
+import { openTogether } from "./global/together.ts";
 import { openTools } from "./global/tools.ts";
 
 export const signer = async () => {
@@ -28,9 +29,9 @@ export const clock = { ahead: 0 };
 const now = () => Date.now() + clock.ahead;
 /** (db, key: those of another, for the same browser once more) */
 export const browser = async (o = {}) => {
-  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now }), notes = openNotes(copy, now);
+  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now, most: o.most }), notes = openNotes(copy, now);
   const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
-  return { db, key, copy, notes, board, carry, tools: openTools(notes, board), call: openServe(notes, board) };
+  return { db, key, copy, notes, board, carry, together: openTogether(copy), tools: openTools(notes, board), call: openServe(notes, board) };
 };
 export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
 /** A page's connection to a host, as carry.ts has it. */

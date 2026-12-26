@@ -55,6 +55,7 @@ ok(o.paired === "new", "a client pairs with the code, over Noise, through the ho
 ok(o.echo === true, "a call and its answer, end to end");
 ok(o.fat === true, "a text larger than one relay frame (in channel pieces)");
 ok(o.known === "known", "the paired device again, with its key alone", o.known);
+ok(o.together === true && o.crossed === true, "two hosts of the account, each with its own token: connected with each other, and a note crosses each way, with no client there", { o: { ...o, lines: o.lines?.slice(-12) } });
 await new Promise((r) => setTimeout(r, 300));
 const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
 ok(use && use.pipes >= 2 && use.bytes_up > 200_000, "the pipes are metered to the host's account", use);

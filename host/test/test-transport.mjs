@@ -66,7 +66,7 @@ let A;
   ok(ver.error?.code === ERR.PROTOCOL_UNSUPPORTED && ver.error.data?.protocol?.max === 1, "no version in common: PROTOCOL_UNSUPPORTED with the host's range", ver);
   const hk = await connectClient({ ...at, device: newDevice() });
   const hostKind = await hk.client.call("hello", { protocol: 1, client: { kind: "host" }, code: T.pairing().code });
-  ok(hostKind.error?.code === ERR.BAD_PARAMS, "a client saying it's a peer host: refused (host to host isn't in this slice)", hostKind);
+  ok(hostKind.error?.code === ERR.NOT_ALLOWED, "a client saying it's another host: refused, as none works with this one", hostKind);
   const evil = await fetch(`http://127.0.0.1:${T.loopbackPort}/sagebrush`, { headers: { origin: "https://evil.example" } });
   ok(evil.status === 403, "a browser page from an origin not on the list: refused before the handshake");
   const g = await connectClient({ ...at, device: newDevice() });
