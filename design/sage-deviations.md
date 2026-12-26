@@ -1341,4 +1341,3 @@ Pinned by `sage-tests/test_nf_edges`, `test_nf_review2`, `test_nf_scalars`, `tes
 `AA(2).sqrt() == RR(2).sqrt()` is True in Sagebrush and False in Sage 10.10. An irrational algebraic number equals a number of a
 fixed precision when that is its correct rounding; a rational number is compared with the exact value, so
 `AA(1/10) == RDF('0.1')` is False (True in Sage). Pinned by `sage-tests/test_b104_p1` and `test_b104_exact`.
-||||||| 56b7b355ee1

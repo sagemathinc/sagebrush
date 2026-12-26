@@ -14,6 +14,14 @@
   "owner": "algebraic numbers",
   "row": "inv-18"
  },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._ordered :: from _sage_order import unsupported #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_qqbar.py :: AlgebraicNumber._ordered :: return unsupported(self, o, test) #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_qqbar.py :: AlgebraicNumber._rounded :: d = min(2 * d, _ROUND_MAX_DIGITS) #0": {
   "class": "3",
   "owner": "algebraic numbers",
@@ -58,5 +66,9 @@
   "class": "none",
   "owner": "Sage polynomials",
   "reason": "A display precision decision for isolated roots. No operation is refused."
+ },
+ "lib/_sage_qqbar.py :: _symbolic_value :: raise NotImplementedError(\"Cannot decide if this constant is algebraic. Give an exact radical or root of unity.\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  }
 }

@@ -151,11 +151,14 @@ _NEGZ_E = _NegZeroMark()
 
 
 def _rational_bits(q):
-    """Refuse a rational whose numerator or denominator has more than
-    _EXACT_BITS bits (HARD-RRQ-2): rounding it shifts and divides integers
-    of that size, before any result."""
-    if q.numerator.bit_length() > _EXACT_BITS or q.denominator.bit_length() > _EXACT_BITS:
-        raise NotImplementedError("a rational with more than %d bits in its numerator or denominator is not available as a real number in sagebrush yet" % _EXACT_BITS)
+    """Admit the numerator, divisor and workspace for scaled division."""
+    from _capacity import heap_figure
+    bits = q.numerator.bit_length() + q.denominator.bit_length()
+    need = 48 * ((bits + 7) // 8)
+    allowance = heap_figure() // 4
+    if need > allowance:
+        from _memguard import memory_guard
+        raise memory_guard("Rounding a rational", need, allowance, "one conversion")
 
 
 def _range(R, m, e):
@@ -1594,6 +1597,10 @@ def _to_real(R, x, base=10):
         return _to_real(R, x._re)
     s = getattr(x, "_s", None)
     if s is not None:
+        if hasattr(s, "atoms"):
+            if rnd != "RNDN":
+                raise NotImplementedError("Choose rounding to nearest for an algebraic expression.")
+            return _to_real(R, x.n(prec))
         v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
             if not v._im.is_zero():
@@ -2509,6 +2516,11 @@ class RealNumberMP:
             sage: u = RealField(100)(2)^-1100; u == RDF(0), u == RR(0), 1/u == float('inf')  # a double's exponents
             (True, False, True)
         """
+        if type(o) is _F:
+            return None
+        if type(o) is complex and self._R._prec < 53:
+            sign = _complex_compare(self, o, None)
+            return "nan" if sign is None else sign
         c = RealNumberMP._cmpq(self, o)
         if c is None or c == "nan" or self._special:
             return c
@@ -4795,6 +4807,8 @@ class ComplexField_(_ParentMethods):
             return ComplexNumberMP(self, R(z.real), R(z.imag))
         s = getattr(x, "_s", None)
         if s is not None:
+            if hasattr(s, "atoms"):
+                return self(x.n(self._prec))
             v = evaluate(x, self._prec + 20)
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
@@ -5003,61 +5017,95 @@ def _complex_hash(re, im):
 
 
 def _complex_compare(z, o, op):
-    """z op o for an element z of CC, CDF or ComplexField(p): both in the field they meet in, then by the real
-    parts, then by the imaginary parts.  NotImplemented unless o is a number that field takes by coercion.
+    """Compare represented components, rounding once to the lower precision.
 
     EXAMPLES::
 
-        sage: CC(0) < ComplexField(100)(2)^2000, CC(1, 1) > RealField(20)(1), CC(0) < 1/2^2000, 2 > CDF(1, 9)
-        (True, True, True, True)
+        sage: H = ComplexField(100); h = H(1 + 2^-60)
+        sage: h > 1, h == CC(1), CC(1,-2) < CDF(1,0)
+        (True, True, True)
     """
-    kind, name = type(z).__name__, type(o).__name__
-    if name == "Expression" or not (
-            _parents.is_exact_number(o) or issubclass(type(o), (float, complex, RealNumberMP, ComplexNumberMP))
-            or name in ("ComplexDoubleElement", "RealDoubleElement", "AlgebraicNumber", "AlgebraicReal")):
-        return NotImplemented
-    if type(o) is complex and kind == "ComplexNumberMP" and z._C._prec > 53:
-        return NotImplemented  # (Sage has no common parent for these two)
-    prec = o.prec() if isinstance(o, (RealNumberMP, ComplexNumberMP)) else 53
-    if "ComplexDoubleElement" in (kind, name) and prec >= 53 and (kind != "ComplexNumberMP" or z._C._prec >= 53):
-        # (in CDF: a number past the doubles is an infinity or 0 there)
+    from _sage_ff import _inexact
+    from _sage_order import unsupported
+    import operator
+    if o is None:
+        return op(1, 0)
+    for v, w in ((z, o), (o, z)):
+        if _parents._is_a(v, _parents._NUMBER_FIELD) and not _parents._has_embedding(v._K):
+            from _sage_order import incompatible
+            return incompatible(z, o, op)
+        if type(w) is _F:
+            from _sage_order import incompatible
+            return incompatible(z, o, op)
+        if type(w) is complex and op not in (operator.eq, operator.ne) and (
+                _parents.is_exact_number(v) or isinstance(v, ComplexNumberMP) and v.prec() > 53):
+            raise TypeError("a Python complex number has no ordering")
+    if not (_inexact(o) or _parents.is_exact_number(o)):
+        return unsupported(z, o, op)
+    if all(isinstance(v, complex) or type(v).__name__ == "ComplexDoubleElement" for v in (z, o)):
         a, b = _cdf_parts(z), _cdf_parts(o)
-    else:
-        C = _cc_mp()
-        t = (z if kind == "ComplexNumberMP" else C(z))._pair(
-            o if _parents.is_exact_number(o) or isinstance(o, (RealNumberMP, ComplexNumberMP))
-            # (an algebraic number at z's own precision; a float or an element of RDF or CC has 53 bits)
-            else z._C(o) if kind == "ComplexNumberMP" and name in ("AlgebraicNumber", "AlgebraicReal") else C(o))
-        if t is None:
-            return NotImplemented
-        a, b = ((x._re, x._im) for x in t)
-    return _parents.complex_order(a, b, op)
+        if any(math.isnan(v) for v in a + b):
+            return op is operator.ne
+        return op(a, b)
+    prec = min(int(v.prec()) if hasattr(v, "prec") else 53 for v in (z, o) if _inexact(v))
+    R = _rr53() if prec == 53 else RealField_(prec, "RNDN")
+
+    def parts(x):
+        if _parents._is_a(x, _parents._NUMBER_FIELD):
+            from _sage_nf_more import _algebraic
+            x = _algebraic(x)
+        if _parents._is_a(x, _parents._ALGEBRAIC):
+            return tuple(_to_real(R, v) for v in x._rounded(lambda q: _to_real(R, q), prec))
+        if isinstance(x, ComplexNumberMP):
+            coords = x._re, x._im
+        elif isinstance(x, complex) or type(x).__name__ == "ComplexDoubleElement":
+            coords = _cdf_parts(x)
+        else:
+            coords = x, 0
+        return tuple(_to_real(R, v) for v in coords)
+
+    # A rational in AA or QQbar remains exact. Compare from the
+    # dyadic side, without converting its exponent into a denominator.
+    for x, y, direction in ((z, o, -1), (o, z, 1)):
+        if _parents._is_a(x, _parents._ALGEBRAIC) and x._is_rational():
+            re, im = parts(y)
+            if re._special == "nan" or im._special == "nan":
+                return None if op is None else op is operator.ne
+            c = direction * (re._cmpq(x._q()) or im._cmpq(0))
+            return c if op is None else op(c, 0)
+    binary64 = any(type(x).__name__ == "ComplexDoubleElement" for x in (z, o))
+    native = any(type(x) is complex for x in (z, o))
+    if prec >= 53 and (binary64 or native and not isinstance(z, _WideComplex)):
+        def doubles(x):
+            if isinstance(x, (int, _F)):
+                return _sa()._q_double(x), 0.0
+            if isinstance(x, ComplexNumberMP):
+                return float(x._re), float(x._im)
+            if isinstance(x, (float, RealNumberMP)):
+                return float(x), 0.0
+            if _parents.is_exact_number(x):
+                return tuple(float(v) for v in parts(x))
+            return _cdf_parts(x)
+        a, b = doubles(z), doubles(o)
+        if any(math.isnan(v) for v in a + b):
+            return None if op is None else op is operator.ne
+        return (a > b) - (a < b) if op is None else op(a, b)
+    a, b = parts(z), parts(o)
+    if any(v._special == "nan" for v in a + b):
+        return None if op is None else op is operator.ne
+    c = a[0]._cmpq(b[0]) or a[1]._cmpq(b[1])
+    return c if op is None else op(c, 0)
 
 
 def _cdf_parts(z):
-    """The real and the imaginary part of a number as doubles."""
-    if issubclass(type(z), complex):
-        z = complex(z)
-        return z.real, z.imag
-    if type(z).__name__ == "ComplexDoubleElement":
-        return z._z.real, z._z.imag
-    if isinstance(z, ComplexNumberMP):
-        return _to_double(z._re), _to_double(z._im)
-    if type(z).__name__ == "AlgebraicNumber":  # (real or not: float refuses one that is not)
-        try:
-            z = complex(z)
-            return z.real, z.imag
-        except OverflowError:
-            return _to_double(z.real()), _to_double(z.imag())
-    return _to_double(z), 0.0
+    """Binary64 components of CC, CDF or a Python complex."""
+    w = complex(z)
+    return _to_double(w.real), _to_double(w.imag)
 
 
 def _to_double(x):
-    """x rounded to a double, an infinity or a zero past them."""
-    try:
-        return float(x)
-    except OverflowError:
-        return math.inf if x > 0 else -math.inf
+    """A real component as a nearest double, refusing loss of exponent range."""
+    return _nearest_double(x) if isinstance(x, RealNumberMP) else float(x)
 
 
 def _complex_order(z):
@@ -5362,18 +5410,14 @@ class ComplexNumberMP:
         return ComplexNumberMP(self._C, a / n, (-b) / n)
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: C = ComplexField(100); C(1, 2) < C(1, 3), C(1, 2) > 1, C(1/3) <= CC(1/3)
-            (True, True, True)
-        """
-        return _complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: c == A as A == c)
         if type(o).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
@@ -5382,18 +5426,14 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
-        if type(o).__name__ == "Polynomial":
-            return NotImplemented  # (the polynomial compares: C(3) == R(3) as R(3) == C(3))
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf"):
+            return NotImplemented  # the polynomial compares its constant
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)
             return False
-        if type(o).__name__ == "Expression" and isinstance(o, _sage_expr_type()):
-            equal = o._mp_log_equal(self)
-            if equal is not None:
-                return equal
-            if o.variables():
-                return NotImplemented  # (a relation, z == x, as RealField's; it was False, #1634)
+        if type(o).__name__ == "Expression":
+            return NotImplemented
         m = _sys.modules.get("_sage_ff")
         if m is not None and m.is_generic_polynomial(o):
             return NotImplemented  # (a polynomial over AA or QQbar compares its constant)
@@ -6238,6 +6278,154 @@ def _simplify(v):
     if isinstance(v, ComplexNumberMP) and v._im.is_zero():
         return v._re
     return v
+
+
+# rewritten from public sources: Sage 10.10 printed answers, DECISIONS-8, SPEC-7
+def _algebraic_box(s, bits, proof):
+    """Enclose an SR constant with exact algebraic leaves. Return dyadic
+    endpoints in the same order as the engine's enclose_ball."""
+    import _sage_expr as sym
+    from _sage_qqbar import _convert
+    F = RealIntervalField(bits)
+    zero = F(0)
+
+    class Refine(Exception):
+        pass
+
+    def point(t):
+        box = sym._engine("enclose_ball", t, str(bits), proof)
+        if box[0] == "retry":
+            raise Refine
+        if len(box) != 8:
+            raise NotImplementedError("Cannot enclose this function at an algebraic argument.")
+        ends = []
+        for i in range(0, 8, 2):
+            e = int(box[i + 1])
+            if abs(e) > _EXACT_BITS:
+                raise NotImplementedError("This enclosure exceeds the exact arithmetic budget.")
+            ends.append(_F(int(box[i], 16)) * _F(2)**e)
+        return F._mk(*ends[:2]), F._mk(*ends[2:])
+
+    def atom(v):
+        x, y, r = v._ball(bits // 3 + 1)
+        a = zero if abs(x) <= r and not v.real() else F._mk(x-r, x+r)
+        b = zero if abs(y) <= r and v._is_real() else F._mk(y-r, y+r)
+        return a, b
+
+    def mul(u, v):
+        a, b = u
+        c, d = v
+        return a*c - b*d, a*d + b*c
+
+    def integer_power(z, n):
+        if n < 0:
+            a, b = z
+            norm = a*a + b*b
+            if norm.contains_zero():
+                raise Refine
+            z, n = (a/norm, -b/norm), -n
+        result = F(1), zero
+        while n:
+            if n & 1:
+                result = mul(result, z)
+            n >>= 1
+            if n:
+                z = mul(z, z)
+        return result
+
+    def middle(a):
+        return (a._lo + a._hi) / 2
+
+    def trig(a):
+        # Both derivatives are bounded by one on the real axis.
+        m = middle(a)
+        delta = F._mk(a._lo - m, a._hi - m)
+        t = sym._to_s(m)
+        return tuple(point(sym._engine("fun", name, t)[0])[0] + delta for name in ("sin", "cos"))
+
+    def exponential(z):
+        a, b = z
+        mag = a.exp()
+        if b._lo == b._hi == 0:
+            return mag, zero
+        sn, cs = trig(b)
+        return mag*cs, mag*sn
+
+    def logarithm(z):
+        a, b = z
+        real = b._lo == b._hi == 0
+        d = max(a._lo, -a._hi, b._lo, -b._hi)
+        if d <= 0 or (not real and b.contains_zero() and a._lo <= 0):
+            raise Refine
+        m = sym._expr(middle(a)) + sym.I * sym._expr(middle(b))
+        x, y = point(sym._engine("fun", "log", m._s)[0])
+        # Integrate 1/z on the segment from the center to any point.
+        r = (a._hi - a._lo + b._hi - b._lo) / (2*d)
+        delta = F._mk(-r, r)
+        return x + delta, y if real else y + delta
+
+    def visit(t):
+        if not isinstance(t, sym._AlgebraicWire):
+            return point(t)
+        value = sym._atom(t)
+        if value is not None:
+            return atom(value)
+        tag, *args = sym._call("operator", t)
+        if tag == "pow" and args[0] == "ce":
+            return exponential(visit(args[1]))
+        z = visit(args[0])
+        if tag in ("add", "mul"):
+            for arg in args[1:]:
+                w = visit(arg)
+                z = mul(z, w) if tag == "mul" else (z[0]+w[0], z[1]+w[1])
+            return z
+        a, b = z
+        if tag == "pow":
+            q = sym._py_number(args[1])
+            if isinstance(q, int):
+                return integer_power(z, q)
+            if args[1] == "n1/2;" and b._lo == b._hi == 0:
+                if a._hi < 0:
+                    return zero, (-a).sqrt()
+                if a._lo >= 0:
+                    return a.sqrt(), zero
+                raise Refine
+            return exponential(mul(logarithm(z), visit(args[1])))
+        if tag == "fun:abs":
+            return (a*a + b*b).sqrt(), zero
+        if tag == "fun:log":
+            return logarithm(z)
+        if tag in ("fun:sin", "fun:cos", "fun:sinh", "fun:cosh"):
+            if tag.endswith("h"):
+                a, b = b, a
+            sn, cs = trig(a)
+            pos, neg = b.exp(), (-b).exp()
+            ch, sh = (pos + neg)/2, (pos - neg)/2
+            if tag == "fun:sin":
+                return sn*ch, cs*sh
+            if tag == "fun:cos":
+                return cs*ch, -sn*sh
+            if tag == "fun:sinh":
+                return cs*sh, sn*ch
+            return cs*ch, sn*sh
+        raise NotImplementedError("Cannot certify this operation on algebraic constants.")
+
+    try:
+        if proof:
+            try:
+                value = _convert(sym.Expression(s))
+            except (NotImplementedError, TypeError, ValueError, ArithmeticError):
+                value = None
+            z = visit(s) if value is None else atom(value)
+        else:
+            z = visit(s)
+    except Refine:
+        return ["retry"]
+    result = []
+    for part in z:
+        for q in (part._lo, part._hi):
+            result.extend(("%x" % q.numerator, str(1 - q.denominator.bit_length())))
+    return result
 
 
 def _certified_n(expr, prec):
@@ -7087,6 +7275,9 @@ class RealIntervalElement:
         return self._F_._mk(lo - u, hi + u)
 
     def __eq__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.eq)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         if type(o).__name__ == "Polynomial":
@@ -7106,6 +7297,9 @@ class RealIntervalElement:
             sage: RIF(0, 2) != RIF(1, 3), RIF(0, 1) != RIF(2, 3), RIF(0, 2) != 1
             (False, True, False)
         """
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.ne)
         if type(o).__name__ in ("ndarray", "Series"):
             return NotImplemented  # (the array answers for each of its values, a series by its constant term)
         if type(o).__name__ == "Polynomial":
@@ -7118,7 +7312,7 @@ class RealIntervalElement:
 
     def _beside(self, o):
         """o as an interval to order self with, or None (an array answers for each of its values)."""
-        if type(o).__name__ == "ndarray" or isinstance(o, (str, bytes)):
+        if type(o).__name__ in ("ndarray", "Polynomial") or isinstance(o, (str, bytes)):
             return None
         try:
             return self._o(o)
@@ -7133,18 +7327,30 @@ class RealIntervalElement:
             sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
             (True, False, True, True, True)
         """
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.lt)
         o = self._beside(o)
         return NotImplemented if o is None else self._hi < o._lo
 
     def __le__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.le)
         o = self._beside(o)
         return NotImplemented if o is None else self._hi <= o._lo
 
     def __gt__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.gt)
         o = self._beside(o)
         return NotImplemented if o is None else self._lo > o._hi
 
     def __ge__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, _parents._op.ge)
         o = self._beside(o)
         return NotImplemented if o is None else self._lo >= o._hi
 

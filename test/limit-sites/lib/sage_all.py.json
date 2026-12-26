@@ -69,6 +69,10 @@
   "owner": "Sage symbolic ring",
   "reason": "Import of the symbolic limit function."
  },
+ "lib/sage_all.py ::  :: fast_callable, find_root, find_local_minimum, find_local_maximum, latex, _py_number) #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/sage_all.py :: Primes.__getitem__ :: raise NotImplementedError(\"Primes()[a:b] needs 0 <= a <= b (a finite slice)\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",

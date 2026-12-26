@@ -189,8 +189,10 @@ def _count(start, stop, step, tolerance=1e-5):
     if _unordered_nf(start):
         from sage_all import QQ
         q = (stop - start) / step
-        if q not in QQ:
-            raise (ValueError if start._K.degree() == 2 else TypeError)("cannot convert %r, the length of the range, to an integer" % (q,))
+        if not q._is_rational():
+            if q._K._n == 2:
+                return int(q.ceil()), False
+            raise TypeError("The number of steps must be rational in this field. Choose a step dividing the distance between the endpoints.")
         q = QQ(q)
         n = _m.ceil(q)
         return n, q == n
@@ -545,6 +547,7 @@ class RealNumber(float):
         ...
         NotImplementedError: exp(1000.00000000000 + 1.00000000000000*I): the value in CC, past the double range, is not available in sagebrush yet
     """
+    _decline_fraction_comparison = True
 
     __slots__ = ()
 

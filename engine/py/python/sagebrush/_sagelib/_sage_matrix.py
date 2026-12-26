@@ -5126,7 +5126,7 @@ def vector(*args, **kwds):
     sa = _sa()
     if ring is sa.ZZ or ring is sa.QQ:
         # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
-        # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
+
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
         # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
@@ -7593,6 +7593,7 @@ class ComplexNumber(complex):
         ...
         NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles)
     """
+    _decline_fraction_comparison = True
 
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
@@ -7964,6 +7965,10 @@ class ComplexNumber(complex):
     def __pow__(self, e, mod=None):
         # (pow(z, e, m): Sage's CC ignores the modulus)
         if type(e).__name__ == "Expression":
+            if not self:
+                from _sage_expr import _atom
+                if _atom(e._s) is not None:
+                    return _sa().SR(self) ** e
             # (a symbolic exponent: exp(log(z)*e), the logarithm in CC, as Sage:
             # CC(1, 2)^x is e^((0.804718956217050 + 1.10714871779409*I)*x))
             return _sa().exp(_sa().log(self) * e)
@@ -8001,21 +8006,14 @@ class ComplexNumber(complex):
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
-            (True, True, True, True)
-            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
-            3.00000000000000*I
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         # (an element of RR past the doubles compares by its value: its
         # own __eq__)
         global _RR_BIG
@@ -8024,6 +8022,8 @@ class ComplexNumber(complex):
         if isinstance(o, _RR_BIG):
             return NotImplemented
         if type(o).__name__ == "Expression":
+            if o._s.startswith(("z", "g", "h", "w")) or getattr(o, "_gaussian", False):
+                return o._rel("==", self, left=True)
             c = _cc_of_nonreal_number(o)
             if c is not None:
                 return complex.__eq__(self, c)
@@ -8360,6 +8360,9 @@ class ComplexField_(_ParentMethods):
         # double, whatever its field's rounding mode, and refused past the doubles'
         # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
         import _sage_real as _sr
+        if isinstance(re, (int, _sr._F)) and isinstance(im, (int, _sr._F)):
+            C = _sr._cc_mp()
+            return _sr._cc_from_mp(C(re, im), allow_wide=True)
         if isinstance(re, _sr.ComplexNumberMP):
             re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
         elif isinstance(re, _sr.RealNumberMP):

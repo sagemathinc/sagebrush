@@ -24,6 +24,10 @@
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
  },
+ "lib/_sage_expr.py :: Expression.__bool__ :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_expr.py :: Expression.__format__ :: raise TypeError(\"unsupported format string passed to sage.symbolic.expression.Expression.__format__\") #0": {
   "class": "none",
   "owner": "Sage compatibility",
@@ -134,6 +138,18 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
+ "lib/_sage_expr.py :: _AlgebraicRelation.__bool__ :: raise NotImplementedError(\"Cannot establish the order of these real constants exactly.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr.py :: _AlgebraicRelation.__getattr__ :: raise NotImplementedError(\"This relation contains an algebraic number. Compare its two sides directly.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_expr.py :: _AlgebraicRelation._side :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",
@@ -159,20 +175,22 @@
   "owner": "Sage symbolic ring",
   "reason": "Only definite integrals in the piecewise variable and evaluable Fourier coefficients are supported."
  },
- "lib/_sage_expr.py :: _SymbolicRing.__call__ :: raise NotImplementedError(\"%r, an algebraic number that is not rational or a Gaussian rational, \" #0": {
-  "class": "coverage",
-  "owner": "sage kernel",
-  "reason": "SR() of an irrational algebraic number (QQbar, AA): Sage keeps it as a numeric constant printed as its interval, which sagebrush's symbolic numbers can't represent yet; refused as not available, never a wrong value; not a resource cap"
+ "lib/_sage_expr.py :: _algebraic_call :: except NotImplementedError as err: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
  },
- "lib/_sage_expr.py :: _algebraic_mpoly :: raise NotImplementedError(\"symbolic conversion requires quadratic algebraic coefficients\") #0": {
-  "class": "coverage",
-  "owner": "symbolic engine",
-  "reason": "Exact conversion to radicals handles quadratic algebraic coefficients, with higher degrees left unimplemented."
+ "lib/_sage_expr.py :: _algebraic_call :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_expr.py :: _assume_simplify :: \"\"\"The assumptions' simplifications, applied through e (Maxima's simplify #0": {
   "class": "none",
   "owner": "Sage kernel",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _atom_text :: raise NotImplementedError(\"Cannot display this combination of algebraic coefficients. Simplify it first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_expr.py :: _ball :: except (NotImplementedError, MemoryError, ValueError, ArithmeticError): #0": {
   "class": "none",
@@ -213,6 +231,10 @@
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "a special function's RR or CC value past the doubles: Sage's have MPFR's exponents and sagebrush's hold doubles, so it is refused, never a double's overflowed infinity or underflowed 0; an unsupported case, not a resource cap"
+ },
+ "lib/_sage_expr.py :: _coefficient_image :: raise NotImplementedError(\"Cannot express this algebraic number in radicals. \" #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_expr.py :: _complete_mp :: raise NotImplementedError(\"the value of %s is not available in sagebrush yet\" % _call(\"str\", calls[0])[0]) #0": {
   "class": "coverage",
@@ -470,6 +492,10 @@
   "owner": "Sage kernel",
   "reason": "mathematical limits of functions, and handlers of refusals; refuses nothing"
  },
+ "lib/_sage_expr.py :: _log_form :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
@@ -564,6 +590,10 @@
   "owner": "sage kernel",
   "reason": "an expression QQbar can't read (a variable, a transcendental constant, a failed identification) is not a non-real algebraic constant: the order stays SR's, it refuses nothing"
  },
+ "lib/_sage_expr.py :: _numeric_op :: raise NotImplementedError(\"Cannot combine these numeric fields. Choose a common precision first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_expr.py :: _release :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -634,6 +664,10 @@
   "owner": "Sage-mode symbolic sums",
   "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
  },
+ "lib/_sage_expr.py :: _with_atoms :: raise NotImplementedError(\"Cannot preserve this algebraic constant. Simplify the expression first.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
  "lib/_sage_expr.py :: bessel_I :: raise NotImplementedError(\"bessel_I needs an integer order and a real number\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -643,6 +677,10 @@
   "class": "none",
   "owner": "Sage symbolic ring",
   "reason": "Retry a separable equation after extracting a positive scale factor."
+ },
+ "lib/_sage_expr.py :: fast_callable :: raise NotImplementedError(\"Choose a real or complex floating point field.\") #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_expr.py :: find_root :: NotImplementedError: Brent's method failed to find a zero for f on the interval #0": {
   "class": "none",
