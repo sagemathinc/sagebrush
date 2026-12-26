@@ -110,13 +110,20 @@ fn machine_availability_refuses_when_others_use_the_machine() {
     // C r13 section 3: the process share fits, but external usage leaves
     // too little available (fake /proc/meminfo)
     let _g = fresh(total_for_usable(64 << 30));
-    let avail = 300 << 20; // reserve(300 MiB) = 256 MiB + 30 MiB: room 14 MiB
+    let avail = 600 << 20; // reserve(600 MiB) = 256 MiB + 60 MiB: room 284 MiB
     hooks::set_fake_usage(Some((1 << 20, Some(avail))));
     let room = avail - reserve_for(avail);
     assert!(reserve("fits", room).is_ok());
     match reserve("over", room + 1) {
         Err(EngineError::Memory(r)) => assert_eq!(r.available, Some(room)),
         _ => panic!("availability must refuse"),
+    }
+    // little left: a quarter of it, whatever the reserve
+    for (avail, room) in [(300u64 << 20, 75u64 << 20), (40 << 20, 10 << 20), (0, 0)] {
+        hooks::set_fake_usage(Some((1 << 20, Some(avail))));
+        assert_eq!(room_for(avail), room);
+        assert!(reserve("fits", room).is_ok());
+        assert!(matches!(reserve("over", room + 1), Err(EngineError::Memory(r)) if r.available == Some(room)));
     }
 }
 
@@ -367,11 +374,11 @@ fn fixture(dir: &std::path::Path, name: &str, text: &str) -> String {
 }
 
 /// A cgroup row's figure in the cgroup tests (about 16.5 GB: the engine's
-/// share of it, E / phi, about 1.57 GB, is far above this test process's own
+/// share of it, E / phi, about 1.56 GB, is far above this test process's own
 /// anonymous memory), and the scale that makes their usage figures, written
-/// as small numbers, cgroup-sized: 1000000 scaled is 100 MB below the
-/// figure (no room past D0's reserve), 50000 scaled about 820 MB.
-const CG_FIGURE: u64 = 16_484_000_000;
+/// as small numbers, cgroup-sized: 1000000 scaled is the figure
+/// itself (no room), 50000 scaled about 820 MB.
+const CG_FIGURE: u64 = 16_384_000_000;
 const CG_SCALE: u64 = 16384;
 
 /// The text with each number scaled by CG_SCALE.
@@ -466,7 +473,7 @@ fn any_number_of_rows_is_measured_no_cutoff() {
         drop(r);
     }
     std::fs::write(d.join("g42"), cg("1000000\n")).unwrap();
-    // (by its room: 100 MB left under its figure, below D0's reserve)
+    // (by its room: nothing left under its figure)
     assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.measured && r.available == Some(0)), "the 43rd row refuses");
     std::fs::remove_dir_all(&d).unwrap();
 }
@@ -1030,8 +1037,8 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
     // inactive_file) was 1.92 GB, the engine's own process about 130 MB of
     // anonymous memory; every engine call was refused, the working set
     // standing as the engine's live against E / phi = 1.545 GB.  The
-    // working set is the row's room now: admitted.  A cgroup with 100 MB
-    // left refuses by its room, and the reading is this process's own
+    // working set is the row's room now: admitted.  A full cgroup
+    // refuses by its room, and the reading is this process's own
     // anonymous memory and the figure less the working set.
     let _g = fresh(total_for_usable(1000));
     hooks::set_fake_usage(None);
@@ -1050,7 +1057,7 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
     let r = reserve("a JSON request's parsed form", 1517).expect("others' 1.92 GB is not the engine's live");
     drop(r);
     // a full cgroup refuses, by its room
-    std::fs::write(&usage, format!("{}\n", figure - 100_000_000 + 7_581_000_000)).unwrap();
+    std::fs::write(&usage, format!("{}\n", figure + 7_581_000_000)).unwrap();
     match reserve("x", 1024) {
         Err(EngineError::Memory(r)) => {
             assert!(r.measured && r.available == Some(0), "{:?}", r);

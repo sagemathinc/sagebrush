@@ -11,7 +11,7 @@
 //!
 //!   with O the gross outstanding obligations and L the live estimate:
 //!   natively R_res, the engine's own long-lived bytes, beside the room
-//!   check of every row, O + x <= available - reserve, whose available is
+//!   check of every row, O + x <= room_for(available), whose available is
 //!   the row's figure less everything in use under it (measure.rs: the
 //!   cgroup's working set, VmSize, VmData; the machine's MemAvailable).
 //!   The session's other memory (the interpreter, the person's own objects)
@@ -396,7 +396,7 @@ pub struct Refusal {
     pub total: u64,
     pub status: TotalStatus,
     pub joint: bool,
-    /// Some(available minus reserve) when an availability check refused: the
+    /// Some(room_for(available)) when an availability check refused: the
     /// machine's (the physical row) or another row's room (its figure less
     /// what is in use under it)
     pub available: Option<u64>,
@@ -636,6 +636,14 @@ fn live_locked(s: &mut State) -> (u64, Option<u64>, bool) {
 /// D0's reserve for an availability figure: 256 MiB + ceil(a / 10).
 pub fn reserve_for(available: u64) -> u64 {
     (256 << 20) + available.div_ceil(10)
+}
+
+/// The room of an availability figure: what is beyond its reserve, and never
+/// less than a quarter of it (lib/_capacity.py share_of's rule for a small
+/// session: with the reserve alone, no call at all is admitted once less than
+/// about 284 MiB is free, a 1.5 kB request included).
+pub fn room_for(available: u64) -> u64 {
+    available.saturating_sub(reserve_for(available)).max(available / 4)
 }
 
 // ------------------------------------------------------------------ chains
@@ -1082,7 +1090,7 @@ pub mod hooks {
 /// WebAssembly watermark row (0 on native rows),
 /// E_r = figure / 4, L_r = R_res on a row whose room is measured, else
 /// max(the row's usage, R_res); and where the room is measured,
-/// O + x <= available - reserve.  In u128: no overflow for any u64
+/// O + x <= room_for(available).  In u128: no overflow for any u64
 /// inputs.  Some((allowance, room)) when it refuses (room: Some for the
 /// availability check).
 fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, outstanding: u64, x: u64, plain: u64) -> Option<(u64, Option<u64>)> {
@@ -1095,7 +1103,7 @@ fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, out
         return Some((e, None));
     }
     if let Some(a) = available {
-        let room = a.saturating_sub(reserve_for(a));
+        let room = room_for(a);
         if outstanding as u128 + x as u128 > room as u128 {
             return Some((e, Some(room)));
         }
