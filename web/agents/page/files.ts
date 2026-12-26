@@ -45,6 +45,7 @@ import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 import { sizeWords } from "../../workspace/size-words";
+import { texOpeningOver } from "./place-board";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -534,7 +535,7 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
 });
 export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
-  let frame: HTMLIFrameElement | null = null;
+  let frame: HTMLIFrameElement | null = null, over: ReturnType<typeof texOpeningOver> | null = null;
   let text = "";
   const host = document.createElement("div");
   host.className = "tex-host";
@@ -549,7 +550,8 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
       frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
       // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
       frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
-      host.append(frame);
+      over = texOpeningOver(frame);
+      host.append(frame, over.el);
     },
     () => alive && (host.textContent = "(not in this browser's workspace)"),
   );
@@ -560,6 +562,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => {
     alive = false;
+    over?.done();
     frame?.remove();
     frame = null;
   };

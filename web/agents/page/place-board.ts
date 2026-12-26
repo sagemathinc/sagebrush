@@ -237,6 +237,30 @@ export function openingOver(frame: HTMLIFrameElement): { el: HTMLElement; done: 
   return { el, done };
 }
 
+/** The same over a LaTeX editor's frame, until its page says the document is there. Where that page can't be had (no network),
+ *  it's said there, tried again once there's a network, and by the button. */
+export function texOpeningOver(frame: HTMLIFrameElement): { el: HTMLElement; done: () => void } {
+  const el = document.createElement("div");
+  let over: ReturnType<typeof openingOver> | null = null, no = false;
+  const again = () => { if (!no) return; no = false; open(); const at = frame.src; frame.src = at; };
+  const open = () => { over?.done(); over = openingOver(frame); el.replaceChildren(over.el); };
+  // (its script sets this first of all, before the frame counts as loaded)
+  const loaded = () => {
+    let there = false;
+    try { there = !!(frame.contentWindow as { __sbTexSplit?: unknown } | null)?.__sbTexSplit; } catch { /* (the browser's own page) */ }
+    if (there || !frame.isConnected) return;
+    over?.done(); no = true;
+    const said = Object.assign(document.createElement("div"), { className: "frame-no" }), b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again", onclick: again });
+    said.setAttribute("role", "status");
+    said.append(Object.assign(document.createElement("p"), { textContent: navigator.onLine ? "Couldn't load the LaTeX editor." : "No network: the LaTeX editor can't be loaded. It opens once you're online." }), b);
+    el.replaceChildren(said);
+  };
+  frame.addEventListener("load", loaded);
+  addEventListener("online", again);
+  open();
+  return { el, done: () => { over?.done(); frame.removeEventListener("load", loaded); removeEventListener("online", again); el.remove(); } };
+}
+
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
 export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void }): BoardFrame {
   const el = Object.assign(document.createElement("div"), { className: "board-host" });

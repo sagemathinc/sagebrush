@@ -57,7 +57,10 @@ import { needsNames, unclassified } from "./engine/packages.mjs";
 let eng: any = null;
 // (the page's included files, kept from the last message that had them: inputs.ts)
 let inputs: { docPath: string; known: Map<string, Known>; version: number } | null = null;
+// (it can't be had, with no network say: this worker can draw nothing)
+let noMath = false;
 const ready = import(/* @vite-ignore */ new URL("sagebrush-math.js", self.location.href).href).then((m: any) => setKatex(m.renderToString, m.__renderToHTMLTree));
+ready.catch(() => { noMath = true; });
 // (beamer's code, engine/beamer.mjs: a chunk of its own beside this worker (same origin, the same dist/ as the worker
 //  itself), fetched once, when a render first says it needs it; a failed fetch stays failed until a reload)
 const loadBeamer = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-beamer.js", self.location.href).href).then(installBeamer));
@@ -130,6 +133,8 @@ self.onmessage = async (e: MessageEvent) => {
       declaresRefNames(t0) && loadRefNames().catch(() => {}),
       declaresSage(t0) && loadSageShow().catch(() => {}),
     ]);
+    // (the page that asked counts how long the document takes from here, not from a slow download: editor.ts)
+    if (m.began) (self as any).postMessage({ ...echo, began: true });
     // (saved results only of this wrapper: sagetex.mjs's WRAPPER_VERSION is part of every item's key too)
     const sage = m.sage && m.sage.wrapper === WRAPPER_VERSION && Array.isArray(m.sage.saved) ? { saved: m.sage.saved.slice(0, 1000) } : undefined;
     // (run: the page can run the code (its Run button), so a code item not run yet says how: sagetex.mjs RUN_HINT)
@@ -198,6 +203,6 @@ self.onmessage = async (e: MessageEvent) => {
     }
   } catch (err: any) {
     eng = null;
-    (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300) }));
+    (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300), ...(noMath ? { missing: true } : {}) }));
   }
 };

@@ -13,6 +13,7 @@ import { md } from "./render";
 import { workspace } from "./state";
 import { historySource } from "./text-history";
 import { askFrame, filesTree, type Released } from "./files";
+import { texOpeningOver } from "./place-board";
 import { sha256Hex } from "../../workspace/sha256-hex";
 import { signedInHere } from "../../workspace/signed-in";
 
@@ -185,6 +186,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   const host = el("div", "tex-host");
   box.append(host);
   const { frame, fid, asked, stop } = texFrameIn(host);
+  const over = texOpeningOver(frame);
+  host.append(over.el);
   frame.title = o.path.split("/").pop()!;
   // (the document's own name to the editor, the same each time the file of this name is opened, for this account: what was
   //  typed and not saved is found again by it, also when the sync has meanwhile kept both versions, and the file of this
@@ -327,7 +330,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   const unwatch = loc.onChange(() => { askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
   // (as a workspace .tex: files.ts mountTexFrame)
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
+  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); over.done(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",

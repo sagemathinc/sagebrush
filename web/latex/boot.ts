@@ -11,7 +11,7 @@ import { freePath, safeName } from "../workspace/paths";
 import { openGallery } from "../examples/open";
 import { siteHref } from "../docs-link";
 import { desktopApp } from "../desktop-app";
-import { commentMarkdown, inPane, mountPlaceTex, PAGE } from "./boot-place";
+import { commentMarkdown, inPane, mountPlaceTex, PAGE, shownInPane } from "./boot-place";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -138,7 +138,8 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   //  wins over the page's, so the editor's own test stays the editor's)
   const share = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ && "__sbTexShare" in g ? g.__sbTexShare : opts.share;
   // (?embed=1: the Agents page's pane, a frame of this site's own (the page's frame-ancestors 'self'): web/latex/page.ts's embed)
-  await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window, opts.agent === false);
+  const embed = p.get("embed") === "1" && parent !== window;
+  try { await mountTex(root, ws, tex, sandbox, share, embed, opts.agent === false); } finally { if (embed) shownInPane(); }
   return true;
 }
 
