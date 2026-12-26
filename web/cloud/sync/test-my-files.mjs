@@ -117,6 +117,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON } from ${J(join(here, "my-files-bind.ts"))};`,
   `export { SyncOwner } from ${J(join(here, "sync-owner.ts"))};`,
+  `export { PROTO } from ${J(join(here, "sync-old.ts"))};`,
   `export { signOutGuard } from ${J(join(here, "account.ts"))};`,
   `export { switchToIf } from ${J(join(here, "sync-outbox.ts"))};`,
   `export { VolumeSync } from ${J(join(here, "cloud-volume.ts"))};`,
@@ -148,6 +149,12 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 m.MY_FILES.pullMs = 1500; m.MY_FILES.pullUpMs = 100; m.MY_FILES.settleMs = 150; m.MY_FILES.countMs = 50; m.MY_FILES.requestMs = 8000; m.MY_FILES.retryMs = 300;
 if (m.wsModule.MY_FILES_WS) m.wsModule.MY_FILES_WS.docCheckMs = 300;
 ${TEST_KEYS}
+// (the workspace's own account sync, started as in a browser that has the account's keys; nothing is sealed or opened here,
+// as no server answers it)
+window.syncKeys = async () => ({ kind: "sealed", recoveryUnconfirmed: false, e2e: {
+  keys: { account: "abcdefghijklmnopqrstuvwxya", device: { id: "d", sign: async () => new Uint8Array(64) }, recoveryUnconfirmed: false, chain: async () => ({ head: "h", currentEpoch: 1 }), epochKeys: async () => null },
+  kit: { sealOps() {}, sopsItem() {}, envHashOf() {}, verifyRow() {}, PULL_START: 1, SealedHalt: class extends Error {}, sealFile() {}, openFile() {}, sealedSize: () => 0 },
+} });
 window.commits = 0;
 let gate = null;
 window.gate = () => { window.atGate = false; let release; gate = new Promise((r) => (release = r)); window.release = () => { gate = null; release(); }; };
@@ -387,8 +394,8 @@ try {
     const r = await a.ev(`(async () => {
       const ns = (await m.accountHash(${J(A)})) + ":main";
       const fake = async (url) => { const p = new URL(url, location.href).pathname; return p === "/api/share/me" ? new Response(JSON.stringify({ account_id: ${J(A)} }), { status: 200 }) : p === "/api/sync/v1/e2e/chain" ? new Response("{}", { status: 404 }) : new Promise(() => {}); };
-      const lease = (w) => new Promise((res, rej) => { const tx = w.ws.transaction("meta", "readwrite"); const s = tx.objectStore("meta"); s.put({ ns }, "sync:current"); s.put(1, "sync:epoch"); s.put(2, "sync:proto"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
-      const run = async (w) => { await lease(w); const o = m.SyncOwner.of(w, { origin: location.origin, fetch: fake }); o.start(); await o.reconciling; await new Promise((r) => setTimeout(r, 300)); await o.reconciling; const s = { client: !!o.client, reason: o.own.reason ?? null }; o.destroy(); return s; };
+      const lease = (w) => new Promise((res, rej) => { const tx = w.ws.transaction("meta", "readwrite"); const s = tx.objectStore("meta"); s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO, "sync:proto"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      const run = async (w) => { await lease(w); const o = m.SyncOwner.of(w, { origin: location.origin, fetch: fake, e2eStart: syncKeys }); o.start(); await o.reconciling; await new Promise((r) => setTimeout(r, 300)); await o.reconciling; const s = { client: !!o.client, reason: o.own.reason ?? null }; o.destroy(); return s; };
       const free = await m.Workspace.open({ name: "mf-free", mainName: "mf-free-main" });
       return { bound: await run(ws), free: await run(free), REASON: m.MY_FILES_REASON };
     })()`);
@@ -922,8 +929,8 @@ try {
     await p.ev(`(async () => {
       const ns = (await m.accountHash(${J(A)})) + ":1:" + ws.device;
       const fake = async (url) => { const u = new URL(url, location.href).pathname; return u === "/api/share/me" ? new Response(JSON.stringify({ account_id: ${J(A)} }), { status: 200 }) : u === "/api/sync/v1/e2e/chain" ? new Response("{}", { status: 404 }) : new Response("{}", { status: 503 }); };
-      await new Promise((res, rej) => { const tx = ws.ws.transaction("meta", "readwrite"), s = tx.objectStore("meta"); s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(2, "sync:proto"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
-      window.old = m.SyncOwner.of(ws, { origin: location.origin, fetch: fake }).start();
+      await new Promise((res, rej) => { const tx = ws.ws.transaction("meta", "readwrite"), s = tx.objectStore("meta"); s.put({ ns, gen: 1 }, "sync:current"); s.put(1, "sync:epoch"); s.put(m.PROTO, "sync:proto"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      window.old = m.SyncOwner.of(ws, { origin: location.origin, fetch: fake, e2eStart: syncKeys }).start();
       return true;
     })()`);
     await p.until(`!!old.client`, 10000);

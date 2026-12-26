@@ -78,12 +78,12 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
 import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
-import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, toFiles } from "./page/side";
+import { mountSideFiles, mountSideSplit, mountSideToggle, newFromFiles, shownUnused, toFiles } from "./page/side";
 import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
@@ -299,6 +299,8 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   asFile: () => { const c = draftOf || current().id; return hasOpenModel(c) || !!hostAgents?.attach(c); },
   attaching: (chat, on) => hostAgents?.attaching(chat, on),
   picture(src, ready) {
+    const own = pictures.inText(src);
+    if (own !== undefined) return own;
     const chat = draftOf || current().id, it = pictures.get(chat, src);
     if (!it && !pictures.full()) void pictures.load(chat, src).then((ok) => { if (ok) ready(); });
     return it?.url ?? null;
@@ -403,7 +405,8 @@ async function newInBrowser() {
   if (!(await leaveFiles())) return;
   if (delegateUi.showing() !== null) delegateUi.close();
   if (!(await mayLeaveThread())) return;
-  session.newThread();
+  // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
+  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();
