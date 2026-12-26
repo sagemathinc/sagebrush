@@ -3732,17 +3732,24 @@ def _forget(g, name):
         g[name] = globals()[name]
 
 
+_LOOPS = []  # the top-level for loops that run, the outermost first
+
+
 def _loop_save(g, name):
     """Before a top-level for loop: what its variable's name holds (its value or none, and whether it is the
     session's), given back by _loop_restore after the loop."""
     s = g.get("_magma_session")
-    return (g.get(name, _NOVAL), isinstance(s, dict) and name in s)
+    saved = (g.get(name, _NOVAL), isinstance(s, dict) and name in s)
+    _LOOPS.append((g, name, saved))
+    return saved
 
 
 def _loop_restore(g, name, saved):
     """After a top-level for loop, run or not: its variable's name as before it (Magma 2.18-5: the loop's variable
     is the loop's own; Sqrt := 9; for Sqrt in [1, 2] do ... end for; leaves Sqrt 9, and a name unassigned before is
     unassigned after, the library's again if the library binds it)."""
+    while _LOOPS and _LOOPS.pop()[2] is not saved:
+        pass  # (loops inside this one that a jump left)
     v, own = saved
     s = g.get("_magma_session")
     if v is _NOVAL:
@@ -3755,6 +3762,12 @@ def _loop_restore(g, name, saved):
             s[name] = v
         else:
             s.pop(name, None)
+
+
+def _loops_unwind():
+    """After a top-level statement: the variables of the loops that an error left get their values back too, as Magma's."""
+    while _LOOPS:
+        _loop_restore(*_LOOPS[-1])
 
 
 _LIB = []
