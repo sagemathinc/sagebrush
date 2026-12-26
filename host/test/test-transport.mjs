@@ -7,6 +7,7 @@
 import { join } from "node:path";
 import { ERR } from "../src/protocol.ts";
 import { fingerprint } from "../src/sessions.ts";
+import { startLoopback } from "../src/link/loopback.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
@@ -20,6 +21,8 @@ let clock = Date.now();
 const lines = [];
 const verbs = new VerbTable();
 verbs.register({ name: "chat.echo", params: (r) => r, handler: (p, ctx) => ({ said: p?.text, kind: ctx.peer.kind, id: ctx.peer.id }) });
+const hooks = [];
+verbs.register({ name: "chat.hooks", params: (r) => r, handler: (_, ctx) => { const off = ["a", "b", "c"].map((x) => ctx.conn.onClose(() => hooks.push(x))); off[1](); off[1](); return {}; } });
 const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "test host" }, loopback: { port: await freePort(), origins: ["https://sagebrush.example"] }, log: (l) => lines.push(l), sessions: { now: () => clock } });
 const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw };
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
@@ -83,6 +86,35 @@ let A;
   });
   raw.destroy();
   ok(/^HTTP\/1\.1 421/.test(reply), "a Host header that isn't a loopback name (a DNS rebinding): refused (421)", reply.slice(0, 40));
+}
+
+// ---- the port it listens on for its own device, and whether it takes a page there
+{
+  const say = async (extra) => (await (await connectClient({ ...at, device: A.device })).client.call("hello", { protocol: 1, client: { kind: "cli" }, ...extra })).result?.loopback;
+  const none = await say({}), yes = await say({ page: "https://sagebrush.example" }), no = await say({ page: "https://other.example" });
+  ok(none.port === T.loopbackPort && !("page" in none) && yes.port === T.loopbackPort && yes.page === true && no.page === false, "hello says the host's own port, and whether the page that asks is taken there", { none, yes, no });
+  ok((await say({ page: 7 }))?.port === T.loopbackPort && !("page" in (await say({ page: "x".repeat(300) }))), "…a page that isn't one, or is too long, isn't read");
+  const from = (origin) => fetch(`http://127.0.0.1:${T.loopbackPort}/sagebrush`, { headers: { origin } });
+  const count = (s) => lines.filter((l) => l.includes(s)).length;
+  for (let i = 0; i < 3; i++) await from("http://localhost:41961");
+  const how = () => lines.some((l) => l.includes("--origin=https://sagebrush.example --origin=http://localhost:41961")), before = how();
+  ok(count("a page of http://localhost:41961 was refused") === 1 && !before, "a page refused there is in the log, once", lines);
+  for (let i = 0; i < 3; i++) await say({ page: "http://localhost:41961" });
+  ok(count("a page of http://localhost:41961 was refused") === 2 && how(), "the log gives the install command only for a page a paired browser named, beside the ones there are, and once", lines);
+  const n = lines.length;
+  await from("https://a$b.example"); await say({ page: "https://a$c.example" });
+  ok(lines.length === n + 2 && lines.slice(n).every((l) => /a page was refused/.test(l) && !/a\$|--origin/.test(l)), "…with a plain address", lines.slice(n));
+  const said = [], L = startLoopback({ ...T, origins: ["https://a$b.example"], port: 0, log: (l) => said.push(l) });
+  ok(!L.takes("https://plain.example") && said.length === 1 && said[0].includes("a page of https://plain.example was refused") && !/a\$|--origin/.test(said[0]), "…also of those that are allowed already", said);
+  L.stop();
+  await from("null"); await from("https://a.example/evil; rm");
+  for (let i = 0; i < 40; i++) await from(`https://p${i}.example`);
+  // (three were named by a paired browser)
+  ok(count(" was refused: it isn't one") === 23 && count("other.example was refused") === 1 && !lines.some((l) => /example\/evil|page of null/.test(l)), "…at most twenty of them, and only what is a page's address", count(" was refused: it isn't one"));
+  const C = await connectClient({ ...at, device: A.device });
+  await C.client.hello({ kind: "cli" }); await C.client.call("chat.hooks", {}); C.client.close();
+  ok(await until(() => hooks.length === 2, 3000) && hooks.join() === "a,c", "what waits for a connection to close runs then, and one that was taken off again doesn't", hooks);
+  ok((await A.client.call("ping", {})).result !== undefined, "ping is answered");
 }
 
 // ---- device.add: never without the person's confirmation
@@ -293,6 +325,8 @@ console.log("stopped " + T.link.state);
   const h = await client.hello({ kind: "host" });
   const one = client.call("peer.wait", {}); await until(() => waits.length === 1); waits[0]({ n: 1 });
   ok(h.result?.host.id === T3.keys.id && (await one).result?.n === 1 && came === 1, "a linked host: let in, and answered", h);
+  const by = (via) => { let kind = null; const conn = { key: keyOf(device), via, id: "x", paired: false, pair: (k) => { kind = k; } }; return verbs.call("hello", { protocol: 1, client: { kind: "host" } }, { peer: { kind: "browser", id: conn.key }, protocol: 0, signal: new AbortController().signal, conn }).then((r) => [kind, r.error?.data?.reason]); };
+  ok((await by("relay")).join() === "host," && (await by("direct")).join() === ",unknown", "…over the relay; over a direct connection it isn't", [await by("relay"), await by("direct")]);
   let answer = null; void client.call("peer.wait", {}).then((r) => { answer = r; });
   await until(() => waits.length === 2);
   linked = false; waits[1]({ n: 2 }); T3.notify("global.new", {});

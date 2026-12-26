@@ -83,7 +83,7 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 const oneOf = (l: Record<string, string>, k: string) => (Object.hasOwn(l, k) ? l[k] : undefined);
 type No = keyof typeof NO; type Later = keyof typeof LATER;
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "took">;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "took" | "titleOf">;
 /** …and of the person's other hosts that work with this one: place, this one's name (address.ts placeOf). */
 type Others = { place: string; list(): { id: string; name: string; connected: boolean }[]; call(id: string, method: string, params: unknown, within?: number): Promise<{ result?: any; error?: { code: number; message: string } }> };
 export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
@@ -187,8 +187,8 @@ export function openMessages(o: MessagesOptions) {
   function reachable(conversation: string) {
     const me = entry(conversation);
     if (!me) return [];
-    const known = o.known?.() ?? [];
-    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: scrubCredentials(o.chats.get(c)?.meta.title ?? "", known) }));
+    const known = o.known?.() ?? [], clean = (s: string) => scrubCredentials(s, known);
+    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: clean(o.chats.titleOf(c, clean)) }));
   }
 
   /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */

@@ -6,6 +6,7 @@
 import { DEFAULTS } from "../defaults.ts";
 import { theirLine } from "../memory/read.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
+import { paced, READS } from "../relay/paced.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
 import { MAX_TEXT } from "./channel.mjs";
 import type { RawSock } from "./conn.ts";
@@ -30,6 +31,10 @@ export function dial(url: string): WebSocket {
   u.hostname = "127.0.0.1";
   return new WebSocket(u.href, { headers: { Host: host } } as never);
 }
+
+/** A line that has stopped doesn't finish a close either, so nothing here would hear that its pipe is over: it's cut off
+ *  this long after one. */
+const CUT_MS = 2000;
 
 /** This much waiting for a pipe's line (a few of the largest messages): it takes too little, or nothing any more, and all
  *  its page is told would add up here. The pipe is ended at once (a close would wait behind the rest): the page connects
@@ -65,14 +70,26 @@ export function relayLink(o: RelayLinkOptions) {
     const ws = dial(relayUrl(base, `/v1/accept?pipe=${id}&host=${keys.id}`));
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
+    // (what this host sends waits here while the other end is behind, not at the relay)
+    const line = paced((m) => { if (ws.readyState !== WebSocket.OPEN) return; ws.send(m); if (ws.bufferedAmount > WAITS_MAX) ws.terminate(); }, () => raw.close(4413, "too much waiting for a reader"));
     const raw: RawSock = {
-      send: (b) => { if (ws.readyState !== WebSocket.OPEN) return; ws.send(b); if (ws.bufferedAmount > WAITS_MAX) ws.terminate(); },
-      close: (code, reason) => { try { ws.close(code, reason); } catch {} },
+      send: (b) => { if (ws.readyState === WebSocket.OPEN) line.send(b); },
+      close: (code, reason) => {
+        const shut = () => { try { ws.close(code, reason); } catch {} };
+        // (closed for being quiet, or too far behind: the line may have stopped. Any other close waits for what was sent,
+        //  also what waits here)
+        if (code !== 4408 && code !== 4413) return line.finish(shut);
+        line.stop(); shut();
+        setTimeout(() => ws.terminate(), CUT_MS).unref();
+      },
     };
     const h = o.accept(raw);
-    ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)) }));
-    ws.onmessage = (e) => h.message(typeof e.data === "string" ? e.data : new Uint8Array(e.data as ArrayBuffer));
-    ws.onclose = () => { pipes.delete(ws); h.closed(); };
+    ws.onopen = () => ws.send(JSON.stringify({ t: "accept", id: keys.id, sig: keys.sign(acceptText(origin, id)), ...READS }));
+    ws.onmessage = (e) => {
+      if (typeof e.data !== "string") h.message(new Uint8Array(e.data as ArrayBuffer));
+      else if (!line.heard(e.data)) h.message(e.data);
+    };
+    ws.onclose = () => { pipes.delete(ws); line.stop(); h.closed(); };
     ws.onerror = () => {};
   }
 

@@ -50,14 +50,15 @@ const ETAG = /^(W\/)?"?[0-9a-f]{32,64}"?$/;
 const SLICE = 16 << 10, IDLE_MS = 60_000, REPLY_MAX = 80 << 20;
 type Reply = { status: number; etag: string; body: Uint8Array };
 
-function send(method: string, url: string, headers: Record<string, string>, body: Uint8Array | null, pace: Pace, signal?: AbortSignal): Promise<Reply> {
+function send(method: string, url: string, headers: Record<string, string>, body: Uint8Array | null, pace: Pace, signal?: AbortSignal, inPace?: Pace): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const down = (e: unknown) => reject(new StoreError(0, "Unreachable", signal?.aborted ? "stopped" : `the store can't be reached (${(e as { code?: string })?.code ?? "no answer"})`));
     if (signal?.aborted) return down(null);
     const req = (url.startsWith("https:") ? httpsRequest : httpRequest)(url, { method, headers: { ...headers, "content-length": String(body?.length ?? 0) }, signal }, (res) => {
-      const parts: Buffer[] = []; let n = 0;
-      res.on("data", (d: Buffer) => { n += d.length; if (n > REPLY_MAX) { req.destroy(); reject(new StoreError(0, "TooLarge", "the store's answer is too long")); } else parts.push(d); });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, etag: String(res.headers.etag ?? ""), body: new Uint8Array(Buffer.concat(parts)) }));
+      const parts: Buffer[] = []; let n = 0, due = Promise.resolve();
+      res.on("data", (d: Buffer) => { n += d.length; if (n > REPLY_MAX) { req.destroy(); reject(new StoreError(0, "TooLarge", "the store's answer is too long")); } else { parts.push(d); if (inPace) { res.pause(); due = inPace.take(d.length).then(() => void res.resume()); } } });
+      // (what came in one piece is all there at once, paused or not: it waits for its turn here)
+      res.on("end", () => void due.then(() => resolve({ status: res.statusCode ?? 0, etag: String(res.headers.etag ?? ""), body: new Uint8Array(Buffer.concat(parts)) })));
       res.on("error", down);
     });
     req.on("error", down);
@@ -80,6 +81,8 @@ export type StoreOptions = {
   creds: (fresh: boolean) => Promise<Creds>;
   pace: Pace;
   signal?: AbortSignal;
+  /** what comes in, held to a rate too (a copy put back); else as fast as it comes */
+  inPace?: Pace;
   /** bytes that went out, and came in */
   sent?: (n: number) => void; got?: (n: number) => void;
 };
@@ -95,7 +98,7 @@ export class VolumeStore {
       fresh = false;
       const url = `${c.endpoint}/${c.bucket}${path}${query}`;
       let r: Reply;
-      try { r = await send(method, url, sign(c, method, url, { headers: cond, payload }), body, this.o.pace, this.o.signal); }
+      try { r = await send(method, url, sign(c, method, url, { headers: cond, payload }), body, this.o.pace, this.o.signal, this.o.inPace); }
       catch (e) {
         // (a write that got no answer may have landed. Sent again, a write-once object is there already, which is what
         //  was wanted; a compare-and-swap is the caller's to look into)

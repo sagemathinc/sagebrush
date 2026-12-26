@@ -941,6 +941,7 @@ import { answerPresence, TAB } from "./shell/presence.ts";
 import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
+import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -2141,7 +2142,7 @@ nb.on("left", (n) => (n > 0 ? addEventListener : removeEventListener)("beforeunl
 // deleted) since is left as it is, and the later save is a new copy
 // (CORR-E46-2, as the board page's copies, CORR-105-1).
 const nbKept = new WeakMap();
-nb.onDetachedConflict(async (doc, theirs, key, why) => {
+const keepAsCopy = async (doc, theirs, key, why) => {
   if (!db) throw new Error("this browser has no storage to keep it in");
   // (a copy is its own notebook: not the share, nor the share's pending attempt, of the one it copies)
   const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...rest } = doc;
@@ -2160,7 +2161,7 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
       return;
     }
   }
-  const id = newId(), st = await storeFor(id, { ...rest, id, name });
+  const id = why?.id ?? newId(), st = await storeFor(id, { ...rest, id, name });
   await st.load();
   if (st.journaled) st.release();
   const rec = await idb(db, "notebooks", "readonly", (s) => s.get(id));
@@ -2173,7 +2174,20 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
   }
   nbKept.set(key, { id, rev: rec.rev });
   said();
-});
+};
+nb.onDetachedConflict(keepAsCopy);
+// (a page whose workspace couldn't be opened saves nothing and asks for a reload: what was typed in it is kept over that,
+// as a copy: web/page/typed-kept.ts)
+// (by comparing with what was opened: not every way of writing in it can be heard, a Markdown cell's editor for one)
+const asOpened = new Map(); // (by notebook, as first opened in this page)
+nb.on("attached", (s) => { if (!ws && !LOCAL && s?.id && !asOpened.has(s.id)) asOpened.set(s.id, written(nb.snapshot())); });
+const typedUnsaved = () => {
+  const was = asOpened.get(nb.store?.id);
+  if (ws || was === undefined || current.kind !== "browser" || !(wsSettled || nb.saveFailure(nb.docKey))) return null;
+  const doc = nb.snapshot();
+  return written(doc) === was ? null : { ...doc, name: docName() };
+};
+if (!LOCAL) keepTyped(typedUnsaved);
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
@@ -6913,6 +6927,18 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
   // notebook is loaded, so each store is bound to it: design/workspace-durability.md A.3)
   await wsNow();
+  // (this browser's workspace not set up yet, a first visit's: waited for longer.  A notebook opened before it is set
+  // up can't be saved once it is (notebook/stores.js, the fence): what is typed there could be lost by the
+  // reload its saves ask for.  Said meanwhile, with no notebook to type in.  Not waited for once it has failed (wsReady
+  // is then settled, and that is said, showLossNotice), nor for more than a minute (another tab may hold it))
+  if (!ws && !LOCAL && db && !(await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined))) {
+    const was = statusEl.textContent, said = "Setting up your files… If this takes long, another tab of Sagebrush may be using them: close it.";
+    statusEl.textContent = said;
+    nb.setReadOnly(true); // (no title or cell typed meanwhile, which the notebook opened next would replace)
+    await Promise.race([wsReady, new Promise((r) => setTimeout(r, 60000))]);
+    if (statusEl.textContent === said) statusEl.textContent = was;
+    nb.setReadOnly(false);
+  }
   // (an editor's own page, /?code= or /?tex=, shows nothing but its file, so it waits for the workspace however long
   // it takes to open, rather than taking the few seconds above as "your files can't be opened here"; wsReady settles
   // to null only when the workspace really can't be opened; it may never settle while another tab holds the
@@ -7110,10 +7136,31 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (opened) {}
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
-    // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js)
-    await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
+    // that started at the same time waits for the one making it, at most 10 s, and opens that)
+    const first = async () => {
+      let made = null;
+      try { made = localStorage.getItem("sagebrush-current"); } catch {}
+      if (made && made !== last && (await openId(made))) return;
+      await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    };
+    let had = false;
+    try {
+      if (!navigator.locks) await first();
+      else await navigator.locks.request("sagebrush-first-notebook", { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
+    } catch (e) {
+      if (had || !navigator.locks) throw e;
+      await first();
+    }
   }
   booted();
+  // (what a page that couldn't open the files kept over its reload: now that they are, however late.  One whose notebook
+  // is here already was made by another page of this browser: listed, if that one didn't come to it)
+  if (!LOCAL) void wsReady.then((w) => w && typedKept(async (doc, id) => {
+    const had = await idb(db, "notebooks", "readonly", (st) => st.get("typed-" + id));
+    if (had) return wsAdoptNotebook(had.id, had.name, had.mode);
+    await keepAsCopy(doc, null, {}, { id: "typed-" + id, shown: true, refused: true, message: "this browser's files couldn't be opened" });
+  })).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:

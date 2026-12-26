@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
@@ -40,7 +41,7 @@ try {
     let t;
     for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
     const cdp = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => (cdp.onopen = r));
+    await socketOpen(cdp);
     let n = 0;
     const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, exceptions: [] };
     cdp.onmessage = async (e) => {
@@ -62,9 +63,9 @@ try {
       } else if (m.method === "Page.javascriptDialogOpening") void T.send("Page.handleJavaScriptDialog", { accept: true });
       else if (m.method === "Runtime.exceptionThrown") T.exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     };
-    T.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    T.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
-    T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(30); } return false; };
+    T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(notYet)) return true; await sleep(30); } return false; };
     T.release = async () => { T.hold = false; for (const requestId of T.held.splice(0)) await T.send("Fetch.continueRequest", { requestId }); };
     T.go = async (path, ready, at = origin) => { await T.send("Page.navigate", { url: at + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't come up: " + path); };
     T.type = (text) => T.send("Input.insertText", { text });
@@ -104,9 +105,9 @@ try {
   /** The chats put in the store by a page of the site that opens no database of its own, everything else cleared. */
   const seed = async (T, threads, local = {}, at = origin) => {
     await T.go(BLANK, "true", at);
+    await clearDatabases(T.send, at);
     await T.ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); let i = 0; for (const t of ${JSON.stringify(threads)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: ++i, json: JSON.stringify(t) }); tx.oncomplete = r; });
       db.close();

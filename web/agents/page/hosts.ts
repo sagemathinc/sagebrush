@@ -15,7 +15,7 @@ import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
-import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -75,6 +75,8 @@ function dialog(): HTMLDialogElement {
   return d;
 }
 
+/** Told of a host forgotten by the person, once it is. */
+export const onForgot = new Set<(h: HostRecord) => void>();
 /** Forget a host, and say how it went. False, and nothing said, when a sign-out came meanwhile: that host went with the
  *  rest, and nothing is dialed after. */
 export async function forget(h: HostRecord): Promise<boolean> {
@@ -92,12 +94,15 @@ export async function forget(h: HostRecord): Promise<boolean> {
   const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
   const more = `${gone ? "" : " The copies of its chats here go when the Agents page is next opened."}${apart ? "" : " Your other hosts may still work with it: turn that off in its window in another browser."}`;
   toast(said + more, more ? 8000 : 4000);
+  if (!hostRecords().some((x) => x.id === h.id)) for (const f of onForgot) f(h);
   return true;
 }
 
 function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
+  // (signed out: they're an account's, page/signed-out.ts)
+  if (hostsHidden()) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: "You are signed out. Sign in to see the computers this browser is paired with." })); return; }
   const list = hostRecords();
   // (whose they are comes first: the last person here may have been somebody else)
   if (list.length) {
@@ -230,7 +235,7 @@ function askToPair(link: Pairing) {
   // (its name is the host's to say, once paired; a host this browser knows has said it. Only once it's known whose the
   //  hosts here are)
   const name = () => {
-    const known = ownerSettled() ? hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name : undefined;
+    const known = ownerSettled() && !hostsHidden() ? hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name : undefined;
     (d.querySelector("h3") as HTMLElement).textContent = `Pair this browser with ${known ?? "a host"}?`;
     (d.querySelector(".sb-hosts-which") as HTMLElement).textContent = known ? "This browser is paired with it already: pair again if it can't connect." : `The host is reached ${reachedBy(link, true)}. You'll see its name once you're paired.`;
   };
@@ -283,6 +288,7 @@ function askToPair(link: Pairing) {
       const whose = await knowOwner(true);
       if (dropped || stop.signal.aborted) return;
       if (signedOut(whose)) { saySignIn(); yes.disabled = false; yes.textContent = "Try again"; return; }
+      if (whose === "out" && hostsHidden()) { msg.textContent = "You are signed out, and this browser is paired with an account's computers. Sign in first, or remove their chats from this browser (at the top of the page). Then open the link again."; yes.disabled = false; yes.textContent = "Try again"; return; }
       const settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
       if (dropped || stop.signal.aborted) return;
       if (!settled) break;
