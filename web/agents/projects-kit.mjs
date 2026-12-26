@@ -73,7 +73,7 @@ export async function rig(suite, run) {
         return until(() => K.names(H1).find((p) => p.name === name)?.id && K.names(H2).find((p) => p.name === name)?.id);
       },
       /** the middle of an element, in the window */
-      at: (sel) => P.ev(`(() => { const e = document.querySelector(${js(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 60)), y: Math.round(r.top + r.height / 2) }; })()`),
+      at: (sel, block = "nearest") => P.ev(`(() => { const e = document.querySelector(${js(sel)}); e.scrollIntoView({ block: ${js(block)} }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 60)), y: Math.round(r.top + r.height / 2) }; })()`),
       mouse: (type, p, more = {}) => P.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...more }),
       /** A real drag from `sel`: pressed and moved, the browser's own drag begins, and its events are given on. */
       async drag(sel) {
@@ -85,8 +85,12 @@ export async function rig(suite, run) {
         let last = from, first = true;
         const to = async (type, p) => { last = p; await P.send("Input.dispatchDragEvent", { type, x: p.x, y: p.y, data }); };
         return {
-          async over(p) { const q = typeof p === "string" ? await K.at(p) : p; if (first) { first = false; await to("dragEnter", q); } await to("dragOver", q); return q; },
+          /** (twice: the browser tells the page of the first one over another element as dragenter only. A row is brought to
+           *  the list's middle, for near its edges the list scrolls) */
+          async over(p) { const q = typeof p === "string" ? await K.at(p, "center") : p; if (first) { first = false; await to("dragEnter", q); } await to("dragOver", q); await to("dragOver", q); return q; },
           async drop() { await to("drop", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
+          /** (a picture taken ends the drag's own state in the browser: pointed there anew) */
+          async shot(name) { if (process.env.SHOTS) { await K.shot(name); await to("dragEnter", last); await to("dragOver", last); await to("dragOver", last); } },
           /** as Escape does */
           async cancel() { await to("dragCancel", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
         };

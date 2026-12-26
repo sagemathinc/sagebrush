@@ -9,6 +9,7 @@ import { $, toast } from "./dom";
 import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
 import { current, save, session, state } from "./session";
+import { nowIn } from "./project-who";
 import { listPlace, renderSidebar, sidebarKey } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -31,9 +32,10 @@ function dialog(title: string, ...kids: Node[]) {
   document.body.append(d);
   return d;
 }
-/** Its buttons, its line for what went wrong, and `run` on Save or Enter: null once it's done, or why not. */
-function form(d: HTMLDialogElement, label: string, run: () => Promise<string | null>) {
-  const say = el("p", { className: "pj-no" }), ok = el("button", { type: "button", className: "primary", textContent: label });
+/** Its buttons, its line for what went wrong (`why`: already, before it was opened), and `run` on Save or Enter: null once
+ *  it's done, or why not. */
+function form(d: HTMLDialogElement, label: string, run: () => Promise<string | null>, why = "") {
+  const say = el("p", { className: "pj-no", textContent: why }), ok = el("button", { type: "button", className: "primary", textContent: label });
   say.setAttribute("role", "alert");
   const go = async () => {
     if (ok.disabled) return;
@@ -54,8 +56,8 @@ const row = (label: string, x: HTMLElement) => el("label", { className: "hcs-row
 const where = (tags: readonly string[]) => (hostAgents?.hosts() ?? []).filter((h) => h.chats.some((c) => c.tags?.some((t) => tags.includes(t)))).map((h) => h.name);
 
 /** A chat's window: the project it's in, what the agents there call it, and whom else it may write to. `to`: another
- *  project than its own chosen already (dropped on its heading). */
-export function projectWindow(chat: string, to?: string) {
+ *  project than its own chosen already (dropped on it), and `why` that wasn't done at once. */
+export function projectWindow(chat: string, to?: string, why?: string) {
   const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
   if (!on && !own) return;
   const tags = on?.tags ?? [], was = on ? tags.find((t) => PROJECT_TAG.test(t)) : own!.project, title = on?.title ?? own!.title;
@@ -103,7 +105,39 @@ export function projectWindow(chat: string, to?: string) {
     const id = pick.value;
     if (!on) { const t = session.chat(chat) as Thread | undefined; if (t) { if (id) t.project = id; else delete t.project; save(); renderSidebar(); } return null; }
     return hostAgents!.putIn(chat, { handle: name.value.trim(), tags: inside() });
-  });
+  }, why);
+  if (why && on) { name.focus(); name.select(); }
+}
+/** A chat dropped on a project, or (`to`: "") back on its own computer's part of the list: there at once, its name with it
+ *  (one without a name gets its title's), and what that means said, with an Undo. Who may write to whom is its host's to
+ *  say, as in the window, which is opened only where that host says no: then there's something for the person to decide. */
+export async function moveTo(chat: string, to: string) {
+  const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
+  if (!on && !own) return;
+  const title = on?.title ?? own!.title, was = on ? on.tags.find((t) => PROJECT_TAG.test(t)) : own!.project, SAY = 9000;
+  if ((was ?? "") === to) return;
+  const out = `${title} is out of ${was ? calledTag(was) : "its project"} now.`;
+  if (!on) {
+    const put = (id?: string) => { const t = session.chat(chat) as Thread | undefined; if (t) { if (id) t.project = id; else delete t.project; save(); renderSidebar(); } };
+    put(to || undefined);
+    toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out, SAY, { label: "Undo", run: () => put(was) });
+    return;
+  }
+  const before = { handle: on.handle ?? "", tags: on.tags }, now = { handle: on.handle ?? (to && title !== "New chat" ? asName(title) : ""), tags: to ? [to, ...on.tags.filter((t) => t !== to && t !== was)] : on.tags.filter((t) => !PROJECT_TAG.test(t)) };
+  const slow = setTimeout(() => toast(`Moving ${title}…`, 30_000), 700);
+  let no: string | null;
+  try { no = await hostAgents!.putIn(chat, now); } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
+  const reached = hostAgents!.hosts().find((h) => h.chats.some((c) => c.id === chat))?.state === "on";
+  if (no !== null) { if (to && reached) projectWindow(chat, to, `Not moved yet: ${no}`); else toast(`Not moved: ${no}`, 6000); return; }
+  const undo = async () => {
+    const is = hostAgents?.agentIn(chat);
+    // (changed again since, here or in another tab: that stays)
+    if (!is || (is.handle ?? "") !== now.handle || is.tags.join() !== now.tags.join()) return toast("Not undone: its project or its name was changed since.", 5000);
+    const e = await hostAgents!.putIn(chat, before).catch((x) => String((x as Error)?.message ?? x));
+    toast(e === null ? `${title} is ${was ? `in ${calledTag(was)}` : "in no project"} again.` : `Not undone: ${e}`, 5000);
+  };
+  const text = to ? `${title} is in ${calledTag(to)} now${now.handle && !before.handle ? `, as @${now.handle}` : ""}. ${await nowIn(chat, to)}` : out;
+  toast(text, SAY, { label: "Undo", run: undo });
 }
 /** A project's name, for a new one or another one. */
 function nameWindow(title: string, value: string, label: string, run: (name: string) => Promise<string | null>) {

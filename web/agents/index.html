@@ -68,6 +68,10 @@
   /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
   #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; }
+  /* (a chat dragged: the part of the list it would land in, whole, and what that does) */
+  #threads { position: relative; } #threads .trow.dragging { opacity: .4; }
+  #threads .drop-here { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent2, #1a73e8); border-radius: 8px; background: color-mix(in srgb, var(--accent2, #1a73e8) 10%, transparent); }
+  #threads .drop-here::after { content: attr(data-says); position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; background: var(--accent2, #1a73e8); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
   #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
   #threads .thost .thost-name:hover { color: var(--ink); }
   #threads .thost .conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }

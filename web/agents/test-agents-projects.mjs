@@ -145,9 +145,9 @@ try {
 
   // ---- dragged
   await P.ev(`(() => { const d = new DataTransfer(), a = document.querySelector('${row(loose)}').parentElement, b = document.querySelector('${sec(CC)}'), e = (t, on) => on.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d })); e("dragstart", a); e("dragover", b); e("drop", b); return true; })()`);
-  ok(await seen(`!!${D}`) && (await has("Project")) === CC && !H1.messages.tagsOf(loose).length, "PJ-drag: a chat dragged onto a project: its window, with that one chosen, and nothing done yet");
-  await fill("Agents call it", "try-out"); await go();
-  ok(await shut() && await until(() => H1.messages.tagsOf(loose).join() === CC), "…and saved there", H1.messages.directory());
+  ok(await until(() => H1.messages.tagsOf(loose).join() === CC) && (await shut()), "PJ-drag: a chat dragged onto a project: it's in it, with no window (test-agents-project-drag.mjs has the rest)", H1.messages.directory());
+  await windowOf(loose); await fill("Agents call it", "try-out"); await go();
+  ok(await shut() && await until(() => H1.messages.handleOf(loose) === "try-out"), "…and its name changed in its window", H1.messages.directory());
 
   // ---- renamed
   await press(`${sec(CC)} .thread-more`);

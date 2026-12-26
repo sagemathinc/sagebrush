@@ -19,7 +19,7 @@ import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-out";
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
-import { projectMenu, projectWindow } from "./projects";
+import { moveTo, projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
 import { icon } from "../../workspace/icons";
@@ -233,7 +233,7 @@ export function renderSidebar() {
   const list = $("#threads");
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
-  if (sidebarPressed) { sidebarPending = true; return; }
+  if (sidebarPressed || dragged) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts);
   const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
@@ -304,14 +304,12 @@ export function renderSidebar() {
       head.append(caret, name, ...(asked ? [asked] : []), ...(busy ? [busy] : []), ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), ...(more ? [more] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
-      // (a chat dropped on a project: its window, with that one chosen)
-      const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section") || (!!pid && !!e.dataTransfer?.types.includes("text/sb-chat"));
+      const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
       head.ondragover = (e) => { if (takes(e)) { e.preventDefault(); head.classList.add("dropto"); } };
       head.ondragleave = () => head.classList.remove("dropto");
       head.ondrop = (e) => {
+        if (!takes(e)) return;
         e.preventDefault(); head.classList.remove("dropto");
-        const chat = pid && e.dataTransfer?.getData("text/sb-chat");
-        if (chat) { projectWindow(chat, pid); return; }
         const from = e.dataTransfer?.getData("text/sb-section"), keys = sections.map((x) => x.key), i = keys.indexOf(from ?? ""), j = keys.indexOf(s.key);
         if (i < 0 || i === j) return;
         keys.splice(i, 1); keys.splice(j, 0, from!);
@@ -364,7 +362,15 @@ export function renderSidebar() {
    *  in a project that has chats of several places. */
   function row(t: Thread, on?: { running: boolean; waiting: boolean }, place = "") {
     const wrap = Object.assign(document.createElement("div"), { className: "trow", draggable: groups.length > 0 });
-    wrap.ondragstart = (e) => { e.stopPropagation(); e.dataTransfer?.setData("text/sb-chat", t.id); };
+    wrap.ondragstart = (e) => {
+      e.stopPropagation(); e.dataTransfer?.setData("text/sb-chat", t.id);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+      const its = on ? hosts.find((h) => h.chats.some((c) => c.id === t.id)) : undefined;
+      dragged = { chat: t.id, home: its ? `host:${its.id}` : "browser", at: (on ? listedIn(its?.chats.find((c) => c.id === t.id)?.tags) : listedHere(session.chat(t.id) as Thread)) ?? "" };
+      // (a moment later: what's drawn at the pointer is the row as it was)
+      setTimeout(() => { if (dragged) wrap.classList.add("dragging"); });
+    };
+    wrap.ondragend = () => dragOver();
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
@@ -393,7 +399,64 @@ export function renderSidebar() {
     list.append(wrap);
   }
 }
+// ---- a chat dragged to a project, or out of it (host/docs/global.md, Projects). The whole part of the list that a project
+// has takes it, its heading and its chats; so does its own computer's part (this browser's for a chat of its own), which has
+// it in no project. Where it would land is marked; the list isn't drawn anew meanwhile (near its edges the browser scrolls
+// it). Escape, or letting go anywhere else, changes nothing.
+/** The one dragged now: the section it has when in no project, and the project it's listed in ("": none). */
+let dragged: { chat: string; home: string; at: string } | null = null;
+let mark: HTMLElement | null = null;
+/** The project it would be in, let go over `e` ("": none), and that part of the list; null: nothing would change. */
+function landing(e: DragEvent): { to: string; head: HTMLElement; last: HTMLElement } | null {
+  const list = $("#threads"), all = [...list.children].filter((x): x is HTMLElement => x !== mark) as HTMLElement[];
+  let on = e.target as HTMLElement | null;
+  while (on && on.parentElement !== list) on = on.parentElement;
+  // (between two rows)
+  let i = on && on !== mark ? all.indexOf(on) : all.findLastIndex((x) => x.getBoundingClientRect().top <= e.clientY);
+  if (i < 0 || (!on && e.clientY > all.at(-1)!.getBoundingClientRect().bottom + 24)) return null;
+  while (i >= 0 && !all[i].matches(".thost")) i--;
+  const key = all[i]?.dataset.key ?? "", to = key.startsWith("project:") ? key.slice(8) : key === dragged!.home ? "" : null;
+  if (to === null || to === dragged!.at) return null;
+  let j = i;
+  while (all[j + 1] && !all[j + 1].matches(".thost, .asks-h")) j++;
+  return { to, head: all[i], last: all[j] };
+}
+function show(l: ReturnType<typeof landing>) {
+  if (!l) { mark?.remove(); return; }
+  mark ??= Object.assign(document.createElement("div"), { className: "drop-here" });
+  const list = $("#threads"), top = l.head.offsetTop, text = l.to ? "Move here" : "Out of its project";
+  Object.assign(mark.style, { top: `${top}px`, height: `${l.last.offsetTop + l.last.offsetHeight - top}px` });
+  if (mark.dataset.says !== text) mark.dataset.says = text;
+  if (!mark.isConnected) list.append(mark);
+}
+/** The drag is over: the list is as it was, and what came meanwhile is drawn. */
+function dragOver() {
+  if (!dragged) return;
+  dragged = null;
+  mark?.remove();
+  document.querySelector("#threads .trow.dragging")?.classList.remove("dragging");
+  sidebarPending = false;
+  renderSidebar();
+}
+function watchDrag() {
+  const list = $("#threads");
+  list.addEventListener("dragover", (e) => {
+    if (!dragged) return;
+    const l = landing(e);
+    show(l);
+    if (l) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "move"; }
+  });
+  list.addEventListener("dragleave", (e) => { if (dragged && !list.contains(e.relatedTarget as Node | null)) show(null); });
+  list.addEventListener("drop", (e) => {
+    const l = dragged && landing(e), chat = dragged?.chat;
+    if (!l || !chat) return;
+    e.preventDefault();
+    dragOver();
+    void moveTo(chat, l.to);
+  });
+}
 export function watchSidebarPress() {
+  watchDrag();
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
   //  happen, after the click the release makes has been dispatched to the button it was pressed on. A press that never
@@ -406,7 +469,7 @@ export function watchSidebarPress() {
     if (artifactsPending) { setArtifactsPending(false); setTimeout(renderArtifacts, 0); }
   };
   addEventListener("pointerdown", (e) => {
-    up();
+    up(); dragOver();
     if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
   }, true);
   addEventListener("pointerup", up, true);

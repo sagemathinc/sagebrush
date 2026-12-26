@@ -59,6 +59,7 @@ A project is a **tag** with an id that never changes (`pj-` and 16 letters) and 
 | The project a chat is in | the first of its tags that's a project. The others are what else it reads and writes to |
 | Renamed | one record. Nothing else changes |
 | Taken out of the lists | `gone`: a version like any other. Its notes and threads stay |
+| A chat dragged in the list | onto a project (its heading or its chats): the same as saving its window with that project and the name it has, or one of its title. Its host decides (`taken`, src/messages/messages.ts); where it refuses, the window opens with why. Onto its own computer's part of the list: out of the project |
 | What agents read | its name, quoted, in place of the id. As a scope they write `project` (the one they're in) or `project:<name>` (`src/global/projects.ts`) |
 
 Notes and threads of a project stay on the host they were written on, as every tag's. Its agents on several hosts write to each other with messages, and to `global`.
