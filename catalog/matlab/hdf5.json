@@ -1215,8 +1215,8 @@
   "summary": "Functions on HDF5 links that Sagebrush doesn't have: a link moved or copied.",
   "examples": [
    {
-    "code": "H5L.move(1)",
-    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+    "code": "H5L.move(1, 'a', 1, 'b', 'H5P_DEFAULT', 'H5P_DEFAULT')",
+    "expected": "H5L.move and H5L.copy are not supported in Sagebrush: make a new link with H5L.create_hard or H5L.create_soft.\n"
    }
   ],
   "differs": [
