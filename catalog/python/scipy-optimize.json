@@ -640,6 +640,7 @@
     "differs": [
       "Both methods find the solution itself by an active set method, so tol, lsmr_tol and lsmr_maxiter change nothing, nit counts the variables set free, and verbose=2 prints no table of iterations.",
       "When max_iter is reached, x is a point within the bounds that is not optimal yet, but not SciPy's.",
+      "Where columns of A are dependent and the bounds don't matter, SciPy can report success at a point far from any minimum; here x is the shortest solution of least cost.",
       "NaN and infinity in A or b raise ValueError; complex A or b raise TypeError; float32 data are solved in float64 and give float64.",
       "unbounded_sol is None for a sparse A and with lsq_solver='lsmr'. A LinearOperator raises NotImplementedError."
     ],
