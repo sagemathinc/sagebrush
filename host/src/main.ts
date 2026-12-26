@@ -48,6 +48,7 @@ import { protectHost } from "./share.ts";
 import { PROGRAMS, systemText } from "./system-text.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
+import type { DirectMode } from "./link/direct-offer.ts";
 import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
@@ -114,6 +115,10 @@ export type HostOptions = {
   port?: number;
   origins: string[];
   relay?: { url: string; token?: string };
+  /** direct connections with the paired browsers (link/direct.ts); none: not taken */
+  direct?: DirectMode;
+  /** (tests) a program in the place of the process that holds them */
+  directProgram?: string[];
   site: string;
   given?: Partial<Record<AgentKind, string>>;
   /** the MCP server's program (default: this runtime running tools/server.ts) */
@@ -446,7 +451,7 @@ export function startHost(o: HostOptions) {
     }
     // (each on its own: one that fails doesn't keep the other running)
     const removed = (key: string) => { for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, log, onDeviceRemoved: removed });
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, direct: o.direct && { mode: o.direct, program: o.directProgram }, log, onDeviceRemoved: removed });
   } catch (e) {
     try { terms?.stop(); } catch {}
     try { drive?.close(); } catch {}
@@ -514,6 +519,7 @@ export async function runHost(argv: string[]) {
     work: v.work,
     origins: v.origins,
     relay: v.relay ? { url: v.relay, ...(token ? { token } : {}) } : undefined,
+    direct: v.direct,
     openModels: { strict: v.strict || process.env.SB_OPEN_MODELS_STRICT === "1" },
     site: v.site,
     given: { ...(process.env.SB_CLAUDE ? { claude: process.env.SB_CLAUDE } : {}), ...(process.env.SB_CODEX ? { codex: process.env.SB_CODEX } : {}) },

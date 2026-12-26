@@ -239,15 +239,16 @@ def minres(A, b, x0=None, *, rtol=1e-5, shift=0., maxiter=None, M=None, callback
 
 
 def _action(a, b, exponential=False):
+    # (linalg._solve and not solve: SciPy's sparse functions don't warn of a condition number)
     # Real block representation of a complex-linear map. Both inversion
     # and the exponential commute with this embedding.
     if not (np.iscomplexobj(a) or np.iscomplexobj(b)):
-        return linalg.expm(a) @ b if exponential else linalg.solve(a, b)
+        return linalg.expm(a) @ b if exponential else linalg._solve(a, b)
     n = a.shape[0]
     _admit_work(16 * (16 * n * n + 4 * b.size), "complex linear system")
     block = np.vstack((np.hstack((a.real, -a.imag)), np.hstack((a.imag, a.real))))
     rhs = np.concatenate((b.real, b.imag))
-    y = linalg.expm(block) @ rhs if exponential else linalg.solve(block, rhs)
+    y = linalg.expm(block) @ rhs if exponential else linalg._solve(block, rhs)
     return y[:n] + 1j * y[n:]
 
 
@@ -259,7 +260,7 @@ def inv(A):
         raise ValueError(f"matrix must be square (has shape {A.shape})")
     a = _dense(A)
     try:
-        result = _action(a, np.eye(a.shape[0], dtype=a.dtype)) if np.iscomplexobj(a) else linalg.inv(a)
+        result = _action(a, np.eye(a.shape[0], dtype=a.dtype)) if np.iscomplexobj(a) else linalg._silent_inv(a)
     except np.linalg.LinAlgError:
         raise RuntimeError("Factor is exactly singular")
     try:
