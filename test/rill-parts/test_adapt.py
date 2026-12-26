@@ -159,6 +159,51 @@ for name, use in {
         "make_names, unique": lambda: A.make_names(texts, True), "unique_names": lambda: A.unique_names(texts),
         **({} if sys.implementation.name == "cpython" else {"matmul": lambda: A.matmul([[1.0]] * N, [[1.0] * N])})}.items():
     check("little memory: " + name, lambda: refused(use), "refused")
+# (the same for a generator and a map, which don't say how many values they have: what is taken from them is counted first)
+def drawn(values):
+    """A generator of these values, and how many were taken from it."""
+    taken = [0]
+
+    def each():
+        for v in values:
+            taken[0] += 1
+            yield v
+    return each(), taken
+
+
+def stopped(use, values):
+    """Whether use(a generator of values) and use(a map) are refused with 1000 bytes free, before 200 values are taken."""
+    out = []
+
+    def first():
+        gen, taken = drawn(values)
+        try:
+            return use(gen)
+        finally:
+            out.append(taken[0])
+    said = refused(first), refused(lambda: use(map(lambda v: v, values)))
+    return said if out[0] < 200 else out[0]
+
+
+for name, (use, values) in {
+        "dbl": (d, doubles), "int_": (i, places), "chr_": (c, texts), "lgl": (b, [True] * N),
+        "make_factor, codes": (lambda v: A.make_factor(v, ["a"]), [1] * N), "make_factor, levels": (lambda v: A.make_factor([1], v), texts),
+        "make_df, columns": (lambda v: A.make_df(v, texts), [i([1])] * N), "make_df, names": (lambda v: A.make_df([i([1])] * N, v), texts),
+        "make_df, row names": (lambda v: A.make_df([D], ["n"], v), texts), "combine": (A.combine, [i([1])] * N),
+        "places, names": (lambda v: A.places(c(["s1"]), N, v), texts),
+        "take": (lambda v: A.take(D, v), places), "take_rows": (lambda v: A.take_rows(Rows, v), places), "put": (lambda v: A.put(D, v, D), places),
+        "sorted_unique": (A.sorted_unique, doubles), "sort_strings": (A.sort_strings, texts), "ranks": (A.ranks, doubles),
+        "exact_sum": (A.exact_sum, doubles), "mean_and_var": (A.mean_and_var, doubles), "median_values": (A.median_values, doubles),
+        "quantile_values": (lambda v: A.quantile_values(v, [0.5]), doubles), "quantile_values, probs": (lambda v: A.quantile_values(doubles[:9], v), [0.5] * N),
+        "fivenum_values": (A.fivenum_values, doubles), "format_numbers": (A.format_numbers, doubles), "format_common": (A.format_common, doubles),
+        "numbers_as_text": (lambda v: A.numbers_as_text(v, 7), doubles), "format_pval": (A.format_pval, doubles),
+        "column_widths": (A.column_widths, texts), "make_names": (A.make_names, texts), "unique_names": (A.unique_names, texts)}.items():
+    check("little memory, values that don't say how many: " + name, lambda: stopped(use, values), ("refused", "refused"))
+check("places of a long extent", lambda: refused(lambda: A.places(i([1]), 100000, map(str, range(100000)))), "refused")
+none = RVector("integer", [], {"dim": i([100000, 0])})
+check("array_part of a matrix with an extent of 0", lambda: (refused(lambda: A.array_part(none, [MISSING, MISSING])), refused(lambda: A.array_part(none, [i([-1]), MISSING])),
+      A.array_part(none, [MISSING, MISSING]).attrs["dim"], reserved(lambda: A.array_part(none, [MISSING, MISSING])) >= 100000 * 32),
+      ("refused", "refused", ("integer", [100000, 0]), True))
 check("what they reserve", lambda: [reserved(use) for use in (lambda: A.common_type([I, D]), lambda: A.rng.uniforms(N),
       lambda: A.to_strings(F), lambda: A.levels_of(L), lambda: A.make_names(texts), lambda: A.format_common(doubles))],
       [N * 64, N * 64, N * 136 + 3 * 8, N * 8, N * 136, 2 * N * 136])

@@ -9,6 +9,7 @@ Nothing here computes a statistic.
   its joined.py gives it (helper(name)); until then, and for what no part writes, the call is NotSupported.
 """
 
+import itertools
 import math
 
 from . import mem
@@ -17,7 +18,7 @@ from .eval import (EMPTY_DOT, NESTED_TOO_DEEPLY, UNFORCED, Callback, EnvFrame, L
                    _alias_frames, _AliasCall, _aliased, _as_method, _dollar_name, _ErrorCondition, _Literal, _named,
                    _Promise)
 from .mem import reserve
-from .statjoin import QUANTILE_BYTES, as_double, has_class, sort_strings
+from .statjoin import QUANTILE_BYTES, as_double, has_class
 from .parts import FUNCTIONS, OPS, PARTS
 from .unused import spelled, unused_args
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList,
@@ -574,7 +575,7 @@ def _given(sess, result):
     result = result if shown else result.value
     sess.visible = shown and sess.visible
     if isinstance(result, RVector) and not isinstance(result.data, list) and not hasattr(result.data, "take"):
-        result.data = list(result.data)
+        result.data = _listed(result.data, result.type)
     return result
 
 
@@ -791,7 +792,7 @@ def new_env(parent=GLOBAL_ENV):
 
 def names_in(env):
     """The names in an environment, in the order they were made."""
-    return list(_bindings(env, "the names"))
+    return _listed(_bindings(env, "the names"))
 
 
 def lookup(env, name):
@@ -1003,18 +1004,32 @@ def length_of(v):
 # ---------------------------------------------------------------- vectors and their classes
 
 def _made(type, data, attrs):
-    if not type_is_list(data):
-        with reserve(_length(data), type):
-            data = list(data)
-    return RVector(type, data, attrs)
+    return RVector(type, data if type_is_list(data) else _listed(data, type), attrs)
 
 
-def _length(values):
-    """How many values, 0 for what doesn't say (a generator)."""
-    try:
-        return len(values)
-    except TypeError:
-        return 0
+def _sized(values, type="list"):
+    """values as they are if they say how many they are; those of a generator or a map as a list, whose memory is
+    reserved step by step before it is taken."""
+    if hasattr(values, "__len__"):
+        return values
+    out, more = [], iter(values)
+    with mem.Held() as held:
+        while True:
+            # (as many again as there are, as a list grows)
+            step = max(16, len(out))
+            held.add(reserve(step, type))
+            full = len(out) + step
+            out.extend(itertools.islice(more, step))
+            if len(out) < full:
+                return out
+
+
+def _listed(values, type="list"):
+    """A list of its own of these values, its memory reserved while it is made."""
+    if not hasattr(values, "__len__"):
+        return _sized(values, type)
+    with reserve(len(values), type):
+        return list(values)
 
 
 def type_is_list(data):
@@ -1079,25 +1094,24 @@ def levels_of(value):
 
 def make_factor(codes, levels, ordered=False):
     from .factors import make
-    with reserve(_length(codes), "integer", (_length(levels), "list")):
+    codes, levels = _sized(codes, "integer"), _sized(levels, "character")
+    with reserve(len(codes), "integer", (len(levels), "list")):
         return make(list(codes), list(levels), ordered)
 
 
 def make_df(columns, names, row_names=None):
     """A data frame.  row_names: a vector, a list of strings or numbers, or None for the automatic ones."""
     from . import frames
-    columns = list(columns)
+    columns = _listed(columns)
     if row_names is None or row_names is NULL:
         if not columns:
             raise NotSupported("a data frame without columns and row names")
         with reserve(len(columns[0].data), "integer"):
             row_names = frames._auto_rows(len(columns[0].data))
     elif not isinstance(row_names, RVector):
-        with reserve(_length(row_names), "list"):
-            row_names = list(row_names)
+        row_names = _listed(row_names)
         row_names = RVector("character" if any(isinstance(r, str) for r in row_names) else "integer", row_names)
-    with reserve(_length(names), "list"):
-        return frames.make_df(columns, list(names), row_names)
+    return frames.make_df(columns, _listed(names), row_names)
 
 
 def is_shared(value):
@@ -1125,7 +1139,7 @@ def to_strings(value):
         from .factors import labels_of
         with reserve(len(value.data), "character", (len(attr(value, "levels") or ()), "list")):
             return labels_of(value)
-    return list(_builtin("as.character", [("x", value)]).data)
+    return _listed(_builtin("as.character", [("x", value)]).data)
 
 
 def read_double(text):
@@ -1148,7 +1162,7 @@ def common_type(vectors):
 
 def combine(values):
     """What unlist() gives for a list of plain vectors."""
-    return _builtin("unlist", [("x", RList(list(values)))])
+    return _builtin("unlist", [("x", RList(_listed(values)))])
 
 
 def value_key(value, i):
@@ -1160,16 +1174,22 @@ def value_key(value, i):
 def array_part(x, subscripts, drop=True):
     """x[i, j, ...] of a plain matrix or array: one subscript for each dimension, MISSING for an empty one; dimnames
     kept.  (An answer of extents 1 takes its name from the one dimension that has dimnames: observed, R 4.5.3)"""
-    from .access import _positions
     dim, held = attr(x, "dim"), attr(x, "dimnames")
     if not isinstance(x, (RVector, RList)) or dim is None or has_class(x, "factor"):
         raise NotSupported("part of this kind of value")
     extents = [int(e) for e in dim.data]
-    call = _here()[1]
+    call, subscripts = _here()[1], _sized(subscripts)
     if len(subscripts) != len(extents):
         raise RError("incorrect number of dimensions", call)
     labels = [NULL] * len(extents) if held is None else list(held.data)
-    taken = []
+    taken, held = [], mem.Held()
+    with held:
+        return _array_part(x, subscripts, drop, extents, held, labels, taken, call)
+
+
+def _array_part(x, subscripts, drop, extents, reserved, labels, taken, call):
+    from .access import _positions
+    held = attr(x, "dimnames")
     for sub, extent, label in zip(subscripts, extents, labels):
         if sub is MISSING or sub is None:
             taken.append(range(extent))
@@ -1181,20 +1201,28 @@ def array_part(x, subscripts, drop=True):
         if isinstance(sub, RVector) and sub.type in ("integer", "double") and \
                 any(e is not None and extent + 1 <= e < INF for e in sub.data):
             raise RError("subscript out of bounds", call)
+        # (the places, which a logical or negative subscript takes from all; a table of the names for text)
+        if isinstance(sub, RVector):
+            whole = sub.type == "character" or sub.type == "logical" or any(e is not None and e < 0 for e in sub.data)
+            reserved.add(mem.hold(mem.ELEMENT_BYTES["character" if sub.type == "character" else "integer"] *
+                                  (len(sub.data) + whole * extent)))
         along = RVector("integer", range(extent), None if label is NULL else {"names": label})
         places = _positions(sub, along, call)
         if any(p is not None and not 0 <= p < extent or p is None and sub.type == "character" for p in places):
             raise RError("subscript out of bounds", call)
         taken.append(places)
-    size = math.prod(len(t) for t in taken)
-    with reserve(size, "list" if isinstance(x, RList) else x.type, (size, "integer")):
-        at, step = [0], 1
-        for places, extent in zip(taken, extents):
-            offsets = [None if p is None else p * step for p in places]
-            at = [None if o is None or a is None else a + o for o in offsets for a in at]
-            step *= extent
-        missing = NULL if isinstance(x, RList) else None
-        data = [missing if a is None else x.data[a] for a in at]
+    # (an extent of 0 leaves nothing, but not before the dimensions in front of it have been counted out)
+    counts = list(itertools.accumulate((len(t) for t in taken), lambda a, b: a * b))
+    size = counts[-1]
+    reserved.add(reserve(size, "list" if isinstance(x, RList) else x.type, (max(counts), "integer"),
+                         (sum(len(t) for t, label in zip(taken, labels) if label is not NULL), "list")))
+    at, step = [0], 1
+    for places, extent in zip(taken, extents):
+        at = [None if o is None or a is None else a + o
+              for o in (None if p is None else p * step for p in places) for a in at]
+        step *= extent
+    missing = NULL if isinstance(x, RList) else None
+    data = [missing if a is None else x.data[a] for a in at]
     named = [label if label is NULL else RVector("character", [None if p is None else label.data[p] for p in places])
              for label, places in zip(labels, taken)]
     kept = [k for k, places in enumerate(taken) if len(places) != 1] if drop else list(range(len(taken)))
@@ -1222,13 +1250,14 @@ compare = arith
 
 def places(i, n, names=None):
     """The places (from 1) a subscript asks for in a plain vector of length n; None for NA or past the end."""
-    x = RVector("integer", list(range(1, n + 1)), None if names is None else {"names": chr_(list(names))})
-    return list(_builtin("[", [(None, x), (None, i)]).data)
+    with reserve(n, "integer"):
+        x = RVector("integer", list(range(1, n + 1)), None if names is None else {"names": chr_(_listed(names))})
+        return _listed(_builtin("[", [(None, x), (None, i)]).data)
 
 
 def take(value, places):
     """The values of a vector, factor, Date or time difference at these places (from 1), with names; None gives NA."""
-    places = list(places)
+    places = _sized(places, "integer")
     if not isinstance(value, RVector) or attr(value, "dim") is not None:
         raise NotSupported("some values of this kind of value")
     kept = {k: v for k, v in (value.attrs or {}).items() if k in ("levels", "class", "units", "tzone")}
@@ -1242,7 +1271,7 @@ def take(value, places):
 
 def take_rows(df, places):
     """The rows of a data frame at these places (from 1), with their row names."""
-    places = list(places)
+    places = _listed(places, "integer")
     if any(p is None for p in places):
         raise NotSupported("rows of a data frame at a missing place")
     return _builtin("[", [(None, df), (None, RVector("integer", places)), (None, MISSING),
@@ -1251,7 +1280,7 @@ def take_rows(df, places):
 
 def put(value, places, new):
     """value with the values of new at these places (from 1), in their common type, new repeated as needed."""
-    places = list(places)
+    places = _listed(places, "integer")
     if any(p is None for p in places):
         raise NotSupported("putting values at a missing place")
     return _builtin("[<-", [(None, value), (None, RVector("integer", places)), ("value", new)])
@@ -1261,16 +1290,23 @@ def factor_codes(sess, value, exclude=None):
     """(codes, levels) of a vector as factor() makes them."""
     given = [("x", value)] if exclude is None else [("x", value), ("exclude", exclude)]
     made = _builtin("factor", given)
-    return list(made.data), levels_of(made)
+    return _listed(made.data), levels_of(made)
+
+
+def sort_strings(strings):
+    """Strings (no NA) in sort()'s order, those the order doesn't tell apart as they came."""
+    from .statjoin import sort_strings
+    return sort_strings(_sized(strings, "character"))
 
 
 def sorted_unique(value):
     """The distinct values without missing ones, in R's order: a vector's or a factor's as strings, a Python list's as
     they are."""
     from .factors import _sorted_unique
-    plain, factor = isinstance(value, (list, tuple)), is_factor(value)
+    plain, factor = not isinstance(value, RVector), is_factor(value)
+    value = _sized(value, "double") if plain else value
     # (the distinct values, their places in a set and in a list, and for a vector their texts)
-    with reserve(_length(value) if plain else len(value.data), "double" if plain or factor else "character"):
+    with reserve(len(value) if plain else len(value.data), "double" if plain or factor else "character"):
         if plain:
             held = {v for v in value if v is not None and v == v}
             return sort_strings(list(held)) if any(isinstance(v, str) for v in held) else sorted(held)
@@ -1304,34 +1340,37 @@ def sort_order(sess, columns):
         # (the last key first, each pass leaving equal rows as the pass before it had them)
         now = column if out is None else take(column, out)
         by = _builtin("order", [(None, now)]).data
-        out = list(by) if out is None else [out[p - 1] for p in by]
+        with reserve(len(by), "list"):
+            out = list(by) if out is None else [out[p - 1] for p in by]
     return out
 
 
 def order_values(sess, x, decreasing=False):
     """The places (from 1) of the values in order, stable, NAs left out."""
-    return list(_builtin("order", [(None, x), ("na.last", RVector("logical", [None])),
+    return _listed(_builtin("order", [(None, x), ("na.last", RVector("logical", [None])),
                                    ("decreasing", RVector("logical", [bool(decreasing)]))]).data)
 
 
 def sorted_places(knots, values):
     """For each value, how many of the sorted knots aren't above it."""
     import bisect
-    with reserve(_length(values), "integer"):
+    knots, values = _sized(knots, "double"), _sized(values, "double")
+    with reserve(len(values), "integer"):
         return [None if v is None or v != v else bisect.bisect_right(knots, v) for v in values]
 
 
 def ranks(values):
     """Ranks from 1 of plain numbers without missing ones, ties sharing their mean."""
-    return [float(r) for r in _builtin("rank", [("x", dbl(values))]).data]
+    ranked = _builtin("rank", [("x", dbl(values))]).data
+    with reserve(len(ranked), "double"):
+        return [float(r) for r in ranked]
 
 
 # ---------------------------------------------------------------- numbers
 
 def exact_sum(values):
     """The sum of doubles rounded once."""
-    with reserve(_length(values), "list"):
-        values = list(values)
+    values = _listed(values)
     odd = [v for v in values if v != v or v in (INF, -INF)]
     if odd:
         return sum(odd)
@@ -1363,8 +1402,9 @@ def rounded(x, digits=0):
 
 def mean_and_var(values):
     """(mean, variance) of plain numbers, each rounded once."""
+    values = _sized(values, "double")
     # (a fraction: its two whole numbers and itself)
-    with reserve(_length(values), "list", (4 * _length(values), "integer")):
+    with reserve(len(values), "list", (4 * len(values), "integer")):
         x = [_ratio(v) for v in values]
         if len(x) < 2:
             raise NotSupported("the variance of fewer than two numbers here")
@@ -1376,14 +1416,16 @@ def mean_and_var(values):
 def median_values(values):
     """The median of floats without NA or NaN; the mean of the two middle ones for an even number."""
     from .median import median
-    with reserve(_length(values), "double"):
+    values = _sized(values, "double")
+    with reserve(len(values), "double"):
         return float(median(_here()[0].rill, _here()[1], [("x", dbl(values))]).data[0])
 
 
 def quantile_values(values, probs, type=7):
     from .quantiles import quantile_values
+    values, probs = _sized(values, "double"), _sized(probs, "double")
     # (a copy, and a sorted one: statjoin.QUANTILE_BYTES)
-    with reserve(_length(probs), "double", (_length(values), "list"), extra_bytes=QUANTILE_BYTES * _length(values)):
+    with reserve(len(probs), "double", (len(values), "list"), extra_bytes=QUANTILE_BYTES * len(values)):
         return quantile_values(list(values), list(probs), type)
 
 
@@ -1447,6 +1489,7 @@ def qr_solve(columns, y):
     """(coefficients, residuals, rank, pivot) of the least-squares fit of y on these columns, by lm()'s Householder QR:
     coefficients in the order of the columns, None for one left out; pivot from 1."""
     from . import qr
+    columns, y = _sized(columns), _sized(y, "double")
     # (the decomposition's columns, and the effects and residuals)
     with reserve(len(y), "double", ((len(columns) + 2) * len(y), "double")):
         q = qr.decompose(columns, len(y))
@@ -1545,26 +1588,29 @@ def _scipen():
 def format_numbers(values, digits=7):
     """Numbers in their common form with this many significant digits, padded to one width."""
     from .fmt import format_real
-    with reserve(_length(values), "character"):
+    values = _sized(values, "double")
+    with reserve(len(values), "character"):
         return format_real(list(values), digits, _scipen())
 
 
 def format_common(values):
     """Numbers as text in their common form with 15 digits at most, not padded."""
-    with reserve(_length(values), "character"):
+    values = _sized(values, "double")
+    with reserve(len(values), "character"):
         return [t.strip() for t in format_numbers(values, 15)]
 
 
 def numbers_as_text(values, digits):
     """Each number for itself, with up to this many significant digits."""
     from .fmt import format_real
-    with reserve(_length(values), "character"):
+    values = _sized(values, "double")
+    with reserve(len(values), "character"):
         return [str(v) if type(v) is int else format_real([v], digits, _scipen())[0] for v in values]
 
 
 def format_pval(p, digits=7, eps=2.220446049250313e-16):
     given = [("pv", dbl(p)), ("digits", RVector("integer", [digits])), ("eps", dbl([eps]))]
-    return list(_builtin("format.pval", given).data)
+    return _listed(_builtin("format.pval", given).data)
 
 
 def formatted(x, n):
@@ -1593,14 +1639,16 @@ def display_width(text):
 
 
 def column_widths(texts):
-    with reserve(_length(texts), "integer"):
+    texts = _sized(texts, "character")
+    with reserve(len(texts), "integer"):
         return [display_width(t) for t in texts]
 
 
 def make_names(names, unique=False):
     from .frames import make_name, make_unique
+    names = _sized(names, "character")
     # (unique: each name again, and its places in a set and a dict)
-    with reserve(_length(names), "character", (_length(names) if unique else 0, "character")):
+    with reserve(len(names), "character", (len(names) if unique else 0, "character")):
         out = [make_name(n) for n in names]
         return make_unique(out) if unique else out
 
@@ -1609,7 +1657,8 @@ def unique_names(names, sep="."):
     if sep != ".":
         raise NotSupported("make.unique() with another separator")
     from .frames import make_unique
-    with reserve(_length(names), "character"):
+    names = _sized(names, "character")
+    with reserve(len(names), "character"):
         return make_unique(list(names))
 
 
