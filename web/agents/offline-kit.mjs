@@ -78,6 +78,8 @@ export function driven(P, S) {
   };
   // (looked for and pressed in one go: Home may be drawn again meanwhile)
   const home = async (what) => { await go("?ui=next&home"); return seen(`(() => { const e = document.querySelector('#home [data-home="${what}"]'); e?.click(); return !!e; })()`); };
+  /** Every file that's open is closed, by its tab's ×. */
+  const shut = () => seen(`(() => { for (const b of document.querySelectorAll("[data-close]")) if (b.getClientRects().length) { b.click(); return false; } return !document.querySelector("iframe"); })()`);
   const notebook = async () => { await home("notebook"); return seen(`!!${cell}`); };
   const kept = (p) => P.ev(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-") && await (await caches.open(k)).match(${JSON.stringify("/" + p)})) return k.slice(10); return ""; })()`);
   // (in that build's own store: the one before may have the same file a moment longer)
@@ -88,5 +90,5 @@ export function driven(P, S) {
   // (another build asked for, and what came of it over: it's there, or given up)
   const over = `navigator.serviceWorker.getRegistration().then((r) => !r.installing && !r.waiting && r.active?.state === "activated")`;
   const update = async () => { await P.ev(`navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => true, (e) => e.message)`); await seen(over, 60_000); };
-  return { seen, go, run, home, notebook, kept, keptIn, keptBy, made, cells, update };
+  return { seen, go, run, home, shut, notebook, kept, keptIn, keptBy, made, cells, update };
 }

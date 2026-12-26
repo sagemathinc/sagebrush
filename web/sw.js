@@ -39,7 +39,8 @@ const READ_STALL_MS = STALL_LIMIT_MS / 2;
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
+    // (one of the same version may be there and in use: it stays)
+    const had = await caches.has(CACHE), cache = await caches.open(CACHE);
     // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
     // the last build's) asked of the server again. Without this build's bytes of each it isn't installed, and the build
     // before stays, whole: the browser tries again at a later visit)
@@ -60,7 +61,7 @@ self.addEventListener("install", (ev) => {
         for (const k of older) if (await (await caches.open(k)).match(pageKey(p))) { await keepAll([...files, ...pythonOf(p)], older); break; }
       }
     } catch (e) {
-      await caches.delete(CACHE);
+      if (!had) await caches.delete(CACHE);
       throw e;
     }
     await self.skipWaiting();
