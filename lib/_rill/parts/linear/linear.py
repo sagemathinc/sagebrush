@@ -11,7 +11,7 @@ import operator
 import re
 
 from ...adapt import (NULL, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, is_df, is_factor,
-                      left_out, matmul, reserve, solve_qr, to_strings)
+                      left_out, listed, matmul, reserve, solve_qr, to_strings, whole)
 from .kernels import factor_lu
 from .symmetric import looks_symmetric
 
@@ -786,6 +786,14 @@ def _solve_b(b, sess, call):
     return _numbers(b, sess, None), rows, k, vector
 
 
+def _vector(v):
+    """A vector that is read late as on_lists() and whole_na() give those evaluated before."""
+    if isinstance(v, RVector) and not isinstance(v.data, list):
+        with reserve(len(v.data), v.type):
+            v = listed(v)
+    return whole(v)
+
+
 def solve(sess, call, args):
     got = _given(args, "a", "b", "tol", "LINPACK")
     a = force(got["a"])
@@ -799,7 +807,7 @@ def solve(sess, call, args):
     b, vector, k, names_b, rows_b = None, False, n, rows_a, n
     complex_ = a.type == "complex"
     if "b" in got:
-        given = force(got["b"])
+        given = _vector(force(got["b"]))
         b, rows_b, k, vector = _solve_b(given, sess, call)
         names_b = None if vector else _dim_names(given)[1]
         complex_ = complex_ or getattr(given, "type", "") == "complex"      # X1
