@@ -219,6 +219,30 @@ test("a part's generators as methods and replacement functions, and every kind o
   });
 });
 
+// A method matches the arguments anew, in the order and with the names its generic's call has them, whatever the order of the
+// generic's formals: trio() and sends() ask for the method themselves, by promises and by values, pair() is dispatched by the
+// evaluator, trio.both hands on to the next one.  (R 4.5.3, the same functions written in R)
+const TAGS: [string, string][] = [
+  ["opens(q = 2, x = money(1)); opens(2, x = money(1)); opens(q = 2, x = coin(1)); opens(q = 2, r = 1 + 2, x = coin(1))", "[1] \"opens\" \"x=1\"   \"q=2\"  \n[1] \"opens\" \"x=1\"   \"=2\"   \n[1] \"opens\"             \"x=promise coin(1)\" \"q=promise 2\"      \n[1] \"opens\"             \"x=promise coin(1)\" \"q=promise 2\"      \n[4] \"r=promise 1 + 2\"  \n"],
+  ["trio(al = 2, be = 1 + 2, x = money(1)); trio(be = 2, 1 + 2, x = money(1)); trio(2, x = coin(1), 1 + 2); trio(q = 2, be = 3, x = coin(1))", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n[1] \"coin\"                \"beta=promise 2\"      \"x=promise coin(1)\"  \n[4] \"alpha=promise 1 + 2\"\n[1] \"coin\"              \"beta=promise 3\"    \"x=promise coin(1)\"\n[4] \"q=promise 2\"      \n"],
+  ["sends(al = 2, be = 1 + 2, x = money(1)); sends(q = 2, x = money(1)); sends(2, x = money(1), r = 3)", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\" \"x=1\"   \"q=2\"  \n[1] \"money\"  \"beta=2\" \"x=1\"    \"r=3\"   \n"],
+  ["pair(al = 2, be = 1 + 2, x = money(1)); pair(2, x = money(1)); pair(q = 2, x = coin(1), 1 + 2)", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\"  \"beta=2\" \"x=1\"   \n[1] \"coin\"               \"beta=promise 1 + 2\" \"x=promise coin(1)\" \n[4] \"q=promise 2\"       \n"],
+  ["f <- function(...) trio(...); f(be = 2, x = money(1)); f <- function(...) sends(be = 2, ...); f(q = 3, x = money(1)); f <- function(...) trio(..., x = coin(1)); f(2, q = 3)", "[1] \"money\"  \"beta=2\" \"x=1\"   \n[1] \"money\"  \"beta=2\" \"x=1\"    \"q=3\"   \n[1] \"coin\"              \"beta=promise 2\"    \"x=promise coin(1)\"\n[4] \"q=promise 3\"      \n"],
+  ["trio(5, x = rest(1), q = 6); trio(beta = 5, q = 7, x = rest(1), alpha = 6)", "[1] \"rest\" \"=5\"   \"x=1\"  \"q=6\" \n[1] \"rest\"    \"beta=5\"  \"q=7\"     \"x=1\"     \"alpha=6\"\n"],
+  ["trio(q = 2, x = both(1)); trio(2, x = both(1), al = 3)", "[1] \"money\" \"x=1\"   \"q=2\"  \n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n"],
+  ["do.call(trio, list(be = 2, x = money(1), 3)); do.call(pair, list(be = 2, x = money(1), 3))", "[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n"],
+  ["x <- money(1); trio(x, be = 2, 3) <- 9; x; x <- money(1); trio(x, 3, be = 2) <- 9; x; `trio<-`(value = 9, al = 2, x = money(1)); f <- function(...) { x <- money(1); trio(x, ...) <- 9; x }; f(al = 2, 3)", "[1] \"money\"   \"x=1\"     \"beta=2\"  \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"beta=2\"  \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"alpha=2\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"beta=3\"  \"alpha=2\" \"value=9\"\n"],
+  ["`+`(e2 = money(1), e1 = 2); `-`(e1 = money(1), e2 = 2); mean(tr = 2, x = money(1)); summary(a = 1 + 1, object = coin(1)); `[`(i = money(1), 2); `[<-`(i = money(1), 2, value = 3) -> v; plain(v)", "[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"mean\"   \"x=1\"    \"trim=2\"\n[1] \"summary\"                \"object=promise coin(1)\" \"a=promise 1 + 1\"       \n[1] \"[\"   \"x=1\" \"i=2\"\n[1] \"set\"     \"i=2\"     \"value=3\"\n"],
+  ["x <- 1:4; f <- function(...) { x[...] <- 9L; x }; f(2); f(-1); f()", "[1] 1 9 3 4\n[1] 1 9 9 9\n[1] 9 9 9 9\n"],
+];
+
+test("a method gets its arguments in the order and under the names the call has them", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, TAGS.map(([src]) => src));
+    for (const [i, [src, want]] of TAGS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 // A next, break or return() that leaves the program's functions through an argument runs what on.exit() left in each, once,
 // from the innermost out, whether the part asks by value(), by a generator or by both.  (R 4.5.3)
 const EXITS: [string, string][] = [

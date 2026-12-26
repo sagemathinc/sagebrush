@@ -166,6 +166,26 @@ def hands(sess, call, args):
     return method_for(sess, "opens", value)(sess, make_call("opens", Name("u"), Name("v")), args)
 
 
+def trio(sess, call, args):
+    """A generic whose arguments aren't evaluated, but for x: its method gets them as they came."""
+    value = yield Force(dict(args)["x"])
+    return method_for(sess, "trio", value)(sess, call, args)
+
+
+def sends(sess, call, args):
+    """The same, whose method gets the values."""
+    values = []
+    for name, p in args:
+        values.append((name, (yield Force(p))))
+    return method_for(sess, "trio", dict(values)["x"])(sess, call, values)
+
+
+def trio_both(sess, call, args):
+    """Hands on to the next method, trio.money."""
+    value = yield Force(dict(args)["x"])
+    return method_for(sess, "trio", RVector(value.type, value.data, {"class": chr_(["money"])}))(sess, call, args)
+
+
 def closes(sess, call, args):
     """Asks for what the evaluator refuses, and says when it is closed."""
     try:
@@ -186,7 +206,9 @@ def of_class(name):
     return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
 
 
-FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
+FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "rest": of_class("rest"), "trio": trio, "sends": sends, "pair": says("pair own"),
+             "trio<-": says("trio<- own"), "trio.money": says("money"), "trio.coin": says("coin"), "trio.both": trio_both, "trio.rest": says("rest"),
+             "pair.money": says("money"), "pair.coin": says("coin"), "trio<-.money": says("money"), "trio<-.coin": says("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
              "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),
              "[<-.money": set_part, "mean.money": called("mean"), "Ops.money": called("Ops"), "+.coin": called("+"),
              "length.money": called("length"), "abs.money": called("abs"), "summary.coin": says("summary"),

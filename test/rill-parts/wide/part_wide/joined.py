@@ -34,6 +34,18 @@ JOINED = {
     "gen.both": Function(Closure("x", "g"), evaluated=False),
     "mean.both": Function(Closure("x", DOTS), evaluated=False),
     "gen<-.coin": Function(Closure("x", "g", "value"), evaluated=False),
+    # (generics whose methods have the same formals in another order: trio() and sends() ask for the method themselves,
+    # pair() is dispatched by the evaluator; trio.both hands on to the next method)
+    "trio": Function(Closure("x", "alpha", "beta", DOTS), evaluated=False),
+    "sends": Function(Closure("x", "alpha", "beta", DOTS), evaluated=False),
+    "pair": Function(Closure("x", "alpha", "beta", DOTS)),
+    "trio<-": Function(Closure("x", "alpha", "beta", "value")),
+    **{name + ".money": Function(Closure("beta", "x", "alpha", DOTS)) for name in ("trio", "pair")},
+    **{name + ".coin": Function(Closure("beta", "x", "alpha", DOTS), evaluated=False) for name in ("trio", "pair")},
+    "trio.both": Function(Closure("x", "beta", "alpha", DOTS), evaluated=False),
+    "trio.rest": Function(Closure(DOTS)),
+    "trio<-.money": Function(Closure("x", "beta", "alpha", "value")),
+    "trio<-.coin": Function(Closure("x", "beta", "alpha", "value"), evaluated=False),
     # (what each kind of signature and of argument gives)
     "needs": Function(Closure("x", "a", required=("x",))),
     "@": Function(Closure("object", "name", required=("object", "name"))),
@@ -62,6 +74,7 @@ JOINED = {
     "money": Function(Closure("x")),
     "coin": Function(Closure("x")),
     "both": Function(Closure("x")),
+    "rest": Function(Closure("x")),
     "plain": Function(Closure("x")),
 }
 

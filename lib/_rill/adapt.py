@@ -141,7 +141,7 @@ def enter(sess, name, written, e, f, konts):
     if not e.args:
         return sess._apply_now(f, e, [], konts)
     if not how.evaluated:
-        return sess._apply_now(f, written, _named([(tag, LazyArg(v)) for tag, v in e.args], plan), konts)
+        return sess._apply_now(f, written, _named([(tag, _TaggedArg(v, tag)) for tag, v in e.args], plan), konts)
     order = list(range(len(e.args)))
     konts.append(("args", e, f, [], 1, plan, order))
     return "eval", sess._arg(e, 0), None
@@ -151,9 +151,19 @@ def enter(sess, name, written, e, f, konts):
 _RUNNING = []
 
 
+class _TaggedArg(LazyArg):
+    """An unevaluated argument with the name it has in the call, which may be part of its formal's, or None."""
+    __slots__ = ("tag",)
+
+    def __init__(self, expr, tag):
+        self.expr, self.tag = expr, tag
+
+
 class _Running(tuple):
     """A call in _RUNNING, with what R shows of it: joined and generic as run() has them; level, how many evaluations
-    ran when it began or went on; shown and names, once asked for, the call and its names on the line "Calls:"."""
+    ran when it began or went on; shown and names, once asked for, the call and its names on the line "Calls:";
+    given, its arguments in the call's order, as pairs (formal, value) and as run() got them, and their names there if
+    run() was told, or None while one of Rill's own functions works for it."""
 
     def named(self):
         if self.shown is UNFORCED:
@@ -169,7 +179,7 @@ class _Running(tuple):
 
 def _began(seen, call, joined, generic):
     out = _Running((seen, call))
-    out.joined, out.generic, out.shown, out.level = joined, generic, UNFORCED, len(seen.rill.stacks)
+    out.joined, out.generic, out.shown, out.level, out.given = joined, generic, UNFORCED, len(seen.rill.stacks), None
     return out
 
 
@@ -298,18 +308,21 @@ def _ordered(args, sig):
     return sorted(args, key=lambda pair: at.get(pair[0], dots) if pair[0] != DOTS else dots)
 
 
-def run(joined, sess, call, args, generic=None):
+def run(joined, sess, call, args, generic=None, tags=None):
     """A part's function applied to matched arguments: its value, or the evaluator's Callback for a generator.
-    generic: for a method, and for a replacement function in a replacement, the function that was called."""
+    generic: for a method, and for a replacement function in a replacement, the function that was called.  tags: the
+    arguments' own names, where the call or the arguments don't have them."""
     how, function = spec(joined), found(joined)
     seen = view(sess)
-    args = _ordered(args, how.signature)
+    raw = args
     if how.expressions:
         args = [(name, _expression(v)) for name, v in args]
     elif not how.evaluated:
         args = [(name, _promised(seen.rill, v)) for name, v in args]
     extra = (_env_of(seen.rill),) if how.env else ()
     now = _began(seen, call, joined, generic)
+    now.given = args, raw, tags
+    args = _ordered(args, how.signature)
     _RUNNING.append(now)
     try:
         if how.evaluated:
@@ -322,21 +335,69 @@ def run(joined, sess, call, args, generic=None):
     return _given(seen.rill, result)
 
 
+def _as_called(now, args):
+    """Arguments a part's function that runs hands to a method, back in the order and with the names they have in its
+    own call: a method matches them anew (R Language Definition, 5.4).  One that isn't its own stays where it is."""
+    given, raw, tags = now.given
+    if tags is None:
+        call = now[1].args
+        tags = [v.tag for _, v in raw] if raw and all(isinstance(v, _TaggedArg) for _, v in raw) else \
+            [tag for tag, _ in call] if len(call) == len(raw) else [name for name, _ in raw]
+    # (the same value under the same name; else the next of that name, a promise's value for the promise)
+    same, named = {}, {}
+    for j in range(len(given) - 1, -1, -1):
+        name, v = given[j]
+        same.setdefault((name, id(v)), []).append(j)
+        if v is not MISSING:
+            named.setdefault(name, []).append(j)
+    at, used = [], set()
+    for name, v in args:
+        held = same.get((name, id(v)))
+        at.append(held.pop() if held else None)
+    used.update(at)
+    out, last = [], -1
+    for i, (name, v) in enumerate(args):
+        j, held = at[i], named.get(name, [])
+        while j is None and held:
+            j = held.pop()
+            if j in used:
+                j = None
+        out.append(((last if j is None else j, i), (name if j is None else tags[j], v)))
+        last = last if j is None else j
+    return [pair for _, pair in sorted(out, key=lambda one: one[0])]
+
+
 def run_method(joined, sess, call, args):
     """A part's S3 method called with the arguments its generic's call was given, their names as that call has them:
     its value, or a Callback as run() gives it."""
     generic = getattr(call.fn, "name", None)
-    if len(call.args) == len(args):
-        args = [(name, v) for (name, _), (_, v) in zip(call.args, args)]
+    now = _RUNNING[-1] if _RUNNING else None
+    if isinstance(now, _Running) and now[0] is view(sess) and now.level == len(now[0].rill.stacks):
+        # (by a part's function itself, not the evaluator)
+        if now.given is not None:
+            args = _as_called(now, args)
+    elif len(call.args) == len(args):
+        # (an operator's operands go by their places, and so does what `[` and the like take a part of: R 4.5.3)
+        args = [(None if generic in OPS or i == 0 and generic in _SUBSCRIPTS else name, v)
+                for i, ((name, _), (_, v)) in enumerate(zip(call.args, args))]
     elif generic in ("$", "@") and len(args) == 1 and len(call.args) == 2:
         # (x$name evaluates x alone, and its method gets the name as a string: R 4.5.3)
         args = args + [(None, _field(call.args[1][1]))]
     return run_matched(joined, sess, call, args, generic)
 
 
+_SUBSCRIPTS = frozenset("[ [[ [<- [[<-".split())
+
+
 class _Unwritten(_Literal):
     """A value whose expression isn't known: its Promise gives the value and refuses .expr."""
     __slots__ = ()
+
+
+def _each(call, args):
+    """Whether the call's arguments, as written, are these one by one: none was empty and left out."""
+    return len(call.args) == len(args) and all(w is not MISSING or v is MISSING
+                                               for (_, w), (_, v) in zip(call.args, args))
 
 
 def _written(sess, call, args, generic):
@@ -348,7 +409,7 @@ def _written(sess, call, args, generic):
     out = []
     for i, (name, v) in enumerate(args):
         if v is not MISSING and not isinstance(v, LazyArg):
-            w = call.args[i][1] if generic is not None and len(call.args) == len(args) else sym(DOTS)
+            w = call.args[i][1] if generic is not None and _each(call, args) else sym(DOTS)
             if generic in ("$", "@") and i:
                 w = _Literal(v)
             elif isinstance(w, _Literal) and i < dots:
@@ -363,7 +424,7 @@ def _written(sess, call, args, generic):
 def run_matched(joined, sess, call, args, generic=None):
     """A part's function or method for arguments as a call gives them (a replacement's, a method's), which it matches
     first: its value, or a Callback as run() gives it.  generic: the function that was called, a method's or itself."""
-    how = spec(joined)
+    how, tags = spec(joined), None
     args = [(name, LazyArg(v.inner) if isinstance(v, Promise) else v) for name, v in args]
     if how.signature is not None:
         try:
@@ -377,10 +438,11 @@ def run_matched(joined, sess, call, args, generic=None):
                 if generic is not None:
                     err.call, err.frames = _named_by_r(joined, generic, call)
                 raise err
+        tags = [tag for tag, _ in args]
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
     if not how.evaluated:
         args = _written(sess, call, args, generic)
-    return run(joined, sess, call, args, generic)
+    return run(joined, sess, call, args, generic, tags)
 
 
 # the functions whose method R 4.5.3 lists alone on the line "Calls:", without the generic: operators, and the groups
@@ -825,8 +887,15 @@ def _builtin(name, args, call=None):
     seen, mine = _here()
     if name not in seen.builtins:
         raise NotSupported("%s()" % name)
-    result = seen.builtins[name](seen.rill, call or mine, args)
-    return settled(seen.rill, result)
+    now = _RUNNING[-1]
+    given = getattr(now, "given", None)
+    if given is not None:
+        now.given = None        # (a method it calls gets these arguments, not the running function's)
+    try:
+        return settled(seen.rill, seen.builtins[name](seen.rill, call or mine, args))
+    finally:
+        if given is not None:
+            now.given = given
 
 
 # ---------------------------------------------------------------- the kind and the length of any value

@@ -1098,7 +1098,8 @@ class Session:
             while isinstance(t, Lang):
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                levels.append(t)
+                args = self._expand_dots(t.args)
+                levels.append(t if args is t.args else Lang(t.fn, args))
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
