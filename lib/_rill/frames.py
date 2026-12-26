@@ -389,7 +389,11 @@ def dollar_assign(sess, call, args):
     else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
     are dropped; a factor stays a factor."""
-    x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    x, name, value = args[0][1], args[1][1], args[2][1]
+    if not (isinstance(name, RVector) and name.type == "character" and name.data):
+        # (`$<-`(x, a, 1) called by its name: R takes the name a as it is written, here it is evaluated)
+        raise NotSupported("$<- with this kind of name")
+    name = name.data[0]
     if isinstance(x, REnv):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)

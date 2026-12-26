@@ -1657,6 +1657,8 @@ def _miscounted(sess, name, call, args, needed):
     """An operator's or a replacement function's arguments when their number isn't one it is run with: R's error
     (R 4.5.3; its words differ from operator to operator), or the arguments to go on with where R does."""
     n = len(args)
+    # (R calls a class's own method with them; these classes have none)
+    own = not {"table", "AsIs", "summaryDefault"}.issuperset(c for _, v in args[:2] for c in _classes(v))
     if name == "[":
         return [(None, NULL)]       # ("["() is NULL)
     if name in ("nrow", "ncol", "head", "tail"):
@@ -1666,7 +1668,7 @@ def _miscounted(sess, name, call, args, needed):
     if name in ("<-", "<<-", "="):
         raise RError('incorrect number of arguments to "%s"' % name)
     if name in ("[<-", "[[<-"):
-        if _any_class(args):
+        if own:
             return args
         raise RError("SubAssignArgs: invalid number of arguments")
     if name == "%in%":
@@ -1680,15 +1682,13 @@ def _miscounted(sess, name, call, args, needed):
         raise RError("%d argument%s passed to '%%*%%' which requires at least 2" % (n, "" if n == 1 else "s"), call)
     if name in ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", ">=", "!", "&", "|"):
         arithmetic = name in ("+", "-", "*", "/", "^", "%%", "%/%")
-        cls = [c for _, v in args[:2] for c in _classes(v)]
         if arithmetic and n == 1:
             x = args[0][1]
-            if not cls and (x is NULL or isinstance(x, RVector) and x.type != "character"):
+            if not own and (x is NULL or isinstance(x, RVector) and x.type != "character"):
                 raise RError("invalid %s" % ("argument to unary operator" if x is NULL else "complex unary operator"
                                              if x.type == "complex" else "unary operator"), call)
             return args
-        if not {"table", "AsIs"}.issuperset(cls):
-            # (R calls the class's own method with them)
+        if own:
             raise NotSupported("`%s` with %d argument%s for a value with a class" % (name, n, "" if n == 1 else "s"))
         if arithmetic:
             raise RError("operator needs one or two arguments", call)
