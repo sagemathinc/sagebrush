@@ -193,8 +193,13 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
 
 // After "No module named 'pyswarms'": where Sagebrush has that itself, if it does (lib/_sagebrush_homes.py, which only
 // a failed import loads).
+// (Modules of the standard library that programs try and do without, as Sage mode's start does: for these the table isn't
+// loaded, which would decode one more family of the library, web/test-cli-lazy-lib.mjs.)
+const PROBED = new Set("curses fcntl grp msvcrt pwd readline resource termios winreg".split(" "));
 function ownPlace(name: string): string {
-  if (name.startsWith("_")) return "";
+  const [top, inside] = name.split(".");
+  const known = inside === undefined ? !name.startsWith("_") && !PROBED.has(name) : ["sagebrush", "scipy", "sklearn"].includes(top);
+  if (!known) return "";
   const h = callObj(getattr(importModule("_sagebrush_homes"), "hint"), [name]);
   return typeof h === "string" ? h : "";
 }
