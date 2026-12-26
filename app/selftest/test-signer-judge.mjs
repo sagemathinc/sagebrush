@@ -188,8 +188,8 @@ ok(CONTROL_NAMES.every((n) => controlNamesIn(Buffer.from(`\0${n}\0`)).join() ===
 
 // guard-off's second launch (signerControl): only when its page never loaded and nothing else was amiss
 {
-  const log = [d(1, "signer"), s(1, 1, "signer")], STOP = ["stop: requested", "stop: loaded", "stop: signer refused: not allowed"];
-  const never = v(log, { control: "guard-off", seen: ["stop: requested"] }), good = v(log, { control: "guard-off", seen: STOP });
+  const log = [d(1, "signer"), s(1, 1, "signer")], ASKED = ["stop: requested"], STOP = ["stop: requested", "stop: loaded", "stop: signer refused: not allowed"];
+  const never = v(log, { control: "guard-off", seen: ASKED }), good = v(log, { control: "guard-off", seen: STOP });
   const run = async (control, ...vs) => {
     let n = 0;
     const said = [], r = await signerControl(control, async (c) => (c === control ? vs[n++] : null), (m) => said.push(m));
@@ -197,19 +197,31 @@ ok(CONTROL_NAMES.every((n) => controlNamesIn(Buffer.from(`\0${n}\0`)).join() ===
   };
   const twice = await run("guard-off", never, good);
   ok(!never.ok && twice.r === good && twice.n === 2 && /didn't load in the signer window/.test(twice.said.join()), "guard-off: its page never loaded: launched once more, said why, and the second launch counts");
+  // (as the red run's log had it: the signer page finished a second time when the load broke off, its state read again)
+  const broke = v([...log, "[signer] page finished null/signer/index.html", "[signer] state check sent", GOOD_STATE], { control: "guard-off", seen: ASKED });
+  ok(!broke.ok && broke.notRun, "guard-off: the load broke off, the signer page still there: launched once more");
+  const windows = v([...log, "[signer] page finished http://tauri.localhost/signer/index.html"], { control: "guard-off", seen: ASKED });
+  ok(windows.notRun, "guard-off: the same on Windows, where the signer page is at http://tauri.localhost");
   const still = await run("guard-off", never, never, good);
   ok(!still.r.ok && still.n === 2, "guard-off: its page not loaded the second time either: fails, and no third launch");
   // (each of these showed something, or isn't this control: the first launch is final)
   const final = {
     "it passed": good,
     "the page loaded and never reported its signing call": v(log, { control: "guard-off", seen: STOP.slice(0, 2) }),
-    "the page reached a command": v(log, { control: "guard-off", seen: ["stop: REACHED signer x"] }),
-    "the page's result came without its first word": v(log, { control: "guard-off", seen: ["stop: signer refused: not allowed"] }),
-    "another call reached the command": v([...log, d(2, "main")], { control: "guard-off", seen: [] }),
-    "a second signature": v([...log, d(2, "signer"), s(2, 2, "signer")], { control: "guard-off", seen: [] }),
-    "the app didn't end cleanly": v(log, { control: "guard-off", seen: [], code: 1 }),
-    "the window's data folder was left": v(log, { control: "guard-off", seen: [], left: ["x"] }),
-    "it passed, with no control": v(log),
+    "the page reached a command": v(log, { control: "guard-off", seen: [...ASKED, "stop: REACHED signer x"] }),
+    "the page's result came without its first word": v(log, { control: "guard-off", seen: [...ASKED, "stop: signer refused: not allowed"] }),
+    "another call reached the command": v([...log, d(2, "main")], { control: "guard-off", seen: ASKED }),
+    "a second signature": v([...log, d(2, "signer"), s(2, 2, "signer")], { control: "guard-off", seen: ASKED }),
+    "the app didn't end cleanly": v(log, { control: "guard-off", seen: ASKED, code: 1 }),
+    "the window's data folder was left": v(log, { control: "guard-off", seen: ASKED, left: ["x"] }),
+    "the signer page's reply came after its deadline": v([...log, "[signer] probe report: hung"], { control: "guard-off", seen: ASKED }),
+    "that, and the page was never asked for": v([...log, "[signer] probe report: hung"], { control: "guard-off", seen: [] }),
+    "the page loaded, by the app's log, and its reports were lost": v([...log, "[signer] page started http://127.0.0.1:9/stop", "[signer] page finished http://127.0.0.1:9/stop", "[signer] state: not-signer-page"], { control: "guard-off", seen: ASKED }),
+    "the page began to load": v([...log, "[signer] page started http://127.0.0.1:9/stop"], { control: "guard-off", seen: ASKED }),
+    "another page's state was read": v([...log, "[signer] state: not-signer-page"], { control: "guard-off", seen: ASKED }),
+    "the signer page's state wasn't read the second time": v([...log, "[signer] state: no-answer"], { control: "guard-off", seen: ASKED }),
+    "the page was never asked for": v(log, { control: "guard-off", seen: [] }),
+    "it passed, with no control": v(log, { seen: ASKED }),
     "csp-off's frame never loaded": v(log, { control: "csp-off" }),
   };
   for (const [what, first] of Object.entries(final)) {

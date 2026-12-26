@@ -24,8 +24,8 @@
 //   - "guard-off" (the signer window's navigation guard left out, the window sent to the other server): that page
 //     loaded in the signer window and said what its signing call got (refused), and nothing of it reached the command:
 //     dispatches 1, signatures 1.
-// (The guard-off control whose page never loaded, with nothing else amiss, tested nothing: `notRun`, and it is launched
-// once more, signerControl below.  On Linux, Dec 26 2026, the load broke off at the moment the page comes up in other
+// (The guard-off control whose page was asked for and never loaded, by the server's word and the app's log both, with
+// nothing else amiss, tested nothing: `notRun`, and it is launched once more, signerControl below.  On Linux, Dec 26 2026, the load broke off at the moment the page comes up in other
 // runs (1 of 48), with the launch open 8 s more: waiting longer wouldn't have helped.  A second time it fails.)
 // In every run each caller the probe claims must have run and reported: the second window opened and its call
 // answered (in the app's log, "[page] signer second window: …"), and in the csp-off and guard-off controls the other
@@ -56,6 +56,9 @@ export function signerLog(err) {
   return { dispatches, signed };
 }
 
+/** The state of the signer's own page, whole and with its script run. */
+const STATE_GOOD = /^ready=complete probe=yes tauri=yes ran=yes protocol=(tauri|http) body=yes$/;
+
 /** The state checks sent on a page other than the signer's own (each with the page last loaded, or "none"). */
 export function stateChecksElsewhere(err) {
   const bad = [];
@@ -66,6 +69,17 @@ export function stateChecksElsewhere(err) {
     else if (l === "[signer] state check sent" && !/^finished (null|http:\/\/tauri\.localhost|https:\/\/tauri\.localhost)\/signer\/(index|probe-nocsp)\.html$/.test(last)) bad.push(last);
   }
   return bad;
+}
+
+/** Whether the guard-off control's page was asked for and never loaded: the server heard the request and nothing more,
+ * and by the app's log the window showed the signer's own page only, whole each time it was read, with no report of
+ * trouble from it ("[signer] probe report: hung": its signing reply came too late). */
+export function stopNeverLoaded(err, seen) {
+  const said = seen.filter((x) => x.startsWith("stop: ")), lines = (re) => [...err.matchAll(re)].map((m) => m[1]);
+  return said.length > 0 && said.every((x) => x === "stop: requested")
+    && !/^\[signer\] probe report: /m.test(err)
+    && lines(/^\[signer\] page (?:started|finished) (.*)$/gm).every((x) => /^(null|https?:\/\/tauri\.localhost)\/signer\/index\.html$/.test(x))
+    && lines(/^\[signer\] state: (.*)$/gm).every((x) => STATE_GOOD.test(x));
 }
 
 /** The leftover entries that look like stored web data. */
@@ -80,7 +94,7 @@ export function signerVerdict({ err, out, seen, control, code, signal, problems,
   const elsewhere = stateChecksElsewhere(err);
   if (elsewhere.length) why.push(`the state check ran on another page than the signer's: ${elsewhere.join("; ")}`);
   const states = [...err.matchAll(/^\[signer\] state: (.*)$/gm)].map((m) => m[1]).filter((x) => x !== "not-signer-page");
-  if (!states.some((x) => /^ready=complete probe=yes tauri=yes ran=yes protocol=(tauri|http) body=yes$/.test(x))) {
+  if (!states.some((x) => STATE_GOOD.test(x))) {
     why.push(`the approvals window's page wasn't its own document with its script run (state: ${states.join("; ") || "none"})`);
   }
   if (!/^\[signer\] startup data folder: removed$/m.test(err)) why.push(`the launch's cleanup didn't remove the previous launch's leftover (${/^\[signer\] startup data folder: (.*)$/m.exec(err)?.[1] ?? "no line"})`);
@@ -124,8 +138,8 @@ export function signerVerdict({ err, out, seen, control, code, signal, problems,
       if (signed.length !== 1) why.push(`signatures ${signed.length}, not 1`);
       if (control === "csp-off" && !seen.includes("sframe: loaded")) why.push("the other server's page didn't load in the signer page's frame: the control didn't run");
       if (control === "csp-off" && !seen.some((x) => /^sframe: signer (refused|REACHED)/.test(x))) why.push("the other server's page in the signer page's frame didn't report its signing call: the control didn't finish");
-      // (nothing amiss so far, and the page said nothing at all)
-      notRun = control === "guard-off" && !why.length && !seen.some((x) => x.startsWith("stop: ") && x !== "stop: requested");
+      // (nothing amiss so far)
+      notRun = control === "guard-off" && !why.length && stopNeverLoaded(err, seen);
       if (control === "guard-off" && !seen.includes("stop: loaded")) why.push("the other server's page didn't load in the signer window: the control didn't run");
       if (control === "guard-off" && !seen.some((x) => /^stop: signer (refused|REACHED)/.test(x))) why.push("the other server's page in the signer window didn't report its signing call: the control didn't finish");
       break;
