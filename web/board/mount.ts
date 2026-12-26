@@ -2827,6 +2827,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
     keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
+    kernel: () => code?.kernel() ?? "",
+    stop: () => code?.interrupt(),
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
