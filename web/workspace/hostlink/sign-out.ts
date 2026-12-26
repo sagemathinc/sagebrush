@@ -31,6 +31,7 @@
 //   - one tab at a time (a lock) goes from one owner to the next, and the new one is written only when the old key is
 //     really gone; a page closed before that, or a deletion that isn't confirmed, starts over;
 //   - a tab hears whose turn it is now: that person's own pairing there goes on, anybody else's is dropped.
+// - A tab's own storage says whose it is as well (TAB_KEY), for a tab that was elsewhere when the account changed.
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
@@ -219,6 +220,7 @@ function dropLinks(heard = false, why: "signed out" | "other" = "signed out") {
   let anew = false;
   try { anew = localStorage.getItem(HOSTS_KEY) !== null; } catch {}
   forgetKept(undefined, anew);
+  setTabOf("");
 }
 
 /** Another tab forgot the hosts, and says why in `word` (forgetNow): a sign-out, or an account that is signed in now. */
@@ -382,6 +384,21 @@ const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?
 const stamp = () => `${links.epoch}.${links.outs} ${ownerNow()} ${hostsHere()}`;
 links.loaded ??= stamp();
 
+/** Whose what this tab keeps for itself is (sessionStorage: new chats, notes, posts, terminals, files' text), "" nobody's
+ *  yet. A tab that shows another site or page meanwhile hears of no sign-out: all of it goes as the next page of this site
+ *  starts there, before anything reads it, unless the hosts are still that account's. */
+const TAB_KEY = "sb-tab-of";
+const tabOf = (): string | null => { try { return sessionStorage.getItem(TAB_KEY); } catch { return null; } };
+const setTabOf = (id: string) => { try { sessionStorage.setItem(TAB_KEY, id); } catch {} };
+/** What was nobody's is the account's that the hosts are of now. */
+const tabNow = () => { if (!tabOf()) setTabOf(ownerNow() ?? ""); };
+if (typeof window !== "undefined" && typeof sessionStorage !== "undefined") {
+  if (tabOf() && tabOf() !== ownerNow()) { forgetKept(undefined, true); setTabOf(""); }
+  tabNow();
+  window.addEventListener("storage", (e) => { if (e.key === OWNER_KEY) tabNow(); });
+  window.addEventListener("pagehide", tabNow);
+}
+
 /** One tab at a time changes the owner, where the browser has locks. False when its turn doesn't come. */
 async function inTurn<T>(run: () => Promise<T>): Promise<T | false> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
@@ -405,6 +422,7 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
   if (kept !== id) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  tabNow();
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
   links.kept = { id, at: Date.now() };
   return true;

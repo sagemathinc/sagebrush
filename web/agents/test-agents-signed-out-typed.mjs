@@ -3,7 +3,8 @@
 // page/signed-out.ts), in headless Chrome on the built page with a real host (host/src/main.ts, stand-ins for its agents)
 // and this test's answer for who is signed in: words typed a moment before are kept; the message and the answer are there
 // to copy; the same account has them back; taking the chats out of this browser asks once, and names all that goes with
-// them, a file's unsaved text too; another account never sees any of it, in a tab that was elsewhere meanwhile neither.
+// them, a file's unsaved text too; another account never sees any of it, nor in a tab that was
+// elsewhere meanwhile, whichever host it pairs.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-signed-out-typed.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
@@ -135,32 +136,43 @@ try {
   ok(q.length === 1 && /This goes too, not sent or saved yet: a message, an answer and your changes to plan\.txt\./.test(q[0]), "Remove these chats from this browser: one question, which names the message, the answer and the file", asks);
   ok(await T.ev(FILES) === 0 && !(await T.ev(`/half a thought|Call it/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…then nothing of them is left", await T.ev(FILES));
 
-  // ---- another account, and a tab that was on another page meanwhile
-  await T.go("&home");
-  await P.go();
-  who = "acct-1";
-  ok(await pair(P), "(paired again)", said);
-  await P.go(`&chat=${chat}`);
-  await seen(P, `/first words/.test(${LOG})`, 15_000);
-  await P.type("only Ada's");
-  await sleep(700);
-  who = null; await P.look();
-  ok(await seen(P, `${TYPED} === '["only Ada\\'s"]'`, 6000), "(signed out: what was typed is there)", await P.ev(TYPED));
-  await P.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500);
-  who = "acct-2";
-  await T.go("&home");
-  await seen(T, `!localStorage.getItem("sb-hosts-v1")`);
-  const H2 = startHost({ ...opts(join(home, "two")), name: "other box" });
-  try {
-    await T.go(`&n=2#${H2.transport.pairing().query}`);
+  // ---- another account, and a tab that was on another page meanwhile: with a host of its own, and with the same one
+  const seed = (id) => `(() => { const put = (k, v) => sessionStorage.setItem(k, JSON.stringify(v));
+    put("sb-host-note-drafts-v1", { ["new " + ${JSON.stringify(id)}]: { description: "ada's note", body: "", kind: "decision", scope: "host", replaces: "" } });
+    put("sb-host-board-drafts-v1", { [${JSON.stringify(id)} + "/t1/text"]: "ada's post" });
+    put("sb-location-unsaved:" + JSON.stringify(["machine:" + ${JSON.stringify(id)}, "/ada-plan.txt"]), { text: "ada's text", base: "0", at: Date.now() }); return true; })()`;
+  const other = async (host, what) => {
+    await T.go("&home");
+    await P.go();
+    who = "acct-1";
+    ok(await pair(P), "(paired again)", said);
+    await P.go(`&chat=${chat}`);
+    await seen(P, `/first words/.test(${LOG})`, 15_000);
+    await P.type("only Ada's");
+    await sleep(700);
+    who = null; await P.look();
+    ok(await seen(P, `${TYPED} === '["only Ada\\'s"]'`, 6000), "(signed out: what was typed is there)", await P.ev(TYPED));
+    await P.ev(seed(H.transport.keys.id));
+    await P.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500);
+    who = "acct-2";
+    await T.go("&home");
+    await seen(T, `!localStorage.getItem("sb-hosts-v1")`);
+    await T.go(`&n=${Math.random()}#${host.transport.pairing().query}`);
     await seen(T, `!!document.querySelector("dialog[open] .sb-yes")`);
     await T.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
-    ok(await seen(T, `/other box/.test(${SIDE})`, 15_000), "(another account signs in and pairs a host of its own)", said);
+    ok(await seen(T, `!!document.querySelector("#threads .thost .conn.on")`, 15_000), `(another account signs in and pairs ${what})`, said);
     who = null; await T.look();
     await seen(T, `!!${NOTICE}`, 6000);
     await P.go();
-    ok(await seen(P, `!!${NOTICE}`, 8000) && (await sleep(500), await P.ev(TYPED)) === "[]" && !(await P.ev(`/only Ada/.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "its sign-in ends, and the first tab comes back: nothing of what the one before typed is shown, or kept", await P.ev(TYPED));
-  } finally { H2.stop(); }
+    const ada = `/\\bada/i.test(${ALL} + JSON.stringify({ ...localStorage, ...sessionStorage }))`;
+    ok(await seen(P, `!!${NOTICE}`, 8000) && (await sleep(500), await P.ev(TYPED)) === "[]" && !(await P.ev(ada)), "its sign-in ends, and the first tab comes back: nothing of what the one before wrote is shown, or kept", await P.ev(`JSON.stringify(sessionStorage)`));
+    asks.length = 0;
+    await P.ev(`(document.querySelector("#signed-out .so-remove").click(), true)`);
+    await seen(P, `!${NOTICE}`, 8000);
+    ok(asks.length === 1 && !/goes too/.test(asks[0]), "…and the question names nothing of it", asks);
+  };
+  const H2 = startHost({ ...opts(join(home, "two")), name: "other box" });
+  try { await other(H2, "a host of its own"); await other(H, "the same host"); } finally { H2.stop(); }
   ok(!P.errors.length && !T.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...T.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }
