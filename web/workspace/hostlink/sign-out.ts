@@ -36,7 +36,7 @@
 // - Nothing paired: the same steps, each doing nothing. Twice: the same.
 
 import { within } from "../../board/idb-open";
-import { signedInHere } from "../signed-in";
+import { doubted, signedInHere } from "../signed-in";
 
 /** The host records' localStorage key (hosts.ts). */
 export const HOSTS_KEY = "sb-hosts-v1";
@@ -77,6 +77,8 @@ export const HOST_EARLY = "sb-host-early-v1";
 export const HOST_FACTS = "sb-host-facts-v1";
 /** Which kernel on a host each of its notebooks had here (agents/page/host-kernel.ts), by the place and the path. */
 export const HOST_KERNELS = "sb-host-kernels-v1";
+/** The files moved whose other traces here haven't all followed yet (agents/moves.ts): a list, each with where it was and is. */
+export const FILES_MOVED = "sb-files-moved-v1";
 /** The Agents page's own records, in which some of it is of the hosts: the drafts by chat (agents/page/drafts.ts), Home's
  *  tabs (home.ts), the chat list's sections (sidebar.ts), and in sessionStorage the unsaved text of files elsewhere
  *  (location-file.ts, a key each: the prefix, then the place's id and the path as JSON). FILE_KEPT_PREFIX: the same of the
@@ -139,6 +141,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
+  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
   for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
@@ -450,12 +453,15 @@ const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean 
 /** The id of the account this browser's hosts are of, as last known. */
 export const ownerNow = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
 /** Whether this browser's hosts, and what's kept of their chats, are out of sight: they're an account's, and nobody is
- *  signed in here, as this browser last heard (../signed-in.ts; no answer isn't that). Read from the storage, so a page
- *  knows it as it starts, and every tab alike. */
-export const hostsHidden = (): boolean => signedInHere() === "" && ownerNow() !== null && !/^(\[\])?$/.test(hostsHere());
+ *  signed in here, as this browser last heard, or it isn't certain that it's still them (../signed-in.ts; no answer isn't
+ *  that). Read from the storage, so a page knows it as it starts, and every tab alike. */
+export const hostsHidden = (): boolean => copyHidden() && !/^(\[\])?$/.test(hostsHere());
 /** Whether this browser's copy of what all the person's agents share (GLOBAL_DB) is out of sight: it's an account's, and
  *  nobody is signed in here. Also with no host paired. */
-export const copyHidden = (): boolean => signedInHere() === "" && ownerNow() !== null;
+export const copyHidden = (): boolean => { const o = ownerNow(); return o !== null && (signedInHere() === "" || doubted(o)); };
+/** Whether it isn't certain who is signed in: the site has named another account once (../signed-in.ts), also where nobody
+ *  was signed in till then. */
+export const inDoubt = (): boolean => { const o = ownerNow(); return o !== null && doubted(o); };
 const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
 /** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
  *  asked for. */

@@ -264,6 +264,9 @@ export const key = (k, extra = {}) => send("Input.dispatchKeyEvent", { type: "ke
 export const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
 await send("Network.enable");
 await send("Network.setCacheDisabled", { cacheDisabled: true }); // (every module fetched again by a fresh page: hold() sees it)
+// (nor through the site's service worker, which a notebook page opened here starts: what it fetches for the page isn't the
+//  page's own request, and hold() wouldn't see it)
+await send("Network.setBypassServiceWorker", { bypass: true });
 await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
 await send("Page.enable");
 await send("Runtime.enable");

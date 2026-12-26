@@ -1,4 +1,4 @@
-// ci: web-artifacts.4 order=9 runner=bun
+// ci: web-artifacts-hosts.1 order=9 runner=bun
 // The page's side of a kernel on a host (page/host-kernel.ts) against a host made of answers, with the notebook's own
 // kernel (web/notebook/worker-kernel.js) where it matters: what a dropped connection, a closed page, a second tab, an
 // older host or a kernel that ended leaves behind.
@@ -273,6 +273,24 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   ok(kept.includes("/two/b.ipynb") && !kept.includes("/proj/a.ipynb") && !kept.includes("/three") && /"c1":"x y"/.test(kept), "a notebook renamed, then its folder: its kernel's record is under where it is, and goes on there", kept);
   moved("/two/b.ipynb", "/two/b.txt"); a.w.terminate();
   ok(!!(await until(() => h.called("kernel.stop").length === 1 && ![...store.values()].some((v) => v.includes(id)), 3000)), "renamed to what isn't a notebook: its kernel ends, and no record stays", [...store.values()]);
+}
+
+// one that no page shows, its record alone here: named as no notebook, or moved to another place, its kernel ends, and the
+// next notebook of that name has none
+for (const [what, to] of [["named .txt", "/proj/b.txt"], ["moved to another place", null]]) {
+  const h = fakeHost(), record = (path, id) => ({ [`${h.place.id}\0${path}`]: { kernels: [{ id, next: 1 }] } }), has = (id) => [...store.values()].some((v) => v.includes(id));
+  store.set("sb-host-kernels-v1", JSON.stringify({ ...record("/proj/a.ipynb", "nbunseen"), ...record("/proj/other.ipynb", "nbother") }));
+  movedKernels(h.place.id, "/proj/a.ipynb", "/proj/b.ipynb", h.place);
+  const same = (await sleep(20), !h.called("kernel.stop").length && has("nbunseen"));
+  movedKernels(h.place.id, "/proj/b.ipynb", to, h.place);
+  const none = (await takeBack(h.place, "/proj/b.ipynb")) === null;
+  ok(same && none && !!(await until(() => h.called("kernel.stop").length && !has("nbunseen"), 3000)) && h.called("kernel.stop").map((m) => m.id).join() === "nbunseen" && has("nbother"), `a notebook that no page shows, ${what}: its kernel ends, and the next one of that name has none`, [same, none, h.called("kernel.stop"), [...store.values()]]);
+  // (one that a page has is its own to end)
+  const h2 = fakeHost(), a = worker(h2);
+  await started(h2); await sleep(10);
+  movedKernels(h2.place.id, "/proj/a.ipynb", to, h2.place); await sleep(30);
+  const asked = h2.called("kernel.stop").length; a.w.terminate();
+  ok(!asked && !!(await until(() => h2.called("kernel.stop").length === 1, 2000)), `…${what} while a page has it: that page ends it, once`, h2.called("kernel.stop"));
 }
 
 // the notebook open in two tabs, each with a kernel, renamed in the first: the second's ends, and only its record goes
