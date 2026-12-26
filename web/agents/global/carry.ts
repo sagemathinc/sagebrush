@@ -8,11 +8,13 @@ export type Reply = { result?: any; error?: { code: number; message: string }; c
 export type Peer = { id: string; call: (method: string, params: unknown) => Promise<Reply> };
 /** After an hour's limit of a host's, it's asked again so often. */
 const LATER_MS = 600_000;
-export function openCarry(copy: Copy, laterMs = LATER_MS) {
+/** `may`: whether what's here may go to a host now; false while it isn't settled whose it is (then `flush` when it is). */
+export function openCarry(copy: Copy, laterMs = LATER_MS, may: () => boolean = () => true) {
   type With = { peer: Peer; run: Promise<void>; again: boolean; old?: boolean; refused: Set<string>; /** the next try */ later?: ReturnType<typeof setTimeout> };
   const peers = new Map<string, With>();
 
   async function exchange(w: With): Promise<void> {
+    if (!may()) return;
     const ask = async (method: string, params: unknown) => { const a = await w.peer.call(method, params); if (a.error?.code === -32601) w.old = true; if (!a.result) throw new Error(a.error?.message ?? "no answer"); return a.result; };
     // (what a host has: not lost with this browser's copy)
     const has = async (which: (id: string) => boolean) => { const l = [...copy.rows()].filter((r) => !r.there && which(r.id)).map((r) => ({ ...r, there: true as const })); if (l.length) try { await copy.mark(l); } catch (e) { later(w); throw e; } };
@@ -48,6 +50,7 @@ export function openCarry(copy: Copy, laterMs = LATER_MS) {
     for (let i = 0; i < give.length; ) {
       const batch: typeof give = [];
       for (let size = 0; i < give.length && batch.length < CALL_MAX; i++) { const n = bytesOf(JSON.stringify(give[i].rec)); if (batch.length && size + n > CALL_BYTES / 2) break; size += n; batch.push(give[i]); }
+      if (!may()) return;
       const r = await ask("global.give", { records: batch.map((x) => x.rec), ages: batch.map(copy.age) }), no = new Set<number>((Array.isArray(r.refused) ? r.refused : []).map((x: any) => x?.at));
       for (const at of no) if (batch[at]) w.refused.add(batch[at].id);
       const took = new Set(batch.filter((_, at) => !no.has(at)).map((x) => x.id));

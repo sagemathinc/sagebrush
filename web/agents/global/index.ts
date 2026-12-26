@@ -1,6 +1,7 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
 import { signKey } from "../../workspace/hostlink/sign-key";
+import { copyWaits } from "../../workspace/hostlink/sign-out";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry } from "./carry";
@@ -23,7 +24,7 @@ export async function openGlobal() {
   const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids), begin });
   heard = (ids) => void db.get(ids).then((l) => copy.heard(l), () => {});
   if (early.length) heard(early);
-  const notes = openNotes(copy), carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
+  const notes = openNotes(copy), carry = openCarry(copy, undefined, () => !copyWaits()), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
   return {
     copy, notes, board, carry, call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser */

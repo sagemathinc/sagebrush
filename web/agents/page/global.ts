@@ -39,7 +39,7 @@ const changed = () => { link.gen++; for (const f of [...link.state]) { try { f()
 export const withGlobal = {
   hosts: (): HostRecord[] | null => (!uiNext() ? ourHosts() : [...(copyHidden() ? [] : [record]), ...(ourHosts() ?? [])]),
   link: (r: HostRecord): HostLink => (r.id === GLOBAL ? link : linkOf(r)),
-  open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => (r.id === GLOBAL ? !!(await globalPart(true)) : open(r)),
+  open: async (r: HostRecord, open: (r: HostRecord) => Promise<boolean>) => (r.id === GLOBAL ? (await settle(), !!(await globalPart(true))) : open(r)),
 };
 /** whether nobody was signed in here since it was last known whose the copy is: asked again before it's opened */
 let anew = false;
@@ -132,6 +132,17 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     if (said === null) { waits = "later"; opening = null; link.down = why; changed(); return null; }
   }
 }
+const shut = () => { forget(WAITS); void globalPart(); };
+let settling: { of: GlobalPart; run: Promise<void> } | null = null;
+/** Somebody has signed in with the copy open here: over once it's known that nothing in it was written before (it stays open),
+ *  or it's shut till they say whose that is. What is being saved, here or in another tab, is saved first; then the storage
+ *  says, for this page may not have heard of it. Till then no agent and no host is given any of it (partNow, globalNow, carry). */
+function settle(): Promise<void> {
+  const p = part;
+  if (!p || !copyWaits()) return Promise.resolve();
+  if (settling?.of !== p) settling = { of: p, run: p.written().catch(() => true).then((is) => { if (part !== p) return; if (is) return shut(); copySettled(); changed(); void p.carry.flush(); }) };
+  return settling.run.finally(() => { if (settling?.of === p) settling = null; });
+}
 /** The hosts there are, each given what it lacks as it connects. */
 function meet() {
   if (!part) return;
@@ -175,22 +186,15 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);
   // (somebody has signed in, here or in another tab, with something written here before: shut until they say whose it is)
-  const shut = () => { forget(WAITS); void globalPart(); };
-  const ask = () => {
-    if (!copyWaits() || (!part && copyOf() === null)) return;
-    const p = part;
-    if (!p) return shut();
-    // (what is being saved, here or in another tab, is saved first; then the storage says, for this page may not have heard of it)
-    void p.written().catch(() => true).then((is) => { if (part === p && copyWaits()) is ? shut() : copySettled(); });
-  };
+  const ask = () => { if (!copyWaits() || (!part && copyOf() === null)) return; if (part) void settle(); else shut(); };
   window.addEventListener(COPY_ASK, ask);
   window.addEventListener("storage", (e) => { if (e.key !== COPY_WHOSE) return; if (e.newValue !== null) ask(); else if (waits === "later") { waits = ""; void globalPart(); } });
   onOurs.add(meet);
   setTimeout(() => void globalPart(), 1000);
 }
 
-/** This browser's copy, if it's open. */
-export const globalNow = () => (copyHidden() ? null : part);
+/** This browser's copy, if it's open, and it's settled whose it is. */
+export const globalNow = () => (copyHidden() || copyWaits() ? null : part);
 
 // ---- the agents in this page
 /** Whether a chat's agent has the memory and the board (it does, unless the person turned it off for that chat). */
@@ -208,6 +212,7 @@ export const globalInstruction = () => (uiNext() && !copyHidden() ? ` ${GLOBAL_I
 export const isGlobalTool = (name: string) => GLOBAL_NAMES.has(name);
 /** The copy, or null at once when that waits for the person's word. */
 async function partNow(): Promise<GlobalPart | null> {
+  await settle();
   if (waits) return null;
   let asked = () => {};
   const wait = new Promise<null>((r) => { asked = () => r(null); });
@@ -219,11 +224,11 @@ export async function globalCall(c: Pick<FrameCall, "chat" | "name" | "args">): 
   const say = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
   if (!chatMemory(c.chat)) return say("The person turned memory and the board off for this chat.", true);
   if (copyHidden()) return say("Nobody is signed in here now: the person's memory and the board are shut.", true);
-  const p = await partNow();
+  const p = await partNow(), unsaid = () => say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
   if (waits && copyOf() !== null) return say("This browser keeps notes for the person who was signed in before. Until they sign in again, or delete them, memory and the board aren't open here.", true);
-  if (waits) return say("The person hasn't said yet whether what was written in this browser before they signed in is theirs. Until then their memory and the board aren't open here.", true);
+  if (waits) return unsaid();
   if (!p) return say(`The person's memory can't be opened in this browser now${failed ? ` (${failed})` : ""}.`, true);
-  try { const r = await p.tools.call(c.chat, c.name, c.args); return globalNow() === p ? say(r.text, r.isError) : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
+  try { const r = await p.tools.call(c.chat, c.name, c.args); await settle(); return globalNow() === p ? say(r.text, r.isError) : copyWaits() && !copyHidden() ? unsaid() : say("The person signed out.", true); } catch (e) { return say(String((e as Error)?.message ?? e), true); }
 }
 /** What goes to the agent after a message of the person's: "" when there's nothing new, it's off, or it takes too long. */
 export function globalContext(chat: string, message: string): Promise<string> {
@@ -234,7 +239,7 @@ export function globalContext(chat: string, message: string): Promise<string> {
   if (failed && !part) { void globalPart(); return Promise.resolve(""); }
   let late = false;
   return Promise.race([
-    globalPart().then((p) => (p && !late ? p.tools.forMessage(chat, message) : "")).then((t) => (copyHidden() ? "" : t)).catch(() => ""),
+    partNow().then((p) => (p && !late && globalNow() === p ? p.tools.forMessage(chat, message) : "")).then((t) => (copyHidden() || copyWaits() ? "" : t)).catch(() => ""),
     new Promise<string>((r) => setTimeout(() => { late = true; r(""); }, 3000)),
   ]);
 }
