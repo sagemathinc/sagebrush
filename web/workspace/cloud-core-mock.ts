@@ -103,6 +103,13 @@ class MockRepo implements Repo {
   private snaps = new Map<string, Loaded>();
 
   async loadIndex(indexIds: string[], fetch: Fetch): Promise<void> {
+    this.index = await this.blobs(indexIds, fetch);
+    this.indexIds = [...indexIds];
+  }
+  async mergeIndex(indexIds: string[], fetch: Fetch): Promise<Bytes> {
+    return json({ blobs: Object.fromEntries(await this.blobs(indexIds, fetch)) });
+  }
+  private async blobs(indexIds: string[], fetch: Fetch): Promise<Map<string, string>> {
     const next = new Map<string, string>();
     for (const id of indexIds) {
       const file = parseJson(await fetchChecked(fetch, `index/${id}`), `index/${id}`) as { blobs?: unknown } | null;
@@ -113,8 +120,7 @@ class MockRepo implements Repo {
         next.set(blob, pack);
       }
     }
-    this.index = next;
-    this.indexIds = [...indexIds];
+    return next;
   }
 
   private async load(id: string, fetch: Fetch): Promise<Loaded> {

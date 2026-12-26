@@ -823,7 +823,10 @@ class DirichletGroup:
                 refused = not (x._G._custom_field() or self._contains_field(x._G) or x._G._contains_field(self))
             if refused:
                 raise TypeError("cannot convert %r to an element of %r" % (x, self))
-            x = [x(a) for a in lifts]
+            from _sage_nf import NumberFieldElement
+            values = [x(a) for a in lifts]
+            x = [QQ(v._rational_()) if isinstance(v, NumberFieldElement) and v._is_rational() else v
+                 for v in values]
         elif x == 1:
             return DirichletCharacter(self, [0] * len(self._gens))
         if not isinstance(x, list):

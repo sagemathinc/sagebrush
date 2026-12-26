@@ -100,6 +100,10 @@
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
  },
+ "lib/_sage_mpoly.py :: MPolynomialIdeal.__contains__ :: raise NotImplementedError(\"membership in this ideal in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal.__mul__ :: TypeError: unsupported operand parent(s) for *: 'Multivariate Polynomial Ring in x, y over Rational Field' and 'Multivariate Polynomial Ring in x, y over Finite Field of size 7' #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -114,10 +118,6 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Sage's own TypeError where two parents have no common one; refuses nothing for size"
- },
- "lib/_sage_mpoly.py :: MPolynomialIdeal.__contains__ :: raise NotImplementedError(\"membership in this ideal in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
-  "class": "coverage",
-  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._equal_over_ring :: except (NotImplementedError, ZeroDivisionError): #0": {
   "class": "none",
@@ -373,10 +373,6 @@
   "class": "none",
   "owner": "affine plane curves"
  },
- "lib/_sage_mpoly.py :: _exact_copy :: raise NotImplementedError(\"a standard basis in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
-  "class": "coverage",
-  "owner": "ideals/varieties"
- },
  "lib/_sage_mpoly.py :: _coerced :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -417,13 +413,25 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
- "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"factorization over %r in several variables is not implemented\" % (R._base,)) #0": {
+ "lib/_sage_mpoly.py :: _exact_copy :: raise NotImplementedError(\"a standard basis in a local term order over %s is not available in sagebrush yet\" % (R._base,)) #0": {
   "class": "coverage",
-  "owner": "multivariate polynomials"
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"Cannot factor a multivariate polynomial over %r. Use an exact coefficient ring such as QQ for rational data.\" % (R._base,)) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_mpoly.py :: _factor :: raise NotImplementedError(\"the factorization of %s over %r is not available in sagebrush yet\" % (f, R._base)) #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: _factor_ff :: raise NotImplementedError(\"Cannot split polynomials over %s. Choose a finite field as the coefficient ring.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
+ },
+ "lib/_sage_mpoly.py :: _factor_ff :: raise NotImplementedError(\"Cannot split this multivariate polynomial over %s. Use a number field containing its coefficients.\" % K) #0": {
+  "class": "coverage",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_mpoly.py :: _foreign :: except NotImplementedError: #0": {
   "class": "none",
@@ -444,14 +452,6 @@
   "class": "none",
   "owner": "ideals/varieties",
   "reason": "Selects the general representation when the lex shortcut cannot bound the point count."
- },
- "lib/_sage_mpoly.py :: _local_basis :: raise NotImplementedError(\"the reduced standard basis of this ideal of positive dimension in the order %s is not available in sagebrush yet (dimension(), equality and membership are)\" % R._order._given) #0": {
-  "class": "coverage",
-  "owner": "ideals/varieties"
- },
- "lib/_sage_mpoly.py :: _local_basis_ring :: refuse = NotImplementedError(\"the basis of this ideal in a local term order over %s is not available in sagebrush yet\" % (base,)) #0": {
-  "class": "coverage",
-  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: _lift :: import _limits #0": {
   "class": "3",
@@ -482,6 +482,14 @@
   },
   "owner": "Sage polynomials",
   "reason": "The ideal basis and its reductions share one configured polynomial work allowance."
+ },
+ "lib/_sage_mpoly.py :: _local_basis :: raise NotImplementedError(\"the reduced standard basis of this ideal of positive dimension in the order %s is not available in sagebrush yet (dimension(), equality and membership are)\" % R._order._given) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
+ },
+ "lib/_sage_mpoly.py :: _local_basis_ring :: refuse = NotImplementedError(\"the basis of this ideal in a local term order over %s is not available in sagebrush yet\" % (base,)) #0": {
+  "class": "coverage",
+  "owner": "ideals/varieties"
  },
  "lib/_sage_mpoly.py :: _maps_into :: except (NotImplementedError, TypeError, AttributeError): #0": {
   "class": "none",
@@ -517,6 +525,60 @@
   "class": "coverage",
   "owner": "ideals/varieties",
   "reason": "Tied number field factors require a factorization order the solver cannot reproduce."
+ },
+ "lib/_sage_mpoly.py :: _split_finite :: budget = [work.WORK] #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Factorization in several variables over a finite field by one substitution: charged to the finite field work allowance, unlimited by default, opt-in through lib/_limits.py."
+ },
+ "lib/_sage_mpoly.py :: _split_finite :: work.charge(budget, work.factor_cost(n, K), exhausted) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Factorization in several variables over a finite field by one substitution: charged to the finite field work allowance, unlimited by default, opt-in through lib/_limits.py."
+ },
+ "lib/_sage_mpoly.py :: _split_finite.choices :: work.charge(budget, len(remaining), exhausted) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Factorization in several variables over a finite field by one substitution: charged to the finite field work allowance, unlimited by default, opt-in through lib/_limits.py."
+ },
+ "lib/_sage_mpoly.py :: _split_finite.divisor :: work.charge(budget, n * n * work.m(K), exhausted) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Factorization in several variables over a finite field by one substitution: charged to the finite field work allowance, unlimited by default, opt-in through lib/_limits.py."
+ },
+ "lib/_sage_mpoly.py :: _split_finite.exhausted :: return NotImplementedError(\"Factoring this polynomial exceeds the finite field work budget. Try fewer variables or a lower degree.\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
+  "owner": "finite fields + configuration",
+  "reason": "Factorization in several variables over a finite field by one substitution: charged to the finite field work allowance, unlimited by default, opt-in through lib/_limits.py."
+ },
+ "lib/_sage_mpoly.py :: _split_prime :: if \"not in the engine\" in str(e) or \"too large to pack\" in str(e): #0": {
+  "class": "none",
+  "owner": "Sage order and equality"
  },
  "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
   "class": "none",

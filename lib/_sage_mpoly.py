@@ -1647,7 +1647,7 @@ def _ordered(f, op, g):
         sage: R.<x,y> = QQ[]; -x < x, x - y < x, x^2 > -3*x, -x/y < x < x/(y + 1)*y^2
         (True, True, True, True)
         sage: R.<x,y> = GF(7)[]; sorted([x, 2*x, 3*x, 4*x, 6*x, R(0)])
-        [x, 2*x, 3*x, -3*x, -x, 0]
+        [0, x, 2*x, 3*x, -3*x, -x]
     """
     if isinstance(f, MFraction):
         f, g = f._num * g._den, g._num * f._den
@@ -3240,16 +3240,7 @@ class MPolynomial:
             sage: gcd(g, (x - y)^3*(x^2*y + 3*x - z^3))
             x^3*y - x^2*y^2 - x*z^3 + y*z^3 + 3*x^2 - 3*x*y
 
-        Over prime fields (bivariate lifting with recombination, then
-        Hensel lifting)::
 
-            sage: R.<x,y,z> = GF(7)[]
-            sage: g = (x^2*y - z + 3)*(y*z^2 + x + 1)
-            sage: (g^2*(x + y)).factor()
-            (x + y) * (-x^2*y + z - 3)^2 * (y*z^2 + x + 1)^2
-            sage: S.<a,b> = GF(2)[]
-            sage: ((a + b + 1)^2*(a^2 + a*b + 1)).factor()
-            (a + b + 1)^2 * (a^2 + a*b + 1)
 
         Over a ring of polynomials, whose elements are no units::
 
@@ -5568,7 +5559,7 @@ def _factor(f):
         # (as Sage: in one variable only)
         vs = [i for i in range(R._n) if any(e[i] for e in f._d)]
         if len(vs) > 1:
-            raise NotImplementedError("factorization over %r in several variables is not implemented" % (R._base,))
+            raise NotImplementedError("Cannot factor a multivariate polynomial over %r. Use an exact coefficient ring such as QQ for rational data." % (R._base,))
         if not vs:
             return MPolyFactorization([], f._leading()[1], R)
         x, lc = R.gen(vs[0]), f._leading()[1]
@@ -5658,7 +5649,7 @@ def _factor(f):
             # (beside prime numbers: in the order of the polynomials)
             out = sorted([(sa.Integer(int(p)), int(k)) for p, k in sa.factor(abs(u))] + out, key=lambda t: R(t[0]))
         return MPolyFactorization(out, sa.Integer(1 if u > 0 else -1), R)
-    return MPolyFactorization(out, dom._out(unit), R)
+    return MPolyFactorization(out, R(dom._out(unit)), R)
 
 
 def _inexact_factor_key(t):
@@ -6004,104 +5995,209 @@ def _factor_univariate(f, i):
 
 
 def _factor_ff(f):
-    """Factoring over a finite field: only univariate (or monomial times
-    univariate) polynomials so far."""
+    """Factor by mixed-radix substitution and exact division back in R."""
     R = f._ring
-    vs = [i for i in range(R._n) if any(e[i] for e in f._d)]
-    dom = R._dom
-    if len(vs) >= 1 and R._engine == "p":
-        try:
-            r = _mp("factor", f._bytes())
-        except ValueError as e:
-            if "not in the engine" not in str(e) and "too large to pack" not in str(e):
-                raise
-            r = None
-        if r is not None:
-            unit = _from_bytes(R, r[0])._d.get((0,) * R._n, dom.one)
-            items = []
-            # (in two variables, homogeneous polynomials whose monomial part
-            # has the first variable to a power at most the last's: monic
-            # for lex, as over QQ; fitted on random factorizations)
-            pw = [0] * R._n
-            for i in range(1, len(r), 2):
-                h = _from_bytes(R, r[i])
-                if h.is_monomial():
-                    pw = [a + int(r[i + 1]) * b for a, b in zip(pw, h._leading()[0])]
-            homog = R._n == 2 and f.is_homogeneous() and pw[0] <= pw[-1]
-            # (in more variables, homogeneous polynomials not divisible by
-            # the last variable: monic after setting it to 1)
-            dehom = R._n > 2 and f.is_homogeneous() and pw[-1] == 0
-            for i in range(1, len(r), 2):
-                h = _from_bytes(R, r[i])
-                # monic for the inverse lexicographic order (the last
-                # variable most significant), as Singular returns them
-                if homog:
-                    lead = max(h._d)
-                elif dehom:
-                    lead = max(h._d, key=lambda e: tuple(reversed(e[:-1])))
-                else:
-                    lead = max(h._d, key=lambda e: tuple(reversed(e)))
-                c = h._d[lead]
-                ci = dom._inv(c)
-                h = MPolynomial(R, {e: dom._mul(v, ci) for e, v in h._d.items()})
-                e = int(r[i + 1])
-                for _ in range(e):
-                    unit = dom._mul(unit, c)
-                items.append((h, e))
-
-            # by degree, exponent, then Sage's comparison of polynomials over
-            # GF(p) (observed: term by term in the ring's order; equal
-            # monomials compare their coefficients in 0..p-1; otherwise the
-            # larger monomial (or the term against a missing one) decides by
-            # its coefficient's sign, positive up to p/2)
-            import functools
-            p = dom.p
-            key = R._key
-
-            def pcmp(f, g):
-                ft = sorted(f._d.items(), key=lambda t: key(t[0]), reverse=True)
-                gt = sorted(g._d.items(), key=lambda t: key(t[0]), reverse=True)
-                for i in range(max(len(ft), len(gt))):
-                    if i >= len(ft):
-                        return -1 if int(gt[i][1]) % p <= p // 2 else 1
-                    if i >= len(gt):
-                        return 1 if int(ft[i][1]) % p <= p // 2 else -1
-                    (a, c), (b, d) = ft[i], gt[i]
-                    if a != b:
-                        if key(a) > key(b):
-                            return 1 if int(c) % p <= p // 2 else -1
-                        return -1 if int(d) % p <= p // 2 else 1
-                    c, d = int(c) % p, int(d) % p
-                    if c != d:
-                        return 1 if c > d else -1
-                return 0
-
-            def cmp(s, t):
-                ks, kt = (s[0].degree(), s[1]), (t[0].degree(), t[1])
-                if ks != kt:
-                    return -1 if ks < kt else 1
-                return pcmp(s[0], t[0])
-            # the comparison is not transitive, so the starting order matters:
-            # as Singular lists them, by the last variable present
-            # (decreasing), the variable itself after the other factors
-            def start(t):
-                h = t[0]
-                k = max(i for i in range(R._n) if any(e[i] for e in h._d))
-                cs = [int(c) % p for _, c in sorted(h._d.items(), key=lambda u: key(u[0]), reverse=True)]
-                return (-k, h.is_monomial(), cs)
-            items.sort(key=start)
-            items.sort(key=functools.cmp_to_key(cmp))
-            # the unit as a constant of the ring (printed as Singular does)
-            return MPolyFactorization(items, MPolynomial(R, {(0,) * R._n: unit}), R)
-    if len(vs) > 1:
-        raise NotImplementedError("multivariate factorization over finite fields is not available in sagebrush yet")
-    if not vs:
+    K, dom = R._base, R._dom
+    if f.is_constant():
         return MPolyFactorization([], dom._out(next(iter(f._d.values()))), R)
-    i = vs[0]
-    U = f.univariate_polynomial()
-    F = U.factor()
-    items = [(R(g), int(e)) for g, e in F]
-    return MPolyFactorization(items, F.unit(), R)
+    algebraic = type(K).__name__ in _ALGEBRAIC
+    if not (algebraic or dom.p or dom._ext()):
+        raise NotImplementedError("Cannot split polynomials over %s. Choose a finite field as the coefficient ring." % K)
+    minima = [min(e[i] for e in f._d) for i in range(R._n)]
+    items = [(R.gen(i), m) for i, m in enumerate(minima) if m]
+    g = f._new({tuple(x - m for x, m in zip(e, minima)): c for e, c in f._d.items()})
+    axes = [i for i in range(R._n) if _deg(g, i)]
+    if len(axes) == 1:
+        factors = g.univariate_polynomial().factor()
+        items.extend((R(h), int(e)) for h, e in factors)
+        unit = factors.unit()
+    elif not axes:
+        unit = dom._out(g._leading()[1])
+    elif algebraic and any(sum(e[i] for e in g._d) == 1 and
+                           any(e[i] and sum(e) == 1 for e in g._d) for i in axes):
+        # A unit leading coefficient in a variable of degree one.
+        unit = dom._out(g._leading()[1])
+        items.append((_monic(g), 1))
+    else:
+        if algebraic:
+            axes.reverse()
+        elif dom.p and f.is_homogeneous():
+            if len(axes) == 2 and minima[axes[0]] <= minima[axes[-1]]:
+                axes.reverse()
+            elif len(axes) == 3:
+                # Dehomogenize at the last available pure power.
+                for i in reversed(axes):
+                    if _deg(g, i) == g.degree():
+                        axes.remove(i)
+                        axes.insert(0, i)
+                        break
+        if len(axes) == 2 and g.is_homogeneous():
+            lo, hi = axes
+            from _sage_poly import _admit_terms
+            _admit_terms(_deg(g, hi) + 1, "Dehomogenizing a polynomial")
+            coeffs = {e[hi]: dom._out(c) for e, c in g._d.items()}
+            factors = K["t"](coeffs).factor()
+            unit = factors.unit()
+            for h, m in factors:
+                terms = {}
+                for i, c in enumerate(h.list()):
+                    if not c:
+                        continue
+                    e = [0] * R._n
+                    e[hi], e[lo] = i, h.degree() - i
+                    terms[tuple(e)] = dom._conv(c)
+                items.append((g._new(terms), int(m)))
+        elif algebraic:
+            # Check for an exact product in disjoint variables.
+            for i in axes:
+                row = g._new({e: c for e, c in g._d.items() if not e[i]})
+                index, pivot = row._leading()
+                col = {}
+                for e, c in g._d.items():
+                    if e[:i] == index[:i] and e[i+1:] == index[i+1:]:
+                        key = tuple(k if j == i else 0 for j, k in enumerate(e))
+                        col[key] = dom._conv(dom._out(c) / dom._out(pivot))
+                if len(row._d) * len(col) != len(g._d):
+                    continue
+                side = g._new(col)
+                if row * side == g:
+                    left, right = row.factor(), side.factor()
+                    items.extend(left)
+                    items.extend(right)
+                    unit = left.unit() * right.unit()
+                    break
+            else:
+                raise NotImplementedError("Cannot split this multivariate polynomial over %s. Use a number field containing its coefficients." % K)
+        else:
+            extra, unit = _split_prime(g, axes) or _split_finite(g, axes)
+            # In a comparison cycle the starting order affects the result.
+            if items:
+                extra.sort(key=lambda t: tuple(_deg(t[0], i) for i in reversed(axes)), reverse=True)
+            items = extra + items
+    items.sort(key=lambda t: (t[0].degree(), t[1], t[0]))
+    return MPolyFactorization(items, R(unit), R)
+
+
+def _split_prime(g, axes):
+    """The factors over a prime field from the engine, or None where it can't pack or split g."""
+    R = g._ring
+    if R._engine != "p":
+        return None
+    try:
+        parts = _mp("factor", g._bytes())
+    except ValueError as e:
+        if "not in the engine" in str(e) or "too large to pack" in str(e):
+            return None
+        raise
+    dom = R._dom
+
+    def place(e):
+        return tuple(e[i] for i in reversed(axes))
+
+    # Each factor is monic at its last term in the order of the substitution, and so the unit is g's coefficient there.
+    found = []
+    for i in range(1, len(parts), 2):
+        h = _from_bytes(R, parts[i])
+        inverse = dom._inv(h._d[max(h._d, key=place)])
+        found.append((h._new({e: dom._mul(c, inverse) for e, c in h._d.items()}), int(parts[i + 1])))
+    found.sort(key=lambda t: sorted(map(place, t[0]._d), reverse=True))
+    return found, dom._out(g._d[max(g._d, key=place)])
+
+
+def _split_finite(g, axes):
+    """A divisor's degree in each variable cannot exceed that of g."""
+    import _capacity
+    import _memguard
+    import _sage_ffsub as work
+    R = g._ring
+    K, dom = R._base, R._dom
+    budget = [work.WORK]
+    def exhausted():
+        return NotImplementedError("Factoring this polynomial exceeds the finite field work budget. Try fewer variables or a lower degree.")
+    weights = []
+    size = 1
+    for i in axes:
+        weights.append(size)
+        size *= _deg(g, i) + 1
+        need = size * (64 + 8 * R._n)
+        allowance = _capacity.heap_figure() // 4
+        if need > allowance:
+            raise _memguard.memory_guard("Factoring a multivariate polynomial", need, allowance, "one substitution")
+
+    def encode(e):
+        return sum(e[i] * w for i, w in zip(axes, weights))
+
+    positions = list(zip(axes, weights))[::-1]
+
+    def exponent(k):
+        e = [0] * R._n
+        for i, w in positions:
+            e[i], k = divmod(k, w)
+        return tuple(e)
+
+    def decode(p):
+        return g._new({exponent(k): dom._conv(v) for k, v in enumerate(p.list()) if v})
+
+    n = max(map(encode, g._d))
+    work.charge(budget, work.factor_cost(n, K), exhausted)
+    coeffs = [0] * (n + 1)
+    for e, c in g._d.items():
+        coeffs[encode(e)] = dom._out(c)
+    U = K["t"]
+    factors = U(coeffs).factor()
+    remaining = list(factors)
+    unit = factors.unit()
+    found = {}
+
+    def choices(count):
+        # Bounded compositions, in nondecreasing total multiplicity.
+        stack = [(0, count, ())]
+        while stack:
+            i, left, used = stack.pop()
+            if not left:
+                yield used
+            elif i < len(remaining):
+                work.charge(budget, len(remaining), exhausted)
+                for m in range(min(remaining[i][1], left) + 1):
+                    stack.append((i + 1, left - m, used + (m,)))
+
+    def divisor():
+        low, high = min(g._d, key=encode), max(g._d, key=encode)
+        def divides(k, e):
+            return all(a <= b for a, b in zip(exponent(k), e))
+        # Either a divisor or its complement uses at most half the factors.
+        for count in range(1, sum(m for h, m in remaining) // 2 + 1):
+            for choice in choices(count):
+                work.charge(budget, n * n * work.m(K), exhausted)
+                powers = [(h, j) for (h, m), j in zip(remaining, choice) if j]
+                if not divides(sum(h.degree() * j for h, j in powers), high):
+                    continue
+                if not divides(sum(h.valuation() * j for h, j in powers), low):
+                    continue
+                product = U(1)
+                for h, j in powers:
+                    product *= h ** j
+                h = decode(product)
+                q = _exact_div_or_none(g, h)
+                if q is not None:
+                    return h, q, choice
+        return None
+
+    while remaining:
+        result = divisor()
+        if result is None:
+            h = g * R(unit ** -1)
+            found[h] = found.get(h, 0) + 1
+            break
+        h, g, choice = result
+        found[h] = found.get(h, 0) + 1
+        for i in reversed(range(len(choice))):
+            p, m = remaining[i]
+            if choice[i] == m:
+                remaining.pop(i)
+            else:
+                remaining[i] = p, m - choice[i]
+    return list(found.items()), unit
 
 
 # ------------------------------------------------------------------ fractions

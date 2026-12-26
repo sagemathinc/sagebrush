@@ -753,6 +753,25 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
   }
 }
 
+/** `fetch`, with what it brought kept, up to `max` bytes in all: beyond that, what was used longest ago is let go of. The
+ *  core keeps nothing from one file to the next, and the next file's folders and pack are mostly the same ones. An object of
+ *  more than half of `max` isn't kept: it holds one large file. */
+export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void } {
+  const kept = new Map<string, Bytes>();
+  let held = 0;
+  const drop = (k: string) => { held -= kept.get(k)?.length ?? 0; kept.delete(k); };
+  const get = async (key: string, range?: { start: number; end: number }) => {
+    const k = range ? `${key}#${range.start}-${range.end}` : key, b = kept.get(k) ?? (await fetch(key, range));
+    if (b.length > max / 2) return b;
+    drop(k);
+    kept.set(k, b);
+    held += b.length;
+    for (const x of kept.keys()) { if (held <= max) break; drop(x); }
+    return b.slice();
+  };
+  return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+}
+
 /** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
  *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
  *  route serves it by its id alone (the fan-out is only how the bucket stores it), so the id is the last segment. */
@@ -765,6 +784,29 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
     if (!shaped) return Promise.reject(new CoreError("Unsupported", key));
     return client.read(vid, kind as "data" | "index" | "snapshots" | "keys", id, range ? [range.start, range.end] : undefined);
   };
+}
+
+/** `many`: so many index files of about one size are made one; `max`: none is made bigger than that (bytes): four minutes'
+ *  upload at 150 kbit/s; `slow`: …where an upload of one failed */
+export const INDEX = { many: 8, max: 4 << 20, slow: 1 << 18 };
+/** Which index files are made one, the smallest first: where there are INDEX.many within a fourfold of each other, those and
+ *  all smaller ones. What is made is more than twice as big as any of them, so each change is written again only a few times
+ *  until it is in one of the biggest, which stay, however many pushes there are and however big the volume. `now`: any, if
+ *  there is no other way; `max`: how many bytes they are together. */
+export function small(files: { id: string; size: number }[], now = false, max = INDEX.max): string[] {
+  const some = files.filter((f) => f.size <= max / 2).sort((a, b) => a.size - b.size), out: string[] = [];
+  let upTo = now ? some.length : 0;
+  for (let i = 0, j = 0; i < some.length && !now; i++) {
+    while (j < some.length && some[j].size <= 4 * some[i].size) j++;
+    if (j - i >= INDEX.many) upTo = j;
+  }
+  let sum = 0;
+  for (const f of some.slice(0, upTo)) {
+    if (sum + f.size > max) break;
+    out.push(f.id);
+    sum += f.size;
+  }
+  return out.length > 1 ? out : [];
 }
 
 export type VolumeOptions = {
@@ -812,8 +854,15 @@ export class VolumeSync {
   private unwatch: (() => void) | null = null;
   private repo: Repo | null;
   private kept = new Map<string, Bytes>();
+  /** the packs read of late, while a sync runs */
+  private parts: ReturnType<typeof keepParts>;
   /** the files left only in the volume for being unreadable here were tried again: once by this page (a newer one may take them) */
   private retried = false;
+  /** how many bytes of index files are made one at most (fewer) */
+  private most = INDEX.max;
+  private merged: { of: string; bytes: Bytes } | null = null;
+  /** …and it was said that they couldn't be */
+  private unmerged = false;
 
   constructor(readonly files: Files, o: VolumeOptions) {
     this.o = o;
@@ -821,7 +870,7 @@ export class VolumeSync {
     this.repo = o.repo ?? null;
     // (the index files and snapshots read are kept while HEAD names them: each is what its name says, for good, and a
     //  look at a volume nothing changed in asks for its HEAD only, however many pushes it has had)
-    const fetch = volumeFetch(o.client, o.vid);
+    const fetch = (this.parts = keepParts(volumeFetch(o.client, o.vid)));
     this.fetch = async (key, range) => {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
       const b = this.kept.get(key) ?? (await fetch(key));
@@ -1078,7 +1127,7 @@ export class VolumeSync {
         this.conflicts = [];
       }
       return s;
-    })().finally(() => (this.running = null));
+    })().finally(() => { this.running = null; this.parts.clear(); });
     return this.running;
   }
 
@@ -1446,11 +1495,13 @@ export class VolumeSync {
         if (!node) throw new CoreError("MissingBlob", p);
         return { at: p, v: headSnap.id, size: node.size, mtime: node.mtime_ms };
       };
+      // (what one couldn't be read from is asked for again: it may have come broken)
+      const read = (p: string) => repo.read(headSnap, p, this.fetch).catch((e) => { this.parts.clear(); throw e; });
       const readReady = async () => {
         let size = 0;
         for (const p of last) {
           if (others.has(p) || ahead.has(p) || light(p)) continue;
-          const bytes = await repo.read(headSnap, p, this.fetch).catch((e) => { if (leaves(p)) return null; throw e; });
+          const bytes = await read(p).catch((e) => { if (leaves(p)) return null; throw e; });
           if (bytes && (size += bytes.length) <= HELD_BYTES) ready.set(p, bytes);
         }
       };
@@ -1460,7 +1511,7 @@ export class VolumeSync {
         for (let i = from, size = 0; i < written.length && ahead.size < AHEAD && size < AHEAD_BYTES; i++) {
           const p = written[i];
           if (leaves(p) || light(p)) continue;
-          const bytes = ready.get(p) ?? (await repo.read(headSnap, p, this.fetch).catch((e) => { if (i === from) throw e; return null; }));
+          const bytes = ready.get(p) ?? (await read(p).catch((e) => { if (i === from) throw e; return null; }));
           if (!bytes) break;
           ready.delete(p);
           const sha = await sha256(bytes);
@@ -1671,10 +1722,6 @@ export class VolumeSync {
       return settled(idle(head.generation, head.snapshot));
     }
 
-    // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
-    // send; that's the volume's state, not any file's)
-    if (head.index.length + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
-
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
     const pushed: Record<string, string | null> = Object.create(null);
@@ -1786,6 +1833,10 @@ export class VolumeSync {
       await standing();
       return settled(idle(head.generation, head.snapshot));
     }
+    // (every push adds one index file, and HEAD names so many at most: those that are many of a size are made one, in this push. One at
+    //  the limit whose files can't be takes none, whatever we send: that's the volume's state, not any file's)
+    const fewer = await this.fewer(repo, head.index);
+    if (head.index.length - fewer.gone + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     const time_ms = headSnap ? Math.max(this.now(), headSnap.time_ms + 1) : this.now();
     let units = inOrder(changes, (p) => agreed[p], (p) => pushed[p]), batch = changes, staged: Staged;
@@ -1802,10 +1853,23 @@ export class VolumeSync {
         batch = units.flat();
       }
     }
+    staged.objects.push(...fewer.made);
     const inBatch = new Set(batch.map((c) => c.path));
     const sent: Sent = { snapshot: staged.snapshot, on: head.snapshot, files: Object.assign(Object.create(null), Object.fromEntries(Object.entries(pushed).filter(([p]) => inBatch.has(p)))) };
-    const generation = await this.push(head.generation, staged, () => journal.send(sent));
+    let generation: number | "moved";
+    try {
+      generation = await this.push(head.generation, staged, () => journal.send(sent));
+    } catch (e) {
+      // (it may be the index file, more than this connection takes, that the change waits for: sent without it, where HEAD has
+      //  room, and with small ones from then on)
+      if (!fewer.made.length || e instanceof Moved) throw e;
+      if (head.index.length >= MAX_INDEX_FILES || this.most === 0) throw e;
+      this.most = 0;
+      return "moved";
+    }
+    if (this.most === 0) this.most = INDEX.slow;
     if (generation === "moved") return "moved";
+    this.merged = null;
     const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
       if (deferred.has(p)) continue;
@@ -1903,6 +1967,39 @@ export class VolumeSync {
     } catch (e) {
       if (e instanceof CoreError && (e.kind === "MissingBlob" || e.kind === "Unsupported")) return false;
       throw e;
+    }
+  }
+
+  /** Of the index files that HEAD names, the small ones made one when there are many (small): stored by the push that is
+   *  about to be made, and loaded here in their place (`gone`: how many fewer HEAD will name). What can't be done now waits
+   *  for the next push: until the limit nothing depends on it. The old files stay in the store, for whoever reads by a HEAD
+   *  of before. */
+  private async fewer(repo: Repo, index: string[]): Promise<{ gone: number; made: Staged["objects"] }> {
+    const none = { gone: 0, made: [] };
+    const files = index.map((id) => ({ id, size: this.kept.get(`index/${id}`)?.length ?? Infinity })), full = index.length >= MAX_INDEX_FILES;
+    try {
+      // (at the limit the change waits for it: a small one, unless there are none)
+      for (let max = full && small(files, full, INDEX.slow).length ? INDEX.slow : full ? INDEX.max : this.most; ; ) {
+        const l = small(files, full, max), ones = new Set(l), of = l.join();
+        if (!l.length) return none;
+        // (as it was made for a push that didn't land)
+        const bytes = this.merged?.of === of ? this.merged.bytes : await repo.mergeIndex(l, this.fetch).catch((e) => { if (e instanceof CoreError && e.kind === "TooLarge") return null; throw e; });
+        // (they were packed, by another program, and are longer as one: fewer of them, now and from then on)
+        if (!bytes || bytes.length > INDEX.max) {
+          max = Math.floor(files.reduce((n, f) => (ones.has(f.id) ? n + f.size : n), 0) / 2);
+          if (!full) this.most = max;
+          continue;
+        }
+        this.merged = { of, bytes };
+        const sha = await sha256(bytes), key = `index/${sha}`;
+        this.kept.set(key, bytes);
+        await repo.loadIndex([...index.filter((id) => !ones.has(id)), sha], this.fetch);
+        return { gone: ones.size - 1, made: [{ key, bytes, sha256: sha, role: "index" }] };
+      }
+    } catch (e) {
+      if (!this.unmerged) console.warn("cloud: the index files made fewer:", e);
+      this.unmerged = true;
+      return none;
     }
   }
 

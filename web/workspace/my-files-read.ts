@@ -31,6 +31,14 @@ export class ReadBack {
       for (const [p, sha] of Object.entries(base.files)) if (!not.has(p)) this.seen.set(p, sha);
     }
   }
+  /** Once what another tab kept just before it let go is seen here too: a page sees another's storage a moment late. Not
+   *  waited for longer than a second, for that tab may have been closed before it kept anything. */
+  async caughtUp(): Promise<void> {
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      if (this.kept()?.generation === this.o.sync.agreed()?.generation) return;
+    }
+  }
   // (beside the sync's own record, whose generation it names: another workspace's copy of the volume read back other files)
   private key() { return `sagebrush-myfiles-read:${this.o.sync.baseKey()}`; }
   private kept(): Kept | null {

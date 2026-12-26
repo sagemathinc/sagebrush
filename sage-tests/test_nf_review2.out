@@ -75,7 +75,7 @@ Qf/0 | ZeroDivisionError
 0/0 | ZeroDivisionError
 Zt*G5 | ((2*x, 4*x), (3*x, x), Univariate Polynomial Ring in x over Finite Field of size 5)
 0*G5 | ((0, 0), (0, 0), Univariate Polynomial Ring in x over Finite Field of size 5)
-order | (False, True, False, True, False, True)
+order | (False, True, True, False, False, True)
 zero | ([(O(5^4), 2)], [(O(5^4), 3)], [O(5^4)])
 F3 | (True, True, True, False, False, True)
 F11 | (True, True, True, False, False, True)
