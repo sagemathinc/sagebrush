@@ -9,6 +9,7 @@
 // - A recovery code is shown once, on a sheet to print or save, and is never kept here.
 import { browserName } from "./browser-name";
 import type { MyFiles, MyFilesView } from "./my-files";
+import { ROOM, type Setting } from "./my-files-room";
 import { DriveKeys, wantsSignIn, type Device } from "./my-files-keys";
 import { DOWNLOAD_MAX, download, leftWords, saveBlob } from "./place-download";
 import { signedInAgain, signInAgainUrl } from "./sign-in-again";
@@ -625,6 +626,19 @@ export class KeysUI {
       if (yes === "Add it") return add(b);
       await d.dropEnrollment(x);
     }, "auto");
+  }
+
+  // ---- how much of the files this device holds (my-files-room.ts)
+  space(): Promise<void> {
+    return this.flow("Files on this device", async (b) => {
+      const s = await this.mf.space();
+      if (!s) return;
+      const size = (n: number) => (n >= 2 ** 30 ? `${+(n / 2 ** 30).toFixed(1)} GB` : `${Math.round(n / 2 ** 20)} MB`);
+      const all: [string, Setting][] = [[`Automatic (${size(s.auto)})`, null], ...[...new Set([...ROOM.choices, ...(typeof s.chosen === "number" ? [s.chosen] : [])])].sort((x, y) => x - y).map((n): [string, Setting] => [size(n), n]), ["Everything", "all"]];
+      const pick = h("select", { ariaLabel: "Space for files" }, ...all.map(([label, v], i) => h("option", { value: String(i), textContent: label, selected: v === s.chosen }))) as HTMLSelectElement;
+      const row = h("label", { className: "mfk-tick" }, "Space for files", pick);
+      if ((await b.ask([p("Files you haven't used for a while stay in Cloud, and come back when you open them."), row, p(`${size(s.taken)} here now.`, "mfk-small")], [{ label: "Cancel" }, { label: "Save", primary: true }])) === "Save") this.mf.setSpace(all[Number(pick.value)][1]);
+    });
   }
 
   // ---- the account's browsers, and its recovery code

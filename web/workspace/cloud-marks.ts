@@ -13,11 +13,17 @@
 
 /** `sha`: its contents have been fetched since, and had this SHA-256: the entry has them (as they are now), and the next
  *  sync takes it into its record like any file that is here, and the mark off. `as`: a document's, whose text as this
- *  browser writes it has another SHA-256: with that text it is still the contents fetched, not a change made here. */
-export type Mark = { vid: string; at: string; v: string; size: number; mtime?: number; out?: true; sha?: string; as?: string };
+ *  browser writes it has another SHA-256: with that text it is still the contents fetched, not a change made here. `had`:
+ *  the SHA-256 of what this browser let go of as it was given this mark: the very same fetched again is no change to anyone
+ *  who read it before. */
+export type Mark = { vid: string; at: string; v: string; size: number; mtime?: number; out?: true; sha?: string; as?: string; had?: string };
 
 /** An entry with a mark, by its identity; `path` where it is, or was before it was put in Trash. */
 export type Marked = { id: string; path: string; trashed: boolean; mark: Mark };
+
+/** What is left of such an entry deleted from Trash too, until the volume has it no more: its mark, in the workspace's meta
+ *  under this and its identity. Without it nothing would say that it was deleted, and it would be listed again. */
+export const EMPTIED = "myfiles:emptied:";
 
 /** What a file whose contents aren't here has for a SHA-256. */
 export const tokenOf = (m: Pick<Mark, "at" | "v">) => `@${m.v}:${m.at}`;

@@ -3307,6 +3307,9 @@ async function openId(id, guard = null, intent = null) {
     try { await w.fetched(e); } catch (err) { sayNotLeft(err); return false; }
     if (n !== askedFor) return true;
   }
+  return openIdHere(id, guard, intent);
+}
+async function openIdHere(id, guard, intent) {
   const end = await navLease();
   try {
     // (it waited while what it asks for went to Trash: not opened, said, with Restore and open)

@@ -47,6 +47,9 @@ const PLANTS = [
   ["a move takes what is at the old path by now", "...there ? {} : { of: v }", "...{}", 1],
   ["contents are let go of before the record says so", "this.saveBase({ ...base, files: next }, () => {});\n    const gone", "const gone", 1],
   ["…with the journal still knowing them", "this.journal.leave(base, sure.map(([p]) => p));", "", 1],
+  ["a sync goes on while contents are let go of", "await this.letting?.catch(() => {});", "", 1],
+  ["…or they are while a sync runs", "while (this.running ?? this.letting)\n      await (this.running ?? this.letting).catch(() => {});\n    const now", "const now", 1],
+  ["what was deleted from Trash too isn't told to the sync", "if (m.mark.vid === o.scope && !there.has(m.id))", "if (false)", 1],
   // (where not all is listed)
   ["a new file isn't looked up in the volume", "const f = sha === null ? null : await meets(p);", "const f = null;", 1],
   ["…nor where a folder has just room again", " || of(wasOver, f) ?", " ?", 60000000],

@@ -788,6 +788,8 @@ export class VolumeSync {
   private subs = new Set<(s: SyncState) => void>();
   private last: SyncState = { state: "pulling" };
   private running: Promise<SyncState> | null = null;
+  /** contents being let go of (letGo): no sync runs meanwhile */
+  private letting: Promise<unknown> | null = null;
   private again = false;
   private readonly journal: Journal;
   /** the generation of the base this attempt has read or kept last */
@@ -871,12 +873,12 @@ export class VolumeSync {
   }
   /** A sync is running. */
   get busy(): boolean {
-    return this.running !== null;
+    return this.running !== null || this.letting !== null;
   }
 
   /** Resolves once no sync runs. */
   async ended(): Promise<void> {
-    while (this.running) await this.running.catch(() => {});
+    while (this.running ?? this.letting) await (this.running ?? this.letting)!.catch(() => {});
   }
 
   /** What this device and the volume last agreed on: the volume's generation, and each file's SHA-256. */
@@ -913,9 +915,16 @@ export class VolumeSync {
   }
 
   /** The contents of these files (path -> SHA-256) are let go of here, each only where the volume has them just so, as the
-   *  record and the folder say now; the files stay listed. No sync may run, in any tab. Which were. The record says so
-   *  before any goes: cut off between the two, the volume is listed again, and nothing missing here was a removal. */
+   *  record and the folder say now; the files stay listed. No other tab may sync meanwhile; a sync of this one's is waited
+   *  for, and waits. Which were. The record says so before any goes: cut off between the two, the volume is listed again,
+   *  and nothing missing here was a removal. */
   async letGo(files: ReadonlyMap<string, string>): Promise<string[]> {
+    while (this.running ?? this.letting) await (this.running ?? this.letting)!.catch(() => {});
+    const now = this.lettingGo(files).finally(() => { this.letting = null; });
+    this.letting = now;
+    return now;
+  }
+  private async lettingGo(files: ReadonlyMap<string, string>): Promise<string[]> {
     if (!this.files.letGo) return [];
     const { base, baseFiles, by, agree, local, known } = await this.look();
     if (!base?.snapshot || !agree) return [];
@@ -1043,6 +1052,7 @@ export class VolumeSync {
       return this.running;
     }
     this.running = (async () => {
+      await this.letting?.catch(() => {});
       let s: SyncState;
       const told: string[] = [];
       this.conflicts = [...new Set([...this.conflicts, ...this.noted()])];
@@ -1304,6 +1314,13 @@ export class VolumeSync {
       return true;
     };
     // (what was written here at p, moved to `copy`: ours, or someone else's in the volume's file, written since it was listed)
+    // (our file and the volume's were both changed, ours to `sha`: the one place that says what becomes of the two. Both are
+    //  kept, ours under a new name, and the volume's is written at p next. False: it stays, for there is no room for a name)
+    const bothChanged = async (p: string, sha: string) => {
+      const copy = copyName(as(p));
+      if (copy === null) long.add(p); else await makeWay(p, copy, sha);
+      return copy !== null;
+    };
     const makeWay = async (p: string, copy: string, sha: string) => ((await this.files.foreign?.(p)) ? setApart(p, copy, sha) : aside(p, copy, sha));
     // (…moved to the first of its names that is free: a folder with nothing in it may have one, and no listing says so.
     //  Null: there is no name for it. Changed again since: looked at anew)
@@ -1597,10 +1614,9 @@ export class VolumeSync {
           }
           // (changed on both sides, or here since it was listed: both kept, ours under a new name)
           if (now !== null && !known(p).includes(now)) {
-            const copy = copyName(as(p));
-            if (copy === null) { long.add(p); leave(p); break; }
-            await makeWay(p, copy, now);
-            continue;
+            if (await bothChanged(p, now)) continue;
+            leave(p);
+            break;
           }
           if (now === null && stuck(p)) {
             leave(p);

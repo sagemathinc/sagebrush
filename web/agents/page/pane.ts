@@ -232,11 +232,14 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
   return false;
 }
 
+const openHere = () => { const here = "browser\u0000"; return [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.startsWith(here) ? [{ h, path: f.slice(here.length) }] : []; }); };
+/** The paths of this browser's files that this page has open, in any chat. */
+export const openFiles = (): string[] => openHere().map((x) => x.path);
 /** This browser's copies are about to be deleted (web/workspace/my-files.ts): every file of this browser's open here, in
  *  whichever chat, let go of: saved, or kept in a copy; its text stays to be read until `over`, and then the pane is drawn
  *  anew. `files`: their paths; `left`: those that couldn't be. */
 export function letFilesGo(over: Promise<void>): Leaving {
-  const here = "browser\u0000", open = [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.startsWith(here) ? [{ h, path: f.slice(here.length) }] : []; });
+  const open = openHere();
   const gone: Host[] = [];
   const left = Promise.all(open.map(async ({ h, path }) => {
     going.add(h);

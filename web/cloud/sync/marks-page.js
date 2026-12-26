@@ -18,15 +18,21 @@ async function make(_name, max = 0) {
   }
   const list = () => ws.list("/", { recursive: true, trash: true });
   const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction("entries", "readwrite"); f(tx.objectStore("entries")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
-  const all = async () => Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
+  // (listed again where contents went after the entry was read: let go of in between)
+  const all = async () => {
+    const l = await Promise.all((await list()).map(async (e) => { const c = e.kind === "file" && !e.remote ? await ws.contents(e) : undefined; return c ? { ...e, bytes: c } : e; }));
+    return l.some((e) => e.kind === "file" && !e.remote && !e.bytes) ? all() : l;
+  };
+  // (each as it is in the model: without the workspace, which is this one)
+  const ours = Object.fromEntries("place mark unlist isFull emptied".split(" ").map((m) => [m, (_, ...args) => C[m](ws, ...args)]));
   const own = "stat list contents mkdir write create read remove rename restore emptyTrash".split(" ");
   const verbs = Object.fromEntries(own.map((m) => [m, (...args) => ws[m](...args)]));
   return {
     real: ws, C, ...verbs, all, room: () => { ws.limits = limits; },
-    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }) }),
+    view: () => ({ ...verbs, identity: ws.identity, watch: () => () => {}, cloudFiles: async () => ours }),
     files: async () => (await all()).filter((e) => e.kind === "file" && !e.path.startsWith("/Trash/")),
     trash: async () => (await all()).filter((e) => e.trashed),
-    cloudFiles: async () => ({ place: (_, ...args) => C.place(ws, ...args), mark: (_, ...args) => C.mark(ws, ...args), unlist: (_, ...args) => C.unlist(ws, ...args), isFull: (_, ...args) => C.isFull(ws, ...args) }),
+    cloudFiles: async () => ours,
     letGo: async (path, sha, { vid, at, v }) => (await C.letGo(ws, vid, [{ path, sha, mark: { at, v } }]))[0],
     install: (id, was, bytes) => C.install(ws, id, was, bytes),
     save: async () => new Map((await list()).map((e) => [e.path, e])),
@@ -96,6 +102,39 @@ export async function rules() {
   const g = await ws.stat("/f/e/x.txt");
   ok(g.remote && g.cloud.at === "f/e/x.txt" && g.size === 6 && g.sha256 === undefined, "the file stays listed, with its size");
   ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }, { path: "/n.ipynb", sha: s, mark: mark("n.ipynb") }])) === "false,false", "one that isn't here can't be");
+
+  // back as it was, or another
+  const back = async (text) => { const e = await ws.stat("/f/e/x.txt"); await C.install(ws, e.ident, e.cloud, enc.encode(text)); return (await ws.stat("/f/e/x.txt")).rev - e.rev; };
+  ok((await back("edited")) === 0 && (await ws.stat("/f/e/x.txt")).cloud.had === undefined, "fetched again, and the very same: no other revision, for whoever read it before");
+  const clean = async () => { const e = await ws.stat("/f/e/x.txt"); await C.mark(ws, [{ was: { id: e.ident, path: "", trashed: false, mark: e.cloud }, mark: null }]); };
+  await clean(), await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: s, mark: mark("f/e/x.txt") }]);
+  ok((await back("another")) === 1, "…another: another revision");
+  await clean();
+  ok(String(await C.letGo(ws, VID, [{ path: "/f/e/x.txt", sha: await sha("/f/e/x.txt"), mark: mark("f/e/x.txt") }])) === "true", "…and let go of once more");
+  Object.assign(g, await ws.stat("/f/e/x.txt"));
+
+  // kept on this device
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === null, "nothing is kept on this device by itself");
+  await C.keep(ws, "/f", true);
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === "/f" && (await C.keptBy(ws, "/f")) === "/f" && (await C.keptBy(ws, "/mine.txt")) === null, "a folder kept keeps what is in it, and nothing else");
+  ok((await code(C.keep(ws, "/f/e/x.txt", false))) === "invalid" && (await code(C.keep(ws, "/no", true))) === "missing", "a file in it isn't let out of that, nor is one kept that isn't there");
+  await ws.rename("/f", "/k"), await ws.remove("/k"), await ws.restore("/Trash/k"), await ws.rename("/k", "/f");
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === "/f", "renamed, or deleted and put back, it is kept still");
+  await C.keep(ws, "/f", false);
+  ok((await C.keptBy(ws, "/f/e/x.txt")) === null, "…until it is no more");
+  // when each was used
+  C.used(ws, "one", 5), C.used(ws, "two", 6), C.used(ws, "one", 7);
+  await new Promise((r) => setTimeout(r, 600));
+  ok(JSON.stringify([...(await C.usedAt(ws, new Set(["one", "two"])))].sort()) === '[["one",7],["two",6]]' && (await C.usedAt(ws, new Set(["two"]))).size === 1 && (await C.usedAt(ws, new Set(["one", "two"]))).size === 1, "when each was last used is kept, and goes with the file");
+
+  // deleted from Trash too
+  await ws.remove("/f/e/x.txt"), await ws.emptyTrash(["/Trash/x.txt"]);
+  const [left, ...none] = await C.emptied(ws);
+  ok(left?.id === g.ident && left.trashed && M.tokenOf(left.mark) === M.tokenOf(g.cloud) && !none.length, "a file that isn't here, deleted from Trash too: its mark is left, for the sync to tell", left);
+  ok(String(await C.mark(ws, [{ was: { ...left, mark: { ...left.mark, v: "9".repeat(64) } }, mark: null }])) === "false" && (await C.emptied(ws)).length === 1, "…it isn't taken for another");
+  ok(String(await C.mark(ws, [{ was: left, mark: { ...left.mark, out: true } }])) === "true" && !(await C.emptied(ws)).length, "…and goes once the volume has it no more");
+  await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: mark("f/e/x.txt"), now: null }]);
+  Object.assign(g, await ws.stat("/f/e/x.txt"));
 
   // off the list
   ok(String(await C.unlist(ws, VID, [{ path: "/f/e/x.txt", now: "@no" }, { path: "/mine.txt", now: M.tokenOf(g.cloud) }])) === "false,false", "only one that isn't here goes off the list, with the mark the caller saw");

@@ -47,7 +47,7 @@ import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WH
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
-import type { Mark } from "./cloud-marks";
+import { EMPTIED, type Mark, type Marked } from "./cloud-marks";
 import { FIRST_REV, newIdent } from "./ident";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
@@ -112,6 +112,8 @@ export type Entry = {
    * fetched since and are still to be told to the sync: which they are, and where the volume has them (cloud-marks.ts).
    * Changed by contents.ts alone; a rename and Trash take it along */
   cloud?: Mark;
+  /** (a file or a folder of My files) kept on this device, with what is in it: never let go of here (contents.ts keep) */
+  keep?: true;
   /** a data file listed from the server: the SHA-256 whose bytes are to be fetched (the fetch queue, index byFetch:
    * design/sync-client.md L1); gone once they are installed, or once the file is written here */
   fetch?: string;
@@ -1611,12 +1613,22 @@ export class Workspace {
       const c = await this.contents(e);
       if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
       if (c.byteLength > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
+      this.noteUsed(e);
       return { entry: e, content: c };
     }));
   }
   /** The contents of `e` fetched, if they are in Cloud and not on this device (a page that opens a document by its record). */
   async fetched(e: Entry | undefined): Promise<void> {
     if (e?.remote && e.cloud) await (await import("./bring.ts")).bring(this, e);
+  }
+  private readonly usedAt = new Map<string, number>();
+  /** The data file `e` of My files was read here: those used last are the last to be let go of (my-files-room.ts). Written
+   *  down every ten minutes at most. */
+  private noteUsed(e: Entry) {
+    const now = this.now(), id = e.ident;
+    if (e.kind !== "file" || !id || now - (this.usedAt.get(id) ?? -Infinity) < 600_000 || !(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null))) return;
+    this.usedAt.set(id, now);
+    void this.cloudFiles().then((C) => C.used(this, id, now)).catch((x) => console.warn("workspace: used", x));
   }
   /** `f`; if what it needs is in Cloud, not on this device, that is fetched, and `f` run again. Never called holding the
    *  lock: a fetch takes as long as it takes. */
@@ -1655,6 +1667,7 @@ export class Workspace {
     if (c === undefined) throw e.remote && e.cloud ? new NotHere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
     if (e.kind === "notebook") return { entry: e, content: c, rev: c.rev ?? 0 };
     if (e.kind === "board") return { entry: e, content: (c as BoardRecord).doc, rev: (c as BoardRecord).rev, ...((c as BoardRecord).tag ? { tag: (c as BoardRecord).tag } : {}) };
+    this.noteUsed(e);
     return { entry: e, content: c, rev: e.rev ?? 0 };
   }
 
@@ -2876,6 +2889,9 @@ export class Workspace {
           if (were && !(top && asPut(top, under))) continue;
           for (const e of [...(top ? [top] : []), ...under]) {
             st.delete(e.path);
+            // (listed here without its contents, or fetched and not in the sync's record yet: its mark stays until the
+            // account's Cloud has it no more, or it would be listed again)
+            if (e.cloud && !e.cloud.out && e.ident) tx.objectStore("meta").put({ id: e.ident, path: e.path, trashed: true, mark: e.cloud } satisfies Marked, EMPTIED + e.ident);
             // (its versions to go too, said durably with the entry's going: a reload part way through deleting them
             // leaves the cleanup to finish (sync-pins.ts, GONE); the backfill never makes them prunable)
             if (e.kind === "file" && e.fid) tx.objectStore("meta").put(1, GONE + e.fid);

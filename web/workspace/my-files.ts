@@ -31,6 +31,7 @@ import type { Repo } from "./cloud-core";
 import { EVERY, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
+import { Room, choose, isPhone, roomOf, setting, type Coming, type Setting } from "./my-files-room";
 import { myFilesFiles, identOf, DRIVE_FOLDER, type Copy } from "./my-files-ws";
 import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
@@ -41,8 +42,8 @@ import { syncOffIf } from "./sync-pins";
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
-  /** a file this browser hasn't got is listed only, and comes when it is opened (VolumeOptions.listOnly). Off until a run,
-   *  a search and an export know of such files too */
+  /** a file this browser hasn't got is listed only, and comes when it is opened (VolumeOptions.listOnly); and those not used
+   *  for long are let go of here (my-files-room.ts). Off until a run, a search and an export know of such files too */
   listOnly: false,
   /** others' changes looked for this often while the page is visible and the feed isn't up; what failed, or waits, tried
    *  again this often in any case */
@@ -159,6 +160,10 @@ export type MyFilesView = {
   over?: string[];
   /** listed here, and their contents nowhere any more */
   lost?: string[];
+  /** this browser holds the recent files only (MY_FILES.listOnly): what is kept on this device is the person's to say */
+  recent?: boolean;
+  /** what is kept on this device and is still to come */
+  coming?: Coming;
   /** whether this tab is the one that syncs */
   holder: boolean;
   /** the status line's words */
@@ -187,6 +192,10 @@ export type MyFilesHost = {
    *  their paths) is let go of, each saved or kept in a copy; `left`: those that couldn't be. Nothing is opened or written
    *  here until `over`. */
   leave?(over: Promise<void>): Leaving;
+  /** The paths of these files this page has open now. Absent: not known, and nothing is let go of. */
+  open?(): string[];
+  /** The contents of a file listed here without them, fetched (bring-from.ts). */
+  bring?(e: Entry): Promise<void>;
   locks?: LockManager | null;
   online?: () => boolean;
   /** tests: VolumeSync's hooks */
@@ -218,7 +227,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong" | "over" | "lost">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong" | "over" | "lost" | "coming">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -240,6 +249,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "pending" | "conf
   if (v.nameTaken?.length) s += ` · not synced, something else has the name (rename one): ${v.nameTaken.length === 1 ? nameOf(v.nameTaken[0]) : plural(v.nameTaken.length, "file")}`;
   if (v.tooLong?.length) s += ` · not synced, Cloud has another version and the path is too long to keep both (rename or move it): ${v.tooLong.length === 1 ? nameOf(v.tooLong[0]) : plural(v.tooLong.length, "file")}`;
   if (v.lost?.length) s += ` · couldn't be found in Cloud any more: ${v.lost.length === 1 ? nameOf(v.lost[0]) : plural(v.lost.length, "file")}`;
+  if (v.coming) s += v.coming.full ? ` · no room on this device for ${plural(v.coming.files, "file")} you keep here` : ` · ${plural(v.coming.files, "file")} still to come to this device`;
   // (nothing is lost, nor sent over: a folder this large is a host's to show)
   if (v.over?.length) s += ` · too many files to list them all here (open it on a host): ${v.over.length === 1 && v.over[0] !== EVERY ? nameOf(v.over[0]) || "My files" : v.over.includes(EVERY) ? "My files" : plural(v.over.length, "folder")}`;
   return s;
@@ -260,6 +270,9 @@ type Msg =
   | { t: "leave"; id: string }
   /** …which tab `tab` has open, still (`done`: it has let go of all it could) */
   | { t: "open"; id: string; tab: string; files: string[]; done: boolean }
+  /** which of these files does each tab have open? */
+  | { t: "using?"; id: string }
+  | { t: "using"; id: string; tab: string; files: string[] | null }
   /** another tab deletes this browser's copies: this one stops, and starts again once that is done */
   | { t: "clear" };
 
@@ -311,6 +324,7 @@ export class MyFiles {
   private read: ReadBack | null = null;
   private reading: ReturnType<typeof setTimeout> | null = null;
   private copy: Copy | null = null;
+  private room: Room | null = null;
   /** this browser's copies are being deleted: nothing syncs, and `alone` is told once no other tab does */
   private clearing: { alone: () => void } | null = null;
   /** …which only one tab does at a time, under a lock of its own, from before the open files are let go of until it's over */
@@ -598,6 +612,19 @@ export class MyFiles {
     void this.locks()?.request(`${this.channel()}:tab:${this.tab}`, () => new Promise<void>((r) => { if (gone) r(); else release = r; })).catch((e) => console.warn("my files: lock", e));
   }
 
+  /** What the files here take, and may: `chosen` by the person, or (null) as much as this browser has room for, `auto`.
+   *  Null: this browser holds them all. */
+  async space(): Promise<{ taken: number; chosen: Setting; auto: number } | null> {
+    if (!this.room) return null;
+    const est = await navigator.storage?.estimate?.().catch(() => undefined);
+    return { taken: await this.room.taken(), chosen: setting(this.store), auto: roomOf(null, est?.quota, isPhone()) };
+  }
+  setSpace(s: Setting) {
+    choose(this.store, s);
+    this.post({ t: "changed" });
+    this.kick(0);
+  }
+
   /** The account's own volume, as Cloud says. */
   own(): Promise<string | null> { return this.client.ownVolume(); }
 
@@ -696,6 +723,24 @@ export class MyFiles {
     const pages = await gatherPresence(() => [], MY_FILES.pagesMs, this.tab).catch(() => ({ procs: [] }));
     return [...new Set([...tabs.flatMap((x) => x!.files), ...pages.procs.flatMap((x) => (typeof x.path === "string" ? [x.path] : []))])];
   }
+  /** What any tab, or a page that shows one document, has open of these files. Null: a tab didn't say. */
+  private async openNow(): Promise<string[] | null> {
+    const id = Math.random().toString(36).slice(2), name = this.channel() + ":tab:", said = new Map<string, string[] | null>(), mine = this.h.open?.();
+    if (!mine) return null;
+    let look = () => {};
+    const all = new Promise<void>((r) => { look = () => { if ([...said.values()].every(Boolean)) r(); }; });
+    const on = (ev: MessageEvent) => { const m = ev.data as Msg; if (m?.t === "using" && m.id === id) { said.set(m.tab, m.files); look(); } };
+    this.ch?.addEventListener("message", on);
+    const q = await this.locks()?.query?.();
+    for (const l of [...(q?.held ?? []), ...(q?.pending ?? [])]) if (l.name?.startsWith(name) && l.name !== name + this.tab) said.set(l.name.slice(name.length), null);
+    this.post({ t: "using?", id });
+    look();
+    await Promise.race([all, new Promise<void>((r) => setTimeout(r, MY_FILES.askMs))]);
+    this.ch?.removeEventListener("message", on);
+    if ([...said.values()].includes(null)) return null;
+    const pages = await gatherPresence(() => [], MY_FILES.pagesMs, this.tab).catch(() => null);
+    return pages && [...mine, ...[...said.values()].flatMap((x) => x!), ...pages.procs.flatMap((x) => (typeof x.path === "string" ? [x.path] : []))];
+  }
   /** Another tab is about to delete: this one's open files let go of, and said. */
   private leaveFor(id: string) {
     if (this.asked?.id !== id) {
@@ -750,7 +795,12 @@ export class MyFiles {
     this.sync = sync;
     this.copy = files;
     this.read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
-    this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
+    this.room = !MY_FILES.listOnly ? null : new Room({
+      ws, sync, read: this.read, store: this.store, owned: (l) => this.owned(l), open: () => this.openNow(), ...(this.h.bring ? { bring: this.h.bring } : {}),
+      going: () => this.sync === sync && this.view.holder && !this.stopped && !this.clearing && !this.leaving && sync.unlocked && this.online(),
+      coming: (c) => { if (this.sync === sync) this.set({ coming: c }); },
+    });
+    this.set({ vid, recent: !!this.room, coming: undefined, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
     this.timers.push(unwatch, this.watchNotebooks());
@@ -942,6 +992,7 @@ export class MyFiles {
     else if (m.t === "keys") { if (!this.sync || (this.view.holder && !this.sync.unlocked)) await this.unlock(true); }
     // (stopped until the tab that deletes lets go of the lock: the start asks for it again, and has it last)
     else if (m.t === "leave") this.leaveFor(m.id);
+    else if (m.t === "using?") this.post({ t: "using", id: m.id, tab: this.tab, files: this.h.open?.() ?? null });
     else if (m.t === "clear" && !this.clearing) { this.sync?.setRepo(null); await this.restart(); }
   }
 
@@ -953,7 +1004,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, coming: hv?.coming, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -981,6 +1032,7 @@ export class MyFiles {
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.read?.keep(s.generation);
+        void this.room?.run();
         this.readSoon();
         this.recount();
         break;
@@ -1003,7 +1055,7 @@ export class MyFiles {
       this.reading = null;
       if (this.stopped || this.clearing || !this.sync || !this.online()) return;
       if (this.sync.busy) return this.readSoon();
-      void this.read?.check().catch((e) => console.warn("my files: read back", e));
+      void this.read?.check().then(() => this.room?.run(), (e) => console.warn("my files: read back", e));
     }, MY_FILES.readMs);
   }
 
