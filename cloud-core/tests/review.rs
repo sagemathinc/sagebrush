@@ -15,6 +15,7 @@ use rustic_core::{
 use sagebrush_cloud_core::{Change, Error, Kdf, Key, Repo, Staged, hash};
 use serde_json::json;
 use std::{
+    cell::{Cell, RefCell},
     collections::BTreeMap,
     fs,
     future::Future,
@@ -24,6 +25,15 @@ use std::{
 };
 use tempfile::tempdir;
 
+// An object, or the bytes `#a-b` of it, both included.
+fn disk(root: impl AsRef<Path>, key: &str) -> sagebrush_cloud_core::Result<Vec<u8>> {
+    let (key, range) = key.split_once('#').unwrap_or((key, ""));
+    let bytes = fs::read(root.as_ref().join(key)).map_err(|_| Error::MissingBlob)?;
+    let Some((a, b)) = range.split_once('-') else {
+        return Ok(bytes);
+    };
+    Ok(bytes[a.parse().unwrap()..=b.parse().unwrap()].to_vec())
+}
 // Disk fetch never yields.
 fn run<T>(f: impl Future<Output = sagebrush_cloud_core::Result<T>>) -> T {
     let Poll::Ready(r) = std::pin::pin!(f).poll(&mut Context::from_waker(Waker::noop())) else {
@@ -107,7 +117,7 @@ fn review_browser_boundaries_and_multiple_packs() {
     fs::create_dir(root.join("keys")).unwrap();
     fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
     let mut core = Repo::new(Key::open(&config, &file, password.as_bytes()).unwrap());
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let mut expected = BTreeMap::new();
     let mut rounds = Vec::new();
     let mut base = None;
@@ -252,7 +262,7 @@ fn review_uncompressed_rustic_volume() {
         "compression must actually be off"
     );
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -430,7 +440,7 @@ fn interop_export_rustic_repository_compression_on() {
         .sum();
     assert!(stored < large.len() as u64);
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -556,7 +566,7 @@ fn interop_export_rustic_repository_compression_off() {
         .sum();
     assert!(stored >= large.len() as u64);
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -644,8 +654,7 @@ fn emptied_nested_directory_becomes_a_file() {
         fs::create_dir(root.join("keys")).unwrap();
         fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
         let mut core = Repo::new(Key::open(&config, &file, password.as_bytes()).unwrap());
-        let mut fetch =
-            async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+        let mut fetch = async |key: String| disk(root, &key);
         let first = run(core.edit(
             None,
             vec![
@@ -715,7 +724,7 @@ fn directory_with_untouched_contents_never_becomes_a_file() {
     let mut core = Repo::new(Key::open(&config, &file, b"untouched").unwrap());
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let first = run(core.edit(
         None,
         vec![
@@ -784,7 +793,7 @@ fn same_bytes_under_other_chunk_boundaries_is_no_change() {
     )
     .unwrap();
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -837,7 +846,11 @@ fn fresh_core(password: &[u8]) -> (Repo, Vec<u8>, Vec<u8>) {
             },
         )
         .unwrap();
-    (Repo::new(Key::open(&config, &file, password).unwrap()), config, file)
+    (
+        Repo::new(Key::open(&config, &file, password).unwrap()),
+        config,
+        file,
+    )
 }
 
 // `from`: a path takes the contents, time and mode of a file of the base, none of its data fetched. A folder moved whole,
@@ -855,7 +868,7 @@ fn from_moves_without_the_contents() {
     let mut asked = Vec::new();
     let mut fetch = async |key: String| {
         asked.push(key.clone());
-        fs::read(root.join(key)).map_err(|_| Error::MissingBlob)
+        disk(root, &key)
     };
     let moved = |path: &str, from: &str| Change {
         path: path.into(),
@@ -899,23 +912,33 @@ fn from_moves_without_the_contents() {
         &mut fetch,
     ));
     let data = &first.objects[0].key;
-    assert!(data.starts_with("data/") && !asked.contains(data), "contents were fetched");
+    assert!(
+        data.starts_with("data/") && !asked.contains(data),
+        "contents were fetched"
+    );
     assert_eq!(second.packs.len(), 1, "only trees are written");
     save(root, &second);
     let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
         .unwrap()
         .open(&Credentials::password("from"))
         .unwrap();
-    repo.check(CheckOptions::default().read_data(true)).unwrap().is_ok().unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
     let repo = repo.to_indexed().unwrap();
     let out = tempdir().unwrap();
-    let node = repo.node_from_snapshot_path(&second.snapshot, |_| true).unwrap();
+    let node = repo
+        .node_from_snapshot_path(&second.snapshot, |_| true)
+        .unwrap();
     let ls = repo.ls(&node, &LsOptions::default()).unwrap();
     let dest = LocalDestination::new(out.path().to_str().unwrap(), true, false).unwrap();
     let opts = RestoreOptions::default();
-    let plan = repo.prepare_restore(&opts, ls.clone(), &dest, false).unwrap();
+    let plan = repo
+        .prepare_restore(&opts, ls.clone(), &dest, false)
+        .unwrap();
     repo.restore(plan, &opts, ls, &dest).unwrap();
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     run(core.load_index(second.index.clone(), &mut fetch));
     for (path, want) in [
         ("a", b"bee".to_vec()),
@@ -925,34 +948,61 @@ fn from_moves_without_the_contents() {
         ("new\"/in/deep", b"deep".to_vec()),
         ("was", b"x".to_vec()),
     ] {
-        assert!(run(core.read(&second.snapshot, path, &mut fetch)) == want, "{path}");
-        assert!(fs::read(out.path().join("volume").join(path)).unwrap() == want, "{path} by rustic");
+        assert!(
+            run(core.read(&second.snapshot, path, &mut fetch)) == want,
+            "{path}"
+        );
+        assert!(
+            fs::read(out.path().join("volume").join(path)).unwrap() == want,
+            "{path} by rustic"
+        );
     }
     for row in run(core.list(&second.snapshot, "", &mut fetch)) {
         assert_ne!(row["name"], "old");
         if row["type"] == "file" {
-            assert_eq!((&row["mode"], &row["mtime_ms"]), (&json!(0o640), &json!(1234567890123i64)));
+            assert_eq!(
+                (&row["mode"], &row["mtime_ms"]),
+                (&json!(0o640), &json!(1234567890123i64))
+            );
         }
     }
     // (a file of an earlier snapshot, gone since)
-    let back = Change { of: Some(first.snapshot.clone()), ..moved("back", "old/big") };
+    let back = Change {
+        of: Some(first.snapshot.clone()),
+        ..moved("back", "old/big")
+    };
     let third = run(core.edit(Some(&second.snapshot), vec![back], "", 3, &mut fetch));
     save(root, &third);
     run(core.load_index(third.index.clone(), &mut fetch));
     assert!(run(core.read(&third.snapshot, "back", &mut fetch)) == pattern(3 << 20, 5));
     // (no such snapshot; and one whose packs only its own index names, which isn't loaded: refused before anything is
     // staged, and taken once that one is loaded too)
-    let old = || Change { of: Some(first.snapshot.clone()), ..moved("c", "old/big") };
-    let own: Vec<String> = third.index.iter().filter(|i| !first.index.contains(i)).cloned().collect();
+    let old = || Change {
+        of: Some(first.snapshot.clone()),
+        ..moved("c", "old/big")
+    };
+    let own: Vec<String> = third
+        .index
+        .iter()
+        .filter(|i| !first.index.contains(i))
+        .cloned()
+        .collect();
     assert!(own.len() < third.index.len());
     run(core.load_index(own, &mut fetch));
     for nowhere in [
-        Change { of: Some("0".repeat(64)), ..moved("c", "a") },
-        Change { of: Some("missing".into()), ..moved("c", "a") },
+        Change {
+            of: Some("0".repeat(64)),
+            ..moved("c", "a")
+        },
+        Change {
+            of: Some("missing".into()),
+            ..moved("c", "a")
+        },
         old(),
     ] {
-        let refused = std::pin::pin!(core.edit(Some(&third.snapshot), vec![nowhere], "", 3, &mut fetch))
-            .poll(&mut Context::from_waker(Waker::noop()));
+        let refused =
+            std::pin::pin!(core.edit(Some(&third.snapshot), vec![nowhere], "", 3, &mut fetch))
+                .poll(&mut Context::from_waker(Waker::noop()));
         assert!(matches!(refused, Poll::Ready(Err(Error::MissingBlob))));
     }
     run(core.load_index(third.index.clone(), &mut fetch));
@@ -961,18 +1011,41 @@ fn from_moves_without_the_contents() {
     run(core.load_index(fourth.index.clone(), &mut fetch));
     assert!(run(core.read(&fourth.snapshot, "c", &mut fetch)) == pattern(3 << 20, 5));
     // (its folder can be read, and only an index file that isn't loaded names its contents)
-    let own: Vec<String> = fourth.index.iter().filter(|i| !third.index.contains(i)).cloned().collect();
+    let own: Vec<String> = fourth
+        .index
+        .iter()
+        .filter(|i| !third.index.contains(i))
+        .cloned()
+        .collect();
     run(core.load_index(own, &mut fetch));
-    let refused = std::pin::pin!(core.edit(Some(&fourth.snapshot), vec![moved("d", "c")], "", 4, &mut fetch))
-        .poll(&mut Context::from_waker(Waker::noop()));
+    let refused = std::pin::pin!(core.edit(
+        Some(&fourth.snapshot),
+        vec![moved("d", "c")],
+        "",
+        4,
+        &mut fetch
+    ))
+    .poll(&mut Context::from_waker(Waker::noop()));
     assert!(matches!(refused, Poll::Ready(Err(Error::MissingBlob))));
     run(core.load_index(fourth.index.clone(), &mut fetch));
-    run(core.edit(Some(&fourth.snapshot), vec![moved("d", "c")], "", 4, &mut fetch));
-    let both = Change { bytes: Some(vec![]), ..moved("c", "a") };
+    run(core.edit(
+        Some(&fourth.snapshot),
+        vec![moved("d", "c")],
+        "",
+        4,
+        &mut fetch,
+    ));
+    let both = Change {
+        bytes: Some(vec![]),
+        ..moved("c", "a")
+    };
     for (base, bad) in [
         (Some(second.snapshot.as_str()), moved("c", "missing")),
         (Some(second.snapshot.as_str()), moved("c", "new\"")),
-        (Some(second.snapshot.as_str()), moved("c", "new\"/in/deep/er")),
+        (
+            Some(second.snapshot.as_str()),
+            moved("c", "new\"/in/deep/er"),
+        ),
         (Some(second.snapshot.as_str()), moved("c", "../a")),
         (Some(second.snapshot.as_str()), both),
         (None, moved("c", "a")),
@@ -993,8 +1066,7 @@ fn deep_emptied_chain_replaced_without_overflow() {
             let (mut core, _, _) = fresh_core(b"deep");
             let dir = tempdir().unwrap();
             let root = dir.path();
-            let mut fetch =
-                async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+            let mut fetch = async |key: String| disk(root, &key);
             let deep = format!("{}a", "d/".repeat(65536));
             let first = run(core.edit(None, vec![change(&deep, Some(vec![1]))], "", 1, &mut fetch));
             save(root, &first);
@@ -1059,7 +1131,7 @@ fn missing_delete_never_widens_a_replacement() {
     )
     .unwrap();
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -1076,7 +1148,10 @@ fn missing_delete_never_widens_a_replacement() {
         vec![change("z/e/absent", None), change("z", Some(vec![2]))],
         vec![change("z", Some(vec![2]))],
     ] {
-        let what = format!("{:?}", batch.iter().map(|c| c.path.clone()).collect::<Vec<_>>());
+        let what = format!(
+            "{:?}",
+            batch.iter().map(|c| c.path.clone()).collect::<Vec<_>>()
+        );
         let refused = std::pin::pin!(core.edit(Some(&id), batch, "", 2, &mut fetch))
             .poll(&mut Context::from_waker(Waker::noop()));
         assert!(
@@ -1086,7 +1161,149 @@ fn missing_delete_never_widens_a_replacement() {
     }
     assert_eq!(run(core.read(&id, "d/f", &mut fetch)), b"f");
     let listed = run(core.list(&id, "d", &mut fetch));
-    assert!(listed.iter().any(|n| n["name"] == "e" && n["type"] == "dir"));
+    assert!(
+        listed
+            .iter()
+            .any(|n| n["name"] == "e" && n["type"] == "dir")
+    );
+}
+
+// Of a large pack only what is asked for is fetched, and it is believed no more than a whole one.
+#[test]
+fn ranges_of_a_large_pack() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let (key, config) = Key::create().unwrap();
+    let file = key
+        .wrap(
+            b"ranges",
+            Kdf {
+                n: 1 << 17,
+                r: 8,
+                p: 1,
+            },
+        )
+        .unwrap();
+    let mut core = Repo::new(Key::open(&config, &file, b"ranges").unwrap());
+    let log = RefCell::new(Vec::<(String, usize)>::new());
+    // (what is made of an answer to a range)
+    let spoil = Cell::new(None::<fn(Vec<u8>) -> Vec<u8>>);
+    let mut fetch = async |key: String| {
+        let mut bytes = disk(root, &key)?;
+        log.borrow_mut().push((key.clone(), bytes.len()));
+        if let (Some(f), true) = (spoil.get(), key.contains('#')) {
+            bytes = f(bytes);
+        }
+        Ok(bytes)
+    };
+    let mut files = vec![
+        ("little", pattern(4000, 21)),
+        ("middle", pattern(1 << 20, 22)),
+        ("big", pattern(9 << 20, 23)),
+        ("last", pattern(5, 24)),
+    ];
+    // (folders enough for a pack of trees that is large too)
+    let names: Vec<_> = (0..40)
+        .map(|i| format!("d{i}/{}", "n".repeat(200)))
+        .collect();
+    let many: Vec<_> = (0..40 * 60)
+        .map(|i| (format!("{}{i}", names[i % 40]), pattern(3, 100 + i as u32)))
+        .collect();
+    files.extend(many.iter().map(|(p, b)| (p.as_str(), b.clone())));
+    let changes = files
+        .iter()
+        .map(|(p, b)| change(p, Some(b.clone())))
+        .collect();
+    let staged = run(core.edit(None, changes, "", 1, &mut fetch));
+    save(root, &staged);
+    run(core.load_index(staged.index.clone(), &mut fetch));
+    let head = staged.snapshot.as_str();
+    let packs: BTreeMap<_, _> = staged
+        .objects
+        .iter()
+        .filter(|o| o.key.starts_with("data/"))
+        .map(|o| (o.key.clone(), o.bytes.len()))
+        .collect();
+    assert!(packs.values().any(|n| *n > 9 << 20));
+    let data = |log: &RefCell<Vec<(String, usize)>>| -> Vec<(String, usize)> {
+        log.take()
+            .into_iter()
+            .filter(|(k, _)| k.starts_with("data/"))
+            .collect()
+    };
+    data(&log);
+    for (path, bytes) in &files[..4] {
+        assert!(run(core.read(head, path, &mut fetch)) == *bytes);
+        let got = data(&log);
+        assert!(
+            got.iter().map(|(_, n)| n).sum::<usize>() < bytes.len() + bytes.len() / 100 + 300_000,
+            "{path}: {got:?}"
+        );
+        // (a file's parts beside each other in one answer)
+        assert!(got.len() <= 3, "{path}: {got:?}");
+    }
+    // (nor is one of its parts that comes again asked for again)
+    let (a, b, c) = (
+        pattern(1 << 20, 31),
+        pattern(1 << 20, 32),
+        pattern(1 << 20, 33),
+    );
+    let turns = [&a[..], &c, &a, &c, &a, &c, &a, &c].concat();
+    let staged = run(core.edit(
+        Some(head),
+        vec![
+            change("abc", Some([&a[..], &b, &c].concat())),
+            change("turns", Some(turns.clone())),
+        ],
+        "",
+        2,
+        &mut fetch,
+    ));
+    save(root, &staged);
+    run(core.load_index(staged.index.clone(), &mut fetch));
+    data(&log);
+    assert!(run(core.read(&staged.snapshot, "turns", &mut fetch)) == turns);
+    let got = data(&log);
+    assert!(
+        got.iter().filter(|(_, n)| *n >= 1 << 20).count() == 2,
+        "{got:?}"
+    );
+    // (a list read whole doesn't ask for each folder's by itself)
+    assert_eq!(run(core.diff(None, head, &mut fetch)).len(), files.len());
+    let got = data(&log);
+    assert!(got.len() < 20, "{} answers", got.len());
+    // (an answer that is short, longer, changed, or of another place)
+    let bad: [fn(Vec<u8>) -> Vec<u8>; 4] = [
+        |mut b| {
+            b.pop();
+            b
+        },
+        |mut b| {
+            b.push(0);
+            b
+        },
+        |mut b| {
+            let n = b.len() / 2;
+            b[n] ^= 1;
+            b
+        },
+        |mut b| {
+            b.rotate_left(1);
+            b
+        },
+    ];
+    for f in bad {
+        spoil.set(Some(f));
+        for path in ["little", "big"] {
+            let mut read = std::pin::pin!(core.read(head, path, &mut fetch));
+            let Poll::Ready(r) = read.as_mut().poll(&mut Context::from_waker(Waker::noop())) else {
+                panic!("pending disk fetch")
+            };
+            assert_eq!(r.err(), Some(Error::CorruptBlob));
+        }
+    }
+    spoil.set(None);
+    assert!(run(core.read(head, "little", &mut fetch)) == files[0].1);
 }
 
 // Many index files made one: rustic finds the repository whole by that one alone, and every version reads as before.

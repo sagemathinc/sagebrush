@@ -85,11 +85,16 @@ async function instance() {
         }
         api.clear();
         try {
-          send(await fetch!(text));
+          // ("<key>#<a>-<b>": of that object, the bytes from a to b)
+          const [, key, a, b] = /^(.*?)(?:#(\d+)-(\d+))?$/.exec(text)!;
+          send(a === undefined ? await fetch!(key) : await fetch!(key, { start: Number(a), end: Number(b) }));
         } catch (e) {
           api.clear();
           api.step(); // unwind the waiting operation, preserving the loaded index
-          if ((e as { status?: number })?.status === 404) throw new CoreError("MissingBlob", text);
+          const status = (e as { status?: number })?.status;
+          if (status === 404) throw new CoreError("MissingBlob", text);
+          // (the object ends before the part its index names)
+          if (status === 416) throw new CoreError("CorruptBlob", text);
           throw e;
         }
       }

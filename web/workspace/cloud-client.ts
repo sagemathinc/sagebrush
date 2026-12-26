@@ -229,6 +229,8 @@ export class CloudClient {
     const path = `volumes/${CloudClient.vid(vid)}/objects/` + (kind === "config" ? "config" : `${kind}/${id}`);
     const r = await this.call("GET", path, range ? { headers: { range: `bytes=${range[0]}-${range[1]}` } } : {});
     if (!r.ok) await this.parse(r);
-    return new Uint8Array(await r.arrayBuffer());
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    // (whoever answers may give the whole object all the same, as HTTP allows: 200. A 206 is what was asked for, or wrong)
+    return range && r.status === 200 ? bytes.slice(range[0], range[1] + 1) : bytes;
   }
 }

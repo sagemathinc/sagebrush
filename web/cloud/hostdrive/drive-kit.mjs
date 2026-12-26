@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadCore } from "../../../host/src/drive/core-module.ts";
 import { Pace, VolumeStore } from "../../../host/src/drive/s3.ts";
 import { save } from "../../../host/src/drive/save.ts";
+import { partsOf } from "../../../web/workspace/cloud-core.ts";
 import { spawnTracked, until } from "../../../host/test/kit.mjs";
 
 export const ROOT = new URL("../../..", import.meta.url).pathname;
@@ -84,7 +85,7 @@ export async function workshop(root) {
     const config = (await s.get("repo/config")).body, [k] = await s.names("repo/keys/"), as = `${v.volume} ${k} ${password}`;
     const repo = repos.get(as) ?? (await core.open(config, (await s.get(`repo/keys/${k}`)).body, password));
     repos.set(as, repo);
-    const fetch = async (key) => (await s.get(`repo/${key}`)).body;
+    const fetch = partsOf(async (key) => (await s.get(`repo/${key}`)).body);
     await repo.loadIndex(head.index, fetch);
     const snap = await repo.snapshot(head.snapshot, fetch), files = {}, nodes = {}, dirs = [""];
     while (dirs.length) { const d = dirs.pop(); for (const n of await repo.list(snap, d, fetch)) { const p = d ? `${d}/${n.name}` : n.name; if (n.type === "dir") dirs.push(p); else { nodes[p] = n; files[p] = Buffer.from(await repo.read(snap, p, fetch)); } } }

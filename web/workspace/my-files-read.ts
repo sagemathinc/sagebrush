@@ -80,7 +80,8 @@ export class ReadBack {
       const head = await client.head(sync.vid);
       if (!head.snapshot) return;
       const repo = await open(), read = volumeFetch(client, sync.vid), got = new Map<string, Bytes>();
-      const fetch: Fetch = async (key, range) => { if (range) return read(key, range); const b = got.get(key) ?? (await read(key)); got.set(key, b); return b.slice(); };
+      // (every file is looked up, so every folder's list is wanted: whole packs, each once, and the parts cut from them here)
+      const fetch: Fetch = async (key, range) => { const b = got.get(key) ?? (await read(key)); got.set(key, b); return range ? b.slice(range.start, range.end + 1) : b.slice(); };
       await repo.loadIndex(head.index, fetch);
       const snap = await repo.snapshot(head.snapshot, fetch);
       for (const [p, sha] of todo) {

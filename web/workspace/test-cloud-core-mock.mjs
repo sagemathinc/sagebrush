@@ -567,7 +567,7 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
   const config = await core.createConfig(), keyFile = await core.createKey(PW);
   const repo = await core.open(config, keyFile, PW);
   const m = new Map();
-  const fetch = async (k) => { if (!m.has(k)) throw Object.assign(new Error("missing"), { status: 404 }); return m.get(k); };
+  const fetch = async (k, r) => { if (!m.has(k)) throw Object.assign(new Error("missing"), { status: 404 }); return r ? m.get(k).slice(r.start, r.end + 1) : m.get(k); };
   const save = async (st) => { for (const o of st.objects) m.set(o.key, o.bytes); return repo.snapshot(st.snapshot, fetch); };
   const opts = { device: "review", time_ms: 1 };
   const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);

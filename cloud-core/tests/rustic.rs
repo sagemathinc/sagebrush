@@ -18,6 +18,15 @@ use std::{
 };
 use tempfile::tempdir;
 
+// An object, or the bytes `#a-b` of it, both included.
+fn disk(root: impl AsRef<Path>, key: &str) -> sagebrush_cloud_core::Result<Vec<u8>> {
+    let (key, range) = key.split_once('#').unwrap_or((key, ""));
+    let bytes = fs::read(root.as_ref().join(key)).map_err(|_| Error::MissingBlob)?;
+    let Some((a, b)) = range.split_once('-') else {
+        return Ok(bytes);
+    };
+    Ok(bytes[a.parse().unwrap()..=b.parse().unwrap()].to_vec())
+}
 // Disk fetch never yields.
 fn run<T>(f: impl Future<Output = sagebrush_cloud_core::Result<T>>) -> T {
     let Poll::Ready(r) = std::pin::pin!(f).poll(&mut Context::from_waker(Waker::noop())) else {
@@ -89,7 +98,7 @@ fn rustic_checks_and_restores_every_snapshot() {
     fs::create_dir(root.join("keys")).unwrap();
     fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
     let mut core = Repo::new(Key::open(&config, &file, password.as_bytes()).unwrap());
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let mut expected = BTreeMap::new();
     let mut rounds = Vec::new();
     let mut base = None;
@@ -223,7 +232,7 @@ fn compressed_rustic_volume() {
         .sum();
     assert!(stored < large.len() as u64);
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -338,7 +347,7 @@ fn rustic_modes_and_directories() {
     )
     .unwrap();
     let mut core = Repo::new(key);
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let ids = fs::read_dir(root.join("index"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -433,7 +442,7 @@ fn coalesced_changes() {
     let mut core = Repo::new(Key::open(&config, &file, b"pw").unwrap());
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut fetch = async |key: String| disk(root, &key);
     let base = run(core.edit(
         None,
         vec![change("d/a", Some(b"1".to_vec()))],

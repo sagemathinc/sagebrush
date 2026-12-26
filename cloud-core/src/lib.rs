@@ -1,5 +1,7 @@
 //! Browser volume format and operations. The only I/O is an asynchronous
-//! whole-object fetch supplied by the caller. No filesystem or transport.
+//! fetch supplied by the caller: of a whole object, `<key>`, or of the bytes
+//! from a to b of one, both included, `<key>#<a>-<b>`. No filesystem or
+//! transport.
 mod crypto;
 mod pack;
 mod tree;

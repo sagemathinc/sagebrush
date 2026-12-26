@@ -76,6 +76,10 @@ try {
   ok(Buffer.from(await a.read(vid, "config")).toString() === "restic-config", "the config read back");
   ok(Buffer.from(await a.read(vid, "data", sha(pack))).equals(pack), "a data object read back");
   ok(Buffer.from(await a.read(vid, "data", sha(pack), [2, 5])).equals(pack.subarray(2, 6)), "a range of it: those bytes");
+  for (const [what, status, sent, want] of [["the whole object", 200, "0123456789", "2345"], ["a whole object that ends in it", 200, "0123", "23"], ["another part than asked for", 206, "0123456789", "0123456789"]]) {
+    const odd = new CloudClient(h.url, { fetch: async (u, init) => init?.headers?.range ? new Response(sent, { status }) : bA.f(u, init) });
+    ok(Buffer.from(await odd.read(vid, "data", sha(pack), [2, 5])).toString() === want, `…${what}, answered ${status}: ${want}`);
+  }
   const e404 = await refused(a.read(vid, "snapshots", sha(Buffer.from("never"))));
   ok(e404 instanceof CloudError && e404.status === 404, "an object not there: CloudError 404: " + e404?.status);
 
