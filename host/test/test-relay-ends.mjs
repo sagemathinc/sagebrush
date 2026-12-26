@@ -7,7 +7,7 @@ import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { DEFAULTS } from "../src/defaults.ts";
 import { startRelay } from "../src/relay/relay.ts";
-import { paced } from "../src/relay/paced.ts";
+import { paced, QUIET_MS } from "../src/relay/paced.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { deviceKey } from "../../web/workspace/hostlink/device-key.ts";
@@ -16,6 +16,8 @@ import { check, freePort, tempHome, until } from "./kit.mjs";
 import { watchdog } from "./relay-kit.mjs";
 
 const { ok: say, done } = check("relay-ends"), ok = watchdog(say);
+// (the connections a sign-out would end, web/workspace/hostlink/sign-out.ts)
+const links = () => globalThis[Symbol.for("sagebrush.hostLinks")].open;
 const MiB = 2 ** 20, window = DEFAULTS.relay.windowBytes, read = (n, max) => JSON.stringify({ t: "read", n, max });
 
 // ---- the rule
@@ -213,5 +215,40 @@ for (const [windowBytes, how] of [[8 * MiB, ""], [window, ", most of it not sent
     E.end(); await R.stop?.();
   })(),
 ]);
+// (…and closed on a line that goes on, but so slowly that the words that more was read are over half a minute apart. The
+//  relay's own limits here; the lines are fast again after a while, so that this ends)
+{
+  const L = DEFAULTS.relay, most = L.stalledMs + (L.windowBytes * 1000) / L.slowestBytesPerS, n = 6 * MiB;
+  ok(QUIET_MS > most, "an end that closes waits longer than the relay gives the slowest reader", [QUIET_MS, most]);
+  /** the two ends at a relay of their own, `which` of them on a line whose rate is told */
+  const scene = async (which, name, f) => {
+    const rate = { rate: 64 * MiB }, rp = await freePort(), fast = `ws://127.0.0.1:${rp}`, slow = `ws://127.0.0.1:${await line(rp, { down: rate })}`, host = which === "host" ? slow : fast;
+    const R = startRelay({ origin: host, port: rp, admit: () => ({ account: "a" }) });
+    const E = await ends(host, which === "host" ? fast : slow, name);
+    await f(E, async (bytes, ms) => { rate.rate = bytes; await new Promise((r) => setTimeout(r, ms)); rate.rate = 64 * MiB; });
+    E.end(); await R.stop?.();
+  };
+  await Promise.all([
+    scene("page", "host closes, very slow", async (E, slowly) => {
+      const given = E.c.call("chat.give", { n }, 90_000), removed = E.c.call("device.remove", { key: E.key }, 90_000);
+      await slowly(50_000, 38_000);
+      const r = await given, end = await E.c.closed;
+      ok(r.result && sum(r.result.text) === sum(text(n)) && (await removed).result && end.code === 4403, "the host closes on a very slow line: the page gets the whole answer and the next one, then the close", [r.closed, end]);
+    }),
+    scene("host", "page closes, very slow", async (E, slowly) => {
+      const s = text(n), was = new Set(links());
+      void E.c.call("chat.take", { text: s }, 90_000); E.c.close(); E.c.close();
+      const mine = [...links()].filter((f) => !was.has(f));
+      await slowly(50_000, 38_000);
+      ok(await until(() => E.took.length, 10_000) && E.took.join() === sum(s), "the page closes on a very slow line, twice: the host gets the whole call, once", E.took);
+      ok(mine.length === 1 && await until(() => !links().has(mine[0]), 5000), "…a sign-out would have ended it till then, once", mine.length);
+    }),
+    scene("host", "given up", async (E, slowly) => {
+      void E.c.call("chat.take", { text: text(n) }, 90_000); E.c.close(4408, "it stopped answering");
+      await slowly(1000, 500);
+      ok(await until(() => E.H.connections() === 0, 10_000) && !E.took.length, "given up as frozen: what waited is dropped, and the call isn't done", E.took);
+    }),
+  ]);
+}
 for (const S of lines) S.close();
 done();

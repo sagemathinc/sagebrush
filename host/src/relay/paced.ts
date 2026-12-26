@@ -11,8 +11,10 @@
 export const READS = { reads: 1 } as const;
 /** A reader that is this far behind (four of the channel's largest messages) is given up. */
 export const HELD_MAX = 64 << 20;
-/** A pipe that is closed waits this long, from the last word that more was read, for what still waits here to go. */
-export const QUIET_MS = 30_000;
+/** A pipe that is closed waits this long, from the last word that more was read, for what still waits here to go: as long as
+ *  a relay keeps a pipe on which nothing passes. On a very slow line such words are a minute apart, and whether a reader has
+ *  stopped is the relay's to say: it closes the pipe then. This is for a line that is gone without a word. */
+export const QUIET_MS = 10 * 60_000;
 
 export function paced(send: (m: Uint8Array | string) => void, tooMuch: () => void, heldMax = HELD_MAX) {
   // (max 0: not told yet, or never. `sent` counts from the pipe's opening, as the relay's count does)

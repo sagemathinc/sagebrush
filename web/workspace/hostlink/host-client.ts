@@ -250,7 +250,9 @@ export async function connectHost(a: HostAddress, o: ConnectOptions): Promise<{ 
       return !!(r.result || r.error) || (!r.closed && heard !== at);
     },
     close(code = 1000, reason = "") {
-      if (!line?.waits) { kill(code, reason); return; }
+      // (given up, or nothing waits here)
+      if (code === 4408 || !line?.waits) { kill(code, reason); return; }
+      if (ended) return; // (closing already)
       // (what was sent before goes first, as from the socket itself; unless a sign-out comes meanwhile)
       end(code, reason);
       const shut = (c: number, why: string) => { line.stop(); untrack(); try { ws.close(c, why); } catch {} };
