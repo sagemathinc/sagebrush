@@ -1,0 +1,27 @@
+{
+ "engine/algo-elliptic-carlson/tests/special.rs :: balls_at_the_cut :: for prec in [0, 1, ball::PREC_MAX + 1, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/special.rs :: double_double_at_its_limit :: fn double_double_at_its_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/special.rs :: known_values :: for x in [4.0, 1e-300, 1e300, 5e-324, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/special.rs :: known_values :: if x < f64::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-elliptic-carlson/tests/special.rs :: large_last_argument :: let v = ellip_pi_plus(f64::MAX, 84.0, -0.13537633683890182).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

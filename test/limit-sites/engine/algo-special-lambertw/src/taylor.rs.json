@@ -1,12 +1,17 @@
 {
- "engine/algo-special-lambertw/src/taylor.rs ::  :: pub const MAX_TERMS: usize = 1000; #0": {
+ "engine/algo-special-lambertw/src/taylor.rs ::  :: use crate::{Error, Stop, MAX_WP}; #0": {
   "class": "none",
   "owner": "the packs' kernels",
-  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
  },
- "engine/algo-special-lambertw/src/taylor.rs :: taylor :: if n == 0 || n > MAX_TERMS { #0": {
+ "engine/algo-special-lambertw/src/taylor.rs :: taylor :: if goal > MAX_WP { #0": {
   "class": "none",
   "owner": "the packs' kernels",
-  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/src/taylor.rs :: taylor :: return Err(Error::PrecisionLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
  }
 }

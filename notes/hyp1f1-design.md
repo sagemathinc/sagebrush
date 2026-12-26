@@ -11,8 +11,10 @@ The input doubles are exact. A route returns a value and an estimate of its
 relative error for that input. The first estimate below 1e-13 is taken.
 Otherwise the element goes on to two words and then to exact dyadic inputs
 with adaptive precision. If the last is over its limit of work, the best
-earlier value is used if its estimate is below 2e-11. Else the call raises
-NotImplementedError and names the element.
+earlier value is used if its estimate is below 2e-11. Else the element goes to
+the kernel behind `lib/_packs/kummer_hyp1f1.py` (`engine/algo-kummer-hyp1f1`),
+which also has complex x and hyp0f1. It has no limit of work; what is beyond its
+range or precision raises NotImplementedError and names the element.
 
 The estimates:
 

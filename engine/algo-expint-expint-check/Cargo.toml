@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-expint-expint-check"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "spf_expint_check"
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+
+[dev-dependencies]
+spf_expint = { path = "../algo-expint-expint", package = "sagebrush-algos-expint-expint" }
+
+[lints]
+workspace = true

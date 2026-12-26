@@ -1,0 +1,22 @@
+{
+ "engine/algo-zeta-zeta-polylog/tests/special.rs :: awkward_pairs :: let a = [0.0, 5e-324, 1e-310, 1e-200, 1e-20, 0.2499999, 0.25, 0.5, 1.0 - 1e-16, 1.0, 1.0 + 3e-16, 1.5, 2.0, 3.9999, 4.0, 7.0, 22.999, 23.0, 24.0, 110.0, 403.4, 1000.0, 1e5, 1e10, 1e17, 1e300, f64::MAX, INF, NAN]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-zeta-polylog/tests/special.rs :: choices_at_the_ends_of_the_range :: assert_eq!(p(0.5, -1.0, f64::MAX), INF); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-zeta-polylog/tests/special.rs :: polylog_special :: is(polylog(0.0, c(f64::MAX, f64::MAX)), -1.0, 0.5 / f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-zeta-zeta-polylog/tests/special.rs :: polylog_special :: is(polylog(f64::MAX, c(1.5, 0.0)), 1.5, 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

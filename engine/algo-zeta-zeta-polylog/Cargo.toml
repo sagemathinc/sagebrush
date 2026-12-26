@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-zeta-zeta-polylog"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Zeta, Hurwitz zeta, polylogarithm and Lerch phi in double-double"
+
+[lib]
+name = "zeta_polylog"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+zeta_check = { path = "../algo-zeta-zeta-polylog-check", package = "sagebrush-algos-zeta-zeta-polylog-check" }
+
+[lints]
+workspace = true

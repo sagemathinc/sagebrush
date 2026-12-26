@@ -1,0 +1,22 @@
+{
+ "engine/algo-polynomials-orthopoly/tests/worked.rs :: finite_limits :: fn finite_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/tests/worked.rs :: inside_the_limits_table :: fn inside_the_limits_table() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/tests/worked.rs :: limits_and_errors :: fn limits_and_errors() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/tests/worked.rs :: objects :: assert_eq!(Poly::new(ShJacobi { p: 2.0, q: 1.5 }, 3, false).unwrap().limits(), (0.0, 1.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

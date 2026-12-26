@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-elliptic-carlson-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Checks values of Carlson's elliptic integrals (trapezoidal rule, proved bound) and Legendre's (tanh-sinh, estimated error); shares no code with the pack"
+
+[lib]
+name = "carlson_check"
+
+[dependencies]
+sagebrush-mp = { path = "../mp" }
+
+[lints]
+workspace = true

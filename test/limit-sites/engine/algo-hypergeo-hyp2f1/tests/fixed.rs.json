@@ -1,0 +1,42 @@
+{
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: limits :: assert_eq!((d.side, d.cancel_equal, d.max_terms, d.max_bits, d.max_work), (Side::SignOfZero, false, 200_000, 32_768, 120_000_000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: limits :: for o in [Options { max_terms: 128, ..d }, Options { max_work: 1000, ..d }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: limits :: for o in [Options { max_terms: 192, ..d }, Options { max_bits: 0, ..d }, Options { max_bits: 256, ..d }, Options { max_bits: 300, ..d }, Options { max_bits: 350, ..d }, Options { max_work: 100_000, ..d }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: limits :: for o in [d, Options { max_terms: 256, ..d }, Options { max_bits: 400, ..d }, Options { max_work: 1_000_000, ..d }, Options { max_bits: u64::MAX, max_work: u64::MAX, max_terms: u64::MAX, ..d }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: limits :: let e = |bits| f(Options { max_bits: bits, ..d }).err; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: modulus_only :: let v = complex_with(-4., 7., 7., x, y, &Options { max_bits: 64, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-hypergeo-hyp2f1/tests/fixed.rs :: near_the_limits :: fn near_the_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

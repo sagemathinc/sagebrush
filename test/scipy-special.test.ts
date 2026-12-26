@@ -15,10 +15,10 @@ import numpy as np
 import scipy.special as sc
 cases = [
     lambda: sc.jv(2.0 ** 50, np.array([1j])),
-    lambda: sc.eval_legendre(2.5, 0.3),
+    lambda: sc.eval_legendre(2.5, 0.3j),
     lambda: sc.lpmv(1, 2.5, 0.3),
     lambda: sc.logsumexp([1 + 1j, 2]),
-    lambda: sc.factorial(3, extend="complex"),
+    lambda: sc.factorialk(3.5, 1e-7, extend="complex"),
     lambda: sc.gamma(2.0, out=None),
     lambda: sc.zeta(2.0, out=np.empty(())),
 ]
@@ -31,10 +31,10 @@ for c in cases:
 `);
   assert.equal(out, [
     "NotImplementedError scipy.special.jv: an order beyond 2**44 with a complex argument is not supported in Sagebrush",
-    "NotImplementedError scipy.special.eval_legendre(2.5, 0.3): a non-integer degree",
+    "NotImplementedError scipy.special.eval_legendre(2.5, 0.3j): a complex value of a degree that is negative or not whole",
     "NotImplementedError scipy.special.lpmv(1.0, 2.5, 0.3): a non-integer degree or order",
     "NotImplementedError scipy.special.logsumexp: complex arguments are not supported in Sagebrush",
-    "NotImplementedError scipy.special.factorial: extend='complex' is not supported in Sagebrush",
+    "NotImplementedError scipy.special.factorialk: an order k between 0 and 2**-20 is not supported in Sagebrush",
     "NotImplementedError scipy.special.gamma: keyword arguments (out) are not supported in Sagebrush",
     "NotImplementedError scipy.special.zeta: out= is not supported in Sagebrush",
     "",
@@ -42,15 +42,15 @@ for c in cases:
 });
 
 test("scipy.special: a variable-work path beyond its bound is refused before its loop", () => {
-  // (the Hurwitz zeta's head sum for a negative q and the Legendre
-  // recurrence: 10**6 terms at most; just past it, and far past it, both
-  // refuse at once, without the work; at the bound they compute,
-  // scipy-tests/test_special.py)
+  // (the Hurwitz zeta's head sum for a negative q: 10**6 terms at most; just
+  // past it, and far past it, it refuses at once, without the work; at the
+  // bound it computes, scipy-tests/test_special.py)
   const out = py(`
-import time
+import sys, time
 import scipy.special as sc
-for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5), lambda: sc.eval_legendre(1000001, 0.3),
-          lambda: sc.eval_legendre(1e12, 0.3), lambda: sc.eval_legendre(-1000002, 1e-6)]:
+# (without the kernels, which have a value for each zeta here: test/packs/zeta_zeta_polylog.py)
+sys.modules["_packs"] = None
+for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5)]:
     t = time.time()
     try:
         f()
@@ -61,9 +61,6 @@ for f in [lambda: sc.zeta(2, -1000000.5), lambda: sc.zeta(2, -1e12 - 0.5), lambd
   assert.equal(out, [
     "NotImplementedError scipy.special.zeta(2.0, -1000000.5): a q at or below -1000000 (its head sum's work) True",
     "NotImplementedError scipy.special.zeta(2.0, -1000000000000.5): a q at or below -1000000 (its head sum's work) True",
-    "NotImplementedError scipy.special.eval_legendre(1000001.0, 0.3): a degree above 1000000 (its recurrence's work) True",
-    "NotImplementedError scipy.special.eval_legendre(1000000000000.0, 0.3): a degree above 1000000 (its recurrence's work) True",
-    "NotImplementedError scipy.special.eval_legendre(-1000002.0, 1e-06): a degree above 1000000 (its recurrence's work) True",
     "",
   ].join("\n"));
 });
@@ -74,15 +71,14 @@ test("scipy.special: a call's total variable work beyond the bound is refused be
   // never letting a finite one through; _work_started counts the elements begun, and
   // each refusal must leave it unchanged and come within 0.5 s)
   const out = py(`
-import time
+import sys, time
 import numpy as np
 import scipy.special as sc
-for f in [lambda: sc.eval_legendre(np.array([500000, 500001]), 0.3), lambda: sc.zeta(2, np.array([-499999.5, -500000.5])),
-          lambda: sc.eval_legendre(np.full(20, 1e6), 0.3), lambda: sc.zeta(2, np.full(20, -999999.5)),
-          lambda: sc.eval_legendre(np.array([-500001, -500002]), 0.3),
+# (without the kernels, which have a value for each zeta here: test/packs/zeta_zeta_polylog.py)
+sys.modules["_packs"] = None
+for f in [lambda: sc.zeta(2, np.array([-499999.5, -500000.5])), lambda: sc.zeta(2, np.full(20, -999999.5)),
           lambda: sc.lpmv(0, np.array([500000, 500001]), 1.5),
           lambda: sc.zeta(2, np.array([-np.inf, -1000000.5, np.nan])),
-          lambda: sc.eval_legendre(np.array([np.inf, 500000.0, np.nan, 500001.0]), 0.3),
           lambda: sc.zeta(np.array([np.inf, 2.0, 2.0]), np.array([-0.5, -499999.5, -500000.5]))]:
     c = getattr(sc, "_work_started", [0])
     s = c[0]
@@ -94,14 +90,10 @@ for f in [lambda: sc.eval_legendre(np.array([500000, 500001]), 0.3), lambda: sc.
         print("NotImplementedError", e, c[0] - s, time.time() - t < 0.5)
 `);
   assert.equal(out, [
-    "NotImplementedError scipy.special.eval_legendre: the call's variable work, 1000001 terms over its 2 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta: the call's variable work, 1000001 terms over its 2 values, is above 1000000 0 True",
-    "NotImplementedError scipy.special.eval_legendre: the call's variable work, 20000000 terms over its 20 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta: the call's variable work, 20000000 terms over its 20 values, is above 1000000 0 True",
-    "NotImplementedError scipy.special.eval_legendre: the call's variable work, 1000001 terms over its 2 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.lpmv: the call's variable work, 1000001 terms over its 2 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta(2.0, -1000000.5): a q at or below -1000000 (its head sum's work) 0 True",
-    "NotImplementedError scipy.special.eval_legendre: the call's variable work, 1000001 terms over its 4 values, is above 1000000 0 True",
     "NotImplementedError scipy.special.zeta: the call's variable work, 1000001 terms over its 3 values, is above 1000000 0 True",
     "",
   ].join("\n"));
@@ -411,21 +403,21 @@ def refused(name, *args, **kw):
 for name in ("airy", "airye", "itairy", "fresnel", "modfresnelp", "modfresnelm"):
     refused(name, 1., out=None)
 for name in ("eval_chebyt", "eval_laguerre"):
-    refused(name, 2, 1j)
-    refused(name, 2.5, 1.)
-refused("eval_jacobi", 2, .5, .5, 1j)
-refused("eval_jacobi", 2, -1, 1, .25)
+    refused(name, 2.5, 1j)
+refused("eval_jacobi", 2.5, .5, .5, 1j)
 refused("assoc_legendre_p", 2, 1, 1j)
-refused("legendre_p", [1, 2], [0., .5, 1.])
-refused("assoc_legendre_p", [1, 2], 1, [0., .5, 1.])
-refused("assoc_legendre_p", 2, 1, .25, branch_cut=3)
+for name, args in (("legendre_p", ([1, 2], [0., .5, 1.])), ("assoc_legendre_p", ([1, 2], 1, [0., .5, 1.]))):
+    try:
+        getattr(sc, name)(*args)
+    except ValueError as e:
+        assert str(e).startswith("operands could not be broadcast together with remapped shapes [original->remapped]: (2,)->(2,newaxis"), e
+    else:
+        raise AssertionError(name)
 refused("spherical_jn", 3, 2j)
 refused("spherical_jn", 0, 1e-10+1e-10j)
 refused("spherical_yn", 0, 1e-10j, True)
 refused("struve", 2**31, 1.)
-refused("expn", 2**32, 1.)
 refused("ellipj", 1, .5, None)
-refused("eval_chebyt", [1, 10**9], 1.)
 # (no limit on the size of a rule but memory)
 for f in (sc.roots_hermitenorm, sc.roots_hermite):
     try:

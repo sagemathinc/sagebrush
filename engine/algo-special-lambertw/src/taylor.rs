@@ -3,26 +3,26 @@
 use crate::ball::{admit, lack, over, raised, rounded, Point};
 use crate::elem::exp_over;
 use crate::num::{finite, is_zero};
-use crate::{Error, Stop};
+use crate::{Error, Stop, MAX_WP};
 use sagebrush_ball::{Ball, CBall};
-
-/// The largest number of coefficients.
-pub const MAX_TERMS: usize = 1000;
 
 /// c_0 .. c_(n-1) with W_k(z + h) = sum c_j h^j; for a z on a cut, the coefficients of the branch continued from
 /// above. For an exact z each radius of c_j is at most 2^-prec |c_j|; for a ball the balls contain the coefficients at
 /// every point of it, or the answer is `Undetermined` if it is too wide for that.
 pub fn taylor(k: i64, z: &CBall, n: usize, prec: u64, cancel: &mut dyn FnMut() -> bool) -> Result<Vec<CBall>, Error> {
-    if n == 0 || n > MAX_TERMS {
-        return Err(Error::Terms);
-    }
     let stop = &mut Stop::new(cancel);
     let z = admit(z, prec)?;
+    if n == 0 {
+        return Ok(Vec::new());
+    }
     let mut point = if z.re.is_exact() && z.im.is_exact() { Some(Point::new(k, &z, stop)?) } else { None };
     let loss = point.as_ref().map_or(0, |p| p.loss());
-    let mut goal = prec + 2 * n as u64 + 20 + loss;
-    // Each turn raises the goal; beyond MAX_WP `value` answers `PrecisionLimit`.
+    let mut goal = (n as u64).saturating_mul(2).saturating_add(prec + 20 + loss);
+    // Each turn raises the goal; beyond MAX_WP the answer is `PrecisionLimit`.
     loop {
+        if goal > MAX_WP {
+            return Err(Error::PrecisionLimit);
+        }
         let w = match &mut point {
             Some(p) => p.value(goal, stop)?,
             None => over(k, &z, goal, stop)?,

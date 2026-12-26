@@ -4679,6 +4679,26 @@ def _beta_complex(a, b):
 
 
 def _special_raw(name, a):
+    """name(*a) for Python floats or complexes: zeta's family at real orders from its kernels, the rest, and what these
+    leave, from _special."""
+    if name not in ("zeta", "hurwitz_zeta", "dilog", "polylog"):
+        return _special_double(name, a)
+    try:
+        from _packs import zeta_zeta_polylog as _side
+        v, missing = _side.sage(name, a), None
+    except (ImportError, RuntimeError) as e:
+        v, missing = None, e
+    if v is not None:
+        return v
+    try:
+        return _special_double(name, a)
+    except _sf.NotCovered:
+        if missing is None or _sys.implementation.name == "cpython":  # (whose package has no kernels)
+            raise
+        raise missing from None
+
+
+def _special_double(name, a):
     """name(*a) for Python floats or complexes, from _special."""
     if name == "gamma":
         return _sf.gamma(a[0])
@@ -5173,6 +5193,8 @@ def _mpc_call_value(op, args, tags, name, sr):
                 v = getattr(z, name)()
             elif name in ("arctanh", "arccosh"):
                 v = _mpc_arc_hyp(name, z, sr)
+            elif name == "lambert_w":
+                v = sr._ev("F9:lambert_w1{%s}" % _mpc_s(z), sr.RealField(prec), prec)
             elif name == "sqrt":
                 v = z ** _Fraction(1, 2)
             else:
@@ -7319,14 +7341,15 @@ _FUNCTION_DOCS = {
         2*zetaderiv(1, 2*x)""",
     'hurwitz_zeta': """The Hurwitz zeta function zeta(s, a) = sum_(k >= 0) (k + a)^(-s): exact
     at integers s >= 2 for integer and half-integer a, and at integers
-    s <= 0 (Bernoulli polynomials); numerical for real a > 0.
+    s <= 0 (Bernoulli polynomials); numerical for real s and a > 0, for an
+    integer s at a < 0 too, and for complex s with real part above -1.
 
     EXAMPLES::
 
         sage: hurwitz_zeta(2, 1/2), hurwitz_zeta(3, 2), hurwitz_zeta(-1, 2)
         (1/2*pi^2, zeta(3) - 1, -13/12)
-        sage: hurwitz_zeta(2.0, 0.5)
-        4.93480220054468
+        sage: hurwitz_zeta(2.0, 0.5), hurwitz_zeta(-1.5, 0.5), hurwitz_zeta(2.0, -0.5)
+        (4.93480220054468, 0.0164748223517285, 8.93480220054468)
         sage: hurwitz_zeta(-2^63, 1/3)  # sagebrush only
         hurwitz_zeta(-9223372036854775808, 1/3)""",
     'beta': """The beta function B(a, b) = Gamma(a) Gamma(b)/Gamma(a + b).
@@ -7397,18 +7420,20 @@ _FUNCTION_DOCS = {
         sage: dilog(x).diff(x)
         -log(-x + 1)/x""",
     'polylog': """The polylogarithm Li_s(x) = sum_(k >= 1) x^k/k^s (numerical values
-    for integer orders s).
+    for real orders s).  A part of a complex value that is far smaller than
+    the other, by 15 digits or more, may be wrong.
 
     EXAMPLES::
 
         sage: polylog(2, x), polylog(1, x), polylog(3, 1)
         (dilog(x), -log(-x + 1), zeta(3))
-        sage: polylog(3, 0.5)
-        0.537213193608040
+        sage: polylog(3, 0.5), polylog(2.5, 0.5), polylog(2.5, 2.0)
+        (0.537213193608040, 0.554997278717512, 2.78966033238278 - 1.36380370053935*I)
         sage: polylog(3, x).diff(x)
         dilog(x)/x""",
     'lambert_w': """The Lambert W function: lambert_w(x), the principal branch, or
-    lambert_w(k, x), the branch k.
+    lambert_w(k, x), the branch k.  Its values have any precision, as in
+    lambert_w(1).n(200), where Sagebrush's packs are present.
 
     EXAMPLES::
 

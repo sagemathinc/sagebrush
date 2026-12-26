@@ -1,0 +1,22 @@
+{
+ "engine/algo-polynomials-orthopoly/src/num.rs ::  :: pub const EXACT: u64 = u64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/src/num.rs :: gamma_limit :: pub fn gamma_limit(num: &[(Ball, i64)], den: &[(Ball, i64)], p: u64) -> GammaRatio { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/src/num.rs :: lgam :: if v < -(SHIFT_MAX as f64) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-polynomials-orthopoly/src/num.rs :: rising :: const SHIFT_MAX: i64 = 20000; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

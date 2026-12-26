@@ -1,0 +1,27 @@
+{
+ "engine/algos-wigner/src/wigner.rs :: limit :: fn limit(a: f64, b: f64, c: f64) -> f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-wigner/src/wigner.rs :: words :: (sides.into_iter().fold(0.0, |n, [a, b, c]| limit(a, b, c).max(n)), 7.2) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-wigner/src/wigner.rs :: words :: 0.0 | 1.0 => (limit(a, b, c), 0.5), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-wigner/src/wigner.rs :: words :: 2.0 => (limit(a, b, c).max(limit(a, e, f)).max(limit(d, b, f)).max(limit(d, e, c)), 1.4), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-wigner/src/wigner.rs :: words :: _ => (limit(a, b, c), 1.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends or starts again with more, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

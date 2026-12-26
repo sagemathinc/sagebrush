@@ -1,0 +1,114 @@
+[
+  {
+    "name": "sympy.physics.wigner.clebsch_gordan",
+    "kind": "function",
+    "signature": "(j_1, j_2, j_3, m_1, m_2, m_3)",
+    "summary": "The Clebsch-Gordan coefficient <j_1 m_1 j_2 m_2 | j_3 m_3>, exact.",
+    "doc": "Integers or half-integers (2.5, Rational(5, 2)); anything else is a ValueError. First the three j, then the three m. What the selection rules forbid is 0.",
+    "examples": [
+      {
+        "code": "from sympy.physics.wigner import clebsch_gordan\nclebsch_gordan(1, 1, 2, 1, -1, 0)",
+        "expected": "sqrt(6)/6\n"
+      }
+    ],
+    "differs": [
+      "Exact for arguments such as 2.5 too, where SymPy's can be a decimal number times a root."
+    ],
+    "status": "full",
+    "upstream_version": "SymPy 1.14.0"
+  },
+  {
+    "name": "sympy.physics.wigner.gaunt",
+    "kind": "function",
+    "signature": "(l_1, l_2, l_3, m_1, m_2, m_3, prec=None)",
+    "summary": "The Gaunt coefficient: the integral of three spherical harmonics over the sphere, exact.",
+    "doc": "The arguments are integers; no factor is conjugated. With prec, a number of that many digits.",
+    "examples": [
+      {
+        "code": "from sympy.physics.wigner import gaunt\ngaunt(1, 0, 1, 1, 0, -1)",
+        "expected": "-1/(2*sqrt(pi))\n"
+      },
+      {
+        "code": "from sympy.physics.wigner import gaunt\ngaunt(1, 1, 2, 0, 0, 0, prec=20)",
+        "expected": "0.25231325220201600482\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SymPy 1.14.0"
+  },
+  {
+    "name": "sympy.physics.wigner.racah",
+    "kind": "function",
+    "signature": "(aa, bb, cc, dd, ee, ff, prec=None)",
+    "summary": "Racah's W coefficient W(aa bb cc dd; ee ff), exact.",
+    "doc": "$W(abcd;ef) = (-1)^{a+b+c+d}$ times the 6j symbol {a b e; d c f}. A triad whose sum is no integer is a ValueError, one that is no triangle gives 0.",
+    "examples": [
+      {
+        "code": "from sympy.physics.wigner import racah\nracah(3, 3, 3, 3, 3, 3)",
+        "expected": "-1/14\n"
+      }
+    ],
+    "differs": [
+      "With prec, the exact value is evaluated to that many digits: the last digit can differ from SymPy's, which adds rounded terms, and a symbol that is 0 stays 0."
+    ],
+    "status": "full",
+    "upstream_version": "SymPy 1.14.0"
+  },
+  {
+    "name": "sympy.physics.wigner.wigner_3j",
+    "kind": "function",
+    "signature": "(j_1, j_2, j_3, m_1, m_2, m_3)",
+    "summary": "The Wigner 3j symbol, exact: a rational number times the square root of one.",
+    "doc": "Integers or half-integers (2.5, Rational(5, 2)); anything else is a ValueError. What the selection rules forbid is 0.",
+    "examples": [
+      {
+        "code": "from sympy.physics.wigner import wigner_3j\nwigner_3j(2, 6, 4, 0, 0, 0)",
+        "expected": "sqrt(715)/143\n"
+      },
+      {
+        "code": "from sympy.physics.wigner import wigner_3j\nwigner_3j(2.5, 3.5, 1, 0.5, -0.5, 0)",
+        "expected": "-sqrt(14)/14\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "SymPy 1.14.0"
+  },
+  {
+    "name": "sympy.physics.wigner.wigner_6j",
+    "kind": "function",
+    "signature": "(j_1, j_2, j_3, j_4, j_5, j_6, prec=None)",
+    "summary": "The Wigner 6j symbol {j_1 j_2 j_3; j_4 j_5 j_6}, exact.",
+    "doc": "A triad whose sum is no integer is a ValueError, one that is no triangle gives 0.",
+    "examples": [
+      {
+        "code": "from sympy.physics.wigner import wigner_6j\nwigner_6j(3, 3, 3, 3, 3, 3)",
+        "expected": "-1/14\n"
+      }
+    ],
+    "differs": [
+      "With prec, the exact value is evaluated to that many digits: the last digit can differ from SymPy's, which adds rounded terms, and a symbol that is 0 stays 0."
+    ],
+    "status": "full",
+    "upstream_version": "SymPy 1.14.0"
+  },
+  {
+    "name": "sympy.physics.wigner.wigner_9j",
+    "kind": "function",
+    "signature": "(j_1, j_2, j_3, j_4, j_5, j_6, j_7, j_8, j_9, prec=None)",
+    "summary": "The Wigner 9j symbol, given by rows, exact.",
+    "doc": "A row or column whose sum is no integer is a ValueError, one that is no triangle gives 0.",
+    "examples": [
+      {
+        "code": "from sympy.physics.wigner import wigner_9j\nwigner_9j(1, 1, 1, 1, 1, 1, 1, 1, 0)",
+        "expected": "1/18\n"
+      }
+    ],
+    "differs": [
+      "With prec, the exact value is evaluated to that many digits: the last digit can differ from SymPy's, which adds rounded terms, and a symbol that is 0 stays 0."
+    ],
+    "status": "full",
+    "upstream_version": "SymPy 1.14.0"
+  }
+]

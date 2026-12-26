@@ -184,7 +184,10 @@ assert sc.zeta(np.array([2+1j])).dtype == np.complex128
 assert sc.zeta(2+1j) == sc.zeta(np.array([2+1j]))[0]
 assert sc._zeta_fast[0] == before
 
-# The double helper also refuses excess work before the head starts.
+# The double helper also refuses excess work before the head starts, where
+# the kernels are missing that do without it (test/packs/zeta_zeta_polylog.py).
+import sys
+sys.modules['_packs'] = None
 started = sc._work_started[0]
 try:
     sc._zeta_2._real(2., -1000000.5)

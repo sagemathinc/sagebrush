@@ -148,15 +148,14 @@ fn the_work_for_a_narrow_ball() {
 
 #[test]
 fn limits_and_messages() {
-    assert_eq!((MIN_PREC, MAX_PREC, MAX_EXPONENT, MAX_TERMS), (53, 100_000, 68_719_476_736, 1000));
+    assert_eq!((MIN_PREC, MAX_PREC, MAX_EXPONENT), (53, 1_000_000, 68_719_476_736));
     for (e, s) in [
         (Error::NotFinite, "the argument is not finite"),
-        (Error::Precision, "the precision is not between 53 and 100000 bits"),
+        (Error::Precision, "the precision is not between 53 and 1000000 bits"),
         (Error::Range, "the exponent of the argument is out of range"),
         (Error::Pole, "W_k(0) is infinite for k != 0"),
         (Error::Undetermined, "the argument meets a branch point or both sides of a cut"),
         (Error::NotReal, "the value is not real"),
-        (Error::Terms, "the number of coefficients is not between 1 and 1000"),
         (Error::PrecisionLimit, "the largest working precision is not enough"),
         (Error::NoTrialValue, "no trial value could be proved"),
         (Error::Cancelled, "cancelled"),

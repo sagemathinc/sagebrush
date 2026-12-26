@@ -1,0 +1,23 @@
+[package]
+name = "sagebrush-algos-kummer-hyp1f1"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Confluent hypergeometric functions M(a,b,z), U(a,b,z) and 0F1(b;z), real parameters, real or complex z, each value with an enclosure of its error"
+
+[lib]
+name = "spf_hyp1f1"
+
+[features]
+trace = []
+
+[dependencies]
+sagebrush-ball = { path = "../ball" }
+sagebrush-bigint = { path = "../bigint" }
+num-traits = "0.2"
+
+[dev-dependencies]
+hyp1f1_check = { path = "../algo-kummer-hyp1f1-check", package = "sagebrush-algos-kummer-hyp1f1-check" }
+
+[lints]
+workspace = true
