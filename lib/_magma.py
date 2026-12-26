@@ -84,6 +84,7 @@ def _memory_error(e):
     """A memory guard's refusal (a SagebrushMemoryError) as Magma's runtime
     error: its text, and its fields on the MagmaError (the same objects)."""
     m = MagmaError(str(e))
+    m._memory_refusal = True  # _cmpeq and _meets must propagate this plain MagmaError.
     for k in ("what", "need_bytes", "limit_bytes", "allowance_for", "record", "partial", "checkpoint", "fixed"):
         setattr(m, k, getattr(e, k))
     return m
@@ -103,11 +104,16 @@ class MagmaError(Exception):
         self.pos = pos  # (line, col) of the failing operation, if known
 
 
-class _MMRefusal(MagmaError):
+class _Refusal(MagmaError):
+    """An unmodelled value prevented a decision. Propagate
+    through nested comparisons, where incompatible elements compare false."""
+
+
+class _MMRefusal(_Refusal):
     """A multivariate refusal must survive comparison inside a collection."""
 
 
-class _FFRefusal(MagmaError):
+class _FFRefusal(_Refusal):
     """A missing field comparison or embedding cannot establish inequality."""
 
 
@@ -2193,10 +2199,10 @@ def _set_universe(items, pos=None):
     Rationals(), real fields, polynomial rings)."""
     items = _ff_universe(items, "{ ... }", pos)
     for x in items:
-        if isinstance(x, (MRec, _RationalField, RealField_, _sp.PolynomialRing_)) or isinstance(
+        if isinstance(x, (MRec, _RationalField, RealField_, _sp.PolynomialRing_, _SubgroupData)) or isinstance(
                 x, _sfrac.PrincipalIdeal) and x.ring() is not _sp.ZZ or (
                 isinstance(x, MTuple) and any(isinstance(y, MRec) for y in x)):
-            raise MagmaError("Invalid set universe (no hashing algorithm)", "{ ... }")
+            raise MagmaError("Invalid set universe (no hashing algorithm)", "{ ... }", True, pos)
     return items
 
 
@@ -5974,6 +5980,9 @@ def _eq(a, b, pos=None, op="eq"):
                                    and not isinstance(y, _MMPoly) for x, y in zip(a, b)):
             raise MagmaError("Arguments are not compatible\nArgument types given: Tup, Tup", "'%s'" % op, True, pos)
         return all(_eq(x, y) for x, y in zip(a, b))
+    if ka == "seq" and all(isinstance(s, MRange) or len(s) for s in (a, b)) and any(
+            not isinstance(s, MRange) and isinstance(s[0], (_SubgroupData, _SubgroupRecord)) for s in (a, b)):
+        raise _Refusal("No equality algorithm for sequence elements", "'%s'" % op, True, pos)
     if ka in ("seq", "set", "mset") and _ff_universe_clash(a, b, op, pos):
         msg = {"seq": "Incompatible sequences", "set": "Arguments 1 and 2 have incompatible universal sets",
                "mset": "Arguments 1 and 2 have incompatible universes"}[ka]
@@ -6111,9 +6120,11 @@ def _cmpeq(a, b):
         return a is b  # (of polynomials, as Magma's; two of the integers by value)
     try:
         return _eq(a, b)
-    except (_MMRefusal, _FFRefusal):
+    except (_Refusal, MemoryError):
         raise
-    except Exception:
+    except Exception as e:
+        if getattr(e, "_memory_refusal", False):
+            raise
         return False
 
 
@@ -6203,7 +6214,9 @@ def _meets(x, s):
             if kx == ky == "seq":
                 try:
                     _eq(x, y)
-                except MagmaError:
+                except MagmaError as e:
+                    if getattr(e, "_memory_refusal", False):
+                        raise
                     return "U"
                 return None
             return None if kx == ky else "U"
@@ -7509,6 +7522,8 @@ def _gen(R, i, pos=None):
             raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
     if isinstance(R, _sfrac.PrincipalIdeal) and R.ring() is _sp.ZZ:
         raise _bad_types(".", (R, i), pos)
+    if isinstance(R, _MSymGroup) and _int(i) and i == 0:
+        return R._identity()
     if hasattr(R, "_magma_gen"):
         try:
             return R._magma_gen(i)
@@ -8220,9 +8235,8 @@ def _str1(v, indent, col, tail):
     if isinstance(v, (_smat.Matrix, _MFFMat)) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
-    if isinstance(v, _smat.Matrix) and indent:
-        # (inside a collection: each row at the element's indentation, as
-        # Magma prints [M, M]; at the top level as before)
+    if indent and (isinstance(v, _smat.Matrix) or _is_perm_group(v)):
+        # (inside a collection: each line at the element's indentation)
         return ("\n" + " " * indent).join(_inline(v).split("\n")) + tail, True
     if isinstance(v, _smat.MatrixSpace_):
         # (a matrix's parent: Magma's matrix algebra or R/KMatrixSpace, not
@@ -8342,6 +8356,8 @@ def _multiline(v, depth=0):
         return False
     if isinstance(v, _MPrime):
         return True
+    if _is_perm_group(v):
+        return "\n" in repr(v)
     if isinstance(v, MRec):
         return any(n in v.vals for n in v.fmt.names)
     if isinstance(v, (MSeq, MSet)):
@@ -12408,11 +12424,11 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
-    "Alt Append ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup Embed "
+    "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
     "NthPrime PrimesInInterval PrimesUpTo "
-    "Index Normalise Normalize Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabiliser Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
+    "Index Normalise Normalize Normalizer NormalSubgroups Numerator Orbit Orbits PrimeField Rank Root Roots RootsInSplittingField Solution SquarefreeFactorization "
+    "Stabiliser Stabilizer Submatrix Subsets Subgroups SylowSubgroup Sym SymmetricGroup Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Determinant Factorization Factorisation Matrix Divisors "
     "IdentityMatrix ZeroMatrix ScalarMatrix DiagonalMatrix MatrixRing MatrixAlgebra HorizontalJoin VerticalJoin "
     "DirectSum InsertBlock BlockMatrix IsSymmetric Minors Adjoint NullspaceMatrix IsConsistent "
     "ModularSymbols Newforms Polynomial PolynomialRing RSpace DihedralGroup Evaluate NumberField IsSquare IsUnit Sqrt"
@@ -16575,6 +16591,9 @@ def Generators(V):
             # (a set of vectors over a finite field isn't modelled)
             raise MagmaError("Generators of a subspace over a finite field is not supported yet", "'Generators'")
         return MSet(V._basis(), "set", V)
+    if _is_perm_group(V) and getattr(V, "computed", False):
+        V.public_gens()  # Only the trivial computed subgroup has known generators.
+        return MSet([], "set", V)
     if not isinstance(V, _MVectorSpace):
         raise MagmaError("Generators of a %s is not supported yet" % _type_of(V), "'Generators'")
     return MSet(_unit_vectors("Generators", V), "set", V)
@@ -18433,15 +18452,23 @@ class _MPerm:
         return -1 if sum(len(c) - 1 for c in self._cycles()) % 2 else 1
 
 
-# (Sym of a set: the group of its elements' permutations; not modelled)
-_unimplemented_signature("Sym", "SetEnum", ret="GrpPerm")
+@_signature("SymmetricGroup", "SetEnum", ret="GrpPerm")
+@_signature("SymmetricGroup", "RngIntElt", ret="GrpPerm")
+def _symmetric_group(n):
+    return _sym(n, "SymmetricGroup")
 
 
+@_signature("Sym", "SetEnum", ret="GrpPerm")
 @_signature("Sym", "RngIntElt", ret="GrpPerm")
-def _sym(n):
+def _sym(n, name="Sym"):
     """The symmetric group on 1 .. n."""
+    if isinstance(n, MSet):
+        # Distinct integers in [1 .. #n] exhaust that interval.
+        if not n or not all(_int(x) and 1 <= x <= len(n) for x in n.items):
+            raise _arg_error(name, "%s of a SetEnum is not supported yet unless the set is {1..n}" % name)
+        n = len(n)
     if n < 1:
-        raise _arg_error("Sym", "Argument 1 (%d) should be >= 1" % n)
+        raise _arg_error(name, "Argument 1 (%d) should be >= 1" % n)
     if n > _SYM_MAX:
         raise MagmaError("Sym(n) for n above %d is not supported yet" % _SYM_MAX, "'Sym'")
     return _MSymGroup(n)
@@ -18748,6 +18775,43 @@ def _abelian_ngens(A):
     return len(A.invs)
 
 
+@_signature("DirectProduct", "GrpPerm", "GrpPerm", ret="GrpPerm")
+def _direct_product(G, H):
+    product = _groups().direct_product(G, H)
+    maps = _ValueNotModelled("DirectProduct's embeddings are not supported yet", "'DirectProduct'")
+    maps.at_assign = True
+    return _multi([product, maps, maps])
+
+
+@_signature("Center", "GrpPerm", ret="GrpPerm")
+def _center(G):
+    return _groups()._SmallGroup(G).center()
+
+
+@_signature("Normalizer", "GrpPerm", "GrpPerm", ret="GrpPerm")
+def _normalizer(G, H):
+    if G.n != H.n:
+        raise _arg_error("Normalizer", "Could not find a covering group")
+    return _groups()._SmallGroup(G).normalizer(H)
+
+
+@_signature("SylowSubgroup", "GrpPerm", "RngIntElt", ret="GrpPerm")
+def _sylow_subgroup(G, p):
+    if p < 2 or not IsPrime(p):
+        raise _arg_error("SylowSubgroup", "Argument 2 (%d) should be prime" % p)
+    return _groups()._SmallGroup(G).sylow(p)
+
+
+@_signature("NormalSubgroups", "GrpPerm", ret="SeqEnum")
+def _normal_subgroups(G):
+    return _groups()._SmallGroup(G).subgroups(True)
+
+
+@_signature("Subgroups", "GrpPerm", ret="SeqEnum")
+def _subgroups(G):
+    return _groups()._SmallGroup(G).subgroups(False)
+
+
 @_signature("Ngens", "GrpPerm", ret="RngIntElt")
 def _ngens(G):
     """The number of generators of a permutation group."""
@@ -18781,12 +18845,52 @@ class _ValueNotModelled(_IsoNotModelled):
         self.msg, self.where = msg, where
 
     def _refuse(self, *args):
-        raise MagmaError(self.msg, self.where)
+        raise _Refusal(self.msg, self.where)
 
     __repr__ = __str__ = __call__ = _refuse
 
 
 _NO_ISOMORPHISM = _multi([False, _NOVAL])
+
+
+class _SubgroupData(_ValueNotModelled):
+    """A sequence of subgroup records cannot be hashed."""
+
+    _lazy_magma_type = _lazy_ext_type = "SeqEnum"
+    __hash__ = _ValueNotModelled._refuse
+    _message = "using subgroup records beyond their known fields is not supported yet"
+
+
+class _SubgroupRecord(MRec):
+    """A read-only view of the known fields. Never show a partial format."""
+
+    def __init__(self, order, subgroup, where):
+        self.vals = {"order": order, "subgroup": subgroup}
+        self.where = where
+
+    def _refuse(self):
+        raise _Refusal(_SubgroupData._message, self.where)
+
+    @property
+    def fmt(self):
+        self._refuse()
+
+    def _field(self, name, pos):
+        if not isinstance(name, str) or name not in self.vals:
+            self._refuse()
+        return name
+
+    def _get(self, name, pos=None):
+        value = super()._get(name, pos)
+        if value is None:
+            raise _Refusal("choosing a subgroup representative is not supported yet")
+        return value
+
+    def _set(self, name, v, pos=None):
+        self._refuse()
+
+    def _copy(self, depth=0):
+        return self
 
 
 def _iso_result(b):

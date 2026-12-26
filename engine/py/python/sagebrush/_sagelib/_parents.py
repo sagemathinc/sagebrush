@@ -1067,7 +1067,9 @@ class ParentMethods:
             return False   # a finite domain is a field
         B = self.base_ring()
         if B is not self and B != self:
-            return B.is_integral_domain()
+            while not hasattr(B, "is_integral_domain") and not B.is_field():
+                B = B.base_ring()  # (RR['z'])
+            return not hasattr(B, "is_integral_domain") or B.is_integral_domain()
         return True
 
     def _all_names_(self):

@@ -3,7 +3,9 @@ the perm_group operation Sage mode's PermutationGroup uses too):
 PermutationGroup< n | ... >, sub< G | ... >, Alt(n), CyclicGroup(n), and the
 invariants of any permutation group (Sym(n) and DihedralGroup(n) included):
 Order, #, Ngens, G.i, membership and coercion, eq and subset, Orbits, Orbit,
-Stabilizer, IsTransitive, IsAbelian, IsSolvable, DerivedSubgroup.
+Stabilizer, IsTransitive, IsAbelian, IsSolvable, DerivedSubgroup,
+DirectProduct, Center, Normalizer, SylowSubgroup and records from
+NormalSubgroups and Subgroups.
 
 lib/_magma.py's intrinsics call into this module, loaded the first time one
 is used, so Magma mode's start doesn't carry it.
@@ -12,8 +14,9 @@ What is Magma's and what is Sagebrush's (checked against Magma 2.18-5):
 orders, orbits (each point's orbit in the order Magma lists it), and every
 yes/no answer are Magma's; so are the generators of PermutationGroup, sub,
 Alt(n) and CyclicGroup(n), and when a group prints its order (once Magma
-would know it).  The generators of a group Sagebrush computes (Stabilizer,
-DerivedSubgroup) are Sagebrush's own: the same group, other generators."""
+would know it). Stabilizer and DerivedSubgroup expose the engine's
+generators. Sylow subgroups, centers, normalizers and subgroup records
+keep their generators private except for the trivial group's empty set."""
 
 import _magma as _m
 from _magma import MagmaError, MSeq, MSet, _MPerm, _MSymGroup, _MDihedralGroup, _global_name, _order_text
@@ -130,6 +133,17 @@ def _sym_gens(n):
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
 
 
+def _private(G):
+    """Whether G's generators are a choice made here (a computed subgroup's, or of what is made from one)."""
+    return isinstance(G, MPermGroup) and G.computed and bool(G.gens)
+
+
+def _refuse_private(G):
+    """For an operation whose answer shows which generators, or which of the conjugate subgroups, were chosen."""
+    if isinstance(G, MPermGroup):
+        G.public_gens()
+
+
 def _used(G):
     """G's generators as image tuples, used by an operation after which Magma prints a Sym(n) with them: Orbit, Orbits,
     Stabilizer, DerivedSubgroup, IsAbelian, IsEven, IsOdd, and G given as a generator (not IsTransitive, IsSolvable, Index,
@@ -200,9 +214,12 @@ class MPermGroup:
     _lazy_magma_type = "GrpPerm"
     _lazy_ext_type = "GrpPerm"
 
-    def __init__(self, n, gens, order=None, kind="Permutation group", up=None):
+    def __init__(self, n, gens, order=None, kind="Permutation group", up=None, computed=False):
         self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
         self.up = up  # (the group it was made in as a subgroup, sub< G | ... >'s G; None for one made alone)
+        self.computed = computed
+        if computed and order == 1:
+            self.gens = []
 
     @property
     def n(self):
@@ -211,15 +228,21 @@ class MPermGroup:
         show_points(self)
         return self._n
 
+    def public_gens(self):
+        if self.computed and self.gens:
+            raise _m._Refusal("access to generators of a computed subgroup is not supported yet")
+        return self.gens
+
     def __repr__(self):
         show_points(self)
+        gens = self.public_gens()
         name = _global_name(self)
         # (once its order is known to be n!, Magma names it the symmetric group; of degree 1, never)
         kind = "Symmetric group" if self.n > 1 and self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
-        lines.extend(generator_lines(self, lambda: self.gens))
+        lines.extend(generator_lines(self, lambda: gens))
         return "\n".join(lines)
 
     def __hash__(self):
@@ -237,7 +260,8 @@ class MPermGroup:
         return _MPerm(self, tuple(range(1, self._n + 1)))
 
     def _magma_gen(self, i):
-        return generator(self, self.gens, i)
+        # (the identity needs no generators, so a computed subgroup has it too)
+        return generator(self, [] if _m._int(i) and i == 0 else self.public_gens(), i)
 
     def _has(self, images):
         return bool(_call(["contains"], self._n, self.gens, g=[x - 1 for x in images])["contains"])
@@ -590,7 +614,7 @@ def construct(n, gens, pos=None):
     # first, as one collection, before any is made)
     _admit_points((len(gens) + 1) * n)
     ims = _generators(_MSymGroup(n), gens, "PermutationGroup< ... >", pos)
-    return _m._multi([MPermGroup(n, ims), _MapNotModelled("PermutationGroup")])
+    return _m._multi([MPermGroup(n, ims, computed=any(_private(g) for g in gens)), _MapNotModelled("PermutationGroup")])
 
 
 def sub(G, gens, pos=None):
@@ -602,7 +626,7 @@ def sub(G, gens, pos=None):
         gens = gens[0]
     _admit_points((len(gens) + 1) * G._n)
     ims = _generators(G, gens, "sub< ... >", pos)
-    H = MPermGroup(G._n, ims, up=G)
+    H = MPermGroup(G._n, ims, up=G, computed=any(_private(g) for g in gens))
     return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
 
 
@@ -634,6 +658,7 @@ def _images(G, B, images, pos):
 
 
 def hom(G, B, images, pos):
+    _refuse_private(G)
     _admit_points((len(images) + 1) * (G._n + B._n))
     images = [B._magma_coerce(x) for x in images]
     table = _images(G, B, [x.images for x in images], pos)
@@ -679,7 +704,7 @@ def quotient(G, gens, pos):
 
     if any(coset[_product(r, h)] != i for i, r in enumerate(reps, 1) for h in hs):
         return _m._unsupported("quo", pos)
-    Q = MPermGroup(index, [action(g) for g in gs], index)
+    Q = MPermGroup(index, [action(g) for g in gs], index, computed=_private(G))
     Q.quotient = Q
     return _m._multi([Q, _m._MNaturalMap(G, Q, rule=lambda x: _MPerm(Q, action(x.images)))])
 
@@ -729,6 +754,7 @@ def orbit(G, x):
     show_points(G)
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
         raise MagmaError("Cannot apply permutation to this object", "'Orbit'", True, _m._call_pos("Orbit"))
+    _refuse_private(G)
     _used(G)
     return _gset(_orbit_points(G, x))
 
@@ -737,6 +763,7 @@ def orbits(G):
     """Magma's order: by size, then by the least point, each from its least
     point."""
     show_points(G)
+    _refuse_private(G)
     _used(G)
     seen, orbs = set(), []
     for x in range(1, G.n + 1):
@@ -761,6 +788,7 @@ def stabilizer(G, x, name="Stabilizer"):
     show_points(G)
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
+    _refuse_private(G)
     _known(G)
     _used(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
@@ -788,7 +816,7 @@ def derived_subgroup(G):
     _known(G)
     _used(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
+    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G, computed=_private(G))
 
 
 def is_even(G):
@@ -808,4 +836,202 @@ def is_solvable(G):
 
 
 def ngens(G):
+    if isinstance(G, MPermGroup):
+        return len(G.public_gens())
     return len(gens_of(G))
+
+
+
+def direct_product(G, H):
+    """The factors act independently on the first and second blocks."""
+    n = G.n + H.n
+    # Internal generators suffice for the product, even if either factor's
+    # presentation is unknown. Do not expose those through the product.
+    computed = _private(G) or _private(H)
+    a, b = gens_of(G), gens_of(H)
+    _admit_points(n * (1 + len(a) + len(b)))
+    left, right = tuple(range(1, G.n + 1)), tuple(range(G.n + 1, n + 1))
+    gens = [g + right for g in a]
+    gens.extend(left + tuple(G.n + i for i in h) for h in b)
+    return MPermGroup(n, gens, order(G) * order(H), computed=computed)
+
+
+def _prime_count(m):
+    """The number of prime factors of m > 0, with multiplicity."""
+    k, p = 0, 2
+    while p * p <= m:
+        while m % p == 0:
+            m //= p
+            k += 1
+        p += 1
+    return k + (m > 1)
+
+
+class _SubgroupRecords(_m._SubgroupData):
+    """In Magma's order: by the number of prime factors of the subgroup's
+    order (with multiplicity), then by that order. For a tie or a non-singleton
+    conjugacy class we know the order but not Magma's representative."""
+
+    def __init__(self, n, rows, name):
+        super().__init__(self._message, "'%s'" % name)
+        self.n = n
+        self.rows = sorted(rows, key=lambda row: (_prime_count(row[0]), row[0]))
+
+    def __len__(self):
+        return len(self.rows)
+
+    def _magma_index(self, i):
+        if not _m._int(i) or not 1 <= i <= len(self.rows):
+            self._refuse()
+        size, gens = self.rows[i - 1]
+        tied = (i > 1 and self.rows[i - 2][0] == size) or (i < len(self.rows) and self.rows[i][0] == size)
+        group = None
+        if gens is not None and not tied:
+            group = MPermGroup(self.n, [tuple(x + 1 for x in g) for g in gens], size, computed=True)
+        return _m._SubgroupRecord(size, group, self.where)
+
+    _magma_contains = __iter__ = _m._ValueNotModelled._refuse
+
+
+class _SmallGroup:
+    """The multiplication table of a permutation group. Subgroups are sets
+    of indices into the engine's element list. Keep the table, elements
+    and subgroup search together within one collection allowance."""
+
+    def __init__(self, G):
+        m = order(G)
+        self.n, self.size = G.n, m
+        self.cells = m * (m + G.n)
+        _admit_points(self.cells)
+        _m._heap_admit(self.cells * _m._COLLECT_COST, "A permutation group and its multiplication table")
+        gens = list(dict.fromkeys(gens_of(G)))
+        _admit(G.n, gens)
+        from sage_permgroup import PermutationGroup
+        P = PermutationGroup([list(g) for g in gens], domain=range(1, G.n + 1))
+        self.elements = [g._im for g in P.list()]
+        self.index = {g: i for i, g in enumerate(self.elements)}
+        self.one = self.index[tuple(range(G.n))]
+        self.gens = [self.index[g] for g in P._gens]
+        # Compose permutations only for generator rows. Fill every other
+        # row by (x*g)*y = x*(g*y), in one lookup per table entry.
+        self.mul = [None] * m
+        self.mul[self.one] = list(range(m))
+        todo = []
+        for g in self.gens:
+            if g != self.one:
+                self.mul[g] = [self.index[tuple(b[i] for i in self.elements[g])] for b in self.elements]
+                todo.append(g)
+        while todo:
+            row = self.mul[todo.pop()]
+            for g in self.gens:
+                x = row[g]
+                if self.mul[x] is None:
+                    self.mul[x] = [row[i] for i in self.mul[g]]
+                    todo.append(x)
+        self.inv = [row.index(self.one) for row in self.mul]
+
+    def conjugate(self, h, x):
+        return self.mul[self.mul[self.inv[x]][h]][x]
+
+    def closure(self, gens):
+        seen, todo = {self.one}, [self.one]
+        while todo:
+            row = self.mul[todo.pop()]
+            for g in gens:
+                x = row[g]
+                if x not in seen:
+                    seen.add(x)
+                    todo.append(x)
+        return frozenset(seen)
+
+    def group(self, members):
+        """Keep only generators which enlarge the subgroup."""
+        gens, H = [], {self.one}
+        for x in members:
+            if x not in H:
+                gens.append(x)
+                H = self.closure(gens)
+        return MPermGroup(self.n, [tuple(i + 1 for i in self.elements[g]) for g in gens], len(H), computed=True)
+
+    def center(self):
+        return self.group(x for x, row in enumerate(self.mul) if all(row[g] == self.mul[g][x] for g in self.gens))
+
+    def normalizer(self, H):
+        gens = [self.index.get(tuple(i - 1 for i in h)) for h in dict.fromkeys(gens_of(H))]
+        if None in gens:
+            raise MagmaError("Normalizer outside the ambient group is not supported yet", "'Normalizer'")
+        members = self.closure(gens)
+        return self.group(x for x in range(self.size) if all(self.conjugate(h, x) in members for h in gens))
+
+    def sylow(self, p):
+        # In a Sylow p-group containing H, a proper H is strictly smaller
+        # than its normalizer. Adjoin an element of order p modulo H.
+        H, gens = {self.one}, []
+        # Start with (1,...,p) when present. In Sym(4) the transposition
+        # (1,2) selects the unique Sylow 2-subgroup preserving 12 | 34.
+        if p <= self.n:
+            cycle = tuple(range(1, p)) + (0,) + tuple(range(p, self.n))
+            if cycle in self.index:
+                gens.append(self.index[cycle])
+                H = self.closure(gens)
+        while (self.size // len(H)) % p == 0:
+            for x in range(self.size):
+                if x in H or any(self.conjugate(h, x) not in H for h in gens):
+                    continue
+                y = x
+                for _ in range(p - 1):
+                    y = self.mul[y][x]
+                if y in H:
+                    gens.append(x)
+                    H = self.closure(gens)
+                    break
+            else:
+                raise MagmaError("SylowSubgroup for this group is not supported yet", "'SylowSubgroup'")
+        return self.group(gens)
+
+    def subgroups(self, normal):
+        """Extend one representative per conjugacy class by one element
+        at a time. Mark every conjugate, so a class is visited only once.
+        A singleton class is exactly a normal subgroup."""
+        _admit_points(self.cells + self.size)
+        trivial = frozenset([self.one])
+        seen, todo = {trivial}, [(trivial, [])]
+        # Keep references to the admitted permutations. Counting needs no
+        # extra copies of their images and the records need no group table.
+        rows = [(1, [])]
+        while todo:
+            H, gens = todo.pop()
+            # Elements in H*x give the same extension of H.
+            remaining = set(range(self.size)) - H
+            while remaining:
+                x = remaining.pop()
+                remaining.difference_update(self.mul[h][x] for h in H)
+                more = gens + [x]
+                K = self.closure(more)
+                if K in seen:
+                    continue
+                todo.append((K, more))
+                before = len(seen)
+                self.mark_conjugates(K, seen)
+                singleton = len(seen) == before + 1
+                if singleton or not normal:
+                    rows.append((len(K), [self.elements[g] for g in more] if singleton else None))
+        name = "NormalSubgroups" if normal else "Subgroups"
+        return _SubgroupRecords(self.n, rows, name)
+
+    def mark_conjugates(self, K, seen):
+        # Reserve one row of membership slots per subgroup before keeping
+        # it. This also bounds the number of one-element extensions tried.
+        orbit = []
+
+        def add(L):
+            if L not in seen:
+                _admit_points(self.cells + (len(seen) + 1) * self.size)
+                seen.add(L)
+                orbit.append(L)
+
+        add(K)
+        while orbit:
+            L = orbit.pop()
+            for g in self.gens:
+                add(frozenset(self.conjugate(h, g) for h in L))

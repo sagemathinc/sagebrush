@@ -1954,7 +1954,7 @@ class PermutationGroup:
         gens = self.gens()
         if i is None:
             if len(gens) != 1:
-                raise ValueError("specify a generator index")
+                raise ValueError("you must specify which generator you want")
             return gens[0]
         return gens[i]
 
@@ -3484,7 +3484,7 @@ class _Projective(_Named):
 
     def gen(self, i=None):
         if i is None:
-            raise ValueError("specify a generator index")
+            raise ValueError("you must specify which generator you want")
         return self.gens()[i]
 
     def _contains_images(self, im):

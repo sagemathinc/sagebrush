@@ -89,6 +89,22 @@ def _canon_vals(vals):
     return vals.astype(np.float32 if single else np.float64)
 
 
+def _in_order(m, n, key, vals, rows=None):
+    """the m-by-n sparse matrix of the values at increasing column-major positions (in these rows, if known); zeros
+    dropped"""
+    keep = vals != 0
+    if not np.all(keep):
+        key, vals, rows = key[keep], vals[keep], None if rows is None else rows[keep]
+    if key.size > n:
+        # (each column's start found among the positions: several times faster than their quotients, counted)
+        jc = np.searchsorted(key, np.arange(n + 1, dtype=_I) * m).astype(_I)
+        rows = key - np.repeat(np.arange(n, dtype=_I) * m, np.diff(jc)) if rows is None else rows
+    else:
+        cols = key // m if m else key
+        jc, rows = _jc(cols, n), key - cols * m
+    return _new(m, n, jc, np.array(rows, dtype=_I), np.array(_canon_vals(vals)))
+
+
 def make(m, n, rows, cols, vals, combine="sum"):
     """an m-by-n sparse matrix from coordinates (0-based) and values: values
     at the same place summed (or-ed when logical), or with combine="last" the
@@ -122,12 +138,8 @@ def make(m, n, rows, cols, vals, combine="sum"):
                     with np.errstate(over="ignore"):
                         vals = vals.astype(dt)
                 key = uk
-        keep = vals != 0
-        if not np.all(keep):
-            key, vals = key[keep], vals[keep]
-        rows, cols = key % m, key // m
-    vals = _canon_vals(vals)
-    return _new(m, n, _jc(cols, n), np.array(rows, dtype=_I), np.array(vals))
+        return _in_order(m, n, key, vals)
+    return _new(m, n, np.zeros(n + 1, dtype=_I), np.array(rows, dtype=_I), np.array(vals))
 
 
 def from_full(v, name="sparse"):
@@ -143,13 +155,38 @@ def from_full(v, name="sparse"):
     n, m = a.shape
     if a.dtype.kind == "c" and not np.any(a.imag):
         a = np.array(a.real)
-    nz = np.nonzero(a)  # (stored transposed: column by column, each column's rows in order)
-    return _new(m, n, _jc(nz[0].astype(_I), n), nz[1].astype(_I), _canon_vals(np.array(a[nz])))
+    total = int(np.count_nonzero(a))
+    if total == 0:
+        return _new(m, n, np.zeros(n + 1, dtype=_I), np.zeros(0, dtype=_I), _canon_vals(np.zeros(0, dtype=a.dtype)))
+    if total == a.size:
+        # (no zero at all, cos's usual result: every row of every column)
+        return _new(m, n, np.arange(n + 1, dtype=_I) * m, np.tile(np.arange(m, dtype=_I), n), _canon_vals(np.array(a.reshape(-1))))
+    if a.size < 1 << 12:
+        nz = np.nonzero(a)  # (stored transposed: column by column, each column's rows in order)
+        return _new(m, n, _jc(nz[0].astype(_I), n), nz[1].astype(_I), _canon_vals(np.array(a[nz])))
+    # (by a mask, some columns at a time: several times faster than nonzero, its index arrays and their count)
+    step = min(n, max(1, (1 << 20) // m))
+    rows, at = np.tile(np.arange(m, dtype=_I), step), np.arange(step * m, dtype=_I)
+    jc, ir, pr = np.zeros(n + 1, dtype=_I), np.empty(total, dtype=_I), np.empty(total, dtype=a.dtype)
+    p = 0
+    for j in range(0, n, step):
+        b = a[j:j + step].reshape(-1)
+        mask = b != 0
+        key = at[:b.size][mask]
+        k = b.size // m
+        jc[j:j + k + 1] = np.searchsorted(key, np.arange(k + 1, dtype=_I) * m) + p
+        ir[p:p + key.size] = rows[:b.size][mask]
+        pr[p:p + key.size] = b[mask]
+        p += key.size
+    return _new(m, n, jc, ir, _canon_vals(pr))
 
 
 def zeros(m, n, like=None):
     """an all-zero m-by-n sparse matrix, of the class of like (a sparse matrix) or double"""
     dt = like.pr.dtype if type(like) is Sparse else np.float64
+    if type(like) is Sparse and dt.kind == "c":
+        # (no imaginary part to keep: real, as make's result is)
+        dt = np.float32 if dt == np.complex64 else np.float64
     return _new(m, n, np.zeros(n + 1, dtype=_I), np.zeros(0, dtype=_I), np.zeros(0, dtype=dt))
 
 
@@ -365,6 +402,9 @@ def index(S, args):
         if a is COLON:
             return reshape(S, total, 1)
         idx, idims, _ = _m._ivec(a, total, -1, False)
+        if idx.size == 0 and type(a) is not _m.Char and _m._isnumlike(a) and _is_scalar(a):
+            # (the index is one false: 0-by-0, as a full matrix gives, _matlab's _positions)
+            return zeros(0, 0, S)
         out = _vec_out((S.m, S.n), idims, idx.size)
         if len(out) > 2:
             raise _err("N-dimensional sparse arrays are not supported.")
@@ -373,10 +413,10 @@ def index(S, args):
         pc = np.minimum(p, max(key.size - 1, 0))
         found = (p < key.size) & (key[pc] == idx) if key.size else np.zeros(idx.size, dtype=bool)
         k = np.nonzero(found)[0].astype(_I)
-        r0 = out[0]
-        return make(out[0], out[1], k % r0 if r0 else k, k // r0 if r0 else k, S.pr[pc[found]])
+        return _in_order(out[0], out[1], k, S.pr[pc[found]])
     for k in range(2, len(args)):
-        idx, _, _ = _m._ivec(args[k], 1, k, False)
+        if _m._ivec(args[k], 1, k, False)[0].size != 1:
+            raise _err("N-dimensional sparse arrays are not supported.")
     I = _m._ivec(args[0], S.m, 0, False)[0] if args[0] is not COLON else None
     J = _m._ivec(args[1], S.n, 1, False)[0]
     return _submatrix(S, I, J)
@@ -418,8 +458,10 @@ def _submatrix(S, I, J):
 def reshape(S, m, n):
     if m * n != S.m * S.n:
         raise _err("Number of elements must not change. Use [] as one of the size inputs to automatically calculate the appropriate size for that dimension.", "MATLAB:getReshapeDims:notSameNumel")
-    key = _keys(S)
-    return make(m, n, key % m if m else key, key // m if m else key, S.pr)
+    if n == 1 and S.pr.size == m:
+        return _new(m, 1, np.array([0, m], dtype=_I), np.arange(m, dtype=_I), _canon_vals(S.pr))
+    # (the positions stay in order: nothing to sort)
+    return _in_order(m, n, _keys(S), S.pr)
 
 
 def columns(S):
@@ -450,6 +492,8 @@ def _rhs_values(v, cls):
     a = _m._farr(full(v) if type(v) is Sparse else v).reshape(-1)
     if cls == "logical":
         if a.dtype.kind == "c":
+            if np.any(a.imag):
+                raise _err("Complex values cannot be converted to logicals.", "MATLAB:nologicalcomplex")
             a = a.real
         if np.any(np.isnan(a)):
             raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
@@ -461,34 +505,55 @@ def assign(S, args, v):
     """S(args) = v: sparse, its class kept (complex if a complex value goes in)"""
     args = [index_arg(a) for a in args]
     cls = class_(S)
+    if S.m == 0 and S.n == 0 and cls == "double" and _m.class_(v) in ("single", "logical"):
+        # ([] takes the class of what is assigned into it)
+        cls = _m.class_(v)
+        S = _zeros_of(0, 0, cls)
     vals = _rhs_values(v, cls)
     dims = (S.m, S.n)
+    # (an empty matrix and a subscript that selects nothing: only the size can change)
+    none = _m._empty_selection(dims, args)
     try:
-        nd = _m._grow_dims(dims, args, _m._dims(v))
+        nd = _m._grow_dims(dims, args, _m._dims(v)) if none is None else _m._grow_empty(dims, none, _m._dims(v))
     except _m.MatlabError as e:
         if e.identifier == "MATLAB:indexed_matrix_cannot_be_resized":
             raise _err("In an assignment  A(I) = B, a matrix A cannot be resized.", "MATLAB:indexed_matrix_cannot_be_resized")
         raise
+    while len(nd) > 2 and nd[-1] == 1:
+        nd = nd[:-1]  # (S(i, j, 1) = v)
     if len(nd) > 2:
         raise _err("N-dimensional sparse arrays are not supported.")
     m, n = nd
-    if len(args) == 1:
+    if none is not None:
+        tk, out = np.zeros(0, dtype=_I), [0]
+    elif len(args) == 1:
         a = args[0]
         if a is COLON:
             tk = np.arange(m * n, dtype=_I)
         else:
             tk, _, _ = _m._ivec(a, m * n, -1, True)
     else:
-        for k in range(2, len(args)):
-            _m._ivec(args[k], 1, k, False)
-        I = np.arange(m, dtype=_I) if args[0] is COLON else _m._ivec(args[0], m, 0, True)[0]
-        J = np.arange(n, dtype=_I) if args[1] is COLON else _m._ivec(args[1], n, 1, True)[0]
-        tk = (J.reshape((-1, 1)) * m + I.reshape((1, -1))).reshape(-1)
+        more = [_m._ivec(args[k], 1, k, False)[0].size for k in range(2, len(args))]
+        I, J = (None if a is COLON else _m._ivec(a, k, i, True)[0] for i, (a, k) in enumerate(zip(args, nd)))
+        out = [m if I is None else I.size, n if J is None else J.size] + more
+        if _m._prod(out) == 0:
+            tk = np.zeros(0, dtype=_I)  # (nothing selected: no colon's subscripts made)
+        else:
+            I, J = np.arange(m, dtype=_I) if I is None else I, np.arange(n, dtype=_I) if J is None else J
+            tk = (J.reshape((-1, 1)) * m + I.reshape((1, -1))).reshape(-1)
+            if any(k != 1 for k in more):
+                tk = np.tile(tk, _m._prod(more))
     if vals.size != 1 and vals.size != tk.size:
         if vals.size == 0 and len(args) == 1:
             raise _err("In an assignment  A(I) = B, the number of elements in B and I must be the same.",
                        "MATLAB:index_assign_element_count_mismatch")
         raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
+    if vals.size > 1 and len(args) > 1:
+        # (the sizes must agree but for dimensions of 1, not only the counts, as for a full matrix)
+        vd = _m._dims(v)
+        if [k for k in out if k != 1] != [k for k in vd if k != 1]:
+            raise _err("Unable to perform assignment because the size of the left side is %s and the size of the right side is %s."
+                       % ("-by-".join(str(k) for k in out), "-by-".join(str(k) for k in vd)), "MATLAB:subsassigndimmismatch")
     # the old nonzeros, where nothing is assigned, and the assigned values (the last one at a place)
     old = _cols(S) * m + S.ir
     keep = ~np.isin(old, tk) if tk.size else np.ones(old.size, dtype=bool)
@@ -501,7 +566,8 @@ def assign(S, args, v):
             dt = np.result_type(ov.dtype if ov.size else np.float64, new.dtype)
             if dt.kind == "b":
                 dt = np.float64
-            ov, new = ov.astype(dt), new.astype(dt)
+            # (nothing kept: no old values to convert, a complex one's imaginary part to discard)
+            ov, new = ov.astype(dt) if ov.size else np.zeros(0, dtype=dt), new.astype(dt)
     keys = np.concatenate([old[keep], tk])
     allv = np.concatenate([ov, new])
     r = make(m, n, keys % m if m else keys, keys // m if m else keys, allv, combine="last")
@@ -519,7 +585,10 @@ def delete(S, args):
         a = args[0]
         if a is COLON:
             return zeros(0, 0, S)
-        R = np.unique(_m._ivec(a, m * n, -1, False)[0])
+        R = np.unique(_m._del_ivec(a, m * n, -1)[0])
+        if R.size == 0:
+            # (nothing deleted: S keeps its size)
+            return S
         keep = ~np.isin(key, R)
         k = key[keep] - np.searchsorted(R, key[keep])
         total = m * n - R.size
@@ -530,12 +599,15 @@ def delete(S, args):
     which = [k for k, arg in enumerate(args) if arg is not COLON]
     if len(which) > 1:
         raise _err("A null assignment can have only one non-colon index.", "MATLAB:badnullassign")
-    for k in range(2, len(args)):
-        _m._ivec(args[k], 1, k, False)
-    if not which or which[0] >= 2:
+    if not which:
         return zeros(0, n, S)
     k = which[0]
-    R = np.unique(_m._ivec(args[k], d[k], k, False)[0])
+    R = np.unique(_m._del_ivec(args[k], d[k] if k < 2 else 1, k)[0])
+    if R.size == 0:
+        return S
+    if k >= 2:
+        # (the one page deleted: m-by-n-by-0)
+        raise _err("N-dimensional sparse arrays are not supported.")
     rows, cols = S.ir, _cols(S)
     sub = rows if k == 0 else cols
     keep = ~np.isin(sub, R)
@@ -556,16 +628,11 @@ def cat(vals, dim):
         raise _err("The following error occurred converting from double to %s:\nAttempt to convert to unimplemented sparse type" % cls, "MATLAB:UnableToConvert")
     parts = [v for v in vals if _m._numel(v) != 0]
     if not parts:
-        v = next(v for v in vals if type(v) is Sparse)
         dims = [_m._dims(x) for x in vals if tuple(_m._dims(x)) != (0, 0)]
-        if not dims:
-            return v
         # (their sizes joined; of sizes that do not fit, 0-by-0)
-        m, n = (0, 0) if not _m._empties_fit(vals, dim) else (sum(d[0] for d in dims), dims[0][1]) if dim == 1 else \
+        m, n = (0, 0) if not dims or not _m._empties_fit(vals, dim) else (sum(d[0] for d in dims), dims[0][1]) if dim == 1 else \
             (dims[0][0], sum(d[1] for d in dims))
-        none = np.zeros(0, dtype=np.int64)
-        r = make(m, n, none, none, np.zeros(0, dtype=bool if cls == "logical" else np.float64))
-        return _cast(r, cls) if cls != "logical" else r
+        return _zeros_of(m, n, cls)
     mats = [_as_sparse(v) for v in parts]
     for A in mats[1:]:
         if (dim == 2 and A.m != mats[0].m) or (dim == 1 and A.n != mats[0].n):
@@ -743,6 +810,8 @@ def _native(name, a, b, cls):
     """a ⊕ b on the sparse storage, when the result is sparse and that is exact; else None"""
     sa, sb = type(a) is Sparse, type(b) is Sparse
     same = _m._dims(a) == _m._dims(b)
+    # (single by single: single arithmetic at each step, as _matlab's _elementwise does)
+    mul = _m._mul_single if cls == "single" and "double" not in (_m.class_(a), _m.class_(b)) else _m._mul
     if name in ("plus", "minus") and sa and sb and same:
         rows = np.concatenate([a.ir, b.ir])
         cols = np.concatenate([_cols(a), _cols(b)])
@@ -755,7 +824,7 @@ def _native(name, a, b, cls):
         S, k = (a, b) if sa else (b, a)
         z = _scalar_value(k)
         if _finite(z):
-            return _with(S, _m._mul(_fvals(S), np.array([z])), cls)
+            return _with(S, mul(_fvals(S), np.array([z])), cls)
         return None
     if name in ("rdivide", "ldivide") and (sa if name == "rdivide" else sb):
         S, k = (a, b) if name == "rdivide" else (b, a)
@@ -767,11 +836,11 @@ def _native(name, a, b, cls):
     if name == "times" and same:
         if sa and sb:
             keys, va, vb = _union(a, b)
-            return _from_keys(a.m, a.n, keys, _m._mul(va, vb), cls)
+            return _from_keys(a.m, a.n, keys, mul(va, vb), cls)
         S, F = (a, b) if sa else (b, a)
         f = _m._farr(F).reshape(-1)
         if np.all(np.isfinite(f)):
-            return _with(S, _m._mul(_fvals(S), f[_keys(S)]), cls)
+            return _with(S, mul(_fvals(S), f[_keys(S)]), cls)
         return None
     if name == "power" and sa and type(b) is not Sparse and _is_scalar(b):
         z = _scalar_value(b)
@@ -971,6 +1040,8 @@ def unop(name, a):
     vals = a.pr.real if a.pr.dtype.kind == "c" else a.pr
     if vals.dtype.kind == "f" and np.any(np.isnan(vals)):
         raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
+    if vals.size == a.m * a.n:
+        return _zeros_of(a.m, a.n, "logical")  # (no zero in S, as in ~isnan(S))
     return from_full(np.logical_not(full_arr(a) != 0))
 
 
@@ -1043,9 +1114,23 @@ def _reduced(S, d, vals):
     return make(1, 1, z, z, vals)
 
 
+def _stored(S, d):
+    """how many nonzeros (NaN among them) each column (d = 1), each row (2) or all of S ("all") has: without a look at
+    each where the column starts, or a matrix without zeros, tell it"""
+    if d == "all":
+        return np.array([S.pr.size], dtype=_I)
+    if d == 1:
+        return np.diff(S.jc)
+    if S.pr.size == S.m * S.n:
+        return np.full(S.m, S.n, dtype=_I)
+    return np.bincount(S.ir, minlength=S.m)
+
+
 def sum_(S, d):
     v = _fvals(S)
-    if d == "all":
+    if islogical(S):
+        r = _reduced(S, d, _stored(S, d).astype(np.float64))
+    elif d == "all":
         r = _reduced(S, d, np.array([_group_sum(np.zeros(v.size, dtype=_I), v, 1)[0]]))
     else:
         r = _reduced(S, d, _group_sum(_cols(S) if d == 1 else S.ir, v, S.n if d == 1 else S.m))
@@ -1062,18 +1147,16 @@ def _not_nan(v):
 def anyall(S, d, is_all):
     v = S.pr
     if is_all:
-        nz = np.ones(v.size, dtype=bool)
-    else:
-        nz = _not_nan(v)
+        # (a NaN counts as nonzero)
+        return _reduced(S, d, _stored(S, d) == (S.m * S.n if d == "all" else S.m if d == 1 else S.n))
+    if v.dtype.kind == "b" or np.all(_not_nan(v)):
+        return _reduced(S, d, _stored(S, d) > 0)
+    nz = _not_nan(v)
     if d == "all":
-        g, size, full_n = np.zeros(v.size, dtype=_I), 1, S.m * S.n
-    elif d == 1:
-        g, size, full_n = _cols(S), S.n, S.m
+        g, size = np.zeros(v.size, dtype=_I), 1
     else:
-        g, size, full_n = S.ir, S.m, S.n
-    cnt = np.bincount(g[nz], minlength=size) if g.size else np.zeros(size, dtype=_I)
-    vals = (cnt == full_n) if is_all else (cnt > 0)
-    return _reduced(S, d, vals)
+        g, size = (_cols(S), S.n) if d == 1 else (S.ir, S.m)
+    return _reduced(S, d, np.bincount(g[nz], minlength=size) > 0)
 
 
 def diag_(S, k=0):
@@ -1162,7 +1245,8 @@ def _sum_b(nargout, x, *args):
             # dimension it would be 1-by-0)
             d = "all"
         if d is not None:
-            return x if d not in (1, 2, "all") else sum_(x, d)
+            # (along a higher dimension each element alone, a logical one as a double)
+            return _cast(x, "single" if class_(x) == "single" else "double") if d not in (1, 2, "all") else sum_(x, d)
     return _SPARSE_OUT_FN["sum"](nargout, x, *args)
 
 
@@ -1266,9 +1350,17 @@ _SPARSE_OUT = {
     "sortrows": (0,), "repelem": (0,), "fftshift": (0,), "ifftshift": (0,), "bounds": (0, 1),
     "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
-# (those whose later arguments are counts, a dimension or columns)
-_DATA_ONLY = {"sortrows", "repelem", "fftshift", "ifftshift", "bounds"}
 _SPARSE_OUT_FN = {}
+
+
+def _keeps_sparse(name, args):
+    """whether the matrix computed on is sparse: a sparse size, dimension, order or spacing alone gives a full result"""
+    if name in ("max", "min", "dot", "cross"):
+        # (max(A, [], dim): the [] is no operand)
+        return _has_sparse(args[:1] if name in ("max", "min") and len(args) > 2 and _m._numel(args[1]) == 0 else args[:2])
+    if name in ("trapz", "cumtrapz") and (len(args) == 3 or len(args) == 2 and not (_is_scalar(args[1]) and _m._numel(args[0]) > 1)):
+        return type(args[1]) is Sparse  # (after the spacing or the points)
+    return type(args[0]) is Sparse
 
 
 def _chol_partial_rows(R11, S, q, lower):
@@ -1311,14 +1403,17 @@ def _sparse_out(name):
         elif name == "qr" and len(args) > 1 and type(args[1]) is not Sparse and not _m._istext(args[1]) \
                 and not _m._qr_econ_flag(args[1]):
             keep = (1,)  # ([C, R] = qr(S, B): C = Q'*B is full for a full B)
-        multi = type(r) is list
-        outs = r if multi else [r]
-        if name in _DATA_ONLY and type(args[0]) is not Sparse:
-            keep = ()  # (a sparse count, dimension or column beside full data)
-        outs = [from_full(o) if k in keep and _m._isnumlike(o) and _m.class_(o) in ("double", "single", "logical")
-                and len(_m._dims(o)) == 2 else o for k, o in enumerate(outs)]
-        return outs if multi else outs[0]
+        return _sparse_results(r, keep) if _keeps_sparse(name, args) else r
     return g
+
+
+def _sparse_results(r, keep):
+    """a full built-in's results, those numbered in keep made sparse"""
+    multi = type(r) is list
+    outs = r if multi else [r]
+    outs = [from_full(o) if k in keep and _m._isnumlike(o) and _m.class_(o) in ("double", "single", "logical")
+            and len(_m._dims(o)) == 2 else o for k, o in enumerate(outs)]
+    return outs if multi else outs[0]
 
 
 def blkdiag_b(nargout, *args):
@@ -2050,6 +2145,15 @@ def _svd_b(nargout, x, *args):
 
 
 def _norm_b(nargout, x, p=None):
+    if type(x) is Sparse and class_(x) == "single":
+        # (of single values: summed in double, the result single)
+        r = _norm(nargout, x, p)
+        with np.errstate(over="ignore"):
+            return _finish(r, "single")
+    return _norm(nargout, x, p)
+
+
+def _norm(nargout, x, p):
     if type(x) is Sparse:
         vec = x.m == 1 or x.n == 1
         two = p is None or (not _m._istext(p) and _m._scalar(p) == 2)
@@ -2890,6 +2994,152 @@ def _xor(nargout, a, b):
     return _FULL["xor"](nargout, a, b)
 
 
+def _fvals_full(S):
+    a = full_arr(S)
+    return a.astype(np.float64) if a.dtype.kind == "b" else a
+
+
+def _by_blocks(mats, n, fn, over=0):
+    """the sparse matrix of n columns that fn gives, computed on full matrices, some columns at a time (about 2^20
+    elements), so that neither a full matrix nor a full result is ever whole; for the columns j to k of the result fn
+    takes the columns j to k + over of each of mats, stored transposed. For matrices with many nonzeros faster than
+    work on the nonzeros, which must be put in order"""
+    m = mats[0].m
+    if m * (n + over) <= 1 << 20:
+        return from_full(fn(*[_fvals_full(S) for S in mats]))
+    step = max(1, (1 << 20) // max(m, 1), over)
+    parts = []
+    for j in range(0, n, step):
+        k = min(j + step, n) + over
+        blocks = []
+        for S in mats:
+            p, q = int(S.jc[j]), int(S.jc[k])
+            a = np.zeros((k - j) * m, dtype=np.float64 if islogical(S) else S.pr.dtype)
+            a[np.repeat(np.arange(k - j, dtype=_I) * m, np.diff(S.jc[j:k + 1])) + S.ir[p:q]] = S.pr[p:q]
+            blocks.append(a.reshape((k - j, m)))
+        parts.append(from_full(fn(*blocks)))
+    if len(parts) == 1:
+        return parts[0]
+    at = np.cumsum([0] + [P.pr.size for P in parts])
+    jc = np.concatenate([np.zeros(1, dtype=_I)] + [P.jc[1:] + at[i] for i, P in enumerate(parts)])
+    return _new(parts[0].m, n, jc.astype(_I), np.concatenate([P.ir for P in parts]), _canon_vals(np.concatenate([P.pr for P in parts])))
+
+
+def _hypot_s(f, nargout, *args):
+    """hypot: sparse for two sparse operands, computed on their nonzeros when the sizes agree; full for a mixed pair"""
+    if len(args) != 2 or type(args[0]) is not Sparse or type(args[1]) is not Sparse:
+        return f(nargout, *_fulls(args))
+    a, b = args
+    if (a.m, a.n) != (b.m, b.n) or islogical(a) or islogical(b):
+        return from_full(f(nargout, full(a), full(b)))  # (for logical ones hypot's refusal)
+    if (a.pr.size + b.pr.size) * 10 >= a.m * a.n:
+        return _by_blocks((a, b), a.n, lambda x, y: _m._arr(f(nargout, _m._box(x), _m._box(y))))
+    keys, va, vb = _union(a, b)
+    # (each operand in its own class: single arithmetic for a single one, as for full matrices)
+    va, vb = (_m._box(v.astype(x.pr.dtype).reshape((1, -1))) for v, x in ((va, a), (vb, b)))
+    r = f(nargout, va, vb)
+    return _from_keys(a.m, a.n, keys, _m._arr(r).reshape(-1), _m.class_(r))
+
+
+def _keeping(name, keep):
+    """the results numbered in keep are sparse, computed on the full matrix"""
+    def on(f, nargout, *args):
+        r = f(nargout, *_fulls(args))
+        return _sparse_results(r, keep) if _keeps_sparse(name, args) else r
+    return on
+
+
+_diff_full = _keeping("diff", (0,))
+# (diff works by blocks of full columns from one nonzero in 12 up at order 1, in 36 at order 2, and so on, as each order
+# works on the nonzeros of the one before: measured for n = 200 to 2000)
+DIFF_BLOCKS = 6
+
+
+def _diff_s(f, nargout, x, n=1.0, dim=None):
+    """diff of a sparse matrix, without the full one; what else diff takes and refuses is the full one's"""
+    if type(x) is Sparse and not _m._istext(n) and not _m._istext(dim):
+        # (the order and the dimension read as the full one reads them: of any class, an empty order 1)
+        order = 1 if _m._numel(n) == 0 else _m._int_arg(index_arg(n))
+        d = _m._default_dim((x.m, x.n)) if dim is None else _m._int_arg(index_arg(dim))
+        size = x.m if d == 1 else x.n if d == 2 else 0
+        if order == 0 and d >= 1:
+            return x
+        if 1 <= size <= order:
+            return _zeros_of(0 if d == 1 else x.m, 0 if d == 2 else x.n, "single" if class_(x) == "single" else "double")
+        if 1 <= order < size:
+            x = _cast(x, "double") if islogical(x) else x
+            if x.pr.size * order * (order + 1) * DIFF_BLOCKS >= x.m * x.n:
+                def fn(a):
+                    with np.errstate(invalid="ignore", over="ignore"):
+                        for _ in range(order):
+                            a = np.diff(a, axis=2 - int(d))
+                    return a
+                return _by_blocks((x,), x.n, fn) if d == 1 else _by_blocks((x,), x.n - order, fn, order)
+            for _ in range(order):
+                # (each element once in the difference it ends and once, negated, in the one it begins)
+                size -= 1
+                m, nn = (size, x.n) if d == 1 else (x.m, size)
+                rows, cols = x.ir, _cols(x)
+                hi, lo = (rows > 0, rows < size) if d == 1 else (cols > 0, cols < size)
+                key = cols * m + rows
+                key = np.concatenate([key[hi] - (1 if d == 1 else m), key[lo]])
+                rows = np.concatenate([rows[hi] - 1 if d == 1 else rows[hi], rows[lo]])
+                vals = np.concatenate([x.pr[hi], -x.pr[lo]])
+                at = np.argsort(key, kind="stable")
+                key, vals, rows = key[at], vals[at], rows[at]
+                two = np.flatnonzero(key[1:] == key[:-1])
+                if two.size:
+                    with np.errstate(invalid="ignore", over="ignore"):
+                        vals[two] += vals[two + 1]
+                    once = np.ones(key.size, dtype=bool)
+                    once[two + 1] = False
+                    key, vals, rows = key[once], vals[once], rows[once]
+                x = _in_order(m, nn, key, vals, rows)
+            return x
+    return _diff_full(f, nargout, x, n, *(() if dim is None else (dim,)))
+
+
+def _dims_moved(f, nargout, x, *args):
+    """ipermute and shiftdim: by permute and reshape, which keep a sparse matrix sparse"""
+    return f(nargout, x, *_fulls(args))
+
+
+def _shiftdim_s(f, nargout, x, *args):
+    """shiftdim: as _dims_moved; with new leading dimensions the result has more than two, so it is full"""
+    n = _fulls(args[:1])
+    if type(x) is Sparse and n and _m._isnumlike(n[0]) and _m._numel(n[0]) == 1 and _m._scalar(n[0]).real < 0:
+        return _sparse_results(f(nargout, full(x), *_fulls(args)), (0,))
+    return _dims_moved(f, nargout, x, *args)
+
+
+def _bsxfun_s(f, nargout, *args):
+    """bsxfun: passed on to its function, whose result it gives, so that bsxfun(@plus, S, T) is S + T; beside an array of
+    more than two dimensions as the full matrix"""
+    return f(nargout, *(_fulls(args) if any(len(_m._dims(a)) > 2 for a in args) else args))
+
+
+def _pages_s(conj):
+    def on(f, nargout, *args):
+        # (a sparse matrix is one page)
+        return transpose(args[0], conj) if len(args) == 1 else f(nargout, *args)
+    return on
+
+
+def _no_sparse(name):
+    def on(f, nargout, *args):
+        raise _err("%s: the input cannot be sparse. Use full to convert it." % name)
+    return on
+
+
+# What a built-in does with sparse arguments, where that isn't its result for the full matrices: called by _expanding's
+# wrapper, only when an argument is sparse, so that full arguments go the same way whether or not this file is loaded.
+_ON_SPARSE = {"hypot": _hypot_s, "diff": _diff_s, "mode": _keeping("mode", (0, 1))}
+_ON_SPARSE.update((_n, _keeping(_n, (0,))) for _n in "cummax cummin trapz cumtrapz cross gammaln".split())
+_ON_SPARSE.update(bsxfun=_bsxfun_s, ipermute=_dims_moved, shiftdim=_shiftdim_s, pagetranspose=_pages_s(False), pagectranspose=_pages_s(True))
+# ("x cannot be sparse", each one's page)
+_ON_SPARSE.update((_n, _no_sparse(_n)) for _n in "erf erfc erfcx erfinv erfcinv".split())
+
+
 def _refusing(name, msg, ident):
     """a built-in MATLAB does not take sparse arguments to"""
     f = _full_fn(name)
@@ -2913,14 +3163,14 @@ _NATIVE = {
     "isreal": isreal_,
 }
 # built-ins that take a sparse matrix as it is: they ask only its size and
-# class, or pass it on
+# class, or pass it on (subsref and subsasgn index it)
 _PASS = set("""size numel length ndims isempty isscalar isvector ismatrix isrow iscolumn issquare class isa
 isnumeric isfloat islogical isinteger mustBeReal mustBeNonmissing ischar iscell isstruct isstring iscellstr isobject is_function_handle
 disp display feval struct cell deal isfield whos exist clear jsonencode anynan allfinite typecast
 height width isStringScalar convertStringsToChars convertCharsToStrings
 plus minus times rdivide ldivide power mtimes mrdivide mldivide mpower eq ne lt le gt ge and or not uminus uplus
 transpose ctranspose cat horzcat vertcat
-pcg minres gmres bicgstab lsqr eigs""".split())
+pcg minres gmres bicgstab lsqr eigs subsref subsasgn containers.Map""".split())
 _FULL = {}  # the built-ins as they were, for full arguments
 _active = [False]
 # (complex of sparse parts is sparse; the two validators ask whether the value is)
@@ -2934,6 +3184,10 @@ def _has_sparse(args):
     return False
 
 
+def _fulls(args):
+    return [full(a) if type(a) is Sparse else a for a in args]
+
+
 def _full_fn(name):
     """the built-in for full arguments; a lazy family's stub is looked up at each call, since late() puts the real one
     in its place"""
@@ -2943,13 +3197,17 @@ def _full_fn(name):
     return f
 
 
-def _expanding(b):
-    """a built-in that sees sparse arguments as the full matrices they stand for"""
+def _expanding(name, b):
+    """a built-in that sees sparse arguments as the full matrices they stand for, or does with them what _ON_SPARSE
+    says"""
     f = b.f
+    on = _ON_SPARSE.get(name)
 
     def g(nargout, *args):
         if _has_sparse(args):
-            args = [full(a) if type(a) is Sparse else a for a in args]
+            if on is not None:
+                return on(f, nargout, *args)
+            args = _fulls(args)
         return f(nargout, *args)
     g._expanding = True
     # (the built-in's documentation stays its own: the documentation search reads the built-in's function, which is
@@ -2970,7 +3228,7 @@ def activate():
             # when the family is loaded first (Codex on #17202: optimget(sparse(1e6,1e5)) must be MATLAB:minrhs)
             continue
         _FULL[name] = b.f
-        b.f = _expanding(b)
+        b.f = _expanding(name, b)
 
 
 def late(names):
@@ -2990,7 +3248,7 @@ def late(names):
         if b is None or name in _NATIVE or name in _PASS or getattr(b.f, "_expanding", False):
             continue
         _FULL[name] = b.f
-        b.f = _expanding(b)
+        b.f = _expanding(name, b)
 
 
 def _register():
