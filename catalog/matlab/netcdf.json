@@ -1,0 +1,1097 @@
+[
+  {
+    "name": "nccreate",
+    "kind": "function",
+    "signature": "nccreate(filename, varname)\nnccreate(filename, varname, Name, Value)",
+    "summary": "Creates a variable in a netCDF file, with the file, groups and dimensions it needs.",
+    "examples": [
+      {
+        "code": "if isfile('n1.nc'), delete('n1.nc'), end\nnccreate('n1.nc', 'h', 'Dimensions', {'x', 2, 't', Inf}, 'Datatype', 'single')\nncwrite('n1.nc', 'h', [1.5 2.5; 3 4])\nncread('n1.nc', 'h')",
+        "expected": "\nans =\n\n  2×2 single matrix\n\n    1.5000    2.5000\n    3.0000    4.0000\n\n"
+      }
+    ],
+    "differs": [
+      "A `Format` other than an existing file's is an error.",
+      "The messages of errors are Sagebrush's own, with the netCDF library's text where it has one, and have no identifiers."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "doc": "The options are `Dimensions` (`{'x', 10, 't', Inf}`; a length can be left out for a dimension that exists), `Datatype`, `Format` (`'netcdf4_classic'`, the default, `'netcdf4'`, `'classic'` or `'64bit'`), and in netCDF-4 files `FillValue`, `ChunkSize`, `DeflateLevel` and `Shuffle`. A name such as `'/grp/v'` puts the variable in a group and makes a new file `'netcdf4'`.",
+    "see_also": [
+      "ncwrite",
+      "ncread",
+      "ncdisp"
+    ]
+  },
+  {
+    "name": "ncwrite",
+    "kind": "function",
+    "signature": "ncwrite(filename, varname, vardata)\nncwrite(filename, varname, vardata, start)\nncwrite(filename, varname, vardata, start, stride)",
+    "summary": "Writes data to a variable of a netCDF file, from the start or from a given place on.",
+    "examples": [
+      {
+        "code": "if isfile('n2.nc'), delete('n2.nc'), end\nnccreate('n2.nc', 'v', 'Dimensions', {'x', 5}, 'FillValue', 0)\nncwrite('n2.nc', 'v', [7 8], 2, 2)\nncread('n2.nc', 'v')'",
+        "expected": "\nans =\n\n   NaN     7   NaN     8   NaN\n\n"
+      }
+    ],
+    "differs": [
+      "Data with fractions for an integer variable without those attributes are refused: round them first. With them the scaled values are rounded, as a conversion of class does.",
+      "Numbers out of the variable's range, and NaN for an integer variable without a fill value, are errors."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "doc": "Unlimited dimensions grow as needed. For a variable with `add_offset`, `scale_factor` or `_FillValue`, the offset is subtracted, the result divided by the factor, and `NaN` written as the fill value.",
+    "see_also": [
+      "nccreate",
+      "ncread",
+      "ncwriteatt"
+    ]
+  },
+  {
+    "name": "ncread",
+    "kind": "function",
+    "signature": "vardata = ncread(source, varname)\nvardata = ncread(source, varname, start, count)\nvardata = ncread(source, varname, start, count, stride)",
+    "summary": "Reads a variable of a netCDF file, or a part of it.",
+    "examples": [
+      {
+        "code": "if isfile('n3.nc'), delete('n3.nc'), end\nnccreate('n3.nc', 'v', 'Dimensions', {'x', 2, 'y', 3}, 'Datatype', 'int32')\nncwrite('n3.nc', 'v', [1 2 3; 4 5 6])\nncread('n3.nc', 'v', [2 1], [1 Inf], [1 2])",
+        "expected": "\nans =\n\n  1×2 int32 row vector\n\n   4   6\n\n"
+      }
+    ],
+    "differs": [
+      "Only files are read: a URL (OPeNDAP or `#mode=bytes`) is refused.",
+      "NC_INT64 and NC_UINT64 values beyond 2^53 are refused.",
+      "Types that netCDF defines itself (variable length, enum, compound, opaque) and chunks compressed with anything but deflate are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "doc": "The class is the one that matches the variable's type; a variable with `_FillValue`, `scale_factor` or `add_offset` is read as double, with these applied and `NaN` for the fill value. `start` counts from 1, and `Inf` in `count` reads to the end.",
+    "see_also": [
+      "ncwrite",
+      "ncreadatt",
+      "ncdisp"
+    ]
+  },
+  {
+    "name": "ncwriteatt",
+    "kind": "function",
+    "signature": "ncwriteatt(filename, location, attname, attvalue)\nncwriteatt(filename, location, attname, attvalue, \"Datatype\", dtype)",
+    "summary": "Creates or changes an attribute of a variable, a group or a whole netCDF file ('/').",
+    "examples": [
+      {
+        "code": "if isfile('n4.nc'), delete('n4.nc'), end\nnccreate('n4.nc', 'v')\nncwriteatt('n4.nc', 'v', 'units', 'mm')\nncreadatt('n4.nc', 'v', 'units')",
+        "expected": "\nans =\n\n    'mm'\n\n"
+      }
+    ],
+    "differs": [
+      "Text with characters that aren't ASCII needs the type `\"string\"` in a netcdf4 file; as `\"char\"` it is refused.",
+      "Attributes of more than 64 KB in netCDF-4 files are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "ncreadatt"
+    ]
+  },
+  {
+    "name": "ncreadatt",
+    "kind": "function",
+    "signature": "attvalue = ncreadatt(source, location, attname)",
+    "summary": "Reads an attribute of a variable, a group or a whole netCDF file ('/').",
+    "examples": [
+      {
+        "code": "if isfile('n5.nc'), delete('n5.nc'), end\nnccreate('n5.nc', 'v')\nncwriteatt('n5.nc', '/', 'levels', int16([3; 5]))\nncreadatt('n5.nc', '/', 'levels')",
+        "expected": "\nans =\n\n  1×2 int16 row vector\n\n   3   5\n\n"
+      }
+    ],
+    "differs": [
+      "Only files are read: a URL (OPeNDAP or `#mode=bytes`) is refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "doc": "Vectors are rows.",
+    "see_also": [
+      "ncwriteatt"
+    ]
+  },
+  {
+    "name": "ncdisp",
+    "kind": "function",
+    "signature": "ncdisp(source)\nncdisp(source, location)\nncdisp(source, location, dispFormat)",
+    "summary": "Shows the dimensions, variables, attributes and groups of a netCDF file.",
+    "examples": [
+      {
+        "code": "try, ncdisp('none.nc'), catch e, disp(e.message), end",
+        "expected": "Could not open file 'none.nc': no such file.\n"
+      }
+    ],
+    "differs": [
+      "Only files are read: a URL (OPeNDAP or `#mode=bytes`) is refused.",
+      "How attributes with several numbers or strings, and one group by itself, are laid out is Sagebrush's own: the documentation shows none."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "doc": "`dispFormat` `\"min\"` leaves out the attributes and dimensions.",
+    "see_also": [
+      "ncread",
+      "ncreadatt"
+    ]
+  },
+  {
+    "name": "netcdf.create",
+    "kind": "function",
+    "signature": "ncid = netcdf.create(filename, cmode)",
+    "summary": "Creates a netCDF file and gives its identifier; the file is then in define mode.",
+    "examples": [
+      {
+        "code": "n = netcdf.create('c.nc', 'NETCDF4');\nnetcdf.inqFormat(n)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'FORMAT_NETCDF4'\n\n"
+      }
+    ],
+    "differs": [
+      "The forms with an initial size and a chunk size are refused.",
+      "The messages of errors are Sagebrush's own, with the netCDF library's text where it has one, and have no identifiers."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.open",
+      "netcdf.close"
+    ]
+  },
+  {
+    "name": "netcdf.open",
+    "kind": "function",
+    "signature": "ncid = netcdf.open(source)\nncid = netcdf.open(source, mode)",
+    "summary": "Opens a netCDF file for reading, or with 'WRITE' for reading and writing.",
+    "examples": [
+      {
+        "code": "if isfile('m.nc'), delete('m.nc'), end\nnccreate('m.nc', 'h');\nn = netcdf.open('m.nc');\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'h'\n\n"
+      }
+    ],
+    "differs": [
+      "Only files are read: a URL (OPeNDAP or `#mode=bytes`) is refused.",
+      "The form with a chunk size is refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.create",
+      "netcdf.close"
+    ]
+  },
+  {
+    "name": "netcdf.close",
+    "kind": "function",
+    "signature": "netcdf.close(ncid)",
+    "summary": "Writes what is left to write and closes a netCDF file.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.close(n)",
+        "expected": ""
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.open"
+    ]
+  },
+  {
+    "name": "netcdf.abort",
+    "kind": "function",
+    "signature": "netcdf.abort(ncid)",
+    "summary": "Closes a netCDF file without the definitions made since it entered define mode; a file just created is removed.",
+    "examples": [
+      {
+        "code": "n = netcdf.create('ab.nc', 'CLOBBER');\nnetcdf.abort(n)\nexist('ab.nc')",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.reDef"
+    ]
+  },
+  {
+    "name": "netcdf.endDef",
+    "kind": "function",
+    "signature": "netcdf.endDef(ncid)\nnetcdf.endDef(ncid, h_minfree, v_align, v_minfree, r_align)",
+    "summary": "Ends define mode, so that data can be written.",
+    "examples": [
+      {
+        "code": "n = netcdf.create('c.nc', 'CLOBBER');\nv = netcdf.defVar(n, 'v', 'NC_INT', []);\nnetcdf.endDef(n)\nnetcdf.putVar(n, v, 6)\nnetcdf.getVar(n, v)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n  int32\n\n   6\n\n"
+      }
+    ],
+    "differs": [
+      "The four tuning parameters are accepted and have no effect."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.reDef"
+    ]
+  },
+  {
+    "name": "netcdf.reDef",
+    "kind": "function",
+    "signature": "netcdf.reDef(ncid)",
+    "summary": "Puts an open netCDF file into define mode.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.reDef(n)\nnetcdf.renameVar(n, 0, 'height')\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'height'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.endDef"
+    ]
+  },
+  {
+    "name": "netcdf.sync",
+    "kind": "function",
+    "signature": "netcdf.sync(ncid)",
+    "summary": "Writes the state of an open netCDF file to the disk.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, 1:4)\nnetcdf.sync(n)\nncread(f, 'h')'\nnetcdf.close(n)",
+        "expected": "\nans =\n\n  1×4 int16 row vector\n\n   1   2   3   4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.close"
+    ]
+  },
+  {
+    "name": "netcdf.setFill",
+    "kind": "function",
+    "signature": "old_mode = netcdf.setFill(ncid, new_mode)",
+    "summary": "Turns the filling of new data with fill values on ('FILL') or off ('NOFILL').",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.setFill(n, 'NOFILL')\nnetcdf.setFill(n, 'FILL')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     0\n\n\nans =\n\n   256\n\n"
+      }
+    ],
+    "differs": [
+      "Without filling, what was never written is 0."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.defVarFill"
+    ]
+  },
+  {
+    "name": "netcdf.setDefaultFormat",
+    "kind": "function",
+    "signature": "oldFormat = netcdf.setDefaultFormat(newFormat)",
+    "summary": "Sets the format of the files that netcdf.create makes when its mode names none.",
+    "examples": [
+      {
+        "code": "netcdf.setDefaultFormat('NC_FORMAT_64BIT')\nnetcdf.setDefaultFormat('NC_FORMAT_CLASSIC')",
+        "expected": "\nans =\n\n     1\n\n\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.create"
+    ]
+  },
+  {
+    "name": "netcdf.inq",
+    "kind": "function",
+    "signature": "[ndims, nvars, ngatts, unlimdimid] = netcdf.inq(ncid)",
+    "summary": "Counts the dimensions, variables and global attributes of a netCDF file, and gives its unlimited dimension (-1 if there is none).",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[d, v, a, u] = netcdf.inq(n)\nnetcdf.close(n)",
+        "expected": "\nd =\n\n     1\n\n\nv =\n\n     1\n\n\na =\n\n     0\n\n\nu =\n\n    -1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqFormat",
+    "kind": "function",
+    "signature": "format = netcdf.inqFormat(ncid)",
+    "summary": "Gives the format of an open netCDF file.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqFormat(n)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'FORMAT_NETCDF4'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqLibVers",
+    "kind": "function",
+    "signature": "libvers = netcdf.inqLibVers",
+    "summary": "Gives the version of the netCDF library whose behaviour these functions follow.",
+    "examples": [
+      {
+        "code": "netcdf.inqLibVers",
+        "expected": "\nans =\n\n    '4.9.3'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush has code of its own and no netCDF library; the version is the one MATLAB R2026b has."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.getConstant",
+    "kind": "function",
+    "signature": "val = netcdf.getConstant(param_name)",
+    "summary": "Gives the value of a constant of the netCDF library; the name can be in lowercase and without NC_.",
+    "examples": [
+      {
+        "code": "netcdf.getConstant('NC_GLOBAL')\nnetcdf.getConstant('short')",
+        "expected": "\nans =\n\n    -1\n\n\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "The constants are those that the functions here use, and the first error numbers; others are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.getChunkCache",
+    "kind": "function",
+    "signature": "[csize, nelems, premp] = netcdf.getChunkCache()",
+    "summary": "Gives the default chunk cache settings.",
+    "examples": [
+      {
+        "code": "netcdf.setChunkCache(1e6, 101, 0.5)\n[c, n, p] = netcdf.getChunkCache()",
+        "expected": "\nc =\n\n     1000000\n\n\nn =\n\n   101\n\n\np =\n\n    0.5000\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are kept and have no effect on Sagebrush's own cache."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.setChunkCache"
+    ]
+  },
+  {
+    "name": "netcdf.setChunkCache",
+    "kind": "function",
+    "signature": "netcdf.setChunkCache(csize, nelems, premp)",
+    "summary": "Sets the default chunk cache settings.",
+    "examples": [
+      {
+        "code": "netcdf.setChunkCache(1e6, 101, 0.5)\nnetcdf.getChunkCache()",
+        "expected": "\nans =\n\n     1000000\n\n"
+      }
+    ],
+    "differs": [
+      "The settings are kept and have no effect on Sagebrush's own cache."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.getChunkCache"
+    ]
+  },
+  {
+    "name": "netcdf.defGrp",
+    "kind": "function",
+    "signature": "childGrpID = netcdf.defGrp(parentGroupId, childGroupName)",
+    "summary": "Creates a group in a netcdf4 file.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqGrpNameFull(g)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    '/day1'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.inqGrps"
+    ]
+  },
+  {
+    "name": "netcdf.inqGrps",
+    "kind": "function",
+    "signature": "childGrps = netcdf.inqGrps(ncid)",
+    "summary": "Gives the identifiers of the groups in a file or group.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nisequal(netcdf.inqGrps(n), g)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqNcid",
+    "kind": "function",
+    "signature": "gid = netcdf.inqNcid(ncid, gname)",
+    "summary": "Gives the identifier of a group, from its name.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqNcid(n, 'day1') == g\nnetcdf.close(n)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqGrpName",
+    "kind": "function",
+    "signature": "groupName = netcdf.inqGrpName(ncid)",
+    "summary": "Gives the name of a group.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqGrpName(n)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    '/'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqGrpNameFull",
+    "kind": "function",
+    "signature": "groupName = netcdf.inqGrpNameFull(ncid)",
+    "summary": "Gives the name of a group with those of the groups it is in.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqGrpNameFull(netcdf.defGrp(netcdf.defGrp(n, 'a'), 'b'))\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    '/a/b'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqGrpParent",
+    "kind": "function",
+    "signature": "parentGroupID = netcdf.inqGrpParent(ncid)",
+    "summary": "Gives the identifier of the group that a group is in.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqGrpParent(g) == n\nnetcdf.close(n)",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqDim",
+    "kind": "function",
+    "signature": "[dimname, dimlen] = netcdf.inqDim(ncid, dimid)",
+    "summary": "Gives the name and length of a dimension.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[d, k] = netcdf.inqDim(n, 0)\nnetcdf.close(n)",
+        "expected": "\nd =\n\n    'x'\n\n\nk =\n\n     4\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqDimID",
+    "kind": "function",
+    "signature": "dimid = netcdf.inqDimID(ncid, dimname)",
+    "summary": "Gives the identifier of a dimension, from its name.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqDimID(n, 'x')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqDimIDs",
+    "kind": "function",
+    "signature": "dimIDs = netcdf.inqDimIDs(ncid)\ndimIDs = netcdf.inqDimIDs(ncid, includeParents)",
+    "summary": "Gives the identifiers of the dimensions of a group, and with true of the groups it is in.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\ng = netcdf.defGrp(n, 'day1');\nnetcdf.inqDimIDs(g, true)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqUnlimDims",
+    "kind": "function",
+    "signature": "unlimdimids = netcdf.inqUnlimDims(ncid)",
+    "summary": "Gives the identifiers of the unlimited dimensions that a file or group sees.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqUnlimDims(n)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     []\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.renameDim",
+    "kind": "function",
+    "signature": "netcdf.renameDim(ncid, dimid, newName)",
+    "summary": "Changes the name of a dimension.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.renameDim(n, 0, 'row')\nnetcdf.inqDim(n, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'row'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.defVar",
+    "kind": "function",
+    "signature": "varid = netcdf.defVar(ncid, varname, xtype, dimids)",
+    "summary": "Creates a variable and gives its identifier.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_DOUBLE', 0)\nnetcdf.close(n)",
+        "expected": "\nv =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "Variable-length types (NC_VLEN) are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.putVar"
+    ]
+  },
+  {
+    "name": "netcdf.putVar",
+    "kind": "function",
+    "signature": "netcdf.putVar(ncid, varid, vardata)\nnetcdf.putVar(ncid, varid, start, vardata)\nnetcdf.putVar(ncid, varid, start, count, vardata)\nnetcdf.putVar(ncid, varid, start, count, stride, vardata)",
+    "summary": "Writes a variable, or the part that start (from 0), count and stride select.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, 1:4)\nnetcdf.putVar(n, 0, 2, 9)\nnetcdf.getVar(n, 0)'\nnetcdf.close(n)",
+        "expected": "\nans =\n\n  1×4 int16 row vector\n\n   1   2   9   4\n\n"
+      }
+    ],
+    "differs": [
+      "Fractions are dropped for integer types, as the netCDF library does; NaN for an integer type is an error.",
+      "Variable-length types (NC_VLEN) are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.getVar"
+    ]
+  },
+  {
+    "name": "netcdf.getVar",
+    "kind": "function",
+    "signature": "data = netcdf.getVar(ncid, varid)\ndata = netcdf.getVar(ncid, varid, start, count, stride)\ndata = netcdf.getVar(___, output_type)",
+    "summary": "Reads a variable, or the part that start (from 0), count and stride select.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putVar(n, 0, [5 6 7 8])\nnetcdf.getVar(n, 0, 1, 2, 'double')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     6\n     7\n\n"
+      }
+    ],
+    "differs": [
+      "NC_INT64 and NC_UINT64 values beyond 2^53 are refused.",
+      "Variable-length types (NC_VLEN) are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.putVar"
+    ]
+  },
+  {
+    "name": "netcdf.inqVar",
+    "kind": "function",
+    "signature": "[varname, xtype, dimids, natts] = netcdf.inqVar(ncid, varid)",
+    "summary": "Gives a variable's name, type, dimensions and number of attributes.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[v, t, d, a] = netcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "expected": "\nv =\n\n    'h'\n\n\nt =\n\n     3\n\n\nd =\n\n     0\n\n\na =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqVarID",
+    "kind": "function",
+    "signature": "varid = netcdf.inqVarID(ncid, varname)",
+    "summary": "Gives the identifier of a variable, from its name.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarID(n, 'h')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqVarIDs",
+    "kind": "function",
+    "signature": "varids = netcdf.inqVarIDs(ncid)",
+    "summary": "Gives the identifiers of the variables of a file or group.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarIDs(n)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.renameVar",
+    "kind": "function",
+    "signature": "netcdf.renameVar(ncid, varid, newName)",
+    "summary": "Changes the name of a variable.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.renameVar(n, 0, 'hh')\nnetcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'hh'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.defVarChunking",
+    "kind": "function",
+    "signature": "netcdf.defVarChunking(ncid, varid, storage, chunkSizes)",
+    "summary": "Sets how a variable of a netCDF-4 file is stored: 'CHUNKED' or 'CONTIGUOUS'.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarChunking(n, v, 'CHUNKED', 3)\n[s, c] = netcdf.inqVarChunking(n, v)\nnetcdf.close(n)",
+        "expected": "\ns =\n\n    'chunked'\n\n\nc =\n\n     3\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqVarChunking",
+    "kind": "function",
+    "signature": "[storage, chunkSizes] = netcdf.inqVarChunking(ncid, varid)",
+    "summary": "Gives how a variable is stored.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarChunking(n, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'contiguous'\n\n"
+      }
+    ],
+    "differs": [
+      "Default chunk sizes follow the netCDF library's; for chunks that would be over 16 MiB they can differ."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.defVarDeflate",
+    "kind": "function",
+    "signature": "netcdf.defVarDeflate(ncid, varid, shuffle, deflate, deflateLevel)",
+    "summary": "Sets the compression of a variable of a netCDF-4 file.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarDeflate(n, v, true, true, 7)\n[s, d, k] = netcdf.inqVarDeflate(n, v)\nnetcdf.close(n)",
+        "expected": "\ns =\n\n  logical\n\n   1\n\n\nd =\n\n  logical\n\n   1\n\n\nk =\n\n     7\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqVarDeflate",
+    "kind": "function",
+    "signature": "[shuffle, deflate, deflateLevel] = netcdf.inqVarDeflate(ncid, varid)",
+    "summary": "Gives the compression settings of a variable.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[s, d, k] = netcdf.inqVarDeflate(n, 0)\nnetcdf.close(n)",
+        "expected": "\ns =\n\n  logical\n\n   0\n\n\nd =\n\n  logical\n\n   0\n\n\nk =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.defVarFletcher32",
+    "kind": "function",
+    "signature": "netcdf.defVarFletcher32(ncid, varid, checksumSetting)",
+    "summary": "Turns the checksums of a variable of a netCDF-4 file on ('FLETCHER32') or off ('NOCHECKSUM').",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_INT', 0);\nnetcdf.defVarFletcher32(n, v, 'FLETCHER32')\nnetcdf.inqVarFletcher32(n, v)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'FLETCHER32'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqVarFletcher32",
+    "kind": "function",
+    "signature": "checksumSetting = netcdf.inqVarFletcher32(ncid, varid)",
+    "summary": "Gives whether a variable has checksums.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.inqVarFletcher32(n, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'NOCHECKSUM'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.defVarFill",
+    "kind": "function",
+    "signature": "netcdf.defVarFill(ncid, varid, noFillMode, fillValue)",
+    "summary": "Sets what stands where nothing was written to a variable, or turns filling off.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nv = netcdf.defVar(n, 'w', 'NC_DOUBLE', 0);\nnetcdf.defVarFill(n, v, false, -1)\nnetcdf.getVar(n, v)'\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    -1    -1    -1    -1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqVarFill",
+    "kind": "function",
+    "signature": "[noFillMode, fillValue] = netcdf.inqVarFill(ncid, varid)",
+    "summary": "Gives a variable's fill value, and whether filling is off.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\n[m, v] = netcdf.inqVarFill(n, 0)\nnetcdf.close(n)",
+        "expected": "\nm =\n\n  logical\n\n   0\n\n\nv =\n\n  int16\n\n   -32767\n\n"
+      }
+    ],
+    "differs": [
+      "NC_INT64 and NC_UINT64 values beyond 2^53 are refused. The default fill values of these types are such values."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.putAtt",
+    "kind": "function",
+    "signature": "netcdf.putAtt(ncid, varid, attname, attvalue)\nnetcdf.putAtt(ncid, varid, attname, attvalue, xtype)",
+    "summary": "Writes an attribute of a variable, or with NC_GLOBAL of the file or group.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.getAtt(n, 0, 'units')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'cm'\n\n"
+      }
+    ],
+    "differs": [
+      "Variable-length types (NC_VLEN) are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.getAtt"
+    ]
+  },
+  {
+    "name": "netcdf.getAtt",
+    "kind": "function",
+    "signature": "attrvalue = netcdf.getAtt(ncid, varid, attname)\nattrvalue = netcdf.getAtt(ncid, varid, attname, output_type)",
+    "summary": "Reads an attribute.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, -1, 'range', [0.5 9])\nnetcdf.getAtt(n, netcdf.getConstant('NC_GLOBAL'), 'range')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    0.5000    9.0000\n\n"
+      }
+    ],
+    "differs": [
+      "NC_INT64 and NC_UINT64 values beyond 2^53 are refused.",
+      "Variable-length types (NC_VLEN) are refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.putAtt"
+    ]
+  },
+  {
+    "name": "netcdf.inqAtt",
+    "kind": "function",
+    "signature": "[xtype, attlen] = netcdf.inqAtt(ncid, varid, attname)",
+    "summary": "Gives the type and length of an attribute.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\n[t, k] = netcdf.inqAtt(n, 0, 'units')\nnetcdf.close(n)",
+        "expected": "\nt =\n\n     2\n\n\nk =\n\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqAttID",
+    "kind": "function",
+    "signature": "attnum = netcdf.inqAttID(ncid, varid, attname)",
+    "summary": "Gives the number of an attribute, from its name.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.inqAttID(n, 0, 'units')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.inqAttName",
+    "kind": "function",
+    "signature": "attname = netcdf.inqAttName(ncid, varid, attnum)",
+    "summary": "Gives the name of an attribute, from its number.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.inqAttName(n, 0, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'units'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.renameAtt",
+    "kind": "function",
+    "signature": "netcdf.renameAtt(ncid, varid, oldName, newName)",
+    "summary": "Changes the name of an attribute.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.renameAtt(n, 0, 'units', 'unit')\nnetcdf.inqAttName(n, 0, 0)\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'unit'\n\n"
+      }
+    ],
+    "differs": [
+      "Renaming from or to `_FillValue` is refused."
+    ],
+    "status": "partial",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.delAtt",
+    "kind": "function",
+    "signature": "netcdf.delAtt(ncid, varid, attName)",
+    "summary": "Removes an attribute.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.delAtt(n, 0, 'units')\n[~, ~, ~, k] = netcdf.inqVar(n, 0)\nnetcdf.close(n)",
+        "expected": "\nk =\n\n     0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.copyAtt",
+    "kind": "function",
+    "signature": "netcdf.copyAtt(ncid_in, varid_in, attname, ncid_out, varid_out)",
+    "summary": "Copies an attribute to another variable or file.",
+    "examples": [
+      {
+        "code": "f = 'm.nc'; if isfile(f), delete(f), end\nnccreate(f, 'h', 'Dimensions', {'x', 4}, 'Format', 'netcdf4', 'Datatype', 'int16');\nn = netcdf.open(f, 'WRITE');\nnetcdf.putAtt(n, 0, 'units', 'cm')\nnetcdf.copyAtt(n, 0, 'units', n, -1)\nnetcdf.getAtt(n, -1, 'units')\nnetcdf.close(n)",
+        "expected": "\nans =\n\n    'cm'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "files"
+    ]
+  },
+  {
+    "name": "netcdf.defDim",
+    "kind": "function",
+    "signature": "dimid = netcdf.defDim(ncid, dimname, dimlen)",
+    "summary": "Refused: Sagebrush can't create a dimension this way yet.",
+    "examples": [
+      {
+        "code": "try, netcdf.defDim(65536, 'x', 3), catch e, disp(e.message), end",
+        "expected": "netcdf.defDim is not supported in Sagebrush yet. nccreate creates dimensions, with its Dimensions option.\n"
+      }
+    ],
+    "differs": [
+      "Always refused; `nccreate` creates dimensions, with its `Dimensions` option."
+    ],
+    "status": "stub-error",
+    "tags": [
+      "files"
+    ],
+    "see_also": [
+      "netcdf.inqDim"
+    ]
+  }
+]
