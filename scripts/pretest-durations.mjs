@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // GitHub's own job durations for the pretest shard plan (ci/pretest/controller.mjs planShards): the median minutes of
-// each ci.yml job's runs (one per matrix combination), from the last WINDOW successful ci.yml runs on any event, written
+// each ci.yml job's runs (one per matrix combination) and the slowest of them (slowest), from the last WINDOW successful ci.yml runs on any event, written
 // to ci/pretest/durations.json with the window it came from, and each job's timeout its samples ran under (the smallest
 // in the ci.yml of the window's runs, for each tier: timeout_minutes the short's, timeout_minutes_long the long's), so
 // planShards can tell a job whose timeout a later PR raised.  Refreshed by running this, never edited by hand (Dec 8).  Needs gh, signed in (the Actions API's job lists).
@@ -38,9 +38,10 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
       by.get(n).push(s);
     }
   }
-  const minutes = {}, samples = {};
+  const minutes = {}, slowest = {}, samples = {};
   for (const n of [...by.keys()].sort()) {
     minutes[n] = Math.round((median(by.get(n)) / 60) * 10) / 10;
+    slowest[n] = Math.round((Math.max(...by.get(n)) / 60) * 10) / 10;
     samples[n] = by.get(n).length;
   }
   const created = runs.map((r) => r.created_at).filter(Boolean).sort();
@@ -49,7 +50,7 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
     generated_at: now().toISOString(),
     source: `the last ${window} successful ci.yml runs of ${REPO}, any event: each job's median minutes per run (matrix combination)`,
     window: { runs: runs.length, first: created[0] ?? null, last: created.at(-1) ?? null, run_ids: runs.map((r) => r.id) },
-    minutes, samples,
+    minutes, slowest, samples,
     timeout_minutes: Object.fromEntries(Object.keys(timeouts).sort().map((n) => [n, timeouts[n]])),
     timeout_minutes_long: Object.fromEntries(Object.keys(timeoutsLong).sort().map((n) => [n, timeoutsLong[n]])),
   };
@@ -138,7 +139,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (runs.length < window) { console.error(`only ${runs.length} of ${window} runs could be read (${unread.length} unreadable): durations.json left as it was`); process.exit(1); }
   // (the timeouts the samples ran under: each run's own ci.yml, from this clone, else from GitHub; planned by this
   //  checkout's ci-local.py)
+  // (each distinct ci.yml is planned once: a plan takes seconds, and most runs of a window share theirs)
   const tmp = mkdtempSync(join(tmpdir(), "pretest-durations-"));
+  const planned = new Map();
   let timeouts;
   try {
     timeouts = windowTimeouts(runs, {
@@ -150,11 +153,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         return r.stdout;
       },
       plan: (text, long) => {
+        const key = `${long} ${text}`;
+        if (planned.has(key)) return planned.get(key);
         const wf = join(tmp, "ci.yml");
         writeFileSync(wf, text);
         const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(long ? ["--long"] : [])], { cwd: root, encoding: "utf8", env: { ...process.env, CI_LOCAL_WORKFLOW: wf } });
         if (r.status !== 0) throw new Error(`ci-local.py --list-json${long ? " --long" : ""} failed: ${String(r.stderr ?? r.error).trim().split("\n").pop()}`);
-        return JSON.parse(r.stdout);
+        planned.set(key, JSON.parse(r.stdout));
+        return planned.get(key);
       },
     });
   } catch (e) {
