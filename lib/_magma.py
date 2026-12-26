@@ -103,6 +103,8 @@ class MagmaError(Exception):
         self.blank = blank
         self.pos = pos  # (line, col) of the failing operation, if known
 
+    no_return = 0  # (_no_return's: 2, 1 once it has left its function, 0 when its call has taken it)
+
 
 class _Refusal(MagmaError):
     """An unmodelled value prevented a decision. Propagate
@@ -199,6 +201,7 @@ def _fninfo(f, label, line, names, procedure, opts=None):
     f._mframe = (label, line, _src[1], params)
     f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
+    f._mcount = -2 if procedure else len(params)  # (what _call compares with a call's: -2, always looked at)
     if opts is not None:
         # (the parameters it declares, Python names: a call's others are refused before it starts, _kw_check)
         f._mopts = frozenset(opts.split(",")) if opts else frozenset()
@@ -278,6 +281,10 @@ def _frame(e, f, loc, pos):
     loc = _refs_back(e, params, loc)
     if isinstance(e, _UserError) and e.at is None:
         return
+    if getattr(e, "no_return", 0):
+        e.no_return -= 1
+        if e.no_return:
+            return  # (the function it left: Magma lists the call no more)
     _frame_put(e, label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params], pos)
 
 
@@ -299,11 +306,11 @@ def _refs_back(e, params, loc):
 
 def _refs_given(e, refs, to):
     """After an error in a procedure called with references: the variables they are, to = (the top level's globals or
-    None, a name or None for each), given what the call left in them (_refs_back)."""
+    None, the call's place, a name or None for each), given what the call left in them (_refs_back)."""
     back, g = getattr(e, "_mback", None), to[0]
     if not back:
         return
-    got = {py: back[i] for i, py in zip(refs, to[1:]) if py is not None and i in back}
+    got = {py: back[i] for i, py in zip(refs, to[2:]) if py is not None and i in back}
     e._mback = {}
     if g is None:
         e._mpend = got  # (the function's that called: its handler or its try takes them)
@@ -10635,9 +10642,14 @@ def _refcall(*args, **kw):
     try:
         prog = _program_of(f)
         if _user_fn(prog):
-            for i in refs:
-                if i not in getattr(prog, "_mrefs", ()) and i < len(prog._mparams):
-                    raise MagmaError("Argument %d must be a value (not a variable reference)" % (i + 1), "procedure call", False, at)
+            at = at or to and to[1]
+            if len(args) != len(prog._mparams):
+                raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (len(args), len(prog._mparams)),
+                                 "procedure call", False, at)
+            for i in range(len(args)):
+                if (i in refs) != (i in getattr(prog, "_mrefs", ())):
+                    raise MagmaError("Argument %d must be a %s" % (i + 1, "value (not a variable reference)" if i in refs else "variable reference (use ~)"),
+                                     "procedure call", False, at)
         elif any(a is _UNASSIGNED for a in args):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
@@ -12742,6 +12754,7 @@ def _call(*args, **kw):
     # (the position and the callee taken from args, so that no name of this
     # function's can meet a parameter of the call's, f(1 : line := 6))
     pos, f, args = (args[0], args[1]), args[2], args[3:]
+    bare, _BARE[0] = _BARE[0], False
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if kw:
@@ -12752,6 +12765,9 @@ def _call(*args, **kw):
         if len(args) == 1 and not kw:
             raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(args[0]), _ext_type(f)), None, True, pos)
         raise MagmaError("Attempting to call something that is not callable", None, True, pos)
+    n = getattr(f, "_mcount", -1)
+    if n != len(args) and (n != -1 or isinstance(f, (_Cell, _CellCall))) and _user_fn(_program_of(f)):
+        _program_call(_program_of(f), len(args), pos, bare)
     _CALLPOS.append((pos, getattr(f, "__name__", None)))
     try:
         # (a func< >: its lambda called here, not through its wrapper (_func), and its frame put by this handler, so a
@@ -12762,6 +12778,8 @@ def _call(*args, **kw):
             # (a coercion map's, its inverse's and an inclusion's application error is said at the call's "(", as
             # Magma's)
             e.pos = e.pos or pos
+        elif e.no_return:
+            e.pos, e.no_return = pos, 0
         _call_frame(f, e, args, kw)
         raise
     except Exception as e:
@@ -12789,6 +12807,7 @@ def _call_bare(*args, **kw):
     "Runtime error in procedure call: Attempting to call something that is
     not callable" (inside anything else, no name)."""
     pos = (args[0], args[1])
+    _BARE[0] = True
     try:
         return _call(*args, **kw)
     except MagmaError as e:
@@ -12801,7 +12820,29 @@ def _call_bare(*args, **kw):
         raise
 
 
-_PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (")
+_PARAM_ERRORS = ("Parameter '", "No parameters are possible", "Number of arguments (", "No return statement", "Argument ")
+_BARE = [False]  # whether the call that _call is about to make is a whole statement (_call_bare)
+
+
+def _program_call(f, n, pos, bare):
+    """A call of the program's own f with n arguments, checked as Magma checks it before the program starts: their
+    count, a procedure called where a value is needed, and a value where the procedure takes a reference (bare: the
+    call is a whole statement)."""
+    if f._mproc and not bare:
+        raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
+    if n != len(f._mparams):
+        raise MagmaError("Number of arguments (%d) does not equal expected number of arguments (%d)" % (n, len(f._mparams)), None, True, pos)
+    refs = getattr(f, "_mrefs", None)
+    if refs:
+        raise MagmaError("Argument %d must be a variable reference (use ~)" % (refs[0] + 1), None, True, pos)
+
+
+def _no_return():
+    """The end of a function reached without a return: the error of the call (its place: _call's, or the statement's),
+    not of the function's body."""
+    e = MagmaError("No return statement executed in user-defined function", None, True)
+    e.no_return = 2
+    raise e
 
 
 def _located(name):
