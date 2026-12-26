@@ -344,7 +344,7 @@ export function startHost(o: HostOptions) {
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
-    registerMemoryVerbs(verbs, memory, globalNotes.signed);
+    registerMemoryVerbs(verbs, memory, globalNotes.has);
     registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }) });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);

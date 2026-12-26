@@ -442,7 +442,7 @@ try {
         const free = holds(1); await P.ev(`${YES}.click()`); await until(() => free.length === 1, 5000);
         await P.ev(`document.querySelector("dialog.sb-hosts-dlg[open] .sb-no").click()`);
         const [p, done] = wait(); logoutWait = p; const left = await leave(P);
-        const gone = await owner(P); free[0]();
+        const gone = await owner(P); ok(await seen(P, `JSON.parse(localStorage.getItem("sb-hosts-leaving"))?.gone === true`, 5000), "E-15: a sign-out begun: kept, and that what it deletes is gone", await P.ev(`localStorage.getItem("sb-hosts-leaving")`)); free[0]();
         ok(gone === null && await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-1"`, 5000), "E-15: Sign out with a question on its way: asked again, the site still says who is signed in", { gone, now: await owner(P) });
         done(); await left(); await seen(P, `!!document.querySelector(".sbacct-in") && !h.asking()`, 5000);
         ok((await owner(P)) === null, "E-15: …and once it has signed them out, whose the hosts were is gone", await owner(P));
@@ -635,6 +635,15 @@ try {
       const R = await ranOut(ROWS.slice(1)); await pairIn(R);
       ok((await has(R)) === "gone" && (await mark(R)) === null, "E-9d: …hosts have all of it: it goes, and nothing waits", [await has(R), await mark(R)]);
       await R.ev(`h.forget()`); acct = "acct-1";
+      // (a sign-out whose answer was lost: what was written after it, signed out, is for whoever signs in next to say)
+      for (const [n, gone, owner1, stays] of [["f", true, null, true], ["g", false, null, false], ["h", true, "acct-1", false]]) {
+        const S = await fresh(); signedIn = false; await put(S, ROWS);
+        await S.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1"${gone ? ", gone: true" : ""} })), ${owner1 ? `localStorage.setItem("sb-hosts-owner", "${owner1}")` : `localStorage.removeItem("sb-hosts-owner")`}, true)`);
+        await reload(S); const over1 = await seen(S, `localStorage.getItem("sb-hosts-leaving") === null`, 10_000), left = await has(S);
+        signedIn = true; acct = "acct-2"; await reload(S); await seen(S, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000);
+        ok(over1 && left === (stays ? "a" : "gone") && (await has(S)) === left && (!stays || (await mark(S)) === "1"), `E-9${n}: a sign-out whose answer was lost, ${gone ? "its deletion done" : "its deletion not known to be done"}${owner1 ? ", then the same person seen signed in" : ""}, then notes written: ${stays ? "they stay, and the next one to sign in is asked" : "they go"}`, [over1, left, await has(S), await mark(S)]);
+        await S.ev(`h.forget()`); await S.ev(`(localStorage.removeItem("sb-global-whose"), true)`); acct = "acct-1";
+      }
     }
     // (the same, in a page open since before the sign-in ended, and a second link open in another tab)
     {

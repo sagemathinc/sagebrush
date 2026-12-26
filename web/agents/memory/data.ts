@@ -4,7 +4,7 @@
 import { asker, askers, type Computers, NO_METHOD } from "../window/computers";
 import type { HostLink } from "../page/host-live";
 import type { Check } from "../../../host/src/checks/checks";
-import { byAge } from "../../../host/src/memory/read";
+import { byAge, forEvery } from "../../../host/src/memory/read";
 
 export type Note = {
   id: string; kind: string; scope: string; description: string; body: string; created: number; updated: number; version: number;
@@ -50,10 +50,13 @@ export function checksOf(n: Note): Check[] {
 }
 /** Kept, and not replaced or put away. */
 export const current = (h: Host, n: Note) => !n.archived && !replaced(h, n);
+/** A note for every host that's shown under one host, as this browser doesn't have it (yet): only the page's own is the
+ *  person's to change, and waits for them. */
+export const inPage = (h: Host, n: Pick<Note, "scope" | "kind">) => h.id !== EVERY && forEvery(n);
 /** What an agent wrote that holds only once the person says so: a decision or a word about them that it passed on, a new
  *  version of a note that isn't its own, a brief. */
 export function waits(h: Host, n: Note): "confirm" | "approve" | null {
-  if (!current(h, n)) return null;
+  if (inPage(h, n) || !current(h, n)) return null;
   if (n.kind === "brief") return approvedNow(n) ? null : "approve";
   if (n.untrusted || n.author.by === "person") return null;
   const old = n.replaces ? h.notes.get(n.replaces) : undefined;

@@ -135,7 +135,7 @@ export function openGlobal(o: GlobalOptions) {
     const m = (x: unknown): unknown => (typeof x === "string" ? scrubCredentials(x, known) : Array.isArray(x) ? x.map(m) : x);
     return Object.fromEntries(Object.entries(data).map(([k, x]) => [k, ["title", "text", "description", "body", "triggers"].includes(k) ? m(x) : x]));
   }
-  /** A record made here, by an agent of this host's (or this host's word that the person said it). `no`: told why there's
+  /** A record made here, by an agent of this host's. `no`: told why there's
    *  none. */
   function make(kind: Rec["kind"], of: string, data: object, by: Said, since = now(), no?: (why: string) => void): Kept | null {
     const k = made(kind, of, data, by, since, [], no);

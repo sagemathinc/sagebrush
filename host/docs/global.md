@@ -27,7 +27,7 @@ Memory shows these as one more place, "Every host", and so does the Board. The p
 
 There's no copy on Sagebrush's servers. Hosts don't talk to each other for this. **The open page carries records**: when it connects to a host each gives what the other lacks (`global.have`, `global.take`, `global.give`), and what's new goes on at once (`global.new`). A host that isn't connected is tried again by itself while the page is open.
 
-A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose. **A sign-in that has run out** leaves the copy as it is. If a first host is then paired with nobody signed in, only what no host has stays, shut: the page says how much there is, never what, and it's back when that account signs in. It goes when another account does.
+A sign-out clears the page's copy, as it does the page's hosts. If something in it is on no host yet, the person is asked first; also when the browser can't tell in 3 seconds, or can't read it. **What was written while nobody was signed in** is asked about at the next sign-in: "Are these yours?", with how many notes and posts there are and the first lines of three. Until the person answers, no host and no agent is given any of it, and nothing deletes it but their answer or a sign-out they choose. The same goes for what was written after a sign-out whose answer never came. **A sign-in that has run out** leaves the copy as it is. If a first host is then paired with nobody signed in, only what no host has stays, shut: the page says how much there is, never what, and it's back when that account signs in. It goes when another account does.
 
 Two browsers of the person's have each other's records through a host both are paired with.
 
@@ -50,7 +50,11 @@ The person's word (a decision or note of theirs, confirmed, pinned, approved, a 
 
 Anything else that claims to be the person's **waits**: agents are told it isn't confirmed. One press in Memory confirms a note: the page signs its own version of the words shown. For another browser of theirs, the person presses once for all it signed, after comparing a code of 20 letters and digits shown in both.
 
-**What the person did on one host alone** (an older page, or a confirmation given to one host) holds on that host and waits everywhere else. So does which older note a newer one replaced there. A version the person signs decides on every host.
+**No host can say it for them.** The person writes, confirms, pins, changes, hides and uploads what's global in the page, under "Every host", and the page signs it. A host's own verbs refuse these, and say where it's done; so do its board's, for a global thread. A record has no field in which a host could say that the person said something.
+
+A host's global notes from before there were records, also those the person wrote or confirmed there, become an agent's as the host starts, with every word they had. They wait for one press in the page.
+
+A global note that only one host has (one too large for a record, or a file the host didn't write) can be hidden there, and nothing else.
 
 **An agent's note the person changed.** A newer note of that agent's replaces it only once the person confirms it, and the agent can't put it away. If they only unpinned it, or put it away and brought it back, its words are still the agent's, so a newer one replaces it at once; but only the person puts it away.
 
