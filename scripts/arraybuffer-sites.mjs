@@ -364,8 +364,11 @@ export const GENERATED = {
       "scripts/agents-notices.mjs":
         "0d3aee62cdf29befbaa8ae944223661267dcac57a3a6897fb822581080cfba34",
 
+      "scripts/ascii-source.mjs":
+        "9734fb2acf90c9e4424e5d9b034533fe6068247f9ddce420b55932d56269ddf0",
+
       "scripts/build-cli.mjs":
-        "558a5d0a4d5822fe66d24a4e828f215ebc82234176ea71337e360ab6f5596891",
+        "eb323484bd96cc86fa96441647c60c694a7eca8c16d3798f29c71d3857fe37dd",
 
       "scripts/build-id.mjs":
         "147c4fa164bf8b76e1be83f4ce48caf720dfbc1b2bae6419c929e771038f7536",
@@ -380,7 +383,7 @@ export const GENERATED = {
         "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
 
       "scripts/lazy-lib.mjs":
-        "fd586ca34ffbdfdb0272dbd862e2978fb8a39e55fed212003196758e9f50ed28",
+        "68b1e4d9839074bc2f268aced05838751b816a7ac25abb51900da7d23bec8d20",
 
       "scripts/packages.mjs":
         "ce6c19776746fd2095f805bd3f9272d2f0b02db7df5fbac055af2d3baf761ede",

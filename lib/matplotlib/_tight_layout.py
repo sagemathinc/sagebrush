@@ -376,6 +376,10 @@ def _layout_input(ax, dpi):
     def label_at(a):
         t = labels.get(a)
         return None if t is None else (t._x if a == "x" else t._y, t._ha, t._va if t._va_given else ax._label_va(a), t._rotation, t._mode)
+
+    def reach(a, kind):
+        size, _, way, _ = ax._tick_geometry(a, kind)
+        return size * {"in": 0.0, "inout": 0.5, "out": 1.0}[way]
     # (a twin (twinx): its x axis not shown, its y axis on the right, as matplotlib's)
     twin = ax.__dict__.get("_twin_host") is not None
     # (tick labels turned a non-finite angle (nan, inf: nan mod 360) are left out, as matplotlib's layout leaves them,
@@ -390,16 +394,17 @@ def _layout_input(ax, dpi):
         xticks=xticks, yticks=yticks,
         xtick_labels=o.get("xtick_labels", True) is not False and math.isfinite(xrot),
         ytick_labels=o.get("ytick_labels", True) is not False and math.isfinite(yrot),
-        xtick_marks=True, ytick_marks=True,
+        xtick_marks=o.get("xtick_marks", True) is not False, ytick_marks=o.get("ytick_marks", True) is not False,
         xminor=xminor, yminor=yminor,
         # (minor tick marks turned off (tick_params(which='minor', bottom=False)) reach out by nothing)
         xminor_marks=o.get("xminor_marks", True) is not False, yminor_marks=o.get("yminor_marks", True) is not False,
         xminor_labels=o.get("xminor_labels", True) is not False, yminor_labels=o.get("yminor_labels", True) is not False,
         xminor_rot=float(o.get("_xminor_rotation") or 0) % 360, yminor_rot=float(o.get("_yminor_rotation") or 0) % 360,
-        xminor_len=float(rcParams["xtick.minor.size"]), yminor_len=float(rcParams["ytick.minor.size"]),
-        xminor_pad=float(rcParams["xtick.minor.pad"]), yminor_pad=float(rcParams["ytick.minor.pad"]),
-        xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
-        xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
+        # (their lengths as far as they reach out of the Axes)
+        xminor_len=reach("x", "minor"), yminor_len=reach("y", "minor"),
+        xminor_pad=ax._tick_geometry("x", "minor")[3], yminor_pad=ax._tick_geometry("y", "minor")[3],
+        xtick_len=reach("x", "major"), ytick_len=reach("y", "major"),
+        xtick_pad=ax._tick_geometry("x")[3], ytick_pad=ax._tick_geometry("y")[3],
         xtick_size=xtick, ytick_size=ytick,
         xtick_bold=ax._tick_weight("x") == "bold", ytick_bold=ax._tick_weight("y") == "bold",
         xminor_bold=ax._tick_weight("x", "minor") == "bold", yminor_bold=ax._tick_weight("y", "minor") == "bold",
