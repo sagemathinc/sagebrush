@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from peaks import V, done, measure  # noqa: E402
+from peaks import Late, V, done, measure, packed  # noqa: E402
 
 from _rill.adapt import RError  # noqa: E402
 from _rill.parts.linear import joined  # noqa: E402
@@ -39,7 +39,8 @@ for n in (60, 132):
     label = " of order %d" % n
     x = heavy(n)
     measure("solve, inverse" + label, call["solve"], [("a", x)])
-    measure("solve, wide b" + label, call["solve"], [("a", x), ("b", matrix(n, 2 * n))])
+    b = matrix(n, 2 * n)
+    measure("solve, wide b" + label, call["solve"], [("a", x), ("b", b if n == 60 else Late(packed(b)))])
     measure("det" + label, call["det"], [("x", x)])
     if n == 60:
         measure("solve, a vector" + label, call["solve"], [("a", x), ("b", V.dbl([rnd.random() for _ in range(n)]))])
@@ -48,6 +49,14 @@ for n in (60, 132):
         measure("solve, whole numbers" + label, call["solve"], [("a", whole)])
         measure("det, whole numbers" + label, call["det"], [("x", whole)])
     measure("chol2inv" + label, call["chol2inv"], [("x", upper(n))])
+for n, k in ((1, 20000), (2, 50000), (5, 6000), (10, 4000), (30, 900), (100, 200)):
+    x, b = heavy(n), matrix(n, k)
+    whole = measure("solve, order %d, %d columns" % (n, k), call["solve"], [("a", x), ("b", Late(packed(b)))])
+    if n == 2:                  # (the list made of a packed b is reserved until the end)
+        assert whole >= measure("solve, order 2, a list", call["solve"], [("a", x), ("b", Late(b))]) + 64 * n * k
+for kind, draw in (("integer", lambda: rnd.randint(-9, 9)), ("logical", lambda: rnd.random() < .5),
+                   ("character", lambda: "%.3f" % rnd.random()), ("complex", lambda: complex(rnd.random(), 1))):
+    measure("solve, order 2, wide b, " + kind, call["solve"], [("a", heavy(2)), ("b", Late(matrix(2, 8000, kind, draw)))])
 singular = heavy(60)
 singular.data[:60] = singular.data[60:120]
 measure("det, singular", call["det"], [("x", singular)])

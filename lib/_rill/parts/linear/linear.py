@@ -10,7 +10,7 @@ import math
 import operator
 import re
 
-from ...adapt import (NULL, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, is_df, is_factor,
+from ...adapt import (NULL, Held, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, is_df, is_factor,
                       left_out, listed, matmul, reserve, solve_qr, to_strings, whole)
 from .kernels import factor_lu
 from .symmetric import looks_symmetric
@@ -22,6 +22,8 @@ TINY = 2.0 ** -1022            # the smallest normal number
 LARGEST = math.ldexp(2.0 - EPS, 1023)
 HERE = 128                     # up to this order the factorization runs in Python
 LEAF = 32
+LIST_BYTES = 88                # a list's own bytes, its room to grow with it
+WIDE = 2 ** 16                 # so many numbers of 'b' are solved for at a time up to the order HERE
 EPOCH = datetime.date(1970, 1, 1).toordinal()
 MAX_INT = 2 ** 31 - 1
 NUMERIC = ("logical", "integer", "double")
@@ -786,15 +788,24 @@ def _solve_b(b, sess, call):
     return _numbers(b, sess, None), rows, k, vector
 
 
-def _vector(v):
-    """A vector that is read late as on_lists() and whole_na() give those evaluated before."""
+def _vector(v, held):
+    """A vector that is read late as on_lists() and whole_na() give those evaluated before; held: what is reserved
+    for the copies, until the call ends."""
     if isinstance(v, RVector) and not isinstance(v.data, list):
-        with reserve(len(v.data), v.type):
-            v = listed(v)
-    return whole(v)
+        held.add(reserve(len(v.data), v.type))
+        v = listed(v)
+    given, v = v, whole(v)
+    if v is not given:
+        held.add(reserve(len(v.data), v.type))
+    return v
 
 
 def solve(sess, call, args):
+    with Held() as held:
+        return _solve(sess, call, args, held)
+
+
+def _solve(sess, call, args, held):
     got = _given(args, "a", "b", "tol", "LINPACK")
     a = force(got["a"])
     if has_class(a, "qr"):
@@ -807,17 +818,27 @@ def solve(sess, call, args):
     b, vector, k, names_b, rows_b = None, False, n, rows_a, n
     complex_ = a.type == "complex"
     if "b" in got:
-        given = _vector(force(got["b"]))
+        given = _vector(force(got["b"]), held)
+        if isinstance(given, RVector):                      # (the list of numbers made of it, from text by pairs)
+            held.add(reserve(len(given.data), "list" if given.type in NUMERIC + ("complex",) else "character"))
         b, rows_b, k, vector = _solve_b(given, sess, call)
         names_b = None if vector else _dim_names(given)[1]
         complex_ = complex_ or getattr(given, "type", "") == "complex"      # X1
     tol = _tolerance(got["tol"], sess, call) if "tol" in got else EPS
     if rows_b != n:
         raise RError("'b' (%d x %d) must be compatible with 'a' (%d x %d)" % (rows_b, k, n, n), call)
-    x = _solved_with_unknowns(a.data, b, n, k, lambda p, q:
-                              (_complex_solution if complex_ else _real_solution)(p, q, tol, call))
-    flat = [e for c in x for e in c]
-    type_ = "double"
+    type_, flat = "double", []
+    # a wide 'b' in blocks: its columns are short lists, which take several times their numbers' bytes, and in _solution()
+    # five of them are there at a time for each column; _solution() reserves the numbers of a block itself (DESIGN.md)
+    block = k if n > HERE or b is None else min(k, WIDE // n)
+    if b is not None:
+        held.add(reserve(n * k, "complex" if complex_ else type_,
+                         extra_bytes=block * (5 * (LIST_BYTES + 8 * n) - (0 if complex_ else 56 * n))))
+    for j in range(0, k, block):
+        some = min(block, k - j)
+        for c in _solved_with_unknowns(a.data, b if some == k else b[j * n:(j + some) * n], n, some, lambda p, q:
+                                       (_complex_solution if complex_ else _real_solution)(p, q, tol, call)):
+            flat += c
     if complex_:
         type_ = "complex"
         flat = [e if e is None or e == e else complex(math.nan, math.nan) for e in flat]

@@ -12,6 +12,7 @@ import decimal, fractions, random  # noqa: E401, F401
 sys.path.append(str(Path(__file__).resolve().parents[2] / "lib"))
 import _memguard  # noqa: E402, F401
 from _rill import adapt, base, mem, values as V  # noqa: E402
+from _rill.packed import from_list  # noqa: E402
 from _rill.values import Lang, sym  # noqa: E402
 
 
@@ -85,7 +86,8 @@ adapt._RUNNING.append((adapt.view(Session()), Lang(sym("f"), [])))
 
 
 def measure(label, function, args):
-    """Runs function(args) twice, the second time measured: its peak must stay within the reservation."""
+    """Runs function(args) twice, the second time measured: its peak must stay within the reservation, which is
+    returned."""
     call = Lang(sym("f"), [])
     for again in (False, True):
         if again:
@@ -101,10 +103,27 @@ def measure(label, function, args):
         assert got <= _peak[0] + SMALL, (label, got, _peak[0])
     assert mem.open_bytes() == 0, label
     worst[:] = max(worst, [got / (_peak[0] + SMALL), label])
+    return _peak[0]
 
 
 def doubles(make, n, **attrs):
     return V.RVector("double", [make() for _ in range(n)], attrs or None)
+
+
+class Late(adapt.Promise):
+    """An argument that the function reads itself; its value is there already."""
+    __slots__ = ("known",)
+
+    def __init__(self, known):
+        self.inner, self.sess, self.known = None, None, known
+
+    def value(self):
+        return self.known
+
+
+def packed(v):
+    """v as Rill keeps a long vector that it made itself."""
+    return V.RVector(v.type, from_list(v.type, v.data), v.attrs)
 
 
 def done():

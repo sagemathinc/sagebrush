@@ -11,7 +11,8 @@
 PA = LU is written as inner products. Each element of L and U is one sum, rounded once (`math.fsum`, S2). The multipliers use the reciprocal of the pivot unless it is below the smallest normal number.
 * Up to order 128 this runs here: n^2 inner products. Above that `factor_lu` and `matmul` run in the engine, and substitution splits the triangle in half and multiplies blocks; only diagonal blocks of order 32 are treated in Python.
 * Bound (own form): each product has relative error u = 2^-53, the sum and the subtraction one more each, so |PA - LU| <= 3u |L||U| (first order), without the factor n of Higham, theorem 9.3. The same argument gives (T + dT) x = b, |dT| <= 3u|T| for substitution. Together (A + dA) x = b with |dA| <= 9u P'|L||U|, so |x - x*| <= 9u |A^-1| P'|L||U| |x| to first order. In the engine 3u becomes about n u.
-* Time O(n^3), memory O(n^2). Reserved before anything is built: 4 matrices of doubles and b for solve(), 5 for det(), 10 of complex numbers for a complex solve(); test/rill-part-linear.test.ts measures that the peak stays below.
+* Time O(n^3), memory O(n^2). Reserved before anything is built: 4 matrices of doubles for solve(), with b, a copy made of a packed b and the result until the call ends, 5 for det(), 10 of complex numbers for a complex solve(); test/rill-part-linear.test.ts measures that the peak stays below.
+* A wide b is solved for in blocks of 65,536 numbers up to order 128. Its columns are lists of their own, five for each while the block is worked on; for order 2 they take some 260 bytes a number. The matrix is factorized again for each block, which gives the same factors.
 
 ## Condition check (round 16)
 Norms are 1-norms; W is the inverse we computed, its columns in the order of the pivots; u = 2^-53.
