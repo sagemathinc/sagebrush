@@ -30,7 +30,7 @@ import { TERM_KEPT_KEY, keepable, termKeptOf, type TermKept } from "./term-kept"
 import { inTx, req, hex, openWorkspaceDb, WS_DB, type JournalState, type OpenInfo } from "./db";
 import { best, decide, newer, placeOf, readLocal, readOpfs, resolveReset, writeLocal, writeOpfs, type Held, type Place, type ResetKind, type State, type Witness } from "./witness";
 import { TRASH, PathError, freePath, join, kindOf, nameOf, normPath, parentOf, splitExt, within, type Kind } from "./paths";
-import { IdbStore, heldFor, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, tellAcked } from "../notebook/stores.js";
+import { IdbStore, heldFor, bytesHash, openDb as openMainDb, openHistoryDb, openBoardHistoryDb, FENCE, deleteNotebookRecord, nextRecord, tellAcked } from "../notebook/stores.js";
 import { dropRows } from "../notebook/journal-rows.js";
 import { SYNC_NB } from "../notebook/sync-rows.js";
 import { isBoard } from "../board/doc";
@@ -3207,6 +3207,7 @@ export class Workspace {
       read: (p: string) => as.read(p),
       records: () => as.branchRecords(),
       makeBranchRoot: (name: string, charge: { owner: string; entries: number; bytes: number }, live: () => boolean) => as.makeBranchRoot(name, charge, live),
+      copyLength: (dest: string, content: unknown, mode?: string) => as.copyLength(dest, content, mode),
       copyForBranch: (src: BranchSource, dest: string, root: { fid: string; name: string }, live: () => boolean, canon?: BranchCanon) => as.copyForBranch(src, dest, root, live, canon),
       publishBranch: (fid: string, name: string, pages: [string, string][][], live: () => boolean, canon?: 2) => as.publishBranch(fid, name, pages, live, canon),
       failBranch: (fid: string, reason: string) => as.failBranch(fid, reason),
@@ -4211,6 +4212,29 @@ export class Workspace {
     if (JSON.stringify(doc).length > this.limits.maxBoardBytes) throw new WorkspaceError("limit", `a board is at most ${this.limits.maxBoardBytes} characters of JSON`);
   }
 
+  /** What make() saves for a new notebook at `q`, `ref` its identity: its document, and the journal's word with it. */
+  private async firstRecord(q: string, content: unknown, mode: string | undefined, ref: string): Promise<{ doc: any; journal?: { keep: true; hash: string; unjournaled: true } }> {
+    // (made as Jupyter's nbformat, as agents do: its cells made Sagebrush's, its mode its kernel's)
+    const given = nbDoc(content ?? {}) as any;
+    if (typeof given !== "object" || (given.cells !== undefined && !Array.isArray(given.cells))) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
+    const { id: _i, rev: _r, updated: _u, baseRev: _b, ...doc } = given;
+    // (with the journal active (the notebooks' fence says "journal": plan-sync-slice2-client r4 §1a), the record is
+    // written as the journal's own store leaves a save whose T1 isn't made yet: marked unjournaled, with no j, so the
+    // notebook's first writer load takes it into the journal (recovery's catch-up, 2c-1d-iii §3); a plain store's
+    // save is refused there, and so was every notebook made here: the Files' New, create, duplicate, an upload)
+    const journaled = (await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal";
+    return {
+      doc: { ...doc, cells: withCellIds(ref, doc.cells ?? []), mode: mode ?? doc.mode ?? kernelMode(doc) ?? "python", name: splitExt(nameOf(q))[0], id: ref },
+      ...(journaled ? { journal: { keep: true, hash: "", unjournaled: true } } : {}),
+    };
+  }
+  /** The bytes of JSON that a branch's copy at `dest` of the notebook `content` (`mode`, its entry's) will be, before
+   * it is made: its own identity, name and first revision in it, as make() writes them. */
+  private async copyLength(dest: string, content: any, mode?: string): Promise<number> {
+    const ref = newIdent("notebook"), { doc, journal } = await this.firstRecord(dest, branchCopy("notebook", content).content, content?.mode ?? mode, ref);
+    return new TextEncoder().encode(JSON.stringify(nextRecord(undefined, doc, ref, journal ? { journal } : {}))).length;
+  }
+
   /** The contents written, then the entry; the contents taken back if the entry can't be. */
   /** `gate` (the host's: a branch copy's checks, copyForBranch): asked inside the entry's own transaction, before
    * the entry's writes: its reads, then the synchronous check it returns, called as the transaction's last act, after
@@ -4223,18 +4247,10 @@ export class Workspace {
     let ref: string, size: number | undefined, undo: () => Promise<unknown>, fileBytes: Uint8Array | undefined, sha256: string | undefined;
     if (kind === "notebook") {
       if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
-      // (made as Jupyter's nbformat, as agents do: its cells made Sagebrush's, its mode its kernel's)
-      const given = nbDoc(content ?? {}) as any;
-      if (typeof given !== "object" || (given.cells !== undefined && !Array.isArray(given.cells))) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
-      const { id: _i, rev: _r, updated: _u, baseRev: _b, ...doc } = given;
       ref = ident ?? newIdent(kind);
-      mode = mode ?? doc.mode ?? kernelMode(doc) ?? "python";
-      // (with the journal active (the notebooks' fence says "journal": plan-sync-slice2-client r4 §1a), the record is
-      // written as the journal's own store leaves a save whose T1 isn't made yet: marked unjournaled, with no j, so the
-      // notebook's first writer load takes it into the journal (recovery's catch-up, 2c-1d-iii §3); a plain store's
-      // save is refused there, and so was every notebook made here: the Files' New, create, duplicate, an upload)
-      const journaled = (await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal";
-      const out = await new IdbStore(this.main, ref, null, { journal: journaled }).save({ ...doc, cells: withCellIds(ref, doc.cells ?? []), mode, name: splitExt(nameOf(q))[0], id: ref }, { lockHeld: true, ...(journaled ? { journal: { keep: true, hash: "", unjournaled: true } } : {}) });
+      const first = await this.firstRecord(q, content, mode, ref);
+      mode = first.doc.mode;
+      const out = await new IdbStore(this.main, ref, null, { journal: !!first.journal }).save(first.doc, { lockHeld: true, ...(first.journal ? { journal: first.journal } : {}) });
       if (typeof out === "string") throw new WorkspaceError("storage", out);
       undo = () => this.deleteNotebook(ref);
     } else if (kind === "board") {
