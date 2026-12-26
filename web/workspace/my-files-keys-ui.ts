@@ -643,7 +643,7 @@ export class KeysUI {
           if (input.value.replace(/\D/g, "") === code) break;
           if (tries >= 2) throw Object.assign(new Error("the digits differ"), { code: "mismatch" });
         }
-        b.say([p("They match. Now choose They match in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
+        b.say([p("They match. Now click \"They match\" in the other browser.")], [{ label: "Cancel", run: () => b.close() }]);
         await a.approve();
         try {
           await a.complete({ ...opts, onCommit: () => { sent = true; b.say([p("Adding it…")]); } });
@@ -916,7 +916,7 @@ export const sheetPage = (s: Sheet) => `<!doctype html><html lang="en"><meta cha
 <style>body { font: 16px/1.5 system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; } h1 { font-size: 24px; } dt { font-size: 13px; opacity: .7; } dd { margin: 0 0 1em; overflow-wrap: anywhere; } .code { font: 600 19px/1.7 ui-monospace, monospace; border: 1px solid; border-radius: 8px; padding: .5em .8em; }</style>
 <h1>Sagebrush recovery sheet</h1>
 <dl><dt>Recovery code</dt><dd class="code">${esc(s.code)}</dd>${s.account ? `<dt>Account</dt><dd>${esc(s.account)}</dd>` : ""}<dt>Site</dt><dd>${esc(s.site)}</dd><dt>Made on</dt><dd>${esc(s.date)}</dd></dl>
-<p>Lost all your browsers? Sign in at ${esc(s.site)} and choose Use my recovery code.</p>
+<p>Lost all your browsers? Sign in at ${esc(s.site)} and click &ldquo;Use my recovery code&rdquo;.</p>
 <p>Keep this sheet safe. Whoever has it and can sign in as you can open your files.</p></html>`;
 function printSheet(s: Sheet) {
   document.querySelector("iframe.mfk-print")?.remove();
