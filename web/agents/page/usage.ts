@@ -1,22 +1,27 @@
-// The Agents page (web/agents/page.ts): what the person's agents used and what that costs through the API (the next UI
-// only). A button beside the sidebar's Agents heading and a line in the box a click on a message's tokens opens
+// The Agents page (web/agents/page.ts): what the person's agents used, what was paid for it and what a subscription's
+// part would cost through the API (the next UI only). A button beside the sidebar's Agents heading and a line in the box a click on a message's tokens opens
 // (agent-chat/use-box.ts) open the window (usage/view.ts), a file fetched when it's first opened.
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
+import type { Thread } from "../../workspace/agent-chat/events";
+import { costOf } from "../../workspace/agent-chat/prices";
+import { modelsOf } from "../../workspace/agent-chat/usage";
 import type { Turn } from "../usage/data";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
 import { fileMode, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
-import { state } from "./session";
+import { openPricesSoon } from "./open-models";
+import { drawAnew } from "./render";
+import { current, state } from "./session";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 type Data = typeof import("../usage/data");
 type Mod = typeof import("../usage/view") & Pick<Data, "openUsage">;
 type View = import("../usage/view").View;
-let view: View | null = null, opening: Promise<View | null> | null = null, forgotten = 0, side: HTMLButtonElement;
+let usage: import("../usage/data").Usage | null = null, view: View | null = null, opening: Promise<View | null> | null = null, forgotten = 0, side: HTMLButtonElement;
 
 /** What this browser's own chats used, turn by turn (a computer's chats are its own to count; the scripted demo's aren't
  *  anyone's). */
@@ -26,20 +31,28 @@ function* mine(): Generator<Turn> {
     for (const e of t.entries) if (e.kind === "turn" && (e.models?.length || (e.usage && e.agent))) yield { chat: t.id, agent: e.agent ?? "", at: e.finished ?? e.started, event: { models: e.models, usage: e.usage, paid: e.paid }, model: e.info?.model };
   }
 }
+/** Whether a turn here ran on a model of OpenRouter's whose cost it didn't say, with no price of it kept yet. */
+const unpriced = (t: Pick<Thread, "entries">) => t.entries.some((e) => e.kind === "turn" && modelsOf(e.models).some((m) => m.from === "openrouter" && costOf(m) === undefined));
+let asking: Promise<void> | null = null;
+/** OpenRouter's public list read once for those (their estimate is by it), then `then`. */
+function priceOld(threads: Pick<Thread, "entries">[], then: () => void) {
+  if (asking || !threads.some(unpriced)) return;
+  asking = openPricesSoon().then(then, () => {});
+}
 async function load(): Promise<View | null> {
   if (view) return view;
-  opening ??= (import(new URL("./usage.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountUsage({
-    usage: m.openUsage({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), mine, changed: () => view?.changed() }),
+  opening ??= (import(new URL("./usage.js", import.meta.url).href) as Promise<Mod>).then((m) => { usage = m.openUsage({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), mine, changed: () => view?.changed() }); return (view = m.mountUsage({
+    usage,
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
     openChat(id) { leaveBoard(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
-  })), () => { opening = null; return null; });
+  })); }, () => { opening = null; return null; });
   return opening;
 }
 async function show() {
   const at = forgotten, v = await load();
   if (at !== forgotten) return;
-  if (v) v.open(); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
+  if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id)), () => usage?.refresh()); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
 if (typeof window !== "undefined" && uiNext()) {
@@ -60,5 +73,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) changed(); });
   // (signed out, here or in another tab: nothing of it stays on the page)
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; view?.gone(); side.hidden = true; row(); });
+  // (the box a click on a turn's tokens opens: a turn of before with no cost gets its estimate)
+  document.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; if (d.open && d.dataset?.k === "meta:tokens") priceOld([current()], drawAnew); }, true);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("[data-use-all]")) void show(); });
 }

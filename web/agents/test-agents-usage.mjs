@@ -1,10 +1,11 @@
 // ci: web-hosts.1 order=60 runner=bun chrome
 // The Usage window (web/agents/usage/view.ts, page/usage.ts), in headless Chromium against two assembled hosts
-// (host/src/main.ts), one of them too old to say what it used, and with chats of this browser's own: the cost through the
-// API, the bars by day, the models and the chats, for the days and the place chosen; what isn't counted is said; the
+// (host/src/main.ts), one of them too old to say what it used, and with chats of this browser's own: what was paid and,
+// never added to it, the API price of what a subscription includes, the bars by day, the models and the chats, for the days and the place chosen; what isn't counted is said; the
 // file; opened from the sidebar and from a message's box; nothing kept once signed out. PICS=<folder>: pictures too.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-usage.mjs
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -26,6 +27,10 @@ const ok = (id, cond, msg, detail) => {
 };
 const J = JSON.stringify;
 
+// (OpenRouter's public list: what an old turn, whose cost it wasn't asked for, is estimated by)
+let lists = 0;
+const router = createServer((req, res) => { if (req.url === "/api/v1/models") lists++; res.writeHead(200, { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "content-type": "application/json" }); res.end(JSON.stringify({ data: [{ id: "tiny/one", name: "One", context_length: 8000, pricing: { prompt: "0.0000001", completion: "0.0000004", input_cache_read: "0.00000001" }, supported_parameters: ["tools"] }] })); });
+await new Promise((r) => router.listen(0, "127.0.0.1", r));
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const origin = `http://127.0.0.1:${port}`;
@@ -96,7 +101,8 @@ try {
   const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(`document.readyState === "complete" && !!document.querySelector("#editor .mb, #editor textarea")`); await sleep(300); };
   const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const D = "dialog.win", text = (q) => ev(`(document.querySelector(${J(q)})?.innerText ?? "")`), press = (k) => ev(`(document.querySelector(${J(`${D} [data-key="${k}"]`)})?.click(), true)`);
-  const big = (re, ms) => seen(`${re}.test(document.querySelector("${D} .use-big")?.innerText ?? "") && ![...document.querySelectorAll("${D} .use-not")].some((x) => /adding up/.test(x.innerText))`, ms);
+  const PAID = `${D} .use-sum.paid .use-big`, API = `${D} .use-sum.api .use-big`;
+  const big = (re, ms, q = API) => seen(`${re}.test(document.querySelector("${q}")?.innerText ?? "") && ![...document.querySelectorAll("${D} .use-not")].some((x) => /adding up/.test(x.innerText))`, ms);
   const table = (c) => ev(`[...document.querySelectorAll("${D} .use-table.${c} tbody tr")].map((r) => [...r.cells].map((x) => x.innerText.trim()))`);
   const pick = (v) => ev(`(() => { const s = document.querySelector("${D} .use-place"); s.value = ${J(v)}; s.dispatchEvent(new Event("change")); return true; })()`);
   const money = (s) => Number(s.replace(/[^0-9.]/g, ""));
@@ -109,22 +115,25 @@ try {
   // ---- this browser's own chats: one of a model here, one with a cost
   await go(`${origin}/agents/?speed=20&setup=1`);
   const own = (id, title, agent, models, more) => ({ id, title, entries: [{ kind: "user", id: `u-${id}`, text: "hello", time: START - 1000 }, { kind: "turn", turn_id: `t-${id}`, state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: START - 900, finished: START, agent, usage: { input_tokens: 5, output_tokens: 5 }, models, ...more }], artifacts: [], applied_seq: 0 });
-  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }]), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }]), { id: "t-none", title: "Nothing in it", entries: [], artifacts: [], applied_seq: 0 }];
+  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }]), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }]),
+    own("t-open", "On OpenRouter", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 1e6, output_tokens: 1e5, cost_usd: 0.31 }]), own("t-before", "From before", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 2e6, cache_read_tokens: 1e6, output_tokens: 1e6 }]), { id: "t-none", title: "Nothing in it", entries: [], artifacts: [], applied_seq: 0 }];
   await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
   await go(`${origin}/agents/?speed=20&next=1`);
   ok("US-none", await ev(`document.querySelector("#usage-btn").hidden`), "nothing used and no host: no button");
   await go("about:blank").catch(() => {});
   await go(`${origin}/agents/connect/`).catch(() => {});
-  await ev(`(localStorage.setItem("sagebrush-agents-preview-v1", ${J(J({ threads, current: "t-odd" }))}), true)`);
+  await ev(`(localStorage.setItem("sagebrush-agents-preview-v1", ${J(J({ threads, current: "t-odd" }))}), localStorage.setItem("sb-open-model-openrouter", "http://127.0.0.1:${router.address().port}/api/v1"), true)`);
   await go(`${origin}/agents/?speed=20&next=2`);
   exceptions = [];
   ok("US-button", await seen(`!document.querySelector("#usage-btn").hidden`), "with chats that used something: the button beside Agents");
   ok("US-lazy", !(await ev(`performance.getEntriesByType("resource").some((x) => x.name.includes("/agents/usage.js"))`)), "its file isn't fetched before it's opened");
   await clock();
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
-  ok("US-own", await big("/^Cost not known$/") && !(await ev(`!!document.querySelector("${D} .use-place")`)), "no host: only this browser's, and no place to choose", await text(D));
+  ok("US-own", await big("/^Not known$/") && !(await ev(`!!document.querySelector("${D} .use-place")`)), "no host: only this browser's, and no place to choose", await text(D));
+  // (0.31 as it was charged, and 2 at $0.10, 1 at $0.01 and 1 at $0.40 a million by the list, asked for once: $0.61)
+  ok("US-own-paid", (await big("/^About \\$0\\.92$/", 10000, PAID)) && /^OpenRouter; \$0\.61 of it an estimate$/.test(await text(`${D} .use-sum.paid .use-sub`)) && lists === 1, "what OpenRouter charged, and an old turn it didn't say it of: an estimate by its list, called one", [await text(D), lists]);
   const models0 = await table("models");
-  ok("US-own-models", models0.some((r) => /qwen3-4b in this browser/.test(r[0]) && r[4] === "free") && models0.some((r) => r[0] === "made-up-9" && r[4] === "not known") && /777 tokens aren't in the cost/.test(await text(D)), "a model in the browser is free; one with no price is said to have none, with its tokens", [models0, await text(`${D} .use-note`)]);
+  ok("US-own-models", models0.some((r) => /qwen3-4b in this browser/.test(r[0]) && r[4] === "free") && models0.some((r) => r[0] === "made-up-9" && r[4] === "–" && r[5] === "not known") && models0.some((r) => /^tiny\/one OpenRouter/.test(r[0]) && r[4] === "$0.92" && r[5] === "–") && /777 tokens aren't in the cost/.test(await text(D)), "a model in the browser is free; one with no price is said to have none, with its tokens", [models0, await text(`${D} .use-note`)]);
   await press("chat /t-free");
   ok("US-own-open", await seen(`!document.querySelector("${D}") && /Here and free/.test(document.querySelector("header")?.innerText + document.querySelector("#threads .on, #threads [aria-current]")?.innerText)`), "a chat's title opens it", await text("header"));
   // (from a message's box)
@@ -132,6 +141,13 @@ try {
   await ev(`(document.querySelector("#log .use-box .use-all").click(), true)`);
   ok("US-box", await seen(`!!document.querySelector("${D}[open] .use-big")`), "All usage, in the box a click on a message's tokens opens, opens it too");
   await press("close");
+  // (the box of the old turn itself, the list forgotten: asked for as it's opened, and the box drawn again, open still)
+  await ev(`(localStorage.removeItem("sb-open-model-prices-v1"), true)`);
+  await go(`${origin}/agents/?speed=20&next=3&chat=t-before`);
+  await until(`!!document.querySelector("#log details[data-k='meta:tokens'] > summary")`);
+  await ev(`(document.querySelector("#log details[data-k='meta:tokens'] > summary").click(), true)`);
+  ok("US-box-old", await seen(`/Paid\\s+about \\$0\\.61[\\s\\S]*An estimate: OpenRouter didn't say what it charged, so it's by its prices of /.test(document.querySelector("#log details[open] .use-box")?.innerText ?? "")`), "an old turn's own box: the same estimate", await text("#log .use-box"));
+  await shot("box-old");
 
   // Keep the window open as each midnight passes. The browser's only usage was Dec 24 in both zones.
   await until(`!document.querySelector("${D}")`);
@@ -177,25 +193,27 @@ try {
   }
   await clock();
   await ev(`(document.querySelector("#usage-btn").click(), true)`);
-  ok("US-cost", await big("/^(About|At least) \\$\\d/"), "the cost through the API, over all of them", await text(D));
+  ok("US-cost", await big("/^(About|At least) \\$\\d/"), "the API price, over all of them", await text(D));
   await until(`document.querySelectorAll("${D} .use-table.chats tbody tr").length > 5`).catch(() => {});
   await shot("usage-week");
   ok("US-unread", /Not all counted: lab box couldn't read one chat\./.test(await text(`${D} .use-not`)), "a chat whose log can't be read there: said to be not counted", await text(`${D} .use-not`));
   ok("US-old", /Not counted: old mac runs an older host program/.test(await text(`${D} .use-not`)), "a host too old to say: named as not counted", await text(`${D} .use-not`));
-  const sub = await text(`${D} .use-sub`);
-  ok("US-paid", /included in your subscriptions/.test(sub) && /paid with your API keys/.test(sub) && /tokens/.test(sub), "how much of it a subscription included, and what was paid by key", sub);
-  const cols = () => ev(`document.querySelectorAll("${D} .use-col").length`), bar = () => ev(`[...document.querySelectorAll("${D} .use-bar")].map((b) => b.getBoundingClientRect().height)`);
+  const sub = [await text(`${D} .use-sum.paid`), await text(`${D} .use-sum.api`)];
+  ok("US-paid", /^Paid\s+About \$[\d.]+\s+Your API keys \$[\d.]+, OpenRouter \$0\.92; \$[\d.]+ of it an estimate$/.test(sub[0]) && /^API price\s+(About|At least) \$[\d.]+\s+Of what your subscriptions include$/.test(sub[1]), "two totals: what was paid, and by what; and the API price of what a subscription includes", sub);
+  const cols = () => ev(`document.querySelectorAll("${D} .use-col").length`), bar = () => ev(`[...document.querySelectorAll("${D} .use-bar")].map((b) => b.getBoundingClientRect().height)`), bars2 = () => ev(`[...document.querySelectorAll("${D} .use-col")].filter((c) => [...c.children].filter((b) => b.getBoundingClientRect().height > 2).length === 2).length`);
   ok("US-bars", (await cols()) === 7 && (await bar()).filter((h) => h > 2).length >= 5, "a bar per day", await bar());
-  const m = await table("models"), c = await table("chats"), total = money(await text(`${D} .use-big`));
-  ok("US-models", m[0][0] === "Opus 5.6" && m.some((r) => r[0] === "GPT-6.3-Astra") && m.some((r) => r[0] === "Haiku 5.5") && Math.abs(m.reduce((s, r) => s + (/\$/.test(r[4]) ? money(r[4]) : 0), 0) - total) < 0.03, "by model, the dearest first; they come to the whole", [m, total]);
-  ok("US-chats", c.length === 8 && c[0][0] === TITLES[0] && c[0][1] === "lab box" && c.every((r) => r.length === 4), "the chats that used most, with where they are", c);
+  ok("US-bars-two", (await bars2()) >= 2 && (await ev(`[...document.querySelectorAll("${D} .use-key")].map((x) => x.innerText).join()`)) === "Paid,API price", "…two, side by side, on a day with both, named over them", await bars2());
+  const m = await table("models"), c = await table("chats"), total = money(await text(API)), paid = money(await text(PAID));
+  const come = (l, i) => l.reduce((s, r) => s + (/\$/.test(r[i]) ? money(r[i]) : 0), 0);
+  ok("US-models", m[0][0] === "Opus 5.6" && m.some((r) => r[0] === "GPT-6.3-Astra") && m.some((r) => r[0] === "Haiku 5.5") && Math.abs(come(m, 5) - total) < 0.03 && Math.abs(come(m, 4) - paid) < 0.03, "by model, the dearest first; each column comes to its own total", [m, total, paid]);
+  ok("US-chats", c.length === 8 && c[0][0] === TITLES[0] && c[0][1] === "lab box" && c.every((r) => r.length === 5), "the chats that used most, with where they are", c);
   await press("all chats");
   const every = await table("chats");
-  ok("US-all", every.length === 12 && every.some((r) => r[0] === TITLES[1]) && Math.abs(every.reduce((s, r) => s + (/\$/.test(r[3]) ? money(r[3]) : 0), 0) - total) < 0.07 && !(await ev(`!!document.querySelector("${D} .use-table b")`)), "…all of them, a title as text; they come to the whole too", every.length);
+  ok("US-all", every.length === 14 && every.some((r) => r[0] === TITLES[1]) && Math.abs(come(every, 4) - total) < 0.07 && Math.abs(come(every, 3) - paid) < 0.07 && !(await ev(`!!document.querySelector("${D} .use-table b")`)), "…all of them, a title as text; they come to the whole too", every.length);
   // (the keyboard's way through the bars)
   await ev(`(document.querySelector("${D} .use-plot").focus(), true)`);
   const l0 = await line(); await arrow("End"); const l1 = await line(); await arrow("ArrowLeft"); const l2 = await line();
-  ok("US-arrows", l0 === "Cost per day" && /^[A-Z][a-z]{2} \d+: (at least )?\$[\d.]+, .*tokens$/.test(l1) && l2 !== l1 && /: (\$|at least|nothing)/.test(l2), "each day by the arrow keys, in words", [l0, l1, l2]);
+  ok("US-arrows", /^Cost per day\s+Paid\s*API price$/.test(l0) && /^[A-Z][a-z]{2} \d+: paid \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(l1) && l2 !== l1 && /: (paid|API|nothing)/.test(l2), "each day by the arrow keys, in words", [l0, l1, l2]);
   const top = () => ev(`(() => { const r = document.querySelector("${D} .use-plot").getBoundingClientRect(); return r.top; })()`), t0 = await top();
   const p = await ev(`(() => { const r = document.querySelectorAll("${D} .use-col")[3].getBoundingClientRect(); return [r.x + r.width / 2, r.y + 5]; })()`);
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] });
@@ -205,14 +223,14 @@ try {
   await press("range 30"); await big("/\\$/");
   await until(`document.querySelectorAll("${D} .use-col").length === 30`).catch(() => {});
   await shot("usage-month");
-  ok("US-30", (await cols()) === 30 && money(await text(`${D} .use-big`)) > total, "30 days: more bars, and more");
+  ok("US-30", (await cols()) === 30 && money(await text(API)) > total, "30 days: more bars, and more");
   await press("range all"); await until(`document.querySelectorAll("${D} .use-col").length === 40`).catch(() => {});
   ok("US-every", (await cols()) === 40, "all of it, from the first day there was any", await cols());
   await press("range today"); await until(`!document.querySelector("${D} .use-col")`).catch(() => {});
   ok("US-today", (await cols()) === 0 && await big("/\\$/"), "today alone: no bars");
   await press("range 7"); await big("/\\$/");
   await pick("");
-  ok("US-place", (await seen(`document.querySelector("${D} .use-big").innerText === "Cost not known"`)) && (await table("chats")).every((r) => r.length === 3), "this browser alone", await text(D));
+  ok("US-place", (await big("/^Not known$/")) && (await table("chats")).every((r) => r.length === 4), "this browser alone", await text(D));
   await pick("*"); await big("/\\$/");
 
   // ---- the file
@@ -220,7 +238,7 @@ try {
   ok("US-file-said", await seen(`/^\\d+ rows in usage-.*csv/.test(document.querySelector("${D} .win-said").innerText)`), "Download says what's in it", await text(`${D} .win-said`));
   let file; for (let i = 0; i < 100 && !file; i++) { file = readdirSync(downs).find((f) => f.endsWith(".csv")); await sleep(50); }
   const rows = file ? readFileSync(join(downs, file), "utf8").trim().split("\r\n") : [];
-  ok("US-file", rows[0]?.startsWith("day,place,chat,title,agent,model") && Math.abs(rows.slice(1).reduce((s, r) => s + Number(r.split(",").at(-2)), 0) - total) < 0.01 && rows.some((r) => r.includes(",Here and free,")) && rows.some((r) => r.includes(",lab box,")), "…each day, chat and model, coming to the same", [rows.length, rows[1], total]);
+  ok("US-file", rows[0]?.startsWith("day,place,chat,title,agent,model") && [[-2, total], [-4, paid]].every(([i, x]) => Math.abs(rows.slice(1).reduce((s, r) => s + Number(r.split(",").at(i)), 0) - x) < 0.02) && rows.some((r) => r.includes(",Here and free,")) && rows.some((r) => r.includes(",lab box,")), "…each day, chat and model, what was paid and the API price each coming to the same", [rows.length, rows[1], total, paid]);
 
   // (another computer of the same name: a chat's title is still found)
   const called = (from, to) => ev(`(() => { for (const k of Object.keys(localStorage)) if (localStorage[k].includes(${J(H2.transport.keys.id)}) && localStorage[k].includes(${J(`"${from}"`)})) { const l = JSON.parse(localStorage[k]); for (const r of l) if (r.id === ${J(H2.transport.keys.id)}) r.name = ${J(to)}; localStorage[k] = JSON.stringify(l); return true; } return false; })()`);
@@ -288,7 +306,7 @@ try {
 } finally {
   for (const h of [H, H2]) try { h.stop(); } catch {}
   chrome.kill("SIGKILL");
-  server?.kill("SIGKILL");
+  server?.kill("SIGKILL"); router.close();
   await sleep(200);
   for (const d of [profile, home, home2]) rmSync(d, { recursive: true, force: true });
 }

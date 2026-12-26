@@ -1,12 +1,11 @@
 // What the person's agents used, as they see it (page/usage.ts opens it): one window over all their computers and this
-// browser. What it came to through the providers' APIs, a bar per day, then by model and by chat, for the days and the
-// place chosen. A place that can't be asked is named, never left out of a sum without a word; so are tokens no price is
+// browser. What was paid for it, and beside that, never added to it, what a subscription's part would have cost through
+// the providers' APIs: both in total, per day, by model and by chat, for the days and the place chosen. A place that can't be asked is named, never left out of a sum without a word; so are tokens no price is
 // known of. A chat's title is text.
-import { PRICE_PAGES } from "../../workspace/agent-chat/prices";
+import { isCharged, PRICE_PAGES } from "../../workspace/agent-chat/prices";
 import { modelWords, usdWords } from "../../workspace/agent-chat/use-box";
-import { SUMS, type Sums, zero } from "../../workspace/agent-chat/use-sums";
 import { el, type Kid, makeWindow, plural, type Props } from "../window/window";
-import { add, bars, csv, dayAt, dayOf, type Range, stretch, summed, ticks, tokens, type Usage } from "./data";
+import { add, apiOf, bars, csv, dayAt, dayOf, type DayUse, type Range, stretch, summed, type Sums, ticks, tokens, type Usage, zero } from "./data";
 import css from "./usage.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -20,13 +19,19 @@ export type View = { open(): void; changed(): void; gone(): void };
 const RANGES: [Range, string][] = [["today", "Today"], ["7", "7 days"], ["30", "30 days"], ["month", "This month"], ["all", "All"]];
 const FEW = 8, EVERY_MS = 60_000;
 const SRC: Record<string, string> = { openrouter: "OpenRouter", own: "your endpoint", browser: "in this browser" };
-const PAID: Record<string, string> = { plan: "included in your subscriptions", extra: "extra usage of your subscriptions", key: "paid with your API keys" };
+const PAID: Record<string, string> = { openrouter: "OpenRouter", own: "your endpoints", extra: "extra usage of your subscriptions", key: "your API keys" };
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const few = (n: number) => (n < 10_000 ? n.toLocaleString("en") : compact.format(n));
 const words = (day: string, year = false) => new Date(dayAt(day)).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
 /** (a cent at the least: a sum of many is no place for ten-thousandths) */
 const money = (x: number) => (x > 0 && x < 0.01 ? "under $0.01" : usdWords(x));
-const costCell = (s: Sums, free = false) => (free ? "free" : s.none ? (s.usd ? `${usdWords(s.usd)}+` : "not known") : money(s.usd));
+/** A sum of money in a table: `none`, tokens of it no price is known of. */
+const cell = (usd: number, none = 0) => (none ? (usd ? `${usdWords(usd)}+` : "not known") : usd ? money(usd) : "–");
+/** One of the two totals: at the least so much, where some of it has no price known. */
+const total2 = (usd: number, none: number, sure: boolean) => (none ? (usd ? `At least ${usdWords(usd)}` : "Not known") : usd > 0 && usd < 0.01 ? "Under $0.01" : `${sure ? "" : "About "}${usdWords(usd)}`);
+/** Rows by kind in two: what was charged by the token, and what a subscription's part would have cost (and what isn't known
+ *  how it was paid). What ran in this browser is in neither: it costs nothing. */
+const two = (days: DayUse[]) => ({ paid: summed(days.filter((d) => isCharged(d.src, d.paid))), api: summed(days.filter((d) => !d.src && !isCharged(d.src, d.paid))) });
 
 export function mountUsage(o: ViewOptions): View {
   const { usage } = o;
@@ -51,8 +56,8 @@ export function mountUsage(o: ViewOptions): View {
     if (!rows.length) { said = not.length ? `Nothing to download: no answer from ${not.join(", ")}.` : "Nothing was used then."; return win.draw(); }
     rows.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
     const name = `usage-${usage.range === "all" ? "" : `${dayOf(from)}-to-`}${dayOf(Date.now())}.csv`;
-    const text = csv(["day", "place", "chat", "title", "agent", "model", "ran on", "paid by", "new input", "read from cache", "written to cache", "of that for an hour", "output", "of that thinking", "US dollars through the API", "tokens with no known price"],
-      rows.map((r) => [r.day, r.place, r.chat, o.title(r.placeId, r.chat) ?? "", r.agent, r.model, r.src, r.paid, r.input ?? 0, r.read ?? 0, r.write ?? 0, r.write1h ?? 0, r.output ?? 0, r.thinking ?? 0, Math.round((r.usd ?? 0) * 1e6) / 1e6, r.none ?? 0]));
+    const text = csv(["day", "place", "chat", "title", "agent", "model", "ran on", "paid by", "new input", "read from cache", "written to cache", "of that for an hour", "output", "of that thinking", "US dollars paid", "of that an estimate", "US dollars at API prices (not paid)", "tokens with no known price"],
+      rows.map((r) => [r.day, r.place, r.chat, o.title(r.placeId, r.chat) ?? "", r.agent, r.model, r.src, r.paid, r.input ?? 0, r.read ?? 0, r.write ?? 0, r.write1h ?? 0, r.output ?? 0, r.thinking ?? 0, ...[r.spent ?? 0, r.guess ?? 0, (r.usd ?? 0) - (r.spent ?? 0)].map((x) => Math.round(x * 1e6) / 1e6), r.none ?? 0]));
     const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
     el("a", "", { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -63,13 +68,17 @@ export function mountUsage(o: ViewOptions): View {
   /** The days, as bars; one is looked at with the pointer or the arrow keys, and said in the line over them. */
   function chart(days: ReturnType<typeof bars>, unit: "usd" | "tokens"): Kid {
     if (days.length < 2) return null;
-    const of = (s: Sums) => (unit === "usd" ? s.usd : tokens(s)), up = ticks(Math.max(...days.map((d) => of(d.sums)))), top = up[up.length - 1], year = days[0].from.slice(0, 4) !== days[days.length - 1].to.slice(0, 4);
+    // (what was paid and the API price: a bar each, side by side, never one on the other)
+    const money2: [string, string, (s: Sums) => number][] = [["paid", "Paid", (s) => s.spent], ["api", "API price", apiOf]], all = unit === "usd" ? money2.filter(([, , f]) => days.some((d) => f(d.sums))) : [["api", "Tokens", tokens] as (typeof money2)[number]];
+    const up = ticks(Math.max(...days.flatMap((d) => all.map(([, , f]) => f(d.sums))))), top = up[up.length - 1], year = days[0].from.slice(0, 4) !== days[days.length - 1].to.slice(0, 4);
     const axis = (x: number) => (unit === "usd" ? `$${x >= 10_000 ? compact.format(x) : x.toLocaleString("en", { maximumFractionDigits: 6, minimumFractionDigits: x && top < 10 ? 2 : 0 })}` : few(x));
     const span = (d: { from: string; to: string }) => (d.from === d.to ? words(d.from, year) : `${words(d.from, year)} – ${words(d.to, year)}`);
-    const tell = (d: (typeof days)[number]) => `${span(d)}: ${tokens(d.sums) ? `${d.sums.none && !d.sums.usd ? "cost not known" : `${d.sums.none ? "at least " : ""}${d.sums.none ? usdWords(d.sums.usd) : money(d.sums.usd)}`}, ${few(tokens(d.sums))} tokens` : "nothing"}`;
-    const head = `${unit === "usd" ? "Cost" : "Tokens"} per ${days[1].from === dayOf(dayAt(days[0].from, 1)) ? "day" : days[1].from === dayOf(dayAt(days[0].from, 7)) ? "week" : "month"}`;
-    const line = el("div", "use-line", { role: "status" }), cols = days.map((d) => { const v = of(d.sums), b = el("i", "use-bar"); b.style.height = v > 0 ? `max(2px, ${(v / top) * 100}%)` : "0"; return el("div", "use-col", {}, b); });
-    const look = (i: number) => { at = i; cols.forEach((c, k) => c.classList.toggle("on", k === i)); line.textContent = i < 0 ? head : tell(days[i]); };
+    const costs = (s: Sums) => (s.none && !s.usd ? ["cost not known"] : [s.spent ? `paid ${money(s.spent)}` : "", apiOf(s) ? `API price ${money(apiOf(s))}` : "", s.none ? "some not known" : ""].filter(Boolean));
+    const tell = (d: (typeof days)[number]) => `${span(d)}: ${tokens(d.sums) ? [...costs(d.sums), `${few(tokens(d.sums))} tokens`].join(", ") : "nothing"}`;
+    const head = `${unit !== "usd" ? "Tokens" : all.length > 1 ? "Cost" : all[0][1]} per ${days[1].from === dayOf(dayAt(days[0].from, 1)) ? "day" : days[1].from === dayOf(dayAt(days[0].from, 7)) ? "week" : "month"}`;
+    const line = el("div", "use-line", { role: "status" }), cols = days.map((d) => el("div", "use-col", {}, ...all.map(([k, , f]) => { const v = f(d.sums), b = el("i", `use-bar ${k}`); b.style.height = v > 0 ? `max(2px, ${(v / top) * 100}%)` : "0"; return b; })));
+    const key = () => [`${head} `, ...(all.length > 1 ? all.map(([k, label]) => el("span", `use-key ${k}`, {}, label)) : [])];
+    const look = (i: number) => { at = i; cols.forEach((c, k) => c.classList.toggle("on", k === i)); if (i < 0) line.replaceChildren(...key()); else line.textContent = tell(days[i]); };
     // (as many dates under them as fit on a phone too)
     const every = Math.ceil(days.length / (year ? 4 : 5)), plot = el("div", "use-plot", { tabIndex: 0, "data-key": "chart", role: "group", "aria-label": `${head}. Left and right arrow keys: each one` },
       ...up.map((x) => { const g = el("div", "use-grid", {}, el("span", "", {}, axis(x))); g.style.bottom = `${(x / top) * 100}%`; return g; }), el("div", "use-cols", {}, ...cols));
@@ -100,18 +109,24 @@ export function mountUsage(o: ViewOptions): View {
     const waits = shown.some((p) => p.asking && !p.answer), not = shown.filter((p) => p.no), reading = shown.filter((p) => p.answer?.reading), torn = shown.filter((p) => p.answer?.unread?.length);
 
     // ---- by model, and by how it was paid
-    const models = new Map<string, { model: string; src: string; sums: Sums }>(), paid = new Map<string, number>();
+    const models = new Map<string, { model: string; src: string; days: DayUse[]; sums: Sums }>(), ways = new Map<string, number>();
     for (const d of days) {
-      const k = `${d.src} ${d.model}`, m = models.get(k) ?? { model: d.model, src: d.src, sums: zero() };
-      add(m.sums, d); models.set(k, m);
-      if (d.usd && PAID[d.paid] && !d.src) paid.set(d.paid, (paid.get(d.paid) ?? 0) + d.usd);
+      const k = `${d.src} ${d.model}`, m = models.get(k) ?? { model: d.model, src: d.src, days: [], sums: zero() };
+      add(m.sums, d); m.days.push(d); models.set(k, m);
+      if (d.usd && isCharged(d.src, d.paid)) ways.set(d.src || d.paid, (ways.get(d.src || d.paid) ?? 0) + d.usd);
     }
     const byModel = [...models.values()].sort((a, b) => b.sums.usd - a.sums.usd || tokens(b.sums) - tokens(a.sums));
-    // (all of it paid one way: that's said without its amount again)
-    const how = [...paid].sort((a, b) => b[1] - a[1]).map(([k, usd]) => (paid.size === 1 && usd > sum.usd * 0.999 ? PAID[k] : `${money(usd)} ${PAID[k]}`));
-    const big = !total ? (waits ? "…" : "Nothing used") : sum.usd || !sum.none ? sum.usd < 0.01 && !sum.none ? money(sum.usd).replace(/^u/, "U") : `${sum.none ? "At least " : "About "}${usdWords(sum.usd)}` : "Cost not known";
+
+    // ---- the two totals, each with what it is
+    const { paid, api } = two(days), how = [...ways].sort((a, b) => b[1] - a[1]).map(([k, usd]) => (ways.size === 1 ? PAID[k] : `${PAID[k]} ${money(usd)}`)).join(", ");
+    const guess = paid.usd && paid.guess > 0 ? (paid.guess > paid.usd * 0.999 ? "an estimate" : `${money(paid.guess)} of it an estimate`) : "";
+    const planned = days.some((d) => d.paid === "plan" && !d.src);
     const pending = total && waits ? el("div", "", { role: "status" }, "Partial total. Still waiting for a computer to reply.") : null;
-    const head = el("div", "use-head", {}, el("div", "use-big", {}, big), el("div", "use-sub", {}, el("div", "", {}, total ? `through the API · ${few(total)} tokens` : waits ? "Adding it up" : ""), pending, el("div", "", {}, how.join(", ").replace(/^./, (x) => x.toUpperCase()))));
+    const sumOf = (name: string, value: string, what: string, extra: Kid = null) => el("div", `use-sum ${name}`, {}, el("div", "use-name", {}, name === "paid" ? "Paid" : "API price"), el("div", "use-big", {}, value), el("div", "use-sub", {}, what.replace(/^./, (x) => x.toUpperCase()), extra));
+    const head = el("div", "use-head", {}, ...(!total ? [el("div", "use-sum", {}, el("div", "use-name", {}, "\u00a0"), el("div", "use-big", {}, waits ? "…" : "Nothing used"), el("div", "use-sub", {}, waits ? "Adding it up" : ""))] : [
+      sumOf("paid", total2(paid.usd, paid.none, paid.guess < paid.usd * 0.001), [how, guess].filter(Boolean).join("; "), pending),
+      sumOf("api", total2(api.usd, api.none, !api.usd), planned ? "of what your subscriptions include" : api.usd || api.none ? "" : "nothing used on a subscription"),
+      el("div", "use-all-tokens", {}, `${few(total)} tokens`)]));
 
     // If only a computer has usage, keep the chart's focus here while waiting for the new day's totals.
     if (!total && waits) { head.dataset.key = "chart"; head.tabIndex = -1; }
@@ -125,6 +140,9 @@ export function mountUsage(o: ViewOptions): View {
       b.onclick = () => { win.close(); o.openChat(c.chat); };
       return b;
     };
+    // (an older host doesn't say which part of a chat's cost was paid, nor any which part has no price known)
+    const costsOf = ({ usd, spent, apart, none, ...s }: Sums): Kid[] => (apart ? [el("span", "use-gone", { title: "Its computer's Sagebrush is too old to say which part of this was paid" }, "?"), `${usdWords(usd)}${none ? "+" : ""}`]
+      : [cell(spent, spent && spent >= usd ? none : 0), cell(apiOf({ usd, spent, apart, none, ...s }), spent && spent >= usd ? 0 : none)]);
     const rest = el("button", "btn", { type: "button", "data-key": "all chats" }, all ? "Show fewer" : `Show all ${chats.length}`);
     rest.onclick = () => { all = !all; win.draw(); };
     const down = el("button", "btn", { type: "button", "data-key": "csv", disabled: busy || !total }, "Download CSV");
@@ -134,13 +152,13 @@ export function mountUsage(o: ViewOptions): View {
 
     return [row, head,
       ...(not.length || reading.length || torn.length ? [el("div", "use-not", { role: "status" }, ...not.map((p) => el("div", "", {}, p.answer ? `${p.no}: what it last said is counted.` : `Not counted: ${p.no}.`)), ...reading.map((p) => el("div", "", {}, `${p.name} is still adding up its older chats (${p.answer!.reading!.done} of ${p.answer!.reading!.total}).`)), ...torn.map((p) => el("div", "", {}, unreadWords(p.name, p.answer!.unread!.map((c) => o.title(p.id, c))))))] : []),
-      total > 0 && chart(bars(days, from, to), sum.usd ? "usd" : "tokens"),
-      total > 0 && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Cost"], byModel.map((m) => [
+      total > 0 && chart(bars(days, from, to), sum.usd > 0 ? "usd" : "tokens"),
+      total > 0 && el("section", "", {}, el("h4", "", {}, "Models"), table("models", ["Model", "New input", "From cache", "Output", "Paid", "API price"], byModel.map((m) => { const c = two(m.days); return [
         el("span", "", { title: m.model }, m.model ? modelWords(m.model) : "Not recorded", m.src && el("small", "", {}, ` ${SRC[m.src] ?? m.src}`)),
-        few(m.sums.input + m.sums.write), few(m.sums.read), few(m.sums.output), costCell(m.sums, m.src === "browser")]))),
-      total > 0 && el("section", "", {}, el("h4", "", {}, "Chats"), table("chats", ["Chat", ...(many ? ["Where"] : []), "Tokens", "Cost"], (all ? chats : chats.slice(0, FEW)).map((c) => [name(c), ...(many ? [c.place.name] : []), few(tokens(c.sums)), costCell(c.sums, !c.sums.usd && !c.sums.none)])),
+        few(m.sums.input + m.sums.write), few(m.sums.read), few(m.sums.output), m.src === "browser" ? "free" : cell(c.paid.usd, c.paid.none), cell(c.api.usd, c.api.none)]; }))),
+      total > 0 && el("section", "", {}, el("h4", "", {}, "Chats"), table("chats", ["Chat", ...(many ? ["Where"] : []), "Tokens", "Paid", "API price"], (all ? chats : chats.slice(0, FEW)).map((c) => [name(c), ...(many ? [c.place.name] : []), few(tokens(c.sums)), ...costsOf(c.sums)])),
         chats.length > FEW && rest, more > 0 && all && el("p", "use-note", {}, `And ${plural(more, "chat")} that used less: they're in the file.`)),
-      el("div", "use-foot", {}, el("p", "use-note", {}, ...(sum.none ? [`${few(sum.none)} tokens aren't in the cost: no price is known of their model, or they're from before it was recorded. `] : []), "By the prices of ", link("anthropic", "Anthropic"), " and ", link("openai", "OpenAI"), `, read ${words(PRICE_PAGES.anthropic.read, true)}. What a subscription includes costs nothing more.`), down),
+      el("div", "use-foot", {}, el("p", "use-note", {}, ...(sum.none ? [`${few(sum.none)} tokens aren't in the cost: no price is known of their model, or they're from before it was recorded. `] : []), "Paid is what OpenRouter charged and, for API keys and extra usage, an estimate; a subscription's own fee isn't in it. API price is what your subscriptions' part would have cost by the token. By the prices of ", link("anthropic", "Anthropic"), " and ", link("openai", "OpenAI"), `, read ${words(PRICE_PAGES.anthropic.read, true)}.`), down),
     ];
   }
   const win = makeWindow({

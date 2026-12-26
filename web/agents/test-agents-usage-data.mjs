@@ -5,7 +5,7 @@
 // one away or too old said, what one said last kept while it's away.
 //   bun web/agents/test-agents-usage-data.mjs
 process.env.TZ = "America/Los_Angeles";
-const { bars, csv, dayAt, dayOf, mineOf, openUsage, stretch, ticks, tokens } = await import("./usage/data.ts");
+const { apiOf, bars, csv, dayAt, dayOf, mineOf, openUsage, stretch, partedAnswer, summed, ticks, tokens } = await import("./usage/data.ts");
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -31,14 +31,32 @@ const turns = [
   { chat: "a", agent: "Claude Code", at: at(2026, 12, 23, 23, 59), event: { ...models([OPUS, 2000, 200, { cost_usd: 1 }]), paid: "plan" } },
   { chat: "b", agent: "Open model", at: at(2026, 12, 24, 9), event: models(["qwen", 300, 30, { from: "browser" }], ["made-up-9", 7, 1]) },
   { chat: "c", agent: "Codex", at: at(2026, 1, 2), event: { usage: { input_tokens: 50, output_tokens: 5 } }, model: "gpt-9" },
+  { chat: "e", agent: "Open model", at: at(2026, 12, 24, 10), event: models(["z/glm", 100, 10, { from: "openrouter", cost_usd: 0.02 }], ["z/old", 100, 10, { from: "openrouter", est_usd: 0.03, prices: "2026-12-01" }]) },
+  { chat: "e", agent: "Codex", at: at(2026, 12, 24, 11), event: { ...models(["gpt-x", 100, 10, { cost_usd: 0.4 }]), paid: "key" } },
+  { chat: "e", agent: "Claude Code", at: at(2026, 12, 24, 11), event: { ...models([OPUS, 100, 10, { cost_usd: 0.8 }]), paid: "plan" } },
   { chat: "d", agent: "", at: NaN, event: models([OPUS, 5, 5]) },
 ];
 {
   const { from, to } = stretch("today", at(2026, 12, 24)), { answer: x, rows } = mineOf(turns, from, to);
   const a = x.chats.find((c) => c.chat === "a");
-  ok(x.chats.length === 2 && a.usd === 0.51 && tokens(a) === 1111 && x.days.every((d) => d.day === "2026-12-24"), "today's turns by chat, one of a minute before midnight not among them", x.chats);
-  ok(rows.length === 4 && rows.find((r) => r.src === "browser").none === 0 && rows.find((r) => r.model === "made-up-9").none === 8, "a model in the browser is free; one with no price is said to have none");
+  ok(x.chats.length === 3 && a.usd === 0.51 && tokens(a) === 1111 && x.days.every((d) => d.day === "2026-12-24"), "today's turns by chat, one of a minute before midnight not among them", x.chats);
+  ok(rows.length === 8 && rows.find((r) => r.src === "browser").none === 0 && rows.find((r) => r.model === "made-up-9").none === 8, "a model in the browser is free; one with no price is said to have none");
   ok(x.first === at(2026, 1, 2), "the first there ever was, before the days asked for too");
+}
+
+// ---- what was paid, and the API price of what a subscription includes: two numbers
+{
+  const { from, to } = stretch("today", at(2026, 12, 24)), { answer: x } = mineOf(turns, from, to), near = (a, b) => Math.abs(a - b) < 1e-9;
+  const e = summed(x.chats.filter((c) => c.chat === "e")), a = summed(x.chats.filter((c) => c.chat === "a")), all = summed(x.days);
+  ok(near(e.spent, 0.45) && near(apiOf(e), 0.8), "a chat with both: what was charged (OpenRouter's, a key's), and the API price of the subscription's part", e);
+  ok(near(e.guess, 0.43), "…and how much of what was charged is an estimate: all but what OpenRouter said", e.guess);
+  ok(a.spent === 0 && near(apiOf(a), 0.51) && near(all.spent, 0.45) && near(apiOf(all), 1.31), "a subscription's chat: nothing paid; the days say the same as the chats", [a, all]);
+  // (a host's answer: what's charged is known by each day's kind; of a chat only where it says so)
+  const day = (src, paid, usd) => ({ day: "2026-12-24", agent: "x", model: "m", src, paid, usd }), chats = [{ chat: "c", usd: 3 }, { chat: "n", input: 1 }];
+  const said = partedAnswer({ days: [day("", "plan", 1), day("", "key", 2)], chats: [{ chat: "c", usd: 3, spent: 2, guess: 2 }], more: 0, first: 1, split: true });
+  ok(summed(said.days).spent === 2 && summed(said.days).guess === 2 && summed(said.chats).spent === 2, "a host's: the same", said);
+  const old = (...days) => partedAnswer({ days, chats, more: 0, first: 1 }).chats;
+  ok(apiOf(summed(old(day("", "plan", 3)))) === 3 && summed(old(day("openrouter", "", 3))).spent === 3 && summed(old(day("", "plan", 1), day("", "key", 2))).apart === 3, "an older host doesn't say it of a chat: known where all it has is of one sort, else said to be not known", old(day("", "plan", 1), day("", "key", 2)));
 }
 
 // ---- the bars
