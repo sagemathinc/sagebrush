@@ -661,3 +661,10 @@ answer(5,lambda: P(['(1,2),(3,4)'],domain=range(1,5))); answer(5,lambda: P(['(1,
 answer(6,lambda: S(3)((1,2^64))); answer(6,lambda: P([[(1,2),3]],domain=['a','b'])); answer(6,lambda: E([(1,2),(2,3),(4.5,5)]))
 answer(8,lambda: '(3)(3,1,True)(3,4,1)' in S(5))
 answer(9,lambda: P(gap_group='Group((1,2)(5))').degree())
+# one point written in two ways; generators in the text of a GAP group
+def group(*a,**k):
+    G=P(*a,**k); return G.degree(), G.order(), [float(x) for x in G.domain()]
+answer(12,lambda: group(['(0,1/5)','(0.2,1)'])); answer(12,lambda: group(['(1/2,1)','(0.50,3)','(2/4,5)'])); answer(12,lambda: group(['(4/2,1)','(2,3)']))
+answer(12,lambda: group([(1,0.2),'(1/5,3)'])); answer(12,lambda: E('(1/5,3)')); answer(12,lambda: P(['(1/5,3)'],domain=[0.2,3]).order())
+answer(13,lambda: P(gap_group='Group((1,2)(3)(3,4))').order())
+answer(13,lambda: P(gap_group='Group((\uff11,\uff12))')); answer(13,lambda: P(gap_group='Group((1,2)(3,4))',domain=['a','b']).gens()); answer(13,lambda: P(gap_group='Group((5))'))

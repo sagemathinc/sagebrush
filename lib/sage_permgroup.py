@@ -150,8 +150,8 @@ def _settled(n):
 # --- reading permutations (the same lines stand in permread.py, with its tests)
 import re as _re
 import sys as _sys
-from fractions import Fraction as _Fraction
 from itertools import islice as _islice
+from operator import truediv as _truediv
 
 _BAD_DATA = "invalid data to initialize a permutation"
 _BAD_CYCLES = "invalid list of cycles to initialize a permutation"
@@ -288,12 +288,13 @@ def _number_cycles(s):
     return cycles
 
 
-def _text_cycles(s, group=False, commas=False, ratio=_Fraction):
+def _text_cycles(s, group=False, commas=False, ratio=_truediv):
     """The cycles written in a text, as a list of tuples.
 
     The text is read, never evaluated. Points are integers, decimals, fractions,
     quoted texts, bytes, None, True, False and tuples of points: what the
-    elements of our groups print. ratio(a, b) makes the point a/b.
+    elements of our groups print. ratio(a, b) makes the point a/b: the same
+    decimal as 0.2 for 1/5, if nothing else is said (_table_ratio).
     group: whether the text is for a given group. Then all blanks count as such
     and () may stand anywhere, else it is the whole text. commas: whether a
     comma may stand after a cycle.
@@ -366,12 +367,31 @@ def _text_cycles(s, group=False, commas=False, ratio=_Fraction):
     return cycles
 
 
+def _table_ratio(table, exact):
+    """ratio(a, b) for a text that belongs to the points of a table: the number
+    exact(a, b) if it is one of them, alone or in a tuple, so that printed
+    elements are read back; else the decimal, as without a table."""
+    numbers, todo = set(), list(table)
+    while todo:
+        x = todo.pop()
+        if type(x) is tuple:
+            todo.extend(x)
+        else:
+            numbers.add(x)
+
+    def ratio(a, b):
+        x = exact(a, b)
+        return x if x in numbers else a / b
+    return ratio
+
+
 def _group_text(s):
     """The permutations in "Group((1,2),(3,4)(5,6))" or "Group([(1,2),(3,4)])",
-    each a list of cycles without the points that aren't moved."""
+    each a list of cycles without the points that aren't moved. As in GAP a
+    point that stands alone may be moved by a later cycle, not by an earlier one."""
     bad = ValueError("gap_group: expected a text like 'Group((1,2),(3,4)(5,6))', not %.60r" % (s,))
     m = _re.fullmatch(r"\s*Group\s*\((.*)\)\s*", s, _re.S)
-    body = m.group(1).strip() if m else ""
+    body = m.group(1).strip() if m and s.isascii() and "_" not in s else ""
     if body[:1] == "[" and body[-1:] == "]":
         body = body[1:-1]
     body = _re.sub(r"\(\s*\)", "()", body)
@@ -388,11 +408,14 @@ def _group_text(s):
             # (GAP reads "(5)" as the number 5; at the end of a permutation it is a cycle)
             if piece != "()" and (not cycles or len(cycles[0]) < 2 or () in cycles):
                 raise bad
-            points = [x for c in cycles for x in c]
-            if any(x < 1 for x in points):
-                raise bad
-            if len(set(points)) != len(points):
-                raise ValueError("gap_group: the cycles must be disjoint")
+            moved = set()
+            for c in cycles:
+                if min(c) < 1:
+                    raise bad
+                if len(set(c)) != len(c) or not moved.isdisjoint(c):
+                    raise ValueError("gap_group: the cycles must be disjoint")
+                if len(c) > 1:
+                    moved.update(c)
             out.append([c for c in cycles if len(c) > 1])
     if depth:
         raise bad
@@ -680,11 +703,43 @@ def _ordered(points):
     return sorted(points, key=_printed)
 
 
-def _collected_domain(points):
+def _decimal(x):
+    """The decimal next to a number, the same for equal numbers of all rings; also inside of tuples. Other points stay."""
+    if isinstance(x, (int, str, bytes)):
+        return x
+    if type(x) is tuple:
+        return tuple([_decimal(y) for y in x])
+    if not hasattr(x, "__float__"):
+        return x
+    try:
+        return float(x)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError):
+        return x
+
+
+def _twins(points):
+    """{point: the first point equal to it} for different points of a list that
+    are one number, like 1/5 and 0.2: a dictionary takes them for two."""
+    twins, first = {}, {}
+    for x in points:
+        if type(x) in (int, str):
+            continue
+        near = first.setdefault(_decimal(x), [])
+        for y in near:
+            if bool(x == y):
+                twins[x] = y
+                break
+        else:
+            near.append(x)
+    return twins
+
+
+def _collected_domain(points, twins=None):
     """The domain for the points that the generators name, in the order read.
 
     Integers only: a range from min(1, least) to max(1, greatest). Otherwise the
     list of the points themselves, each once (the first of equal ones), in order.
+    twins: a dictionary, which gets the points left out as {point: the one kept}.
     """
     low = high = 1
     for x in points:
@@ -703,6 +758,11 @@ def _collected_domain(points):
             seen.add(x)
             first.append(x)
     points = first
+    same = _twins(points)
+    if same:
+        points = [x for x in points if x not in same]
+        if twins is not None:
+            twins.update(same)
     if all(isinstance(x, int) for x in points):
         return range(min(1, int(min(points))), max(1, int(max(points))) + 1)
     return _ordered(points)
@@ -757,6 +817,8 @@ def _domain_table(domain):
     for i, x in enumerate(domain):
         if table.setdefault(x, i) != i:
             raise ValueError("the point %s is given twice in the domain" % _point_text(x))
+    for x in () if type(domain) is range else _twins(domain):
+        raise ValueError("the point %s is given twice in the domain" % _point_text(x))
     return table
 
 
@@ -974,7 +1036,7 @@ class PermutationGroupElement:
                 self._im, self._parent = g._im, g._parent
                 return
             if isinstance(g, str):
-                im = _free_images(_text_cycles(g, ratio=_ratio), 0, written=True)
+                im = _free_images(_text_cycles(g), 0, written=True)
             else:
                 form = (None, list(g)) if _is_combinatorial_permutation(g) else _split(g, free=True)
                 if form is None:
@@ -1514,13 +1576,16 @@ class PermutationGroup:
             ims = self._from_places(forms, domain)
             canonicalize = False
         else:
+            twins = {}
             if domain is None:
-                gens, domain = self._forms(gens)
+                gens, domain, twins = self._forms(gens)
             combinat = _sys.modules.get("_sage_combinat")
             if combinat is not None and isinstance(domain, combinat.Subsets):
                 from _sage_enumerated import _admit_list
                 _admit_list(int(domain.cardinality()), domain._k or domain._n)
             self._take_domain(domain, len(gens))
+            for x, y in twins.items() if self._labels is not None else ():
+                self._positions[x] = self._positions[y]
             ims = [self._images(g) for g in gens]
         self._gens = [tuple(im) for im in ims]
         # Compare images in domain order, regardless of the input notation.
@@ -1540,7 +1605,8 @@ class PermutationGroup:
     @staticmethod
     def _forms(gens):
         """Generators without a given domain: each as a list of cycles or as
-        a _Moved, and the domain for all of them."""
+        a _Moved, the domain for all of them, and {point: the equal one that
+        stands in the domain} for numbers written in two ways."""
         forms, points = [], []
         for g in gens:
             if isinstance(g, PermutationGroupElement):
@@ -1551,7 +1617,7 @@ class PermutationGroup:
                 continue
             if isinstance(g, str):
                 # (the number 1 alone: the list of images [1], as in Sage)
-                form = (None, [1]) if g.strip() == "1" else (_text_cycles(g, commas=True, ratio=_ratio), None)
+                form = (None, [1]) if g.strip() == "1" else (_text_cycles(g, commas=True), None)
             else:
                 form = (None, list(g)) if _is_combinatorial_permutation(g) else _split(g)
             if form is None:
@@ -1571,14 +1637,15 @@ class PermutationGroup:
                 forms.append(cycles)
                 for c in cycles:
                     points.extend(c)
-        return forms, _collected_domain(points)
+        twins = {}
+        return forms, _collected_domain(points, twins), twins
 
     def _from_places(self, permutations, domain):
-        """Images of cycles of places 1, 2, ... in the domain."""
+        """Images of cycles of places 1, 2, ... in the domain; cycles wholly outside of it are passed over."""
         if domain is None:
             domain = _collected_domain([x for g in permutations for c in g for x in c])
         self._take_domain(domain, len(permutations))
-        return [_cycle_images(g, self._n) for g in permutations]
+        return [_cycle_images([c for c in g if min(c) <= self._n], self._n) for g in permutations]
 
     def _natural_action(self):
         return isinstance(self, (SymmetricGroup, AlternatingGroup))
@@ -1732,7 +1799,12 @@ class PermutationGroup:
                     return list(im) + list(range(len(im), n))
             return _pair_images([(g._point(i), g._point(j)) for i, j in enumerate(g._im) if i != j], n, table, labels is not None)
         if isinstance(g, str):
-            cycles = _number_cycles(g) if table is None else _text_cycles(g, group=True, ratio=_ratio)
+            if table is None:
+                cycles = _number_cycles(g)
+            elif "/" in g:
+                cycles = _text_cycles(g, group=True, ratio=_table_ratio(table, _ratio))
+            else:
+                cycles = _text_cycles(g, group=True)
             return _cycle_images(cycles, n, table, text=True)
         if type(g) is _Moved:
             return _pair_images(g.items(), n, table)

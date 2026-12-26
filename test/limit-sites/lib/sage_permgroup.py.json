@@ -131,6 +131,11 @@
   "owner": "permutation groups",
   "reason": "a catch around the value of a symbolic term as a double: without one the checks after it decide; no cap"
  },
+ "lib/sage_permgroup.py :: _decimal :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
+ },
  "lib/sage_permgroup.py :: _generator_images :: raise ValueError(\"the permutation has length %d but its maximal element is %s. Some element may be repeated, \" #0": {
   "class": "none",
   "owner": "Sage permutation groups",
