@@ -1337,8 +1337,9 @@ def _exact_root(n, k):
 
 def _no_sequence(u, v, op):
     """Sage's TypeError for u op v when either is a list or tuple that is no
-    vector (Python's list arithmetic ran instead, or entry-by-entry sums)."""
-    if any(isinstance(x, (list, tuple)) and not isinstance(x, Vector) for x in (u, v)):
+    vector (Python's list arithmetic ran instead, or entry-by-entry sums), or
+    an element of an additive group, which only integers multiply."""
+    if any(isinstance(x, (list, tuple)) and not isinstance(x, Vector) or getattr(type(x), "_no_scalar", False) for x in (u, v)):
         P = lambda x: type(x) if isinstance(x, (list, tuple)) and not isinstance(x, Vector) else x.parent()
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (op, P(u), P(v)))
 
@@ -3033,6 +3034,7 @@ class Matrix:
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
+        _no_sequence(self, other, "*")
         R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             # (over the ring where the two meet: M * GF(5)(3) was over QQ)
@@ -3046,6 +3048,7 @@ class Matrix:
             return other * L
         if isinstance(other, (list, tuple)):
             raise TypeError("can't multiply sequence by non-int of type '%s'" % self._sage_class())
+        _no_sequence(other, self, "*")
         R = _strict_scalar_ring(self._base, other, self)
         if R is not None:
             return other * self.change_ring(R)
