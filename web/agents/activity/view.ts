@@ -11,7 +11,7 @@
 import { describeSchedule, nextAllowed } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
 import type { Activity, Budget, Host, Item, Proposal, Spec } from "./data";
-import { asleep, awaits, ended, resting } from "./data";
+import { asleep, awaits, ended, resting, runAt, whatOf } from "./data";
 import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
@@ -57,10 +57,6 @@ export type Where = { host: string; conversation: string };
 export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
-/** When a run comes, in this browser's time, on the clock that schedules are written in; its year, if that isn't this one. */
-const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-/** What wakes an agent, in words: a time of a wake at one, which its computer says in UTC, in this browser's. */
-const whatOf = (i: Item) => i.what.replace(/^at (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC\b/, (_, d, t) => `at ${runAt(Date.parse(`${d}T${t}Z`))}`);
 /** Whether a schedule's words are of another time zone than this browser's. */
 const elsewhere = (words: string) => { const z = /\(([\w+\-/:]+)\)$/.exec(words)?.[1]; return !!z && z !== Intl.DateTimeFormat().resolvedOptions().timeZone; };
 
