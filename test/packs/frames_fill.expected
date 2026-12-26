@@ -1,0 +1,220 @@
+{} float64 (10,) nan 1 1 1 1 4 4 2.5 2.5 2.5
+{'limit': 1} float64 (10,) nan 1 1 nan nan 4 4 2.5 2.5 nan
+{'limit': 2, 'limit_area': 'inside'} float64 (10,) nan 1 1 1 nan 4 4 2.5 nan nan
+{'limit_area': 'outside'} float64 (10,) nan 1 nan nan nan 4 nan 2.5 2.5 2.5
+{'limit': 0} ValueError Limit must be greater than 0
+{'limit': 1.5} ValueError Limit must be an integer
+float32, two columns float32 (5, 2) nan 1 nan 1 nan 4 nan 2.5 nan 2.5
+text object (5,) nan a a b b
+integers int64 (3,) 0 1 2
+none float64 (0,)
+one float64 (1,) nan
+read-only, strided float64 (10,) nan 1 1 1 1 4 4 2.5 2.5 2.5
+groups, limit None float64 (10,) nan 1 nan nan 1 4 nan 2.5 4 nan
+groups, limit 1 float64 (10,) nan 1 nan nan 1 4 nan 2.5 4 nan
+groups, limit 0 float64 (10,) nan 1 nan nan nan 4 nan 2.5 nan nan
+groups, limit -1 float64 (10,) nan 1 nan nan 1 4 nan 2.5 4 nan
+groups, limit -2 float64 (10,) nan 1 nan nan nan 4 nan 2.5 nan nan
+groups of integers float64 (10,) 0 1 2 nan 4 5 6 7 8 9
+{} float64 (10,) 1 1 4 4 4 4 2.5 2.5 nan nan
+{'limit': 1} float64 (10,) 1 1 nan nan 4 4 2.5 2.5 nan nan
+{'limit': 2, 'limit_area': 'inside'} float64 (10,) nan 1 nan 4 4 4 2.5 2.5 nan nan
+{'limit_area': 'outside'} float64 (10,) 1 1 nan nan nan 4 nan 2.5 nan nan
+{'limit': 0} ValueError Limit must be greater than 0
+{'limit': 1.5} ValueError Limit must be an integer
+float32, two columns float32 (5, 2) nan 1 nan 4 nan 4 nan 2.5 nan nan
+text object (5,) a a b b nan
+integers int64 (3,) 0 1 2
+none float64 (0,)
+one float64 (1,) nan
+read-only, strided float64 (10,) 1 1 4 4 4 4 2.5 2.5 nan nan
+groups, limit None float64 (10,) 4 1 4 nan 2.5 4 nan 2.5 nan nan
+groups, limit 1 float64 (10,) nan 1 4 nan 2.5 4 nan 2.5 nan nan
+groups, limit 0 float64 (10,) nan 1 nan nan nan 4 nan 2.5 nan nan
+groups, limit -1 float64 (10,) 4 1 4 nan 2.5 4 nan 2.5 nan nan
+groups, limit -2 float64 (10,) nan 1 nan nan nan 4 nan 2.5 nan nan
+groups of integers float64 (10,) 0 1 2 nan 4 5 6 7 8 9
+linear even {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+linear even {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+linear even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+linear uneven {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+linear uneven {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+linear uneven {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+linear unsorted {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+linear unsorted {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+linear unsorted {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+linear days {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+linear days {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+linear days {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+index even {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+index even {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+index even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+index uneven {} float64 (10,) nan 1 1.27272727 2.90909091 3.45454545 4 2.8 2.5 2.5 2.5
+index uneven {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.27272727 nan 3.45454545 4 2.8 2.5 2.5 nan
+index uneven {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.27272727 2.90909091 3.45454545 4 2.8 2.5 nan nan
+index unsorted {} float64 (10,) nan 1 4 4 3 4 4 2.5 3.5 4
+index unsorted {'limit': 1, 'limit_direction': 'both'} float64 (10,) 4 1 4 nan 3 4 4 2.5 3.5 nan
+index unsorted {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 4 4 3 4 4 2.5 nan nan
+index days {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+index days {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+index days {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+values even {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+values even {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+values even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+values uneven {} float64 (10,) nan 1 1.27272727 2.90909091 3.45454545 4 2.8 2.5 2.5 2.5
+values uneven {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.27272727 nan 3.45454545 4 2.8 2.5 2.5 nan
+values uneven {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.27272727 2.90909091 3.45454545 4 2.8 2.5 nan nan
+values unsorted {} float64 (10,) nan 1 4 4 3 4 4 2.5 3.5 4
+values unsorted {'limit': 1, 'limit_direction': 'both'} float64 (10,) 4 1 4 nan 3 4 4 2.5 3.5 nan
+values unsorted {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 4 4 3 4 4 2.5 nan nan
+values days {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+values days {'limit': 1, 'limit_direction': 'both'} float64 (10,) 1 1 1.75 nan 3.25 4 3.25 2.5 2.5 nan
+values days {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+slinear even {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+slinear even {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1.75 nan 3.25 4 3.25 2.5 nan nan
+slinear even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+slinear uneven {} float64 (10,) nan 1 1.27272727 2.90909091 3.45454545 4 2.8 2.5 nan nan
+slinear uneven {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1.27272727 nan 3.45454545 4 2.8 2.5 nan nan
+slinear uneven {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.27272727 2.90909091 3.45454545 4 2.8 2.5 nan nan
+slinear unsorted {} float64 (10,) nan 1 nan nan 3 4 nan 2.5 3.5 nan
+slinear unsorted {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 nan nan 3 4 nan 2.5 3.5 nan
+slinear unsorted {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 nan nan 3 4 nan 2.5 nan nan
+slinear days {} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+slinear days {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1.75 nan 3.25 4 3.25 2.5 nan nan
+slinear days {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 nan nan
+nearest even {} float64 (10,) nan 1 1 1 4 4 4 2.5 nan nan
+nearest even {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1 nan 4 4 4 2.5 nan nan
+nearest even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1 1 4 4 4 2.5 nan nan
+nearest uneven {} float64 (10,) nan 1 1 4 4 4 2.5 2.5 nan nan
+nearest uneven {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1 nan 4 4 2.5 2.5 nan nan
+nearest uneven {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1 4 4 4 2.5 2.5 nan nan
+nearest unsorted {} float64 (10,) nan 1 nan nan 2.5 4 nan 2.5 4 nan
+nearest unsorted {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 nan nan 2.5 4 nan 2.5 4 nan
+nearest unsorted {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 nan nan 2.5 4 nan 2.5 nan nan
+nearest days {} float64 (10,) nan 1 1 1 4 4 4 2.5 nan nan
+nearest days {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1 nan 4 4 4 2.5 nan nan
+nearest days {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1 1 4 4 4 2.5 nan nan
+zero even {} float64 (10,) nan 1 1 1 1 4 4 2.5 nan nan
+zero even {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1 nan 1 4 4 2.5 nan nan
+zero even {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1 1 1 4 4 2.5 nan nan
+zero uneven {} float64 (10,) nan 1 1 1 1 4 4 2.5 nan nan
+zero uneven {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1 nan 1 4 4 2.5 nan nan
+zero uneven {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1 1 1 4 4 2.5 nan nan
+zero unsorted {} float64 (10,) nan 1 nan nan 4 4 nan 2.5 4 nan
+zero unsorted {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 nan nan 4 4 nan 2.5 4 nan
+zero unsorted {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 nan nan 4 4 nan 2.5 nan nan
+zero days {} float64 (10,) nan 1 1 1 1 4 4 2.5 nan nan
+zero days {'limit': 1, 'limit_direction': 'both'} float64 (10,) nan 1 1 nan 1 4 4 2.5 nan nan
+zero days {'limit_direction': 'backward', 'limit_area': 'inside'} float64 (10,) nan 1 1 1 1 4 4 2.5 nan nan
+float32 float32 (10,) nan 1 1.75 2.5 3.25 4 3.25 2.5 2.5 2.5
+two columns float64 (5, 2) nan 1 nan 2.5 nan 4 nan 2.5 nan 2.5
+repeated index float64 (4,) 0 9 5 9
+repeated index ValueError Expect x to not have duplicates
+NaN in the index NotImplementedError Interpolation with NaNs in the index has not been implemente
+NaN in the index, integers NotImplementedError Interpolation with NaNs in the index has not been implemente
+one known ValueError x and y arrays must have at least 2 entries
+infinite float64 (5,) inf inf 1 -inf -inf
+limit ValueError Limit must be greater than 0
+direction ValueError Invalid limit_direction: expecting one of ['forward', 'backw
+linear 0 0x1.84e3c5809e132p+0 nan 00
+linear 1 0x1.a0561c1d28514p+0 0
+linear 2 0x1.233adb2201aa0p-1 0x1.7be46d22991e0p+0 -0x1.9602357da55b3p+0 -0x1.80a1ca8ba3537p-1 0x1.0072261bd7c0fp-1 0x1.324cd5e71c49bp+0 000110
+linear 3 -0x1.4f3e23df42793p-3 0
+linear 4 0x1.5584ac24ebccep+0 0x1.0bd83c027b0fcp-1 -0x1.26b1c089c2f48p-2 -0x1.1944fe461f022p+0 -0x1.e8dd8c69cd472p+0 -0x1.5c3b0d46bdc61p+1 001111
+linear 5 -0x1.ebca4bf9d0af8p-4 -0x1.aa721adc10d2fp+0 0x1.cce5cf0bcd6f7p-1 -0x1.37534495672aep-1 -0x1.ac240027ef360p-4 0x1.98948916d6bacp-2 000010
+linear 6 -0x1.22167902c2cd6p-2 -0x1.0ce89e95d590bp-1 0x1.1263ab9a0de21p+0 -0x1.767be84e8df0fp-1 nan -0x1.7761c4608b8f1p-1 000000
+linear 7 -0x1.75da6fa633157p-2 -0x1.e976a57f9682cp-1 00
+linear 8 0x1.d8824c7d61973p-1 -0x1.cd894c7281d2fp+1 -0x1.38eeb564c84e8p+1 -0x1.48a83cae1d941p+0 -0x1.f730e92aa8b26p-4 -0x1.a38d2d7bd7e19p-5 0x1.4e8eeebb43434p-6 0x1.790e0e1b8d926p-4 0x1.4f3c3044252a0p-3 001101110
+linear 9 0x1.c000000000000p+2 0x1.f55deb4702de7p-3 -0x1.9923f8195ef3ap-1 0x1.8b0ba2eafddcfp-1 -0x1.0e47a92e48fc8p+0 -0x1.729a0284d5d5dp-1 100000
+linear 10 -0x1.019fddfca7cc1p-1 -0x1.34899895b3639p-1 -0x1.b3d1eb14505e6p-1 -0x1.72a625554af5cp+0 -0x1.a58fdfee568d5p+0 -0x1.2583bf2fde1cep+1 011110
+linear 11 nan -0x1.e1f6f849c9e38p-1 0x1.40a29fa68a450p+0 0x1.298007e86c9efp+0 0x1.8a7eecb682f3dp-1 0x1.7b12878d19da7p-1 000110
+linear 12 -0x1.63ebe4cc643cfp-3 -0x1.3fa8c570f2e10p-3 0x1.98b1735be9245p-1 0x1.c0a68c0a07807p+0 -0x1.b7b1e50df0d47p-3 -0x1.f123e7e7fd2cfp-2 001000
+linear 13 nan nan nan 0x1.6a0e11a564936p-1 0x1.3bc78c3e1c824p-1 0x1.0d8106d6d4713p-1 000010
+linear 14 nan 0x1.08f2280388265p-2 00
+linear 15 nan 0
+linear 16 0x1.ad23f8b31ed12p+0 0x1.31a44b4c14d80p+0 0x1.6c493bca15bdbp-1 0x1.5e55011d6735bp-1 0x1.5060c670b8adbp-1 -0x1.cf27a3f969f7fp-1 100100
+linear 17 0x1.b904693c9ce32p-5 0x1.b904693c9ce32p-5 0x1.b904693c9ce32p-5 0x1.48e2a5743834fp-4 0x1.105bac48cac74p+0 -0x1.671e8c20a9186p-4 110000
+linear 18 0x1.874fd73c7db50p-1 0
+linear 19 nan nan nan -0x1.42eb74cb47defp+0 0x1.2fb579b7ca96ap-1 0x1.09d63f1737e9cp+1 0x1.357cd448fdcdap-1 0x1.b51241e74e370p+0 -0x1.4c2fa2a346392p+0 000010000
+linear 20 -0x1.3570ad39c225ap+1 -0x1.0bcac496830ddp+1 -0x1.c449b7e687ec2p+0 -0x1.70fde6a009bc9p+0 -0x1.1db215598b8d0p+0 -0x1.94cc88261abafp-1 -0x1.dc69cb323cb7bp-2 -0x1.1e750c3087f30p-3 0x1.7be97e0369897p-3 110111011
+linear 21 0x1.48efa4bab54a9p-1 nan -0x1.bf884262cafeap+0 0x1.838c3679a31adp-1 nan 0x1.f6f42b861341ep-3 000000
+linear 22 nan 0x1.13870d37e1befp+0 nan nan nan nan 000000
+linear 23 0x1.0128950ec9fbdp+1 0x1.0a73fab3421acp+0 0x1.4e9d691175eb2p-1 0x1.d6f045cddd8c0p-2 0x1.c159133bb6270p-5 -0x1.bc714c2c1bbfep-1 011000
+previous 0 nan nan -0x1.0a960c61371abp-3 nan nan -0x1.737956d417a55p-2 000000
+previous 1 -0x1.e239d007bfccdp+0 -0x1.e239d007bfccdp+0 -0x1.7762b5ed5aea5p-1 -0x1.cdcf86250588ap-3 -0x1.ef1f110cb0f9dp+0 -0x1.ef1f110cb0f9dp+0 010001
+previous 2 0x1.0fb8a910c0accp+0 0x1.0fb8a910c0accp+0 0x1.0fb8a910c0accp+0 0x1.9b6b6be8cb8d7p-1 0x1.9b6b6be8cb8d7p-1 0x1.9b6b6be8cb8d7p-1 011011
+previous 3 -0x1.c219c517ab634p-1 0
+previous 4 nan 0
+previous 5 -0x1.afcfd40137656p+0 0x1.4d6fed3bc302dp+0 0x1.088abcd66fcbbp+0 0x1.088abcd66fcbbp+0 0x1.088abcd66fcbbp+0 0x1.6729f450c11c8p-2 0x1.6729f450c11c8p-2 0x1.6729f450c11c8p-2 -0x1.504ed1ceb9c13p-1 000110110
+previous 6 nan nan nan nan nan 0x1.0465fe04e61f4p+0 000000
+previous 7 -0x1.1860b2d4e4f0cp+0 -0x1.7e3fcb546b58dp-1 0x1.0b36c0d43e215p+1 -0x1.b5f08e074c23cp-3 -0x1.1cac92761371ap-2 0x1.7aa50f4154664p-1 000000
+previous 8 nan 0x1.49e0880c18913p-4 0x1.2528bcd6c17f1p+0 0x1.2528bcd6c17f1p+0 -0x1.a12feb0bb5005p-3 -0x1.4b8317369f5b7p-1 000100
+previous 9 0x1.17382ada23273p+1 0x1.17382ada23273p+1 0x1.1107df2c84894p+0 0x1.0de17b69a4961p+1 0x1.3fdd8a94ab72cp-1 0x1.0937a90001801p-4 nan nan -0x1.7e4765ea23a0ep-2 100000000
+previous 10 -0x1.fc08e94307332p-4 -0x1.f3a593c65f642p-3 00
+previous 11 0x1.27d3c0820f42fp-1 0x1.27d3c0820f42fp-1 0x1.27d3c0820f42fp-1 0x1.0ec65b48ceff5p-1 0x1.0ec65b48ceff5p-1 0x1.0ec65b48ceff5p-1 110011
+previous 12 nan -0x1.c79c418499026p-5 nan nan -0x1.28bb3de19d83ap+0 -0x1.28bb3de19d83ap+0 000001
+previous 13 0x1.c000000000000p+2 1
+previous 14 nan -0x1.35f0b638cf443p+0 0x1.38fad5aa541f4p+0 0x1.38fad5aa541f4p+0 -0x1.06d523a57898fp+0 -0x1.06d523a57898fp+0 000101
+previous 15 -0x1.81ab950fbd731p-1 -0x1.6d79ec1144170p-6 0x1.c5c3898785f45p-4 -0x1.db5ad6fe72696p-1 -0x1.02d50a443d38cp-1 0x1.c36362ddd2effp-1 -0x1.a923fdcd11d78p+0 -0x1.c5bc143a6bf05p-2 0x1.c000000000000p+2 000000001
+previous 16 nan 0
+previous 17 0x1.8be18fb39f959p+0 0x1.8be18fb39f959p+0 0x1.8be18fb39f959p+0 0x1.07f4ef6cb8c79p-2 0x1.07f4ef6cb8c79p-2 0x1.302d0452a128fp-1 -0x1.663bbf18fac7ep-7 nan nan 110010000
+previous 18 -0x1.56bd16e827a4fp+0 0x1.cce39e558b55dp-3 0x1.7305a58da9c46p-1 nan 0x1.e4ba3da670c80p+0 nan -0x1.8ae208169bf1dp+0 -0x1.d56e3c1c4c6e0p+0 -0x1.05b241ce07087p+1 000000000
+previous 19 nan 0x1.25786b231f13ap+0 00
+previous 20 0x1.16695be0c7d4ep-2 0x1.2aed452e7e74ap+0 0x1.5599d667a7ac6p+0 0x1.5599d667a7ac6p+0 0x1.5599d667a7ac6p+0 0x1.5599d667a7ac6p+0 000111
+previous 21 nan 0
+previous 22 nan nan 0x1.ac0d77a5b876ep+0 0x1.da4297f7e95d8p-1 0x1.da4297f7e95d8p-1 0x1.da4297f7e95d8p-1 000011
+previous 23 -0x1.b114d811f1536p-1 -0x1.b114d811f1536p-1 -0x1.b114d811f1536p-1 -0x1.9f52562afa938p-2 0x1.5e8c813b8400cp-1 0x1.7cb796b275582p-7 011000
+next 0 nan nan nan nan nan nan 000000
+next 1 0x1.c000000000000p+2 1
+next 2 nan nan 00
+next 3 nan nan 0x1.38b2a461b1ee4p-6 nan 0x1.20b0669ff781fp-2 0x1.aef03d7570be8p-5 000000
+next 4 0x1.fb95a2a844936p-1 0x1.3f57e0e9e358ep-1 -0x1.3d02773737d0ap+1 -0x1.3d02773737d0ap+1 nan nan 001000
+next 5 0x1.c000000000000p+2 0x1.c000000000000p+2 0x1.c000000000000p+2 0x1.c000000000000p+2 0x1.32064211975dbp+0 0x1.c000000000000p+2 111101
+next 6 nan 0
+next 7 -0x1.2d5cc7446e4eap+0 0x1.4d2980ed4a6e5p-1 -0x1.7c47f85ca07f4p-1 0x1.be7947255d97dp-1 0x1.73759e5b774a1p-1 0x1.73759e5b774a1p-1 000010
+next 8 0x1.a563d642b3514p+0 0x1.a563d642b3514p+0 -0x1.3d754c9362748p+0 -0x1.3d754c9362748p+0 -0x1.3d754c9362748p+0 -0x1.3d754c9362748p+0 101110
+next 9 -0x1.f10271dcb3f12p-1 0x1.8d57112aeea3ep-3 0x1.8d57112aeea3ep-3 0x1.8d57112aeea3ep-3 -0x1.93a1f44a925a6p-2 -0x1.27b965bd15985p-1 011000
+next 10 nan 0
+next 11 0x1.39c91e9001e55p+0 0x1.39c91e9001e55p+0 0x1.39c91e9001e55p+0 -0x1.d2b2b179dc3cap-2 0x1.77a19154a9d53p-1 0x1.77a19154a9d53p-1 110010
+next 12 nan nan 00
+next 13 -0x1.65c0e09e659c0p+0 -0x1.65c0e09e659c0p+0 -0x1.132e3886c789fp+0 0x1.572a4be7b57f7p-3 0x1.572a4be7b57f7p-3 0x1.572a4be7b57f7p-3 0x1.572a4be7b57f7p-3 0x1.2535ead0cf032p-3 0x1.2535ead0cf032p-3 100111001
+next 14 nan 0
+next 15 -0x1.bda7ef81f28b7p-2 -0x1.bda7ef81f28b7p-2 01
+next 16 -0x1.772fad94d80dcp-2 -0x1.772fad94d80dcp-2 0x1.a17990a27e442p-1 0x1.a17990a27e442p-1 nan nan 101000
+next 17 0x1.b8540582ff447p-2 0x1.1a8eb33a83922p+0 0x1.1a8eb33a83922p+0 0x1.fa1612e443851p-2 0x1.fa1612e443851p-2 0x1.fa1612e443851p-2 0x1.fa1612e443851p-2 0x1.fa1612e443851p-2 0x1.fa1612e443851p-2 010101111
+next 18 0x1.80a47d63995b1p-3 0x1.5aa738ce44542p-1 00
+next 19 -0x1.c1bf12c3c5391p-2 0x1.ec8cf986501b4p-2 0x1.1e9436a6a06e8p+0 0x1.1e9436a6a06e8p+0 -0x1.e9ca091c499bap-4 0x1.0c8bc1deb13bep+1 0x1.0c8bc1deb13bep+1 0x1.c000000000000p+2 0x1.c000000000000p+2 001001011
+next 20 nan 0
+next 21 0x1.eb48b5d973e8cp-3 0x1.eb48b5d973e8cp-3 01
+next 22 -0x1.45fdb38b21c79p-1 0x1.e0279aafb3383p-3 0x1.e0279aafb3383p-3 -0x1.9726227bd94f7p+0 -0x1.9726227bd94f7p+0 -0x1.9726227bd94f7p+0 010110
+next 23 nan nan 00
+nearest 0 nan nan -0x1.2c7096435e8d5p-1 nan nan -0x1.1343355b6e0d6p-3 nan 0x1.3b97538b1f649p-1 0x1.3b97538b1f649p-1 000000001
+nearest 1 nan nan 00
+nearest 2 -0x1.5b7854175ee61p+1 0
+nearest 3 nan nan -0x1.5a49d702ea039p-1 nan nan 0x1.86e7a92657154p-2 000000
+nearest 4 -0x1.2cf187ec939f1p+0 -0x1.2cf187ec939f1p+0 -0x1.2cf187ec939f1p+0 -0x1.2cf187ec939f1p+0 -0x1.2cf187ec939f1p+0 0x1.3473af02b082fp-2 111100
+nearest 5 -0x1.f32c1d6cc85e3p-1 -0x1.f32c1d6cc85e3p-1 0x1.0646ff23f5e74p+0 0x1.0646ff23f5e74p+0 0x1.0646ff23f5e74p+0 -0x1.8464da605e5dbp-1 -0x1.8464da605e5dbp-1 0x1.c000000000000p+2 0x1.c000000000000p+2 011101011
+nearest 6 0x1.1c91c6ff7cbf5p-2 0x1.1c91c6ff7cbf5p-2 01
+nearest 7 0x1.c000000000000p+2 0x1.c000000000000p+2 11
+nearest 8 -0x1.a1f4b7a8bac45p+0 -0x1.a1f4b7a8bac45p+0 0x1.01d0acc5db021p+1 0x1.01d0acc5db021p+1 -0x1.8c56b8e6ff5ddp+0 -0x1.8c56b8e6ff5ddp+0 101001
+nearest 9 -0x1.48df3867a580dp-2 -0x1.48df3867a580dp-2 -0x1.48df3867a580dp-2 0x1.744982ea4dfbap-1 -0x1.a41f94bd9418dp-2 nan 110000
+nearest 10 0x1.d20f21c899401p-1 0x1.d20f21c899401p-1 0x1.d20f21c899401p-1 -0x1.f2b84d60daa1ep-4 -0x1.f2b84d60daa1ep-4 -0x1.8b072eb5144fdp+0 101010
+nearest 11 nan nan 0x1.0d8a9c87c05c1p-1 0x1.0d8a9c87c05c1p-1 0x1.07184d57f1988p+0 0x1.07184d57f1988p+0 000110
+nearest 12 0x1.88e85784c2f29p-2 0x1.88e85784c2f29p-2 10
+nearest 13 0x1.a66aa0bf13ee7p-2 0x1.a66aa0bf13ee7p-2 01
+nearest 14 -0x1.a18ada2f984f8p-4 -0x1.a18ada2f984f8p-4 -0x1.a18ada2f984f8p-4 -0x1.a18ada2f984f8p-4 0x1.0a9c67b8dcae3p-1 0x1.0a9c67b8dcae3p-1 101110
+nearest 15 -0x1.25d51a7724ab2p-2 -0x1.e9e1b0034e897p-1 00
+nearest 16 0x1.72a2068fbeddap-2 0x1.55256f1bcf164p-2 0x1.55256f1bcf164p-2 -0x1.28fa5129c1ff6p-1 0x1.751e359f5ff0ap-2 -0x1.067a182d2e2c0p-1 0x1.8d111643df53dp-2 0x1.8d111643df53dp-2 0x1.8d111643df53dp-2 010000011
+nearest 17 nan 0
+nearest 18 0x1.5e339897bab31p-1 0
+nearest 19 -0x1.ecfcd771ab411p-2 -0x1.1f23ee7d35142p+0 -0x1.0c93651bf0575p-1 -0x1.0c93651bf0575p-1 0x1.a01312ae463f7p-3 0x1.c000000000000p+2 001001
+nearest 20 -0x1.7ee16d43e5dabp-3 0x1.367a59849b493p-1 -0x1.9a54f4923d6e7p-4 -0x1.9a54f4923d6e7p-4 -0x1.9a54f4923d6e7p-4 -0x1.9a54f4923d6e7p-4 001011
+nearest 21 -0x1.7fb629d140b2ap-1 -0x1.7fb629d140b2ap-1 10
+nearest 22 0x1.4d09d7a9ed3f2p-2 0x1.4d09d7a9ed3f2p-2 -0x1.6bf6afcbec191p-7 -0x1.811860b4d5988p-3 -0x1.811860b4d5988p-3 -0x1.811860b4d5988p-3 0x1.6b7c0977bfb1ap-1 0x1.6b7c0977bfb1ap-1 0x1.6b7c0977bfb1ap-1 010011101
+nearest 23 0x1.44d3eb2739f73p-1 -0x1.0bb21b874e014p-1 0x1.5f96a9df283dap-1 0x1.5f96a9df283dap-1 -0x1.5ea8de883d95ap-2 0x1.d4f0fb9870b27p-1 0x1.d4f0fb9870b27p-1 nan nan 000101000
+far apart -0x1.e42d130773b76p+1023 0x0.0p+0 0x1.e42d130773b76p+1023 010
+near zero 0x1.999999999999ap-4 -0x1.0000000000000p-55 -0x1.999999999999ep-4 -0x1.999999999999dp-3 0110
+tie 0x1.0000000000000p+0 0x1.8000000000000p+1 0x1.8000000000000p+1 010
+tenths 0x1.0000000000000p+0 0x1.8000000000000p+1 0x1.8000000000000p+1 010
+complex [(1+1j), (2+3j), (3+5j)]
+without 0x0.0p+0 0x1.0000000000000p+0 0x1.0000000000000p+1 0x1.8000000000000p+1 1010

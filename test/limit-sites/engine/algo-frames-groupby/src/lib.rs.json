@@ -1,0 +1,22 @@
+{
+ "engine/algo-frames-groupby/src/lib.rs ::  :: pub use group::{group, group_product, ragged, GroupOptions, Grouping, Key, KeyColumn, Level, Nulls, Order, Product, Ragged, MAX_ROWS, NO_ROW}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/src/lib.rs :: fmt :: Error::TooManyGroups { limit } => write!(f, \"the product of the levels has more than {limit} groups\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/src/lib.rs :: fmt :: Error::TooManyRows => write!(f, \"too many rows or groups (the limit is {MAX_ROWS})\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-groupby/src/lib.rs :: never :: TooManyGroups { limit: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

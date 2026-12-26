@@ -82,6 +82,7 @@ ok("rmmissing and fillmissing: vectors' and a long vector's work counted before 
 # 1,000 with a window of 1,000, and of 1e9, cut to the data's length, refused under 8 MB and 40 MB)
 Tall = N._un_nd(np.zeros((300000, 0)))
 Wide = N._un_nd(np.zeros((0, 300000)))
+sys.modules["_packs"] = None  # (a moving median without the packs' kernel, as without a connection)
 Row1k = N._un_nd(np.concatenate([[np.nan], np.ones(999)]).reshape(1, -1))
 for name, f, low, high in (("tall default", lambda: D.rmmissing_(2, Tall), 8 * MB, 100 * MB),
                            ("tall dim 1", lambda: D.rmmissing_(2, Tall, 1.0), 8 * MB, 100 * MB),
@@ -92,6 +93,10 @@ for name, f, low, high in (("tall default", lambda: D.rmmissing_(2, Tall), 8 * M
     assert attempt(f) == "MATLAB:nomem", name
     stand_in(high)
     assert attempt(f) == "reached", name
+# (with the kernel no window is sorted for each element, so none is charged)
+del sys.modules["_packs"]
+stand_in(8 * MB)
+assert attempt(lambda: D.fillmissing_(2, Row1k, C("movmedian"), 1e9)) == "reached"
 ok("rmmissing's slices and fillmissing's moving-median windows counted before any copy (low host: nomem)")
 
 # (a dimension far past A's last is 1: no work in proportion to it, before the admission or after it. Along dimension

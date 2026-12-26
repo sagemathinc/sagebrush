@@ -69,6 +69,7 @@ ok("each moving statistic: its elements' work admitted before the data's first c
 # bytes, about 76 MB; with a fill value as well, as many again of its copies, about 153 MB; under 'discard' no window
 # lies inside the data, so only the elements' 160 KB, under any host's least check)
 Row = N._un_nd(np.ones((1, 1000)))
+sys.modules["_packs"] = None  # (without the packs' kernel, as without a connection)
 for name, f, low, high in (("window 1e9", mov("movmedian", Row, 1e9), 40 * MB, 200 * MB),
                            ("[1e9 0]", mov("movmedian", Row, N._un_nd(np.array([[1e9, 0.0]]))), 20 * MB, 200 * MB),
                            ("fill value", mov("movmedian", Row, 1e9, C("Endpoints"), 2.0), 100 * MB, 400 * MB),
@@ -79,6 +80,10 @@ for name, f, low, high in (("window 1e9", mov("movmedian", Row, 1e9), 40 * MB, 2
     assert attempt(f) == "reached", name
 stand_in(1 * MB)
 assert attempt(mov("movmedian", Row, 1e9, C("Endpoints"), C("discard"))) == "reached"
+# (the packs' kernel sorts no window for each element: with it the elements' 160 KB, or 320 KB, are all there is)
+del sys.modules["_packs"]
+for args in ((1e9,), (1e9, C("Endpoints"), 2.0), (1e9, C("Endpoints"), C("fill"))):
+    assert attempt(mov("movmedian", Row, *args)) == "reached", args
 ok("a moving median's windows charged cut at the data's length, with a fill value's copies; none under 'discard'")
 
 # (a dimension far past the data's last is 1: no work in proportion to it, before the admission or after it, and each

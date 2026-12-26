@@ -1,0 +1,54 @@
+inverted_cdf ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99c88ae378048p+1 -0x1.4fee8a3ed13fcp+0 0x1.aa0261961e380p-5 0x1.96123c38cb29ep+1 0x1.ffe5cf90dc6c2p+1
+averaged_inverted_cdf ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99c88ae378048p+1 -0x1.4fee8a3ed13fcp+0 0x1.aa0261961e380p-5 0x1.96123c38cb29ep+1 0x1.ffe5cf90dc6c2p+1
+closest_observation ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99defb074a8dap+1 -0x1.4fee8a3ed13fcp+0 0x1.aa0261961e380p-5 0x1.96123c38cb29ep+1 0x1.ffe5cf90dc6c2p+1
+interpolated_inverted_cdf ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99d83fc958314p+1 -0x1.4ff0959850ec7p+0 0x1.a924860435240p-5 0x1.960cd2a300c67p+1 0x1.ffe5cf90dc6c2p+1
+hazen ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99cd07b76eecbp+1 -0x1.4fec402f7c878p+0 0x1.aa0261961e380p-5 0x1.9612b374aba0fp+1 0x1.ffe5cf90dc6c2p+1
+weibull ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99d6015f5cbd3p+1 -0x1.4fee8a3ed13fcp+0 0x1.aa0261961e380p-5 0x1.9613a1ec6c8f2p+1 0x1.ffe5cf90dc6c2p+1
+linear ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99c69980e7acdp+1 -0x1.4fe9f62027cf3p+0 0x1.aa0261961e380p-5 0x1.960ea07f99923p+1 0x1.ffe5cf90dc6c2p+1
+median_unbiased ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99d0059a13879p+1 -0x1.4fed0389ee1a4p+0 0x1.aa0261961e380p-5 0x1.961302f1ebf06p+1 0x1.ffe5cf90dc6c2p+1
+normal_unbiased ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99cf46216a60dp+1 -0x1.4fecd2b351b59p+0 0x1.aa0261961e380p-5 0x1.9612ef129bdc8p+1 0x1.ffe5cf90dc6c2p+1
+lower ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99c88ae378048p+1 -0x1.4fee8a3ed13fcp+0 0x1.aa0261961e380p-5 0x1.9600319ad333ap+1 0x1.ffe5cf90dc6c2p+1
+higher ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99bed3f6a64e2p+1 -0x1.4fe0cde2d4ee0p+0 0x1.aa0261961e380p-5 0x1.96123c38cb29ep+1 0x1.ffe5cf90dc6c2p+1
+midpoint ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99c3af6d0f295p+1 -0x1.4fe7ac10d316ep+0 0x1.aa0261961e380p-5 0x1.960936e9cf2ecp+1 0x1.ffe5cf90dc6c2p+1
+nearest ndarray float64 (6,) -0x1.fff3a536c6ed8p+1 -0x1.99c88ae378048p+1 -0x1.4fee8a3ed13fcp+0 0x1.aa0261961e380p-5 0x1.96123c38cb29ep+1 0x1.ffe5cf90dc6c2p+1
+a whole n q list float64 (6,) -0x1.99defb074a8dap+1 -0x1.99d3c2f561491p+1 -0x1.99defb074a8dap+1 0x1.9d992763a342cp+0 0x1.9daa16b524d0cp+0 0x1.9d992763a342cp+0
+median float64 float64 () 0x1.aa0261961e380p-5
+median, an even number float64 float64 () 0x1.aa6aeb07cd500p-5
+percentile, one float64 float64 () -0x1.e6e27718ee6c4p+1
+percentile, many ndarray float64 (101,) -0x1.fff3a536c6ed8p+1 -0x1.f66c2b38206d2p+1 -0x1.ec1d16d029a87p+1 -0x1.e258e3d660d3cp+1 -0x1.d867a1eb18004p+1 -0x1.ce16febf26cb5p+1 -0x1.c43bdf0e90230p+1
+iqr float64 float64 () 0x1.00678b9d8ef49p+2
+iqr hazen float64 float64 () 0x1.1d38d35abbd36p+2
+iqr inverted_cdf float64 float64 () 0x1.1d39262be8d0dp+2
+iqr nearest float64 float64 () 0x1.1d39262be8d0dp+2
+iqr round_outward float64 float64 () 0x1.1d39262be8d0dp+2
+large enough float64 float64 () 0x1.ffbbf6958378bp-2
+too small float64 float64 () 0x1.ffb94cb7d324ep-2
+the data are as they were True
+float32 float32 float32 () -0x1.99374e0000000p+0
+float32, q an array ndarray float64 (2,) -0x1.99374e0000001p+0 0x1.a1cd106666666p-1
+float32 median float32 float32 () 0x1.aa02620000000p-5
+integers float64 float64 () -0x1.6000000000000p+3
+large integers int64 int64 () 0x1.0000000001388p+52
+read-only float64 float64 () 0x1.aa0261961e380p-5
+every second float64 float64 () -0x1.99374e7400934p+0
+rows ndarray float64 (2, 10) -0x1.2fb1d263496a2p+1 -0x1.317d97b65356bp+1 -0x1.2b6538652b766p+1 -0x1.3f319a9df8957p+1 -0x1.36892433c198ap+1 -0x1.2bea249c4b89fp+1 -0x1.2a17ce31e294cp+1
+columns ndarray float64 (1, 10) 0x1.3785ae7cc9370p-3 -0x1.858e3b8cdf680p-6 0x1.cd0de1b3e0a00p-4 -0x1.d9ba35fdaa900p-4 -0x1.849373f0d2c40p-5 0x1.afbb402fbf9e0p-4 0x1.48372579f8c00p-5
+two axes ndarray float64 (2,) 0x1.ba6a969c4b400p-5 0x1.867553e977c40p-5
+short rows ndarray float64 (2000,) -0x1.bf1b92be45ff8p-1 0x1.df8ddd1fbeed8p-1 0x1.ea28d990d8bd0p-2 -0x1.3a2d075b24a74p+0 -0x1.040dc182f278ap+0 -0x1.5d7f76f3d8328p-2 -0x1.131e50b6cdf56p+0
+rows iqr ndarray float64 (10,) 0x1.066a65065d5dap+2 0x1.f747d714fe901p+1 0x1.ff32d63bd125ep+1 0x1.f9bd552446b31p+1 0x1.ffeb19b4ba386p+1 0x1.fdeaf13f5c07ep+1 0x1.023871e9ee18fp+2
+ties ndarray float64 (3,) -0x1.0000000000000p+1 0x0.0p+0 0x1.0000000000000p+1
+infinities ndarray float64 (3,) -inf 0x1.aa0261961e380p-5 inf
+zeros float64 float64 () 0x1.aa0261961e380p-5
+negative zeros float64 float64 () -0x0.0p+0
+NaN ndarray float64 (2,) nan nan
+NaN in a row ndarray float64 (10,) nan -0x1.858e3b8cdf680p-6 0x1.cd0de1b3e0a00p-4 -0x1.d9ba35fdaa900p-4 -0x1.849373f0d2c40p-5 0x1.afbb402fbf9e0p-4 0x1.48372579f8c00p-5
+NaN iqr float64 float64 () nan
+NaN left out float64 float64 () 0x1.006791502f6c6p+2
+nanmedian float64 float64 () 0x1.aa6aeb07cd500p-5
+q too large ValueError: Quantiles must be in the range [0, 1]
+q NaN ValueError: Quantiles must be in the range [0, 1]
+percent ValueError: Percentiles must be in the range [0, 100]
+no q ndarray float64 (0,)
+no axis AxisError: axis 3 is out of bounds for array of dimension 1
+no kernel list float64 (3,) 0x1.aa0261961e380p-5 -0x1.99374e7400934p+0 0x1.00678b9d8ef49p+2
+done

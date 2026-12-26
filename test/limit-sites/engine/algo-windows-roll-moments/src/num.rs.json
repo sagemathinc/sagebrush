@@ -1,0 +1,97 @@
+{
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: assert_eq!(sum(&[max, max, 1.0, -max, -max, -5e-324]), 1.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: assert_eq!(sum(&[max, max, 5e-324, -max, -max]), 5e-324); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: assert_eq!(sum(&[x, max, 5e-324, -max, -5e-324]), x); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: assert_eq!(sum(&vec![-max; 1000]), f64::NEG_INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: for (a, b) in [(max, max), (5e-324, -5e-324), (max, -max), (3.0, 0.1), (5e-324, 5e-324)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: for x in [1.0, -1.0, max, -max, 5e-324, -5e-324, 0.1, f64::MIN_POSITIVE, 0.0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: exact_sums :: let max = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: extended_round_trips :: assert_eq!(Xd::diff(f64::MAX, -f64::MAX).div(of(2.0)).to_f64(), f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: extended_round_trips :: assert_eq!(Xd::diff(f64::MAX, -f64::MAX).to_f64(), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: extended_round_trips :: for x in [0.0, 1.0, -3.5, f64::MAX, -f64::MAX, f64::MIN_POSITIVE, 5e-324, -1.5e-310, 1e300, 1e-300] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: reaches_looks_at_both_words :: assert!(!reaches(Xd::ZERO, -5000) && reaches(max, 1023) && !reaches(max, 1024)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: reaches_looks_at_both_words :: let max = Xd::of(f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: reaches_looks_at_both_words :: let top = max.add(p(970)).add(p(970)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: rounds_once :: assert_eq!(sum(&[(max, -max)], 1 << 28), f64::NEG_INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: rounds_once :: assert_eq!(sum(&[(max, 1.0), (p(970), 1.0), (5e-324, -5e-324)], 1), max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: rounds_once :: assert_eq!(sum(&[(max, 1.0), (p(970), 1.0)], 1), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: rounds_once :: for (a, b) in [(max, max), (max, 3.0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: rounds_once :: for x in [1.0, -0.1, max, -max, 5e-324, -1.5e-310, f64::MIN_POSITIVE, 0.0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/src/num.rs :: rounds_once :: let max = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

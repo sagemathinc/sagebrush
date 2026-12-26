@@ -1,0 +1,7 @@
+{
+ "engine/algo-modes-kde-meanshift/src/exact.rs :: exact_decisions :: assert_eq!(c(&[f64::MAX; 64], &[-f64::MAX; 64], f64::MAX), Ordering::Greater); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

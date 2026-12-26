@@ -124,6 +124,16 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
  },
+ "lib/_matlab_data.py :: _mov_kernel :: \"\"\"the packs' moving minimum, maximum and median, for n elements in vectors of length L, or None where the window is #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_data.py :: _mov_kernel :: if stat not in (\"max\", \"min\", \"median\") or n * (min(kb, L) + min(kf, L) + 1) < _MOV_ORDER: #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
   "class": "none",
   "owner": "matlab",
@@ -223,6 +233,11 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "MATLAB's MaxGap type rule; a calendarDuration MaxGap is refused with a clear error"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: out, tf, left = fillmissing(F, Fm, None if sp is None else t, method, endv, maxgap) or (out, tf, left) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_data.py :: fillmissing_ :: out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap) #0": {
   "class": "none",

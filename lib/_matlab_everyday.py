@@ -6,12 +6,13 @@ registers the real built-ins over the stubs.
 """
 
 import math as _math
+import sys as _sys
 
 import numpy as np
 
 import _matlab as _m
 from _matlab import (_bs, _bi, _err, _box, _arr, _farr, _scalar, _istext, _text, _dims, _numel, _isnumlike,
-    _isinstance_num, class_, Cell, Char, Str, StrArr, Sparse)
+    _isinstance_num, _finish, class_, Cell, Char, Str, StrArr, Sparse)
 
 
 def _call(name, *args, nargout=1):
@@ -644,6 +645,43 @@ def _group_keys(v):
     return [None if x != x else x for x in _farr(v).reshape(-1).tolist()]
 
 
+def _ask_kernels(n, first):
+    """whether to ask the kernels for n elements: from 500 on once they are loaded, and before that, as a page fetches
+    them, from as many (`first`) as take about that long without them"""
+    return n >= (500 if "_packs.frames_groupby" in _sys.modules else first)
+
+
+def _grouped_rows(args):
+    """the number, from 1, of each element's group, NaN for none, and the first element of each group, from 0"""
+    n = _numel(args[0])
+    if _ask_kernels(n * len(args), 50_000):
+        try:
+            from _packs import frames_groupby as _kernels
+            ids, first = _kernels.numbers([_key_column(a) for a in args])
+            return np.where(ids < 0, _math.nan, ids + 1.0), first.tolist()
+        except (ImportError, MemoryError, RuntimeError):
+            pass
+    # (few keys, or no kernels: a page without a connection, a downloaded board)
+    keys = list(zip(*[_group_keys(a) for a in args]))
+    seen = {}
+    for i, k in enumerate(keys):
+        if None not in k:
+            seen.setdefault(k, i)
+    ids = sorted(seen, key=lambda k: tuple(_m._utf16_key(x) if type(x) is str else x for x in k))
+    num = {k: float(j + 1) for j, k in enumerate(ids)}
+    return [num.get(k, _math.nan) for k in keys], [seen[k] for k in ids]
+
+
+def _key_column(v):
+    """a grouping variable as numbers in the order of its values, NaN for a missing one"""
+    if type(v) is not Sparse and _isnumlike(v) and _arr(v).dtype.kind != "c":
+        return np.array(_farr(v), dtype=np.float64).reshape(-1)
+    keys = _group_keys(v)
+    place = {k: j for j, k in enumerate(sorted({k for k in keys if k is not None},
+                                               key=lambda x: _m._utf16_key(x) if type(x) is str else x))}
+    return np.array([place.get(k, _math.nan) for k in keys], dtype=np.float64)
+
+
 @_bi("findgroups")
 def findgroups_(nargout, *args):
     """[G, ID1, ...] = findgroups(A1, ...): each element's group number, the groups being the sorted distinct values (or
@@ -657,24 +695,27 @@ def findgroups_(nargout, *args):
         raise _err("findgroups: the grouping variables must have the same length.")
     if nargout > len(args) + 1:
         raise _err("Too many output arguments.", "MATLAB:maxlhs")
-    keys = list(zip(*[_group_keys(a) for a in args]))
-    order = lambda k: tuple(_m._utf16_key(x) if type(x) is str else x for x in k)
-    seen = {}
-    for i, k in enumerate(keys):
-        if None not in k:
-            seen.setdefault(k, i)
-    ids = sorted(seen, key=order)
-    num = {k: float(j + 1) for j, k in enumerate(ids)}
+    numbers, first = _grouped_rows(args)
     d = _dims(args[0])
-    G = _box(np.array([num.get(k, _math.nan) for k in keys], dtype=np.float64).reshape(tuple(reversed(d))))
+    G = _box(np.asarray(numbers, dtype=np.float64).reshape(tuple(reversed(d))))
     if nargout < 2:
         return G
-    at = _row([seen[k] + 1 for k in ids]) if ids else np.zeros((0, 0))
+    at = _row([i + 1 for i in first]) if first else np.zeros((0, 0))
     out = [G]
     for a in args[:nargout - 1]:
         v = _m.index(a, [at])
-        out.append(_call("reshape", v, _row([1, len(ids)] if _dims(a)[0] == 1 and _numel(a) != 1 else [len(ids), 1])))
+        out.append(_call("reshape", v, _row([1, len(first)] if _dims(a)[0] == 1 and _numel(a) != 1 else [len(first), 1])))
     return out
+
+
+def _group_extremes(func, x, g, n):
+    """each group's max or min where func is that built-in and the kernels are there and take x; else None"""
+    from _matlab_poly import _builtin_of, _group_extremes as extremes
+    known = _builtin_of(func)
+    if known not in ("max", "min") or class_(x) not in ("double", "single") and class_(x) not in _m._INTS:
+        return None
+    got = extremes([-1 if v != v else int(v) - 1 for v in g], n, _farr(x).reshape(-1), known)
+    return None if got is None else got[0]
 
 
 @_bi("splitapply")
@@ -701,9 +742,16 @@ def splitapply_(nargout, func, *args):
             raise _err("splitapply: the data must be vectors or matrices.")
         if (_numel(x) if min(d) == 1 else d[1] if row else d[0]) != len(g):
             raise _err("splitapply: the data variables must have as many elements, rows or columns as G has elements.")
+    if len(X) == 1 and nargout <= 1 and _ask_kernels(len(g), 5_000) and type(X[0]) is np.ndarray and min(_dims(X[0])) == 1:
+        got = _group_extremes(func, X[0], g, n)
+        if got is not None:
+            return _finish(_m._canon(got.reshape((n, 1) if row else (1, n))), class_(X[0]))
     outs = [[] for _ in range(max(nargout, 1))]
-    for k in range(1, n + 1):
-        at = _row([i + 1 for i, v in enumerate(g) if v == k])
+    members = [[] for _ in range(n)]
+    for i, v in enumerate(g):
+        if v == v:
+            members[int(v) - 1].append(i + 1)
+    for at in map(_row, members):
         part = []
         for x in X:
             if min(_dims(x)) == 1:

@@ -1,0 +1,12 @@
+{
+ "engine/algo-frames-fill/tests/blackbox.rs :: pandas :: p.rules.limit = f[1].parse().ok(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill/tests/blackbox.rs :: zoo_stored :: p.rules.max_gap = f[1].parse().ok().map(MaxGap::Rows); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

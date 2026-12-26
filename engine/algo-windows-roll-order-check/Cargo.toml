@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-windows-roll-order-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of rolling order statistics: windows by membership, sorting, exact integers for interpolation"
+
+[lib]
+name = "roll_order_check"
+
+[dependencies]
+sagebrush-bigint = { path = "../bigint" }
+
+# only the tests run the pack
+
+[dev-dependencies]
+roll_order = { path = "../algo-windows-roll-order", package = "sagebrush-algos-windows-roll-order" }
+
+[lints]
+workspace = true

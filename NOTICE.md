@@ -2208,6 +2208,11 @@ mixtures:
   `lib/_packs/mixtures_gmm_em.py` (the starts, the checks of given parameters and their messages, the choice among several
   starts) from that file and `sklearn/mixture/_base.py` (BSD-3-Clause).
 
+modes:
+- `engine/algo-modes-kde-meanshift`: `mean_shift`, `estimate_bandwidth`, `get_bin_seeds` and `MeanShift.fit` of scikit-learn 1.9.1's `sklearn/cluster/_mean_shift.py`,
+  the bandwidth rules and `sample` of its `sklearn/neighbors/_kde.py` (BSD-3-Clause), adapted in Rust; the trees, the sums
+  and the bounds are our own.
+
 multiple: nothing.
 
 multivariate: nothing.
@@ -2259,7 +2264,9 @@ quadrature: nothing.
 
 quality: nothing.
 
-records: nothing.
+records:
+- `engine/algo-records-quantiles`: the expression in `key` of `src/select.rs` that turns the bits of a double into an integer of the same order, adapted from
+  `f64::total_cmp` in the Rust standard library's `core/num/f64.rs` (MIT or Apache-2.0; MIT text in `LICENSE-RUST.txt`).
 
 register: nothing.
 
@@ -2272,6 +2279,12 @@ resample: nothing.
 resistant: nothing.
 
 risks: nothing.
+
+roots:
+- `engine/algo-roots-poly-roots`: `hqr_real`, `hqr_complex`, `balance`, `eig2`, `larfg` and `zlarfg` adapt LAPACK 3.12.1's `dlahqr`, `zlahqr`, `dgebal`, `zgebal`, `dlanv2`,
+  `dlarfg` and `zlarfg`, and `companion_eigenvalues` the scaling of its `dgeev` (modified BSD, `LICENSE-LAPACK.txt`); the companion
+  matrix and the place of the roots at 0 are those of `roots` in NumPy 2.5.1's `numpy/lib/_polynomial_impl.py` (BSD 3-Clause,
+  `LICENSE-NUMPY.txt`).
 
 sampler: nothing.
 
@@ -2325,6 +2338,8 @@ volatility: nothing.
 wavelets: nothing.
 
 waves: nothing.
+
+windows: nothing.
 
 zeta: nothing.
 

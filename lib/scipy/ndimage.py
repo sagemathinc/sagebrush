@@ -450,6 +450,21 @@ def _line_rank_nan(line, size, rank):
     return result
 
 
+def _long_ranks(v, a, fp, axes, rank):
+    """The rank filter of a whole line of neighbors along one axis, by the packs' kernel, in time that hardly grows with the
+    line; None for other footprints, NaN, little work (loading the kernel takes longer) or no kernel (no connection)."""
+    long = [i for i, n in enumerate(fp.shape) if n > 1]
+    if len(long) != 1 or a.size * fp.size < 500_000 or not fp.all() or np.isnan(v).any():
+        return None
+    try:
+        from _packs import windows_roll_order
+        windows_roll_order.ready()
+    except (ImportError, RuntimeError):
+        return None
+    axis = axes[long[0]]
+    return np.moveaxis(windows_roll_order.ranks(np.moveaxis(v, axis, -1), fp.size, rank), -1, axis)
+
+
 def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
                   kind, value=None, structure=None, reverse=False):
     a = _array(input)
@@ -546,7 +561,11 @@ def _neighborhood(input, size, footprint, output, mode, cval, origin, axes,
         if rank_dtype is not None:
             r = np.frombuffer(r.astype(rank_dtype).tobytes(), dtype=out.dtype)
         return _put(out, r)
-    r = None
+    r = _long_ranks(v, a, fp, axes, rank) if kind in ("rank", "median", "percentile") else None
+    if r is not None:
+        if rank_dtype is not None:
+            r = np.frombuffer(r.astype(rank_dtype).tobytes(), dtype=out.dtype)
+        return _put(out, r)
     windows = []
     for i, active in enumerate(fp.ravel().tolist()):
         if active:

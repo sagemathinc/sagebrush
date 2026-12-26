@@ -1,0 +1,47 @@
+{
+ "engine/algo-windows-roll-order-check/tests/run.rs :: accepts_the_pack_and_refuses_changes :: 1 => What::Max, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: accepts_the_pack_and_refuses_changes :: let tie = [Tie::Average, Tie::Min, Tie::Max][g.below(3)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: data :: 3 => [0.0, -0.0, 5e-324, -5e-324, f64::MAX, f64::MIN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 1.0][g.below(10)], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: huge_windows_and_times :: for size in [0, 1, 4, 5, 6, 1 << 62, (1 << 63) - 1, 1 << 63, (1 << 63) + 1, usize::MAX - 1, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: huge_windows_and_times :: for width in [1, 2, 3, i64::MAX - 1, i64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: huge_windows_and_times :: let t = [i64::MIN, i64::MIN + 1, 0, i64::MAX - 1, i64::MAX]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: refuses_wrong_rules :: for (tie, asc, want) in [(Tie::Min, true, 2.0), (Tie::Max, true, 3.0), (Tie::Average, true, 2.5), (Tie::Min, false, 2.0), (Tie::Max, false, 3.0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: run :: What::Max => p::rolling_max(x, w, o, c), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-order-check/tests/run.rs :: run :: let ties = match tie { Tie::Average => p::Ties::Average, Tie::Min => p::Ties::Min, Tie::Max => p::Ties::Max }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

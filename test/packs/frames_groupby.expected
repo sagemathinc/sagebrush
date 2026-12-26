@@ -1,0 +1,402 @@
+numbers 0 float 11 0
+first 0
+numbers 0 float 10 0
+first 0
+numbers 0 float 01 0
+first 0
+numbers 0 float 00 0
+first 0
+numbers 0 int 11 0
+first 0
+numbers 0 int 10 0
+first 0
+numbers 0 int 01 0
+first 0
+numbers 0 int 00 0
+first 0
+numbers 0 many 11 0
+first 0
+numbers 0 many 10 0
+first 0
+numbers 0 many 01 0
+first 0
+numbers 0 many 00 0
+first 0
+numbers 0 float+int 11 0
+first 0
+numbers 0 float+int 10 0
+first 0
+numbers 0 float+int 01 0
+first 0
+numbers 0 float+int 00 0
+first 0
+numbers 0 single+bool+float 11 0
+first 0
+numbers 0 single+bool+float 10 0
+first 0
+numbers 0 single+bool+float 01 0
+first 0
+numbers 0 single+bool+float 00 0
+first 0
+numbers 0 many+int 11 0
+first 0
+numbers 0 many+int 10 0
+first 0
+numbers 0 many+int 01 0
+first 0
+numbers 0 many+int 00 0
+first 0
+numbers 1 float 11 1 0
+first 1 0
+numbers 1 float 10 1 0
+first 1 0
+numbers 1 float 01 1 0
+first 1 0
+numbers 1 float 00 1 0
+first 1 0
+numbers 1 int 11 1 0
+first 1 0
+numbers 1 int 10 1 0
+first 1 0
+numbers 1 int 01 1 0
+first 1 0
+numbers 1 int 00 1 0
+first 1 0
+numbers 1 many 11 1 0
+first 1 0
+numbers 1 many 10 1 0
+first 1 0
+numbers 1 many 01 1 0
+first 1 0
+numbers 1 many 00 1 0
+first 1 0
+numbers 1 float+int 11 1 0
+first 1 0
+numbers 1 float+int 10 1 0
+first 1 0
+numbers 1 float+int 01 1 0
+first 1 0
+numbers 1 float+int 00 1 0
+first 1 0
+numbers 1 single+bool+float 11 1 0
+first 1 0
+numbers 1 single+bool+float 10 1 0
+first 1 0
+numbers 1 single+bool+float 01 1 0
+first 1 0
+numbers 1 single+bool+float 00 1 0
+first 1 0
+numbers 1 many+int 11 1 0
+first 1 0
+numbers 1 many+int 10 1 0
+first 1 0
+numbers 1 many+int 01 1 0
+first 1 0
+numbers 1 many+int 00 1 0
+first 1 0
+numbers 7 float 11 7 0 -1 1 0 -1 0 1
+first 2 0 2
+numbers 7 float 10 7 0 2 1 0 2 0 1
+first 3 0 2 1
+numbers 7 float 01 7 0 -1 1 0 -1 0 1
+first 2 0 2
+numbers 7 float 00 7 0 1 2 0 1 0 2
+first 3 0 1 2
+numbers 7 int 11 7 0 0 2 2 0 1 0
+first 3 0 5 2
+numbers 7 int 10 7 0 0 2 2 0 1 0
+first 3 0 5 2
+numbers 7 int 01 7 0 0 1 1 0 2 0
+first 3 0 2 5
+numbers 7 int 00 7 0 0 1 1 0 2 0
+first 3 0 2 5
+numbers 7 many 11 7 3 5 1 4 2 0 6
+first 7 5 2 4 0 3 1 6
+numbers 7 many 10 7 3 5 1 4 2 0 6
+first 7 5 2 4 0 3 1 6
+numbers 7 many 01 7 0 1 2 3 4 5 6
+first 7 0 1 2 3 4 5 6
+numbers 7 many 00 7 0 1 2 3 4 5 6
+first 7 0 1 2 3 4 5 6
+numbers 7 float+int 11 7 0 -1 4 2 -1 1 3
+first 5 0 5 3 6 2
+numbers 7 float+int 10 7 0 5 4 2 5 1 3
+first 6 0 5 3 6 2 1
+numbers 7 float+int 01 7 0 -1 1 2 -1 3 4
+first 5 0 2 3 5 6
+numbers 7 float+int 00 7 0 1 2 3 1 4 5
+first 6 0 1 2 3 5 6
+numbers 7 single+bool+float 11 7 4 -1 1 2 -1 0 3
+first 5 5 2 3 6 0
+numbers 7 single+bool+float 10 7 6 5 1 2 3 0 4
+first 7 5 2 3 4 6 1 0
+numbers 7 single+bool+float 01 7 0 -1 1 2 -1 3 4
+first 5 0 2 3 5 6
+numbers 7 single+bool+float 00 7 0 1 2 3 4 5 6
+first 7 0 1 2 3 4 5 6
+numbers 7 many+int 11 7 3 5 1 4 2 0 6
+first 7 5 2 4 0 3 1 6
+numbers 7 many+int 10 7 3 5 1 4 2 0 6
+first 7 5 2 4 0 3 1 6
+numbers 7 many+int 01 7 0 1 2 3 4 5 6
+first 7 0 1 2 3 4 5 6
+numbers 7 many+int 00 7 0 1 2 3 4 5 6
+first 7 0 1 2 3 4 5 6
+numbers 300 float 11 300 a376f09fe8584059
+first 5 0 8 3 5 4
+numbers 300 float 10 300 edad992388f1e42b
+first 6 0 8 3 5 4 1
+numbers 300 float 01 300 76eda415f5e10f8d
+first 5 0 3 4 5 8
+numbers 300 float 00 300 9e88ce2468b7c1a6
+first 6 0 1 3 4 5 8
+numbers 300 int 11 300 a6b5617485b403dc
+first 7 9 2 8 3 23 0 1
+numbers 300 int 10 300 a6b5617485b403dc
+first 7 9 2 8 3 23 0 1
+numbers 300 int 01 300 695e08d861f489da
+first 7 0 1 2 3 8 9 23
+numbers 300 int 00 300 695e08d861f489da
+first 7 0 1 2 3 8 9 23
+numbers 300 many 11 300 a5983e46542f7cd7
+first 300 775f697401e21c7e
+numbers 300 many 10 300 a5983e46542f7cd7
+first 300 775f697401e21c7e
+numbers 300 many 01 300 005cdceb33ed48c0
+first 300 005cdceb33ed48c0
+numbers 300 many 00 300 005cdceb33ed48c0
+first 300 005cdceb33ed48c0
+numbers 300 float+int 11 300 814277451589e503
+first 35 6ee2b145a6521b65
+numbers 300 float+int 10 300 ff7418e1cf49059e
+first 42 d6e9587dfeac309d
+numbers 300 float+int 01 300 6359964ee8c3703e
+first 35 760d18a07cff874c
+numbers 300 float+int 00 300 2604184397f7c855
+first 42 adffda9cc2431049
+numbers 300 single+bool+float 11 300 9f1fa7d73b107835
+first 83 8c8713ca2b2d6e70
+numbers 300 single+bool+float 10 300 0e25525aedd962f8
+first 98 48fd6051c734905f
+numbers 300 single+bool+float 01 300 080d7e472047fd2b
+first 83 9cee1bea57c5eee5
+numbers 300 single+bool+float 00 300 00813db856c42cdc
+first 98 3b15a69d666a2f87
+numbers 300 many+int 11 300 a5983e46542f7cd7
+first 300 775f697401e21c7e
+numbers 300 many+int 10 300 a5983e46542f7cd7
+first 300 775f697401e21c7e
+numbers 300 many+int 01 300 005cdceb33ed48c0
+first 300 005cdceb33ed48c0
+numbers 300 many+int 00 300 005cdceb33ed48c0
+first 300 005cdceb33ed48c0
+twenty keys 5 0 1 2 3 2
+flags 3 1 -1 0
+size float 20 11 11 20 19 20 22 19 21 18 18 21 18 23 18 25 0 0 0 0 0
+count float 20 8 9 18 17 16 13 16 18 15 13 17 12 19 13 19 0 0 0 0 0
+sum float 20 40335250f6fb9059
+prod float 20 601a7a1bd52c3b12
+mean float 20 babc46dcad432672
+var float 20 e9f5787102f03735
+std float 20 0ceedfb59ab3c872
+skew float 20 b28dc73b58e67a85
+min float 20 015e491a28b7afde
+max float 20 9c91ff5bfe4fca9a
+idxmin float 20 12128aa7519ba95c
+idxmax float 20 4cb76e5b889dd992
+any float 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+all float 20 1 1 1 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+median float 20 404b05fb5fa9f11a
+nunique float 20 8 7 17 14 13 13 13 17 13 13 15 12 18 13 18 0 0 0 0 0
+first float 20 5f216c0bb2f13c43
+last float 20 ea8cd69f68cbe8c2
+var 0 float 20 81f88861c4098575
+var 2 float 20 ab4492df31fd5512
+nth 0 float 20 5f216c0bb2f13c43
+nth_row 0 float 20 bf03de6b2f9743fe
+nth 3 float 20 332466b23b8cce36
+nth_row 3 float 20 15137eaf0ddd384f
+nth -2 float 20 feffb0901b3af264
+nth_row -2 float 20 3a8fa3527a66fb95
+nth 400 float 20 - - - - - - - - - - - - - - - - - - - -
+nth_row 400 float 20 - - - - - - - - - - - - - - - - - - - -
+min_count float 20 211425382837b277
+skipna float 75 ae524b3f185e6ef8
+quantile 0 float 20 015e491a28b7afde
+quantile 0.1 float 20 4186b28a4edccfd5
+quantile 0.5 float 20 404b05fb5fa9f11a
+quantile 0.75 float 20 efe7166469df4688
+quantile 1 float 20 9c91ff5bfe4fca9a
+mode float 20 bc8b2f4d4ebbb2a8
+counts 20 1 3 2 2 2 1 2 2 2 1 2 1 2 1 2 0 0 0 0 0
+covariance float 20 2fac2c4d8a771a97
+correlation 20 22c8ddd318cc8662
+cumcount () float 300 b22e6a6878d9222f
+cumsum () float 300 23119e2111325611
+cumprod () float 300 0c0f3da4132df23a
+cummin () float 300 d5e018f7346089dd
+cummax () float 300 7925d822b4d5c328
+shift (1,) float 300 d8127b8902e33a95
+shift (-9,) float 300 85db51df2364c8e7
+diff (2,) float 300 3ce63ef2c5b87331
+diff (12,) float 300 4e55cb04c1d16ecf
+pct_change (1,) float 300 093318f4cfcebcaf
+rank average 0 float 300 caaf20b786d780df
+rank average 1 float 300 5cb572a46aa4c5c6
+rank min 0 float 300 410607ef3d825407
+rank min 1 float 300 bb67b5a538788c57
+rank max 0 float 300 a0cb29e7617dafe4
+rank max 1 float 300 a8da728ffd5a573d
+rank dense 0 float 300 de908e8ccfac5693
+rank dense 1 float 300 0ba203d592cbd307
+rank ordinal 0 float 300 cfe185685953d60b
+rank ordinal 1 float 300 3de9a5d23b3ca603
+zscore float 300 e5783aaae5a8d1f4
+size int 20 11 11 20 19 20 22 19 21 18 18 21 18 23 18 25 0 0 0 0 0
+count int 20 11 11 20 19 20 22 19 21 18 18 21 18 23 18 25 0 0 0 0 0
+sum int 20 7 4 -8 -5 -2 22 4 -3 -4 -7 -5 5 5 -2 -5 0 0 0 0 0
+prod int 20 1 1 1 -1 1 -1 1 -1 -1 1 -1 1 -1 -1 1 1 1 1 1 1
+mean int 20 b1f6866a4cb4b994
+var int 20 726155ccdf92ee31
+std int 20 e8aa9acb9f5cfaa4
+skew int 20 09a20cf7bd9f1a93
+min int 20 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 - - - - -
+max int 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+idxmin int 20 8 33 12 49 3 0 21 17 2 48 16 42 4 50 22 - - - - -
+idxmax int 20 46 1 30 45 18 6 43 55 19 28 10 31 34 44 11 - - - - -
+any int 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+all int 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+median int 20 1 1 0 1 1 1 1 1 0 1 -1 1 1 1 1 - - - - -
+nunique int 20 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0
+first int 20 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 1 -1 1 1 - - - - -
+last int 20 1 1 1 1 1 1 -1 -1 -1 -1 1 1 1 1 -1 - - - - -
+var 0 int 20 c9df66c1a4760ce2
+var 2 int 20 df0b1d7734d832ba
+nth 0 int 20 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 1 -1 1 1 - - - - -
+nth_row 0 int 20 -1 1 -1 1 -1 -1 -1 -1 -1 1 1 1 -1 1 1 - - - - -
+nth 3 int 20 1 1 1 1 1 1 -1 -1 1 -1 -1 1 1 1 -1 - - - - -
+nth_row 3 int 20 1 1 1 1 1 1 -1 -1 1 -1 -1 1 1 1 -1 - - - - -
+nth -2 int 20 -1 1 -1 1 1 1 -1 -1 -1 -1 1 1 -1 -1 1 - - - - -
+nth_row -2 int 20 -1 1 -1 1 1 1 -1 -1 -1 -1 1 1 -1 -1 1 - - - - -
+nth 400 int 20 - - - - - - - - - - - - - - - - - - - -
+nth_row 400 int 20 - - - - - - - - - - - - - - - - - - - -
+min_count int 20 - - 0 1 4 12 3 3 0 2 -1 6 5 4 5 - - - - -
+skipna int 75 da5617597b29a032
+quantile 0 int 20 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 - - - - -
+quantile 0.1 int 20 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 - - - - -
+quantile 0.5 int 20 1 1 0 1 1 1 1 1 0 1 -1 1 1 1 1 - - - - -
+quantile 0.75 int 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+quantile 1 int 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+mode int 20 1 1 -1 1 1 1 1 1 -1 1 -1 1 1 1 1 - - - - -
+counts 20 7 9 10 10 12 17 11 12 9 10 11 12 14 11 15 0 0 0 0 0
+covariance int 20 98a98f606ca459ab
+correlation 20 527cad3ea7af591f
+cumcount () int 300 b22e6a6878d9222f
+cumsum () int 300 904553fe983c6199
+cumprod () int 300 41dbf7e3c189726a
+cummin () int 300 97f17e4736af0e78
+cummax () int 300 0337568fd3d94b60
+shift (1,) int 300 801865b14ea61a44
+shift (-9,) int 300 a2e15bae35aacdb0
+diff (2,) int 300 316c11d5febf1e2b
+diff (12,) int 300 4e3de325c65362d5
+pct_change (1,) int 300 4abad47c6af6a702
+rank average 0 int 300 5505e6691baaee39
+rank average 1 int 300 04daed28365db18e
+rank min 0 int 300 e1cbdb76a0fd2806
+rank min 1 int 300 c6ceb30219441c03
+rank max 0 int 300 9cf42b659fa4e2a0
+rank max 1 int 300 7938723d638f0c08
+rank dense 0 int 300 803c438db00476ac
+rank dense 1 int 300 3095c1718d4b4893
+rank ordinal 0 int 300 158d549cb2a41ed5
+rank ordinal 1 int 300 3b0b8cb73e93e9d8
+zscore int 300 2c056d9cf5ebb892
+size bool 20 11 11 20 19 20 22 19 21 18 18 21 18 23 18 25 0 0 0 0 0
+count bool 20 11 11 20 19 20 22 19 21 18 18 21 18 23 18 25 0 0 0 0 0
+sum bool 20 7 10 16 13 20 17 17 17 13 15 17 15 22 15 20 0 0 0 0 0
+prod bool 20 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1
+mean bool 20 63ea886a1beef9f1
+var bool 20 46617dc046de503b
+std bool 20 54e818302fbdc7d8
+skew bool 20 97c67cd34cf1f36e
+min bool 20 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 - - - - -
+max bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+idxmin bool 20 46 215 86 45 3 37 43 17 7 51 29 42 95 123 141 - - - - -
+idxmax bool 20 8 1 12 65 3 0 21 39 2 28 10 31 4 44 11 - - - - -
+any bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+all bool 20 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1
+median bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+nunique bool 20 2 2 2 2 1 2 2 2 2 2 2 2 2 2 2 0 0 0 0 0
+first bool 20 1 1 1 0 1 1 1 0 1 1 1 1 1 1 1 - - - - -
+last bool 20 1 1 1 1 1 0 1 1 1 1 1 0 1 1 1 - - - - -
+var 0 bool 20 20a77cc5abbb5078
+var 2 bool 20 0806e8595addc7ef
+nth 0 bool 20 1 1 1 0 1 1 1 0 1 1 1 1 1 1 1 - - - - -
+nth_row 0 bool 20 1 1 1 0 1 1 1 0 1 1 1 1 1 1 1 - - - - -
+nth 3 bool 20 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1 - - - - -
+nth_row 3 bool 20 1 1 1 0 1 0 1 1 1 1 1 1 1 1 1 - - - - -
+nth -2 bool 20 1 1 1 1 1 0 1 1 0 0 1 1 1 1 1 - - - - -
+nth_row -2 bool 20 1 1 1 1 1 0 1 1 0 0 1 1 1 1 1 - - - - -
+nth 400 bool 20 - - - - - - - - - - - - - - - - - - - -
+nth_row 400 bool 20 - - - - - - - - - - - - - - - - - - - -
+min_count bool 20 - - 16 13 20 17 17 17 13 15 17 15 22 15 20 - - - - -
+skipna bool 75 1c78da6020cdbff6
+quantile 0 bool 20 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 - - - - -
+quantile 0.1 bool 20 0 1 0 0 1 0 0.8 0 0 0 0 0 1 0 0 - - - - -
+quantile 0.5 bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+quantile 0.75 bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+quantile 1 bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+mode bool 20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 - - - - -
+counts 20 7 10 16 13 20 17 17 17 13 15 17 15 22 15 20 0 0 0 0 0
+covariance bool 20 99d38d774d9c678c
+correlation 20 9e49abf20a96e2a8
+cumcount () bool 300 b22e6a6878d9222f
+cumsum () bool 300 d54b3bdcc1bedad0
+cumprod () bool 300 3758b2f6dd59f094
+cummin () bool 300 3758b2f6dd59f094
+cummax () bool 300 232f6069c2647d84
+shift (1,) bool 300 90dde4707263dd89
+shift (-9,) bool 300 f4a9ea7f82c3d68a
+diff (2,) bool 300 b88018a62c4e91ac
+diff (12,) bool 300 14fea32580f62b94
+pct_change (1,) bool 300 c82c16a0bcf3f710
+rank average 0 bool 300 50ecd2b6054aacee
+rank average 1 bool 300 050b46c4adb9da62
+rank min 0 bool 300 c88b7cac7c107cb3
+rank min 1 bool 300 69568c9d033b37a9
+rank max 0 bool 300 d467321ec0e8d427
+rank max 1 bool 300 dfaeda4203f514a5
+rank dense 0 bool 300 9eb8c1e8db327d0a
+rank dense 1 bool 300 093786602dc31da8
+rank ordinal 0 bool 300 974966832f013789
+rank ordinal 1 bool 300 46863049a11895e0
+zscore bool 300 21938c7e55b23771
+starts 21 3e030b9a59fa076d
+rows 284 cc557fda63fc8f68
+large 9007199254740987
+cancels 1 1
+scaled 1 1.414213562e+200
+overflow OverflowError
+not a double NotImplementedError
+no key ValueError
+lengths ValueError
+text TypeError
+group number ValueError
+probability ValueError
+cells ValueError
+memory [30000, 30000, 90000, 30000]
+findgroups 520 005ed75a38bb9624
+A 145 a868aeb947162b71
+B 145 9afb3e409d3bd1ef
+one 520 b43b3b4c287fadbc
+splitapply 40 3c701530eadf48dc
+accumarray 95 680ad5b5ab746fcb
+asked 4
+findgroups 520 005ed75a38bb9624
+A 145 a868aeb947162b71
+B 145 9afb3e409d3bd1ef
+one 520 b43b3b4c287fadbc
+splitapply 40 3c701530eadf48dc
+accumarray 95 680ad5b5ab746fcb
+asked 4

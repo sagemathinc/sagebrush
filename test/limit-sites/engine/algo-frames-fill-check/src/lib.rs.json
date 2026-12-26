@@ -1,0 +1,57 @@
+{
+ "engine/algo-frames-fill-check/src/lib.rs :: allowed :: let b = self.backward && after.is_some() && size + 1 - ordinal <= limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: allowed :: let f = self.forward && before.is_some() && ordinal <= limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: allowed :: let limit = self.limit.unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: check_int :: && !fits(i64::MAX as i128) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: check_int :: && (n.compare(&Dy::int(i64::MAX as i128).mul(&d)) == Ordering::Greater || n.compare(&Dy::int(i64::MIN as i128).mul(&d)) == Ordering::Less) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: copies_by_hand_and_every_single_change :: t.limit = Some(2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: dist :: pub limit: Option<u64>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: lines_by_hand_and_broken_ones :: for d in [1u64, u64::MAX, 1 << 63] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: origin :: let largest_below = |y: &Ext| known.iter().filter(|k| k.1.cmp(y) == Ordering::Less).map(|k| &k.1).max_by(|a, b| a.cmp(b)).cloned(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: rounding_at_the_ends :: assert!(q(f64::MAX, 0.5, f64::INFINITY) && !q(f64::MAX, 0.5, f64::MAX) && !q(f64::MAX, 1.0, f64::INFINITY) && q(f64::MAX, 1.0, f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-frames-fill-check/src/lib.rs :: task :: limit: None, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

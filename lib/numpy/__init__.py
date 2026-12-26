@@ -5936,12 +5936,34 @@ def nanargmin(a, axis=None):
     return _argmin0(_nanfill(a, inf), axis)
 
 
+# (from this many floats on, in rows of a thousand or more, median and quantile ask a compiled selection for the few
+# places they read, engine/algo-records-quantiles, instead of sorting: sooner once it is loaded, which takes as long as
+# sorting a million)
+_SELECT_FROM, _SELECT_FIRST = 200_000, 1_000_000
+
+
+def _large_rows(a, places, *args):
+    # (the sorted rows of a, its last axis, as far as they are read; None: sort)
+    if a.size < _SELECT_FROM or a.shape[-1] < 1000 or a.dtype.kind != "f":
+        return None
+    import sys
+    if a.size < _SELECT_FIRST and "_packs.records_quantiles" not in sys.modules:
+        return None
+    try:
+        from _packs import records_quantiles as _rq
+        return _rq.rows(a, getattr(_rq, places)(a.shape[-1], *args))
+    except (ImportError, MemoryError, RuntimeError):
+        return None  # (no kernel here: a page without a connection, or no room for it)
+
+
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
     # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
+    large = None
     if axis is None and out is None and not keepdims and type(a) is ndarray:
-        r = _np.median_flat(a)
+        large = _large_rows(a.ravel(), "middle")
+        r = _np.median_flat(a) if large is None else None
         if r is not None:
             return r
     a = asarray(a)
@@ -5951,12 +5973,13 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     if out is not None:
         return _median_out(a, axis, out, keepdims)
     if axis is None:
-        ax, s = 0, sort(a.ravel())
+        ax, s = 0, sort(a.ravel()) if large is None else large
     else:
         # (the axes as NumPy's _ureduce reads them, normalize_axis_tuple's: one or several, a list, an array or a
         # range, moved last and taken as one; keepdims keeps each of them)
         ax = _normalize_axis_tuple(axis, a.ndim)
-        s = sort(_axes_last(a, ax), axis=-1)
+        s = _axes_last(a, ax)
+        s = _large_rows(s, "middle") or sort(s, axis=-1)
     n = s.shape[-1]
     k = n // 2
     r = _mean0(s[..., k:k + 1] if n % 2 else s[..., _builtins.max(k - 1, 0):k + 1], axis=-1)
@@ -6115,7 +6138,9 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
         axes = _normalize_axis_tuple(axis, a.ndim)
         a = _axes_last(a, axes)
         axis = a.ndim - 1
-    s = moveaxis(sort(a, axis=axis), axis, -1)
+    s = _large_rows(a, "quantile", qa, method) if method in _QUANTILE_METHODS else None  # (axis is a's last)
+    if s is None:
+        s = moveaxis(sort(a, axis=axis), axis, -1)
     n = s.shape[-1]
     if method not in _QUANTILE_METHODS:
         raise ValueError("%r is not a valid method. Use one of: dict_keys(%r)" % (method, list(_QUANTILE_METHODS)))
@@ -10898,7 +10923,69 @@ def poly(seq_of_zeros):
     return a
 
 
+def _poly_roots(p, eigenvalues):
+    """The roots of p (highest power first, its ends not 0) from a function that gives the eigenvalues of its companion matrix.
+
+    They are the eigenvalues themselves where these are good roots; else (multiple, clustered or badly scaled roots), and
+    above degree 75 or 16 for complex coefficients, those of the packs' kernel, in the eigenvalues' order."""
+    if len(p) == 2:
+        return eigenvalues()
+    r, c = None, [_math.hypot(c.real, c.imag) for c in p.tolist()]
+    # (a coefficient, or a ratio of two, that isn't finite has no companion matrix)
+    if len(p) <= (17 if p.dtype.kind == "c" else 76) and _builtins.sum(c) / c[0] < (1e38 if p.dtype in (float32, complex64) else 1e308):
+        r = eigenvalues()
+        if _good_roots(p, r):
+            return r
+    try:
+        from _packs.roots_poly_roots import roots
+        z = roots(p, r)
+    except (ImportError, RuntimeError):  # (without the packs: as NumPy)
+        z = None
+    return eigenvalues() if z is None else z
+
+
+def _good_roots(p, r):
+    """Whether each r is within about 1e-13 of a root of p (single precision: 2e-6), and each of another one.
+
+    Newton's step from r, with what rounding may hide of p(r), bounds the distance to the nearest root: at most n such steps.
+    Roots further apart than that are different ones, so then all are found.  (In Python's numbers: arrays this short cost more.)"""
+    eps, tol = (2.0**-23, 2e-6) if r.dtype in (float32, complex64) else (2.0**-52, 1e-13)
+    size, real = _builtins.abs, p.dtype.kind != "c"
+    p, r = [(c.real, c.imag, size(c)) for c in p.tolist()], sorted([(z.real, z.imag) for z in r.tolist()])
+    for i, (x, y) in enumerate(r):
+        a = _math.hypot(x, y)
+        for u, w in r[i + 1:]:
+            if u - x > 1e4 * tol * a:
+                break
+            if size(w - y) <= 1e4 * tol * a:
+                return False
+        if real and y < 0:  # (its conjugate is there too)
+            continue
+        v = w = d = e = s = 0.0  # p(r) = v + iw, p'(r) = d + ie
+        for b, c, m in p:
+            t = d * x - e * y + v
+            e = d * y + e * x + w
+            d = t
+            t = v * x - w * y + b
+            w = v * y + w * x + c
+            v = t
+            s = s * a + m
+        # (a comparison with NaN is False: overflow, a root 0)
+        if not size(v) + size(w) + eps * s <= tol * a * _math.hypot(d, e):
+            return False
+    return True
+
+
 def roots(p):
+    return _roots(p, _poly_roots)
+
+
+def _companion_roots(p):
+    """What NumPy's roots gives: the companion matrix's eigenvalues, whatever error they have (for Sage mode)."""
+    return _roots(p, lambda p, eigenvalues: eigenvalues())
+
+
+def _roots(p, solve):
     p = atleast_1d(p)
     if p.ndim != 1:
         raise ValueError("Input must be a rank-1 array.")
@@ -10911,10 +10998,12 @@ def roots(p):
         p = p.astype(float)
     N = len(p)
     if N > 1:
-        # (the companion matrix's eigenvalues, complex for complex coefficients)
-        A = diag(ones((N - 2,), p.dtype), -1)
-        A[0, :] = -p[1:] / p[0]
-        r = _to_real_if_imag_zero(linalg.eigvals(A), A)
+        def eigenvalues():
+            # (the companion matrix's, complex for complex coefficients)
+            A = diag(ones((N - 2,), p.dtype), -1)
+            A[0, :] = -p[1:] / p[0]
+            return linalg.eigvals(A)
+        r = _to_real_if_imag_zero(solve(p, eigenvalues), p)
     else:
         r = array([])
     return hstack((r, zeros(trailing_zeros, r.dtype)))

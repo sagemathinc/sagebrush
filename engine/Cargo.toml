@@ -88,6 +88,9 @@ members = [
     "algos-forecast",
     # frames
     "algos-frames",
+    "algo-frames-fill",
+    "algo-frames-fill-check",
+    "algo-frames-groupby",
     # glm
     "algos-glm",
     # hazards
@@ -142,6 +145,9 @@ members = [
     "algos-mixtures",
     "algo-mixtures-gmm-em",
     "algo-mixtures-gmm-em-check",
+    # modes
+    "algos-modes",
+    "algo-modes-kde-meanshift",
     # multiple
     "algos-multiple",
     # multivariate
@@ -192,6 +198,7 @@ members = [
     "algos-quality",
     # records
     "algos-records",
+    "algo-records-quantiles",
     # register
     "algos-register",
     # regress
@@ -204,6 +211,10 @@ members = [
     "algos-resistant",
     # risks
     "algos-risks",
+    # roots
+    "algos-roots",
+    "algo-roots-poly-roots",
+    "algo-roots-poly-roots-check",
     # sampler
     "algos-sampler",
     # scattered
@@ -258,6 +269,12 @@ members = [
     "algos-wavelets",
     # waves
     "algos-waves",
+    # windows
+    "algos-windows",
+    "algo-windows-roll-moments",
+    "algo-windows-roll-moments-check",
+    "algo-windows-roll-order",
+    "algo-windows-roll-order-check",
     # zeta
     "algos-zeta",
 ]

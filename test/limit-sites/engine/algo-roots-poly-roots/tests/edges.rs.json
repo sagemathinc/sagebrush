@@ -1,0 +1,32 @@
+{
+ "engine/algo-roots-poly-roots/tests/edges.rs :: any_bits :: 3 => f64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/tests/edges.rs :: any_bits_every_entry :: (1..v.len()).map(|k| 1.5 + (v[k] - v[0]) / k as f64).fold(f64::NEG_INFINITY, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/tests/edges.rs :: any_bits_every_entry :: 3 => -f64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/tests/edges.rs :: any_bits_every_entry :: let b = [bound(&c), bound(&back), bound(&re(&r))].into_iter().fold(f64::NEG_INFINITY, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/tests/edges.rs :: extreme_ranges :: let r = go(&[f64::MAX, -f64::MAX, -f64::MAX]).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-roots-poly-roots/tests/edges.rs :: roots_near_the_largest_number :: assert_eq!(go(&[1.0, f64::MAX]), Err(Error::RootOverflow)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -173,6 +173,9 @@ pass, and CI runs them.
   `np.polynomial`: NumPy's own package (`Polynomial`, `Chebyshev`,
   `Legendre`, `Laguerre`, `Hermite`, `HermiteE` with domains and windows, and
   their modules' functions), imported when first used, as NumPy imports it.
+  `roots` gives the companion matrix's eigenvalues, as NumPy does, where each of them is a root to about 1e-13; else (multiple,
+  clustered or badly scaled roots), and above degree 75 (complex coefficients: 16), the roots by a kernel
+  (`engine/algo-roots-poly-roots`), which NumPy doesn't have: `np.roots([1, -3, 3, -1])` is `[1., 1., 1.]`.
   Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
   `zlahqr` algorithm, in Python), and complex least squares an equivalent
   real problem. The eigenvalues (and roots) come in `zlahqr`'s order; near a

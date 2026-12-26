@@ -1072,7 +1072,24 @@ name = "sagebrush-algos-frames"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-frames-fill",
+ "sagebrush-algos-frames-groupby",
 ]
+
+[[package]]
+name = "sagebrush-algos-frames-fill"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-frames-fill-check",
+]
+
+[[package]]
+name = "sagebrush-algos-frames-fill-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-frames-groupby"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-glm"
@@ -1272,6 +1289,18 @@ name = "sagebrush-algos-mixtures-gmm-em-check"
 version = "0.1.0"
 
 [[package]]
+name = "sagebrush-algos-modes"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-modes-kde-meanshift",
+]
+
+[[package]]
+name = "sagebrush-algos-modes-kde-meanshift"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-multiple"
 version = "0.1.0"
 dependencies = [
@@ -1459,7 +1488,12 @@ name = "sagebrush-algos-records"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-records-quantiles",
 ]
+
+[[package]]
+name = "sagebrush-algos-records-quantiles"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-register"
@@ -1502,6 +1536,25 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-roots"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-roots-poly-roots",
+]
+
+[[package]]
+name = "sagebrush-algos-roots-poly-roots"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-roots-poly-roots-check",
+]
+
+[[package]]
+name = "sagebrush-algos-roots-poly-roots-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-sampler"
@@ -1700,6 +1753,41 @@ name = "sagebrush-algos-waves"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-windows"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-windows-roll-moments",
+ "sagebrush-algos-windows-roll-order",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-moments"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-windows-roll-moments-check",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-moments-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-windows-roll-order"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-windows-roll-order-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-windows-roll-order",
+ "sagebrush-bigint",
 ]
 
 [[package]]

@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-modes-kde-meanshift"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Kernel density with certified bounds, and mean shift"
+
+[lib]
+name = "kde_meanshift"
+
+[lints]
+workspace = true

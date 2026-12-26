@@ -1,0 +1,93 @@
+every point ndarray float64 (3, 2) -0.0914694331 0.00686687557 7.20503373 0.792547461 3.14149721 8.05978594
+every point ndarray int64 (300,) 0 0 0 0 0 0 200
+every point int int64 () 8
+bandwidth by itself ndarray float64 (3, 2) -0.0778680443 0.0783109664 7.17373839 0.966828238 3.0080699 7.95584267
+bandwidth by itself ndarray int64 (300,) 0 0 0 0 0 0 200
+bandwidth by itself int int64 () 5
+bins ndarray float64 (3, 2) -0.0914694331 0.00686687557 7.20503373 0.792547461 3.14149721 8.05978594
+bins ndarray int64 (300,) 0 0 0 0 0 0 200
+bins int int64 () 7
+not all ndarray float64 (3, 2) 0.0544712817 0.0577702013 7.11703464 0.892497383 3.18996923 8.01189368
+not all ndarray int64 (300,) 0 -1 0 0 0 0 71
+not all int int64 () 8
+seeds ndarray float64 (2, 2) -0.0914694331 0.00686687557 3.18102055 8.03260933
+seeds ndarray int64 (300,) 0 0 0 0 0 0 77
+cut off ndarray float64 (3, 1) 8.83333333 2.33333333 30
+cut off ndarray int64 (7,) 1 1 1 0 0 0 2
+cut off int int64 () 1
+list ndarray float64 (2, 2) 3.33333333 6 1.33333333 0.666666667
+list ndarray int64 (6,) 1 1 1 0 0 0
+float32 ndarray float32 (4, 1) 8.83333302 1.5 30 4
+float32 ndarray int64 (7,) 1 1 3 0 0 0 2
+one point ndarray float64 (1, 2) 3.5 1
+one point ndarray int64 (1,) 0
+one point int int64 () 0
+equal points ndarray float64 (1, 2) 1 1
+equal points ndarray int64 (5,) 0 0 0 0 0
+equal points int int64 () 0
+784 columns ndarray float64 (3, 784) 5 5 5 5 5 5 5488
+784 columns ndarray int64 (15,) 2 2 2 2 2 1 15
+strides ndarray float64 (3, 2) -0.0914694331 0.00686687557 7.20503373 0.792547461 3.14149721 8.05978594
+strides ndarray int64 (300,) 2 2 2 2 2 2 200
+estimate_bandwidth float64 float64 () 3.08394993
+estimate_bandwidth float64 float64 () 10.7882252
+estimate_bandwidth float64 float64 () 4.71428571
+estimate_bandwidth float64 float64 () 2.55003837
+get_bin_seeds ndarray float64 (10, 2) 0 0 2 0 0 2 56
+get_bin_seeds of few ndarray float64 (7, 1) 1 2 4 8 9 9.5 30
+gaussian ndarray float64 (4,) -3.50589825 -4.37216081 -4.82867894 -654.990328
+gaussian, weights ndarray float64 (4,) -2.78042395 -4.03118502 -4.05616562 -7324.89175
+tophat ndarray float64 (4,) -2.8406414 -4.07740402 -4.28219844 -inf
+tophat, weights ndarray float64 (4,) -2.53133776 -3.56095717 -3.78410073 -inf
+epanechnikov ndarray float64 (4,) -2.7641326 -4.12013037 -4.2973256 -inf
+epanechnikov, weights ndarray float64 (4,) -2.69713714 -3.17062318 -3.35409863 -inf
+exponential ndarray float64 (4,) -3.88605934 -4.65853098 -5.18231785 -41.2000675
+exponential, weights ndarray float64 (4,) -2.9101876 -4.05081882 -4.16719149 -125.632119
+linear ndarray float64 (4,) -2.7513391 -4.0871612 -4.26598223 -inf
+linear, weights ndarray float64 (4,) -2.73627167 -3.08923799 -3.25550897 -inf
+cosine ndarray float64 (7,) -2.04105526 -2.08889918 -2.08889918 -2.04105526 -1.32648116 -2.08889918 -2.08889918
+cosine in the plane, definition ndarray float64 (3,) -2.75817766 -4.11454907 -4.29590189
+far out, definition ndarray float64 (4,) -256180.72 -221573403 -516927163 -1.77715386e+10
+300 columns, definition ndarray float64 (3,) -258.192737 -258.207822 -258.223858
+sample gaussian ndarray float64 (4, 2) -1.47466868 -0.599706019 -0.362971262 0.443655921 0.734894879 -0.620476274 6.15306344 1.62775752
+sample tophat ndarray float64 (4, 2) -1.32102348 0.241604331 -0.361720971 0.491893714 0.82231085 -0.67185481 6.07000763 1.8379567
+empty ValueError Found array with 0 sample(s) (shape=(0, 2)) while a minimum of 1 is required by MeanShift.
+1-D ValueError Expected 2D array, got 1D array instead:
+3-D ValueError Found array with dim 3, while dim <= 2 is required by MeanShift.
+infinite ValueError Input contains infinity or a value too large for dtype('float64').
+NaN ValueError Input contains NaN.
+bandwidth 0 ValueError The 'bandwidth' parameter of mean_shift must be a float in the range (0.0, inf) or None. Got 0 instead.
+far seeds ValueError No point was within bandwidth=1.000000 of any seed. Try a different seeding strategy                              or increase the bandwidth.
+max_iter ValueError The 'max_iter' parameter of mean_shift must be an int in the range [0, inf). Got 2.5 instead.
+quantile ValueError The 'quantile' parameter of estimate_bandwidth must be a float in the range [0.0, 1.0]. Got 2 instead.
+columns ValueError X has 2 features, but KernelDensity is expecting 1 features as input.
+weights ValueError sample_weight.shape == (2,), expected (7,)!
+weight < 0 ValueError Negative values in data passed to `sample_weight`.
+sample linear NotImplementedError without a word
+bounds True True 3 True
+a Gaussian window 3 0 [150, 100, 50]
+leave-one-out, definition ndarray float64 (5,) -869.321882 -73.7833675 -31.0140023 -27.342087 -28.8750412
+gaussian_kde large 1 ndarray float64 (40,) 0.0225586745 0.0606234675 0.0354378594 0.0271844586 0.0830354692 0.0806730825 2.354009
+gaussian_kde large 1 ndarray float64 (40,) -3.79163561 -2.80307321 -3.33997455 -3.60510984 -2.48848742 -2.51735031 -145.822058
+without the kernel True
+gaussian_kde large 1 ndarray float64 (40,) 0.0216645507 0.0608285492 0.0343837665 0.0261595519 0.0814532481 0.0792250034 2.34036202
+gaussian_kde large 1 ndarray float64 (40,) -3.83207796 -2.79969604 -3.37017073 -3.64354088 -2.50772607 -2.53546333 -143.557898
+without the kernel True
+gaussian_kde large 3 ndarray float64 (40,) 8.95388533e-06 0.000257041639 5.98571491e-06 1.59919664e-05 0.000451257412 1.13064428e-12 0.0109499462
+gaussian_kde large 3 ndarray float64 (40,) -11.623423 -8.26627247 -12.0261348 -11.0434241 -7.70347262 -27.5082335 -433.455525
+without the kernel True
+gaussian_kde large 3 ndarray float64 (40,) 1.14742975e-05 0.000284312123 5.00714569e-06 1.46686964e-05 0.000476714671 4.1471211e-13 0.0112801008
+gaussian_kde large 3 ndarray float64 (40,) -11.375401 -8.1654379 -12.2046445 -11.1297948 -7.64859242 -28.5111918 -435.742166
+without the kernel True
+gaussian_kde small 1 ndarray float64 (5,) 0.00408043495 0.00444223566 1.7891027e-05 0.0096584401 0.141422676
+gaussian_kde small 1 ndarray float64 (5,) -5.50155169 -5.4165975 -10.9312113 -4.63992312 -1.95600217
+gaussian_kde small 1 ndarray float64 (5,) 0.00338420038 0.00368708006 1.05100609e-05 0.00837756094 0.15017978
+gaussian_kde small 1 ndarray float64 (5,) -5.68863762 -5.60292044 -11.4631776 -4.78219846 -1.89592217
+gaussian_kde small 3 ndarray float64 (5,) 2.10421326e-05 0.000971165602 0.000140430908 4.45733052e-14 1.80335521e-05
+gaussian_kde small 3 ndarray float64 (5,) -10.7689838 -6.93701356 -8.87079495 -30.7416413 -10.9232765
+gaussian_kde small 3 ndarray float64 (5,) 3.41361374e-05 0.000857573405 6.03600044e-05 3.29105988e-12 2.60805727e-05
+gaussian_kde small 3 ndarray float64 (5,) -10.285154 -7.06140378 -9.71518385 -26.4398115 -10.5543199
+gaussian_kde, first weight 0 ndarray float64 (3,) 0.351925866 0.351925866 0.351925866
+gaussian_kde, first weight 0 ndarray float64 (3,) nan nan nan
+asked the kernel (18, False)
+gaussian_kde far ndarray float64 (1,) -245604.326

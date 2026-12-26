@@ -7,6 +7,7 @@ this file (in the chunk matlab-numeric, web/lib-chunks.mts).
 
 import array as _array
 import math as _math
+import sys as _sys
 
 import numpy as np
 
@@ -305,11 +306,15 @@ def roots_(p):
     if n < 1:
         r = np.zeros(0)
     else:
-        C = np.zeros((n, n), dtype=c.dtype)
-        C[0, :] = -c[1:] / c[0]
-        for k in range(1, n):
-            C[k, k - 1] = 1
-        r = np.linalg._eigvals(C)
+        def eigenvalues():
+            C = np.zeros((n, n), dtype=c.dtype)
+            C[0, :] = -c[1:] / c[0]
+            for k in range(1, n):
+                C[k, k - 1] = 1
+            return np.linalg._eigvals(C)
+        r = np._poly_roots(c, eigenvalues)
+        if not np.any(r.imag):
+            r = r.real
         # (the trailing zeros are removed, so the constant term is not 0 and 0 is not a root:
         # an eigenvalue of exactly 0 is one the eigensolver lost)
         if np.any(np.asarray(r) == 0):
@@ -700,6 +705,14 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
             hit[at] = True
             out = np.where(hit, out, fillv)
         return _finish(_m._canon(out.reshape(_m._stored(dims))), cls)
+    # (from 500 values on by the kernels once they are loaded; before that from as many as take as long as a page's fetch)
+    if (known in ("max", "min") and n >= (500 if "_packs.frames_groupby" in _sys.modules else 5_000) and total < 2 ** 31 - 1
+            and (class_(vals) in ("double", "single") or class_(vals) in _m._INTS)):
+        got = _group_extremes(at, total, V if nv != 1 else np.full(n, V[0]), known)
+        if got is not None:
+            cls = class_(vals)
+            fillv = _accum_fill(fill, cls)
+            return _finish(_m._canon(np.where(got[1], got[0], fillv).reshape(_m._stored(dims))), cls)
     # the groups: the rows sorted by position, each group's in the order given; the groups in the order they first appear
     by = np.argsort(at, kind="stable")
     ps = at[by]
@@ -745,6 +758,22 @@ def accumarray_n(nargout, subs, vals, sz=None, func=None, fill=None, issparse=No
         out[p] = v
     shaped = _m._canon(out.reshape(_m._stored(dims)))
     return Char(shaped) if cls == "char" else _finish(shaped, cls)
+
+
+def _group_extremes(at, total, v, which):
+    """the largest or smallest number at each position (NaN if all are NaN), and whether the position has any value; None
+    where the kernels don't take them or aren't there (a page without a connection, a downloaded board).  at: -1 for a
+    value that is left out"""
+    if v.dtype.kind == "c":
+        return None
+    try:
+        from _packs import frames_groupby as _kernels
+        x, _ = _kernels.aggregate(at, total, np.array(v, dtype=np.float64), which)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
+    hit = np.zeros(total + 1, dtype=bool)
+    hit[at] = True
+    return x, hit[:-1]
 
 
 def _builtin_of(f):

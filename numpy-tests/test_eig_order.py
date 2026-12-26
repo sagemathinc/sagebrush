@@ -59,8 +59,9 @@ for i in range(0, len(lines), 5):
 for p in ([1, 0, -1], [1, 0, 1], [1, -6, 11, -6], [1, -10, 35, -50, 24], [1, 0, 0, 0, 1], [2, -3, 1], [1, 2, 3, 4, 5],
           [1, 0, 0, 0, 0, 0, 0, -1]):
     print("roots", p, *text(np.roots(p)))
-# one eigenvalue at a time, to its own size: rounding to the largest hides the order of the small ones
-for p, i, nd in (([1.0, -1e14] + [0.0] * 7 + [1e12], 1, 6), ([1.0, -1e20] + [0.0] * 5 + [1e40], 1, 3), ([1.0, 1e9, 1.0, -1e-3], 1, 12)):
+# one eigenvalue at a time, to its own size: rounding to the largest hides the order of the small ones (the second
+# polynomial's root is -2154.43; NumPy's eigenvalue is -2172.01)
+for p, i, nd in (([1.0, -1e14] + [0.0] * 7 + [1e12], 1, 6), ([1.0, -1e20] + [0.0] * 5 + [1e40], 1, -2), ([1.0, 1e9, 1.0, -1e-3], 1, 12)):
     print("roots", p[:2], i, np.roots(p)[i].round(nd), len(np.roots(p)))
 
 

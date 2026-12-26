@@ -3,5 +3,10 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches max in the name of the function max given to accumarray"
+ },
+ "lib/_matlab_poly.py :: accumarray_n :: if (known in (\"max\", \"min\") and n >= (500 if \"_packs.frames_groupby\" in _sys.modules else 5_000) and total < 2 ** 31 - 1 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
  }
 }

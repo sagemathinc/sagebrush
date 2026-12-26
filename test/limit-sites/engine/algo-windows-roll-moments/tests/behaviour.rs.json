@@ -1,0 +1,77 @@
+{
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: errors :: assert_eq!(Bounds::fixed(usize::MAX, 2, false, Closed::Right, 1, c), Err(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: errors :: assert_eq!(rolling(&[1.0], &[usize::MAX], &[1], Stat::Sum, &Options::new(0), c), Ok(vec![0.0])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: exact_windows_cost :: let o = Options { max_work: 3 * n as u64, ..Options::new(1) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: fixed_bounds_by_definition :: let b = Bounds::fixed(3, usize::MAX, true, Closed::Both, usize::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: huge_rows_stay_linear :: let cheap = Options { max_work: 1000 * (1 + 10 + 10 + 64), ..Options::new(1) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: huge_rows_stay_linear :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: huge_rows_stay_linear :: let o = Options { max_work: (3 * 100 * n + n) as u64, ..Options::new(1) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: huge_rows_stay_linear :: let work = |k: usize| Options { max_work: (k * n) as u64, ..Options::new(1) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: huge_values_leave_nothing_behind :: for huge in [1e17, -1e40, 1e200, f64::MAX, f64::INFINITY, f64::NAN] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: infinities_are_right :: let (i, m, o) = (f64::INFINITY, f64::MAX, Options::new(1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: monotone_bounds_are_linear :: let o = Options { max_work: 3 * n as u64, ..Options::new(1) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: one_negative_weight_makes_all_sums_exact :: assert_eq!((last(&[f64::MAX, f64::MAX], &[-1.0; 2], sum), last(&[f64::MAX, f64::MAX], &[-1.0; 2], mean)), (f64::NEG_INFINITY, f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: time_bounds_by_definition :: assert_eq!(Bounds::time(&t, i64::MAX, false, Closed::Both, 1, &mut never()).unwrap().start, [0, 0, 2]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: time_bounds_by_definition :: let b = Bounds::time(&t, i64::MAX, center, Closed::Right, 1, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-windows-roll-moments/tests/behaviour.rs :: time_bounds_by_definition :: let t = [i64::MIN, -1, i64::MAX]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxgap, max_iter, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
