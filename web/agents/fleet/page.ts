@@ -119,7 +119,7 @@ const T = {
   allow: "Allow this browser…",
   allowing: "Waiting for your keys page…",
   allowed: (at: string) => `This browser can open your machines until ${at}.`,
-  allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
+  allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click \"Allow this browser…\" again." : `Not allowed (${why}). Nothing changed.`,
   allowChecking: "Not confirmed. Checking your fleet's device list…",
   allowUnconfirmed: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list doesn't show this browser so far. If you clicked Allow there, reload this page in a moment to check.",
   allowUnread: "Not confirmed: your keys page didn't say whether it allowed this browser, and your fleet's device list couldn't be checked. Reload this page in a moment to check.",

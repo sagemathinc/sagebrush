@@ -47,7 +47,7 @@ export function notebookModule(): Promise<any> {
 /** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
  *  `open`: those of notebooks that go on as they are, which take theirs along (renamed). One opened meanwhile waits. */
 export function movedHistories(from: At, to: At, open: Set<string>): Promise<unknown> {
-  histories = histories.then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
+  histories = Promise.all([histories, ...leaving]).then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
   return Promise.all([histories, ...taking]);
 }
 async function renamedIn(from: At, to: At, open: Set<string>) {
@@ -58,6 +58,11 @@ async function renamedIn(from: At, to: At, open: Set<string>) {
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
 // (first, those that a page before didn't get to)
 let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** done once every rename so far has taken its histories along */
+export const historiesMoved = () => histories;
+/** A file's history, let go as its view closes (`written`: once all of it is): a rename waits for it. */
+export function historyLeft(written: Promise<unknown>) { const p = written.catch(() => {}).finally(() => leaving.delete(p)); leaving.add(p); }
+const leaving = new Set<Promise<unknown>>();
 /** the open notebooks that are taking theirs along */
 const taking = new Set<Promise<void>>();
 
@@ -105,6 +110,8 @@ export type NotebookChrome = {
 export function notebookChrome(o: {
   art: HTMLElement; nbRoot: HTMLElement; path: string; where: () => string; whereTitle?: () => string; runsIn?: () => string; other?: () => { label: string; title: string; run: () => void } | null; savedIn: string;
   comp(): any; mod(): any; kernel(): any; flush(): Promise<void>;
+  /** end its kernel, the notebook staying as it is (what Activity's Shut down does) */
+  stopKernel(): void;
   /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
   whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
@@ -174,7 +181,7 @@ export function notebookChrome(o: {
   };
   showState();
   function drawPop() {
-    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
+    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", kstate === "off" ? "not started: the next run starts it" : STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
     if (kready) rows.push(["Interpreter", kready.replace(/^ready \(?/, "").replace(/\)$/, "")]);
     if (kstatus) rows.push(["Connection", kstatus]);
     if (kwhen) rows.push(["Since", new Date(kwhen).toLocaleTimeString()]);
@@ -191,8 +198,11 @@ export function notebookChrome(o: {
     if (kstate === "error" && kerror) { const c = btn("Copy the error"); c.onclick = () => void navigator.clipboard.writeText(kerror).then(() => say("Copied", 1500), () => say("Couldn't copy")); acts.append(c); }
     const rs = btn(kstate === "off" ? "Start" : "Restart", kstate === "off" ? "Start the kernel now" : "A fresh interpreter (variables are gone)");
     rs.onclick = () => { closePop(); if (kstate === "off") startKernel(); else restartKernel(); };
+    // (…and Stop, for one that's there: it stays open and says so)
+    const st = kstate !== "off" && o.kernel()?.worker ? btn("Stop", "End the kernel (variables are gone; the next run starts it again)") : null;
+    if (st) st.onclick = () => { o.stopKernel(); kpop.querySelector<HTMLElement>(".hnb-kacts button")?.focus(); };
     const cl = btn("✕", "Close the details"); cl.setAttribute("aria-label", "Close the details"); cl.onclick = () => closePop();
-    acts.append(rs, cl);
+    acts.append(rs, ...(st ? [st] : []), cl);
     kids.push(acts);
     kpop.replaceChildren(...kids);
   }

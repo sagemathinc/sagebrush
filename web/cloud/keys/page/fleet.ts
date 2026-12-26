@@ -588,7 +588,7 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
   // (a fresh sign-in in a tab of its own: this window keeps the request and its opener, and Allow reads the session
   //  again at the click (the Codex review, #1, #2))
   const reauth = el("p", "Allowing needs a recent sign-in. ");
-  const a = el("a", "Sign in again (in a new tab), then click Allow");
+  const a = el("a", "Sign in again (in a new tab), then click \"Allow\"");
   a.href = "/auth/login?return=%2Ffleet%2F&reauth=1";
   a.target = "_blank";
   a.rel = "noopener noreferrer";
@@ -602,7 +602,7 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
     try {
       const now = await session();
       if (!now || now.account !== s.account) throw new Error("you're no longer signed in with this account");
-      if (!fresh(now)) { reauth.hidden = false; say("Sign in again first, then click Allow."); allow.disabled = deny.disabled = false; return; }
+      if (!fresh(now)) { reauth.hidden = false; say("Sign in again first, then click \"Allow\"."); allow.disabled = deny.disabled = false; return; }
       s = now;
       // (more than a minute since the end was shown, or a sign-in since: the end is shown anew before anything is signed)
       if (Date.now() - shownAt > 60_000 || s.reauth_ms !== shownReauth) {
@@ -610,7 +610,7 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
         shownReauth = s.reauth_ms;
         until.textContent = "Until: " + new Date(shownAt + BIND_LIFE_MS).toLocaleString();
         until.dataset.end = String(shownAt + BIND_LIFE_MS);
-        say("The end time was updated. Check it, then click Allow again.");
+        say("The end time was updated. Check it, then click \"Allow\" again.");
         allow.disabled = deny.disabled = false;
         return;
       }

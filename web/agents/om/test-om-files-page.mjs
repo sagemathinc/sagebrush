@@ -30,7 +30,8 @@ const ok = (id, cond, msg, detail) => {
 
 // ---- the stand-in: OpenRouter's API, whose model calls tools by a script picked from the person's message
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
-const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 }] };
+const CATALOGUE = { data: [{ id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
+  { id: "deep/thinker-2", name: "Deep: Thinker 2", context_length: 1048576, top_provider: { max_completion_tokens: 131072 }, pricing: { prompt: "0.0000001", completion: "0.0000004", input_cache_read: "0.00000001" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: true, supported_efforts: ["max", "high", "low"], default_effort: "max" }, is_open_weight: true, created: 1766000001 }] };
 const NB_TEXT = "# Spiral\n\nThe curve $r = \\theta$.\n\n```{code-cell} python\nx = 1\n```\n";
 const SPIRAL = 'import numpy as np\nimport matplotlib.pyplot as plt\nt = np.linspace(0, 6 * np.pi, 300)\nplt.plot(t * np.cos(t), t * np.sin(t))\nplt.axis("equal")\nplt.savefig("spiral.png")\nprint("points", len(t))';
 const SCRIPTS = {
@@ -47,6 +48,10 @@ const SCRIPTS = {
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
   KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
+  // (A13: the first run of matplotlib since the page was opened, then a notebook whose cell draws; a Sage notebook)
+  FIRSTPLOT: [{ write: { path: "browser:/first.ipynb", content: "# Wave\n\n```{code-cell} python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1, 0, 1])\nplt.show()\n```\n" } }, { notebook_check: { path: "browser:/first.ipynb" } }],
+  SAGEBOOK: [{ write: { path: "browser:/primes.ipynb", content: "# Primes\n\n```{code-cell} sage\nvar('x'); show(factor(x^2 - 1))\n```\n\n```{code-cell} sage\nR.<t> = QQ[]; (t^2 - 1).factor()\n```\n" } }, { notebook_check: { path: "browser:/primes.ipynb" } }, { open: { path: "browser:/primes.ipynb" } }],
+  NOTEIT: [{ memory_write: { kind: "profile", description: "Likes short answers" } }, { board_post: { title: "Zeta plots are ready", text: "See browser:/zeta.md." } }, { board_search: { query: "zeta" } }, { memory_index: {} }],
   NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
 const asked = [];
@@ -69,7 +74,7 @@ const stub = createServer((req, res) => {
     const tools = msgs.slice(lastUser + 1).filter((m) => m.role === "tool");
     for (const t of tools.slice(-1)) results.push(typeof t.content === "string" ? t.content : (t.content ?? []).map((c) => c.text ?? "").join(""));
     const key = Object.keys(SCRIPTS).find((k) => userText.includes(k));
-    if (!tools.length) asked.push({ text: userText, system: String(msgs.find((m) => m.role === "system")?.content ?? "") });
+    if (!tools.length) asked.push({ reasoning: j.reasoning, text: userText, system: String(msgs.find((m) => m.role === "system")?.content ?? "") });
     // (@FOLDER@: the chat's working folder, as the identity line names it)
     const folder = /Your working folder is (browser:\/Agents\/[^\n]*?\/):/.exec(asked.at(-1)?.system ?? "")?.[1] ?? "";
     const script = key ? SCRIPTS[key] : [];
@@ -82,8 +87,9 @@ const stub = createServer((req, res) => {
       res.write(chunk({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `call${tools.length}`, type: "function", function: { name, arguments: JSON.stringify(a) } }] }));
       res.write(chunk({}, "tool_calls", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
     } else {
+      if (j.reasoning) for (const text of ["Which way round? ", "The short one."]) res.write(chunk({ role: "assistant", content: "", reasoning: text, reasoning_details: [{ type: "reasoning.text", text, index: 0 }] }));
       res.write(chunk({ role: "assistant", content: `done ${key ?? "chat"} after ${tools.length} tool calls` }));
-      res.write(chunk({}, "stop", { usage: { prompt_tokens: 40, completion_tokens: 5 } }));
+      res.write(chunk({}, "stop", { usage: { prompt_tokens: 40, completion_tokens: 5, ...(j.reasoning ? { cost: 0.0123, completion_tokens_details: { reasoning_tokens: 3 } } : {}) } }));
     }
     res.end("data: [DONE]\n\n");
   });
@@ -163,13 +169,13 @@ try {
   // (a file in this browser to work on, made through the location, as the person's Files section would)
   await ev(`${REG}.create('/notes.md', new TextEncoder().encode('alpha\\nbeta\\n')).then(() => true)`);
   // (the chat's model: chosen from the header's popover)
-  const useModel = async () => {
+  const useModel = async (id = "tiny/agent-1b", name = /Agent 1B/) => {
     await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-use').click(), true)`);
     await until(`!!document.querySelector('.om-dlg .om-item')`);
-    await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
+    await ev(`(document.querySelector('.om-dlg .om-item[data-id="${id}"]').click(), true)`);
     await until(`!document.querySelector('.om-dlg .om-use').disabled`);
     await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
-    await until(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`);
+    await until(`!document.querySelector('.om-dlg') && ${name}.test(document.getElementById('who').textContent)`);
   };
   await useModel();
 
@@ -354,6 +360,58 @@ try {
   await click(`[data-tab=${JSON.stringify(keptTab ?? "")}]`);
   await say("Look at it", `/Look at it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-clear-reopened", new RegExp(`shown [^\\n]*: browser:${oldDir.replace(/[.()]/g, "\\$&")}/kept\\.txt`).test(asked.at(-1).text), "…its tab clicked since: said, by its address", asked.at(-1).text);
+
+  // ---- A13: what the place has, for an open model too: a notebook that draws, checked right after the page was opened
+  //      (matplotlib loading isn't a cell that hangs); a notebook written in Sage is a Sage notebook, checked as one; its
+  //      notes and posts are the person's own memory and message board
+  await open("&ui=next", null);
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`!document.querySelector('#log .turn, #log .user')`);
+  await useModel();
+  const t0 = Date.now();
+  await say("a FIRSTPLOT please", `/done FIRSTPLOT after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 320000);
+  console.log(`     (the first plot, the page just opened: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  ok("P-first-plot", /code cells run on a copy: none failed/.test(results.at(-1) ?? ""), "the first notebook that draws, the page just opened: checked, nothing hung", results.at(-1));
+  {
+    const r = await ev(`import("/agents/open-models.js").then((c) => c.runCells(["x = 1", "while True: pass", "print(x)"], undefined, "python", 3000))`);
+    ok("P-limit-words", r[0].ok && r[1].error === "stopped after 3 s, the check's limit: the cell may be slow, not wrong" && r[2].ok, "a cell stopped by the check's limit: said as that, never as the code's own KeyboardInterrupt; the next still runs", r);
+  }
+  await say("a SAGEBOOK please", `/done SAGEBOOK after 3 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 320000);
+  ok("P-sage-mode", JSON.parse(await fileText("/primes.ipynb")).mode === "sage", "a notebook written with sage cells is a Sage notebook", (await fileText("/primes.ipynb"))?.slice(0, 200));
+  ok("P-sage-check", /code cells run on a copy: none failed/.test(results.at(-2) ?? ""), "…and notebook_check runs it as Sage (^, var, R.<t>)", results.at(-2));
+  await say("NOTEIT please", `/done NOTEIT after 4 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
+  ok("P-memory", /Likes short answers/.test(results.at(-1) ?? ""), "what it was asked to remember is in the person's memory", results.slice(-4));
+  ok("P-board", /Zeta plots are ready/.test(results.at(-2) ?? ""), "…and its post is on the person's message board", results.slice(-4));
+  ok("P-rows", /Kept a note/.test(await ev(`document.getElementById("log").textContent`)) && /Posted on the message board/.test(await ev(`document.getElementById("log").textContent`)), "…each a row in the turn", (await logText()).slice(-500));
+  if (process.env.SHOT) for (const dark of [false, true]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
+    await sleep(600);
+    writeFileSync(`${process.env.SHOT}-place-${dark ? "dark" : "light"}.png`, Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+  }
+
+  // ---- A6: thinking levels, for a model that has them: the same control as Claude's and Codex's, read at each message
+  const LEVEL = `document.querySelector('#agent-opts > .om-level')`;
+  ok("T-none", await ev(`!${LEVEL} && !!document.querySelector('#agent-opts > .om-line')`), "a model with no levels: no control for them");
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`!document.querySelector('#log .turn, #log .user')`);
+  await useModel("deep/thinker-2", /Thinker 2/);
+  await until(`!!${LEVEL}`);
+  ok("T-levels", (await ev(`${LEVEL}.getAttribute('aria-label') + ': ' + [...${LEVEL}.options].map((o) => o.text).join() + ' / ' + ${LEVEL}.selectedOptions[0].text`)) === "Thinking level: Low (default),High,Max / Low (default)", "one that has them: its own, least first, the one it runs with named", await ev(`${LEVEL}?.outerHTML`));
+  await say("first", `/done chat/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  await ev(`(() => { const s = ${LEVEL}; s.focus(); s.value = "max"; s.dispatchEvent(new Event("change")); return true; })()`);
+  await say("second", `(document.getElementById('log').innerText.match(/done chat/g) ?? []).length === 2 && document.querySelector('#stop').hidden`);
+  ok("T-sent", JSON.stringify(asked.slice(-2).map((x) => x.reasoning)) === '[{"effort":"low"},{"effort":"max"}]' && (await ev(`${LEVEL}.value`)) === "max", "each message with the level chosen then", asked.slice(-2).map((x) => x.reasoning));
+  const last2 = `[...document.querySelectorAll('#log .turn')].at(-1)`;
+  ok("T-said", /thinking: low/.test(await ev(`document.querySelector('#log .turn .who-info').innerText`)) && /thinking: max/.test(await ev(`${last2}.querySelector('.who-info').innerText`)), "…said with each turn");
+  await ev(`(${last2}.querySelector("details.thinking > summary").click(), ${last2}.querySelector("details[data-k='meta:tokens'] > summary").click(), true)`);
+  ok("T-shown", /Which way round\? The short one\./.test(await ev(`${last2}.querySelector("details.thinking").innerText`)) && /Thinking level\s+max[\s\S]*Paid\s+\$0\.01\s/.test(await ev(`${last2}.querySelector(".use-box").innerText`)), "its thinking opens as the other agents' does; the box has the level, and what was paid", await ev(`${last2}.innerText`));
+  await sleep(300);
+  if (process.env.SHOT) writeFileSync(`${process.env.SHOT}-level.png`, Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+  await sleep(500);
+  ok("T-phone", await ev(`(() => { const s = ${LEVEL}.getBoundingClientRect(), l = document.querySelector('#agent-opts > .om-line').getBoundingClientRect(); return s.width > 0 && s.left >= 0 && s.right <= l.left + 1 && l.right <= innerWidth && Math.abs(s.top + s.height / 2 - l.top - l.height / 2) < 6; })()`), "on a phone: beside the model's line, in one row", await ev(`[...document.querySelector('#agent-opts').children].map((x) => JSON.stringify(x.getBoundingClientRect()))`));
+  if (process.env.SHOT) writeFileSync(`${process.env.SHOT}-level-phone.png`, Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

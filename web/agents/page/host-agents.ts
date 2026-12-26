@@ -13,6 +13,8 @@
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
+import { authorOf } from "../../workspace/author";
+import { personName } from "./account";
 import { AGENT_NAMES, approvalsOf, HostChats, inShort, keptList, questionsOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
@@ -607,7 +609,15 @@ const want = (id: string) => { wanted = { id, from: state.current, text: unsentI
 /** This page's hosts, new chats and unanswered messages as this browser kept them: once it's known whose they are. */
 let begun = false;
 const isHere = (id: string) => !!session.chat(id);
-function begin() { begun = true; sync(); restoreDrafts(); restoreSent(); }
+function begin() {
+  begun = true; sync(); restoreDrafts(); restoreSent();
+  // (hidden for a while, page/signed-out.ts: the chat they were at is shown again, if they are still where that left them)
+  const b = hiddenAt;
+  hiddenAt = null;
+  if (b && state.current === b.to && !unsentIn(b.to)) { want(b.id); goWanted(); }
+}
+/** the chat that was shown as the hosts' chats went from this page, and the one shown instead */
+let hiddenAt: { id: string; to: string } | null = null;
 /** Nobody is signed in here any more (page/signed-out.ts): what's not sent and not made yet is kept as for a reload, and
  *  the hosts' chats go from this page, and only from it. begin() has them back. */
 function putAway() {
@@ -616,7 +626,8 @@ function putAway() {
   setOpening(null);
   sync();
   answers = null;
-  if (!session.chat(state.current)) leave();
+  const at = state.current;
+  if (!session.chat(at)) { leave(); hiddenAt = { id: at, to: state.current }; }
   for (const d of document.querySelectorAll("dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
 }
 function unpin(...ids: string[]) { const p = readJson<Record<string, true>>(PINS, {}); if (ids.some((x) => p[x])) { for (const x of ids) delete p[x]; writeJson(PINS, p); } }
@@ -1274,6 +1285,12 @@ async function forget(l: Live, d: HTMLDialogElement) {
   settle();
 }
 
+/** how long after a turn a file's change is still its (told by the host a moment later) */
+const WROTE_MS = 30_000;
+/** the agents' changes a file's version was named after already: each names one */
+const wroteTold = new Set<string>();
+/** a host's key (public), as a change's author names it */
+const keyHex = (key: string) => [...atob(key.replace(/-/g, "+").replace(/_/g, "/"))].map((x) => x.charCodeAt(0).toString(16).padStart(2, "0")).join("").slice(0, 32);
 const hostAgents: import("./state").HostAgents = {
   follow(path, f) {
     for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t)) keep(l, id); }
@@ -1340,6 +1357,28 @@ const hostAgents: import("./state").HostAgents = {
     return l.link.stopped ? `${l.record.name} stopped while this ran.` : `${l.record.name} isn't connected. The rest shows here when it's back.`;
   },
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
+  wrote(host, path) {
+    const l = live.get(host), home = l?.chats.home.replace(/\/+$/, "");
+    if (!l || !home) return null;
+    const news: string[] = [];
+    const by = l.chats.opened().filter((id) => {
+      const t = l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn"), s = l.chats.chats.find((c) => c.id === id);
+      if (!t || (t.finished !== undefined && Date.now() - t.finished > WROTE_MS)) return false;
+      // (a path as the agent gave it: whole, or from the folder it works in; by the host's own tools, an address)
+      const work = s?.folder || (typeof l.chats.work === "string" ? home + l.chats.work.replace(/\/+$/, "") : home);
+      return Object.values(t.tools).filter((c) => {
+        const k = `${id} ${t.turn_id} ${c.call}`;
+        if (!/^(Wrote|Edited)$/.test(c.tool) || c.status === "error" || wroteTold.has(k)) return false;
+        const on = (c.summary ?? "").replace(/ → [^]*$/, "");
+        const its = on.startsWith("/") ? on === home + path : on.includes(":/") ? on.endsWith(":" + path) : `${work}/${on.replace(/^\.\//, "")}` === home + path;
+        if (its) news.push(k);
+        return its;
+      }).length > 0;
+    });
+    for (const k of news) wroteTold.add(k);
+    const c = by.length === 1 ? l.chats.chats.find((x) => x.id === by[0]) : undefined;
+    return c ? authorOf({ kind: "agent", actor: `agent:${c.agent}`, label: AGENT_NAMES[c.agent] ?? "An agent", place: { host: l.record.name.slice(0, 64), fingerprint: keyHex(l.record.key) }, person: personName() || null }) : null;
+  },
   ids: () => [...drafts.keys(), ...[...live.values()].flatMap((l) => l.chats.chats).sort((a, b) => b.updated - a.updated).map((c) => c.id)],
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
   signIn(id, which) { const l = hostOf(id); if (l) hooks.hostSignIn?.(l.record, which, () => {}); },
@@ -1716,7 +1755,7 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
-    signedOut = sends;
+    signedOut = sends; hiddenAt = null;
     // (while the page's modules still load it has kept nothing yet, and drafts.ts may not be there)
     if (ran && (e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; sought = soughtSaid = ""; setOpening(null);

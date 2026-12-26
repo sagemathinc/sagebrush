@@ -63,15 +63,15 @@ export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption ke
 export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
-export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use. To remove it, choose Remove beside its name, in a browser that has your files.";
-export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
+export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, your account keeps an extra device that nobody can use. To remove it, click \"Remove\" beside its name, in a browser that has your files.";
+export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, click \"Approve a new device\", and enter this setup code:";
 export const COMPARE_HERE = "Type these digits in your other device:";
 export const COMPARE_THERE = "Type the six digits that the new browser shows:";
 export const KEYS_GONE = "The keys of this account's files are gone from the server, so nothing was turned on. Every file here is kept.";
 export const NOT_THOSE = "Those aren't the digits. Look again.";
 export const ONLY_DIGITS = "Approve only a browser that you are setting up yourself. It chose its name itself: only the digits tell that it's yours.";
-export const TURN_ON_SIGN_IN = "To turn on encrypted sync, first confirm that it's you by signing in again (this opens a new tab). Then choose Turn on encrypted sync again.";
-export const REMOVE_SIGN_IN = "To remove a device, first confirm that it's you by signing in again (this opens a new tab). Then choose Remove again.";
+export const TURN_ON_SIGN_IN = "To turn on encrypted sync, first confirm that it's you by signing in again (this opens a new tab). Then click \"Turn on encrypted sync\" again.";
+export const REMOVE_SIGN_IN = "To remove a device, first confirm that it's you by signing in again (this opens a new tab). Then click \"Remove\" again.";
 export const UNFINISHED_LINE = "Removing a device isn't finished yet: until it is, a new browser can't open My files. It's tried again whenever this opens.";
 export const UNFINISHED_SIGN_IN = "Removing a device isn't finished yet. Confirm that it's you by signing in again (this opens a new tab), then finish here.";
 export const UNFINISHED_UNREAD = "It couldn't be checked whether removing a device is finished.";
@@ -80,8 +80,8 @@ export const REMOVED_LINE = "This browser was removed from your account's device
 /** How often the section asks again while a setup from another device is finishing. */
 export const PENDING_POLL_MS = 4000;
 /** What a new device waits for when the sign-in here isn't recent, by the name it gave itself. */
-export const heldLine = (name: string) => `You approved a new device that calls itself “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here within 15 minutes of approving it. If you didn't approve it, choose Don't add it.`;
-export const STILL_HELD = "Your sign-in isn't recent enough. Choose Confirm it's you first, then finish adding the device.";
+export const heldLine = (name: string) => `You approved a new device that calls itself “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here within 15 minutes of approving it. If you didn't approve it, click "Don't add it".`;
+export const STILL_HELD = "Your sign-in isn't recent enough. Click \"Confirm it's you\" first, then finish adding the device.";
 export const MISMATCH_LINE = "Setup stopped. If the codes were different, someone may have interfered: start again, and tell us if it happens again.";
 /** A setup stopped by a key chain this version can't read: a newer client's, or (nothing being pinned here yet) a server's. */
 export const UPDATE_SETUP = "Setup stopped: this page can't read your account's encryption keys. Your other device may use a newer version of Sagebrush: reload this page, or update Sagebrush, and start again. If it happens again, someone may be interfering: tell us.";
@@ -99,8 +99,8 @@ const addedLine = (name: string) => `Added ${name}. It syncs your encrypted file
 export const LAPSED_LINE = "The device wasn't added: your approval is too old, or your account's devices changed since. Start again.";
 /** "Don't add it" chosen for a device that was added after all (an earlier Finish whose answer was lost), and when that
  * can't be told. */
-export const TOO_LATE_LINE = "This browser was already added to your account. If you don't want it, choose Remove beside its name in the list.";
-export const CLI_TOO_LATE_LINE = "This device was already added. If you don't want it, choose Remove beside its name in the list.";
+export const TOO_LATE_LINE = "This browser was already added to your account. If you don't want it, click \"Remove\" beside its name in the list.";
+export const CLI_TOO_LATE_LINE = "This device was already added. If you don't want it, click \"Remove\" beside its name in the list.";
 export const UNTOLD_LINE = "Couldn't check whether the device was already added, so nothing changed. Try again when you're online.";
 /** Adding a command-line device: what to do with its code, and what to compare. */
 export const CLI_INTRO = "On the other computer, run this command, and paste the code when it asks:";
@@ -108,9 +108,9 @@ export const CLI_COMMAND = "sb cloud login";
 export const CLI_CARE = "The code works once, for 10 minutes. Paste it only on your own computer, and don't send it to anyone.";
 export const cliAsks = (name: string) => `A device that calls itself “${name}” used the code. It chose that name itself, so go by the numbers, not the name. Check that your terminal shows:`;
 export const CLI_ONLY_IF = "Add it only if your terminal shows the same numbers. It will be able to read and change your account's encrypted files.";
-export const cliHeldLine = (name: string) => `You approved the command-line device “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here while its terminal is still waiting: the code ends 10 minutes after you made it. If you didn't approve it, choose Don't add it.`;
+export const cliHeldLine = (name: string) => `You approved the command-line device “${name}”. To add it, confirm that it's you by signing in again (this opens a new tab), then finish here while its terminal is still waiting: the code ends 10 minutes after you made it. If you didn't approve it, click "Don't add it".`;
 export const CLI_NOT_ENDED = "The code couldn't be ended, so it may still work until 10 minutes after you made it. No device is added unless you approve it here.";
-export const CLI_SIGN_IN = "To add a command-line device, first confirm that it's you by signing in again (this opens a new tab). Then choose Add a command-line device again.";
+export const CLI_SIGN_IN = "To add a command-line device, first confirm that it's you by signing in again (this opens a new tab). Then click \"Add a command-line device\" again.";
 const cliAdded = (name: string) => `Added the command-line device “${name}”.`;
 export const DEVICE_LIST = "Your account's other devices. Remove one you've lost or don't use any more:";
 export const deviceRemoveConfirm = (name: string, added = "") => `Remove the device “${name}”${added && `, added ${added}`}?\n\nIt won't be able to open or change your account's encrypted files any more. Files already on it stay there. To use it again, set it up again from another device or with your recovery code.`;
@@ -132,15 +132,15 @@ export function addedWords(l: { device: { id: string; name: string; kind: string
 /** The recovery code typed into a new browser, and replaced. */
 export const RECOVER_INTRO = "Enter your recovery code. It sets up this browser without another device, and your files come back here. You then get a new recovery code: the one you enter stops working.";
 export const RECOVER_WRONG = "That recovery code doesn't open this account. Check it, and that you're signed in to the right account. If you replaced it since, only the newest one works.";
-export const RECOVER_SIGN_IN = "To use your recovery code, first confirm that it's you by signing in again (this opens a new tab). Then choose Use your recovery code again.";
+export const RECOVER_SIGN_IN = "To use your recovery code, first confirm that it's you by signing in again (this opens a new tab). Then click \"Use your recovery code\" again.";
 export const RECOVER_UNFINISHED = "Removing a device wasn't finished, so your recovery code can't be used yet. Open Sagebrush in a browser that has your files: it finishes by itself. Nothing was changed, and your code still works.";
 export const RECOVER_DONE = "This browser is set up. If you lost a device, remove it from the list here.";
-export const RECOVER_UNSAVED = "This browser is set up, but you didn't say that you saved its new recovery code, and the one you entered doesn't work any more. If you didn't save it, choose Replace recovery code to get another. If you lost a device, remove it from the list here.";
-export const RECOVER_BEFORE = "This browser is set up: an earlier try had gone through after all. Its new recovery code was never shown, and the one you entered may not work any more. Choose Replace recovery code to get one that does.";
+export const RECOVER_UNSAVED = "This browser is set up, but you didn't say that you saved its new recovery code, and the one you entered doesn't work any more. If you didn't save it, click \"Replace recovery code\" to get another. If you lost a device, remove it from the list here.";
+export const RECOVER_BEFORE = "This browser is set up: an earlier try had gone through after all. Its new recovery code was never shown, and the one you entered may not work any more. Click \"Replace recovery code\" to get one that does.";
 export const REPLACE_CONFIRM = "Replace your recovery code?\n\nYou get a new code, shown once. The one you have works until you've saved the new one, and then stops working.";
 export const REPLACE_LEFT = "Your recovery code wasn't replaced: the one you have still works.";
 export const REPLACE_HALF = "Your new recovery code isn't in use yet, so the old one still works. To finish, enter the new one.";
-export const REPLACE_SIGN_IN = "Your new recovery code isn't in use yet: first confirm that it's you by signing in again (this opens a new tab). Then choose Finish replacing recovery code and enter the new code.";
+export const REPLACE_SIGN_IN = "Your new recovery code isn't in use yet: first confirm that it's you by signing in again (this opens a new tab). Then click \"Finish replacing recovery code\" and enter the new code.";
 export const REPLACE_UNSURE = "Your new recovery code couldn't be put in use, or it isn't known whether it was. Keep both codes, check your connection, and finish replacing it here.";
 /** Given up or finished in another tab meanwhile, and the code at hand isn't the one in use. */
 export const REPLACE_NOT_USED = "That new recovery code isn't in use, and won't be. The one from before is, or one made since, in another tab or on another device.";
@@ -614,7 +614,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       await typed6(d, stop, code, a.device.name);
       d.show(line("Sending your approval…"));
       await a.approve();
-      d.show(line("The digits match. Now choose They match in the new browser."), cancel());
+      d.show(line("The digits match. Now click \"They match\" in the new browser."), cancel());
       const dd = d;
       await a.complete({ signal: stop.signal, onCommit: () => dd.show(line("Adding the new browser…")) });
       sent = true;

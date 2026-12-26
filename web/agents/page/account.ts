@@ -3,8 +3,10 @@
 // has no accounts. The control itself is the notebook page's and the board's (web/workspace/account.ts), in its side
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
+import { accountHash } from "../../sync-protocol/protocol";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
-import { watchSignedOut } from "./signed-out";
+import { sideRead, watchSignedOut } from "./signed-out";
+import { openSettings } from "./settings";
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
@@ -17,18 +19,24 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   //  My files starts once it can, with what was made here meanwhile)
   let wait = RETRY_MS;
   let now: { destroy(): void } | null = null;
+  /** who it names (their hash), "" nobody, null: the site said nothing; undefined: being read */
+  let shows: string | null | undefined;
   const read = () => {
-    const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers });
+    shows = undefined;
+    const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b) });
     const off = onMyFiles(() => m.look(browsersLook()));
-    now = { destroy: () => { off(); m.destroy(); } };
+    const mine = (now = { destroy: () => { off(); m.destroy(); } });
     m.look(browsersLook());
-    now = { destroy: () => { off(); m.destroy(); } };
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id, a.email);
-      if (a.state !== "none") return;
+      void (async () => {
+        const who = a.state === "out" ? "" : a.state === "in" && a.id ? await accountHash(a.id) : null;
+        if (now === mine) { shows = who; sideRead(); }
+      })();
+      if (a.state !== "none" || now !== mine) return;
       let t: ReturnType<typeof setTimeout> | null = null;
-      const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); off(); m.destroy(); read(); };
+      const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); if (now === mine) { mine.destroy(); read(); } };
       addEventListener("online", again);
       t = setTimeout(again, wait);
       wait = Math.min(wait * 2, RETRY_MAX_MS);
@@ -36,7 +44,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   };
   read();
   // (a sign-in that ends while the page is open)
-  watchSignedOut(() => { now?.destroy(); read(); });
+  watchSignedOut({ shows: () => shows, read: () => { now?.destroy(); read(); } });
 }
 const RETRY_MS = 5_000, RETRY_MAX_MS = 120_000;
 /** The signed-in person's name as the account shows it, or null (not signed in, or not known yet): who an agent's

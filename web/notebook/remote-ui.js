@@ -565,7 +565,7 @@ export const PAIR_SHEET = {
   command: "uvx sagebrush@latest remote --loopback",
   windows: "On Windows, run it in WSL (Windows Subsystem for Linux); this browser pairs with it as usual.",
   paste: "The link (or its pairing code and port)",
-  lna: "Your browser may ask to let this site access apps on this device: click Allow.",
+  lna: "Your browser may ask to let this site access apps on this device: click \"Allow\".",
   safari: "Safari doesn't let a website connect to programs on your computer. On a Mac, open this page in Chrome, Edge or Firefox. (On an iPhone or iPad every browser is Safari underneath, and running on your computer needs a Mac or PC.)",
   bad: "That isn't the link uvx sagebrush@latest remote --loopback printed.",
   copied: "Copied",

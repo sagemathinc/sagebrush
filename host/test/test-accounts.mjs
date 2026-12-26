@@ -125,9 +125,14 @@ const chosen = async (agent, id) => ({ agent, id, key: (await listed(agent)).acc
 H.accounts.limited({ ...L.meta });
 H.chats.send(c.id, { id: "m2", text: "hello again" });
 ok(await until(() => finished(L) === 2) && ranOn().at(-1) === d1, "the default stays: with a second sign-in added both are used, the first until it is limited, then the other", ranOn());
+const subs = () => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_usage").map((e) => e.params.event.subscription);
+const moved = () => L.after(0, 1e9).filter((e) => e.method === "chat.notice" && /limit.*m-ller-lab-work/.test(e.params.text));
+const snapshot = subs().at(-1);
+ok(!subs()[0] && snapshot?.id === "m-ller-lab-work" && moved().length === 1 && !JSON.stringify(L.after(0, 1e9)).includes("person@example.com"), "only a multi-sign-in turn records its subscription, with one limit notice and no address");
 ok(H.chats.claude.running(c.id), "(its process stays, for the next turn)");
 H.chats.send(c.id, { id: "m3", text: "slow work" });
 let r = await call("accounts.signout", await chosen("claude", "m-ller-lab-work"));
+ok((await listed("claude")).accounts[1].chats?.includes(c.id), "the sign-in lists the chat running on it");
 ok(r.error?.code === ERR.NOT_ALLOWED && /in use/.test(r.error.message) && existsSync(join(d1, "secret")) && (await listed("claude")).accounts[1].inUse, "signing out while a turn runs on it: refused, and nothing done", r);
 r = await call("accounts.remove", await chosen("claude", "m-ller-lab-work"));
 ok(r.error?.code === ERR.NOT_ALLOWED && existsSync(join(d1, "secret")), "…removing it too", r);
@@ -143,6 +148,7 @@ r = await call("accounts.signout", await chosen("claude", "m-ller-lab-work"));
 ok(r.result?.signedOut === true && !existsSync(join(d1, "secret")) && existsSync(d1), "signed out with the program's own sign-out; its folder stays", r);
 ok(!H.chats.claude.running(c.id), "…and the process that still had it in memory is ended");
 const member = JSON.parse(readFileSync(join(dir, "pool-claude.json"), "utf8")).data.members.find((m) => m.id === "m-ller-lab-work");
+ok(snapshot?.identity && (await call("accounts.who", { identity: snapshot.identity })).result?.who === "person@example.com, max" && moved().length === 1, "after sign-out the paired browser can still identify the turn, with no repeated notice");
 ok(member && !member.limited_until, "…its limits are forgotten: whoever signs in there next has their own", member);
 
 // ---- a turn that starts while the program signs out
@@ -186,7 +192,7 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   const t = new VerbTable(), { registerAccountVerbs } = await import("../src/verbs/accounts.ts");
   registerAccountVerbs(t, H.accounts);
   const replies = await Promise.all(t.names().map((n) => t.call(n, {}, { peer: { kind: "host", id: "x" }, protocol: 1, signal: new AbortController().signal })));
-  ok(t.names().length === 5 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
+  ok(t.names().length === 6 && replies.every((x) => x.error?.code === ERR.NOT_ALLOWED), "a peer host can call none of them");
   ok(!H.tools.names().some((n) => /account|sign/.test(n)), "no agent has a tool for them");
   ok(ownEntries(dir).other.length === 0, "uninstalling knows the folders as the host's own", ownEntries(dir).other);
 }

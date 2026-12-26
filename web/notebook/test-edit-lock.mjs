@@ -87,14 +87,14 @@ window.run3 = async (how) => {
   const [a, , c] = nb.cells();
   // (a lock let go again: what was begun before it stays dropped)
   const unlock = () => { nb.setReadOnly(false); nb.setRunOnly(false); if (how === "hold") nb.lockEdits(false); };
-  const drag = (type, el, y) => el.dispatchEvent(Object.assign(new DragEvent(type, { bubbles: true, cancelable: true, clientY: y, dataTransfer: new DataTransfer() })));
-  drag("dragstart", a.el.querySelector(".gutter"), 0);
-  drag("dragover", c.el, 1e5);
+  const drag = (type, el, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", buttons: 1, clientX: a.el.getBoundingClientRect().left + 20, clientY: y }));
+  drag("pointerdown", a.el.querySelector(".gutter"), 0);
+  drag("pointermove", c.el, 1e5);
   lock(); const line = [...document.querySelectorAll(".sbnb-dropline")].some((e) => !e.hidden);
-  drag("drop", c.el, 1e5);
+  drag("pointerup", c.el, 1e5);
   const dropped = order();
   if (how) unlock();
-  drag("drop", c.el, 1e5);
+  drag("pointerup", c.el, 1e5);
   const droppedLater = order();
   const first = nb.cells()[0], menu = [...document.querySelectorAll('[data-m="delete"]')].at(-1);
   first.menuBtn.click();
@@ -107,17 +107,18 @@ window.run3 = async (how) => {
   await sleep(700);
   return { line, dropped, droppedLater, shown, still, deleted, reopened, saved };
 };
-// (locked before the drag's first frame, which dims the cell: it isn't left dimmed)
+// (locked as a drag has just begun, which dims the cell: it isn't left dimmed)
 window.run4 = async (how) => {
   const nb = createNotebook(document.body.appendChild(document.createElement("div")), {});
   await nb.attach({ load: async () => ({ name: "g", mode: "python", cells: [{ id: "a", type: "code", code: "1" }] }), save: async () => "saved" });
   const frame = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-  const el = nb.cells()[0].el, drag = (type) => el.querySelector(".gutter").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
-  drag("dragstart");
+  const el = nb.cells()[0].el, drag = (type, x = 0) => el.querySelector(".gutter").dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", buttons: 1, clientX: x }));
+  drag("pointerdown");
+  drag("pointermove", 20);
   if (how === "readOnly") nb.setReadOnly(true); else if (how === "runOnly") nb.setRunOnly(true); else if (how === "hold") nb.lockEdits(true);
   await frame();
   const during = el.classList.contains("dragging");
-  drag("dragend");
+  drag("pointerup", 20);
   if (how === "hold") nb.lockEdits(false); nb.setReadOnly(false); nb.setRunOnly(false);
   await frame();
   return { during, after: el.classList.contains("dragging") };
@@ -182,7 +183,7 @@ try {
   }
   for (const how of ["", "readOnly", "runOnly", "hold"]) {
     const g = await ev(`window.run4(${J(how)})`, 30000);
-    check(g && g.during === !how && !g.after, `${how || "editable"}: a drag ${how ? "locked before its first frame leaves" : "dims its cell, and its end leaves"} no cell dimmed`, g);
+    check(g && g.during === !how && !g.after, `${how || "editable"}: a drag ${how ? "locked as it begins leaves" : "dims its cell, and its end leaves"} no cell dimmed`, g);
   }
   const deep = await ev("window.run5()", 30000).catch((e) => String(e).slice(0, 300));
   check(deep?.shown && deep?.same, "an output whose metadata nests 10,000 deep loads, and is kept as it was", deep);

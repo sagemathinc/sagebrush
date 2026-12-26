@@ -225,13 +225,13 @@ try {
   {
     const c = H.chats.create("claude", "two turns"), plain = at["accounts.list"], turns = () => H.chats.get(c.id).after(0, 1e9).filter((e) => e.method === "turn.event" && e.params.event.type === "turn_started").length;
     acc.claude.push({ id: "work", signedIn: true, who: "zeta", removable: true, inUse: false, key: "k3" });
-    at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; return answer(); };
+    at["accounts.list"] = () => { const on = H.chats.isRunning(c.id) ? turns() : 0; acc.claude[0].inUse = on === 1; acc.claude[1].inUse = on === 2; acc.claude[1].chats = on === 2 ? [c.id] : []; return answer(); };
     hold("slow work one"); H.chats.send(c.id, { id: "q1", text: "slow work one" }); H.chats.send(c.id, { id: "q2", text: "slow work two" });
     ok("HA-queued-first", await seen(`/own · person@example\\.com, max · in use now/.test(${list}) && !/zeta · in use/.test(${list})`), "a chat works on the host's own, a message waiting behind it", await rows());
     hold("slow work two");
-    ok("HA-queued-next", await seen(`/zeta · in use now/.test(${list}) && !/max · in use/.test(${list})`) && H.chats.isRunning(c.id), "…which runs on another sign-in: that one is in use now, and the first isn't", await rows());
+    ok("HA-queued-next", await seen(`/zeta · in use by two turns/.test(${list}) && !/max · in use/.test(${list})`) && H.chats.isRunning(c.id), "…which runs on another sign-in that now names the chat", await rows());
     hold();
-    ok("HA-queued-end", await seen(`!/in use now/.test(${list})`, 6000), "…and then neither", await rows());
+    ok("HA-queued-end", await seen(`!/in use/.test(${list})`, 6000), "…and then neither", await rows());
     at["accounts.list"] = plain; acc.claude.length = 1; acc.claude[0].inUse = false; H.transport.notify("accounts.changed", {}); await until(`!/zeta/.test(${list})`, 5000);
   }
 

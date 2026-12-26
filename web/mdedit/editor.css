@@ -3,7 +3,7 @@
 .me { padding: 4px 0; /* (room for the line above or below a block at an end) */ position: relative; overflow-y: auto; overflow-wrap: anywhere; }
 .me-c { outline: none; white-space: pre-wrap; min-height: 1.5em; line-height: 1.5; caret-color: var(--caret, currentColor); }
 .me-c.me-empty > p:first-child::before { content: attr(data-ph); }
-.me-c.me-empty::before { content: attr(data-ph); position: absolute; color: var(--dim, light-dark(#7a828c, #88919b)); pointer-events: none; }
+.me-c.me-empty::before { content: attr(data-ph); position: absolute; color: var(--ph, var(--dim, light-dark(#7a828c, #88919b))); pointer-events: none; }
 .me-c p, .me-c h1, .me-c h2, .me-c h3, .me-c h4, .me-c h5, .me-c h6, .me-c blockquote, .me-c ul, .me-c ol { margin: 0 0 .55em; }
 .me-c > :last-child { margin-bottom: 0; }
 .me-c h1 { font-size: 1.5em; line-height: 1.25; } .me-c h2 { font-size: 1.28em; line-height: 1.3; } .me-c h3 { font-size: 1.12em; } .me-c h4, .me-c h5, .me-c h6 { font-size: 1em; }

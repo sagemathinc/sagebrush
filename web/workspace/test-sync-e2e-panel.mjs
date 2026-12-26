@@ -680,7 +680,7 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     ok(await Q.ev(`(async () => { const [p] = await pendingN(); return (await fetch("/api/sync/v1/e2e/enroll/" + p.session + "/4")).status; })()`) === 404, "other digits: asked again, and nothing is approved");
     await typeCode(r.codes.n);
-    await P.until(`dlgText().includes("choose They match in the new browser")`, 20000);
+    await P.until(`dlgText().includes('click "They match" in the new browser')`, 20000);
     // (SEC A C1/N1: E approved, and N still posts no phase 5 and keeps no commit before its own person's tap)
     await new Promise((r) => setTimeout(r, 2500));
     const before = await Q.ev(`(async () => { const s = bigOf(); const p = await pendingN(); const session = p[0]?.session; const m = session ? (await fetch("/api/sync/v1/e2e/enroll/" + session + "/5")).status : null; return { p: p.map((x) => ({ phase: x.phase, commit: !!x.commit })), m, dev: !!(await deviceOf("ENR")) }; })()`);
@@ -801,7 +801,7 @@ try {
       return out; })()`);
     ok(J(told) === "[true,true,true]", "Don't add it for a browser or a command-line device that was added already, or when that can't be checked: said so", told);
     const how = await P.ev(`[Panel.TOO_LATE_LINE, Panel.CLI_TOO_LATE_LINE, Panel.START_OVER_CONFIRM]`);
-    ok(how.every((t) => /choose Remove beside its name/.test(t) && !/can't be removed/.test(t)), "a browser added after all can be removed: said where, as the list now has it", how);
+    ok(how.every((t) => /click "Remove" beside its name/.test(t) && !/can't be removed/.test(t)), "a browser added after all can be removed: said where, as the list now has it", how);
     // (its record gone while it is asked about, and the chain unreadable: still asked about, until it is known)
     const kept = await P.ev(`(async () => { const said = ["pending", "throw", "pending", "done"], calls = []; let left = [{ session: "s1", name: "one", device: "d1" }]; const out = [];
       const act = (what) => async (x) => { calls.push(what + " " + x.device); left = []; const r = said.shift(); if (r === "throw") throw new Error("offline"); return r; };

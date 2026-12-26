@@ -1862,7 +1862,7 @@ export class SyncClient {
     if (c.halted === "sealed-unverified") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device can't verify another device's encrypted changes yet" });
     if (c.halted === "sealed-halt") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: c.less
       ? "the server answers with less of this account's change log than it had before. Your files here are safe. Reload the page to try again"
-      : "this account's change log doesn't verify. Your files here are safe. To go on, choose Delete my synced data on one device, then turn sync on again" });
+      : "this account's change log doesn't verify. Your files here are safe. To go on, click \"Delete my synced data\" on one device, then turn sync on again" });
     if (c.halted === "sealed-account") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's sync is end-to-end encrypted, and this browser can't sync it in the clear" });
     if (c.halted === "sealed-log-full") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this account's encrypted change log is full" });
     if (c.halted === "not-a-device") return this.say({ state: "paused", ns: c.ns, waiting: count, reason: "this device isn't one of this account's encryption devices any more" });

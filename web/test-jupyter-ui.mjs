@@ -115,13 +115,8 @@ try {
 
   // drag the third cell by its prompt to the top
   await ev("document.querySelectorAll('.cell')[2].querySelector('textarea').value = 'third'");
-  await ev(`(() => {
-    const cs = [...document.querySelectorAll('.cell')], dt = new DataTransfer(), g = cs[2].querySelector('.gutter'), y = cs[0].getBoundingClientRect().top + 3;
-    g.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
-    cs[0].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
-    cs[0].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
-    g.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
-  })()`);
+  const [from, to] = await ev(`(() => { const cs = [...document.querySelectorAll('.cell')], g = cs[2].querySelector('.gutter').getBoundingClientRect(); return [{ x: g.left + 6, y: g.top + 8 }, { x: g.left + 30, y: cs[0].getBoundingClientRect().top + 3 }]; })()`);
+  for (const [type, p] of [["mousePressed", from], ["mouseMoved", { x: from.x + 9, y: from.y - 9 }], ["mouseMoved", to], ["mouseReleased", to]]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
   ok((await values())[0] === "third" && (await ev("document.querySelector('.sbnb-dropline').hidden")), "dragging a cell by its prompt moves it: " + JSON.stringify(await values()));
 
   // + Code under a cell inserts below it

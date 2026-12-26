@@ -17,9 +17,9 @@
 .win dt { color: var(--muted); }
 .win dd { margin: 0; overflow-wrap: anywhere; }
 .win .btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 12px; font-size: 13px; }
-.win .btn:hover:not(:disabled) { border-color: #c9c5b8; }
-.win .btn.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-.win .btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.win .btn:hover:not(:disabled) { border-color: light-dark(#c9c5b8, #4e514e); }
+.win .btn.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); }
+.win .btn.danger { background: var(--bad); border-color: var(--bad); color: light-dark(#fff, #10140f); }
 .win .win-said { flex: none; padding: 8px 18px; border-top: 1px solid var(--line); font-size: 13.5px; }
 .win .win-said:empty { display: none; }
 .win .win-x { flex: none; border: 0; background: none; min-width: 32px; height: 32px; border-radius: 8px; color: var(--muted); font-size: 15px; }
@@ -31,4 +31,4 @@
 /* (every character of it in sight: wrapped, spaces at a line's end too, never off to the side; and its characters in the
    order they run in, whatever their script) */
 .win .win-code { margin: 4px 0 0; padding: 10px 12px; max-height: 45vh; overflow: auto; background: var(--code); border: 1px solid var(--line); border-radius: 8px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: break-spaces; overflow-wrap: anywhere; tab-size: 4; direction: ltr; unicode-bidi: bidi-override; }
-.win .win-code mark { background: #fbe3a4; color: #5c3b00; border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.win .win-code mark { background: light-dark(#fbe3a4, #3b2d00); color: light-dark(#5c3b00, #dcbb90); border-radius: 3px; padding: 0 2px; font-weight: 600; }

@@ -79,7 +79,7 @@ try {
   await three("abc"); await write(); await made(); await press("Control+Shift+m"); await compose("か"); await ev(() => { sagebrush.notebook.lockEdits(true); sagebrush.notebook.lockEdits(false); }); eq("...in its source", (await cell(1)).text.includes("か"), true);
   // a cell dragged over an open editor is moved, its text not put in
   await three("notes"); await write(); await made();
-  await ev(() => { const [a, m] = sagebrush.notebook.cells(), d = new DataTransfer(), r = m.el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, dataTransfer: d, clientX: r.left + 80, clientY: r.bottom - 2 }; a.el.querySelector(".gutter").dispatchEvent(new DragEvent("dragstart", at)); const c = m.el.querySelector(".me-c"); c.dispatchEvent(new DragEvent("dragover", at)); c.dispatchEvent(new DragEvent("drop", at)); });
+  await ev(() => { const [a, m] = sagebrush.notebook.cells(), r = m.el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", buttons: 1 }, to = { ...at, clientX: r.left + 80, clientY: r.bottom - 2 }; a.el.querySelector(".gutter").dispatchEvent(new PointerEvent("pointerdown", at)); const c = m.el.querySelector(".me-c"); c.dispatchEvent(new PointerEvent("pointermove", to)); c.dispatchEvent(new PointerEvent("pointerup", to)); });
   eq("a cell dropped on it", await ev(() => sagebrush.notebook.cells().map((c) => c.ta.value)), ["notes", "x = 1", "y = 2"]);
   // a picture whose file is there later; one pasted in CoCalc has no address outside it
   await three("![p](attachment:a.png)"); await write(); await made(); const src = () => ev(() => (document.querySelector(".cell .me-im img")?.getAttribute("src") ?? "").slice(0, 15));

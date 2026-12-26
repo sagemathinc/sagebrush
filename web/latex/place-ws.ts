@@ -21,6 +21,9 @@ export type PlaceBridge = {
   stat(path: string): Promise<{ etag?: string; size?: number; kind?: string } | null>;
   write(path: string, bytes: Uint8Array, o: { etag?: string; create?: boolean }): Promise<{ etag?: string; conflict?: boolean; exists?: boolean }>;
   list(path: string): Promise<{ name: string; kind: string; size?: number }[]>;
+  /** TimeTravel's (web/timetravel/text-history.ts): what the document's versions are kept under here, once that can be read,
+   *  who changed it just now, and what its agents had it be before; what its versions saved elsewhere are called (true: and shown) */
+  history(ask: "key" | "who" | "earlier" | "saved", arg?: string | number | boolean): Promise<any>;
   /** an action of the page around (its terminal, its Files, its History, a copy of the address) */
   act(what: string): void;
   /** told when a file of the place changed (by anyone: this page's own writes too) */
@@ -170,6 +173,7 @@ export function frameBridge(target: Window, fid: string): PlaceBridge {
     stat: (path) => ask("stat", { path }),
     write: (path, bytes, o) => ask("write", { path, bytes, ...o }),
     list: (path) => ask("list", { path }),
+    history: (what, arg) => ask("history", { what, arg }),
     act: (what) => void ask("act", { what }).catch(() => {}),
     onChange: (f) => { changes.add(f); return () => changes.delete(f); },
   };

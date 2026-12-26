@@ -171,9 +171,9 @@ try {
   ok("FV-tex-narrow", narrow.w === 360 && !narrow.past.length, "…360 px wide: every button of its bar is in sight", narrow);
   // (on a dark system: light, as the page around it is; and its bar begins where the pane does)
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, light: Math.min(...s.backgroundColor.match(/\\d+/g).slice(0, 3)) > 200, left: s.paddingLeft }; })()`);
+  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, bar: Math.max(...s.backgroundColor.match(/\\d+/g).slice(0, 3)), left: s.paddingLeft }; })()`);
   await send("Emulation.setEmulatedMedia", { features: [] });
-  ok("FV-tex-light", barLook.dark && barLook.light && barLook.left === "12px", "…light on a dark system too, its bar from the pane's edge on", barLook);
+  ok("FV-tex-light", barLook.dark && barLook.bar < 90 && barLook.left === "12px", "…dark on a dark system, as the page around it is, its bar from the pane's edge on", barLook);
   // (an answer about a file stands for a moment, never over a write: changed there with no word of it, the write from the
   //  old text is refused, and what the page reads next is the text that is there. Asked as the frame's page asks, of a file
   //  beside the document: a write of the document itself keeps its tab)
@@ -540,6 +540,8 @@ try {
   await until(`!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view td .katex')`, 10000);
   const dot = (at) => until(`${shown}.querySelector('${at} img')?.naturalWidth > 0 && /^blob:/.test(${shown}.querySelector('${at} img').src)`, 5000).then(() => true, () => false);
   const dots = [await dot(".place-view")];
+  // (measured once the formulas' fonts are there: with them the text before is a little higher)
+  await ev(`document.fonts.ready.then(() => true)`);
   const was = await spots(); await press(toggle); await until(`!!${shown}.querySelector('.me-c .katex-display')`, 5000); await sleep(200);
   const are = await spots(), off = was.map((x, i) => [i, x, are[i]]).filter(([, x, y]) => !y || Math.abs(x[0] - y[0]) > 1 || Math.abs(x[1] - y[1]) > 1);
   ok("FV-md-blocks", was.length > 50 && are.length === was.length && !off.length, "✎ Edit: every kind of block where it was, and as large", off.slice(0, 6));
@@ -653,7 +655,7 @@ try {
   await parts(true); await size(960); await look("code.py"); await look("words.md");
   const inSight = () => ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), bs = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth); return { w: r.width, h: r.height, over: h.scrollWidth - h.clientWidth, n: bs.length, hidden: bs.filter((b) => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent) }; })()`);
   const h0 = await inSight(); await edit(); const h1 = await inSight(); await shot("head-narrow");
-  ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 6, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
+  ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 7, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
   await parts(false); await size(1440); await look("code.py");
 
   // (a picture that's in the text itself; one pasted whose name has a colon; one changed there since: told, or at Reload)

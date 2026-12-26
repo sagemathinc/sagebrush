@@ -5,6 +5,7 @@
 // before a file is chosen, so it's ready: everything here is fetched at once, and the file asked for (hello), which is
 // answered when there is one.
 import { mountPlaceTex } from "./boot-place";
+import { followTheme, themedAround } from "../workspace/theme";
 import { texSplit } from "../workspace/resize";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
 
@@ -12,6 +13,7 @@ const SANDBOX = "/sagebrush-latex-sandbox.js", WORKER = "/sagebrush-latex-worker
 (globalThis as any).__sbTexSplit = texSplit;
 const fid = new URLSearchParams(location.search).get("tex");
 if (fid && /^[0-9a-f]{16}$/.test(fid) && parent !== window) {
+  if (themedAround()) followTheme();
   const root = document.createElement("div");
   document.body.append(root);
   // (the engine's script, which the editor starts as a worker once it has the text)

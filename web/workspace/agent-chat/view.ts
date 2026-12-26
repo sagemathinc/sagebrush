@@ -3,7 +3,7 @@
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
-import { useBox } from "./use-box";
+import { subscriptionHtml, useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 import { modelWords } from "./use-box";
 import { fileIcon, iconHtml, type IconName } from "../icons";
@@ -203,9 +203,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     install && !turn.away && !(h.lost && !turn.outcome) && (h.next ? turn.outcome !== "error" : !turn.outcome)
       ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
       : turn.outcome && cutWords(turn)
-      ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
+      ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true, h.place) : ""}`
       : turn.outcome === "interrupted"
-      ? `<div class="status">Interrupted</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
+      ? `<div class="status">Interrupted</div>${h.next && turn.usage ? turnMeta(turn, true, h.place) : ""}`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
       : !turn.outcome && h.lost
@@ -213,7 +213,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       : !turn.outcome
         ? `<div class="status working"><span class="spinner"></span>Working…${h.next ? liveWords(turn) : ""}</div>`
         : turn.usage
-          ? turnMeta(turn, !!h.next)
+          ? turnMeta(turn, !!h.next, h.place)
           : "";
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
@@ -422,7 +422,8 @@ export function diffHtml(before: string, after: string): string {
 }
 // (C12: the turn's time and tokens, each a click away from more: when it ran (absolute, and how long ago), and the
 //  tokens by kind: new input, read from the cache, written to the cache, output; in the next UI, the box of use-box.ts)
-function turnMeta(turn: Turn, next = false): string {
+function turnMeta(turn: Turn, next = false, place?: string): string {
+  const sub = next && subscriptionHtml(turn, place);
   // (each count as a number, 0 when missing or malformed: a usage without, say, its input count still shows, as before)
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0);
   const raw = turn.usage!;
@@ -434,7 +435,7 @@ function turnMeta(turn: Turn, next = false): string {
   const when = new Date(turn.started);
   const ago = (() => { const s = Math.max(0, (Date.now() - turn.started) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; })();
   const rows = [["New input", u.input_tokens], ...(u.cache_read_tokens !== undefined ? [["Read from cache", u.cache_read_tokens]] : []), ...(u.cache_write_tokens !== undefined ? [["Written to cache", u.cache_write_tokens]] : []), ["Output", u.output_tokens]] as [string, number][];
-  const time = secs > 0 ? `<details class="meta"${next ? ` data-k="meta:time"` : ""}><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span></details> · ` : "";
+  const time = secs > 0 ? `<details class="meta"${next ? ` data-k="meta:time"` : ""}><summary>${secs.toFixed(1)} s</summary><span>Started ${esc(when.toLocaleString())} (${ago})${turn.finished ? `, ended ${esc(new Date(turn.finished).toLocaleTimeString())}` : ""}</span>${sub ? `<span>Subscription · ${sub}</span>` : ""}</details> · ` : "";
   // (the next UI: how fast the model read and wrote, where it's known (a model on this browser's GPU most of all), and
   //  what the turn cost, as its provider reported)
   const usd = next && typeof raw.cost_usd === "number" && Number.isFinite(raw.cost_usd) && raw.cost_usd >= 0 ? raw.cost_usd : undefined;
@@ -443,7 +444,7 @@ function turnMeta(turn: Turn, next = false): string {
   const pt = next ? num(raw.prefill_tps) : 0, dt = next ? num(raw.decode_tps) : 0;
   // (each its own piece, so a narrow chat wraps between them rather than cutting the second off)
   const speed = [pt ? `input ${fmt(u.input_tokens)} at ${tps(pt)} tok/s` : "", dt ? `output ${fmt(u.output_tokens)} at ${tps(dt)} tok/s` : ""].filter(Boolean).map((x) => ` · <span class="speed" title="How fast the model read its input and wrote its output">${x}</span>`).join("");
-  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary>${next ? useBox(turn, secs > 0 ? `${secs.toFixed(1)} s` : "") : `<span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span>`}</details>${speed}${cost}</div>`;
+  return `<div class="status done">${time}<details class="meta"${next ? ` data-k="meta:tokens"` : ""}><summary>${fmt(total)} tokens</summary>${next ? useBox(turn, secs > 0 ? `${secs.toFixed(1)} s` : "", place) : `<span>${rows.map(([k, v]) => `${k}: ${fmt(v)}`).join(" · ")}</span>`}</details>${speed}${cost}</div>`;
 }
 
 /** The Working line's live figures: a streaming model's speed and tokens so far; a model that answers all at once,
@@ -462,9 +463,11 @@ const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed her
  *  the same height from start to end, so nothing below it moves. */
 function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
   if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
-  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
-  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
-  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  const amount = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${Math.floor(n / 1000)} kB` : `${Math.round(n / 1e6)} MB`;
+  const frac = !p.unpack && p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : undefined;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? amount(p.done)
+    : `${Math.floor(frac! * 100)}% · ${!p.done || p.done >= 1e6 ? Math.round(p.done / 1e6) : amount(p.done)} of ${amount(p.total)}`;
+  const what = `${p.unpack ? "Installing" : "Downloading"} ${p.program}`;
   return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
 }
 const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;

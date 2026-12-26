@@ -10,7 +10,10 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
+import { workspace } from "./state";
+import { historySource } from "./text-history";
 import { askFrame, filesTree, type Released } from "./files";
+import { texOpeningOver } from "./place-board";
 import { sha256Hex } from "../../workspace/sha256-hex";
 import { signedInHere } from "../../workspace/signed-in";
 
@@ -117,7 +120,7 @@ function texFrame(): TexFrame {
   const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const frame = document.createElement("iframe");
   frame.className = "tex-frame";
-  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
   // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
   //  in the frame's own buttons)
   frame.src = `${TEX_PAGE}?tex=${fid}&place=1&embed=1&view=both`;
@@ -183,6 +186,8 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   const host = el("div", "tex-host");
   box.append(host);
   const { frame, fid, asked, stop } = texFrameIn(host);
+  const over = texOpeningOver(frame);
+  host.append(over.el);
   frame.title = o.path.split("/").pop()!;
   // (the document's own name to the editor, the same each time the file of this name is opened, for this account: what was
   //  typed and not saved is found again by it, also when the sync has meanwhile kept both versions, and the file of this
@@ -207,6 +212,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     n.v.then(() => { n.at = performance.now(); }, () => { if (stands.get(k) === n) stands.delete(k); });
     return n.v;
   };
+  let own: string | undefined; // (this browser's file's identity)
   const listing = (dir: string) => standing("list " + dir, () => loc.list(dir));
   /** the entry at `p` in its folder's listing (a folder or a file), or null */
   // (a listing that fails, the place away, says nothing about the file: thrown, never read as "it's gone")
@@ -277,6 +283,15 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       try { return await writeAt(d); } finally { askAgain(); }
     },
     list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await listing(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
+    history: async (d) => {
+      const h = historySource(loc, o.path, () => own);
+      if (d.what === "who") return typeof d.arg === "string" ? (await h.who?.(d.arg)) ?? null : null;
+      if (loc.kind === "browser") own ??= (await workspace?.stat(o.path))?.fid;
+      if (d.what === "earlier") return (await h.earlier?.(Number(d.arg) || 0)) ?? [];
+      if (d.what === "saved") return h.saved!(d.arg === true);
+      await h.ready?.();
+      return h.key();
+    },
     act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
   };
   const writeAt = async (d: any): Promise<unknown> => {
@@ -316,7 +331,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   const unwatch = loc.onChange(() => { askAgain(); if (large) void smaller(); else if (loc.status() === "online") changed(folder); }, o.path);
   // (as a workspace .tex: files.ts mountTexFrame)
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
-  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); frame.remove(); };
+  const dispose = async () => { alive = false; removeEventListener("message", onMessage); unwatch(); over.done(); frame.remove(); };
   let releasing: Promise<Released> | null = null;
   return {
     text: () => frame.contentDocument?.querySelector<HTMLTextAreaElement>(".tex-src")?.value ?? "",

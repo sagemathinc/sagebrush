@@ -477,6 +477,17 @@ export async function closeTab(threadId: string, id: string) {
     }
   }
 }
+/** The tab shown, all of it within the bar, its ✕ too. */
+function shownInSight(bar: HTMLElement) {
+  const shown = bar.querySelector<HTMLElement>(".tab-wrap.on");
+  if (!shown) return;
+  const from = shown.offsetLeft - bar.offsetLeft;
+  bar.scrollLeft = Math.max(Math.min(bar.scrollLeft, from), from + shown.offsetWidth - bar.clientWidth);
+}
+// (the bar made narrower or wider, the window's size, its zoom or the edge dragged: the tab shown stays in sight)
+let barWas = 0;
+const barWide = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(([e]) => { const bar = e.target as HTMLElement; if (bar.clientWidth !== barWas && bar.clientWidth) { barWas = bar.clientWidth; shownInSight(bar); } });
+
 /** #1792: everything this chat has produced, closed tabs included: a click opens it (its tab back). */
 export function artifactBrowser() {
   const t = current(), closed = closedOf(t);
@@ -589,10 +600,9 @@ export function renderArtifacts() {
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
-    if (bar && shown && bar.scrollWidth > bar.clientWidth) {
-      const from = shown.offsetLeft - bar.offsetLeft;
-      bar.scrollLeft = shownWas === a.id ? along : Math.max(Math.min(along, from), from + shown.offsetWidth - bar.clientWidth);
-    }
+    if (bar && shown && bar.scrollWidth > bar.clientWidth) { bar.scrollLeft = along; if (shownWas !== a.id) shownInSight(bar); }
+    barWide?.disconnect();
+    if (bar) { barWas = bar.clientWidth; barWide?.observe(bar); }
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
       t.onclick = () => (setOpenArtifact(t.dataset.tab!), fileOpened(thread, t.dataset.tab!), renderArtifacts());
       // (a double click on a preview's tab keeps it)

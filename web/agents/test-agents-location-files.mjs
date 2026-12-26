@@ -207,7 +207,7 @@ try {
   await until(`!!${row("notes.txt", "machine:test")}`, 10000);
   await press(row("notes.txt", "machine:test"));
   await until(`/first/.test(document.querySelector('#artifacts')?.textContent ?? "")`, 10000);
-  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => !b.hidden && b.offsetParent !== null)`;
+  const toggle = `[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-more)')].find((b) => !b.hidden && b.offsetParent !== null)`;
   ok("LF-rw-edit-offered", await ev(`!!${toggle}`), "a writable location's file: ✎ Edit offered");
   await press(toggle);
   await until(`!!document.querySelector('#artifacts textarea.lf-edit')`, 5000);

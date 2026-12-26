@@ -19,6 +19,7 @@ import { noted } from "../moves";
 import { historyOf, movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
+import { fileHistory, historySource } from "./text-history";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
@@ -44,6 +45,7 @@ import { headOf, placesIn, tailOf } from "../../workspace/text-place";
 import { uiNext } from "./ui-flag";
 import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 import { sizeWords } from "../../workspace/size-words";
+import { texOpeningOver } from "./place-board";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -113,6 +115,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!open) throw Object.assign(new Error("this file's pane was closed"), { code: "closed" });
   };
   let why = ""; // (…and why there)
+  let apart = false; // (what is typed goes to a copy beside it: none of this file's versions any more)
   // (a name; where the folder is another and the name isn't, the folder too)
   const called = () => (at.split("/").pop() === path.split("/").pop() ? at.slice(1) : at.split("/").pop());
   const said = () => (at === path ? "Saved" : `Saved in ${called()}: ${why}`);
@@ -156,10 +159,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
       text = savedText = all;
       draw(all);
       drew();
+      tt?.came(all);
       return;
     }
     admit();
     at = await keepFileCopy(path, now);
+    apart = true;
+    if (tt) { tt.more.hidden = true; void tt.show(false); }
     const c = await workspace!.stat(at);
     rev = c!.rev;
     fid = c!.fid;
@@ -199,9 +205,17 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     }).finally(() => { writes--; askIfLost(); });
     return inflight;
   };
+  // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere)
+  const tt = uiNext() && saved.parentElement ? fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => fid), {
+    name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => open && !stopped && guard === "open" && rev >= 0,
+    revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
+    ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); } } : {}),
+    source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
+  }) : null;
   const changed = (value: string) => {
     if (!alive) return;
     text = value;
+    if (!apart) tt?.typed(value);
     // (not over why a write failed (nothing more is written from here), nor over Closing…)
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);
@@ -253,6 +267,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         text = savedText = t;
         draw(t);
         drew();
+        tt?.came(t);
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
@@ -394,6 +409,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         show();
       }
       drew();
+      if (tt) { tt.opened(latest()); tt.more.hidden = false; }
     },
     () => {
       if (!alive) return;
@@ -408,6 +424,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!alive) return;
     open = false;
     alive = false;
+    void tt?.close();
     unwatch();
     document.removeEventListener("visibilitychange", hidden);
     box.removeEventListener("compositionstart", composes);
@@ -518,7 +535,7 @@ export const askFrame = (frame: HTMLIFrameElement | null, ready: string): Promis
 });
 export function mountTexFrame(path: string, box: HTMLElement, wide = false): FileHost & { settle: () => Promise<void>; stay: () => void } {
   let alive = true;
-  let frame: HTMLIFrameElement | null = null;
+  let frame: HTMLIFrameElement | null = null, over: ReturnType<typeof texOpeningOver> | null = null;
   let text = "";
   const host = document.createElement("div");
   host.className = "tex-host";
@@ -530,10 +547,11 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
       frame = document.createElement("iframe");
       frame.className = "tex-frame";
       frame.title = path.split("/").pop()!;
-      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+      frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
       // (wide: in Home, at full width, the source and the PDF side by side, as on its own page)
       frame.src = "/?tex=" + encodeURIComponent(e.fid) + "&latex=1&embed=1" + (wide ? "&view=both" : "");
-      host.append(frame);
+      over = texOpeningOver(frame);
+      host.append(frame, over.el);
     },
     () => alive && (host.textContent = "(not in this browser's workspace)"),
   );
@@ -544,6 +562,7 @@ export function mountTexFrame(path: string, box: HTMLElement, wide = false): Fil
   const mayClose = () => askFrame(frame, ".tex-page[data-view] .tex-main");
   const dispose = async () => {
     alive = false;
+    over?.done();
     frame?.remove();
     frame = null;
   };
@@ -591,6 +610,14 @@ function placeLine(loc: FileLocation): string {
 }
 /** the lines that say a place is as it should be: a dot is enough */
 const QUIET = new Set(["connected", "on this device"]);
+/** A file shown, read only, in the Trash or among its earlier versions: Markdown drawn, a picture, else its text. */
+export const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
+  const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
+  if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
+  const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
+  if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
+  box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
+};
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
 const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
 /** The 3D view (web/workspace/space3d.ts, a chunk of its own, /sagebrush-space3d.js, fetched at the first 3D action) of
@@ -665,14 +692,6 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
-  // (a file shown, read only, in the Trash or among its earlier versions: Markdown drawn, a picture, else its text)
-  const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
-    const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
-    if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
-    const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
-    if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
-    box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
-  };
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;

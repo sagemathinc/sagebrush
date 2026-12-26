@@ -128,6 +128,33 @@ try {
   await a.until(`(${PLACE}).line === "saved"`, 30000);
   ok(true, "a: back online: it goes up by itself, the line \"saved\"");
 
+  // ---- a: TimeTravel of an open file (what was typed here) leads to what Cloud has of it, from any browser
+  {
+    const pane = `document.querySelector("#artifacts .pane-host:not([hidden])")`, area = `${pane}?.querySelector("textarea.code-edit")`;
+    const to = async (P, sel) => { await P.until(`!!(${sel}) && !(${sel}).hidden`, 15000); await P.ev(`((${sel}).click(), true)`); };
+    if (!(await a.ev(`!!${area} && ${area}.offsetParent !== null`))) await to(a, `[...${pane}.querySelectorAll(".mode-toggle")].find((x) => /Edit$/.test(x.textContent))`);
+    await a.until(`!!${area}`, 10000);
+    await a.ev(`(() => { const t = ${area}; t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
+    await a.send("Input.insertText", { text: ", and after" });
+    await a.until(`${W}.read("/before.txt").then((r) => /and after$/.test(new TextDecoder().decode(r.content)))`, 10000);
+    await a.until(`(${PLACE}).line === "saved"`, 30000);
+    await to(a, `${pane}.querySelector(".place-more")`);
+    await to(a, `document.querySelector('[data-f="timetravel"]')`);
+    await a.until(`!!${pane}.querySelector(".tt-panel:not([hidden]) .tt-saved:not([hidden])")`, 10000);
+    const said = await a.ev(`${pane}.querySelector(".tt-saved").textContent`);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tt-saved.png"), Buffer.from((await a.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    await to(a, `${pane}.querySelector(".tt-saved")`);
+    const there = await a.until(`document.querySelector(".ft-hist")?.dataset.path === "/before.txt" && document.querySelectorAll(".ft-hist .ft-hist-item").length >= 2`, 20000).then(() => true, () => null);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "tt-saved-list.png"), Buffer.from((await a.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    ok(said === "Saved in Cloud: earlier versions…" && there !== null, "a: TimeTravel's bar leads to the file's versions in Cloud", { said, dialog: await a.ev(`document.querySelector(".ft-hist")?.outerHTML.slice(0, 900) ?? null`) });
+    await a.ev(`(document.querySelector(".ft-hist")?.remove(), ${pane}.querySelector('button[aria-label="Close TimeTravel"]').click(), true)`);
+    // (the file as it was, for what follows)
+    await put(a, "/before.txt", "here before My files");
+    await a.ev(`(([...${pane}.querySelectorAll(".mode-toggle")].find((x) => x.textContent === "View" && !x.hidden) ?? document.body).click(), true)`);
+    await a.until(`${area}?.value !== "here before My files, and after"`, 10000);
+    await a.until(`(${PLACE}).line === "saved"`, 30000);
+  }
+
   // ---- device b: the same My files, approved from a; both files there
   const b = await tab(1);
   await asks(b, "Approve this browser");
@@ -137,7 +164,7 @@ try {
   await a.until(`!!${DLG}?.querySelector("input")`, 30000);
   await a.ev(`(${DLG}.querySelector("input").value = ${J(digits)}, true)`);
   await press(a, "Go on");
-  await a.until(`/choose They match/.test(${DLG}?.innerText ?? "")`, 30000);
+  await a.until(`/click "They match"/.test(${DLG}?.innerText ?? "")`, 30000);
   await press(b, "They match");
   await press(a, "Done");
   ok(true, "b: signed in to the same account: approved from a, by the digits it shows");
@@ -280,8 +307,8 @@ try {
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
     // (its own head: the file opened earlier has a button and a "Saved" too)
     await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("stale.txt"))`, 20000);
-    await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
-    await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
+    await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle:not(.place-more)')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
+    await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle:not(.place-more)')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
     // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);

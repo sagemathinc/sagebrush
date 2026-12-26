@@ -7,7 +7,9 @@
 //                                     thinking (of `output`), usd (its cost through the API) and none (tokens no price is
 //                                     known of), without those that are 0. src: where an open model ran; paid: plan,
 //                                     extra or key; "": not known. chats: the most used, at most 200, `gone` if it was
-//                                     removed; more: how many others. first: when the first turn of all was. reading:
+//                                     removed, with spent, the part of its usd that was charged by the token (an open
+//                                     model's, a key's, extra usage), and guess, the part of that which is an estimate
+//                                     (split: they're said); more: how many others. first: when the first turn of all was. reading:
 //                                     {done, total}, while the logs are still being read. unread: conversations whose
 //                                     log couldn't be read, so not all they used is in this)
 //   usage.rows {from, to, tz, at?} -> {rows: [{day, chat, agent, model, src, paid, ...}], next}   (the same whole, 2,000

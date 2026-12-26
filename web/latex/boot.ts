@@ -4,6 +4,7 @@
 // Nov 2: on by default), and in the desktop app, which ships them (app/build-frontend.mjs). On, it installs the hooks the
 // file browser and the preview call (__sbTex, __sbTexP) and, for /?tex=<fid>, fetches the page (dist/sagebrush-latex.js)
 // and mounts it. Elsewhere (the CLI's page, the phone apps), with ?tex=: a one-line note offering the file's preview.
+import { addDark } from "./dark";
 import type { Workspace, Entry } from "../workspace/api";
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { openFilesDialog, recentLabel, recentOpened } from "../workspace/fileopen";
@@ -11,7 +12,7 @@ import { freePath, safeName } from "../workspace/paths";
 import { openGallery } from "../examples/open";
 import { siteHref } from "../docs-link";
 import { desktopApp } from "../desktop-app";
-import { commentMarkdown, inPane, mountPlaceTex, PAGE } from "./boot-place";
+import { commentMarkdown, inPane, mountPlaceTex, PAGE, shownInPane } from "./boot-place";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -121,7 +122,7 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   // panel and folder menus call (filemenu.ts NEW_ITEMS, browser.ts: U0); never a URL that makes a file)
   // a published document, read only (?tex-doc=/articles/<series>/<name>.tex; the page module's openDoc checks the path)
   const doc = p.get("tex-doc");
-  if (doc !== null) { const root = el("div"); document.body.append(root); await (await import(PAGE)).openDoc(root, doc, ws, g.__sbTex); return true; }
+  if (doc !== null) { addDark(); const root = el("div"); document.body.append(root); await (await import(PAGE)).openDoc(root, doc, ws, g.__sbTex); return true; }
   // (a file of another place (a Cloud volume, a machine) in the Agents page's pane: ?place=1&embed=1, in a frame of this
   //  site's own; the document read and written by that page, over its connection to the place: place-ws.ts. It opens the
   //  editor's own page, /tex-frame/, frame.ts, for that: this is for one that was open since before there was that page)
@@ -138,7 +139,9 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   //  wins over the page's, so the editor's own test stays the editor's)
   const share = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ && "__sbTexShare" in g ? g.__sbTexShare : opts.share;
   // (?embed=1: the Agents page's pane, a frame of this site's own (the page's frame-ancestors 'self'): web/latex/page.ts's embed)
-  await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window, opts.agent === false);
+  const embed = p.get("embed") === "1" && parent !== window;
+  addDark();
+  try { await mountTex(root, ws, tex, sandbox, share, embed, opts.agent === false); } finally { if (embed) shownInPane(); }
   return true;
 }
 

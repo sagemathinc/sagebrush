@@ -5,6 +5,7 @@
 // expired or expires within a day, less than a fifth of its credit left, providers that may train on the prompts.
 // Used for a chat's model in this browser (open-model.ts drawOptions) and on a host (page.ts drawHostOpenOptions).
 import { focusBack } from "../../workspace/focus-back";
+import { rowOf, rows } from "../page/runs-on";
 import type { KeyInfo } from "./core-backends";
 
 const DAY = 86_400_000;
@@ -34,12 +35,12 @@ function style() {
   if (styled) return; styled = true;
   const s = document.createElement("style");
   s.textContent = `
-  #agent-opts:has(> .om-line) { gap: 0; }
+  #agent-opts:has(> .om-line) { gap: 0; } #agent-opts > .om-level { font-size: 12.5px; margin-right: 8px; flex: none; }
   .om-line { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; max-width: 100%; min-width: 0; font-size: 12.5px; line-height: 1.7; color: var(--muted, #6b6a63); cursor: pointer; white-space: nowrap; padding: 0 6px; border-radius: 6px; }
-  .om-line:hover, .om-line:focus-visible { color: var(--ink, #24231f); background: rgba(0,0,0,.045); }
+  .om-line:hover, .om-line:focus-visible { color: var(--ink, #24231f); background: light-dark(rgba(0,0,0,.045), rgba(255,255,255,.0607)); }
   .om-line:focus-visible { outline: 2px solid var(--accent2, #4a6b49); outline-offset: 1px; }
   .om-line .om-l-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .om-line .om-l-warn { flex: none; margin-left: 8px; color: #a3530f; font-weight: 600; }
+  .om-line .om-l-warn { flex: none; margin-left: 8px; color: light-dark(#a3530f, #d99060); font-weight: 600; }
   .om-line .om-l-gear { flex: none; display: inline-flex; margin-left: 7px; }
   @media (max-width: 640px) { .om-line .om-l-where, .om-line .om-l-bit { display: none; } }
   dialog.om-set-dlg { border: 1px solid var(--line, #e3e0d6); border-radius: 12px; padding: 0; width: min(460px, calc(100vw - 24px)); background: var(--card, #fff); color: var(--ink, #24231f); box-shadow: 0 12px 40px rgba(0,0,0,.18); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -47,7 +48,7 @@ function style() {
   .om-set-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 18px; }
   .om-set-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
   .om-set-x { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--muted, #6b6a63); font-size: 20px; line-height: 1; }
-  .om-set-x:hover, .om-set-x:focus-visible { background: rgba(0,0,0,.06); color: var(--ink, #24231f); }
+  .om-set-x:hover, .om-set-x:focus-visible { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink, #24231f); }
   .om-set-sec { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 14px; padding: 11px 18px; border-top: 1px solid var(--line, #e3e0d6); }
   .om-set-sec:last-child { padding-bottom: 16px; }
   .om-set-sec h3 { margin: 0; padding-top: 5px; font-size: 13px; font-weight: 600; color: var(--muted, #6b6a63); }
@@ -61,7 +62,7 @@ function style() {
   .om-set-dlg label input { margin: 3px 0 0; flex: none; }
   .om-set-dlg p { margin: 0; }
   .om-set-dlg .om-keyinfo { font-size: inherit; color: inherit; }
-  .om-set-dlg .om-warn, .om-set-dlg .om-keyinfo.om-warn { color: #a3530f; }
+  .om-set-dlg .om-warn, .om-set-dlg .om-keyinfo.om-warn { color: light-dark(#a3530f, #d99060); }
   @media (max-width: 640px) {
     dialog.om-set-dlg { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 14px 14px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
     .om-set-sec { grid-template-columns: minmax(0, 1fr); }
@@ -76,6 +77,8 @@ export type LineParts = {
   /** short facts after it ("temp 0", "12 steps", "$1.73 left"); empty ones are left out */
   bits: string[];
   warns: string[];
+  /** the model's thinking levels, beside the line as Claude's and Codex's are: none for a model that has none */
+  level?: { of: string[]; usual: string; chosen?: string; set: (v: string) => void };
   /** which chat it's of (a late repaint of another chat's line never lands) */
   chat: string;
 };
@@ -84,9 +87,11 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
   style();
   // (the same line again (the page redraws as an answer streams): the button kept, so a click on it, pressed while a
   //  redraw comes, still lands)
-  const sig = JSON.stringify([p.chat, p.label, p.bits.filter(Boolean), p.warns]);
+  const sig = JSON.stringify([p.chat, p.label, p.bits.filter(Boolean), p.warns, p.level?.of, p.level?.usual]);
+  const word = (v: string) => (v === "none" ? "Off" : v[0].toUpperCase() + v.slice(1));
+  const tune = (s: HTMLSelectElement | null) => { if (!s || !p.level) return; const { chosen, of, usual, set } = p.level; s.value = chosen && of.includes(chosen) ? rowOf(chosen, usual) : ""; s.onchange = () => set(s.value); };
   const was = box.querySelector<HTMLButtonElement>(":scope > .om-line");
-  if (was && was.dataset.sig === sig) { was.onclick = open; box.hidden = false; return was; }
+  if (was && was.dataset.sig === sig) { was.onclick = open; tune(box.querySelector(":scope > .om-level")); box.hidden = false; return was; }
   const span = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
   const [name, ...where] = p.label.split(" · ");
   const b = Object.assign(document.createElement("button"), { type: "button", className: "om-line" });
@@ -101,7 +106,9 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
   const gear = span("om-l-gear", ""); gear.innerHTML = GEAR;
   b.append(text, ...p.warns.map((w) => span("om-l-warn", w)), gear);
   b.onclick = open;
-  box.replaceChildren(b);
+  const s = p.level ? Object.assign(document.createElement("select"), { className: "om-level" }) : null;
+  if (s) { s.title = "Thinking level"; s.setAttribute("aria-label", "Thinking level"); for (const r of rows(p.level!.of.map((v) => ({ v, t: word(v) })), { v: p.level!.usual, t: word(p.level!.usual) }, "")) s.append(new Option(r.t, r.v)); tune(s); }
+  box.replaceChildren(...(s ? [s] : []), b);
   box.hidden = false;
   return b;
 }
@@ -109,16 +116,16 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
 export const lineOf = (box: HTMLElement, chat: string) => { const b = box.querySelector<HTMLButtonElement>(":scope > .om-line"); return b && b.dataset.chat === chat ? b : null; };
 
 export type Section = { title: string; body: (Node | string)[]; cls?: string };
-/** The "Model settings" dialog: its sections, each a title and its controls (which apply at once); closed by Esc, a
+/** The "Model settings" dialog, and the page's own Settings (page/settings.ts): its sections, each a title and its controls (which apply at once); closed by Esc, a
  *  click outside it, × or Done, focus then back on the line, unless it's somewhere by then. */
-export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null): HTMLDialogElement {
+export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null, title = "Model settings"): HTMLDialogElement {
   style();
   document.querySelector("dialog.om-set-dlg")?.remove();
   const d = document.createElement("dialog");
   d.className = "om-set-dlg";
   d.setAttribute("aria-labelledby", "om-set-title");
   const head = document.createElement("div"); head.className = "om-set-head";
-  const h = Object.assign(document.createElement("h2"), { id: "om-set-title", textContent: "Model settings" });
+  const h = Object.assign(document.createElement("h2"), { id: "om-set-title", textContent: title });
   const x = Object.assign(document.createElement("button"), { type: "button", className: "om-set-x", textContent: "×", title: "Close" });
   x.setAttribute("aria-label", "Close");
   x.onclick = () => d.close();

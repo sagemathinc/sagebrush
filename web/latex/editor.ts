@@ -14,6 +14,11 @@ declare const __SB_LATEX_TEST__: boolean | undefined;
 
 export const PATCH_BUDGET = { items: 200, bytes: 512 * 1024, ms: 8 };
 export const FOLLOW_KEY = "sagebrush-latex-follow";
+/** this browser has had the preview's engine once */
+const HAD_KEY = "sagebrush-latex-had";
+// (this browser's settings: none where it keeps nothing; page.ts's too)
+const kept = (k: string) => { try { return localStorage.getItem(k); } catch {} };
+export const keep = (k: string, v: string | number) => { try { localStorage.setItem(k, String(v)); } catch {} };
 
 type Item = { g: number; h: string; b?: number };
 
@@ -91,6 +96,7 @@ export function createEditor(o: EditorOpts) {
   // ---- the preview: engine worker, gate, patching
   const gate = new RenderGate();
   gate.load(); gate.loaded(gate.token());
+  let count: (() => void) | null = null;
   let worker: Worker | null = null, inflight: Token | null = null, queued = false, restartedAt = -1;
   const dog = watchdog();
   let groups: HTMLElement[] = [], groupHtml: string[] = [];
@@ -103,33 +109,55 @@ export function createEditor(o: EditorOpts) {
   const rendered = new Set<() => void>();
   let destroyed = false;
   let inputsSent = -1;
+  // ---- till the preview is there for the first time: said in its place, over it, so nothing moves as it comes, and only
+  //      when it takes a moment. Its engine is a download, the first time in this browser a new one; without a network it
+  //      can't come: said, tried again once there's one, and by the button
+  let wait: HTMLElement | null = el("div"), missing = false;
+  wait.role = "status"; wait.style.cssText = "position:sticky;top:0;height:0"; right.prepend(wait); // (its look: dark.ts)
+  const tell = (cls: string, text: string, ...more: HTMLElement[]) => { if (wait) { wait.className = "tex-wait" + cls; wait.replaceChildren(el("span"), ...more); wait.firstChild!.textContent = text; } };
+  const came = () => { keep(HAD_KEY, 1); wait?.remove(); wait = null; };
+  const waits = () => tell("", kept(HAD_KEY) ? "Preparing the preview…" : "Downloading the LaTeX preview, the first time only…");
+  const again = () => { if (missing && !destroyed) { missing = false; waits(); startWorker(); request(); } };
+  const cannot = () => {
+    missing = true; inflight = null; dog.stop();
+    const why = navigator.onLine ? "Couldn't load the LaTeX preview." : "No network: the LaTeX preview comes once you're online.";
+    if (!wait) return say(why);
+    const b = el("button"); b.textContent = "Try again"; b.onclick = again;
+    tell(" no", why, b);
+  };
+  addEventListener("online", again);
+  waits();
   const startWorker = () => {
     worker?.terminate();
     inputsSent = -1;
     worker = new Worker(o.workerUrl, { type: "module", name: "sagebrush-latex" });
     worker.onmessage = (m) => {
+      if (m.data?.began) return count?.();
       // (the test build only: the page test can hold a reply here; elsewhere this folds away)
       const held = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ ? (globalThis as any).__sbTexReplyHold?.(m.data?.rev) : undefined;
       if (held) void held.then(() => onReply(m.data)); else onReply(m.data);
     };
-    worker.onerror = () => say("the preview's engine stopped");
+    // (an error without words: its script couldn't be had)
+    worker.onerror = (e) => { if (e.message) say("the preview's engine stopped"); else cannot(); };
   };
   const request = () => {
-    if (destroyed || !gate.canSend() || !worker) return;
+    if (missing && !wait) again(); // (it was here before: tried again at each edit)
+    if (destroyed || missing || !gate.canSend() || !worker) return;
     if (inflight) { queued = true; return; }
     const t = gate.token();
     inflight = t; queued = false;
     // (the watchdog, watchdog.ts: 15 s, then the worker is replaced, but a timer the page's own blocking made late
     //  waits once more for a reply already queued; once per source revision, then it stays stopped)
-    dog.start(() => {
+    // (counted from when the engine has what it needs, never while that's still being downloaded)
+    count = () => dog.start(() => {
       inflight = null;
-      if (restartedAt === t.rev) { say("stopped: this document takes too long"); return; }
+      if (restartedAt === t.rev) { say("stopped: this document takes too long"); wait?.remove(); return; }
       restartedAt = t.rev; startWorker(); request();
     });
     mark("tex-request", { rev: t.rev });
     const inputs = o.inputs && o.inputs.version !== inputsSent ? { docPath: o.inputs.docPath, known: [...o.inputs.known], version: o.inputs.version } : undefined;
     if (o.inputs) inputsSent = o.inputs.version;
-    worker.postMessage({ doc: t.doc, rev: t.rev, text: src.value, images, ...(inputs ? { inputs } : {}), ...(o.sage?.saved.length ? { sage: { wrapper: o.sage.wrapper, saved: o.sage.saved } } : {}), ...(o.run ? { run: 1 } : {}) });
+    worker.postMessage({ began: 1, doc: t.doc, rev: t.rev, text: src.value, images, ...(inputs ? { inputs } : {}), ...(o.sage?.saved.length ? { sage: { wrapper: o.sage.wrapper, saved: o.sage.saved } } : {}), ...(o.run ? { run: 1 } : {}) });
   };
   // (the latest current reply's check data, check.ts, and the source it is of: latex_check's, agent-tools.ts)
   let lastCheck: { text: string; rev: number; check: any } | null = null;
@@ -144,10 +172,12 @@ export function createEditor(o: EditorOpts) {
     const tReply = performance.now();
     mark("tex-parse-done", { rev: r.rev });
     dog.stop();
+    if (r.missing) return cannot();
     inflight = null;
     if (queued) request();
     const ok = gate.accept(r);
     if (!ok.patch) return;
+    if (wait) came();
     if (!r.ok) { say("the preview failed: " + String(r.error).slice(0, 200)); return; }
     // (this reply's check kept before its patch: a small patch is done within schedulePatch, and the host's onRendered
     //  listeners, Run's among them, read lastCheck() then; set after, they saw the check of the text before this edit)
@@ -340,8 +370,8 @@ export function createEditor(o: EditorOpts) {
     g.scrollIntoView({ block: "center" });
     if (force) { g.classList.add("sync-flash"); setTimeout(() => g.classList.remove("sync-flash"), 900); }
   };
-  let follow = (() => { try { return localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { return true; } })();
-  const setFollow = (on: boolean) => { follow = on; try { localStorage.setItem(FOLLOW_KEY, on ? "1" : "0"); } catch {} if (on) showCursor(false); };
+  let follow = kept(FOLLOW_KEY) !== "0";
+  const setFollow = (on: boolean) => { follow = on; keep(FOLLOW_KEY, on ? 1 : 0); if (on) showCursor(false); };
   for (const e of ["keyup", "click"]) src.addEventListener(e, () => { if (follow) showCursor(false); });
 
   startWorker();
@@ -358,6 +388,6 @@ export function createEditor(o: EditorOpts) {
     // the check data of the preview now shown, if it is of the source now in the editor (else null: one is coming)
     lastCheck: () => (lastCheck && lastCheck.text === src.value ? lastCheck.check : null),
     onRendered: (f: () => void) => { rendered.add(f); return () => { rendered.delete(f); }; },
-    destroy: () => { destroyed = true; dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
+    destroy: () => { destroyed = true; removeEventListener("online", again); dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
   };
 }

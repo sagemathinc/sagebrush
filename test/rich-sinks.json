@@ -429,7 +429,7 @@
    "owner": "phase-2",
    "readers": []
   },
-  "web/notebook/notebook.js :: addCell :: el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\"><span class=\"n\">[ ]</span><button class=\"runb\" data-a=\"run\" draggable=\"false\">▶</button></div>` #0": {
+  "web/notebook/notebook.js :: addCell :: el.innerHTML = `<div class=\"gutter\" title=\"Drag to move the cell\"><span class=\"n\">[ ]</span><button class=\"runb\" data-a=\"run\">▶</button></div>` #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1028,12 +1028,22 @@
    "owner": "phase-4",
    "readers": []
   },
+  "web/agents/page/files.ts :: write :: ...(a.kind === \"markdown\" ? { looks: (e: HTMLElement, t: string) => { e.className = \"doc board-text\"; e.innerHTML = md(t); typeset(e); } } : {}), #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
   "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); }; #0": {
    "kind": "rich",
    "owner": "phase-4",
    "readers": []
   },
   "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); } #0": {
+   "kind": "rich",
+   "owner": "phase-5",
+   "readers": []
+  },
+  "web/agents/page/location-file.ts :: edited :: ...(isMd ? { looks: (e: HTMLElement, t: string) => { e.className = \"doc board-text\"; e.innerHTML = md(t, { picture: pictures.get }); typeset(e); } } : {}), #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []

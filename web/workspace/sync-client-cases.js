@@ -10709,13 +10709,13 @@ async function sealedHaltedGoOn() {
     a = viewClient(wa, { ...sealedWith(f), WebSocket: Short });
     check(await until(() => a.debug().halted === "sealed-halt", 15_000), `${t}: (the log answered short): ` + J(a.status));
     const less = await panel(/Paused/);
-    check(/less of this account's change log than it had before\. Your files here are safe\. Reload the page to try again/.test(less) && !/choose Delete my synced data/.test(less), `${t}: a shorter log: said so, and to reload: ` + J(less.slice(0, 400)));
+    check(/less of this account's change log than it had before\. Your files here are safe\. Reload the page to try again/.test(less) && !/Delete my synced data/.test(less), `${t}: a shorter log: said so, and to reload: ` + J(less.slice(0, 400)));
     await stop(a);
     await ctl("set", { set: { tamperIndexField: { field: "sig", value: "A".repeat(86), sticky: true }, tamperFor: wa.device } });
     a = viewClient(wa, sealedWith(f));
     check(await until(() => a.debug().halted === "sealed-halt", 15_000), `${t}: stopped at a change that doesn't verify: ` + J(a.status));
     const said = await panel(/doesn't verify/);
-    check(/this account's change log doesn't verify\. Your files here are safe\. To go on, choose Delete my synced data on one device, then turn sync on again/.test(said), `${t}: the panel says what to do: ` + J(said.slice(0, 400)));
+    check(/this account's change log doesn't verify\. Your files here are safe\. To go on, click "Delete my synced data" on one device, then turn sync on again/.test(said), `${t}: the panel says what to do: ` + J(said.slice(0, 400)));
     const del = [...el.querySelectorAll("button")].find((x) => /^Delete my synced data…$/.test(x.textContent));
     check(!!del && !del.disabled, `${t}: with its button there: ` + J(buttons(el)));
     del.click();

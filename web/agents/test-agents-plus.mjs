@@ -210,7 +210,8 @@ try {
   await until(`!!document.querySelector('dialog.use-dlg[open]')`);
   let rows = await sheetRows();
   ok("PM-sheet", JSON.stringify(rows) === JSON.stringify([{ name: "All places", on: null, no: [] }, { name: "My files", on: "write", no: [] }, { name: "moon host", on: "off", no: ["write"] }, { name: "Papers Cloud", on: "off", no: ["write"] }]), "by keyboard: the sheet; My files read and written, the host and the volume off", rows);
-  ok("PM-named", await ev(`(() => { const d = document.querySelector('dialog.use-dlg'); return document.getElementById(d.getAttribute('aria-labelledby')).textContent === 'What it may use' && [...d.querySelectorAll('input')].every((i) => i.labels[0]?.textContent && i.closest('fieldset').querySelector('legend')); })()`), "the sheet and each choice have their names");
+  ok("PM-named", await ev(`(() => { const d = document.querySelector('dialog.use-dlg'); return document.getElementById(d.getAttribute('aria-labelledby')).textContent === 'What it may use' && [...d.querySelectorAll('input')].every((i) => i.labels[0]?.textContent && (i.type === 'checkbox' || i.closest('fieldset').querySelector('legend'))); })()`), "the sheet and each choice have their names");
+  ok("PM-memory", await ev(`[...document.querySelectorAll("dialog.use-dlg label")].some((l) => /Memory and board in this chat/.test(l.textContent) && l.querySelector("input")?.checked)`), "…and the person's memory and message board, on, for an open model too");
   // (arrows: from Off no way round to the last)
   await ev(`(document.querySelector('dialog.use-dlg input[name="use-machine:m1"][value=off]').focus(), true)`);
   await key("ArrowLeft", "ArrowLeft", 37);

@@ -25,6 +25,7 @@ import { moveTo, projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
 import { icon } from "../../workspace/icons";
+import { pointerDrag } from "../../notebook/pointer-drag.js";
 
 /** A chat's ⋯ menu: Rename (in place), Pin or Unpin, Delete (asked first; not while it runs). */
 /** A line across the chat (C7, C8): a note entry, never sent, never in what's sent to an agent. */
@@ -364,11 +365,21 @@ export function renderSidebar() {
    *  listed in, if it coordinates that; `place`: where, said on it in a project that has chats of several places. */
   function row(t: Thread, on?: { running: boolean; waiting: boolean }, leads = "", place = "") {
     const wrap = Object.assign(document.createElement("div"), { className: "trow", draggable: groups.length > 0 });
-    wrap.ondragstart = (e) => {
-      e.stopPropagation(); e.dataTransfer?.setData("text/sb-chat", t.id);
-      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+    const lift = () => {
       const its = on ? hosts.find((h) => h.chats.some((c) => c.id === t.id)) : undefined;
       dragged = { chat: t.id, home: its ? `host:${its.id}` : "browser", at: (on ? listedIn(its?.chats.find((c) => c.id === t.id)?.tags) : listedHere(session.chat(t.id) as Thread)) ?? "" };
+    };
+    wrap.onpointerdown = (e) => {
+      byTouch = e.pointerType === "touch";
+      if (byTouch || !groups.length || !e.isPrimary || e.button !== 0 || (e.target as Element).closest("input")) return;
+      dragRow(e, wrap, t, lift);
+    };
+    wrap.ondragstart = (e) => {
+      e.stopPropagation();
+      if (!byTouch) { e.preventDefault(); return; } // (the mouse: dragRow)
+      e.dataTransfer?.setData("text/sb-chat", t.id);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+      lift();
       // (a moment later: what's drawn at the pointer is the row as it was)
       setTimeout(() => { if (dragged) wrap.classList.add("dragging"); });
     };
@@ -404,19 +415,25 @@ export function renderSidebar() {
 }
 // ---- a chat dragged to a project, or out of it (host/docs/global.md, Projects). The whole part of the list that a project
 // has takes it, its heading and its chats; so does its own computer's part (this browser's for a chat of its own), which has
-// it in no project. Where it would land is marked; the list isn't drawn anew meanwhile (near its edges the browser scrolls
-// it). Escape, or letting go anywhere else, changes nothing.
+// it in no project. Where it would land is marked; the list isn't drawn anew meanwhile. Near its top and bottom, and
+// over what is above and below it, it scrolls; so does the wheel (../../notebook/pointer-drag.js: a mouse's drag; a finger's
+// is the browser's own). Escape, or letting go anywhere else, changes nothing.
 /** The one dragged now: the section it has when in no project, and the project it's listed in ("": none). */
 let dragged: { chat: string; home: string; at: string } | null = null;
 let mark: HTMLElement | null = null;
-/** The project it would be in, let go over `e` ("": none), and that part of the list; null: nothing would change. */
-function landing(e: DragEvent): { to: string; head: HTMLElement; last: HTMLElement } | null {
+/** The last press on a row was a finger's. */
+let byTouch = true;
+/** Ends the mouse's drag, or the press that may become one. */
+let letGo: (() => void) | null = null;
+/** The project it would be in, let go over `at` with the pointer at `y` ("": none), and that part of the list; null: nothing would change. */
+function landing(at: Element | null, y: number): { to: string; head: HTMLElement; last: HTMLElement } | null {
   const list = $("#threads"), all = [...list.children].filter((x): x is HTMLElement => x !== mark) as HTMLElement[];
-  let on = e.target as HTMLElement | null;
+  if (!at || !list.contains(at)) return null;
+  let on = at as HTMLElement | null;
   while (on && on.parentElement !== list) on = on.parentElement;
   // (between two rows)
-  let i = on && on !== mark ? all.indexOf(on) : all.findLastIndex((x) => x.getBoundingClientRect().top <= e.clientY);
-  if (i < 0 || (!on && e.clientY > all.at(-1)!.getBoundingClientRect().bottom + 24)) return null;
+  let i = on && on !== mark ? all.indexOf(on) : all.findLastIndex((x) => x.getBoundingClientRect().top <= y);
+  if (i < 0 || (!on && y > all.at(-1)!.getBoundingClientRect().bottom + 24)) return null;
   while (i >= 0 && !all[i].matches(".thost")) i--;
   const key = all[i]?.dataset.key ?? "", to = key.startsWith("project:") ? key.slice(8) : key === dragged!.home ? "" : null;
   if (to === null || to === dragged!.at) return null;
@@ -434,6 +451,9 @@ function show(l: ReturnType<typeof landing>) {
 }
 /** The drag is over: the list is as it was, and what came meanwhile is drawn. */
 function dragOver() {
+  const stop = letGo;
+  letGo = null;
+  stop?.();
   if (!dragged) return;
   dragged = null;
   mark?.remove();
@@ -441,17 +461,29 @@ function dragOver() {
   sidebarPending = false;
   renderSidebar();
 }
+/** A row pressed with the mouse: moved, it is dragged. */
+function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void) {
+  const list = $("#threads"), at = (x: number, y: number) => landing(document.elementFromPoint(x, y), y);
+  letGo = pointerDrag(e, {
+    grip: wrap, cls: "row-drags", wheel: true, end: dragOver,
+    begin: () => { lift(); wrap.classList.add("dragging"); },
+    ghost: () => Object.assign(document.createElement("div"), { className: "row-dragged", textContent: t.title }),
+    view: () => { const r = list.getBoundingClientRect(), side = $("#chats").getBoundingClientRect(); return { scroller: list, top: r.top, bottom: r.bottom, left: side.left, right: side.right }; },
+    move: (x, y) => show(at(x, y)),
+    drop: (x, y) => { const l = at(x, y); return l ? () => void moveTo(t.id, l.to) : undefined; },
+  });
+}
 function watchDrag() {
   const list = $("#threads");
   list.addEventListener("dragover", (e) => {
     if (!dragged) return;
-    const l = landing(e);
+    const l = landing(e.target as Element, e.clientY);
     show(l);
     if (l) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "move"; }
   });
   list.addEventListener("dragleave", (e) => { if (dragged && !list.contains(e.relatedTarget as Node | null)) show(null); });
   list.addEventListener("drop", (e) => {
-    const l = dragged && landing(e), chat = dragged?.chat;
+    const l = dragged && landing(e.target as Element, e.clientY), chat = dragged?.chat;
     if (!l || !chat) return;
     e.preventDefault();
     dragOver();

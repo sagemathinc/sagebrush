@@ -483,7 +483,7 @@ try {
   const row = `[...document.querySelectorAll('#side-files-body .ft-row[data-place="machine:${ID}"]')].find((r) => r.dataset.path.endsWith("/notes.txt"))`;
   await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
   await until(`/first line/.test(${text("#artifacts")})`, 8000);
-  await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);
+  await ev(`([...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more)")].find((b) => b.getClientRects().length).click(), true)`);
   await until(`!!document.querySelector("#artifacts textarea.lf-edit")`, 5000);
   const hostPort = H.transport.loopbackPort;
   H.stop();
@@ -512,7 +512,7 @@ try {
   const openAway = async (words) => {
     await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
     await until(`/first line/.test(${text("#artifacts")})`, 8000);
-    await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);
+    await ev(`([...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more)")].find((b) => b.getClientRects().length).click(), true)`);
     await until(`!!document.querySelector("#artifacts textarea.lf-edit")`, 5000);
     H.stop();
     await until(`!document.querySelector("#threads .thost .conn.on")`, 10000);
@@ -567,7 +567,8 @@ try {
   await sleep(400);
   const pane1 = await ev(`(() => { const p = document.querySelector("#artifacts"); return p?.getClientRects().length ? p.innerText : ""; })()`);
   await click(".side-sec #new, #new"); await sleep(1500);
-  const left1 = await ev(`(async () => { const all = [JSON.stringify({ ...sessionStorage }), JSON.stringify({ ...localStorage })]; for (const d of await indexedDB.databases()) { const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const n of db.objectStoreNames) all.push(JSON.stringify(await new Promise((r) => { const q = db.transaction(n).objectStore(n).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }))); db.close(); } return { words: all.some((x) => x?.includes("typed beside my own chat")), file: all.some((x) => x?.includes("machine:")) }; })()`);
+  // (its past versions stay, out of sight: they are kept nowhere else yet)
+  const left1 = await ev(`(async () => { const all = [JSON.stringify({ ...sessionStorage }), JSON.stringify({ ...localStorage })]; for (const d of await indexedDB.databases()) { if (d.name === "sagebrush-history") continue;  const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const n of db.objectStoreNames) all.push(JSON.stringify(await new Promise((r) => { const q = db.transaction(n).objectStore(n).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }))); db.close(); } return { words: all.some((x) => x?.includes("typed beside my own chat")), file: all.some((x) => x?.includes("machine:")) }; })()`);
   ok("HM-out-beside", beside && !/notes\.txt|typed beside/.test(pane1) && !left1.words && !left1.file, "a sign-out in another tab: a host's file beside this browser's own chat goes, with what was typed in it", { beside, pane1, left1 });
 
   // ---- signed out in another tab, and the same host paired again in this page: its chats are read afresh

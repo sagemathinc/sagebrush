@@ -57,6 +57,9 @@ export function inPane(leave?: string) {
   };
 }
 
+/** To the page around: the document is there, or why it isn't is said here, so its "Opening…" goes (place-board.ts openingOver). */
+export const shownInPane = () => parent.postMessage({ sagebrush: "shown", version: 1 }, location.origin);
+
 /** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as
  * /?tex=, embedded, with its File menu (Print or save as PDF, the .tex downloaded, its address, and the place's own). */
 export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | { load(): Promise<unknown> } | null) {
@@ -65,12 +68,21 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   const page = import(PAGE);
   page.catch(() => {});
   let info: PlaceInfo;
-  try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
+  try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); shownInPane(); return; }
   const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  await (await page).mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
-    fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
+  let editor;
+  try { editor = await page; } catch {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again", onclick: () => location.reload() });
+    root.className = "tex-no";
+    root.append(Object.assign(document.createElement("p"), { textContent: navigator.onLine ? "Couldn't load the LaTeX editor." : "No network: the LaTeX editor can't be loaded. It opens once you're online." }), b);
+    addEventListener("online", () => location.reload());
+    shownInPane();
+    return;
+  }
+  void editor.mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown, history: Object.fromEntries((["key", "who", "earlier", "saved"] as const).map((k) => [k, (arg?: any) => bridge.history(k, arg)])) as any,
+    fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) }).finally(shownInPane);
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
 function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }, bridge: PlaceBridge, info: PlaceInfo) {

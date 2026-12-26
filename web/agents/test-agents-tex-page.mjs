@@ -51,10 +51,13 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), exceptions = [];
+  let without = false;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    // (what's held back stays held back till Fetch.disable, or can't be had: `without`)
+    else if (m.method === "Fetch.requestPaused") { if (without) cdp.send(JSON.stringify({ id: ++n, method: "Fetch.failRequest", params: { requestId: m.params.requestId, errorReason: "InternetDisconnected" } })); }
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -139,6 +142,45 @@ try {
   ok("TP-nomove-none", !(await seen(`!!${spare}`, 3000)), "a browser that can't move a loaded frame: none is kept ready");
   await press(row("one.tex"));
   ok("TP-nomove", await seen(`${named("one.tex")} && /The very first/.test(${src}?.value ?? "")`, 40000), "…and a .tex opens all the same");
+
+  // ---- what the editor and its preview wait for: said where it's missing, once, and nothing moves as it comes
+  const wait = `${page}?.document.querySelector(".tex-wait")`, over = `${shown}?.querySelector(".frame-opening, .frame-no")`;
+  const paper = () => ev(`(() => { const r = ${page}.document.querySelector(".tex-preview").getBoundingClientRect(); return [r.x, r.y, r.width].join(); })()`);
+  const afresh = async (name, held, fail = false) => {
+    await send("Fetch.disable");
+    without = fail;
+    // (before the page: it opens again by itself what it had open)
+    await send("Fetch.enable", { patterns: [{ urlPattern: held }] });
+    await go(`${origin}/agents/?speed=20`);
+    await until(`!!${row(name)}`, 20000);
+    await press(row(name));
+  };
+  await send("Network.enable");
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  await send("Network.setBypassServiceWorker", { bypass: true });
+  await afresh("two.tex", "*/sagebrush-latex.js*");
+  ok("TP-wait-page", await seen(`/^Opening/.test(${over}?.textContent ?? "") && getComputedStyle(${over}).opacity === "1" && !${wait}`, 10000), "the editor slow to come: the pane says Opening…");
+  await send("Fetch.disable");
+  await until(`!!localStorage.getItem("sagebrush-latex-had") && !${wait}`);
+  await ev(`(localStorage.removeItem("sagebrush-latex-had"), true)`);
+  await afresh("two.tex", "*/sagebrush-latex-worker.js*");
+  ok("TP-wait-first", await seen(`/Downloading .*first time/.test(${wait}?.textContent ?? "") && ${page}.getComputedStyle(${wait}).opacity === "1" && !${over}`, 10000), "its preview slow to come, the first time here: said where the preview will be, and only there", await ev(`[${wait}?.textContent, ${over}?.textContent]`));
+  const before = await paper();
+  await send("Fetch.disable");
+  ok("TP-wait-came", await seen(`!${wait} && /The second/.test(${page}.document.querySelector(".tex-preview").textContent)`, 20000) && (await paper()) === before, "…the preview comes, and the page under it is where it was", [before, await paper()]);
+  await afresh("one.tex", "*/sagebrush-math.js*");
+  ok("TP-wait-later", await seen(`/^Preparing/.test(${wait}?.textContent ?? "")`, 10000), "another time: that it's being prepared", await ev(`${wait}?.textContent`));
+  for (const [what, held] of [["its preview's engine", "*/sagebrush-latex-worker.js*"], ["what its formulas are drawn with", "*/sagebrush-math.js*"], ["the editor", "*/sagebrush-latex.js*"], ["the editor's page", "*/sagebrush-latex-frame.js*"]]) {
+    await afresh("one.tex", held, true);
+    const no = `[${over}, ${page}?.document.querySelector(".tex-wait.no, .tex-no")].find((e) => /Couldn't load/.test(e?.textContent ?? "") && e.querySelector("button"))`;
+    const said = await seen(`!!${no}`, 10000);
+    await send("Fetch.disable");
+    await press(`${no}.querySelector("button")`);
+    ok("TP-wait-none", said && await seen(`!${over} && !${wait} && /The very first/.test(${page}?.document.querySelector(".tex-preview")?.textContent ?? "")`, 20000), `${what} can't be had: said there, and Try again opens it`, await ev(`[${over}?.textContent, ${wait}?.textContent]`));
+  }
+  without = false;
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
+  await send("Network.setBypassServiceWorker", { bypass: false });
   await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 
   // ---- the page alone: nothing in it

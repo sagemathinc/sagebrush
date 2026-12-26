@@ -309,7 +309,7 @@ export class DeviceKeys implements OpKeys {
       const r = await reconcileN(c.account, t);
       if (r.state === "device") return r.keys;
       if (await get<DeviceRecord>("devices", c.account)) return "again";
-      if (r.state === "pending") throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device, or choose Start over");
+      if (r.state === "pending") throw new DeviceKeysError("enroll_pending", "finishing setup: open Sagebrush on your other device, or click \"Start over\"");
       return null;
     }
     if (pin?.forked) throw new DeviceKeysError("forked", "this device saw a forked key chain");
@@ -1154,7 +1154,7 @@ export class NewDeviceEnrollment {
       if (await get<DeviceRecord>("devices", c.account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
     }
     const old = await pendingGet<PendingN>(nKey(c.account));
-    if (old?.commit) throw new DeviceKeysError("enroll_pending", "finishing an earlier setup: reload, or choose Start over");
+    if (old?.commit) throw new DeviceKeysError("enroll_pending", "finishing an earlier setup: reload, or click \"Start over\"");
     if (old) {
       await pendingDeleteSession(nKey(c.account), old.session);
       giveUp(t, old.session);

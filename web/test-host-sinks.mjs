@@ -59,7 +59,7 @@ const ALLOWED = {
   "notebook/output-frames.js": [
     "export function createOutputFrames({ srcdoc = null, url = null, cap = DEFAULT_CAP, root = null, onEvent = () => {}, loadMs = LOAD_MS, commitMs = COMMIT_MS } = {}) {",
     "if ((srcdoc === null) === (url === null)) throw new Error(\"output frames: exactly one of srcdoc and url\");",
-    "f.style.cssText = `border:0;width:100%;display:block;height:${a.height ?? INITIAL_PX}px`;",
+    "f.style.cssText = `border:0;width:100%;display:block;color-scheme:light;height:${a.height ?? INITIAL_PX}px`;",
     "if (srcdoc !== null) f.srcdoc = srcdoc; else f.src = url;",
     // (mathSrcdoc, issue #3601: this site's own two math files, by their fixed names, with their pinned integrity)
     "const r = await fetcher(new URL(\"/\" + f, base), { integrity, credentials: \"same-origin\" });",
@@ -119,7 +119,7 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "el.innerHTML = safe ?? safeHtml(b[\"text/html\"]", // (a local kernel's HTML, made safe once; a remote one's turned away above)
     "t.innerHTML = html;", // (showsSomething: HTML already made safe, in an inert <template> never put in the page, to see whether it shows anything)
     "completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`;", // (a language's name)
-    "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
+    "el.innerHTML = `<div class=\"gutter\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
     "code.innerHTML = html;", // (a rendered Markdown cell's own fence text, highlighted again: escaped)
     "d.innerHTML = safeHtml(String(c.value ?? \"\"), { remote: false, pixels: null });", // (an HTML widget: a local kernel's, sanitized (in the else of the line above: a remote one's set as text); HTMLMath's math marked in its text after)

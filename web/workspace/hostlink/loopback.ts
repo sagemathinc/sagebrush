@@ -32,8 +32,8 @@ export async function loopbackState(loc: Loc | undefined = here(), permissions: 
 export function askNote(p: Pairing, loc: Loc | undefined = here()): string {
   if (!mayAsk(loc)) return "";
   const asks = "ask whether this site may access other apps and services on this device.";
-  if (p.relay ? onThisDevice({ relay: p.relay }) : p.port) return `Your browser may ${asks} Choose Allow, so this page can reach the host.`;
-  return p.port ? `If the relay can't be reached, this page tries this device instead. Your browser may then ${asks} Choose Allow if the host runs on this device.` : "";
+  if (p.relay ? onThisDevice({ relay: p.relay }) : p.port) return `Your browser may ${asks} Click "Allow", so this page can reach the host.`;
+  return p.port ? `If the relay can't be reached, this page tries this device instead. Your browser may then ${asks} Click "Allow" if the host runs on this device.` : "";
 }
 
 /** A way in that failed. */
@@ -58,5 +58,5 @@ export async function whyNot(fails: Failure[], state: () => Promise<LoopbackStat
   const s = await state();
   if (s === "denied") return because(BLOCKED);
   if (s === "granted") return `${base} The host may not be running, or it may not accept this site.`;
-  return `${base} The host may not be running, it may not accept this site, or your browser may not be letting this site reach apps on this device. If your browser asks, choose Allow, then try again.`;
+  return `${base} The host may not be running, it may not accept this site, or your browser may not be letting this site reach apps on this device. If your browser asks, click "Allow", then try again.`;
 }

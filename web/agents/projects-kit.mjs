@@ -19,11 +19,11 @@ export { until };
 /** `run(K)`, then everything is stopped. */
 export async function rig(suite, run) {
   const { ok, done } = check(suite);
-  let dist;
+  let dist, who = "acct-1";
   const port = await startServe(() => (dist = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
   const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
     const u = new URL(r.url);
-    if (u.pathname === "/api/share/me") return Response.json({ account_id: "acct-1", name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+    if (u.pathname === "/api/share/me") return !who ? new Response("", { status: 401 }) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
     const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
     for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
     return new Response(a.body, { status: a.status, headers });
@@ -43,6 +43,8 @@ export async function rig(suite, run) {
       names: (H) => [...projectsOf(H.global.all()).values()],
       chat: (H, title) => H.chats.create("claude", title).id,
       shot: async (name) => { if (process.env.SHOTS) { await sleep(250); writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); } },
+      /** the site says from now on that `id` is signed in here (null: nobody), and the page is looked at again */
+      async signed(id) { who = id; await sleep(5100); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); },
       dark: (on) => P.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: on ? "dark" : "light" }] }),
       size: (width, height, mobile = false) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile }),
       async pair(H) {
@@ -75,24 +77,21 @@ export async function rig(suite, run) {
       /** the middle of an element, in the window */
       at: (sel, block = "nearest") => P.ev(`(() => { const e = document.querySelector(${js(sel)}); e.scrollIntoView({ block: ${js(block)} }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 60)), y: Math.round(r.top + r.height / 2) }; })()`),
       mouse: (type, p, more = {}) => P.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...more }),
-      /** A real drag from `sel`: pressed and moved, the browser's own drag begins, and its events are given on. */
+      /** A real drag from `sel` with the mouse: pressed and moved. */
       async drag(sel) {
-        await P.send("Input.setInterceptDrags", { enabled: true });
-        const from = await K.at(sel), begun = new Promise((r) => { const f = (m) => { if (m.sessionId === P.sessionId && m.method === "Input.dragIntercepted") { B.handlers.delete(f); r(m.params.data); } }; B.handlers.add(f); setTimeout(() => { B.handlers.delete(f); r(null); }, 5000); });
+        const from = await K.at(sel);
         await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
-        const data = await begun;
-        if (!data) throw new Error(`no drag began at ${sel}`);
-        let last = from, first = true;
-        const to = async (type, p) => { last = p; await P.send("Input.dispatchDragEvent", { type, x: p.x, y: p.y, data }); };
+        if (!(await P.ev(`!!document.querySelector("#threads .trow.dragging")`))) { await K.mouse("mouseReleased", from); throw new Error(`no drag began at ${sel}`); }
+        let last = from;
         return {
-          /** (twice: the browser tells the page of the first one over another element as dragenter only. A row is brought to
-           *  the list's middle, for near its edges the list scrolls) */
-          async over(p) { const q = typeof p === "string" ? await K.at(p, "center") : p; if (first) { first = false; await to("dragEnter", q); } await to("dragOver", q); await to("dragOver", q); return q; },
-          async drop() { await to("drop", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
-          /** (a picture taken ends the drag's own state in the browser: pointed there anew) */
-          async shot(name) { if (process.env.SHOTS) { await K.shot(name); await to("dragEnter", last); await to("dragOver", last); await to("dragOver", last); } },
-          /** as Escape does */
-          async cancel() { await to("dragCancel", last); await K.mouse("mouseReleased", last); await P.send("Input.setInterceptDrags", { enabled: false }); },
+          /** (a row is brought to the list's middle, for near its edges the list scrolls) */
+          async over(p) { last = typeof p === "string" ? await K.at(p, "center") : p; await K.mouse("mouseMoved", last); return last; },
+          wheel: (deltaY) => P.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: last.x, y: last.y, deltaX: 0, deltaY, buttons: 1 }),
+          drop: () => K.mouse("mouseReleased", last),
+          async shot(name) { if (process.env.SHOTS) await K.shot(name); },
+          /** Escape, the button still down */
+          async escape() { for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); },
+          async cancel() { await this.escape(); await K.mouse("mouseReleased", last); },
         };
       },
     };

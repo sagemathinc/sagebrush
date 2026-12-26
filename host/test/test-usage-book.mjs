@@ -51,6 +51,18 @@ ok(same(usesOf("open", rec([{ model: "z/glm", from: "own", input_tokens: 5, outp
 ok(same(usesOf("claude", { type: "turn_usage", usage: { input_tokens: 10, output_tokens: 5, cache_read_tokens: 3 } }, OPUS), [{ agent: "claude", model: OPUS, src: "", paid: "", input: 10, read: 3, write: 0, write1h: 0, output: 5, thinking: 0, usd: 0, none: 18 }]), "a record from before models were in it: its tokens, with no cost made up");
 ok(same(usesOf("claude", rec([{ model: "<b>x</b>", input_tokens: -4, output_tokens: "9" }])), []), "…one that says nothing sane: nothing");
 
+{
+  const w = world(), a = w.chat(1), b = w.chat(2, "codex");
+  w.turn(a, "t1", rec([use(100, 10, { cost_usd: 1 })], { paid: "plan" }));
+  w.turn(a, "t2", rec([{ model: "z/glm", from: "openrouter", input_tokens: 5, output_tokens: 1, cost_usd: 0.25 }]));
+  w.turn(a, "t3", rec([use(100, 10, { cost_usd: 2 })], { paid: "extra" }));
+  w.turn(b, "t1", rec([use(100, 10, { cost_usd: 4 })], { paid: "plan" }));
+  await w.start();
+  const x = w.all(), of = (id) => { const c = x.chats.find((y) => y.chat === id); return [c.usd, c.spent, c.guess]; };
+  ok(x.split === true && same(of(a), [3.25, 2.25, 2]) && same(of(b), [4, undefined, undefined]), "a conversation's cost: how much of it was charged by the token, and how much of that is an estimate; a subscription's is neither", x.chats);
+  w.B.stop();
+}
+
 // ================= counted as it's logged, and the same from the logs
 {
   const w = world(), a = w.chat(1), b = w.chat(2, "codex");

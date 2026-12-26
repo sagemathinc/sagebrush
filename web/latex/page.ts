@@ -13,10 +13,11 @@ import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
 import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
+import { bundle, moreButton, textHistory, type TextHistoryOptions } from "../timetravel/text-history";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
-import { createEditor } from "./editor";
+import { createEditor, keep } from "./editor";
 
 // (William's L1, Nov 10: a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in
 //  Present alike: a plot drawn without a width of its own keeps its natural width as --w, which the slide's rule
@@ -144,6 +145,8 @@ type Host = {
    * menu, Agent or Share, never a pairing of its own, the document alone by default, and a may-close question from the
    * pane answered by this page's own leave guard */
   embed?: boolean;
+  /** Where its versions are kept (TimeTravel) and who changed it; none: this browser's file `fid` */
+  history?: Pick<TextHistoryOptions, "key" | "who" | "earlier" | "saved">;
 };
 // (true only in a SAGEBRUSH_LATEX_PREVIEW=test build, web/build.ts: the page test's hold on image reads)
 declare const __SB_LATEX_TEST__: boolean | undefined;
@@ -164,7 +167,7 @@ const keepView = (fid: string, v: View) => {
   delete m[fid]; m[fid] = v;
   const ks = Object.keys(m);
   for (const k of ks.slice(0, Math.max(0, ks.length - VIEWS_KEPT))) delete m[k];
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify(m)); } catch {}
+  keep(VIEW_KEY, JSON.stringify(m));
 };
 
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
@@ -476,7 +479,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   page.append(head, banner, agentRow, bar, main);
   const say = (t: string) => { status.textContent = t; };
   const pref = (k: string, lo: number, hi: number, d: number) => { let v = d; try { v = Number(localStorage.getItem(k) ?? d); } catch {} return Number.isInteger(v) && v >= lo && v <= hi ? v : d; };
-  const keep = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch {} };
   setBanner();
   let fontPx = pref(FONT.key, FONT.min, FONT.max, FONT.def), zoomPct = pref(ZOOM.key, ZOOM.min, ZOOM.max, ZOOM.def);
   const applyView = () => {
@@ -744,9 +746,20 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     onImageRefs: (refs, tok) => void resolveImages(refs, tok),
     inputs, onInputRefs: (refs, tok) => void readInputs(refs, tok),
     // (an edit: its draft durable now, its write scheduled (autosave.ts); the last message is stale)
-    onEdit: () => { edits++; saver?.edited(); if (!saving) say(""); },
+    onEdit: () => { edits++; saver?.edited(); tt.typed(src.value); if (!saving) say(""); },
   });
   const { src, gate, request } = E;
+  // (TimeTravel: its versions here, as a notebook's, and its panel in the place of the source and the preview)
+  const ttModule = new URL("sagebrush-latex-timetravel.js", import.meta.url).href, own = () => bundle(ttModule).then((m) => m.ownHistory(() => host.ws, () => host.fid));
+  const tt = textHistory({
+    ...(host.history ?? { key: async () => (await own()).key(), who: async (t) => (await own()).who!(t), earlier: async (ms) => (await own()).earlier!(ms) }), module: ttModule,
+    name: nameOf(where.path), text: () => src.value, may: () => saveable && !src.readOnly && !acting,
+    revert: (t) => { E.setText(t); edits++; saver?.edited(); tt.typed(t); tt.flush(); },
+    place: (p) => main.after(p), shown: (on) => { main.style.display = on ? "none" : ""; if (!on) request(); }, say,
+  });
+  tt.opened(opened.text);
+  shareBtn.before(moreButton(tt, { module: ttModule, say }, { button: "tex-more", menu: "menu tex-moremenu", css: fileMenu.style.cssText }));
+  life.signal.addEventListener("abort", () => void tt.close());
   textNow = () => src.value;
   // (where you were, put back once view.ts is here; until then a scroll, key, click or touch, or a target in the URL,
   //  means the person has moved and it isn't put back, though their view is kept from then on. Not fetched: nothing kept)
@@ -1131,6 +1144,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     const bytes = encodeText(text, eol);
     if (bytes.length > EDIT_MAX) throw new Error("over the prototype's 4 MiB limit");
     saving = true;
+    tt.flush();
     try {
       const at = await host.ws.pathOfFile(host.fid);
       if (!at.ok) { goneSaid = true; throw new Error("this file isn't here any more" + (at.why === "trashed" ? " (it's in the Trash: restore it)" : "")); }
@@ -1165,7 +1179,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   // the file's bytes, fid and revision together (readUpTo, under the workspace's lock); one asked for meanwhile, or
   // during a Save or a choice in the bar (Keep mine, Use theirs), runs after it.
   let checking = false, again = false, acting = false, goneSaid = false, checkTimer: any = null, docPath = where.path;
-  let conflict: { fid: string; rev: number; theirs: boolean; by: string } | null = null;
+  let conflict: { fid: string; rev: number; theirs: boolean; by: string; text?: string } | null = null;
   // (who changed it, a label only: the one actor among this file's ops since the last check, "elsewhere" once there
   //  is a second (one string, however many ops wait); this tab's own Save's ops are its own)
   let actor: string | null = null;
@@ -1197,6 +1211,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
     src.setSelectionRange(Math.min(a, text.length), Math.min(b, text.length), d);
     src.scrollTop = top; src.scrollLeft = lft;
     savedText = text; docRev = rev; eol = nextEol; setSaveable(ok, why);
+    tt.came(text);
     conflict = null; bar.hidden = true; saver?.settled();
   };
   const showBar = (c: NonNullable<typeof conflict>) => {
@@ -1257,7 +1272,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
         if (!same) say(by === "elsewhere" ? "Updated elsewhere" : "Updated by " + by);
         return;
       }
-      showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by });
+      showBar({ fid: r.entry.fid!, rev, theirs: j.o.kind === "text", by, ...(j.o.kind === "text" ? { text: j.o.text } : {}) });
     } finally { checking = false; if (again && live()) void check(); }
   };
   const barBusy = (b: boolean) => { acting = b; keepMine.disabled = useTheirs.disabled = b; };
@@ -1276,6 +1291,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       const w = await host.ws.write(at.path, bytes, { fid: c.fid, base: c.rev });
       if (!live()) return;
       savedText = t; docRev = w.rev; void cm?.saved(snap);
+      if (c.text !== undefined) { tt.came(c.text); tt.typed(src.value); tt.flush(); }
       if (conflict === c) { conflict = null; bar.hidden = true; }
       saver?.settled(g);
       say("Saved: yours kept, theirs is in TimeTravel");
@@ -1341,7 +1357,7 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
       dirty: isDirty,
       rev: () => docRev,
       blocked: () => !!conflict || acting,
-      adopt: (t) => { E.setText(t); edits++; },
+      adopt: (t) => { E.setText(t); edits++; tt.typed(t); },
       stale: () => showBar({ fid: host.fid, rev: docRev, theirs: true, by: "elsewhere" }),
       readOnly: (ro) => { roSaver = ro; src.readOnly = ro || held; },
       state: (st) => { if (live()) showSave(st); },

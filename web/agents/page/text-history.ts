@@ -1,0 +1,50 @@
+// TimeTravel of a text file in the pane (web/timetravel/): Markdown and code, of a place (location-file.ts) or this
+// browser's (files.ts); and what the LaTeX editor's frame asks this page for its own (place-views.ts).
+import { moreButton, textHistory, type TextHistory, type TextHistoryOptions } from "../../timetravel/text-history";
+import { ownHistory } from "../../timetravel/own-files";
+import type { FileLocation } from "../../workspace/locations";
+import { historiesMoved, historyOf, historyLeft } from "../notebook-chrome";
+import { toast } from "./dom";
+import { previewIn } from "./files";
+import { driveHas } from "./host-drive";
+import { openVersions } from "./host-versions";
+import { earlierVersions } from "./my-files";
+import { hostAgents, workspace } from "./state";
+
+type Source = Pick<TextHistoryOptions, "key" | "ready" | "who" | "earlier" | "saved">;
+/** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity. */
+export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined): Source {
+  if (loc.kind === "browser") {
+    // (under the name it has by now)
+    const versions = async () => { const id = fid?.(), at = id ? await workspace?.pathOfFile(id) : null; return earlierVersions(at?.ok ? at.path : path, { toast: (t, u) => toast(t, u?.ms ?? 2500, u?.undo ? { label: "Undo", run: u.undo } : undefined), preview: previewIn }); };
+    return { ...ownHistory(() => workspace, fid ?? (() => undefined)), saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
+  }
+  return {
+    saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
+    key: () => historyOf(loc.id, path),
+    ready: historiesMoved,
+    // (a host tells of its files and of its chats each by itself: the file's change may be heard of first)
+    who: async () => {
+      if (!loc.id.startsWith("machine:")) return null;
+      const by = () => hostAgents?.wrote(loc.id.slice("machine:".length), path) ?? null;
+      let author = by();
+      if (!author && hostAgents?.running().length) { await new Promise((r) => setTimeout(r, 1000)); author = by(); }
+      return author ? { author, step: "after" } : null;
+    },
+  };
+}
+/** …and its ⋯ at the end of `head`, `box` the file's own view. */
+export function fileHistory(head: HTMLElement, box: HTMLElement, src: Source, o: Pick<TextHistoryOptions, "name" | "text" | "may" | "revert" | "looks" | "source">): TextHistory & { more: HTMLButtonElement } {
+  const module = new URL("./timetravel.js", import.meta.url).href, say = (t: string) => toast(t, 3000);
+  const h = textHistory({
+    ...src, ...o, module, say,
+    // (after it: the head and the view stay side by side, as the page's styles know them)
+    place: (p) => box.after(p),
+    shown: (on) => { box.hidden = on; head.classList.toggle("tt-on", on); },
+  });
+  const more = moreButton(h, { module, say }, { button: "mode-toggle place-more", menu: "tmenu" });
+  more.hidden = true;
+  head.append(" ", more);
+  const close = h.close;
+  return Object.assign(h, { more, close: () => { more.remove(); const p = close(); historyLeft(p); return p; } });
+}

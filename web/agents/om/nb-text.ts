@@ -25,7 +25,12 @@ const OUT_MAX = 1500;
 type Cell = { marker?: string; id: string; type?: "markdown" | "raw"; code: string; outputs?: any[]; n?: number | null; ms?: number; metadata?: any; attachments?: any };
 type Doc = { name: string; mode: string; cells: Cell[]; metadata?: any; nbformat_minor?: number };
 
-const LANG: Record<string, string> = { python: "python", sage: "sage", magma: "magma", matlab: "matlab", r: "r", cpython: "python", gnur: "r" };
+const LANG: Record<string, string> = { python: "python", sage: "sage", magma: "magma", matlab: "matlab", r: "r", cpython: "python", gnur: "r", octave: "octave" };
+/** The mode a code fence's language names; a notebook has one, so its fences say it (a model that writes ```{code-cell}
+ *  sage has made a Sage notebook). Octave's is MATLAB's here, but in a notebook that's already set to GNU Octave. */
+const FENCE_MODE: Record<string, string> = { python: "python", python3: "python", py: "python", ipython: "python", ipython3: "python", sage: "sage", sagemath: "sage", magma: "magma", matlab: "matlab", octave: "matlab", r: "r" };
+/** A notebook's language, by its mode, as a person says it. */
+export const MODE_NAMES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R", cpython: "standard Python", gnur: "GNU R", octave: "GNU Octave" };
 /** Whether a notebook's text (as written) is its JSON, not the plain form. */
 export const looksLikeJson = (text: string) => /^\s*\{/.test(text);
 
@@ -163,7 +168,7 @@ export function cellsOfText(name: string, text: string): Cell[] {
 /** A marked comment's line (splitReadOnly's mark): never one of a cell's own (escapeLines escapes "<!-- sagebrush-"). */
 const REF = "<!-- sagebrush-ref ";
 const REF_LINE = /^<!-- sagebrush-ref (\d+) -->$/;
-function parseCells(name: string, text: string, mark: boolean): { cells: Cell[]; refs: (string | null)[] } {
+function parseCells(name: string, text: string, mark: boolean): { cells: Cell[]; refs: (string | null)[]; langs: string[] } {
   const split = splitReadOnly(text, mark);
   const body = split.keep.replace(/^\n+/, "");
   const d = fromMyst(name.replace(/\.ipynb$/i, ".md"), FRONT + body, cellId) as Doc;
@@ -172,6 +177,8 @@ function parseCells(name: string, text: string, mark: boolean): { cells: Cell[];
   const { seps, tail }: { seps: string[]; tail: string } = d.metadata.sagebrush.myst;
   // MyST supplies a placeholder cell without a separator for an empty body.
   const markerLine = /^\+\+\+[ \t]*id\b/;
+  // (the language each code cell's fence names: the last fence line before its code)
+  const langs = new Set(d.cells.flatMap((c, i) => (c.type ? [] : [[...(seps[i] ?? "").matchAll(/^ {0,3}(?:`{3,}|~{3,})\{code-cell\}[ \t]*(\S*)/gm)].at(-1)?.[1].toLowerCase() ?? ""])).filter(Boolean));
   d.cells.forEach((cell, i) => {
     let inFence = false;
     for (const line of (seps[i] ?? "").split("\n")) {
@@ -215,7 +222,31 @@ function parseCells(name: string, text: string, mark: boolean): { cells: Cell[];
   return {
     cells: d.cells.filter(keepIt).map((c) => ({ id: c.id, marker: c.marker, ...(c.type ? { type: c.type } : {}), code: unescapeLines(c.code, c.type !== "markdown" && c.type !== "raw"), ...(c.metadata && Object.keys(c.metadata).length ? { metadata: c.metadata } : {}) })),
     refs: refs.filter((_, i) => keepIt(d.cells[i], i)),
+    langs: [...langs],
   };
+}
+/** The mode a notebook's plain text says by its code fences; `was`: the mode it has (kept where the fences name the
+ *  language it's shown in, or none). Refused: fences of two languages, or of one no notebook here runs. */
+export function modeOfText(name: string, text: string, was?: string): string {
+  const { langs } = parseCells(name, text, false), shown = was === undefined ? null : LANG[was] ?? "python";
+  const modes = new Set(langs.map((l) => {
+    if (l === shown) return was!;
+    if (!Object.hasOwn(FENCE_MODE, l)) throw new NotebookTextError(`a code fence names the language ${JSON.stringify(l.slice(0, 40))}, which no notebook here runs: write \`\`\`{code-cell} sage, python, magma, matlab or r (code only to be read goes in a Markdown cell's own \`\`\` fence)`);
+    return FENCE_MODE[l];
+  }));
+  if (modes.size > 1) throw new NotebookTextError(`its code fences name ${modes.size} languages (${langs.join(", ")}), and a notebook has one: give every \`\`\`{code-cell} fence the same (to change them all: edit with replace_all: true)`);
+  return [...modes][0] ?? was ?? "python";
+}
+/** The cells as an agent finds them after its change: each one's marker, kind and first line. */
+export function cellLines(name: string, ipynb: string, most = 40): string[] {
+  const doc = readDoc(name, ipynb), lang = LANG[doc.mode] ?? "python";
+  const lines = doc.cells.map((c) => { const l = c.code.split("\n").find((x) => x.trim())?.trim() ?? "(blank)"; return `+++ id=${c.id} (${c.type === "markdown" ? "Markdown" : c.type === "raw" ? "raw" : lang}): ${l.length > 60 ? `${l.slice(0, 60)}…` : l}`; });
+  return lines.length > most ? [...lines.slice(0, most), `(${lines.length - most} more cells)`] : lines;
+}
+/** The cells of a notebook's plain text (as notebookText gives it) that aren't in another's, as they stand there. */
+export function cellsChanged(before: string, after: string): string[] {
+  const cut = (t: string) => t.split(/^(?=\+\+\+ id=)/m).slice(1).map((x) => x.trimEnd()), had = new Set(cut(before));
+  return cut(after).filter((x) => !had.has(x));
 }
 /** For each cell of the plain text, the output comment that follows it (a code cell's, as read gave it; null: none),
  *  read only where the marked reading gives exactly the cells the plain one does (else all null: nothing told). */
@@ -319,6 +350,8 @@ function matchCells(prev: Cell[], cells: Cell[]) {
 export function notebookFromText(name: string, text: string, old: string | null): string {
   const was = old?.trim() ? readDoc(name, old) : null;
   const cells = cellsOfText(name, text);
+  // (its language: what its fences say. Another than it had: its outputs were the old language's, and go)
+  const mode = modeOfText(name, text, was?.mode), sameMode = !was || mode === was.mode;
   const prev = was?.cells ?? [];
   const refs = outputRefs(name, text, cells), prevOut = outputComments(prev);
   const source = matchCells(prev, cells);
@@ -329,14 +362,14 @@ export function notebookFromText(name: string, text: string, old: string | null)
     const c: Cell = { ...cell, id: p.id, metadata: p.metadata, attachments: p.attachments };
     // Restore source bytes lost to the text format (line endings and exterior blank lines).
     if (unchanged) c.code = p.code;
-    if (!c.type && unchanged && refs[i] === prevOut[j]) {
+    if (!c.type && unchanged && sameMode && refs[i] === prevOut[j]) {
       c.outputs = p.outputs;
       c.n = p.n;
       c.ms = p.ms;
     }
     return c;
   });
-  const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode: was?.mode ?? "python", cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };
+  const doc: Doc = { name: name.replace(/\.ipynb$/i, ""), mode, cells: out.length ? out : [{ id: cellId(), code: "", outputs: [], n: null }], ...(was?.metadata ? { metadata: was.metadata } : {}), ...(was?.nbformat_minor ? { nbformat_minor: was.nbformat_minor } : {}) };
   const serialized = toIpynb(doc);
   // Check the actual serialized cells against the source plan, before either file tool can write.
   // Every inherited ID is single-use. No execution state travels without its code and comment.
@@ -367,7 +400,7 @@ export function notebookFromText(name: string, text: string, old: string | null)
     }
     if (!same(c.attachments ?? null, p?.attachments ?? null)) refuse();
     if (!c.type) {
-      const run = p && j !== undefined && cellKey(c) === cellKey(p) && refs[i] === prevOut[j] ? p : undefined;
+      const run = p && j !== undefined && sameMode && cellKey(c) === cellKey(p) && refs[i] === prevOut[j] ? p : undefined;
       if (c.n !== (run?.n ?? null) || c.ms !== run?.ms || !same(outputs(c), run ? outputs(run) : [])) refuse();
     }
   });
