@@ -865,11 +865,12 @@ try {
       // (written signed out, after a sign-out's own deletion and before its answer was heard: whoever is seen next is asked)
       const lost = async () => { await A.ev(`h.forget()`); await A.ev(`(localStorage.setItem("sb-hosts-leaving", JSON.stringify({ at: Date.now(), of: "acct-1", gone: true })), true)`); await put([{ id: "a", rec: {}, got: 1 }, { id: "b", rec: {}, got: 1, there: true }]); };
       const rows = () => A.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1", 1); q.onupgradeneeded = () => { q.transaction.abort(); }; q.onerror = () => r(0); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").count(); c.onsuccess = () => { q.result.close(); r(c.result); }; }; })`);
+      // (with room for the mark again)
+      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await A.until(`window.ready === true`, 10_000);
       for (const who of ["acct-1", "acct-2"]) {
         await lost(); const got = await A.ev(`h.seen("${who}", true)`), now = [await mark(), await rows()];
         ok(got[0] === "in" && got[1] === who && now.join() === "1,1", `G-9: written after a sign-out whose answer was lost, then ${who === "acct-1" ? "the same account" : "another one"} is signed in: it stays and waits for their word, and what a host has goes`, [got, now]);
       }
-      const m9 = A.loads; await A.send("Page.reload", {}); await settle(A, m9); await A.until(`window.ready === true`, 10_000);
       for (const who of [null, "acct-2"]) {
         await lost(); await A.ev(`o.reading("late")`); const got = await A.ev(`h.seen(${JSON.stringify(who)}, true)`), n = await rows();
         ok(got[0] === "unsure" && n === 2, `G-9: …and where the browser takes more than 3 s to say what it has, ${who ? "somebody signed in" : "nobody signed in"}: nothing is deleted, it's asked again`, [got, n]);
