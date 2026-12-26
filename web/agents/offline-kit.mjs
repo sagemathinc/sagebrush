@@ -38,17 +38,18 @@ export const build = (n, changed = {}) => {
 const TYPES = part("TYPES");
 export const PAGE_HEADERS = Object.fromEntries(Object.entries(part("DIGESTS")).filter(([, d]) => d.headers).map(([p, d]) => ["/" + p.replace(/^\.\//, ""), d.headers]));
 /** web/dist with its pages' headers: `other`, files given in place of its own; `failing`, answered 503; `slow`, answered
- * once the promise is; `aged`, what the browser's own cache may give again without asking; `asked`, what was asked for. */
+ * once the promise is; `moved`, redirected to another name; `aged`, what the browser's own cache may give again without asking; `asked`, what was asked for. */
 export function site() {
   let server, port = 0;
   const S = {
-    other: new Map(), failing: new Set(), slow: new Map(), aged: new Set(), asked: [],
+    other: new Map(), failing: new Set(), slow: new Map(), moved: new Map(), aged: new Set(), asked: [],
     start() {
       server = Bun.serve({ port, hostname: "127.0.0.1", idleTimeout: 60, async fetch(req) {
         const path = decodeURIComponent(new URL(req.url).pathname), p = path.slice(1) + (path.endsWith("/") ? "index.html" : "");
         if (path.startsWith("/api/")) return Response.json({ error: "not here" }, { status: path === "/api/share/me" ? 401 : 404 });
         S.asked.push(p);
         await S.slow.get(p);
+        if (S.moved.has(p)) return new Response(null, { status: 302, headers: { Location: "/" + S.moved.get(p), "Cache-Control": "no-store" } });
         if (S.failing.has(p)) return new Response("busy", { status: 503 });
         const f = join(DIST, p), body = S.other.get(p) ?? (existsSync(f) && statSync(f).isFile() ? readFileSync(f) : null);
         if (!body) return new Response("not found", { status: 404, headers: { "Cache-Control": "no-store" } });

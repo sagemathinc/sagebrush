@@ -39,18 +39,23 @@ const READ_STALL_MS = STALL_LIMIT_MS / 2;
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
-    // (one of the same version may be there and in use: it stays)
+    // (one of the same version may be there and in use: it stays, and what is good in it isn't touched)
     const had = await caches.has(CACHE), cache = await caches.open(CACHE);
     // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
     // the last build's) asked of the server again. Without this build's bytes of each it isn't installed, and the build
     // before stays, whole: the browser tries again at a later visit)
     try {
       await Promise.all(SHELL.map(async (p) => {
-        const want = wanted.get(new URL(p, scope).pathname)?.sha256;
+        const path = new URL(p, scope).pathname, want = wanted.get(path)?.sha256;
+        // (not entryVerified: that takes away what isn't this build's, and the worker in charge may still use it)
+        const kept = had && want && (await cache.match(p)), good = kept && kept.status === 200 && !kept.redirected && (await readExact(kept.body, wanted.get(path).size, true).catch(() => null));
+        if (good && hex(await crypto.subtle.digest("SHA-256", good)) === want) return;
         for (const how of ["default", "no-cache"]) {
           const r = await fetch(p, { cache: how });
           if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
-          if (!want || hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) === want) return void (await cache.put(p, r));
+          const bytes = await r.arrayBuffer();
+          // (a response made here: one that came by way of a redirect is no kept copy, see checkNow)
+          if (!want || hex(await crypto.subtle.digest("SHA-256", bytes)) === want) return void (await cache.put(p, new Response(bytes, { headers: { "Content-Type": r.headers.get("Content-Type") ?? "" } })));
         }
         throw new Error(`${p}: not this build's`);
       }));

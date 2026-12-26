@@ -35,17 +35,29 @@ const works = async (D, id) => {
   return [page && made === `${id} ${id}` && ran, { made, ran, cells: await D.cells() }];
 };
 
+/** A whiteboard's document as it's drawn there (null while it isn't), and where to open it by itself. */
+const doc = (w = "window") => `((w) => { const d = w?.sagebrush?.board?.snapshot?.().doc; return d ? JSON.stringify(d.objects ?? d) : null; })(${w})`;
+const FRAME = `[...document.querySelectorAll("iframe")].find((f) => /\\/board\\//.test(f.src))`;
+const boardOpen = async (D) => {
+  await D.home("board");
+  if (!(await D.seen(`!!${doc(`${FRAME}?.contentWindow`)}`))) return null;
+  return D.P.ev(`(() => { const u = new URL(${FRAME}.src); return { at: "?doc=" + encodeURIComponent(u.searchParams.get("doc")), doc: ${doc(`${FRAME}.contentWindow`)} }; })()`);
+};
+/** That one again, by itself: its document is there, the same. */
+const reopened = async (D, b) => { await D.go(b.at, "/board/"); const there = await D.seen(`!!${doc()}`), now = there ? await D.P.ev(doc()) : null; return [there && now === b.doc, { was: b.doc, now, page: await D.P.ev(`document.body.innerText.slice(0, 200)`) }]; };
+const TEX = `!!document.querySelector(".tex-frame")?.contentDocument?.querySelector("textarea.tex-src")`;
+
 // (two at a time: each has a browser of its own)
 const scenes = [
   () => scene("opened before the worker", async (D) => {
     const { S, P } = D;
     let go;
     S.slow.set("offline-inventory.json", new Promise((r) => (go = r)));
-    await D.home("board");
-    ok(await D.seen(`[...document.querySelectorAll("iframe")].some((f) => /\\/board\\//.test(f.src) && !!f.contentWindow?.sagebrush?.board)`), "a whiteboard opened before the service worker is there");
+    const b = await boardOpen(D);
+    ok(b, "a whiteboard opened before the service worker is there");
     await D.shut();
     await D.home("latex");
-    ok(await D.seen(`!!document.querySelector(".tex-frame")?.contentDocument?.querySelector("textarea.tex-src")`), "…and a LaTeX document");
+    ok(await D.seen(TEX), "…and a LaTeX document");
     ok(await D.shut() && !(await P.ev(`!!navigator.serviceWorker.controller`)), "…each closed again at once, before the worker is there");
     await sleep(3000);
     go();
@@ -53,16 +65,49 @@ const scenes = [
     ok(await D.keptBy("agents/", VERSION), "…beside the page itself");
     S.stop();
     await D.home("latex");
-    ok(await D.seen(`!!document.querySelector(".tex-frame")?.contentDocument?.querySelector("textarea.tex-src")`), "without a server the editor opens");
-    await D.go("", "/board/");
-    ok(await D.seen(`!!window.sagebrush?.board && !/isn't on this device/.test(document.body.innerText)`), "…and the whiteboard");
+    ok(await D.seen(TEX), "without a server the editor opens");
+    ok(...(([a, x]) => [a, "…and the whiteboard, with what is on it", x])(await reopened(D, b)));
+  }),
+  () => scene("the worker there first", async (D) => {
+    const { S, P } = D;
+    // (its script comes only once the worker is there, and it's closed as soon as it's drawn)
+    const go = {};
+    for (const p of ["board/board.js"]) S.slow.set(p, new Promise((r) => (go[p] = r)));
+    S.slow.set("offline-inventory.json", new Promise((r) => (go.worker = r)));
+    await D.go();
+    const opening = boardOpen(D);
+    ok(await D.seen(`!!${FRAME}`) && !(await P.ev(`!!navigator.serviceWorker.controller`)), "a whiteboard asked for before the service worker is there");
+    go.worker();
+    ok(await D.seen(`!!navigator.serviceWorker.controller`), "…which comes while its script does");
+    await sleep(3000);
+    go["board/board.js"]();
+    const b = await opening;
+    ok(b && await D.shut(), "…closed as soon as it's there");
+    ok(await D.keptBy("board/", VERSION), "it's kept");
+    S.stop();
+    ok(...(([a, x]) => [a, "…and opens without a server, with what is on it", x])(await reopened(D, b)));
+  }),
+  () => scene("then the notebook", async (D) => {
+    const { S, P } = D;
+    let go;
+    S.slow.set("offline-inventory.json", new Promise((r) => (go = r)));
+    await D.go("?new=python", "/board/");
+    ok(await D.seen(`!!${doc()}`) && !(await P.ev(`!!navigator.serviceWorker.controller`)), "a whiteboard by itself, before the service worker is there");
+    const b = { at: await P.ev(`location.search`), doc: await P.ev(doc()) };
+    await sleep(500);
+    await D.go("", "/");
+    go();
+    ok(await D.keptBy("board/", VERSION), "the notebook page opened in its place has it kept", await P.ev(`localStorage.getItem("sb-keep-offline")`));
+    ok(await D.seen(`localStorage.getItem("sb-keep-offline") === null`), "…and what was written down is gone");
+    S.stop();
+    ok(...(([a, x]) => [a, "…so it opens without a server", x])(await reopened(D, b)));
   }),
   () => scene("a whiteboard first", async (D) => {
-    await D.go("", "/board/");
-    ok(await D.keptBy("board/", VERSION), "a whiteboard as the very first page is kept");
+    await D.go("?new=python", "/board/");
+    ok(await D.seen(`!!${doc()}`) && await D.keptBy("board/", VERSION), "a whiteboard as the very first page is kept");
+    const b = { at: await D.P.ev(`location.search`), doc: await D.P.ev(doc()) };
     D.S.stop();
-    await D.go("", "/board/");
-    ok(await D.seen(`!!window.sagebrush?.board && !/isn't on this device/.test(document.body.innerText)`), "…and opens without a server");
+    ok(...(([a, x]) => [a, "…and opens without a server", x])(await reopened(D, b)));
   }),
   () => scene("a new library", async (D) => {
     const { S } = D, NEXT = build("core", { [CORE]: [NEWCORE, core] });
@@ -99,6 +144,24 @@ const scenes = [
     await D.update();
     const asked = S.asked.includes(ICON);
     ok(...(([a, b]) => [asked && a, "a worker of this same version that can't be installed: what is kept stays, and works without a server", b])(await works(D, BUILD)));
+  }),
+  () => scene("the same worker, not whole", async (D) => {
+    const { S } = D, INV = "offline-inventory.json";
+    ok(await kept1(D), "(this build, kept whole)");
+    // (a worker that differs in a comment alone; its analyzer by way of a redirect, and a file that can't be had)
+    S.other = new Map([["sw.js", Buffer.concat([file("sw.js"), Buffer.from("\n// again\n")])], ["there.js", file(ANALYZER)]]);
+    S.moved.set(ANALYZER, "there.js"); S.failing = new Set([INV]);
+    await D.P.ev(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-")) await (await caches.open(k)).delete("/${INV}"); return true; })()`);
+    S.asked = [];
+    await D.update();
+    ok(S.asked.includes(INV) && !S.asked.includes(ANALYZER), "this version's worker once more, a file of its missing: what is there and good isn't asked for", S.asked);
+    ok(await D.P.ev(`caches.match("/${ANALYZER}").then((r) => !!r && !r.redirected)`), "…and stays as it was");
+    // (that file to be had, by way of the redirect too: kept as a copy that can be used)
+    await D.P.ev(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-")) await (await caches.open(k)).delete("/${ANALYZER}"); return true; })()`);
+    S.failing = new Set(); S.other.set("sw.js", Buffer.concat([file("sw.js"), Buffer.from("\n// and again\n")]));
+    await D.update();
+    ok(await D.P.ev(`caches.match("/${ANALYZER}").then((r) => !!r && !r.redirected)`), "one that comes by way of a redirect is kept as one that can be used");
+    ok(...(([a, b]) => [a, "…and without a server a notebook runs", b])(await works(D, BUILD)));
   }),
   () => scene("a rollout that fails", async (D) => {
     const { S } = D, NEXT = build("rollout", { [ANALYZER]: [ANALYZER, sameLength] });

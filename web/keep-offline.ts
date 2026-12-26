@@ -6,6 +6,19 @@
  * before that: whichever page of the site is open then says it, else the next one. */
 const WAIT = "sb-keep-offline";
 const waiting = (): string[] => { try { const l = JSON.parse(localStorage.getItem(WAIT) ?? "[]"); return Array.isArray(l) ? l : []; } catch { return []; } };
+/** What is written down told to the service worker: now, once there is one, and as another page of the site (a frame of this
+ * one, a second tab) writes more down. */
+export function tellWaiting(sw: ServiceWorkerContainer) {
+  const tell = () => {
+    if (!sw.controller) return;
+    for (const p of waiting()) sw.controller.postMessage({ keepPage: p });
+    try { localStorage.removeItem(WAIT); } catch {}
+  };
+  // (a first visit: it takes the page over a moment later; and a newer one keeps its own)
+  sw.addEventListener("controllerchange", tell);
+  addEventListener("storage", (e) => { if (e.key === WAIT && e.newValue) setTimeout(tell, 1500); });
+  tell();
+}
 /** The service worker told that `path` (one of web/build.ts's PAGES) is one to keep; and started, but for `start` false: a
  * script that other pages load leaves that to them. */
 export function keepOffline(path: string, start = true) {
@@ -14,17 +27,12 @@ export function keepOffline(path: string, start = true) {
   // (on a site only: at 127.0.0.1 a program of this computer serves the page, with or without a network; nor in the
   //  desktop app, which has its files)
   if (!sw || "__TAURI_INTERNALS__" in window || "__TAURI__" in window || !(location.protocol === "https:" || location.hostname === "localhost")) return;
-  const tell = () => {
-    if (!sw.controller) return;
-    for (const p of new Set([...waiting(), path])) sw.controller.postMessage({ keepPage: p });
-    try { localStorage.removeItem(WAIT); } catch {}
-  };
-  if (!sw.controller) try { localStorage.setItem(WAIT, JSON.stringify([...new Set([...waiting(), path])])); } catch {}
+  // (also with a worker there: it may have come after this page was asked for, and the page may be closed at once)
+  try { localStorage.setItem(WAIT, JSON.stringify([...new Set([...waiting(), path])])); } catch {}
   const go = () => setTimeout(() => {
-    // (a first visit: it takes the page over a moment later; and a newer one keeps its own)
-    sw.addEventListener("controllerchange", tell);
-    if (start) sw.register("/sw.js").then(tell, (e) => console.warn("service worker:", e));
-    else tell();
+    const told = () => { sw.controller?.postMessage({ keepPage: path }); tellWaiting(sw); };
+    if (start) sw.register("/sw.js").then(told, (e) => console.warn("service worker:", e));
+    else told();
   }, 1500);
   if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
 }
