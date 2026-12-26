@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -205,6 +205,34 @@ print(inspect.signature(p.call1), p.get1.__name__, p.get1.__code__.co_name, p.B.
     writeFileSync(join(dir, "own_sites.py"), source);
     const own = run(files, `import sys; sys.path.insert(0, ${JSON.stringify(dir)})\n` + program.replace("{M}", "own_sites"));
     assert.equal(own.stdout, library.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a person's module whose path only begins like the library's is not one of the library's", () => {
+  // (the unbundled CLI by links in a folder of its own: its library is <dir>/lib, and the module <dir>/library_probe.py)
+  const dir = mkdtempSync(join(tmpdir(), "sagebrush-cache-"));
+  try {
+    for (const d of ["dist", "lib", "node_modules"]) symlinkSync(join(ROOT, d), join(dir, d), "junction");
+    const pre = join(dir, "count.cjs"), source = "def f(o): return o.review_field, o.review_field\n";
+    // (counts the functions compiled for reads of the module's attribute; "id": with a build id the cache is on)
+    writeFileSync(
+      pre,
+      `if (process.env.PROBE_ID) globalThis.__SAGEBRUSH_BUILD_ID__ = "test";
+let n = 0;
+globalThis.Function = new Proxy(Function, { construct(F, args, T) { if (/get_review_field/.test(args.at(-1))) n++; return Reflect.construct(F, args, T === globalThis.Function ? F : T); } });
+process.on("exit", () => console.log("compiled", n));
+`,
+    );
+    for (const name of ["library_probe", "own_probe"]) writeFileSync(join(dir, name + ".py"), source);
+    for (const id of ["", "1"])
+      for (const name of ["library_probe", "own_probe"]) {
+        const program = `import sys; sys.path.insert(0, ${JSON.stringify(dir)})\nimport ${name} as m\nclass A: review_field = 3\nprint(m.f(A()), m.__file__.endswith("${name}.py"))`;
+        const r = spawnSync(process.execPath, ["--preserve-symlinks", "--preserve-symlinks-main", "-r", pre, join(dir, "dist", "src", "cli.js"), "-c", program], { encoding: "utf8", env: { ...process.env, PROBE_ID: id, XDG_CACHE_HOME: join(dir, "cache"), SAGEBRUSH_NO_COMPILE_CACHE: "" } });
+        assert.equal(r.stderr, "");
+        assert.equal(r.stdout, "(3, 3) True\ncompiled 2\n", `${name}, build id "${id}"`);
+      }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
