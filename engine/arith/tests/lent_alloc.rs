@@ -48,7 +48,7 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-/// Lends what is asked; what it was asked, the bytes allocated then, and
+/// Lends what is asked and a quarter more; what it was asked, the bytes allocated then, and
 /// whether it was told of a failure.
 #[derive(Default)]
 struct Book {
@@ -61,7 +61,7 @@ impl Lender for Book {
     fn lend(&self, need: u64, live: u64) -> Option<u64> {
         let real = LIVE.load(Relaxed).saturating_sub(self.base) as u64;
         self.asked.borrow_mut().push((need, live, real));
-        Some(need)
+        Some(need + need / 4)
     }
     fn failed(&self, _bytes: u64) {
         self.failed.set(true);

@@ -161,7 +161,9 @@ for (const [name, fn, a, b] of shapes) {
 
 test("poly_compose: more than 2^32 work units is no refusal (x 2^524288 at 2^33554432)", () => {
   flag = () => 0;
-  const { out } = call(instance(), `{"fn":"poly_compose","a":"0,1${"0".repeat(131072)}","b":"1${"0".repeat(8388608)}"}`);
+  const e = instance();
+  e.sb_set_memory_total(2 ** 32, 0, 0);
+  const { out } = call(e, `{"fn":"poly_compose","a":"0,1${"0".repeat(131072)}","b":"1${"0".repeat(8388608)}"}`);
   if (out.includes("unknown fn")) return;
   // (2^34078720, compared apart so that a failure prints a few characters only)
   assert.equal(out.slice(0, 200), `{"ok":"1${"0".repeat(191)}`);
