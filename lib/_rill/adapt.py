@@ -954,7 +954,8 @@ def _builtin(name, args, call=None):
 # ---------------------------------------------------------------- the kind and the length of any value
 
 # what R 4.5.3's typeof() says of its functions, asked of each by name: "special" of these, "builtin" of the other
-# primitives (withdata.PRIMITIVES and these), "closure" of the rest.  Not known: those R wasn't asked about
+# primitives (withdata.PRIMITIVES and these), "closure" of the rest.  Not known: those R wasn't asked about, among
+# them every function of a package that is attached ("pkg::name")
 _SPECIAL = frozenset("""$ $<- && <- <<- = @ @<- UseMethod [ [<- [[ [[<- break call expression for function if
 log missing next on.exit quote rep repeat return round signif substitute switch while { || ~""".split())
 _BUILTIN = frozenset("""Arg Conj Mod acos acosh anyNA as.call as.environment asin asinh atan atanh attr<-
@@ -973,7 +974,7 @@ def _function_kind(name):
         return "special"
     if name in PRIMITIVES or name in _BUILTIN:
         return "builtin"
-    if name in _UNASKED or name in FUNCTIONS and isinstance(spec(FUNCTIONS[name]).signature, Primitive):
+    if name in _UNASKED or "::" in name or name in FUNCTIONS and isinstance(spec(FUNCTIONS[name]).signature, Primitive):
         raise NotSupported("the type of %s()" % name)
     return "closure"
 

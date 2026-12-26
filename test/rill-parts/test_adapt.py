@@ -386,6 +386,23 @@ with open(__file__.rsplit("/", 1)[0] + "/typeof.json") as f:
     for kind, names in json.load(f).items():
         check("type_of: each " + kind, lambda: [n for n in names.split() if A.type_of(RBuiltin(n)) != kind], [])
 check("type_of: a function R wasn't asked about", lambda: A.type_of(RBuiltin("help")), "NotSupported: the type of help()")
+# (and every other a session has is refused, a package's among them; those the test's own parts bring aren't R's)
+other = Session(heard.append, heard.append)
+other.evaluate(A.parse("library(dplyr)")[0])
+with open(__file__.rsplit("/", 1)[0] + "/typeof.json") as f:
+    asked = set(" ".join(json.load(f).values()).split())
+
+
+def guessed(name):
+    try:
+        return bool(A.type_of(RBuiltin(name)))
+    except A.NotSupported:
+        return False
+
+
+ours = {n for n, f in A.FUNCTIONS.items() if f.part in ("form", "wide")}
+check("type_of: no other function has one", lambda: [n for n in other.builtins if n not in asked and n not in ours and guessed(n)], [])
+check("type_of: a package's function", lambda: A.type_of(other.evaluate(A.parse("mutate")[0])), "NotSupported: the type of dplyr::mutate()")
 check("the empty argument", lambda: (A.type_of(MISSING), A.length_of(MISSING)), ("symbol", 1))
 formals = [A.parse(src)[0].args[0][1] for src in ("function(x, y = 2) x", "function() 1")]
 check("formal arguments", lambda: [(A.type_of(v), A.length_of(v)) for v in formals], [("pairlist", 2), ("NULL", 0)])
