@@ -245,11 +245,12 @@ export function openGlobal(o: GlobalOptions) {
       try { save(k); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`, true); }
       got.took.push(id);
       came.push(k);
+      // (each as it comes: what goes for a later one of these stays gone)
+      wanted([k]);
     };
     list.forEach(one);
     // (of a thread that went: had, unless something else in it came along)
     for (const w of went) if (gone.has(w.id)) got.had++; else one(w.x, w.at);
-    wanted(came);
     if (again) got.again = true;
     const turned = came.length ? settle() : [];
     tell([...came.flatMap((k) => all.get(k.id) ?? []), ...turned.filter((k) => !got.took.includes(k.id))]);

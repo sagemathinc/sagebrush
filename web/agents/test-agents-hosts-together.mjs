@@ -101,7 +101,7 @@ try {
   await P.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), true)`);
   await P.until(`[...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].some((b) => b.textContent === "Sign out")`);
   await P.ev(`([...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
-  ok(await seen(`(localStorage.getItem("sb-hosts-v1") ?? "[]") === "[]"`) && who === "", "HT-out: signed out: this browser has no host any more");
+  ok(await seen(`(localStorage.getItem("sb-hosts-v1") ?? "[]") === "[]"`) && await until(() => who === "", 15_000), "HT-out: signed out: this browser has no host any more");
   await P.send("Page.navigate", { url: "about:blank" });
   ok(together() && nos() === before, "HT-out-together: the two work together still");
   H1.stop(); H2.stop(); await until(() => relay.stats().hosts === 0);

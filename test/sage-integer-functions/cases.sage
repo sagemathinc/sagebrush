@@ -5032,11 +5032,12 @@ def multiplicity():
     # (underflow and overflow of the quotients, NaN, large degrees: an answer, at once)
     t0 = time.time()
     for F in (RDF, CDF, RR, CC, RealField(20)):
-        V = PolynomialRing(F, 't'); u = V.gen()
-        for c in (100, F(0.01), F(1e300), F(1e-300), 3): check('%s, t^200 at %s t' % (F, c), valuation(u^200, c*u), 200)
+        V = PolynomialRing(F, 't'); u = V.gen(); u200 = V([0]*200 + [1])      # (u^200 multiplied out takes longer than valuation)
+        for c in (100, F(0.01), F(1e300), F(1e-300), 3): check('%s, t^200 at %s t' % (F, c), valuation(u200, c*u), 200)
         check('%s, NaN' % F, valuation(V([F(NaN), 1, 1]), u - 1), 0)
         if F is not CDF: check('%s, t^5 NaN' % F, valuation(V([0, 0, 0, 0, 0, F(NaN)]), u), 0)
     check('degree 2000', valuation(PolynomialRing(RR, 't')([0]*2000 + [1]), 3 * PolynomialRing(RR, 't').gen()^2), 1000)
+    # (0.4 s on a quiet 16-core machine, 3 s with 48 runs at once; a loop that underflow kept from ending didn't finish t^200 at 100 t in 60 s)
     check('in time', time.time() - t0 < 30)
     print('   multiplicity: the last cases took %.1f s' % (time.time() - t0))
 

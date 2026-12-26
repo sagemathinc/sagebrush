@@ -191,6 +191,8 @@ export async function openCopy(o: CopyOptions) {
       if (was) back.push(was);
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
+      // (each as it comes: what goes for a later one of these stays gone)
+      if (await wanted([id])) got.again = true;
     };
     // (first what they say of other browsers: whose word the rest is hangs on that)
     const l = [...list.entries()], vouches = ([, x]: [number, unknown]) => (x as { kind?: unknown } | null)?.kind === "browser", first = l.filter(vouches);
@@ -202,7 +204,8 @@ export async function openCopy(o: CopyOptions) {
     // (what couldn't be kept isn't here: it's asked for again)
     if (add.length) try { await store(add.filter((r) => rows.has(r.id)), back.map(([of]) => of)); } catch (e) { drops(add.map((r) => r.id)); for (const b of back) gone.add(...b); settle(); tell([], false); throw e; }
     settle();
-    if (add.length) { if (await wanted(got.took) || back.length) got.again = true; tell(got.took); }
+    if (back.length) got.again = true;
+    if (add.length) tell(got.took);
     return got;
   }
   type Make = { kind: Rec["kind"]; of: string; data: object; by: "person" | Omit<Said, "host" | "name"> };

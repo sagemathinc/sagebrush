@@ -78,6 +78,14 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   await A.copy.add(more.slice(0, 1), "hostA");
   const C = await browser({ db: A.db, key: A.key, share: 40 }), went = pairs.flat().filter((r) => !A.copy.get(idOf(r)));
   ok([A, B, C].every((x) => x.copy.ids().length === 39 && x.copy.digest() === A.copy.digest() && went.length === 2 && went.every((r) => x.copy.gone(idOf(r)))) && had(A).filter((n) => !n).length === 1 && !had(A).includes(1), "a full share: a note that was put away goes, all of it, in every tab, and stays gone in one opened later", [A, B, C].map((x) => x.copy.ids().length));
+  // (what goes as something else of the same call comes)
+  {
+    const D = await browser({ share: 40 }), of = nid(900), first = said("note", of, note({ description: "goes with its end" })), end = said("note", of, note({ description: "goes with its end", archived: true }), {}, first), rest = Array.from({ length: 39 }, (_, i) => said("note", nid(901 + i), note({ description: `stays ${i}` })));
+    await D.copy.add([first, ...rest.slice(0, 38)], "hostA"); await D.copy.add([end, rest[38]], "hostA");
+    const E = await browser({ db: D.db, key: D.key, share: 40 }); await E.copy.add([first], "hostA");
+    ok([D, E].every((x) => !x.copy.of(of).length && x.copy.gone(idOf(first))), "…also where what it goes for comes with its end: it stays gone, in one opened later too", [D, E].map((x) => x.copy.of(of).length));
+    D.carry.stop(); E.carry.stop();
+  }
   // (the host has three more: two fit, and the third once room may be looked for again)
   let asked = 0;
   const all = new Map([...pairs.flat(), ...more, said("note", nid(804), note({ description: "more 4" }))].map((r) => [idOf(r), r])), carry = openCarry(A.copy, 60_000_000, () => {}), peer = { id: "hostA", call: async (m, p) => { asked++; return { result: m === "global.hello" ? { digest: "x" } : m === "global.have" ? { ids: [...all.keys()].sort(), more: false } : m === "global.take" ? { records: p.ids.map((i) => all.get(i)), left: 0 } : { took: [], refused: [] } }; } };

@@ -27,7 +27,7 @@ const open = (dir, more = {}) => new Chats({
 });
 let n = 0;
 const from = "docs@studio", fresh = () => join(home, `chats${++n}`), evs = (C, id) => C.get(id).after(0, 1e9);
-const noted = (C, id, m) => evs(C, id).some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === "dispatching");
+const noted = (C, id, m) => evs(C, id).some((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(m) && e.params.state === "dispatching");
 /** Copies of the folder, one after each line written while f runs, with what is written of these messages in each. */
 async function killed(C, id, dir, ids, f) {
   const l = C.get(id), append = l.append, at = [];
@@ -63,6 +63,15 @@ for (const agent of ["claude", "codex"]) {
     const wrong = [];
     for (const k of at) { const D = open(k.to); ids.forEach((m, i) => { const b = D.became(id, m); if (k.came[i] && b !== (k.noted[i] ? "had" : "dropped")) wrong.push([k.line, m, b, k.noted[i]]); }); D.stopAll(); }
     ok(at.length > 5 && at.at(-1).noted.every(Boolean) && !wrong.length, `${agent}: …two that waited behind a turn: the same`, [at.map((k) => [k.line, ...k.noted]), wrong]);
+  }
+  // ================= …and the disk is full from the second line of that on
+  {
+    const dir = fresh(), C = open(dir), id = C.create(agent, "t").id, ids = [`ap-${agent}4`, `ap-${agent}5`], words = `half noted for ${agent}`, l = C.get(id), append = l.append;
+    C.send(id, { id: `p${agent}`, text: "hold the line" }); ids.forEach((m, i) => C.send(id, { id: m, text: `${words} ${i}`, from }));
+    let n = 0; l.append = (m, p, ...r) => { if (n > 1 || (p?.state === "dispatching" && ++n > 1)) throw new Error("the disk is full"); return append.call(l, m, p, ...r); };
+    await until(() => n > 0 && !C.isRunning(id), 20_000); C.stopAll();
+    const D = open(dir), was = given(words), had = ids.map((m) => D.became(id, m) === "had"); D.stopAll();
+    ok(had.every((x) => x === (was > 0)), `${agent}: two given together, and only the first could be noted: both had, or neither`, [had, was]);
   }
   // ================= it can't be written down: its agent isn't given it, and nothing after it goes before it
   {
@@ -122,6 +131,8 @@ for (const agent of ["claude", "codex"]) {
   const { createHmac } = await import("node:crypto"), tags = [createHmac("sha256", new Uint8Array(32)).update("t").digest("hex").slice(0, 32)];
   const got = M.receive(other, { id: "am-1", from: "docs", tags, to: "tests", text: "had, and then removed" });
   await until(() => !C.isRunning(id), 15_000);
+  chmodSync(mdir, 0o500); let no; try { C.remove(id); } catch (e) { no = e.message; } chmodSync(mdir, 0o700);
+  ok(/^it can't be removed now: which messages from other hosts it had/.test(no) && C.get(id) && C.became(id, C.get(id).after(0, 9)[0].params.id) === "had", "which messages it had can't be written down: it isn't removed yet, and that's said", no);
   dies = true; C.remove(id); M.stop(); C.stopAll();
   const D = open(dir), N = openMessages({ dir: mdir, chats: D, others });
   ok(/^start/.test(got.state) && N.became(other, { id: "am-1", to: "tests" })?.state === "started" && N.became(other, { id: "am-2", to: "tests" }) === null && !N.handleFree("tests"), "a conversation is removed and the host killed as it goes: which messages it had is still known", [got, N.became(other, { id: "am-1", to: "tests" })]);

@@ -44,7 +44,7 @@ export function openCarry(copy: Carried, laterMs = LATER_MS, log: (s: string) =>
       try { got = await copy.add(l, w.peer.id, Array.isArray(r.ages) ? r.ages : []); } catch (e) { later(w); throw e; }
       // (what a limit keeps out: later, and the others now)
       const wait = new Set(got.refused.flatMap((x) => (x.later && x.id ? [x.id] : [])));
-      for (const x of got.refused) if (x.id && !x.later) w.refused.add(x.id);
+      for (const x of got.refused) if (x.id && !x.later && !copy.gone?.(x.id)) w.refused.add(x.id);
       for (const id of ids) tried(w.waits, id, wait.has(id));
       if (wait.size) some = true;
       none = got.took.length ? 0 : none + Number(wait.size > 0);

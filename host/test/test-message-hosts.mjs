@@ -235,21 +235,18 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   B.M.setAgent(b, { tags: ["t"] }); B.chats.finish(b); W.t += 11_000;
   const s2 = await lose("its conversation is removed"); B.M.keepHad(b, B.chats.all.get(b).had.keys()); B.chats.remove(b); B.M.forget(b); W.on = on; await W.on(0, 1);
   ok(/^Held/.test(s2) && !A.chats.notices(a).length && !A.M.held().length, "…or its conversation was removed after it had it", [s2, A.chats.notices(a)]);
-  // (…and nothing could be written there as it was)
-  for (const [n, again] of [[3, false], [4, true]]) {
-    const b3 = W.agent(1, n), to3 = `a-1-${n}@big-server`; W.t += 11_000; const s = await lose1(W, () => W.send(0, a, to3, "removed with a full disk"));
-    chmodSync(B.dir, 0o500); B.M.keepHad(b3, B.chats.all.get(b3).had.keys()); B.chats.remove(b3); B.M.forget(b3); chmodSync(B.dir, 0o700);
-    if (again) { B.M.setPaused(false); W.halt(1); await W.start(1); }
-    W.on = on; await W.on(0, 1);
-    ok(/^Held/.test(s) && !A.chats.notices(a).length && !A.M.held().length, `…or removed while nothing could be written there${again ? ", and that host started again" : ""}`, [s, A.chats.notices(a)]);
-  }
+  // (…and nothing can be written there as it's to be: it stays, as chats.ts has it, and so does what it had)
+  const b3 = W.agent(1, 3), had3 = () => B.M.keepHad(b3, B.chats.all.get(b3).had.keys()); W.t += 11_000; const s3 = await lose1(W, () => W.send(0, a, "a-1-3@big-server", "removed with a full disk"));
+  chmodSync(B.dir, 0o500); let no; try { had3(); } catch (e) { no = e.message; } chmodSync(B.dir, 0o700);
+  had3(); B.chats.remove(b3); W.halt(1); await W.start(1); W.on = on; await W.on(0, 1);
+  ok(/^it can't be removed now/.test(no) && /^Held/.test(s3) && !A.chats.notices(a).length && !A.M.held().length, "…or it was to be removed while nothing could be written there: it stays till that can be, and what it had is known after a restart too", [no, s3, A.chats.notices(a)]);
   W.t += 11_000; const c2 = W.agent(1, 2), s4 = await (W.eat = (_a, _b, m) => (m === "peer.message" ? ((W.eat = null), true) : false), W.on = () => Promise.resolve(), W.send(0, a, "a-1-2@big-server", "had in its time", 1));
   W.off(0, 1); W.t += 120_000; A.M.setPaused(false); await sleep(5);
   const then = A.chats.notices(a).length; W.on = on; await W.on(0, 1);
   ok(/^Held/.test(s4) && B.chats.texts(c2).length === 1 && !then && !A.chats.notices(a).length && !A.M.held().length, "…or its time passed before that host could be asked: nothing is said till it is", [s4, then, A.chats.notices(a)]);
-  const c = W.agent(1, 1, ["t"], true), s3 = await (W.on = () => Promise.resolve(), W.eat = (_a, _b, m) => (m === "peer.message" ? ((W.eat = null), true) : false), W.send(0, a, "a-1-1@big-server", "good for a minute", 1));
+  const c = W.agent(1, 1, ["t"], true), s5 = await (W.on = () => Promise.resolve(), W.eat = (_a, _b, m) => (m === "peer.message" ? ((W.eat = null), true) : false), W.send(0, a, "a-1-1@big-server", "good for a minute", 1));
   B.chats.stop(c); W.t += 120_000; W.on = on; await W.on(0, 1);
-  ok(/^Held/.test(s3) && !B.chats.texts(c).length && A.chats.notices(a).length === 1 && /the person stopped/.test(A.chats.notices(a)[0]), "…or it was stopped before it had it: that's said, and it doesn't go again", [s3, A.chats.notices(a)]);
+  ok(/^Held/.test(s5) && !B.chats.texts(c).length && A.chats.notices(a).length === 1 && /the person stopped/.test(A.chats.notices(a)[0]), "…or it was stopped before it had it: that's said, and it doesn't go again", [s5, A.chats.notices(a)]);
   W.end();
 }
 // ================= a host that never ends its list, or never gives it
@@ -289,6 +286,25 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   ok(/^Held/.test(s) && f.heldAway.length === 1 && !f.paused, "one that was stopped writes nothing over what the next one has kept", [s, f.heldAway.length, f.paused]);
   W.end();
 }
+// ================= given: held, or known as sent, at any moment
+{
+  const W = await two(), a = W.agent(0, 0), [A] = W.hosts, to = "a-1-0@big-server", read = (f) => { try { return readFileSync(join(A.dir, f), "utf8"); } catch { return "{}"; } }; W.agent(1, 0);
+  let t = W.t, sent = false; const at = []; Object.defineProperty(W, "t", { get: () => { if (sent) at.push([/"text":"once"/.test(read("agents.json")), /"state":"delivered"/.test(read("rates.json"))].join()); return t; }, set: (x) => { t = x; } });
+  W.eat = (_a, _b, m) => { sent ||= m === "peer.message"; }; const s = await W.send(0, a, to, "once"); W.t += 1000; await W.send(0, a, to, "another");
+  ok(/^Delivered/.test(s) && at.includes("true,false") && at.includes("false,true") && !at.includes("false,false"), "a message that was given is held here or known as sent, whenever this host is killed: a retry after that is no second one", at);
+  W.end();
+}
+// ================= the tags change just after they were asked for
+{
+  const W = await two(), a = W.agent(0, 0, ["t", "u"]), b = W.agent(1, 0, ["t"]), [A, B] = W.hosts, to = "a-1-0@big-server";
+  const s = [await W.send(0, a, to, "by the one")]; B.chats.finish(b); B.M.setAgent(b, { tags: ["u"] }); W.t += 1000; s.push(await W.send(0, a, to, "by the other")); B.chats.finish(b);
+  ok(s.every((x) => /^Delivered/.test(x)) && B.chats.texts(b).join() === "by the one,by the other", "another tag is the shared one since a second: it's delivered by that", s);
+  A.M.setPaused(true); s.push(await W.send(0, a, to, "held")); B.M.setAgent(b, { tags: ["t"] }); A.M.setPaused(false); await sleep(20); B.chats.finish(b);
+  ok(/^Held/.test(s[2]) && B.chats.texts(b).at(-1) === "held" && !A.chats.notices(a).length, "…also one that was held meanwhile", [s[2], A.chats.notices(a)]);
+  B.M.setAgent(b, { tags: ["x"] }); W.t += 1000; s.push(await W.send(0, a, to, "with none")); B.M.setAgent(b, { tags: ["t"] }); W.t += 1000; s.push(await W.send(0, a, to, "with one again"));
+  ok(/^(Not delivered|There).* no agent [^]*shares a tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
+  W.end();
+}
 // ================= killed, or its disk full, as something is over
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0), [A] = W.hosts, to = "a-1-0@big-server", said = () => A.chats.notices(a).length;
@@ -311,6 +327,9 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   chmodSync(A.dir, 0o500); W.part(0, 1); const kept = A.M.held().length; chmodSync(A.dir, 0o700); A.M.setPaused(false); await sleep(5);
   const gone = A.M.held().length; await W.join(0, 1); await sleep(5);
   ok(kept >= 1 && !gone && B0(W) === m && A.chats.notices(a).filter((t) => /that host doesn't work with this one any more\. It began: "taken out/.test(t)).length === 1, "a host is taken out while nothing can be written here: what waits for it is over as soon as that can be, and said", [kept, gone, A.chats.notices(a).slice(n)]);
+  W.t += 61_000; A.M.setPaused(true); await W.send(0, a, to, "taken out and let in again"); A.M.setPaused(true); const m2 = B0(W), n2 = said();
+  chmodSync(A.dir, 0o500); W.part(0, 1); chmodSync(A.dir, 0o700); await W.join(0, 1); A.M.setPaused(false); await sleep(5); await W.on(0, 1);
+  ok(B0(W) === m2 && !A.M.held().length && A.chats.notices(a).slice(n2).filter((t) => /that host doesn't work with this one any more\. It began: "taken out and/.test(t)).length === 1, "…and let in again before it could be: over all the same, and said", [B0(W) - m2, A.M.held().length, A.chats.notices(a).slice(n2)]);
   W.end();
 }
 // ================= its turn has begun, and the host is killed before its agent is given it

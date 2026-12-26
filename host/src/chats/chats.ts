@@ -251,6 +251,8 @@ export class Chats {
         }
         const id = e.params.id;
         if (typeof id !== "string") continue;
+        // (several of another host's, given at once)
+        if (e.method === "chat.receipt" && Array.isArray(e.params.ids)) { for (const x of e.params.ids) { const r = state.get(x); if (r?.away) { r.s = "ran"; r.at = e.t; } } continue; }
         if (e.method === "chat.message") {
           const turn = typeof e.params.turn_id === "string" ? e.params.turn_id : undefined;
           // (sent again: its place is the last one's)
@@ -860,7 +862,8 @@ export class Chats {
     let lost: string | null = null, t: Turn | null = null, worked = false, ungiven = false, given = false;
     // (a wake: what can't be written before its agent is given it means it isn't, and it goes again when it can be)
     const b = this.begun.get(chat), woke = b?.turn === turnId ? b : null;
-    // (another host's messages: noted as given just before their agent is given them; if that can't be written, it isn't)
+    // (another host's messages: noted as given just before their agent is given them, in one line, so all of them are or
+    //  none; if that can't be written, it isn't)
     const theirs = msgs.filter((x) => x.away).map((x) => x.id), fresh = () => { const f = this.fresh.get(chat); return f?.turn === turnId ? f.ids : null; };
     let unnoted = false, ended: Ended | undefined;
     if (theirs.length) this.fresh.set(chat, { turn: turnId, ids: new Set(theirs) });
@@ -907,7 +910,7 @@ export class Chats {
     const handing = () => {
       const its = live() && fresh();
       if (its) {
-        try { if (lost) throw new Error(lost); const owing = this.payOwed(l); if (owing) throw owing; for (const id of its) l.append("chat.receipt", { id, state: "dispatching", turn_id: turnId }, true); } catch (e) { unnoted = true; throw e; }
+        try { if (lost) throw new Error(lost); const owing = this.payOwed(l); if (owing) throw owing; const [id, ...more] = its; l.append("chat.receipt", { id, ...(more.length ? { ids: [...its] } : {}), state: "dispatching", turn_id: turnId }, true); } catch (e) { unnoted = true; throw e; }
         this.fresh.delete(chat);
       }
       if (!woke || woke.given || !live()) return;
