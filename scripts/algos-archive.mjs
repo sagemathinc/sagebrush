@@ -1,0 +1,72 @@
+// wasm/sagebrush-algos.wasm: the wasm modules of the packs' kernels (engine/algos-<area>, one an area) in one file, so
+// that a further area is one more part of it and no change to the pins, the CI jobs or the build scripts, which all name the file
+// (scripts/wasm-modules.mjs).  It is a wasm file itself, with nothing in it but a custom section for each area, the area's
+// module.  Nobody downloads it: web/build.ts writes each part to a file of its own (algosParts below) and
+// scripts/build-cli.mjs the file beside the command line's bundle; src/runtime/algos-modules.ts reads it in a checkout.
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+
+const MAGIC = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+const AREA = /^[a-z][a-z0-9]{0,31}$/;
+
+const leb = (n) => {
+  const out = [];
+  do out.push(n > 127 ? (n & 127) | 128 : n);
+  while ((n = Math.floor(n / 128)));
+  return Buffer.from(out);
+};
+
+/** The file for `parts`, {area: module}. */
+export function packAlgos(parts) {
+  const out = [MAGIC];
+  for (const area of Object.keys(parts).sort()) {
+    if (!AREA.test(area)) throw new Error(`engine/algos-${area}: an area's name is a word in lowercase letters and digits`);
+    const name = Buffer.from(area), body = [leb(name.length), name, parts[area]];
+    out.push(Buffer.from([0]), leb(body.reduce((n, b) => n + b.length, 0)), ...body);
+  }
+  return Buffer.concat(out);
+}
+
+/** {area: module} of the file's bytes, or an error if they are anything else. */
+export function algosParts(bytes) {
+  const bad = () => new Error("wasm/sagebrush-algos.wasm: not the modules of engine/algos-<area> (node scripts/build-algos.mjs)");
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), parts = {};
+  if (!b.subarray(0, 8).equals(MAGIC)) throw bad();
+  let i = 8;
+  const number = () => {
+    let r = 0, scale = 1, x;
+    do {
+      if (i >= b.length || scale > 2 ** 28) throw bad();
+      x = b[i++];
+      r += (x & 127) * scale;
+      scale *= 128;
+    } while (x & 128);
+    return r;
+  };
+  while (i < b.length) {
+    if (b[i++] !== 0) throw bad();
+    const size = number(), end = i + size, area = b.subarray((i += 1), i + b[i - 1]).toString("latin1");
+    i += area.length;
+    if (end > b.length || i > end || !AREA.test(area) || Object.hasOwn(parts, area) || !b.subarray(i, i + 8).equals(MAGIC)) throw bad();
+    parts[area] = b.subarray(i, end);
+    i = end;
+  }
+  return parts;
+}
+
+const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+
+/** The file beside the command line's bundle: each module's gzip after the other. */
+export const SIDE_FILE = "sagebrush-algos.bin";
+/** Its bytes, and where each area's module is in it: [offset, length, SHA-256 of the module], which the bundle has. */
+export function algosSide(bytes) {
+  const areas = {}, out = [];
+  let at = 0;
+  for (const [area, module] of Object.entries(algosParts(bytes))) {
+    const z = gzipSync(module, { level: 9 });
+    areas[area] = [at, z.length, sha256(module)];
+    out.push(z);
+    at += z.length;
+  }
+  return { file: SIDE_FILE, areas, blob: Buffer.concat(out) };
+}

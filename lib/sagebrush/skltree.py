@@ -18,7 +18,7 @@ Importing this module is cheap: the kernel is compiled at the first
 dataset(), never before.
 """
 
-import _skltree as _k
+# (_skltree is imported where it is used: a page fetches its code then)
 
 __all__ = ["Dataset", "dataset"]
 
@@ -44,14 +44,16 @@ class Dataset:
     @property
     def usable(self):
         """Whether the dataset is live: not released, and not retired by a Stop."""
-        return self._token is not None and _k.usable(self._token)
+        import _skltree
+        return self._token is not None and _skltree.usable(self._token)
 
     def release(self):
         """Free the kernel's copy now.  Silently nothing if it is already
         released or stale."""
         token, self._token = self._token, None
         if token is not None:
-            _k.release(token)
+            import _skltree
+            _skltree.release(token)
 
     def __repr__(self):
         state = "" if self.usable else ", released"
@@ -74,5 +76,6 @@ def dataset(X, y, missing_mask=None):
     too large a dataset is a MemoryError saying so.  Stop works during
     the copy.  Returns a Dataset.
     """
-    token = _k.dataset(X, y, missing_mask)
+    import _skltree
+    token = _skltree.dataset(X, y, missing_mask)
     return Dataset(token, X.shape[0], X.shape[1], y.shape[1])

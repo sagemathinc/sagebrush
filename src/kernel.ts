@@ -138,6 +138,9 @@ export function installKernel(args: string[], uninstall = false): number {
       let run = launcher();
       if (bundle) {
         copyFileSync(bundle, join(dir, "sagebrush.cjs"));
+        // (and the file beside it that it reads the packs' modules from: src/runtime/algos-modules.ts)
+        const packs = (globalThis as any).__SAGEBRUSH_ALGOS_SIDE__?.file, from = packs && join(dirname(bundle), packs);
+        if (from && existsSync(from)) copyFileSync(from, join(dir, packs));
         run = [process.execPath, join(dir, "sagebrush.cjs")];
       }
       const kernel = {

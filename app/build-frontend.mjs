@@ -12,7 +12,9 @@
 // the chunk this worker was built with", the app workflow from 5ba5afdd on).
 // The pinned zone data (web/tzdata-chunks.mts) is checked the same way: the
 // index the worker names, by its SHA-256, and each pack of zones the index
-// names, by its own, with nothing else in lib/tzdata.
+// names, by its own, with nothing else in lib/tzdata.  So are the packs' files
+// (web/algos-chunk.mts): the index the worker names, and each area's module and
+// each Python file the index names, with nothing else in lib/algos.
 //
 //   node app/build-frontend.mjs              build app/dist, then check it
 //   node app/build-frontend.mjs --check DIR  check DIR only (web/test-app-frontend.mjs)
@@ -38,7 +40,6 @@ if (!checkOnly) {
     "sagebrush-nd.wasm",
     "sagebrush-mp.wasm",
     "sagebrush-skltree.wasm",
-    "sagebrush-algos.wasm",
     "sagebrush-console.js",
     "sagebrush-math.js",
     "output-shell-math.js",
@@ -192,9 +193,35 @@ if (tzRef) {
     if (!zones) bad.push(`${file}: the zone data's index names no zone`);
   }
 }
+// The packs' files: the index the worker's manifest names ({file:
+// "lib/algos/index-<sha256>.json", sha256: ...}) with that SHA-256, and each
+// file it names (lib/algos/<sha256>.wasm, an area's module, and .json, a
+// Python file) with its own
+const packRef = worker.match(/algos:\s*\{\s*file:\s*"(lib\/algos\/index-[0-9a-f]{64}\.json)",\s*sha256:\s*"([0-9a-f]{64})"/);
+const packFiles = new Set();
+if (!packRef && /lib\/algos\/index-/.test(worker)) bad.push("the worker names the packs' index without its SHA-256 (has web/lib-lazy.ts's manifest changed shape?)");
+if (packRef) {
+  const [, file, want] = packRef;
+  packFiles.add(file);
+  const p = join(out, file);
+  if (!existsSync(p)) bad.push(`${file}: missing from app/dist`);
+  else if (sha256(readFileSync(p)) !== want) bad.push(`${file}: not the bytes the worker was built with`);
+  else {
+    const { areas = {}, python = {} } = JSON.parse(readFileSync(p, "utf8"));
+    if (!Object.keys(areas).length || !Object.keys(python).length) bad.push(`${file}: the packs' index names no module or no Python file`);
+    for (const [names, type] of [[areas, "wasm"], [python, "json"]]) for (const [name, h] of Object.entries(names)) {
+      const f = `lib/algos/${h}.${type}`, q = join(out, f);
+      packFiles.add(f);
+      if (!existsSync(q)) bad.push(`${f} (${name}): missing from app/dist`);
+      else if (sha256(readFileSync(q)) !== h) bad.push(`${f} (${name}): not the bytes the packs' index names`);
+    }
+  }
+}
 for (const f of readdirSync(join(out, "lib"))) {
   if (f === "tzdata" && statSync(join(out, "lib", f)).isDirectory()) {
     for (const g of readdirSync(join(out, "lib", f))) if (!tzFiles.has(`lib/tzdata/${g}`)) bad.push(`lib/tzdata/${g}: in app/dist but not the worker's`);
+  } else if (f === "algos" && statSync(join(out, "lib", f)).isDirectory()) {
+    for (const g of readdirSync(join(out, "lib", f))) if (!packFiles.has(`lib/algos/${g}`)) bad.push(`lib/algos/${g}: in app/dist but not the worker's`);
   } else if (!named.has("lib/" + f)) bad.push(`lib/${f}: in app/dist but not the worker's`);
 }
 // Every file of the page's that its HTML or scripts name (its modules,

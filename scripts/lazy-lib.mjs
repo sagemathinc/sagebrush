@@ -20,6 +20,8 @@ export function isLazyLib(p) {
 // familyOf's rule names theirs).  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
 export const LAZY_FAMILIES = {
+  // (the packs' Python files, imported by the functions that use them)
+  packs: ["_packs/"],
   "magma-more": ["_magma_coeffpoly.py", "_magma_constructors.py", "_magma_ffmore.py", "_magma_matrix.py", "_magma_mpoly.py"],
   "magma-universe": ["_magma_universe.py"],
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],

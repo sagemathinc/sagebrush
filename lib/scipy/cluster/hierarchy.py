@@ -9,7 +9,6 @@ fcluster's 'monocrit' criteria, DisjointSet.
 import warnings
 
 import numpy as np
-import _algos
 from scipy.spatial import distance
 
 __all__ = ["ClusterNode", "ClusterWarning", "average", "centroid", "complete", "cophenet", "correspond", "fcluster",
@@ -38,25 +37,42 @@ def _done(r):
     return r
 
 
+def _packs():
+    # (the kernels' code, which a page fetches: only where one is called, so that what needs none works without a connection)
+    import _algos
+    return _algos
+
+
 def _floats(a):
     a = np.asarray(a, dtype=np.float64)
     return np.ascontiguousarray(a) if a.ndim else a  # (ascontiguousarray makes a number an array of one)
 
 
 def _tree(op, Z, t=0, extra=None):
-    return _done(_algos.tree(op, _floats(Z), float(t), None if extra is None else _floats(extra)))
+    # arrays: the linkage matrix and, for op 2 the inconsistencies, for op 7 the condensed distances; the operations are
+    # those of engine/algos-cluster/src/hierarchy.rs, TREE.  Gives an array; op 7 the matrix and the sum
+    got = _done(_packs().call("cluster", "tree", (_floats(Z), None if extra is None else _floats(extra)), (op, float(t))))
+    return got[0] if len(got) == 1 else got
+
+
+def _admit(n, merges, order):
+    """refuse a clustering of n points, the ordering of its leaves or both before their distances are computed"""
+    pairs = n * (n - 1) // 2
+    if merges:
+        _packs().room("cluster", "linkage", (pairs,), (n, 0, 0))
+    if order:
+        _packs().room("cluster", "tree", (4 * (n - 1), pairs), (7, 0))
 
 
 def _condensed(y, metric, merges=True, order=False):
-    """the condensed distances of observations or of a condensed vector, finite; refused before they are computed if
-    there is no room for the merges or the order of the leaves"""
+    """the condensed distances of observations or of a condensed vector, finite"""
     if y.ndim == 1:
         distance.is_valid_y(y, throw=True, name="y")
     elif y.ndim == 2:
         if (y.shape[0] == y.shape[1] and np.allclose(np.diagonal(y), 0) and np.all(y >= 0) and np.allclose(y, y.T)):
             warnings.warn("The symmetric non-negative hollow observation matrix looks suspiciously like an "
                           "uncondensed distance matrix", ClusterWarning, stacklevel=3)
-        _algos.admit(len(y), merges, order)
+        _admit(len(y), merges, order)
         y = distance.pdist(y, metric)
     else:
         raise ValueError("`y` must be 1 or 2 dimensional.")
@@ -80,7 +96,8 @@ def linkage(y, method="single", metric="euclidean", optimal_ordering=False):
     if method in _EUCLIDEAN and metric != "euclidean" and y.ndim == 2:
         raise ValueError(f"`method={method}` requires the distance metric to be Euclidean")
     y = _condensed(y, metric, True, optimal_ordering)
-    Z = _done(_algos.linkage(y, distance.num_obs_y(y), 0, _METHODS[method]))
+    # (the condensed distances; the numbers of points and of dimensions, 0 for distances, and the method: the merges)
+    Z, = _done(_packs().call("cluster", "linkage", (y,), (distance.num_obs_y(y), 0, _METHODS[method])))
     return optimal_leaf_ordering(Z, y) if optimal_ordering else Z
 
 
@@ -328,7 +345,7 @@ def fclusterdata(X, t, criterion="inconsistent", metric="euclidean", depth=2, me
     X = _floats(X)
     if X.ndim != 2:
         raise TypeError("The observation matrix X must be an n by m array.")
-    _algos.admit(len(X), True, False)
+    _admit(len(X), True, False)
     Z = linkage(distance.pdist(X, metric=metric), method=method)
     return fcluster(Z, criterion=criterion, depth=depth, R=inconsistent(Z, d=depth) if R is None else R, t=t)
 

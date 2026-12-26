@@ -1,6 +1,18 @@
 [workspace]
 resolver = "2"
-members = ["interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree", "algos", "algo-host", "algo-diffevol", "algo-diffevol-check", "algo-linkage", "algo-linkage-check", "algo-kmeans", "algo-kmeans-check"]
+members = [
+    "interrupt", "ledger", "par", "bigint", "ball", "arith", "mpoly", "group", "galois", "sym", "modsym", "hmf", "ap", "poly", "classgroup", "flint", "oracle", "cli", "py", "node", "web", "raster", "wasmheap", "growth-probe", "nd", "mp", "glibm", "primes", "lfun", "wire", "skltree",
+    # the packs' kernels and their modules (engine/algo-host/areas.json), a line each, in order
+    "algo-diffevol",
+    "algo-diffevol-check",
+    "algo-host",
+    "algo-kmeans",
+    "algo-kmeans-check",
+    "algo-linkage",
+    "algo-linkage-check",
+    "algos-cluster",
+    "algos-optimize",
+]
 
 # Unsafe code is the trusted boundary of the engine ledger's safe-Rust proof
 # (no-cliffs C-2c-ii scope r4 section 1.3): denied everywhere; each existing

@@ -1,9 +1,9 @@
 [package]
-name = "sagebrush-algos"
+name = "sagebrush-algos-cluster"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-description = "Sagebrush's clustering and minimization kernels, a wasm32 module of its own (wasm/sagebrush-algos.wasm), loaded at the first call"
+description = "Sagebrush's clustering kernels, a wasm32 module of its own, loaded at the first call"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -11,7 +11,6 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
-diffevol = { path = "../algo-diffevol" }
 kmeans = { path = "../algo-kmeans" }
 linkage = { path = "../algo-linkage" }
 

@@ -9,8 +9,8 @@
 // a second implementation would be a second set of bits to keep equal, so where WebAssembly is off the call
 // says so.
 //
-// What this module and that of the clustering and minimization kernels (engine/algos, wasm/sagebrush-algos.wasm) have in
-// common is here too: src/runtime/algos.ts runs those, in instances of its own.
+// What this module and those of the packs' kernels (engine/algos-<area>) have in common is here too: src/runtime/algos.ts runs
+// those, in instances of its own.  Neither file is in what a page starts with (src/runtime/algos-load.ts).
 //
 // Memory (§6, LIMITS' L1-L3): two bounds, checked before anything is allocated (`room`):
 // - one instance's memory (its committed bytes, memory.size, and the call's growth) by WebAssembly's address space, 4 GiB;
@@ -33,7 +33,8 @@
 import { assetBytes } from "./wasm-asset";
 import * as Obj from "./object";
 import * as O from "./ops";
-import { memoryGuard, newBuiltinModule } from "./modules";
+import { memoryGuard } from "./modules";
+import { areaBytes } from "./algos-modules";
 import { INTR, INTR_CTRL_C } from "./interrupt";
 import { initialMemory, moduleAllowance } from "./engine";
 import { ARRAY_LIMITS, NDArray } from "./numpy";
@@ -67,31 +68,50 @@ const ADDRESS_SPACE = 2n ** 32n;
 const FRESH_RATIO = 4;
 const WHO = "the decision-tree kernel";
 
-/** A module of kernels, compiled at its first use: its bytes' place (wasm-asset.ts), and then the module and the memory
+/** A module of kernels, compiled at its first use: its file's name and its bytes, and then the module and the memory
  * a new instance has before any call. */
 export interface KernelModule {
-  readonly key: string;
   readonly file: string;
-  readonly name: string;
+  readonly bytes: () => Uint8Array;
   mod: WebAssembly.Module | null;
   start: number;
-  // the memory the instances of src/runtime/algos.ts hold, and that of the ones given up: each module has a bound of
-  // its own, for all its instances together
-  algos: number;
+  readonly held: Held;
+}
+/** The memory the instances of src/runtime/algos.ts hold, and that of the instances given up.  One bound is for all of it:
+ * the decision trees' module has its own, the areas of the packs have one together. */
+interface Held {
+  bytes: number;
   readonly debt: RetiredDebt;
 }
-const kernelModule = (key: string, file: string, name: string): KernelModule => ({ key, file, name, mod: null, start: 0, algos: 0, debt: new RetiredDebt() });
+const nothingHeld = (): Held => ({ bytes: 0, debt: new RetiredDebt() });
+const kernelModule = (file: string, bytes: () => Uint8Array, held: Held): KernelModule => ({ file, bytes, mod: null, start: 0, held });
 /** The decision trees (engine/skltree). */
-export const SKLTREE = kernelModule("SKLTREE", "sagebrush-skltree.wasm", "decision-tree kernel");
-/** Clustering and minimization (engine/algos). */
-export const ALGOS = kernelModule("ALGOS", "sagebrush-algos.wasm", "clustering and minimization kernels");
+export const SKLTREE = kernelModule("sagebrush-skltree.wasm", () => assetBytes("SKLTREE", "sagebrush-skltree.wasm", "decision-tree kernel"), nothingHeld());
+
+const PACKS = nothingHeld(), areas = new Map<string, KernelModule>();
+/** `areaBytes`, with a module that can't be had (no connection, a file missing) as an error of the program's. */
+function fetched(area: string): Uint8Array {
+  try {
+    return areaBytes(area);
+  } catch (e) {
+    return Obj.raise(Obj.T.RuntimeError, String((e as Error)?.message ?? e));
+  }
+}
+/** The module of an area of the packs' kernels (engine/algos-<area>). */
+export function algoModule(area: string): KernelModule {
+  let m = areas.get(area);
+  if (m === undefined) areas.set(area, (m = kernelModule(`engine/algos-${area}`, () => fetched(area), PACKS)));
+  return m;
+}
+/** What the areas hold: the memory of their instances, that of those given up which is still charged, and the number of these. */
+export const algosHeld = (): [number, number, number] => [PACKS.bytes, PACKS.debt.bytes(), PACKS.debt.count];
 
 let K: Kernel | null = null;
 // (the live instance's generation: a token names its instance's; a new instance, never an old one, gets a new one)
 let gen = 0;
 // the live instance's datasets: handle -> bytes
 const live = new Map<number, number>();
-const debt = SKLTREE.debt;
+const debt = SKLTREE.held.debt;
 // the JS bytes this module holds (staging, a copy out in flight): none in this part
 const held = 0;
 
@@ -112,9 +132,7 @@ function wasmOff(): boolean {
 }
 
 // (exported for the tests)
-export function skltreeBytes(m: KernelModule = SKLTREE): Uint8Array {
-  return assetBytes(m.key, m.file, m.name);
-}
+export const skltreeBytes = (): Uint8Array => SKLTREE.bytes();
 
 // (the tests' lower bound, _skltree._test_bound: it can only lower B, never raise it)
 let testBound: bigint | null = null;
@@ -163,8 +181,8 @@ function room(m: KernelModule, what: string, committed: number, grow: bigint, be
 
 /** What everything the module holds comes to: its instances, and the debt of those given up (null: not exact). */
 function holds(m: KernelModule): bigint | null {
-  const d = m.debt.bytes();
-  return Number.isFinite(d) ? BigInt(m.algos) + BigInt(m === SKLTREE && K ? K.memory.buffer.byteLength : 0) + BigInt(d) : null;
+  const d = m.held.debt.bytes();
+  return Number.isFinite(d) ? BigInt(m.held.bytes) + BigInt(m === SKLTREE && K ? K.memory.buffer.byteLength : 0) + BigInt(d) : null;
 }
 
 /** What `room` refuses, or null. */
@@ -183,7 +201,7 @@ export const pagesFor = (bytes: bigint): bigint => (bytes + BigInt(PAGE - 1)) / 
 function compiled(m: KernelModule, who: string): WebAssembly.Module {
   if (wasmOff()) Obj.raise(Obj.T.RuntimeError, `${who} WebAssembly, which is turned off here`);
   if (m.mod === null) {
-    const bytes = skltreeBytes(m);
+    const bytes = m.bytes();
     const m0 = initialMemory(bytes);
     if (m0 === null) Obj.raise(Obj.T.SystemError, `${m.file} has no plain memory of its own`);
     m.start = m0;
@@ -192,16 +210,14 @@ function compiled(m: KernelModule, who: string): WebAssembly.Module {
   return m.mod;
 }
 
-/** The memory a new instance of a module has before any call (the module compiled for `who`). */
-export const algoStart = (m: KernelModule, who: string): number => (compiled(m, who), m.start);
-
-/** For src/runtime/algos.ts: a new instance of a module, admitted, with `host` as its callback. */
-export function algoInstance(m: KernelModule, who: string, host: (...args: number[]) => number): WebAssembly.Instance {
-  compiled(m, who);
-  const what = "A new instance of the clustering and minimization kernels";
-  algoRoom(m, what, 0, BigInt(m.start), 0n);
+/** For src/runtime/algos.ts: a new instance of a module, admitted beside `beside` bytes of arrays, with `host` as its
+ * callback. */
+export function algoInstance(m: KernelModule, host: (...args: number[]) => number, beside: bigint): WebAssembly.Instance {
+  compiled(m, "This function needs");
+  const what = "A new instance of a WebAssembly module";
+  algoRoom(m, what, 0, BigInt(m.start + TABLE_PAGES * PAGE), beside);
   const made = instance(what, m, { interrupted: () => 0, algo_host: host });
-  m.algos += m.start;
+  m.held.bytes += m.start;
   return made;
 }
 
@@ -215,7 +231,9 @@ function instance(what: string, m: KernelModule, sagebrush: Record<string, any>)
   }
 }
 
-export const WHO_ALGOS = "the clustering and minimization kernels";
+/** The pages an instance may take to answer what its table has (algos.ts), beside any call. */
+export const TABLE_PAGES = 4;
+export const WHO_ALGOS = "Sagebrush's WebAssembly modules";
 
 /** For src/runtime/algos.ts: refuse (the explained MemoryError) unless its instance of a module that has
  * `committed` bytes may take `grow` more, for a call with `beside` bytes of arrays outside it. */
@@ -239,13 +257,13 @@ export function algoLeft(m: KernelModule, committed: number, beside: bigint): bi
 
 /** An instance of algos.ts has grown from `before` bytes to `after`. */
 export function algoGrown(m: KernelModule, before: number, after: number) {
-  m.algos += after - before;
+  m.held.bytes += after - before;
 }
 
 /** An instance of algos.ts is given up: its memory is charged until it is collected. */
 export function algoRetired(m: KernelModule, memory: WebAssembly.Memory) {
-  m.algos -= memory.buffer.byteLength;
-  m.debt.retire(memory);
+  m.held.bytes -= memory.buffer.byteLength;
+  m.held.debt.retire(memory);
 }
 
 function kernel(): Kernel {
@@ -427,10 +445,11 @@ function state(): any {
   return Obj.tuple([gen, K ? K.memory.buffer.byteLength : 0, live.size, K ? K.skt_live_bytes() : 0, debt.bytes(), debt.count, Number(skltreeBound())]);
 }
 
-newBuiltinModule("_skltree", (m) => {
+/** The module `_skltree`. */
+export function fill(m: any) {
   m.dataset = Obj.builtin(dataset, "dataset", Obj.sig(["X", "y", "missing_mask"]));
   m.release = Obj.builtin(release, "release");
   m.usable = Obj.builtin(usable, "usable");
   m._state = Obj.builtin(state, "_state");
   m._test_bound = Obj.builtin((bytes: any) => ((testBound = bytes === null ? null : BigInt(bytes)), null), "_test_bound");
-});
+}

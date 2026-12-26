@@ -5,9 +5,12 @@ master's CI commits it after the merge. Where an earlier section says a pull req
 fails a run, section 13 replaces it.
 
 **Since the clustering and minimization kernels (Dec 2026) there are seven modules:** `sagebrush-algos.wasm`, built by
-`scripts/build-algos.mjs` (engine/algos), has SciPy's hierarchical clustering and differential evolution, and k-means. A
-page downloads a module whole at the first call of any kernel in it, so one module holds at most about 150 KB compressed;
-kernels beyond that go into another.
+`scripts/build-algos.mjs`, holds the packs' kernels (clustering, optimization and further areas). It is one pinned file, but
+nobody downloads it: inside is a module for each area (the crates engine/algos-<area>, named in
+`engine/algo-host/areas.json`), each in a custom section of its own (`scripts/algos-archive.mjs`). The web build writes each
+to `lib/algos/<sha256>.wasm`, which a page fetches at the first call of one of its kernels, so a module stays under about
+300 KB compressed; the command line has them, compressed, in `sagebrush-algos.bin` beside its bundle. A further kernel or
+area changes nothing in the pins' module set, CI or the build scripts.
 
 **Since the browser cloud core (Dec 2026) there were six** (`sagebrush-cloud-core.wasm`, built by
 `scripts/build-cloud-core.mjs` from `cloud-core/`, its own crate with the same pinned toolchain; see section 13,
