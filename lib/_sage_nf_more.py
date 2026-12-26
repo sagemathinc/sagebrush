@@ -6,8 +6,8 @@ import math as _math
 from fractions import Fraction as _F
 
 from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField, _RationalValue, _cyclo_maps, _cyclo_order,
-                      _cyclotomic, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial, _nf_embedded, _real_order,
-                      _prime_divisors, _refuse_inexact, _sa)
+                      _cyclotomic, _cyclotomic_coordinates, _inexact_number, _is_algebraic, _is_expression, _is_rational_polynomial,
+                      _nf_embedded, _real_order, _prime_divisors, _refuse_inexact, _sa)
 
 
 def _with_inexact(a, b, op, rev=False):
@@ -249,6 +249,33 @@ def _quadratic_parts(x):
         # (sqrt(-h0) as it is)
         return x._c[0], x._c[1] * s, -h0
     return x._c[0] - x._c[1] * h1 / 2, x._c[1] * s / 2, D
+
+
+def _hash(x):
+    """The hash of an irrational element x: equal elements of different cyclotomic fields hash alike, by their
+    coordinates in the smallest cyclotomic field holding them (Sage's zeta9^3 and zeta3 are equal with different
+    hashes, audit B1356), and a + b*i as the built-in a + b*I it equals (I in {j} for j^2 = -1, as in Sage)."""
+    if hasattr(x._K, "_cyclotomic_order") and _cyclo_order(x._K) is None:
+        return hash(_cyclotomic_coordinates(x))  # (Magma mode's cyclotomic fields)
+    K, c = x._K, x._c
+    n = _cyclo_order(K)
+    if n is not None:
+        n, c = _cyclo_lowest(n, c)
+        if n != 4:
+            return _embedded_hash(x)
+        a, b = c
+    else:
+        if not _nf_embedded(K):
+            return hash(tuple(c))
+        if K._n != 2:
+            return _embedded_hash(x)
+        a, b, D = _quadratic_parts(x)
+        r = _rational_root(-D) if D < 0 else None
+        if r is None:
+            return _embedded_hash(x)
+        b = b * r
+    from _sage_expr import _gaussian_hash
+    return _gaussian_hash(_F(a), _F(b))
 
 
 # The largest order of a cyclotomic field in which a constant of SR is computed.

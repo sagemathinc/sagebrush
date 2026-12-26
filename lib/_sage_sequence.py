@@ -62,6 +62,10 @@ def _universe(items):
         # (equal spaces need not be one object: no element changes, as in Sage)
         if u is v or type(u) is type(v) and u == v:
             continue
+        # (I, whose parent is a field of its own, is in SR beside anything else)
+        u, v = (SR if type(c) is type(SR(0)) else p for c, p in ((pairs[i - 1], u), (items[i], v)))
+        if u is v:
+            continue
         common = _common_parent(u, v, symbolic)
         if common is None:
             return _objects

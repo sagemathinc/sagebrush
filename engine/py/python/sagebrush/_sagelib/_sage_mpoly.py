@@ -891,6 +891,17 @@ class MPolynomialRing_(_ParentMethods):
             (s, s*u, True, z)
             sage: A(B(s)), A['s','z'](s).degree()
             (s, 0)
+
+        In a ring over SR a polynomial over another ring becomes a constant, as in Sage: SR['x,y'](x*y + 1) has degree 0,
+        while (x*y + 1).change_ring(SR) keeps the variables::
+
+            sage: S = SR['x,y']; x, y = ZZ['x,y'].gens(); S(x*y + 1), S(x*y + 1).degree(), (x*y + 1).change_ring(SR).degree()
+            (x*y + 1, 0, 2)
+            sage: x == S.gen(0), x + S.gen(0)
+            (False, x + x)
+
+        ::
+
             sage: f = PolynomialRing(ZZ, 2, 'x,y')({(i, 0): 1 for i in range(1000)})
             sage: PolynomialRing(ZZ, 1100, 'z')(f)  # sagebrush only
             Traceback (most recent call last):
@@ -1047,6 +1058,34 @@ def _ring_kind(R):
 
 
 _ALGEBRAIC = ("_AlgebraicField", "_AlgebraicRealField")
+
+
+def _numbers_beside_symbols(A, B):
+    """Whether one of the base rings is SR and the other a real or complex field, AA or QQbar.  Polynomials in the same
+    variables over them are equal when their coefficients are, as in Sage; over ZZ, QQ or a number field the polynomial
+    beside one over SR is a constant there (_map_vars).
+
+    EXAMPLES::
+
+        sage: X = SR['x,y'].gen(0); [B['x,y'].gen(0) == X for B in (RR, CC, AA, QQbar, ZZ, QQ, QuadraticField(2, 'b'))]
+        [True, True, True, True, False, False, False]
+    """
+    if getattr(A, "_symbolic_ring", False):
+        A, B = B, A
+    return bool(getattr(B, "_symbolic_ring", False)) and (_ring_kind(A) in ("real", "complex") or type(A).__name__ in _ALGEBRAIC)
+
+
+def _varies_over_symbols(f, g):
+    """Whether one of f and g is over SR and has a variable, and the other is over a ring where it would be a constant of
+    SR (_map_vars): they aren't equal, which needs no conversion.
+
+    EXAMPLES::
+
+        sage: x = ZZ['x,y'].gen(0); S = SR['x,y']; X = S.gen(0); x == X, X == x, x == S(x), x - x == X - X
+        (False, False, True, True)
+    """
+    F, G = (getattr(p._ring._base, "_symbolic_ring", False) for p in (f, g))
+    return bool(F) != bool(G) and not (f if F else g).is_constant()
 
 
 def _base_coerces(S, B):
@@ -1265,8 +1304,10 @@ def _map_vars(f, R, convert=False):
     ring's names are R's and it has no more generators (ZZ['z', 'x'](x) is
     z, as in Sage; arithmetic and == still match names)."""
     S = f._ring
-    if getattr(R._base, "_symbolic_ring", False) and not getattr(S._base, "_symbolic_ring", False) and S.characteristic():
-        raise TypeError("no conversion of a polynomial over %s to one over the Symbolic Ring" % S._base)
+    if getattr(R._base, "_symbolic_ring", False) and not getattr(S._base, "_symbolic_ring", False):
+        if S.characteristic():
+            raise TypeError("no conversion of a polynomial over %s to one over the Symbolic Ring" % S._base)
+        return R(R._base(f))  # (through SR, as Sage: a constant, whose x isn't R's variable x)
     _admit_conversion(len(f._d), R, S._n)
     # the target's names by position, once: linear in the two arities (a
     # list search per name was quadratic: adding zero ideals over rings of
@@ -2900,6 +2941,11 @@ class MPolynomial:
         elif type(o) in (float, complex) and (_ring_kind(self._ring._base) in ("mod", "ff") or type(self._ring._base).__name__ == "RingExtension_ff"):
             # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
             return o == 0 and not self
+        elif isinstance(o, MPolynomial) and o._ring._names == self._ring._names and _numbers_beside_symbols(self._ring._base, o._ring._base):
+            SR = _sa().SR
+            return self.change_ring(SR) == o.change_ring(SR)
+        elif isinstance(o, MPolynomial) and _varies_over_symbols(self, o):
+            return False
         else:
             t = self._pair(o, "==")
             if not t:
@@ -3003,8 +3049,9 @@ class MPolynomial:
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Finite Field of size 7'
         """
         R = self._ring
+        from _sage_poly import _zero_matrix
         new = {R._var_index(k): v for k, v in kwds.items()}
-        if fixed:
+        if fixed and not _zero_matrix(fixed):
             new.update(_fixed_values(R, fixed))
         # (over the other rings the result is where the values and the coefficients meet, as in Sage)
         F = _nested(R._base)
@@ -6264,6 +6311,9 @@ def _quotient(a, b):
     RR(2) is in RR)."""
     if isinstance(b, MPolynomial) and b.is_constant() and isinstance(a, MPolynomial):
         return a / b.constant_coefficient()
+    if type(a).__name__ == "_TowerPolynomial" and _over_symbols(a) and type(b).__name__ not in ("FractionFieldElement", "MFraction"):
+        # (a value keeps its denominator, as Sage: t/2 in the fractions over SR[t], where the operation t/2 gives 1/2*t)
+        return a.parent().fraction_field()(a, b)
     if not (isinstance(a, (int, _F)) and isinstance(b, (int, _F))):
         return a / b
     return _sa().QQ(_F(a) / _F(b))
