@@ -2488,12 +2488,9 @@ class NumberFieldElement(_RationalValue):
         if type(e) is not int:
             if type(e) is _F or isinstance(e, str):
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (self._K, type(e)))
-            if isinstance(e, float) or _sa()._real_kind(e) is not None:
-                # (a real exponent, 2.0 too, as Sage)
-                if self._K._emb is None and not (e == e and abs(e) != float("inf") and e == int(e)):
-                    raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'"
-                                    % (self._K, type(e) if type(e) is float else _sa().parent(e)))
-                raise NotImplementedError("non-integral exponents not supported")
+            if _inexact_number(e):
+                from _sage_nf_numeric import power
+                return power(self, e)
             e = _exact_int(e, "an exponent")
         if e < 0:
             return (~self) ** (-e)

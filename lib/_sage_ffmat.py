@@ -237,10 +237,8 @@ def _meet(a, b):
 def _embedded_field(K, P):
     """The numerical field P, or its complex one for a field that is not real, where the number field K meets it
     by its embedding; None without one."""
-    nf = _sys.modules["_sage_nf"]
-    if not nf._nf_embedded(K):
-        return None
-    return P if nf._more()._nf_real(K) else _complexified(P)
+    from _sage_nf_numeric import meeting_field
+    return meeting_field(K, P)
 
 
 def _numerical_pair(a, b):
@@ -588,11 +586,14 @@ def _admit(B, o):
         return None
     if not _strict_base(B):
         k = _num_kind(B)
-        if k is not None and not isinstance(o, int) and _mod_ring(_scalar_parent(o)):
+        P = _scalar_parent(o) if k is not None and not isinstance(o, int) else None
+        if _mod_ring(P):
             # (an element of GF(q) or Z/n meets no real or complex field in
             # Sage: vector(RR, [1, 0]) * GF(5)(2) is its TypeError; B(o) made
             # it the real number 2.0)
             return None
+        if _nf_ring(P):
+            return None  # _pushout checks the place even for rational elements
         if k is not None and not k[0] and _complex_kind(o) is not None:
             # (a complex number meets a real numerical matrix in the complex
             # field, CDF(0)*matrix(RDF, ...) over CDF as Sage: _pushout; not
@@ -662,6 +663,8 @@ def _pushout(B, o):
                 return None
             return _vector_pushout(B, P)
         k, c = _num_kind(B), _complex_kind(o)
+        if k is not None and _nf_ring(P := _scalar_parent(o)):
+            return _embedded_field(P, B)
         if k is None or k[0] or c is None:
             return None
         import _sage_rdf
@@ -921,10 +924,8 @@ def _vector_pushout(R, S):
         sage: K = QuadraticField(2)
         sage: (vector(QQ, [1, 2]) + vector(K, [1, 1])).parent()
         Vector space of dimension 2 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
-        sage: vector(RDF, [1, 2]) + vector(K, [1, 1])  # sagebrush only (Sage: (2.0, 3.0))
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: vectors over Real Double Field and Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? are not available together in sagebrush yet
+        sage: vector(RDF, [1, 2]) + vector(K, [1, 1])
+        (2.0, 3.0)
     """
     if R is S or R == S:
         return R
@@ -1095,10 +1096,7 @@ def _coefficients_meet(R, S):
     if set(classes) != {"nf", "num"}:
         return _meet_ring(R, S)
     K, N = (R, S) if classes[0] == "nf" else (S, R)
-    import _sage_nf
-    if not _sage_nf._nf_embedded(K):
-        return None
-    return N if _sage_nf._more()._nf_real(K) else _complexified(N)
+    return _embedded_field(K, N)
 
 
 def _poly_meet(R, S):
@@ -2327,6 +2325,11 @@ class FFVector:
         already in it."""
         P, B = _sa().parent(o), self._base
         kb, kp = _inexact_kind(B), _inexact_kind(P)
+        if kb is not None and _nf_ring(P):
+            K = _embedded_field(P, B)
+            if K is None:
+                raise TypeError("the vector scalar needs a numerical embedding")
+            return K, (self if K is B else FFVector(K, self._e)), K(o)
         if kb is None or kp is None:
             return None
         (cb, db, pb), (cp, dp, pp) = kb, kp

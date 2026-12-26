@@ -959,7 +959,8 @@ class AlgebraicNumber:
         d = 20
         while True:
             re, im, err = self._ball(d)
-            c = _CIv(_Iv._around(re, err), _ZERO if self._is_real_gen() else _Iv._around(im, err))
+            real = self._is_real_gen() or abs(im) <= err and self._is_real()
+            c = _CIv(_Iv._around(re, err), _ZERO if real else _Iv._around(im, err))
             if _civ_narrow(c) or d >= 200:
                 return c
             d *= 2

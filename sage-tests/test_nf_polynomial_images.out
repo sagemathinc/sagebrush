@@ -1,0 +1,42 @@
+(Complex Field with 53 bits of precision, -0.6299605249, 3.091123636)
+(Real Field with 53 bits of precision, 1.4142135624, 0.0)
+(Complex Field with 53 bits of precision, -0.793700526, -1.374729637)
+(Real Field with 53 bits of precision, -1.4142135624, 0.0)
+(Complex Double Field, 4.4801579002, 4.3644945439)
+(<class 'complex'>, -3.0, 5.0)
+(<class 'float'>, 5.4142135624, 0.0)
+0.000000000000000
+0.0
+0.000000000000000
+Complex Field with 71 bits of precision
+Complex Double Field
+Complex Field with 53 bits of precision
+[1.00000000000000*I, -1.00000000000000]
+[0.000000000000000, 1.00000000000000*I]
+[2.0 + 1.0*I, -1.0]
+[2.0*I, 2.0]
+[0.500000000000000*I, 0.500000000000000]
+Complex Double Field
+[0.000000000000000, 0.000000000000000, 1.00000000000000]
+Complex Double Field
+Complex Double Field
+TypeError
+TypeError
+TypeError
+TypeError
+[1.0*I, 1.0]
+Complex Double Field
+[3.00000000000000*I, 3.00000000000000]
+Complex Double Field
+[0.0, 1.0*I, 1.0]
+Complex Field with 73 bits of precision
+Complex Double Field
+4
+TypeError
+Fraction Field of Univariate Polynomial Ring in Y over Complex Double Field
+Fraction Field of Univariate Polynomial Ring in Y over Complex Field with 53 bits of precision
+Fraction Field of Univariate Polynomial Ring in Y over Complex Double Field
+TypeError
+TypeError
+Complex Double Field
+Complex Field with 53 bits of precision

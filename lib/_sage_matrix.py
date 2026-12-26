@@ -2695,10 +2695,11 @@ class Matrix:
         if self._base is _sa().SR and _inexact_parent(other) is not None and (F := _scalar_field(other)) is not None:
             # (matrix([[a, 1]]) for a in a number field: over the field)
             M = _ffmat()._nf()._nf_view(self)
-            if M is self or not _sys.modules["_sage_nf"]._nf_embedded(M.base_ring()):
-                return (None if M is self else M), other
-            real = _sys.modules["_sage_nf"]._more()._nf_real(M.base_ring())
-            return M.change_ring(F if real else _ffmat()._complexified(F)), other
+            if M is self:
+                return None, other
+            from _sage_nf_numeric import meeting_field
+            P = meeting_field(M.base_ring(), F)
+            return (M if P is None else M.change_ring(P)), other
         if self._base not in (_sa().ZZ, _sa().QQ):
             return None, other
         F = _scalar_field(other)

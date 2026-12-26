@@ -159,8 +159,8 @@ x^2 + x | Univariate Polynomial Ring in x over Number Field in a with defining p
 2*x | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
 TypeError
 a*x + 1 | Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 - 5 with a = 2.236067977499790?
-TypeError
-TypeError
+ValueError
+ValueError
 NotImplementedError
 NotImplementedError
 NotImplementedError

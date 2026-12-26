@@ -73,14 +73,13 @@ def _module_residue_action(K, scalar, divide, matrix):
 def _with_inexact(a, b, op, rev=False):
     from _sage_qqbar import _apply, _exact_of_inexact
     from _sage_matrix import _inexact_parent
-    from _sage_ffmat import _complexified
-    if not _nf_embedded(a._K):
-        return _refuse_inexact(a, b, op, rev)
-    P = _inexact_parent(b)
-    if P is None:
+    from _sage_nf_numeric import meeting_field, _native
+    B = _inexact_parent(b)
+    if B is None:
         return NotImplemented
-    if not _nf_real(a._K):
-        P = _complexified(P)
+    P = meeting_field(a._K, B)
+    if P is None:
+        return _refuse_inexact(a, b, op, rev)
     x, y = _algebraic(a), _exact_of_inexact(b)
     if y is False or op == "/" and not (x if rev else y):
         result = _apply(op, P(x), P(b), rev)
@@ -95,22 +94,15 @@ def _with_inexact(a, b, op, rev=False):
             return complex(signs.real if not q or not b.real else z.real,
                            signs.imag if not q or not b.imag else z.imag)
         return z
-    if type(b) is float and P is _sa().RDF:
-        return float(result)
-    return result
+    return _native(result, b, P)
 
 
 def _value_beside(a, b):
     """The value of the element a of an embedded field in the field of the inexact number b (RDF for a Python
     float), or in the complex field of its precision where a's field is not real."""
-    sa = _sa()
-    if type(b) in (float, complex):
-        F = sa.CDF if type(b) is complex or not _nf_real(a._K) else sa.RDF
-    else:
-        F = b.parent()
-        if not _nf_real(a._K):
-            import _sage_ffmat
-            F = _sage_ffmat._complexified(F)
+    from _sage_matrix import _inexact_parent
+    from _sage_nf_numeric import _target
+    F = _target(a._K, _inexact_parent(b))
     return F(_algebraic(a))
 
 

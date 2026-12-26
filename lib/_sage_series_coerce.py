@@ -96,6 +96,9 @@ def _embedding_ring(A, B):
     sa = _s._sa()
     if _kind(A) == "inexact" or _kind(B) == "nf":
         A, B = B, A
+    if _kind(A) == "nf" and _kind(B) == "inexact":
+        from _sage_nf_numeric import meeting_field
+        return meeting_field(A, B)
     real = _embedded_real(A) if _kind(A) == "nf" else A is sa.AA
     if real is None:
         return None
@@ -183,6 +186,10 @@ def converter(A, T):
     NotImplementedError for the others (their values under the embedding)."""
     if T is A or not _s._number_field(A) or not embeds(T):
         return T
+    if _kind(T) == "inexact":
+        from _sage_nf_numeric import meeting_field
+        if meeting_field(A, T) is T:
+            return T
     image = None
     if _s._number_field(T):
         try:

@@ -6643,6 +6643,15 @@ class RealIntervalField_:
         if _is_real(x) or hasattr(x, "degree") and _is_real(_layer(x)[1]):
             return False  # (a number of a limited precision has no canonical interval)
         x = _series_value(x)
+        if _is_a(x, _NUMBER_FIELD):
+            from _sage_nf import _nf_embedded, _cyclo_order
+            from _sage_nf_numeric import interval_map
+            if not x._is_rational() or _cyclo_order(x._K) in (1, 2):
+                return False
+            if not (_nf_embedded(x._K) or interval_map(x._K)):
+                return False
+            t = self(x)
+            return t._lo == t._hi
         q = _rational(x)
         if q is not None and not isinstance(x, _F):
             # (a rational number of AA, SR or an embedded number field: by its value)
@@ -6726,10 +6735,8 @@ class RealIntervalField_:
         if t == "_AlgebraicField":
             return False
         if t == "NumberField_absolute":
-            # (Sage's rule for number fields into the interval fields isn't RR's: a real field
-            # without an embedding coerces, the cyclotomic fields of order 1 and 2 don't, and
-            # the elements need a certified enclosure this field's constructor doesn't give)
-            raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, self))
+            from _sage_nf_numeric import interval_map
+            return interval_map(S)
         r = str(S)
         if r.startswith(("Real Field", "Real Double Field", "Complex Field", "Complex Double Field",
                          "Complex Interval Field", "Symbolic Ring")):
@@ -6786,15 +6793,21 @@ class RealIntervalField_:
             sage: RIF(1, 2), RIF(1/3)
             (2.?, 0.3333333333333334?)
         """
+        if y is None and isinstance(x, (tuple, list)) and len(x) == 2 and any(_is_a(t, _NUMBER_FIELD) for t in x):
+            x, y = self(x[0]), self(x[1])
         if y is not None:
             # (the endpoints in either order: RIF(2, 1) is [1, 2], as in Sage)
+            if _is_a(x, _NUMBER_FIELD):
+                x = self(x)
+            if _is_a(y, _NUMBER_FIELD):
+                y = self(y)
             p = self._prec
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
-        z = _embedded_value(x)
-        if z is not None:
-            x = z
+        if _is_a(x, _NUMBER_FIELD):
+            from _sage_nf_numeric import interval_value
+            x = interval_value(x)
         if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
             # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined

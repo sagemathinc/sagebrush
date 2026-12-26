@@ -29,6 +29,14 @@
   "owner": "number fields",
   "reason": "Image validation and enumeration require a number field target."
  },
+ "lib/_sage_nf_relative.py :: _RelativeMaximalOrder :: class _RelativeMaximalOrder: #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_relative.py :: _RelativeMaximalOrder.__repr__ :: return \"Maximal Relative Order in %s\" % self._field #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_nf_relative.py :: _TowerField._absolute_basis :: raise NotImplementedError(\"the generator difference is not primitive\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -44,6 +52,14 @@
   "owner": "Sage number fields",
   "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
  },
+ "lib/_sage_nf_relative.py :: _TowerField.maximal_order :: def maximal_order(self): #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_relative.py :: _TowerField.maximal_order :: return _RelativeMaximalOrder(self) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_nf_relative.py :: _TowerField.polynomial :: raise NotImplementedError(\"specify relative or absolute polynomial\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -53,6 +69,10 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "The relative different is computed only over an absolute base; ideals of a relative base field are not available."
+ },
+ "lib/_sage_nf_relative.py :: _absolute_section :: raise NotImplementedError(\"no section through an intermediate relative field\") from None #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
  },
  "lib/_sage_nf_relative.py :: _composite_fields :: raise NotImplementedError(\"composita with partial splitting\") from e #0": {
   "class": "coverage",
