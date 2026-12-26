@@ -69,7 +69,10 @@ test("inside with() and a formula's data, return() whose function has ended is t
     ...uses.map((use): [string, string] => [made + use, `Error: ${NONE}\n`]),
     ...uses.map((use): [string, string] => [made + `tryCatch({ ${use} }, error = function(e) conditionMessage(e))`, `[1] "${NONE}"\n`]),
     // (a formula's data inside a formula's data; R has a line "Calls:" too)
-    [made + "model.frame(~ nrow(model.frame(~ z)))", `Error: ${NONE}\n`],
+    ...["model.frame", "model.matrix"].flatMap((outer) => ["model.frame(~ z)", "nrow(model.frame(~ z))", "model.matrix(~ z)", "aggregate(mpg ~ z, mtcars, mean)", "with(mtcars, z)"].flatMap((inner): [string, string][] => [
+      [made + `${outer}(~ ${inner})`, `Error: ${NONE}\n`],
+      [made + `tryCatch(${outer}(~ ${inner}), error = function(e) "caught")`, "[1] \"caught\"\n"],
+    ])),
     // (as.list() of a running function's environment)
     ["d <- function(v) function() v; mk <- function() d(return(1)); x <- mk(); g <- function(v) environment(); as.list(g(x()))", `Error: ${NONE}\n`],
   ]);
@@ -437,6 +440,22 @@ print(json.dumps([told(1048576), told(1048577)]))
   assert.deepEqual(JSON.parse(out.split("\n")[0]), [[0, ["ran", ""], 0],
     [1, ["Error: this program, 1.0 MB of source, is too long to be read here", "Not enough memory for this computation.",
       "Reading 1.0 MB of source needs about 269 MB, but Sagebrush can't measure the memory available here (no memory figure), so it doesn't start it."], 0]]);
+});
+
+test("where the memory can't be measured, what is kept for the rest of a program counts for a large operation", { timeout: 240000 }, async () => {
+  // (the fixed limit is 2^28 bytes, a number takes 64 and a character of the rest 256)
+  const out = await own(`import json, _capacity, _rill
+from _rill import mem
+_capacity.effective_guard_bytes = lambda record: None
+rest = "1;" * 50000 + "1"
+def told(numbers):
+    out = []
+    return [_rill.run("x <- numeric(%d)\\n" % numbers + rest, out.append, out.append), "".join(out)[:45], mem.open_bytes()]
+print(json.dumps([told((2 ** 28 - 256 * len(rest)) // 64 + more) for more in (0, 1)]))
+`, 900);
+  const [room, none] = JSON.parse(out.split("\n")[0]) as [number, string, number][];
+  assert.deepEqual([room[0], room[2]], [0, 0], out);
+  assert.deepEqual(none, [1, "Error: cannot allocate vector of size 28.9 Mb", 0]);
 });
 
 test("a long program is refused before anything runs, in words of its own, or runs as a short one does", { timeout: 240000 }, async () => {
