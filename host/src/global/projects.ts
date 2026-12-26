@@ -2,11 +2,15 @@
 // a record of kind "project", signed by a browser of the person's; the id is what chats, notes and threads have, as any tag
 // (`group:<id>`), so who sees and writes to what is decided by nothing new. The same in a host and in the page.
 import type { ToolTable } from "../tools/table.ts";
+import { HANDLE_RE } from "../memory/read.ts";
 import { isSigned, type Kept, PROJECT_ID, tips } from "./records.ts";
 
 /** What a project's record says. Fields that another version knows are kept as they are, in the next version too. */
-export type ProjectData = { name: string; /** taken out of the lists: it has no chats */ gone?: boolean; [later: string]: unknown };
-export type Project = { id: string; name: string; gone?: true };
+export type ProjectData = { name: string; /** taken out of the lists: it has no chats */ gone?: boolean; coordinator?: Coordinator | null; [later: string]: unknown };
+/** The agent that coordinates it (coordinator.ts): its host, its chat there, and what other agents call it. null: there was
+ *  one, and the person took it away. */
+export type Coordinator = { host: string; chat: string; name: string };
+export type Project = { id: string; name: string; gone?: true; coordinator?: Coordinator | null };
 
 /** A new one's id, of 10 random bytes. */
 export const projectId = (random: Uint8Array): string => `pj-${[...random.slice(0, 10).reduce((n, b) => (n << 8n) | BigInt(b), 0n).toString(32).padStart(16, "0")].map((c) => "abcdefghijklmnopqrstuvwxyz234567"[parseInt(c, 32)]).join("")}`;
@@ -15,11 +19,17 @@ export const homeOf = (tags: readonly string[] | undefined): string | undefined 
 
 /** The version that counts, of the records about one id: the last of the person's that no other of theirs comes after. */
 export const projectNow = (l: Kept[]): ProjectData | undefined => tips(l.filter((k) => k.rec.kind === "project" && k.person && isSigned(k.rec.by))).at(-1)?.rec.data as ProjectData | undefined;
+/** One as it should be, or none: a record whose field is something else still names its project. */
+function coordinatorIn(d: ProjectData): { coordinator?: Coordinator | null } {
+  const c = d.coordinator as Record<string, unknown> | null | undefined, is = (x: unknown, re: RegExp): x is string => typeof x === "string" && re.test(x);
+  if (c === undefined) return {};
+  return { coordinator: c && typeof c === "object" && is(c.host, /^[a-z2-7]{26}$/) && is(c.chat, /^[a-z2-7]{16}$/) && is(c.name, HANDLE_RE) ? { host: c.host, chat: c.chat, name: c.name } : null };
+}
 /** The person's projects, by id. What isn't known for the person's here names nothing. */
 export function projectsOf(records: Iterable<Kept>): Map<string, Project> {
   const by = new Map<string, Kept[]>(), out = new Map<string, Project>();
   for (const k of records) if (k.rec.kind === "project") { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
-  for (const [id, l] of by) { const d = projectNow(l); if (d) out.set(id, { id, name: d.name, ...(d.gone ? { gone: true as const } : {}) }); }
+  for (const [id, l] of by) { const d = projectNow(l); if (d) out.set(id, { id, name: d.name, ...(d.gone ? { gone: true as const } : {}), ...coordinatorIn(d) }); }
   return out;
 }
 /** A name as it may be: one line, with nothing in it that can't be seen; "" if nothing is left. */

@@ -54,14 +54,22 @@ A project is a **tag** with an id that never changes (`pj-` and 16 letters) and 
 
 | | |
 |---|---|
-| Its name | a record of kind `project` (`of`: the id; `{name, gone?}`), only ever signed by a browser of the person's. The version that counts is the last of theirs, found from what each comes after, as a note's is |
+| Its name | a record of kind `project` (`of`: the id; `{name, gone?, coordinator?}`), only ever signed by a browser of the person's. The version that counts is the last of theirs, found from what each comes after, as a note's is |
 | Fields a version doesn't know | kept, passed on, and carried into its own next version; 4 KB in all |
 | The project a chat is in | the first of its tags that's a project. The others are what else it reads and writes to |
 | Renamed | one record. Nothing else changes |
+| Its coordinator | one agent of it that the person chose, in the project's window: `coordinator: {host, chat, name}`, or null once there's none any more (`src/global/coordinator.ts`). See below |
 | Its window in the page | its agents, what it gives them and what it doesn't (`web/agents/page/project-page.ts`). It says what this table, Messages between agents and Hosts linked through the relay say: changed with them |
 | Taken out of the lists | `gone`: a version like any other. Its notes and threads stay |
 | A chat dragged in the list | onto a project (its heading or its chats): the same as saving its window with that project and the name it has, or one of its title. Its host decides (`taken`, src/messages/messages.ts); where it refuses, the window opens with why. Onto its own computer's part of the list: out of the project |
 | What agents read | its name, quoted, in place of the id. As a scope they write `project` (the one they're in) or `project:<name>` (`src/global/projects.ts`) |
+
+**The coordinator** hands out the project's work and keeps its overview; the others report to it, and ask it before the person. It's a role its agents are told of, and no right: who may write to whom, what a message is worth (an agent's word, never the person's) and what any agent may do are as without it.
+- Only the person's own record makes one. There's no tool for it, a record that isn't signed is refused, and one signed by a browser that isn't known as theirs changes nothing.
+- It counts while that chat is in the project and has a name there. Its own host looks that up by the chat; another goes by its name, as that host last said who shares the project (`peer.agents`), and asks anew when a project's record comes. While that isn't known, nothing is said.
+- Agents are told with their next message when it's new or another, or there's none any more, and again after their context was compacted; `list_agents` says it too. An open model isn't told: it can't write to other agents.
+- In the page, moving it out of the project or deleting its chat takes it out of the record, and renaming it writes its new name there. Changed elsewhere, the record may name one that has left: then there's none.
+- A host that doesn't know the field keeps it and passes it on.
 
 Notes and threads of a project stay on the host they were written on, as every tag's. Its agents on several hosts write to each other with messages, and to `global`.
 

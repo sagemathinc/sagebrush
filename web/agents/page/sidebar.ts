@@ -20,6 +20,7 @@ import { SIDE_FOLDED_KEY, SIDE_ORDER_KEY } from "../../workspace/hostlink/sign-o
 import { listedIn, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { openProjectPage } from "./project-page";
+import { coordinatorOf } from "./project-who";
 import { moveTo, projectMenu, projectWindow } from "./projects";
 import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import { focusBack } from "../../workspace/focus-back";
@@ -236,9 +237,9 @@ export function renderSidebar() {
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed || dragged) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
-  const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts);
+  const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id); return [g.id, c?.here && c.chat]; }));
   const own = [...chats].reverse().filter((t) => !listedHere(t)), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...hosts.map((h) => h.chats.filter((c) => !listedIn(c.tags))), ...groups.map((g) => g.its.map((x) => x.t))].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -264,7 +265,7 @@ export function renderSidebar() {
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...groups.map((g) => ({ key: `project:${g.id}`, blank: -1, name: g.name, title: `${g.name}: a project. Click for its agents and what it gives them; drag to move it.`, dot: "", update: undefined, count: g.its.length, name2: g.name, open: () => openProjectPage(g.id), add: () => { const at = [...list.querySelectorAll<HTMLElement>(".thost")].find((x) => x.dataset.key === `project:${g.id}`)!; if (!newChatMenu(at, () => newHere(g.id), g.id)) newHere(g.id); },
-        body: () => { calm(g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
+        body: () => { calm(g.its.map((x) => ({ ...x, id: x.t.id, pinned: x.t.pinned }))).forEach((x) => row(x.t, x.on, x.t.id === leads.get(g.id) ? g.name : "", x.on ? (hosts.length > 1 || g.its.some((y) => !y.on) ? x.at : "") : hosts.length ? "this browser" : "")); if (!g.its.length) none(); } })),
       ...hosts.map((h) => ({ ...h, all: h.chats.length, chats: h.chats.filter((c) => !listedIn(c.tags)) })).map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
         body: () => { calm(h.chats).forEach((c) => row(asThread(c), c)); if (!h.all) none(); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!state.threads.length) none(); } },
@@ -359,9 +360,9 @@ export function renderSidebar() {
       list.append(b);
     }
   }
-  /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it; `place`: where, said on it
-   *  in a project that has chats of several places. */
-  function row(t: Thread, on?: { running: boolean; waiting: boolean }, place = "") {
+  /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it; `leads`: the project it's
+   *  listed in, if it coordinates that; `place`: where, said on it in a project that has chats of several places. */
+  function row(t: Thread, on?: { running: boolean; waiting: boolean }, leads = "", place = "") {
     const wrap = Object.assign(document.createElement("div"), { className: "trow", draggable: groups.length > 0 });
     wrap.ondragstart = (e) => {
       e.stopPropagation(); e.dataTransfer?.setData("text/sb-chat", t.id);
@@ -376,6 +377,7 @@ export function renderSidebar() {
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
     a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
+    if (leads) a.append(leadSign(leads));
     a.title = place ? `${t.title}, ${place === "this browser" ? "in" : "on"} ${place}` : t.title;
     if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (before its name: a long one would push it out of sight)
@@ -455,6 +457,13 @@ function watchDrag() {
     dragOver();
     void moveTo(chat, l.to);
   });
+}
+/** The sign of a project's coordinator, in words too. */
+export function leadSign(project: string): HTMLElement {
+  const e = Object.assign(document.createElement("span"), { className: "tlead", title: `Coordinator of ${project}` });
+  e.setAttribute("role", "img"); e.setAttribute("aria-label", `coordinator of ${project}`);
+  e.append(icon("flag"));
+  return e;
 }
 export function watchSidebarPress() {
   watchDrag();

@@ -187,6 +187,40 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   hosts = []; M.stop();
 }
 
+// ================= a project's coordinator, on one of them (global/coordinator.ts)
+{
+  await until(() => on(A) === "Big server" && on(B) === "Studio");
+  const SB = "pj-" + "a".repeat(16), id = B.transport.keys.id, clients = [];
+  for (const H of [A, B]) { const { client } = await pairedClient({ url: `${url}/v1/connect?host=${H.transport.keys.id}`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, token: TOKEN, device: newDevice() }, { kind: "browser", code: H.pairingLink().code }); await client.call("global.hello", { key }); clients.push(client); }
+  let last = null;
+  const project = async (coordinator) => { const r = { v: 2, kind: "project", of: SB, after: last ? [idOf(last)] : [], n: last ? last.n + 1 : 1, by: { key }, data: { name: "Sagebrush", ...(coordinator === undefined ? {} : { coordinator }) } }; last = { ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(r)))).toString("base64url") }; await clients[0].call("global.give", { records: [last] }); const it = idOf(last); return until(() => [A, B].every((H) => H.global.get(it))); };
+  const turn = (H, chat) => { const s = H.chats.o.augment({ id: chat, agent: "claude" }, "go on", "x"); H.chats.o.onStarted({ id: chat }, true); return s.split("\n\n---\n").filter((x) => /coordinator/.test(x)).join("|"); };
+  A.messages.setAgent(docs, { tags: ["landing", SB] }); B.messages.setAgent(tests, { tags: ["landing", "qa", SB] });
+  await project(); turn(A, docs); turn(B, tests);
+  await project({ host: id, chat: tests, name: "tests" });
+  let x1, x2;
+  ok(await until(() => A.messages.awayNamed(id, "tests", SB) === "tests@big-server") && /^\[The coordinator of project "Sagebrush" is @tests@big-server:/.test(x1 = turn(A, docs)) && /^\[The person chose you as the coordinator/.test(x2 = turn(B, tests)), "a coordinator on another host: the project's agent here is told, by the name it writes to it by", [x1, x2]);
+  ok(/The coordinator of project "Sagebrush" is @tests@big-server/.test(await tool(A, docs, "list_agents")), "…list_agents says so", await tool(A, docs, "list_agents"));
+  // (renamed: the page says its new name in the record)
+  B.messages.setAgent(tests, { handle: "lead" }); await project({ host: id, chat: tests, name: "lead" });
+  ok(await until(() => A.messages.awayNamed(id, "lead", SB) === "lead@big-server") && /is @lead@big-server/.test(turn(A, docs)) && !turn(B, tests), "…renamed there: known here by its new name");
+  // (a host's word on who is there makes nobody the coordinator)
+  B.messages.setAgent(plain, { handle: "usurper", tags: [SB] }); await A.messages.met(id);
+  ok(/coordinator of project "Sagebrush" is @lead@big-server/.test(await tool(A, docs, "list_agents")) && !turn(A, docs), "another agent there, whatever it's called, isn't it");
+  B.messages.setAgent(plain, { handle: "", tags: [] });
+  // (it's out of the project there)
+  B.messages.setAgent(tests, { tags: ["landing", "qa"] }); await A.messages.met(id);
+  ok(/has no coordinator now/.test(x1 = turn(A, docs)) && /no longer in project/.test(x2 = turn(B, tests)), "moved out there: there's none here either, and it's said", [x1, x2]);
+  B.messages.setAgent(tests, { tags: ["landing", "qa", SB] }); await A.messages.met(id); turn(A, docs); turn(B, tests);
+  // (its host away)
+  B.stop(); await until(() => on(A) === "");
+  ok(!turn(A, docs) && /is @lead@big-server/.test(await tool(A, docs, "list_agents")), "its host is away: it's the coordinator still, and nothing is said");
+  B = start("b", "Big server"); await until(() => on(A) === "Big server" && on(B) === "Studio", 20_000);
+  B.messages.setAgent(tests, { handle: "tests", tags: ["landing", "qa"] }); A.messages.setAgent(docs, { tags: ["landing"] });
+  await A.messages.met(id);
+  await clients[0].call("device.leave", {}); await clients[0].closed;
+}
+
 // ================= one is taken out
 {
   for (const H of [A, B]) await until(() => on(H) !== "");

@@ -7,6 +7,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { callerOf } from "./host-live";
 import { PROJECT_TAG } from "../project-names";
+import { coordinatorAfter } from "./projects";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -49,6 +50,7 @@ async function names(A: Pick<Cloner, "of" | "dialog">, chat: string) {
       const r = await h.call("messages.set", { conversation: chat, ...(name && name !== had ? { handle: name } : {}), tags: [...inProjects, ...want] });
       if (!r.result) return no("Not saved", r);
       had = String((r.result as { agent?: { handle?: unknown } }).agent?.handle ?? name); tagged = want; handle.value = had;
+      void coordinatorAfter(chat, { handle: had, tags: [...inProjects, ...want] });
     }
     if (reads.box.checked !== read) { const r = await h.call("xchat.set", { agents: reads.box.checked }); if (!r.result) return no("Not saved, reading each other's chats", r); read = reads.box.checked; }
     if (holds.box.checked !== held) {

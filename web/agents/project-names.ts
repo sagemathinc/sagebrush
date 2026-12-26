@@ -3,7 +3,7 @@
 // never in it.
 import { PROJECTS_KEY } from "../workspace/hostlink/sign-out";
 
-export type Named = { id: string; name: string; gone?: true };
+export type Named = { id: string; name: string; gone?: true; /** which chat coordinates it, on which host, and its name there; null: none any more */ coordinator?: { host: string; chat: string; name: string } | null };
 let was: string | null = null, l: Named[] = [];
 /** All of them, by name. */
 export function projectNames(): Named[] {

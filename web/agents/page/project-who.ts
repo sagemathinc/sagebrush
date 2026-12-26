@@ -1,7 +1,7 @@
 // The Agents page: who is in a project, as this page has it from the person's hosts, and which of them one agent can write to.
 // That itself is the hosts' to say (host/src/messages/messages.ts): both have a name, both are in the project, and they are
 // on one computer or on two that work together.
-import { calledTag } from "../project-names";
+import { calledTag, projectNames } from "../project-names";
 import { linkOf, ourHosts } from "./host-live";
 import { hostAgents } from "./state";
 
@@ -9,6 +9,15 @@ export type Agent = { chat: string; title: string; handle?: string; host: { id: 
 /** The agents on hosts that are in a project, by their name. (One not made on its host yet too.) */
 export function agentsIn(project: string): Agent[] {
   return (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.tags?.includes(project)).map((c) => { const handle = hostAgents!.agentIn(c.id)?.handle; return { chat: c.id, title: c.title, ...(handle ? { handle } : {}), host: { id: h.id, name: h.name, state: h.state }, running: c.running, waiting: c.waiting, updated: c.updated }; }));
+}
+/** A project's coordinator, as the person chose it: null: none was. here: that agent. gone: it left the project, was
+ *  removed or has no name, so there's none (as its hosts have it: host/src/global/coordinator.ts). Neither: not known now. */
+export function coordinatorOf(project: string): { host: string; chat: string; name: string; here?: true; gone?: true } | null {
+  const c = projectNames().find((p) => p.id === project)?.coordinator;
+  if (!c) return null;
+  // (an empty chat isn't in the lists, and is there all the same)
+  const a = hostAgents?.agentIn(c.chat), on = hostAgents?.hosts().find((h) => h.id === c.host)?.state === "on";
+  return { ...c, ...(a?.handle && a.tags.includes(project) ? { here: true as const } : a || on ? { gone: true as const } : {}) };
 }
 /** The hosts one works with now, by id, as it says; null: it can't say. */
 export async function worksWith(host: string): Promise<Set<string> | null> {

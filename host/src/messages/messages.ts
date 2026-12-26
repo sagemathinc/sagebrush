@@ -364,12 +364,14 @@ export function openMessages(o: MessagesOptions) {
   const placeNow = (id: string) => places().find((h) => h.id === id)?.place ?? `a host that's gone`;
   /** when each last said who's there */
   const asked = new Map<string, number>(), ASKED_MS = 10_000;
+  /** those to be asked anew, whose last word may be of before a change */
+  const stale = new Set<string>();
   /** Ask a host who there shares a tag with an agent here. As it last said, when it isn't connected or doesn't answer. */
   async function askAway(id: string) {
     const r = await o.others!.call(id, "peer.agents", { tags: [...new Set(Object.values(st.agents).flatMap((e) => e.tags))].slice(0, 100) }), l = r.result?.agents;
     if (!Array.isArray(l)) return;
     const its = l.filter(isNamed).slice(0, AWAY_MAX).map((e) => ({ handle: e.handle, tags: e.tags }));
-    asked.set(id, performance.now());
+    asked.set(id, performance.now()); stale.delete(id);
     if (JSON.stringify(st.away?.[id] ?? []) !== JSON.stringify(its)) try { commit({ ...st, away: Object.fromEntries(Object.entries({ ...st.away, [id]: its }).filter(([h]) => isOther(h))) }); } catch (e) { log(`[messages] another host's agents weren't kept: ${(e as Error).message}`); }
   }
   /** Who on other hosts a conversation's agent may write to. */
@@ -488,6 +490,16 @@ export function openMessages(o: MessagesOptions) {
     setAgent, reachable, reachableAway, send, setPaused, sharing, receive,
     /** connected to another host (again): who's there, and what's held for it goes */
     met: async (id: string) => { await askAway(id); await flushAway(id); },
+    /** something of the person's has changed that other hosts' agents have a part in: those hosts say anew who's there */
+    askAgain() { for (const h of places()) { stale.add(h.id); if (h.connected) void askAway(h.id).catch(() => {}); } },
+    /** How an agent on another host is written to, if one there has that name and tag; null: none has; undefined: that host
+     *  doesn't work with this one, or hasn't said since it was to be asked. */
+    awayNamed(host: string, handle: string, tag: string): string | null | undefined {
+      const h = places().find((x) => x.id === host);
+      if (!h) return undefined;
+      if (st.away?.[host]?.some((e) => e.handle === handle && e.tags.includes(tag))) return `${handle}@${h.place}`;
+      return asked.has(host) && !stale.has(host) ? null : undefined;
+    },
     isPaused: () => st.paused,
     held: () => { const kn = o.known?.() ?? []; return st.held.map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${placeNow(host)}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),

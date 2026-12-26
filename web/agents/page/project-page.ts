@@ -7,10 +7,11 @@ import { calledTag, projectNames } from "../project-names";
 import { showChat } from "./home";
 import { hooks } from "./hooks";
 import { openMemoryWindow } from "./memory";
-import { type Agent, agentsIn, worksWith } from "./project-who";
-import { dialog, rename } from "./projects";
+import { type Agent, agentsIn, coordinatorOf, worksWith } from "./project-who";
+import { coordinate, dialog, rename } from "./projects";
 import { ago } from "./questions";
 import { isRunning, state } from "./session";
+import { leadSign } from "./sidebar";
 import { hostAgents } from "./state";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -21,21 +22,24 @@ export function openProjectPage(id: string) {
   const d = dialog(calledTag(id)), head = d.querySelector("h3")!, button = (textContent: string, onclick: () => void, className = "") => el("button", { type: "button", textContent, onclick, className });
   d.classList.add("host-page-dlg", "project-page");
   const list = el("div", { className: "pp-list" }), none = el("p", { className: "muted", textContent: "No agents yet. Drag one here in the chat list, or start a new chat." }), count = el("span", { className: "hp-v" });
-  const rows = new Map<string, { el: HTMLElement; now: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string }>();
+  const rows = new Map<string, { el: HTMLElement; now: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
-  function row(a: Agent) {
+  function row(a: Agent, lead?: string) {
     let r = rows.get(a.chat);
     if (!r) {
       const name = el("span", { className: "pp-name" }), as = el("span", { className: "pp-as" }), at = el("span", { className: "pp-at" }), now = el("span", { className: "pp-now" });
       const b = button("", () => { d.close(); if (a.host.id) hostAgents?.open(a.chat); else void showChat(a.chat); }, "pp-row");
       b.dataset.agent = a.chat;
       b.append(name, as, at, now);
-      rows.set(a.chat, (r = { el: b, now, name, as, at, said: "" }));
+      rows.set(a.chat, (r = { el: b, now, name, as, at, said: "", called: "" }));
       list.append(b);
     }
     // (the space: its words are read out one after another)
     const put = (e: HTMLElement, t: string) => { if (e.textContent !== t) e.textContent = t; };
-    put(r.name, a.title); put(r.as, a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : ""); put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
+    put(r.name, a.title);
+    const as = a.handle ? ` @${a.handle}` : a.host.id ? " no name yet" : "", leads = a.chat === lead;
+    if (r.called !== as + leads) { r.called = as + leads; r.as.replaceChildren(as, ...(leads ? [", ", leadSign(calledTag(id)), " coordinator"] : [])); }
+    put(r.at, ` ${a.host.id ? "on" : "in"} ${a.host.name}`);
     const off = a.host.state !== "on", t = a.updated > 0 && Number.isFinite(a.updated) ? ago(a.updated) : "", kind = JSON.stringify([off, a.running, a.waiting, t]);
     if (r.said === kind) return;
     r.said = kind;
@@ -46,6 +50,25 @@ export function openProjectPage(id: string) {
     const here = (state.threads as Thread[]).filter((t) => t.project === id).map((t): Agent => ({ chat: t.id, title: t.title, host: { id: "", name: HERE, state: "on" }, running: isRunning(t), waiting: false, updated: t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) }));
     return [...agentsIn(id), ...here];
   }
+  // ---- its coordinator: chosen here, by the person alone (signed by this page; global/projects.ts coordinate)
+  const pick = el("select"), leads = el("p", { className: "pp-lead-says" });
+  pick.setAttribute("aria-label", "Coordinator"); leads.setAttribute("role", "status");
+  let busy = false, no = "", offered = "";
+  function drawLead(l: Agent[]) {
+    const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && (hostAgents?.about(a.chat)?.agent !== "Open model" || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
+    const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a computer not connected now`]] : [])], sig = JSON.stringify([options, v]);
+    if (sig !== offered && !busy) { offered = sig; pick.replaceChildren(...options.map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v; }
+    pick.disabled = busy || options.length < 2;
+    const t = no || (busy ? "Saving…" : c?.gone ? `@${c.name} was its coordinator and is out of the project now, so there's none.` : options.length < 2 ? "Give one of its agents a name first (its ⋯, then Project…): then it can be the coordinator." : "Hands out the work and keeps the overview: the others report to it, and ask it before they ask you. It gets no right over them.");
+    if (leads.textContent !== t) leads.textContent = t;
+    leads.classList.toggle("pj-no", !!no);
+  }
+  pick.onchange = async () => {
+    const a = agentsIn(id).find((x) => x.chat === pick.value);
+    busy = true; no = ""; draw();
+    try { no = (await coordinate(id, a?.handle ? { host: a.host.id, chat: a.chat, name: a.handle } : null)) ?? ""; } catch (e) { no = String((e as Error)?.message ?? e); }
+    busy = false; offered = ""; draw();
+  };
   const together = el("dd"), key = el("dd", { textContent: id });
   together.style.minHeight = "2lh";
   /** Which of the computers that have its agents work together, as they say (asked while Details is open). */
@@ -70,6 +93,7 @@ export function openProjectPage(id: string) {
   d.append(
     el("p", { className: "pp-what", textContent: "A group of your agents that work on one thing, on any of your computers." }),
     el("div", { className: "pp-h" }, el("h4", { textContent: "Agents" }), count), none, list,
+    el("div", { className: "pp-lead" }, el("h4", { textContent: "Coordinator" }), pick), leads,
     lines("What it gives them",
       "Those that have a name can write to each other, also from one computer to another when the two work together.",
       "What an agent writes reaches the others as its word, never as yours.",
@@ -85,7 +109,9 @@ export function openProjectPage(id: string) {
     if (!p) { d.close(); return; }
     if (head.textContent !== p.name) head.textContent = p.name;
     for (const [chat, r] of rows) if (!l.some((a) => a.chat === chat)) { r.el.remove(); rows.delete(chat); }
-    l.forEach(row);
+    const c = coordinatorOf(id), lead = c?.here && c.chat;
+    for (const a of l) row(a, lead);
+    drawLead(l);
     none.hidden = l.length > 0;
     const on = l.filter((a) => a.running && a.host.state === "on").length, t = l.length ? `${l.length}${on ? ` · ${on} working now` : ""}` : "";
     if (count.textContent !== t) count.textContent = t;

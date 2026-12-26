@@ -1,6 +1,6 @@
 // The person's projects in this page's copy (host/src/global/projects.ts has what one is): what a press of theirs makes,
 // each a record signed by this browser.
-import { NAME_MAX, type Project, type ProjectData, projectId, projectName, projectNow, projectsOf, sameName } from "../../../host/src/global/projects";
+import { type Coordinator, NAME_MAX, type Project, type ProjectData, projectId, projectName, projectNow, projectsOf, sameName } from "../../../host/src/global/projects";
 import type { Copy } from "./copy";
 
 type Done = { id: string } | { why: string };
@@ -25,6 +25,8 @@ export function openProjects(copy: Copy) {
     async rename(id: string, raw: string): Promise<Done> { const n = named(raw, id); return "why" in n ? n : all().get(id)?.name === n.name ? { id } : next(id, { name: n.name, gone: undefined }); },
     /** Out of the lists (its notes and threads stay where they are). */
     remove: (id: string) => next(id, { gone: true }),
+    /** Which agent coordinates it (host/src/global/coordinator.ts); null: none. */
+    coordinate: (id: string, coordinator: Coordinator | null) => next(id, { coordinator }),
   };
 }
 export { NAME_MAX, type Project };

@@ -5,7 +5,8 @@
 import type { Messages } from "../messages/messages.ts";
 import type { ToolTable } from "./table.ts";
 
-export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages) {
+/** `also`: lines about the projects an agent is in (who coordinates one: global/coordinator.ts). */
+export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages, also: (chat: string) => string[] = () => []) {
   t.register({
     name: "list_agents",
     uses: ["messages"],
@@ -15,8 +16,9 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
       const me = msgs.handleOf(chat);
       const away = me ? await msgs.reachableAway(chat) : [], them = msgs.reachable(chat);
       if (!me) return "You have no handle, so you can't send or receive messages. The person gives a conversation its name and its project, in the page.";
-      if (!them.length && !away.length) return `You are @${me}. No other agent shares a tag with you, so there's no one to write to.`;
-      return `You are @${me}. You may write to (quoted, their titles are the person's):\n${them.map((a) => `- @${a.handle} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}`).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}`;
+      const more = also(chat).map((l) => `\n${l}`).join("");
+      if (!them.length && !away.length) return `You are @${me}. No other agent shares a tag with you, so there's no one to write to.${more}`;
+      return `You are @${me}. You may write to (quoted, their titles are the person's):\n${them.map((a) => `- @${a.handle} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}`).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
     },
   });
   t.register({

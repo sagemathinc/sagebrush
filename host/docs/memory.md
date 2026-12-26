@@ -89,7 +89,7 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - The person gives a conversation a **handle** and **tags** (`messages.set`). A **project** is a tag whose name can change ([global.md](global.md), Projects); the page gives those.
 - A handle is one agent's wherever it's used: no agent may write to two of one name, nor have the name of one it may write to. What would break that is refused, so two projects may each have a `tests`.
 - The person can change a handle. The one an agent gave up (it was renamed, left the tag, or was removed) goes to no other agent that those who knew it may write to. What was held for it, or sent by it, goes on under its new one.
-- Two agents may write to each other only if their conversations share a tag.
+- Two agents may write to each other only if their conversations share a tag. That one of them coordinates a project ([global.md](global.md)) changes nothing of this.
 - A conversation with no handle neither sends nor receives. With tags, it reads and writes their notes and threads all the same.
 
 **Delivery**

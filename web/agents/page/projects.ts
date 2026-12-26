@@ -105,9 +105,33 @@ export function projectWindow(chat: string, to?: string, why?: string) {
     }
     const id = pick.value;
     if (!on) { const t = session.chat(chat) as Thread | undefined; if (t) { if (id) t.project = id; else delete t.project; save(); renderSidebar(); } return null; }
-    return hostAgents!.putIn(chat, { handle: name.value.trim(), tags: inside() });
+    const no = await hostAgents!.putIn(chat, { handle: name.value.trim(), tags: inside() });
+    if (no === null) void coordinatorAfter(chat).then((x) => { if (x.said) toast(x.said, 6000); });
+    return no;
   }, why);
   if (why && on) { name.focus(); name.select(); }
+}
+/** Which agent coordinates a project, as the person says it: signed by this browser. null once it's so, or why not. */
+export async function coordinate(project: string, c: { host: string; chat: string; name: string } | null): Promise<string | null> {
+  const p = await globalPart(true), r = p && (await p.projects.coordinate(project, c));
+  return !r ? LOST : "why" in r ? r.why : null;
+}
+/** The person moved, renamed or deleted a chat here: where it was the coordinator, its project's record says its new name, or
+ *  that there's none now; what to tell the person of that, and the project's coordinator back as it was. `now`: its name and
+ *  what it's in from then on; null: it's gone. */
+export async function coordinatorAfter(chat: string, now: { handle?: string; tags: readonly string[] } | null = hostAgents?.agentIn(chat) ?? null): Promise<{ said: string; undo: () => Promise<void> }> {
+  const said: string[] = [], undo: (() => Promise<unknown>)[] = [];
+  for (const p of projectNames()) {
+    const c = p.coordinator;
+    if (c?.chat !== chat) continue;
+    const name = (now?.tags.includes(p.id) && now.handle) || undefined;
+    if (name === c.name) continue;
+    const no = await coordinate(p.id, name ? { ...c, name } : null).catch(() => LOST);
+    if (!name) said.push(`${p.name} has no coordinator now.`);
+    else if (no) said.push(`${p.name}'s agents on other computers can't be told its coordinator's new name: ${no}`);
+    if (!no) undo.push(() => coordinate(p.id, c));
+  }
+  return { said: said.join(" "), undo: async () => { for (const f of undo) await f(); } };
 }
 /** A chat dropped on a project, or (`to`: "") back on its own computer's part of the list: there at once, its name with it
  *  (one without a name gets its title's), and what that means said, with an Undo. Who may write to whom is its host's to
@@ -130,15 +154,17 @@ export async function moveTo(chat: string, to: string) {
   try { no = await hostAgents!.putIn(chat, now); } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
   const reached = hostAgents!.hosts().find((h) => h.chats.some((c) => c.id === chat))?.state === "on";
   if (no !== null) { if (to && reached) projectWindow(chat, to, `Not moved yet: ${no}`); else toast(`Not moved: ${no}`, 6000); return; }
+  const led = await coordinatorAfter(chat);
   const undo = async () => {
     const is = hostAgents?.agentIn(chat);
     // (changed again since, here or in another tab: that stays)
     if (!is || (is.handle ?? "") !== now.handle || is.tags.join() !== now.tags.join()) return toast("Not undone: its project or its name was changed since.", 5000);
     const e = await hostAgents!.putIn(chat, before).catch((x) => String((x as Error)?.message ?? x));
+    if (e === null) await led.undo();
     toast(e === null ? `${title} is ${was ? `in ${calledTag(was)}` : "in no project"} again.` : `Not undone: ${e}`, 5000);
   };
   const text = to ? `${title} is in ${calledTag(to)} now${now.handle && !before.handle ? `, as @${now.handle}` : ""}. ${await nowIn(chat, to)}` : out;
-  toast(text, SAY, { label: "Undo", run: undo });
+  toast(led.said ? `${text} ${led.said}` : text, SAY, { label: "Undo", run: undo });
 }
 /** A project's name, for a new one or another one. */
 function nameWindow(title: string, value: string, label: string, run: (name: string) => Promise<string | null>) {

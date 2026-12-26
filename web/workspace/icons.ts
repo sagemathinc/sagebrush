@@ -24,6 +24,7 @@ const PATHS = {
   lock: "M6 10.5h12V20H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5",
   pin: "M9 4h6l-1 6 3.5 3.5h-11L10 10zM12 13.5V21",
   upload: "M12 16V5M7.5 9.5 12 5l4.5 4.5M5 19.5h14",
+  flag: "M6.5 21V4h11.5l-3 4 3 4H6.5",
 } as const;
 export type IconName = keyof typeof PATHS;
 const DRAWN = { viewBox: "0 0 24 24", width: "16", height: "16", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" };
