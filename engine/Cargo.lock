@@ -773,7 +773,19 @@ name = "sagebrush-algos-approx"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-approx-taylor-diff",
 ]
+
+[[package]]
+name = "sagebrush-algos-approx-taylor-diff"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-approx-taylor-diff-check",
+]
+
+[[package]]
+name = "sagebrush-algos-approx-taylor-diff-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-arima"
@@ -936,6 +948,22 @@ name = "sagebrush-algos-descent"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-descent-curve-fit",
+ "sagebrush-algos-descent-large-unconstrained",
+]
+
+[[package]]
+name = "sagebrush-algos-descent-curve-fit"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails",
+]
+
+[[package]]
+name = "sagebrush-algos-descent-large-unconstrained"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
 ]
 
 [[package]]
@@ -1238,6 +1266,38 @@ version = "0.1.0"
 dependencies = [
  "algohost",
  "diffevol",
+ "sagebrush-algos-optimize-dual-annealing",
+ "sagebrush-algos-optimize-global-direct",
+ "sagebrush-algos-optimize-qap",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-dual-annealing"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-optimize-dual-annealing-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-optimize-dual-annealing",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-global-direct"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-optimize-qap"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-optimize-qap-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-optimize-qap",
 ]
 
 [[package]]
@@ -1448,7 +1508,19 @@ name = "sagebrush-algos-special"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-special-tails",
 ]
+
+[[package]]
+name = "sagebrush-algos-special-tails"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-tails-check",
+]
+
+[[package]]
+name = "sagebrush-algos-special-tails-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-spectra"

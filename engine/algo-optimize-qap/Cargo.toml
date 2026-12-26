@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-optimize-qap"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Quadratic assignment: FAQ and 2-exchange as in SciPy, with exact decisions, and an exact search for small sizes"
+
+[lib]
+name = "qap"
+
+[lints]
+workspace = true

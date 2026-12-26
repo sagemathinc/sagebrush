@@ -1,0 +1,59 @@
+plain | 2.5009 1.2752 0.48622 | 0.022657 0.025875 0.010699 | 0.00051334 0.00017516 -4.286e-05 | float64 | (3, 3)
+lists | 2.2 0.7 | 0.42426 0.79373 | 0.18 -0.27 | float64 | (2, 2)
+float32 | 2.5009 1.2752 0.48622 | 0.022657 0.025875 0.010699 | 0.00051334 0.00017516 -4.286e-05 | float64 | (3, 3)
+sigma | 2.5008 1.2726 0.48515 | 0.016258 0.022183 0.014448 | 0.00026434 -0.00010828 -0.00016384 | float64 | (3, 3)
+absolute | 2.5008 1.2726 0.48515 | 0.55651 0.7593 0.49454 | 0.30971 -0.12686 -0.19196 | float64 | (3, 3)
+absolute, no sigma | 2.5009 1.2752 0.48622 | 0.72248 0.82508 0.34117 | 0.52197 0.1781 -0.043581 | float64 | (3, 3)
+one sigma | 2.5009 1.2752 0.48622 | 0.21674 0.24753 0.10235 | 0.046978 0.016029 -0.0039223 | float64 | (3, 3)
+covariance | 2.5009 1.2752 0.48622 | 0.22847 0.26091 0.17787 | 0.052197 0.01781 -0.0043581 | float64 | (3, 3)
+derivative | 2.5008 1.2726 0.48515 | 0.016258 0.022183 0.014448 | 0.00026434 -0.00010828 -0.00016384 | float64 | (3, 3)
+derivative, covariance | 2.5009 1.2752 0.48622 | 0.022657 0.025875 0.01764 | 0.00051334 0.00017516 -4.286e-05 | float64 | (3, 3)
+two regressors | -0.67542 -0.77768 2.6518 | 0.021778 0.048771 0.06051 | 0.00047428 0.00062675 -0.0011907 | float64 | (3, 3)
+inside | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107 | 0.0005133 0.0001752 -4.286e-05 | float64 | (3, 3)
+at a bound | 2.3 1.21 0.506 | 0.0444 0.0538 0.0223 | 0.00197 0.000652 -0.000189 | float64 | (3, 3)
+at a bound, derivative | 2.3 1.346 0.6023 | 0.04152 0.06483 0.03581 | 0.001724 -0.0006977 -0.001002 | float64 | (3, 3)
+trf | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107 | 0.0005133 0.0001752 -4.286e-05 | float64 | (3, 3)
+dogbox | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107 | 0.0005133 0.0001752 -4.286e-05 | float64 | (3, 3)
+soft_l1 | 2.51 1.26 0.478 | 0.157 0.182 0.0778 | 0.0246 0.00659 -0.00276 | float64 | (3, 3)
+huber | 2.51 1.26 0.48 | 0.153 0.175 0.0735 | 0.0234 0.00675 -0.00233 | float64 | (3, 3)
+cauchy | 2.5 1.29 0.49 | 0.0589 0.0714 0.03 | 0.00347 0.000919 -0.000425 | float64 | (3, 3)
+huber in a box | 2.3 1.19 0.491 | 0.31 0.267 0.0882 | 0.0963 0.0574 0.00676 | float64 | (3, 3)
+omit | 2.5013 1.2717 0.48476 | 0.016908 0.023435 0.014951 | 0.00028587 -0.00013373 -0.00017896 | float64 | (3, 3)
+raise ValueError The input contains nan values
+nan ValueError array must not contain infs or NaNs
+propagate ValueError `nan_policy='propagate'` is not supported by this function.
+exact | 2.25 1.0986 0.75 | inf inf inf | inf inf inf | float64 | (3, 3) | OptimizeWarning
+exact, absolute | 2.25 1.099 0.75 | 4.802 4.853 4.75 | 23.06 -21.5 -22.31 | float64 | (3, 3)
+no effect | -0.47051 1.9415 1 | inf inf inf | inf inf inf | float64 | (3, 3) | OptimizeWarning
+too few TypeError The number of func parameters=3 must not exceed the number of data points=2
+empty ValueError `ydata` must not be empty!
+bad sigma ValueError `sigma` has incorrect shape.
+not positive ValueError `sigma` must be positive definite.
+lm in a box ValueError Method 'lm' only works for unconstrained problems. Use 'trf' or 'dogbox' instead.
+start outside ValueError Initial guess is outside of provided bounds
+bounds ValueError Each lower bound must be strictly less than each upper bound.
+method ValueError `method` must be 'trf', 'dogbox' or 'lm'.
+args ValueError 'args' is not a supported keyword argument.
+no names ValueError Unable to determine number of fit parameters.
+shape ValueError operands could not be broadcast together with shapes (4,) (30,)
+maxfev RuntimeError Optimal parameters not found: Number of calls to function has reached maxfev = 5.
+max_nfev RuntimeError Optimal parameters not found: The maximum number of function evaluations is exceeded.
+nan model ValueError Residuals are not finite in the initial point.
+tolerances | 2.5009 1.2752 0.48622 | 0.022657 0.025875 0.010699 | 0.00051334 0.00017516 -4.286e-05 | float64 | (3, 3)
+leastsq's options | 2.5009 1.2752 0.48622 | 0.022657 0.025875 0.010699 | 0.00051334 0.00017516 -4.286e-05 | float64 | (3, 3)
+raises KeyError 'mine'
+full | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107 | 0.0005133 0.0001752 -4.286e-05 | float64 | (3, 3)
+str True [('fvec', 'ndarray', (30,)), ('nfev', 'int', ()), ('fjac', 'ndarray', (3, 30)), ('ipvt', 'ndarray', (3,)), ('qtf', 'ndarray', (3,))]
+[2 0 1] int32 [5.4772 1.4504 1.212 ] True
+full | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107 | 0.0005133 0.0001752 -4.286e-05 | float64 | (3, 3)
+str True [('fvec', 'ndarray', (30,)), ('nfev', 'int', ()), ('njev', 'int', ()), ('fjac', 'ndarray', (3, 30)), ('ipvt', 'ndarray', (3,)), ('qtf', 'ndarray', (3,))]
+[2 0 1] int32 [5.4772 1.4504 1.212 ] True
+full | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107 | 0.0005133 0.0001752 -4.286e-05 | float64 | (3, 3)
+str True [('nfev', 'int', ()), ('fvec', 'ndarray', (30,))]
+from 0 | 2.5009 -1.2752 0.48622 | 0.022657 0.025875 0.010699 | 0.00051334 -0.00017516 -4.286e-05 | float64 | (3, 3)
+from 0, math.exp | 2.5009 -1.2752 0.48622 | 0.022657 0.025875 0.010699 | 0.00051334 -0.00017516 -4.286e-05 | float64 | (3, 3)
+MGH09 | 0.192807 0.191282 0.123057 0.136062 | 0.0114353 0.196332 0.080842 0.0900255
+BoxBOD | 213.80941 0.54723749 | 12.354515 0.10455993
+few digits | 2.501 1.275 0.4862 | 0.02266 0.02587 0.0107
+b is 0 [0.011429 0.104762]
+derivative, one sigma | 2.5009 1.2752 0.48622 | 0.022657 0.025875 0.010699

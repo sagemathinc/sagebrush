@@ -149,5 +149,140 @@
     "tags": [
       "optimization"
     ]
+  },
+  {
+    "name": "scipy.optimize.dual_annealing",
+    "kind": "function",
+    "signature": "(func, bounds, args=(), maxiter=1000, minimizer_kwargs=None, initial_temp=5230.0, restart_temp_ratio=2e-05, visit=2.62, accept=-5.0, maxfun=1e7, rng=None, no_local_search=False, callback=None, x0=None, *, seed=None)",
+    "summary": "A small value of a function on a box, by dual annealing: random steps that get shorter, with local searches from the best points.",
+    "doc": "`bounds` gives $(\\min, \\max)$ of each variable. For the same `rng` the steps are SciPy's up to rounding. The local search is `minimize` with method L-BFGS-B, or as `minimizer_kwargs` says; `no_local_search=True` leaves it out. `callback(x, f, context)` is told each new best point and stops the run by returning True.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.optimize import dual_annealing\nr = dual_annealing(lambda x: np.sum(x*x - 10*np.cos(2*np.pi*x)) + 10*x.size, [(-5.12, 5.12)]*3, rng=1, maxiter=200)\n(abs(r.x).max() < 1e-6, r.success)",
+        "expected": "(np.True_, True)\n"
+      },
+      {
+        "code": "from scipy.optimize import dual_annealing\nr = dual_annealing(lambda x: abs(x[0] - 2.5) + abs(x[1] + 1), [(0, 5), (-3, 3)], rng=1, maxfun=300)\n(r.nfev, r.message)",
+        "expected": "(300, ['Maximum number of function call reached during annealing'])\n"
+      }
+    ],
+    "differs": [
+      "visit must be below 3 and accept below 1, x0 within the bounds, initial_temp positive: otherwise a ValueError. visit below 1.4 works.",
+      "A value that is not finite is never the result, and a new start that is the best point is kept.",
+      "maxfun is exceeded by a local search alone; maxiter=0 gives the start."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.basinhopping",
+    "kind": "function",
+    "signature": "(func, x0, niter=100, T=1.0, stepsize=0.5, minimizer_kwargs=None, take_step=None, accept_test=None, callback=None, interval=50, disp=False, niter_success=None, rng=None, *, target_accept_rate=0.5, stepwise_factor=0.9, seed=None)",
+    "summary": "A small value of a function without bounds, by random steps between local minima.",
+    "doc": "Each step moves every variable by at most `stepsize` and minimizes from there with `minimize` and `minimizer_kwargs`. A higher minimum is taken with probability $e^{-(f_{new}-f_{old})/T}$. For the same `rng` the steps are SciPy's. `take_step`, `accept_test` and `callback` are functions of the caller's.",
+    "examples": [
+      {
+        "code": "import numpy as np\nfrom scipy.optimize import basinhopping\nr = basinhopping(lambda x: np.cos(14.5*x[0] - 0.3) + (x[0] + 0.2)*x[0], [1.0], minimizer_kwargs={'method': 'L-BFGS-B'}, rng=1)\n(r.x.round(4), round(float(r.fun), 4))",
+        "expected": "(array([-0.1951]), -1.0009)\n"
+      }
+    ],
+    "differs": [
+      "A minimum that is not finite is never a success; T must be 0 or more, and x0 finite: otherwise a ValueError.",
+      "With niter=0, nit is 0."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.quadratic_assignment",
+    "kind": "function",
+    "signature": "(A, B, method='faq', options=None)",
+    "summary": "Match the nodes of two graphs, or facilities to places: a permutation p with a small, or large, sum of A * B[p][:, p]. An approximation.",
+    "doc": "`method` is `'faq'` (Frank-Wolfe steps, the default) or `'2opt'` (exchanges of two nodes until none helps). `options` is a dict: `maximize`, `partial_match` (pairs that are fixed) and `rng` for both; `P0`, `shuffle_input`, `maxiter` and `tol` for `'faq'`; `partial_guess` for `'2opt'`. Returns `col_ind`, `fun` and `nit`.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import quadratic_assignment\nA = np.array([[0, 80, 150, 170], [80, 0, 130, 100], [150, 130, 0, 120], [170, 100, 120, 0]])\nB = np.array([[0, 5, 2, 7], [0, 0, 3, 8], [0, 0, 0, 3], [0, 0, 0, 0]])\nres = quadratic_assignment(A, B)\nprint(res.col_ind, res.fun)",
+        "expected": "[0 3 2 1] 3260\n"
+      },
+      {
+        "code": "from scipy.optimize import quadratic_assignment\nA = np.array([[0, 5, 8, 6], [5, 0, 5, 1], [8, 5, 0, 2], [6, 1, 2, 0]])\nB = np.array([[0, 1, 8, 4], [1, 0, 5, 2], [8, 5, 0, 5], [4, 2, 5, 0]])\nres = quadratic_assignment(A, B)\nguess = np.array([np.arange(4), res.col_ind]).T\nbetter = quadratic_assignment(A, B, method='2opt', options={'partial_guess': guess})\nprint(res.fun, better.fun, better.col_ind)",
+        "expected": "178 176 [1 2 3 0]\n"
+      }
+    ],
+    "differs": [
+      "fun is the exact sum, rounded once: sums of small integer types don't wrap around.",
+      "On matrices with many equal entries, such as 0/1 graphs, 'faq' may give another permutation than SciPy, as often better as worse.",
+      "partial_match and partial_guess may be in any order; a guess whose row or column is matched is left out."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "assignment",
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.direct",
+    "kind": "function",
+    "signature": "(func, bounds, *, args=(), eps=0.0001, maxfun=None, maxiter=1000, locally_biased=True, f_min=-inf, f_min_rtol=0.0001, vol_tol=1e-16, len_tol=1e-06, callback=None)",
+    "summary": "A small value of a function on a box, by dividing rectangles (DIRECT): no derivatives and no random numbers.",
+    "doc": "`bounds` gives $(\\min, \\max)$ of each variable. The box is cut into ever smaller rectangles where func is low or little is known. Nothing guarantees the global minimum: `success` says that `f_min_rtol`, `vol_tol` or `len_tol` was met. `locally_biased=False` searches more widely, with more calls. A value that is not finite marks a point where func failed.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import direct\nr = direct(lambda x: (x[0]**2 - 1)**2 + (x[1] - 0.5)**2 + x[0]/10, [(-2, 2), (-2, 2)])\n(r.x.round(3), round(r.fun, 4), r.success)",
+        "expected": "(array([-1.012,  0.5  ]), -0.1006, False)\n"
+      },
+      {
+        "code": "from scipy.optimize import direct\ndirect(lambda x: abs(x[0] - 0.3), [(0, 1)], maxfun=20).message",
+        "expected": "'Number of function evaluations done is larger than maxfun=20'\n"
+      }
+    ],
+    "differs": [
+      "The rectangles divided are those of the published algorithm, so nfev, nit and the last digits of x and fun are not SciPy's.",
+      "callback gets the best point so far; SciPy passes one list that it goes on changing."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.optimize.differential_evolution"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "optimization"
+    ]
+  },
+  {
+    "name": "scipy.optimize.curve_fit",
+    "kind": "function",
+    "signature": "(f, xdata, ydata, p0=None, sigma=None, absolute_sigma=False, check_finite=None, bounds=(-inf, inf), method=None, jac=None, *, full_output=False, nan_policy=None, **kwargs)",
+    "summary": "Fit a function of your own to data by least squares: the parameters and their covariance.",
+    "doc": "`f(x, a, b, ...)` is the model. `p0` is the start (default: ones), `sigma` the standard deviations of `ydata` or their covariance matrix, `bounds` a box for the parameters. `np.sqrt(np.diag(pcov))` are the standard errors. With `method='trf'` or bounds, `loss='soft_l1'`, `'huber'` or `'cauchy'` makes outliers count less.",
+    "examples": [
+      {
+        "code": "from scipy.optimize import curve_fit\nx = np.linspace(0, 4, 9)\ny = np.array([3.1, 1.8, 1.2, 0.9, 0.7, 0.55, 0.6, 0.5, 0.52])\npopt, pcov = curve_fit(lambda x, a, b, c: a*np.exp(-b*x) + c, x, y)\nprint(popt.round(3))\nprint(np.sqrt(np.diag(pcov)).round(3))",
+        "expected": "[2.582 1.328 0.507]\n[0.041 0.051 0.022]\n"
+      },
+      {
+        "code": "from scipy.optimize import curve_fit\npopt, pcov = curve_fit(lambda x, a, b: a*x + b, [0, 1, 2, 3], [1, 3, 4, 8], bounds=(0, 2))\npopt.round(4)",
+        "expected": "array([2., 1.])\n"
+      }
+    ],
+    "differs": [
+      "The parameters agree with SciPy's to the digits the data give, not to the last bit. Some fits that SciPy gives up succeed; where there are several minima, the one found may be another.",
+      "With full_output=True, nfev counts this implementation's evaluations, ier is 1 for a solution, and mesg has other words.",
+      "method='trf' and 'dogbox' (and bounds) raise NotImplementedError for loss='arctan' or a function, diff_step, tr_solver='lsmr' and verbose, and for fewer points than parameters; where the data don't determine every parameter they raise RuntimeError."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "curve fitting",
+      "optimization",
+      "statistics"
+    ]
   }
 ]

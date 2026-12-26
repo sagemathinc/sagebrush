@@ -1,0 +1,132 @@
+# scipy.optimize.curve_fit over the kernel of engine/algo-descent-curve-fit.  descent_curve_fit.expected is what SciPy 1.18.1
+# prints, but for the last part, where SciPy stops short: there the reference is NIST's certified values and least squares by hand.
+import math
+import warnings
+import numpy as np
+from scipy.optimize import Bounds, OptimizeWarning, curve_fit
+
+
+def decay(x, a, b, c):
+    return a * np.exp(-b * x) + c
+
+
+def gradient(x, a, b, c):
+    return np.stack([np.exp(-b * x), -a * x * np.exp(-b * x), np.ones_like(x)], 1)
+
+
+def line(x, a, b):
+    return a * x + b
+
+
+def show(tag, f, x, y, *start, digits=5, **options):
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        try:
+            popt, pcov, *rest = curve_fit(f, x, y, *start, **options)
+        except Exception as e:
+            print(tag, type(e).__name__, str(e).replace("\n", " ").strip())
+            return
+    numbers = [" ".join(f"{v + 0.0:.{digits}g}" for v in a) for a in (popt, np.sqrt(np.diag(pcov)), pcov[0])]
+    print(tag, *numbers, popt.dtype, pcov.shape, *(w.category.__name__ for w in seen), sep=" | ")
+    return rest
+
+
+x = np.linspace(0, 4, 30)
+y = decay(x, 2.5, 1.3, 0.5) + 0.05 * np.sin(37 * np.arange(30.0) ** 2)
+sd = np.linspace(0.5, 2, 30)
+far = y.copy()
+far[4], far[17] = 5, -2
+
+show("plain", decay, x, y)
+show("lists", line, [0, 1, 2, 3], [1, 3, 4, 8])
+show("float32", decay, x.astype(np.float32), y)
+show("sigma", decay, x, y, sigma=sd)
+show("absolute", decay, x, y, sigma=sd, absolute_sigma=True)
+show("absolute, no sigma", decay, x, y, absolute_sigma=True)
+show("one sigma", decay, x, y, sigma=0.3, absolute_sigma=True)
+show("covariance", decay, x, y, sigma=0.1 * np.eye(30) + 0.02, absolute_sigma=True)
+show("derivative", decay, x, y, jac=gradient, sigma=sd)
+show("derivative, covariance", decay, x, y, jac=gradient, sigma=0.1 * np.eye(30) + 0.02)
+show("two regressors", lambda x, a, b, c: a * x[0] + b * x[1] + c, np.stack([x, np.sin(x)]), y)
+
+# in a box: a parameter at its bound counts as free in the covariance
+show("inside", decay, x, y, bounds=(0, 5), digits=4)
+show("at a bound", decay, x, y, bounds=Bounds([0, 0, 0], [2.3, 5, 5]), digits=3)
+show("at a bound, derivative", decay, x, y, bounds=([0, 0, 0], [2.3, 5, 5]), jac=gradient, sigma=sd, digits=4)
+for method in "trf", "dogbox":
+    show(method, decay, x, y, method=method, digits=4)
+for loss in "soft_l1", "huber", "cauchy":
+    show(loss, decay, x, far, method="trf", loss=loss, f_scale=0.1, digits=3)
+show("huber in a box", decay, x, far, bounds=(0, [2.3, 5, 5]), loss="huber", f_scale=0.1, digits=3)
+
+gap = y.copy()
+gap[3] = np.nan
+show("omit", decay, x, gap, sigma=sd, nan_policy="omit")
+show("raise", decay, x, gap, nan_policy="raise")
+show("nan", decay, x, gap)
+show("propagate", decay, x, gap, nan_policy="propagate")
+
+# as many rows as parameters: no variance of the residuals
+show("exact", decay, [0, 1, 2], [3, 1.5, 1])
+show("exact, absolute", decay, [0, 1, 2], [3, 1.5, 1], sigma=[1, 1, 2], absolute_sigma=True, digits=4)
+show("no effect", lambda x, a, b, c: a * x + b, x, y)
+
+show("too few", decay, [1, 2], [1, 2])
+show("empty", line, [], [])
+show("bad sigma", decay, x, y, sigma=np.ones(29))
+show("not positive", decay, x, y, sigma=-np.eye(30))
+show("lm in a box", decay, x, y, method="lm", bounds=(0, 5))
+show("start outside", decay, x, y, [9, 1, 1], bounds=(0, 5))
+show("bounds", decay, x, y, bounds=(5, 0))
+show("method", decay, x, y, method="foo")
+show("args", decay, x, y, args=(1,))
+show("no names", lambda x, *b: decay(x, *b), x, y)
+show("shape", lambda x, a, b: np.ones(4) * a, x, y)
+show("maxfev", decay, x, y, maxfev=5)
+show("max_nfev", decay, x, y, method="trf", max_nfev=2)
+show("nan model", lambda x, a: a * x * np.nan, x, y, method="trf")
+show("tolerances", decay, x, y, method="trf", ftol=1e-12, xtol=1e-12, x_scale=[1, 2, 3])
+show("leastsq's options", decay, x, y, epsfcn=1e-14, factor=10, xtol=1e-10)
+
+
+def fails(x, a, b):
+    raise KeyError("mine")
+
+
+show("raises", fails, x, y)
+
+for options in {}, {"jac": gradient}, {"method": "trf"}:
+    info, message, number = show("full", decay, x, y, full_output=True, digits=4, **options)
+    print(type(message).__name__, number in (1, 2, 3, 4), [(k, type(v).__name__, np.shape(v)) for k, v in info.items()])
+    if "fjac" in info:
+        r = np.triu(info["fjac"].T[:3])
+        print(info["ipvt"], info["ipvt"].dtype, np.abs(np.diag(r)).round(4), np.abs(info["qtf"]).max() < 1e-4)
+
+# from a = 0, b has no effect at first: the search for its difference step goes where exp overflows, which is no warning's matter,
+# nor an OverflowError's
+show("from 0", lambda x, a, b, c: a * np.exp(b * x) + c, x, y, [0, -0.1, 0])
+show("from 0, math.exp", lambda x, a, b, c: np.array([a * math.exp(b * v) + c for v in x]), x, y, [0, -0.1, 0])
+
+
+
+def brief(tag, f, x, y, *start, digits, **options):
+    try:
+        popt, pcov = curve_fit(f, x, y, *start, **options)
+    except Exception as e:
+        print(tag, type(e).__name__, str(e).replace("\n", " ").strip())
+    else:
+        print(tag, *(" ".join(f"{v:.{digits}g}" for v in a) for a in (popt, np.sqrt(np.diag(pcov)))), sep=" | ")
+
+
+# where SciPy 1.18.1 stops short (what it says beside each)
+bx = np.array([4, 2, 1, 0.5, 0.25, 0.167, 0.125, 0.1, 0.0833, 0.0714, 0.0625])
+by = np.array([0.1957, 0.1947, 0.1735, 0.16, 0.0844, 0.0627, 0.0456, 0.0342, 0.0323, 0.0235, 0.0246])
+# NIST's MGH09 and BoxBOD from their first starts: "Number of calls to function has reached maxfev = 1000.", and 172.5, 110.9
+brief("MGH09", lambda x, a, b, c, d: a * (x**2 + x * b) / (x**2 + x * c + d), bx, by, [25, 39, 41.5, 39], digits=6)
+brief("BoxBOD", lambda x, a, b: a * (1 - np.exp(-b * x)), [1, 2, 3, 5, 7, 10], [109, 149, 149, 191, 213, 224], [1, 1], digits=8)
+# a model with the digits of float32 (1.68, 1.13, 0.617, and no covariance): as without the rounding
+brief("few digits", lambda x, a, b, c: decay(x, a, b, c).astype(np.float32), x, y, digits=4)
+# b is 0, where a difference step relative to b is lost in rounding (0.0036 and 0.2).  By hand: 0.2/17.5, 0.2 (1/6 + 6.25/17.5)
+print("b is 0", np.diag(curve_fit(line, np.arange(6.0), [0, 0, 1, 0, 1, 1])[1]).round(6))
+# a derivative and one sigma for all ("expected square matrix"): as without the derivative
+brief("derivative, one sigma", decay, x, y, jac=gradient, sigma=0.3, digits=5)

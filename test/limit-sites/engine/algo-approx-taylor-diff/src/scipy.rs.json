@@ -1,0 +1,47 @@
+{
+ "engine/algo-approx-taylor-diff/src/scipy.rs ::  :: pub maxiter: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: code :: ScipyStatus::MaxIter => -2, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: default :: MaxIter, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: default :: ScipyOptions { atol: f64::MIN_POSITIVE, rtol: 1.4901161193847656e-8, maxiter: 10, order: 8, initial_step: 0.5, step_factor: 2.0, step_direction: 0.0 } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: scipy_derivative :: for nit in 1..=o.maxiter { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: scipy_derivative :: if !(1..=i32::MAX as usize).contains(&o.order) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: scipy_derivative :: if o.maxiter < 1 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: scipy_derivative :: let mut out: Vec<ScipyEstimate> = vec![nan(ScipyStatus::MaxIter, 0, 1); n]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/src/scipy.rs :: scipy_derivative :: return Err(Error::Option(\"maxiter\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

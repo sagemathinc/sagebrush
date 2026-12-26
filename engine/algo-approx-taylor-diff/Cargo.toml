@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-approx-taylor-diff"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Numerical differentiation with error estimates and finite-difference weights with error bounds"
+
+[lib]
+name = "taylor_diff"
+
+[features]
+# (src/shared/dd.rs asks for it: with std, f64::sqrt and, on targets that have it, the fused multiply-add)
+default = ["std"]
+std = []
+
+[dev-dependencies]
+taylor_diff_check = { path = "../algo-approx-taylor-diff-check", package = "sagebrush-algos-approx-taylor-diff-check" }
+
+[lints]
+workspace = true

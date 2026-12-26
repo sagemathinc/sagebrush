@@ -253,9 +253,28 @@
         "scipy-tests/test_optimize_assignment.py",
         "scipy-tests/test_optimize_memory.py",
         "scipy-tests/test_differential_evolution.py",
-        "scipy-tests/test_roots_linalg.py"
+        "scipy-tests/test_roots_linalg.py",
+        "test/packs/descent_curve_fit.py",
+        "test/packs/descent_large_unconstrained.py",
+        "test/packs/optimize_dual_annealing.py",
+        "test/packs/optimize_global_direct.py",
+        "test/packs/optimize_qap.py"
       ],
       "search": "scipy.optimize"
+    },
+    {
+      "id": "differentiation",
+      "title": "Derivatives by finite differences (scipy.differentiate)",
+      "catalog": {
+        "files": [
+          "scipy-differentiate.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "test/packs/approx_taylor_diff.py"
+      ],
+      "search": "scipy.differentiate"
     },
     {
       "id": "scipy-linear-algebra",

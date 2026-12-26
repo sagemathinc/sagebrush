@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+tails = { path = "../algo-special-tails", package = "sagebrush-algos-special-tails" }
 
 [lints]
 workspace = true

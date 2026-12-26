@@ -1,0 +1,77 @@
+{
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_nonlinear_fit_with_relative_and_absolute_errors :: assert!(p.parameter == 1 && p.better.is_none() && (p.lower.kind, p.upper.kind) == (LimitKind::Crossing, LimitKind::Crossing)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_nonlinear_fit_with_relative_and_absolute_errors :: for (errors, sigma, nu, limits, bands, area, criteria, profile) in [relative, absolute] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_nonlinear_fit_with_relative_and_absolute_errors :: let absolute = (Errors::Absolute, 1.0, f64::INFINITY, &LIMITS90_ABS, [&CURVE_ABS, &CURVE_ALL_ABS, &NEW_ABS, &NEW_ALL_ABS], &AREA_ABS, &CRITERIA_ABS, &PROFILE_ABS); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_nonlinear_fit_with_relative_and_absolute_errors :: let relative = (Errors::Relative, s, 8.0, &LIMITS90_REL, [&CURVE_REL, &CURVE_ALL_REL, &NEW_REL, &NEW_ALL_REL], &AREA_REL, &CRITERIA_REL, &PROFILE_REL); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_nonlinear_fit_with_relative_and_absolute_errors :: near(\"limits\", &pairs(f.limits(0.9).unwrap()), limits, 1e-8); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_vertical_line_is_no_function :: assert!(f.status == Status::IterationLimit && f.params[1].abs() > 100.0 && f.sum < 1e-3, \"{f:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: a_vertical_line_is_no_function :: let f = fit_odr(&m, d, &[1.0, 1.0], &OdrOptions { max_iter: 200, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: errors_in_both_variables :: for (errors, sigma, nu, limits) in [(Errors::Relative, (ODR_SUMS[0] / 8.0).sqrt(), 8.0, &ODR_LIMITS90_REL), (Errors::Absolute, 1.0, f64::INFINITY, &ODR_LIMITS90_ABS)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: errors_in_both_variables :: near(\"limits\", &pairs(f.limits(0.9).unwrap()), limits, 1e-7); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: every_long_call_can_be_stopped :: after.set(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: every_long_call_can_be_stopped :: let (after, asked) = (Cell::new(usize::MAX), Cell::new(0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: fewer_rows_than_parameters_and_a_lost_rank :: assert!(f.std_errors.is_none() && f.sigma.is_none() && f.covariance.is_none() && f.leverage.is_none() && f.limits(0.9).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: messages :: (Error::TooLarge, \"the problem is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: models_by_rows :: assert!(Rows::new(&[1.0; 3], 2, 2).is_none() && Rows::new(&[], usize::MAX, 2).is_none()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/merge.rs :: sizes_have_no_limit_of_ours :: fn sizes_have_no_limit_of_ours() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

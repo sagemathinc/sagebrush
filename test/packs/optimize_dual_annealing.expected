@@ -1,0 +1,135 @@
+dual_annealing
+1 [-1.0, -1.0] -0.25 4 39 2 False ['Callback function requested to stop early by returning True'] [(0.0, 1), (-0.2051, 0), (-0.25, 1)] 0.341794723940113
+2 [-1.0, 1.0, 1.0, -1.0] 0.0 7 82 1 False ['Maximum number of function call reached during annealing'] [(0.0, 1)] 0.06392509607999475
+3 [1.0, -1.0, 1.0, 1.0] 0.25 0 50 1 False ['Callback function requested to stop early by returning True'] [(3.0082, 0), (0.25, 1)] 0.8711391497935891
+4 [-1.0, -1.0, -1.0286] -0.3761 23 191 4 True ['Maximum number of iteration reached'] [(-0.2373, 0), (-0.375, 1), (-0.3761, 0)] 0.42268986018127586
+5 [0.9984, 1.0006, 0.9807] 0.3743 2 48 2 False ['Callback function requested to stop early by returning True'] [(0.375, 0), (0.3743, 0), (0.3743, 0)] 0.8232520180360315
+6 [1.0, -1.0] 0.0 3 43 2 False ['Callback function requested to stop early by returning True'] [(0.1833, 0), (0.0525, 0), (0.0, 1)] 0.6600098186453978
+7 [1.0, -1.0032, -1.0, -1.0599] -0.2467 6 116 3 False ['Callback function requested to stop early by returning True'] [(-0.0004, 0), (-0.0005, 0), (-0.2467, 0)] 0.707720776049783
+8 [1.0, -1.0, -1.0] -0.125 16 116 1 True ['Maximum number of iteration reached'] [(12.8676, 0), (0.9589, 0), (-0.125, 1)] 0.9089544992475542
+9 [-1.0, -1.0] -0.25 29 143 2 True ['Maximum number of iteration reached'] [(0.25, 1), (0.0713, 0), (-0.25, 1)] 0.4616884311476994
+10 [-1.0, -1.0, -1.0, -1.0] -0.5 21 219 2 True ['Maximum number of iteration reached'] [(0.0, 1), (-0.1227, 0), (-0.5, 1)] 0.4820369439007033
+11 [-1.0] -0.125 0 8 1 False ['Callback function requested to stop early by returning True'] [(0.2391, 0), (-0.125, 1)] 0.12977394939929798
+12 [1.0, -1.0, -1.0] -0.125 5 44 1 True ['Maximum number of iteration reached'] [(0.6303, 0), (0.5483, 0), (-0.125, 1)] 0.5130160252122433
+13 [-1.0, -1.0, 0.9926, -1.0008] -0.2508 2 67 2 False ['Callback function requested to stop early by returning True'] [(-0.2507, 0), (-0.2507, 0), (-0.2508, 0)] 0.6066372567914184
+14 [1.0] 0.125 4 16 1 True ['Maximum number of iteration reached'] [(0.125, 1)] 0.7314811265727285
+15 [-1.0, 1.0, -1.0, 1.0] 0.0 14 146 1 True ['Maximum number of iteration reached'] [(9.4428, 0), (6.1001, 0), (0.0, 1)] 0.5842462556376266
+16 [-1.0803, 1.0941, -1.1985] 0.0551 20 146 1 False ['Callback function requested to stop early by returning True'] [(0.125, 1), (0.0551, 0)] 0.191617069993808
+17 [1.0, -1.0, -1.0] -0.125 4 50 1 True ['Maximum number of iteration reached'] [(1.2678, 0), (0.9569, 0), (-0.125, 1)] 0.5746488046391685
+18 [-1.0, 1.0, 1.0, 1.0] 0.25 0 42 1 False ['Callback function requested to stop early by returning True'] [(12.6159, 0), (2.966, 0), (0.25, 1)] 0.13563371823783865
+0.0 1020 2107 22 ['Maximum number of iteration reached']
+0.0 999 2007 2 ['Maximum number of function call reached during dual annealing']
+0.0 0 6 1 ['Maximum number of function call reached during local search']
+[0.0, 0.0] 30 133 4 0 0
+22
+22
+22
+66
+22
+('IndexError', 'list index out of range')
+('ValueError', 'Bounds are not consistent min < max')
+('ValueError', 'Some bounds values are inf values or nan values')
+('ValueError', 'Some bounds values are inf values or nan values')
+['x0'] ('ValueError', 'Bounds size does not match x0')
+['x0'] (4, 22, ['Maximum number of iteration reached'])
+['x0'] (4, 38, ['Maximum number of iteration reached'])
+['restart_temp_ratio'] ('ValueError', 'Restart temperature ratio has to be in range (0, 1)')
+['restart_temp_ratio'] ('ValueError', 'Restart temperature ratio has to be in range (0, 1)')
+['restart_temp_ratio'] (4, 48, ['Maximum number of iteration reached'])
+['maxiter'] ('TypeError', "'float' object cannot be interpreted as an integer")
+['maxfun'] (1, 21, ['Maximum number of function call reached during annealing'])
+['maxfun'] (4, 30, ['Maximum number of iteration reached'])
+['no_local_search'] (4, 17, ['Maximum number of iteration reached'])
+['callback'] (0, 2, ['Callback function requested to stop early by returning True'])
+['callback'] (0, 18, ['Callback function requested to stop early by returning True'])
+['seed'] ('TypeError', 'dual_annealing() got multiple values for argument now known as `rng`. Specify one of `rng` or `seed`.')
+('ValueError', 'Objective function is returning None')
+('ValueError', 'Stopping algorithm because function create NaN or (+/-) infinity values even with trying new random parameters')
+('ValueError', 'Stopping algorithm because function create NaN or (+/-) infinity values even with trying new random parameters')
+('ZeroDivisionError', 'division by zero')
+int
+float32
+ndarray
+1.0
+basinhopping
+0 [1.0, 1.0, 1.0] 0.375 2 63 3 True 1 ['success condition satisfied'] 19 3 ([1.0, 1.0, 1.0], 0.375, True) 0.9636627605010293
+1 [-1.0, 1.0] 0.0 4 97 5 True 1 ['success condition satisfied'] 17 5 ([-1.0, 1.0], 0.0, True) 0.32973171649909216
+2 [-1.0, -1.0, -1.0] -0.375 8 237 9 True 1 ['requested number of basinhopping iterations completed successfully'] 19 9 ([-1.0, -1.0, -1.0], -0.375, True) 0.20174322626496533
+3 [-1.0, 1.0, -1.0] -0.125 4 113 5 True 1 ['callback function requested stop early byreturning True'] 31 9 ([-1.0, 1.0, 1.0], 0.125, True) 0.09412864224039919
+4 [1.0, -1.0, 1.0] 0.125 9 106 10 True 0 ['requested number of basinhopping iterations completed successfully'] 19 19 ([1.0, -1.0, 1.0], 0.125, True) 0.4347915324044458
+5 [-1.0, -1.0, -1.0] -0.375 6 163 7 True 5 ['requested number of basinhopping iterations completed successfully'] 19 7 ([-1.0, -1.0, 1.0], -0.125, True) 0.679181533021365
+6 [-1.0, -1.0] -0.25 29 678 30 True 3 ['callback function requested stop early byreturning True'] 21 30 ([-1.0, 1.0], 0.0, True) 0.8444273371187893
+7 [-1.0, 1.0, -1.0] -0.125 5 168 6 True 3 ['requested number of basinhopping iterations completed successfully'] 31 6 ([1.0, 1.0, -1.0], 0.125, True) 0.9889601476818849
+warning: basinhopping: local minimization failure
+basinhopping step 0: f -0.125
+basinhopping step 1: f -0.125 trial_f 0.375 accepted False lowest_f -0.125
+basinhopping step 2: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+found new global minimum on step 2 with function value -0.125
+basinhopping step 3: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+warning: basinhopping: local minimization failure
+basinhopping step 4: f -0.125 trial_f -0.125 accepted False lowest_f -0.125
+warning: basinhopping: local minimization failure
+basinhopping step 5: f -0.125 trial_f 0.125 accepted False lowest_f -0.125
+basinhopping step 6: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+basinhopping step 7: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+basinhopping step 8: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+warning: basinhopping: local minimization failure
+basinhopping step 9: f -0.125 trial_f 0.125 accepted False lowest_f -0.125
+warning: basinhopping: local minimization failure
+basinhopping step 10: f -0.125 trial_f -0.125 accepted False lowest_f -0.125
+basinhopping step 11: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+warning: basinhopping: local minimization failure
+basinhopping step 12: f -0.125 trial_f 0.125 accepted False lowest_f -0.125
+basinhopping step 13: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+basinhopping step 14: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+basinhopping step 15: f -0.125 trial_f 0.125 accepted False lowest_f -0.125
+basinhopping step 16: f -0.125 trial_f -0.125 accepted True lowest_f -0.125
+8 [1.0, -1.0, -1.0] -0.125 16 473 17 True 6 ['requested number of basinhopping iterations completed successfully'] 31 17 ([-1.0, 1.0, -1.0], -0.125, True) 0.008872285585150852
+9 [-1.0, -1.0] -0.25 28 549 29 True 3 ['requested number of basinhopping iterations completed successfully'] 9 29 ([-1.0, 1.0], 0.0, True) 0.6545173130155203
+10 [1.0, -1.0, 1.0] 0.125 14 315 15 False 5 ['callback function requested stop early byreturning True'] 25 29 ([1.0, -1.0, 1.0], 0.125, False) 0.8126209616521135
+11 [-1.0] -0.125 3 24 4 True 2 ['requested number of basinhopping iterations completed successfully'] 7 7 ([-1.0], -0.125, False) 0.028689008371944547
+12 [-1.0, 1.0] 0.0 2 39 3 True 1 ['success condition satisfied'] 13 3 ([-1.0, -1.0], -0.25, False) 0.9007148541170122
+13 [1.0, -1.0, 1.0] 0.125 6 235 7 True 0 ['requested number of basinhopping iterations completed successfully'] 31 7 ([1.0, 1.0, 1.0], 0.375, True) 0.7371502226207836
+14 [-1.0] -0.125 23 186 24 True 2 ['callback function requested stop early byreturning True'] 9 24 ([-1.0], -0.125, True) 0.28790485661731413
+15 [1.0, -1.0, -1.0] -0.125 11 336 12 True 6 ['requested number of basinhopping iterations completed successfully'] 31 12 ([1.0, 1.0, 1.0], 0.375, True) 0.6239659944024077
+16 [-1.0, 1.0] 0.0 3 80 4 True 0 ['requested number of basinhopping iterations completed successfully'] 21 4 ([-1.0, 1.0], 0.0, True) 0.941010860245836
+17 [-1.0, -1.0, 1.0] -0.125 3 100 4 False 4 ['callback function requested stop early byreturning True'] 25 7 ([-1.0, -1.0, -1.0], -0.375, True) 0.5577445473656921
+18 [1.0, 1.0, -1.0] 0.125 3 76 4 True 0 ['success condition satisfied'] 31 7 ([1.0, 1.0, -1.0], 0.125, True) 0.18184022537153444
+19 [1.0, -1.0] 0.0 3 52 4 True 0 ['success condition satisfied'] 17 4 ([1.0, -1.0], 0.0, True) 0.9163497293891496
+20 [-1.0, -1.0, 1.0] -0.125 2 93 3 True 0 ['success condition satisfied'] 31 3 ([-1.0, -1.0, 1.0], -0.125, True) 0.657951465558813
+21 [-1.0] -0.125 37 288 38 True 13 ['requested number of basinhopping iterations completed successfully'] 9 38 ([-1.0], -0.125, False) 0.7599203147067218
+22 [1.0, 1.0, 1.0] 0.375 2 81 3 True 2 ['success condition satisfied'] 31 3 ([1.0, 1.0, 1.0], 0.375, False) 0.22040451663772564
+23 [-1.0] -0.125 6 51 7 True 2 ['success condition satisfied'] 7 7 ([-1.0], -0.125, False) 0.06385375314369202
+24 [1.0, -1.0] 0.0 14 211 15 True 0 ['callback function requested stop early byreturning True'] 17 29 ([1.0, 1.0], 0.25, False) 0.5341154391977205
+25 [1.0, -1.0] 0.0 4 49 5 True 1 ['success condition satisfied'] 13 9 ([1.0, -1.0], 0.0, False) 0.0020262080143022
+26 [1.0, 1.0, -1.0] 0.125 5 174 6 True 2 ['success condition satisfied'] 31 6 ([1.0, 1.0, -1.0], 0.125, True) 0.6537043706485851
+27 [-1.0] -0.125 8 77 9 True 2 ['success condition satisfied'] 7 9 ([1.0], 0.125, True) 0.3551981042389819
+28 [1.0, -1.0] 0.0 13 258 14 True 2 ['requested number of basinhopping iterations completed successfully'] 17 14 ([1.0, 1.0], 0.25, True) 0.13170218598547412
+29 [-1.0, -1.0, -1.0] -0.375 1 62 2 True 0 ['requested number of basinhopping iterations completed successfully'] 31 2 ([-1.0, -1.0, -1.0], -0.375, True) 0.12922164485183407
+['target_accept_rate'] ('ValueError', 'target_accept_rate has to be in range (0, 1)')
+['stepwise_factor'] ('ValueError', 'stepwise_factor has to be in range (0, 1)')
+['take_step'] ('TypeError', 'take_step must be callable')
+['accept_test'] ('TypeError', 'accept_test must be callable')
+['niter'] ('TypeError', "'float' object cannot be interpreted as an integer")
+['accept_test'] ('ValueError', "accept_tests must return True, False, or 'force accept'")
+['callback'] ['callback function requested stop early byreturning True']
+['callback'] ('ZeroDivisionError', 'division by zero')
+['seed'] ('TypeError', 'basinhopping() got multiple values for argument now known as `rng`. Specify one of `rng` or `seed`.')
+not as SciPy
+-0.1261572691218997
+True
+True 1 0
+['visit'] ('ValueError', 'dual_annealing: visit must be above 1 and below 3, accept finite and below 1, and initial_temp positive and finite')
+['visit'] ('ValueError', 'dual_annealing: visit must be above 1 and below 3, accept finite and below 1, and initial_temp positive and finite')
+['accept'] ('ValueError', 'dual_annealing: visit must be above 1 and below 3, accept finite and below 1, and initial_temp positive and finite')
+['initial_temp'] ('ValueError', 'dual_annealing: visit must be above 1 and below 3, accept finite and below 1, and initial_temp positive and finite')
+['x0'] ('ValueError', 'dual_annealing: x0 must be within the bounds')
+['maxiter'] ('ValueError', 'maxiter must be 0 or more')
+['bounds'] ('ValueError', 'dual_annealing: the bounds are too far apart for a double')
+['bounds'] ('TypeError', 'the bounds must be numbers')
+['T'] ('ValueError', 'basinhopping: T must be 0 or more, stepsize 0 or more and finite')
+['stepsize'] ('ValueError', 'basinhopping: T must be 0 or more, stepsize 0 or more and finite')
+['x0'] ('ValueError', 'basinhopping: x0 must be finite')
+['x0'] ('ValueError', 'basinhopping: x0 has no variables')
+['interval'] ('ValueError', 'interval must not be 0')
+0 False

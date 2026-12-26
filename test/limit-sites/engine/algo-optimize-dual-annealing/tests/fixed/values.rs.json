@@ -1,0 +1,67 @@
+{
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: HoppingRun { name: \"rastrigin\", x0: &[2.2, -1.4], seed: 1, rounds: 40, first: 0.1, limit: f64::INFINITY, stop: 0, testing: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: HoppingRun { name: \"rastrigin\", x0: &[2.5, 1.0], seed: 4, rounds: 8, first: 0.3, limit: 30.0, stop: 0, testing: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: HoppingRun { name: \"rastrigin\", x0: &[2.5, 1.0], seed: 5, rounds: 8, first: 0.3, limit: f64::INFINITY, stop: 23, testing: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: HoppingRun { name: \"rastrigin\", x0: &[3.0, 1.0, -2.0], seed: 2, rounds: 12, first: 0.3, limit: 6.0, stop: 0, testing: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: HoppingRun { name: \"rastrigin\", x0: &[3.0, 1.0], seed: 3, rounds: 12, first: 0.3, limit: f64::INFINITY, stop: 0, testing: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 0.5, ratio: 0.001, visit: 1.5, accept: -1.5, maxiter: 200, maxfun: 10000000, no_local_search: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 1.0, ratio: 2e-05, visit: 2.0, accept: -5.0, maxiter: 100, maxfun: 10000000, no_local_search: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 1.0, ratio: 2e-05, visit: 2.0, accept: -5.0, maxiter: 1300, maxfun: 10000000, no_local_search: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 2.0, ratio: 2e-05, visit: 2.2, accept: -20.0, maxiter: 1000, maxfun: 333, no_local_search: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 20.0, ratio: 0.05, visit: 1.8, accept: -5.0, maxiter: 150, maxfun: 10000000, no_local_search: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 5230.0, ratio: 2e-05, visit: 2.62, accept: -5.0, maxiter: 1000, maxfun: 10000000, no_local_search: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: temp: 5230.0, ratio: 2e-05, visit: 2.62, accept: -5.0, maxiter: 12, maxfun: 10000000, no_local_search: true, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-dual-annealing/tests/fixed/values.rs ::  :: x: &[-0.9944021598211528, -0.9954424608046057], fun: 1.9900259356513477, nit: 47, nfev: 340, status: Status::MaxEvaluations, success: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

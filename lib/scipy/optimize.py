@@ -1,5 +1,7 @@
 """scipy.optimize for Sagebrush: minimize (BFGS, CG, Nelder-Mead, L-BFGS-B,
-Newton-CG, trust-ncg, trust-exact with tridiagonal Hessians), fmin_l_bfgs_b,
+Newton-CG, trust-ncg, trust-exact, and over the kernels of
+_packs/descent_large_unconstrained.py dogleg, trust-krylov, TNC and trust-exact's
+steps for Hessians that aren't tridiagonal), fmin_l_bfgs_b, fmin_tnc,
 minimize_scalar (Brent, bounded, golden), the line searches
 they use, Bounds, approx_fprime, the Rosenbrock test functions, and the
 bracketing root finders brentq, brenth, bisect and ridder, plus
@@ -42,7 +44,8 @@ __all__ = ["minimize", "minimize_scalar", "OptimizeResult", "OptimizeWarning", "
            "brent", "golden", "bracket", "fminbound", "fmin", "fmin_bfgs", "fmin_cg", "fmin_l_bfgs_b", "rosen",
            "rosen_der", "rosen_hess", "rosen_hess_prod", "BracketError", "LineSearchWarning", "LbfgsInvHessProduct",
            "root", "least_squares", "Bounds", "brentq", "brenth", "bisect", "ridder", "RootResults",
-           "linear_sum_assignment", "differential_evolution"]
+           "linear_sum_assignment", "differential_evolution", "dual_annealing", "basinhopping",
+           "quadratic_assignment", "direct", "fmin_tnc", "curve_fit"]
 
 
 def _unsupported(what):
@@ -1385,6 +1388,8 @@ class _BaseQuadraticSubproblem:
 
 
 class _CGSteihaugSubproblem(_BaseQuadraticSubproblem):
+    METHOD = 'trust-ncg'
+
     def solve(self, trust_radius):
         z = np.zeros_like(self.jac)
         tolerance = min(0.5, sqrt(self.jac_mag)) * self.jac_mag
@@ -1445,7 +1450,7 @@ def _minimize_trust_region(fun, x0, args=(), jac=None, hess=None, hessp=None,
     if initial_trust_radius >= max_trust_radius:
         raise ValueError('the initial trust radius must be less than the '
                          'max trust radius')
-    method = 'trust-ncg' if subproblem is _CGSteihaugSubproblem else 'trust-exact'
+    method = subproblem.METHOD
     work = _admit_newton(x0, hess, method)
     x0 = np.asarray(x0).flatten()
     sf = _prepare_scalar_function(
@@ -1692,6 +1697,7 @@ def _singular_leading_submatrix(A, U, k):
 
 
 class _IterativeSubproblem(_BaseQuadraticSubproblem):
+    METHOD = 'trust-exact'
     UPDATE_COEFF = 0.01
     MAXITER_DEFAULT = 25  # use np.inf for infinite number of iterations
     EPS = np.finfo(float).eps
@@ -1715,8 +1721,9 @@ class _IterativeSubproblem(_BaseQuadraticSubproblem):
         # SciPy factors in single precision what single precision holds.
         self.single = self.hess.dtype.char in '?bBhH'
         square = self.hess.shape[0] == self.hess.shape[1]
-        if square and (np.any(np.triu(self.hess, 2)) or np.any(np.tril(self.hess, -2))):
-            _unsupported('trust-exact with a non-tridiagonal hess')
+        self.dense = square and bool(np.any(np.triu(self.hess, 2)) or np.any(np.tril(self.hess, -2)))
+        if self.dense:
+            return
         self.dimension = len(self.hess)
         self.hess_gershgorin_lb,\
             self.hess_gershgorin_ub = _gershgorin_bounds(self.hess)
@@ -1755,6 +1762,9 @@ class _IterativeSubproblem(_BaseQuadraticSubproblem):
         return lambda_initial, lambda_lb, lambda_ub
 
     def solve(self, tr_radius):
+        if self.dense:
+            from _packs import descent_large_unconstrained as _descent
+            return _descent.exact(self, tr_radius)
         lambda_current, lambda_lb, lambda_ub = self._initial_values(tr_radius)
         n = self.dimension
         hits_boundary = True
@@ -4593,6 +4603,15 @@ def fmin_l_bfgs_b(func, x0, fprime=None, args=(), approx_grad=0, bounds=None, m=
     return (x, f, d)
 
 
+def fmin_tnc(func, x0, fprime=None, args=(), approx_grad=0, bounds=None, epsilon=1e-8, scale=None, offset=None,
+             messages=15, maxCGit=-1, maxfun=None, eta=-1, stepmx=0, accuracy=0, fmin=0, ftol=-1, xtol=-1, pgtol=-1,
+             rescale=-1, disp=None, callback=None):
+    """minimize(method="TNC") in its older form: returns x, the number of function evaluations and the return code."""
+    from _packs import descent_large_unconstrained as _descent
+    return _descent.fmin_tnc(func, x0, fprime, args, approx_grad, bounds, epsilon, scale, offset, messages, maxCGit,
+                             maxfun, eta, stepmx, accuracy, fmin, ftol, xtol, pgtol, rescale, disp, callback)
+
+
 def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.2204460492503131e-09, gtol=1e-5,
                      eps=1e-8, maxfun=15000, maxiter=15000, callback=None, maxls=20, finite_diff_rel_step=None,
                      workers=None, _n_whole=None, **unknown_options):
@@ -4921,7 +4940,8 @@ def _optimize_result_for_equal_bounds(fun, bounds, method, args=(), constraints=
 
 
 
-_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b', 'newton-cg', 'trust-ncg', 'trust-exact')
+_PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b', 'newton-cg', 'trust-ncg', 'trust-exact', 'dogleg', 'trust-krylov',
+           'tnc')
 
 
 def _any_constraints(constraints):
@@ -4990,11 +5010,11 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         if meth == 'nelder-mead':
             options.setdefault('xatol', tol)
             options.setdefault('fatol', tol)
-        if meth == 'l-bfgs-b':
+        if meth in ('l-bfgs-b', 'tnc'):
             options.setdefault('ftol', tol)
-        if meth == 'newton-cg':
+        if meth in ('newton-cg', 'tnc'):
             options.setdefault('xtol', tol)
-        if meth in ('bfgs', 'cg', 'l-bfgs-b', 'trust-ncg', 'trust-exact'):
+        if meth in ('bfgs', 'cg', 'l-bfgs-b', 'tnc', 'dogleg', 'trust-ncg', 'trust-exact', 'trust-krylov'):
             options.setdefault('gtol', tol)
         if meth == '_custom':
             options.setdefault('tol', tol)
@@ -5005,7 +5025,7 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
     remove_vars = False
     n_whole = None
     # (BFGS and CG warn above and ignore them, as before, unread)
-    if bounds is not None and meth in ('l-bfgs-b', 'nelder-mead'):
+    if bounds is not None and meth in ('l-bfgs-b', 'nelder-mead', 'tnc'):
         bounds = standardize_bounds(bounds, x0, 'new')
         bounds = _validate_bounds(bounds, x0, meth)
         if meth in {"tnc", "slsqp", "l-bfgs-b"}:
@@ -5051,6 +5071,14 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         res = _minimize_trust_ncg(fun, x0, args, jac, hess, hessp, callback=callback, **options)
     elif meth == 'trust-exact':
         res = _minimize_trustregion_exact(fun, x0, args, jac, hess, callback=callback, **options)
+    elif meth in ('dogleg', 'trust-krylov', 'tnc'):
+        from _packs import descent_large_unconstrained as _descent
+        if meth == 'dogleg':
+            res = _descent.dogleg(fun, x0, args, jac, hess, callback=callback, **options)
+        elif meth == 'trust-krylov':
+            res = _descent.krylov(fun, x0, args, jac, hess, hessp, callback=callback, **options)
+        else:
+            res = _descent.tnc(fun, x0, args, jac, bounds, callback=callback, **options)
     else:
         res = _minimize_lbfgsb(fun, x0, args, jac, bounds, callback=callback, _n_whole=n_whole, **options)
     if remove_vars:
@@ -5673,6 +5701,18 @@ def linear_sum_assignment(*args, **kwargs):
     return np.arange(nr, dtype=np.int64), np.array(col_for_row, dtype=np.int64)
 
 
+def quadratic_assignment(A, B, method="faq", options=None):
+    """Match the nodes of two graphs: a permutation p that makes (A * B[p][:, p]).sum() small, or large with the option
+    maximize=True.  An approximation, not always the optimum.
+
+    A and B are square matrices of one size; method is "faq" (Frank-Wolfe steps) or "2opt" (exchanges of two nodes,
+    until none improves the sum).  options is a dict: maximize, partial_match (pairs [i, j] that fix p[i] = j) and rng for
+    both; P0 ("barycenter", "randomized" or a doubly stochastic matrix), shuffle_input, maxiter and tol for "faq";
+    partial_guess (pairs to start from) for "2opt".  Returns an OptimizeResult with col_ind (p), fun and nit."""
+    from _packs import optimize_qap as _qap
+    return _qap.method(method)(A, B, **({} if options is None else options))
+
+
 _NOT_GIVEN = object()
 
 
@@ -5711,6 +5751,83 @@ def differential_evolution(func, bounds, args=(), strategy='best1bin', maxiter=1
     return _de.solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombination,
                      _de._DEFAULT if rng is _NOT_GIVEN else rng, _de._DEFAULT if seed is _NOT_GIVEN else seed,
                      callback, disp, polish, init, atol, updating, workers, constraints, x0, integrality, vectorized)
+
+
+@_rng_or_seed(10)
+def dual_annealing(func, bounds, args=(), maxiter=1000, minimizer_kwargs=None, initial_temp=5230.,
+                   restart_temp_ratio=2.e-5, visit=2.62, accept=-5.0, maxfun=1e7, rng=_NOT_GIVEN,
+                   no_local_search=False, callback=None, x0=None, *, seed=_NOT_GIVEN):
+    """Find a small value of func(x, *args) over the box `bounds` by dual annealing.
+
+    Random steps, long ones first and shorter ones as the temperature falls,
+    with minimize (L-BFGS-B, or as minimizer_kwargs says) from the best
+    points; it can leave a local minimum, but nothing guarantees the global
+    one.  rng (a seed or a NumPy Generator) makes a run repeatable, with
+    SciPy's numbers.  callback(x, f, context) is told each new best point
+    and stops the run if it returns True.  Returns an OptimizeResult.
+
+    Unlike SciPy: visit must be below 3 and x0 within the bounds, a value
+    that is not finite is never the result, and maxfun is not exceeded but by
+    a local search.  Scale a variable whose bounds are closer than about
+    1e-15: with so narrow a side a minimum can be missed."""
+    from _packs import optimize_dual_annealing as _da
+    return _da.anneal(func, bounds, args, maxiter, minimizer_kwargs, initial_temp, restart_temp_ratio, visit, accept,
+                      maxfun, _da._DEFAULT if rng is _NOT_GIVEN else rng, _da._DEFAULT if seed is _NOT_GIVEN else seed,
+                      no_local_search, callback, x0)
+
+
+@_rng_or_seed(12)
+def basinhopping(func, x0, niter=100, T=1.0, stepsize=0.5, minimizer_kwargs=None, take_step=None, accept_test=None,
+                 callback=None, interval=50, disp=False, niter_success=None, rng=_NOT_GIVEN, *, target_accept_rate=0.5,
+                 stepwise_factor=0.9, seed=_NOT_GIVEN):
+    """Find a small value of func by basin hopping, starting from x0.
+
+    niter times a random step of at most `stepsize` in each variable, a
+    local minimization (minimize, with minimizer_kwargs), and the new
+    minimum is taken if it is lower, or by chance if it is higher by not much
+    more than T.  take_step(x) can replace the step, accept_test can refuse
+    or force one, and callback(x, f, accepted) stops the run if it returns
+    True.  rng (a seed or a NumPy Generator) makes a run repeatable, with
+    SciPy's numbers.  Returns an OptimizeResult.
+
+    Unlike SciPy: a minimum that is not finite is never taken for a success,
+    and nit is 0 for niter=0."""
+    from _packs import optimize_dual_annealing as _da
+    return _da.hop(func, x0, niter, T, stepsize, minimizer_kwargs, take_step, accept_test, callback, interval, disp,
+                   niter_success, _da._DEFAULT if rng is _NOT_GIVEN else rng,
+                   _da._DEFAULT if seed is _NOT_GIVEN else seed, target_accept_rate, stepwise_factor)
+
+
+def direct(func, bounds, *, args=(), eps=1e-4, maxfun=None, maxiter=1000, locally_biased=True, f_min=-np.inf,
+           f_min_rtol=1e-4, vol_tol=1e-16, len_tol=1e-6, callback=None):
+    """Find a small value of func(x, *args) over the box `bounds` by DIRECT, dividing rectangles.
+
+    The box is cut into ever smaller rectangles where func is low or little
+    is known; no derivatives and no random numbers.  Nothing guarantees the
+    global minimum, and `success` only says that one of f_min_rtol, vol_tol
+    and len_tol was met.  locally_biased=False searches more widely.  maxfun
+    (1000 for each variable if None) and maxiter end the search too; 0 is no
+    limit.  A value that is not finite marks a point where func failed.
+    Returns an OptimizeResult with x, fun, nfev, nit, status, success and
+    message.  The rectangles chosen are those of the published algorithm,
+    so the numbers differ from SciPy's in their last digits and counts."""
+    from _packs import optimize_global_direct as _gd
+    return _gd.solve(func, bounds, args, eps, maxfun, maxiter, locally_biased, f_min, f_min_rtol, vol_tol, len_tol,
+                     callback)
+
+
+def curve_fit(f, xdata, ydata, p0=None, sigma=None, absolute_sigma=False, check_finite=None,
+              bounds=(-np.inf, np.inf), method=None, jac=None, *, full_output=False, nan_policy=None, **kwargs):
+    """Fit the function f(x, *params) to data by least squares, from the start p0, perhaps within bounds.
+
+    sigma: the standard deviations of ydata, or their covariance matrix.
+    Returns the parameters and their covariance (with full_output also a dict,
+    a message and a number, 1 to 4 if a solution was found); raises
+    RuntimeError if no solution is found.  See lib/_packs/descent_curve_fit.py
+    for the two algorithms and what differs from SciPy."""
+    from _packs import descent_curve_fit as _cf
+    return _cf.curve_fit(f, xdata, ydata, p0, sigma, absolute_sigma, check_finite, bounds, method, jac,
+                         full_output, nan_policy, kwargs)
 
 
 try:

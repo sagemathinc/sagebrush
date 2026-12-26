@@ -1,0 +1,67 @@
+scalar ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 () bool int32
+    ['2.7182818'] [0] [11]
+list ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (3,) bool int32
+    ['0.54030231', '-0.41614684', '-0.9899925'] [0, 0, 0] [11, 11, 11]
+single ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float32 (2,) bool int32
+    ['2.72', '7.39'] [0, 0] [11, 11]
+empty ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (0,) bool int32
+    [] [] []
+sides ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (3,) bool int32
+    ['15.811388', '0.5', '0.35355339'] [0, 0, 0] [27, 13, 11]
+order, factor ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (2, 1) bool int32
+    ['0.91513696', '0.41997434'] [0, 0] [9, 9]
+args ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (2, 2) bool int32
+    ['-2.9699775', '2.8805109', '-5.939955', '5.7610217'] [0, 0, 0, 0] [13, 13, 13, 13]
+outputs ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (3, 2) bool int32
+    ['1', '1', '-0.6323874', '1.039906', '3', '5'] [0, 0, 0, 0, 0, 0] [11, 11, 13, 13, 11, 11]
+not finite ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (4,) bool int32
+    ['nan', 'nan', 'nan', '0.2'] [-3, -3, -3, 0] [9, 9, 9, 11]
+maxiter ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 () bool int32
+    ['2.7182818'] [-2] [9]
+strided, read-only ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 (4,) bool int32
+    ['-1', '-0.11111111', '-0.04', '-0.020408163'] [0, 0, 0, 0] [13, 11, 11, 11]
+callback ['status', 'df', 'error', 'nit', 'nfev', 'x', 'success', '_order_keys'] _RichResult float64 () bool int32
+    ['2.7182818'] [-4] [9]
+[(0, 1), (1, 1)]
+[(2,), (2, 8), (1, 2)]
+jacobian ['status', 'df', 'error', 'nit', 'nfev', 'success', '_order_keys'] _RichResult float64 (3,) bool int32
+    ['-91', '-109.4', '142'] [0, 0, 0] [11, 11, 11]
+jacobian at 2 points ['status', 'df', 'error', 'nit', 'nfev', 'success', '_order_keys'] _RichResult float64 (2, 2, 2) bool int32
+    ['0.29552021', '0.38941834', '0.95533649', '1.842122', '1', '1', '0.6', '0.8'] [0, 0, 0, 0, 0, 0, 0, 0] [11, 11, 11, 11, 11, 11, 11, 11]
+hessian ['status', 'error', 'nfev', 'success', '_order_keys', 'ddf'] _RichResult float64 (2, 2) bool int32
+    ['22', '-200', '-200', '200'] [0, 0, 0, 0] [121, 121, 121, 121]
+[('RuntimeWarning', 'The specified `rtol=1e-15`, but error estimates are likely to be unreliable when `rtol < 2.220446049250313e-14`.')]
+f ValueError `f` must be callable.
+maxiter ValueError `maxiter` must be a positive integer.
+order ValueError `order` must be a positive integer.
+tolerance ValueError Tolerances and step parameters must be non-negative scalars.
+factor ValueError Tolerances and step parameters must be non-negative scalars.
+equal steps LinAlgError Singular matrix
+preserve_shape ValueError `preserve_shape` must be True or False.
+callback ValueError `callback` must be callable.
+shape ValueError When `preserve_shape=False`, the shape of the array returned by `func` must be the same as the broadcasted shape of `x` and all other `args`.
+complex ValueError Abscissae and function output must be real numbers.
+raises ZeroDivisionError division by zero
+0-D ValueError Argument `x` must be at least 1-D.
+order 24 ['2.718282']
+order 100 isn't a success ['0']
+a constant ['0', '0']
+a constant, steps to one side ['0']
+constant over short steps only ['0']
+steps rounded away ['-5', 'nan']
+derivative 1 of exp(x/2) ['0.8244']
+derivative 2 of exp(x/2) ['0.4122']
+derivative 4 of exp(x/2) ['0.103']
+derivative 6 of exp(x/2) ['0.02576']
+next to a bound ['-2']
+a corner ['0']
+jacobian_matrix ['3', '2', '0', '-0.9899925']
+5000 outputs ['1.24975e+07']
+hessian_matrix ['6.71828', '2', '2', '0']
+complex_step ['3.1111111111111']
+not analytic ['0']
+difference_weights ['-0.08756142456982793', '-8.525233349153615', '8.761073451151143', '-0.1507064364207221', '0.00268220495745468', '-0.0002544459644322845']
+within their bounds ['1']
+repeated points ['0.875', '0.75', '0.25', '0.125']
+4101 points ['-0.99951243295953', '0', '0.99951243295953']
+refused ValueError two points are equal: give repeated=True if they stand for derivatives there

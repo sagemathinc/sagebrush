@@ -1,0 +1,11 @@
+[package]
+name = "sagebrush-algos-approx-taylor-diff-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "taylor_diff_check"
+
+[lints]
+workspace = true

@@ -1,0 +1,42 @@
+{
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: bad_arguments :: assert!(matches!(f.limits(1.0), Err(Error::Option(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: bad_arguments :: assert!(matches!(with(&|o| o.max_iter = 0), Error::Option(_))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: bad_arguments :: assert_eq!(fit(Data { x: &x, k: usize::MAX, y: &y, sy: None }, &[0.0, 0.0]).to_string(), \"x must have as many rows as y has entries\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: random_problems :: let _ = (pr.criteria(&f), f.runs(), f.sandwich(Sandwich::Hc2), pr.function(&f, &|b| b[0] / b[1], 0.9), f.limits(0.5)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: random_problems :: let o = OdrOptions { max_iter: 60, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: random_problems :: let specials = [0.0, -0.0, 1.0, -1.0, 1e-8, 1e8, 1e-150, 1e150, 0.5, 3.0, 1e-300, 1e300, f64::MAX, f64::MIN_POSITIVE]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: random_problems :: pr.options.max_iter = 60; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/hostile.rs :: too_few_data :: assert!(f.limits(0.95).is_err() && f.sandwich(Sandwich::Hc0).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

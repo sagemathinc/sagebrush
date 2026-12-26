@@ -1,0 +1,53 @@
+dogleg True 0 Optimization terminated successfully. True 7 8 7 6 [-0.096, -0.533, 0.301, 1.919]
+trust-exact True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+trust-krylov True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+TNC True True [-0.096, -0.533, 0.301, 1.919]
+dogleg True 0 Optimization terminated successfully. True 10 11 11 10 [-0.096, -0.533, 0.301, 1.919]
+trust-exact True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+trust-krylov True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+TNC True True [-0.096, -0.533, 0.301, 1.919]
+dogleg True 0 Optimization terminated successfully. True 15 16 16 15 [-0.096, -0.533, 0.301, 1.919]
+trust-exact True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+trust-krylov True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+TNC True True [-0.096, -0.533, 0.301, 1.919]
+dogleg True 0 Optimization terminated successfully. True 8 9 9 8 [-0.096, -0.533, 0.301, 1.919]
+trust-exact True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+trust-krylov True 0 Optimization terminated successfully. True [-0.096, -0.533, 0.301, 1.919]
+TNC True True [-0.096, -0.533, 0.301, 1.919]
+exact 50 True 0 Optimization terminated successfully. 45.409659
+krylov 50 True 0 Optimization terminated successfully. 45.409659
+krylov 5 by differences True 0 Optimization terminated successfully. [0.895, 0.802, 0.645, 0.416, 0.17]
+dogleg 0.250 True True
+trust-exact 0.250 True True
+trust-krylov 0.250 True True
+saddle True -0.25 0.7071
+dogleg False 3 A linalg error occurred, such as a non-psd Hessian. [-1.0, -1.0, -1.0, -1.0, -1.0]
+maxiter False 1 Maximum number of iterations has been exceeded. [3.536, -3.553, 3.528, -3.389]
+box True [0.5, 0.375, 0.3, 0.1, 0.009] 6.2181 ['fun', 'jac', 'message', 'nfev', 'nit', 'status', 'success', 'x']
+box True [0.5, 0.375, 0.3, 0.1, 0.009] 6.2181 ['fun', 'jac', 'message', 'nfev', 'nit', 'status', 'success', 'x']
+outside True [0.5, 0.262, 0.078, 0.015, 0.0] True
+fmin_tnc [0.0, 0.0, 0.36204, 1.0] True int
+-1
+maxfun False 3 Max. number of function evaluations reached [-1.0, -1.0, -1.0, -1.0, -1.0]
+not a number False 4 Linear search failed [1.0, 2.0]
+stopped False 99 `callback` raised `StopIteration`. [4.512, -4.518, 4.509, -4.463]
+dogleg ValueError Jacobian is required for dogleg minimization
+dogleg ValueError Hessian is required for dogleg minimization
+dogleg ValueError incompatible dimensions ((3, 3) and (50,))
+dogleg ValueError array must not contain infs or NaNs
+dogleg ValueError the initial trust radius must be positive
+trust-krylov ValueError Jacobian is required for trust region  exact minimization.
+trust-krylov ValueError Either the Hessian or the Hessian-vector product is required for Krylov trust-region minimization
+trust-krylov ValueError shapes (3,3) and (50,) not aligned: 3 (dim 1) != 50 (dim 0)
+trust-krylov ValueError array must not contain infs or NaNs
+trust-krylov ValueError the initial trust radius must be positive
+trust-exact ValueError Jacobian is required for trust region exact minimization.
+trust-exact ValueError Hessian matrix is required for trust region exact minimization.
+trust-exact ValueError incompatible dimensions ((3, 3) and (50,))
+trust-exact ValueError array must not contain infs or NaNs
+trust-exact ValueError the initial trust radius must be positive
+trust-krylov ValueError could not broadcast input array from shape (2,) into shape (50,)
+TNC ValueError An upper bound is less than the corresponding lower bound.
+TNC no error
+TNC ValueError tnc: gradient must have shape (len(x0),)
+raised in f ZeroDivisionError division by zero

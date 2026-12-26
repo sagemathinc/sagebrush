@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+curve_fit = { path = "../algo-descent-curve-fit", package = "sagebrush-algos-descent-curve-fit" }
+nu_opt_large_unconstrained = { path = "../algo-descent-large-unconstrained", package = "sagebrush-algos-descent-large-unconstrained" }
 
 [lints]
 workspace = true

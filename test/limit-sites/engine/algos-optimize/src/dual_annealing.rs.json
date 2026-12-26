@@ -1,0 +1,22 @@
+{
+ "engine/algos-optimize/src/dual_annealing.rs :: normal :: let [maxiter, initial_temp, restart_temp_ratio, visit, accept, maxfun, alone] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-optimize/src/dual_annealing.rs :: normal :: maxfun: if maxfun < 0.0 { u64::MAX } else { maxfun as u64 }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-optimize/src/dual_annealing.rs :: normal :: maxiter: maxiter as u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-optimize/src/dual_annealing.rs :: status :: Status::MaxEvaluations => 1.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-descent-large-unconstrained"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Smooth minimisation with derivatives: trust-region Newton, truncated Newton, BFGS, L-BFGS, conjugate gradients, L-BFGS-B, projected Newton, cubic regularisation"
+
+[lib]
+name = "nu_opt_large_unconstrained"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[lints]
+workspace = true

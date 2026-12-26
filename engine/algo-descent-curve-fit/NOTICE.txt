@@ -1,0 +1,4 @@
+statsmodels 0.15.0's `statsmodels/robust/robust_linear_model.py` (BSD 3-Clause, `LICENSE-STATSMODELS.txt`): the covariance `H1`
+and the scale about zero of its `RLM`, as `m_estimator` and `mad` in `src/fit.rs`.
+`lib/_packs/descent_curve_fit.py` adapts `curve_fit` of SciPy 1.18.1's `scipy/optimize/_minpack_py.py` (its arguments, checks
+and messages): see the section SciPy.

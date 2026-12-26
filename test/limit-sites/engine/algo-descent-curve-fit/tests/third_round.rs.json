@@ -1,0 +1,67 @@
+{
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: levels_that_doubles_cannot_tell_from_0_are_refused :: assert!(f.limits(1e-9).unwrap()[0].0 < f.params[0]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: levels_that_doubles_cannot_tell_from_0_are_refused :: assert!(matches!(f.limits(level), Err(Error::Option(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: levels_that_doubles_cannot_tell_from_0_are_refused :: assert!(matches!(g.limits(level), Err(Error::Option(_)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: limits_do_not_depend_on_the_way_of_the_search :: assert_eq!(l.kind, LimitKind::Crossing); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: limits_do_not_depend_on_the_way_of_the_search :: fn limits_do_not_depend_on_the_way_of_the_search() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: residuals_fitted_to_zeros :: assert_eq!((f.status, f.certificate.at_rounding_level), (status, false), \"{limit}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: residuals_fitted_to_zeros :: for (limit, status) in [(3, Status::IterationLimit), (10, Status::IterationLimit), (1000, Status::Stalled)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: residuals_fitted_to_zeros :: pr.options.max_iter = limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: shifts_that_are_still_missing_are_seen :: let run = |max_iter| fit_odr(&m, q, &[3.95], &OdrOptions { max_iter, ..Default::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: the_largest_double_is_no_limit :: assert_eq!((p.lower.kind, p.upper.kind), (LimitKind::Crossing, LimitKind::Crossing)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: the_largest_double_is_no_limit :: assert_eq!((p.upper.kind, p.better), (LimitKind::Edge, None)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: the_largest_double_is_no_limit :: assert_eq!(p.lower.kind, LimitKind::Crossing); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-descent-curve-fit/tests/third_round.rs :: the_largest_double_is_no_limit :: fn the_largest_double_is_no_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

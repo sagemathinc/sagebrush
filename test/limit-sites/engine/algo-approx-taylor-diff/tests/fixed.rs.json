@@ -1,0 +1,72 @@
+{
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: corners_and_large_arguments :: assert_eq!(d(|x| 1e-300 * x * x, x, 2, &Options { atol: 1e-314, ..o }).status, Status::NoiseLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: error_and_step_of_a_constant :: assert!(r.value == 0.0 && r.status == Status::NoiseLimit && r.scheme == scheme && near(r.error, num(&w, 3) * U, 1e-12) && near(r.step, num(&w, 4), 1e-15), \"{w:?} {r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: error_and_step_of_a_constant :: assert_eq!(d(one, 0.0, k, &Options { atol: num(&w, 3) * U * 0.99, ..o }).status, Status::NoiseLimit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: error_estimate_by_differences :: assert!(r.status == Status::MaxLevels && r.scheme == scheme && near(r.value, num(&w, 5), 1e-4) && r.error >= num(&w, 6) * (1.0 - 1e-6) && near(r.error, num(&w, 6), if k < 5 || w[2] != \"0\" { 1e-2 } else { 0.03 }) && near(r.step, num(&w, 7), 1e-12), \"{w:?} {r:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: error_estimate_by_differences :: let r = d(|x| 1.0 / (1.0 + x * x), 0.5, k, &Options { direction, max_levels: w[3].parse().unwrap(), ..def() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: error_of_a_square :: assert!(near(r.value, 2.0 * x, 1e-15) && near(r.error, num(&w, 2) * U, 1e-6) && r.status == Status::NoiseLimit && near(r.step, STEP * x / 4.0, 1e-12), \"{r:?} {w:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: error_texts :: (Error::Order, \"order outside the limits\"), (Error::Size, \"too large\"), (Error::Range, \"a result is outside the range of floating point\"), (Error::Precision, \"too many repeated nodes for the precision used\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: matrices :: assert!((m.value[i] - t).abs() <= m.error[i] && m.error[i] <= tight && matches!(m.status[i], Status::Converged | Status::NoiseLimit), \"{i}: {t} {m:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: matrices :: assert!(hes(&o, None).status == [Status::NoiseLimit; 4] && jac(&o, None).status == [Status::NoiseLimit; 6]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: scipy_options :: assert_eq!((o.atol, o.rtol, o.maxiter, o.order, o.initial_step, o.step_factor, o.step_direction), (2.2250738585072014e-308, 1.4901161193847656e-8, 10, 8, 0.5, 2.0, 0.0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: scipy_options :: assert_eq!((o.scale, o.lower, o.upper, o.direction, o.rtol, o.atol, o.noise, o.max_levels), (None, f64::NEG_INFINITY, f64::INFINITY, Direction::Auto, 1.4901161193847656e-8, 0.0, 0.0, 64)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: scipy_options :: let o = ScipyOptions { atol: p(3), rtol: p(4), maxiter: p(5) as usize, order: p(6) as usize, initial_step: p(7), step_factor: p(8), step_direction: p(9) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: sizes :: assert_eq!((jac(100_000, 1), jac(1, 100_000), jac(5000, 5000), jac(2, usize::MAX / 2)), (Some(Error::Cancelled), Some(Error::Cancelled), Some(Error::Cancelled), Some(Error::Size))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-approx-taylor-diff/tests/fixed.rs :: sizes :: let sci = |n: usize, order: usize, maxiter: usize| scipy_derivative(&mut |_, _| Ok::<(), ()>(()), 1.0, n, &ScipyOptions { order, maxiter, ..Default::default() }, &stop).err(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

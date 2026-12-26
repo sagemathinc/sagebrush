@@ -2062,7 +2062,10 @@ x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its or
 What each kernel in `engine/algo-*` adapts, by area. Its PROVENANCE.md names the functions; the licenses are in its folder
 and, for the projects named, in their sections here. (Written by `scripts/packs.mjs sync` from the packs' NOTICE.txt.)
 
-approx: nothing.
+approx:
+- `engine/algo-approx-taylor-diff`: SciPy 1.18.1's `scipy.differentiate` (`scipy/differentiate/_differentiate.py` and
+  `scipy/_lib/_elementwise_iterative_method.py`; BSD 3-Clause): `src/scipy.rs` follows `derivative`, and
+  `lib/_packs/approx_taylor_diff.py` its `derivative`, `jacobian` and `hessian` with their arguments and messages.
 
 arima: nothing.
 
@@ -2110,7 +2113,14 @@ cylinder: nothing.
 
 dates: nothing.
 
-descent: nothing.
+descent:
+- `engine/algo-descent-curve-fit`: statsmodels 0.15.0's `statsmodels/robust/robust_linear_model.py` (BSD 3-Clause, `LICENSE-STATSMODELS.txt`): the covariance `H1`
+  and the scale about zero of its `RLM`, as `m_estimator` and `mad` in `src/fit.rs`.
+  `lib/_packs/descent_curve_fit.py` adapts `curve_fit` of SciPy 1.18.1's `scipy/optimize/_minpack_py.py` (its arguments, checks
+  and messages): see the section SciPy.
+- `engine/algo-descent-large-unconstrained`: The arguments, messages and return codes in `lib/_packs/descent_large_unconstrained.py` follow SciPy 1.18.1's
+  `scipy/optimize/_trustregion_dogleg.py`, `_trustregion_krylov.py` and `_tnc.py` (BSD 3-Clause, see the section SciPy); the
+  kernel adapts no code.
 
 design: nothing.
 
@@ -2198,6 +2208,12 @@ ode: nothing.
 
 optimize:
 - `engine/algo-diffevol`: SciPy's `differential_evolution` and NumPy's pairwise sum: see the sections SciPy and NumPy.
+- `engine/algo-optimize-dual-annealing`: `dual_annealing` (`_dual_annealing.py`) and `basinhopping` (`_basinhopping.py`) of SciPy 1.18.1's `scipy/optimize`
+  (BSD-3-Clause; the first also Copyright (c) 2018 Sylvain Gubian, Yang Xiang), rewritten in Rust and Python: see the
+  section SciPy.
+- `engine/algo-optimize-qap`: `quadratic_assignment` and its private helpers of SciPy 1.18.1's `scipy/optimize/_qap.py`, and the assignment of its
+  `scipy/optimize/rectangular_lsap/rectangular_lsap.cpp` (PM Larsen), rewritten in Rust; the argument checks and messages of the
+  same `_qap.py` in `lib/_packs/optimize_qap.py` (BSD 3-Clause): see the section SciPy.
 
 orthogonal: nothing.
 

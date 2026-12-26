@@ -1,0 +1,112 @@
+{
+ "engine/algo-optimize-qap/tests/fixed.rs :: a_hidden_order_of_520 :: let o = FaqOptions { maximize: true, partial_match: &pairs, max_iter: 4, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_from_all_permutations :: assert_eq!(exact(n, &a, &b, maximize, &pairs, &mut never), Ok((p.to_vec(), fun)), \"seed {seed}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_from_all_permutations :: for &(seed, n, kinds, maximize, matched, p, fun, _) in EXACT { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_sums :: assert_eq!(sum(&[(-f64::MAX, f64::MAX)]).round(), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_sums :: assert_eq!(sum(&[(f64::MAX, 1.0), (half, 1.0), (-least, least)]).round(), Some(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_sums :: assert_eq!(sum(&[(f64::MAX, 1.0), (half, 1.0)]).round(), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_sums :: assert_eq!(sum(&[(f64::MAX, 1.0)]).round(), Some(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: exact_sums :: assert_eq!(sum(&[(f64::MAX, f64::MAX), (0.1, 1.0), (-f64::MAX, f64::MAX)]).round(), Some(0.1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: examples_of_the_documentation :: let best = |x: &([f64; 16], [f64; 16]), maximize| exact(4, &x.0, &x.1, maximize, &[], &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: examples_of_the_documentation :: let r = faq(4, &x.0, &x.1, &FaqOptions { maximize, ..Default::default() }, &mut never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: examples_of_the_documentation :: let run = |x: &([f64; 16], [f64; 16]), maximize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: faq_in_fifty_digits :: let &(seed, n, kinds, maximize, matched, kind, shuffled, max_iter, tol, p, fun, nit, converged, step, length) = case; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: faq_in_fifty_digits :: let below = run(&FaqOptions { tol: length * (1.0 - 1e-11), max_iter: step, ..o }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: faq_in_fifty_digits :: let o = FaqOptions { maximize, partial_match: &pairs, start, shuffle: order.as_deref(), max_iter, tol }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: messages :: (Error::Overflow, \"too large for a double\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: messages :: (Error::TooLarge, \"too large for this method\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: polls :: let count = |max_tests| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: polls :: let o = TwoOptOptions { max_tests: Some(max_tests), ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: sizes :: assert_eq!(EXACT_MAX_N, 10); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: two_opt_in_whole_numbers :: let &(seed, n, kinds, maximize, matched, guessed, filled, limit, p, fun, nit, tests, moves, local_optimum) = case; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: two_opt_in_whole_numbers :: let max_tests = (limit < 1_000_000).then_some(limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-optimize-qap/tests/fixed.rs :: two_opt_in_whole_numbers :: let o = TwoOptOptions { maximize, partial_match: &pairs, partial_guess: &guess, fill: fill.as_deref(), max_tests }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}
