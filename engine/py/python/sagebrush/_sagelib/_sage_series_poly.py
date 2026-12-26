@@ -777,7 +777,7 @@ class _SeriesPolynomial(_TowerPolynomial):
         if None not in exact:
             return a._ring._base(exact[0].resultant(exact[1]))
         m, n = a._n - 1, b._n - 1
-        _admit((m + n) ** 4, "The resultant of two polynomials")
+        _admit((m + n) ** 2, "The resultant of two polynomials")
         zero = a._ring._base(0)
         return a._ring._base(_det([[zero] * i + p._c[::-1] + [zero] * (m + n - len(p._c) - i) for p, k in ((a, n), (b, m)) for i in range(k)]))
 
@@ -796,7 +796,7 @@ class _SeriesPolynomial(_TowerPolynomial):
         if f is not None:
             # (derivative 0: Sage's 0 over power series, its ValueError over Laurent series)
             return S(f.discriminant()) if S._laurent or f.derivative() else S(0)
-        _admit((2 * n) ** 4, "The discriminant of a polynomial")
+        _admit((2 * n) ** 2, "The discriminant of a polynomial")
         zero, f = S(0), self._c[:self._n][::-1]
         g = [c * (n - i) for i, c in enumerate(f[:-1])]
         rows = [[zero] * i + f + [zero] * (n - 2 - i) for i in range(n - 1)] + [[zero] * i + g + [zero] * (n - 1 - i) for i in range(n)]
