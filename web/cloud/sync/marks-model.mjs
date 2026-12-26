@@ -894,6 +894,41 @@ const CASES = {
     await a.sync(), await b.sync();
     return state({ s: "s", q: "q", "x/f": "new" });
   },
+  "one let go of is deleted, the commit's answer lost, and it's put back: after it landed, or before, all else listed or not": async ({ a, b, state, client }) => {
+    const want = {}, { commit } = client;
+    for (const before of [false, true]) for (const renamed of [false, true]) for (const loses of [false, true]) {
+      const p = [before, renamed, loses].join(), z = "z" + p;
+      await a.make(p, p), await a.make(z, z), await a.sync(), await b.sync(), await a.letGo(p), await a.letGo(z);
+      await a.ws.remove("/" + p);
+      const put = async () => { await a.ws.restore(a.ws.trash().find((e) => e.trashed.from === "/" + p).path); if (renamed) await a.ws.rename("/" + p, "/r" + p); };
+      client.commit = async (...args) => { client.commit = commit; if (before) await put(); await commit(...args); throw new Error("no answer"); };
+      await a.vs.sync(); // (idle where the commit had the index files made one: tried again without that at once)
+      if (client.commit !== commit) return "nothing was sent";
+      if (!before) await put();
+      if (loses) a.ws.entries.delete("/" + z);
+      want[renamed ? "r" + p : p] = p, want[z] = z;
+      await a.sync(), await b.sync(), await a.sync();
+      const bad = await state(want);
+      if (bad) return `${p}: ${bad}`;
+    }
+  },
+  "one let go of is deleted, that hasn't landed yet as it's put back and synced, and lands then": async ({ a, b, state, client }) => {
+    const { commit } = client, want = {};
+    for (const loses of [false, true]) {
+      const p = "x" + loses, z = "z" + loses;
+      await a.make(p, p), await a.make(z, z), await a.sync(), await b.sync(), await a.letGo(p), await a.letGo(z), await a.ws.remove("/" + p);
+      let land = null;
+      client.commit = async (...args) => { client.commit = commit; land = () => commit(...args); throw new Error("no answer"); };
+      await a.vs.sync();
+      await a.ws.restore(a.ws.trash().find((e) => e.trashed.from === "/" + p).path), await a.sync();
+      await land();
+      if (loses) a.ws.entries.delete("/" + z);
+      want[p] = p, want[z] = z;
+      await a.sync(), await b.sync(), await a.sync();
+      const bad = await state(want);
+      if (bad) return `${p}: ${bad}`;
+    }
+  },
   "a file that isn't here is moved to the name of one changed elsewhere, that one deleted here, and another is made": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.make("y", "two"), await a.sync(), await b.sync(), await a.letGo("x");
     await b.ws.write("/y", enc.encode("three")), await b.sync();

@@ -2251,11 +2251,11 @@ export class VolumeSync {
    *  wrote over doesn't any more. Returns the marks as they were whose entry stands for another path now.
    *  `sure`: the marks are those the record follows, none of them of a snapshot later than `sent`. Where they may be, the
    *  volume is listed again, which finds those that stand for nothing. */
-  private async stamp(sent: Sent, marks?: Marked[], sure = true): Promise<Mark[]> {
-    const left: Mark[] = [];
+  private async stamp(sent: Sent, marks?: Marked[], sure = true): Promise<Pick<Mark, "at" | "v">[]> {
+    const left: Pick<Mark, "at" | "v">[] = [];
     // (one whose contents were fetched, or that was moved, in between: looked at anew)
     for (let tries = 0; tries < FILE_TRIES && this.files.mark; tries++) {
-      const all = (tries === 0 && marks) || (await this.marks()), changes = this.stamps(sent, all, sure);
+      const all = (tries === 0 && marks) || (await this.marks()), changes = this.stamps(sent, all, sure, left);
       // (another entry may stand there: the same file listed twice, one of them put back from Trash)
       const stands = (m: Mark) => all.some((x) => !x.trashed && x.path === m.at && x.mark.at === m.at && !changes.some((c) => c.was === x && c.mark?.at !== m.at));
       const done = changes.length ? await this.files.mark(changes) : [];
@@ -2267,22 +2267,28 @@ export class VolumeSync {
   /** Those of them that the volume still has where they were (another took their name here while they were sent under a new
    *  one, say) are listed by nothing here now: this sync's doing, not a loss. What has the name here is what the person put
    *  there in its place. Said once the record is kept. */
-  private apartFrom(left: Mark[], agreed: Record<string, string>) {
+  private apartFrom(left: Pick<Mark, "at" | "v">[], agreed: Record<string, string>) {
     for (const m of left) if (agreed[m.at] === tokenOf(m)) this.moved(m.at, tokenOf(m), null, true);
   }
-  private stamps(sent: Sent, marks: Marked[], sure: boolean) {
+  private stamps(sent: Sent, marks: Marked[], sure: boolean, left: Pick<Mark, "at" | "v">[]) {
     const changes: { was: Marked; mark: Mark | null }[] = [], done = new Set<Marked>();
     for (const [p, sha] of Object.entries(sent.files)) {
       if (!isToken(sha)) continue;
       const same = marks.filter((m) => !done.has(m) && tokenOf(m.mark) === sha), was = same.find((m) => !m.trashed && m.path === p) ?? same.find((m) => !m.trashed) ?? same[0];
-      if (!was) continue;
+      if (!was) {
+        // (renamed while it was sent, one went to its old path and to its new one: it stands for the first of them alone)
+        const twin = marks.some((m) => done.has(m) && tokenOf(m.mark) === sha);
+        if (twin) left.push({ at: p, v: sent.snapshot });
+        continue;
+      }
       done.add(was);
       const { out: _, ...mark } = was.mark;
       changes.push({ was, mark: { ...mark, at: p, v: sent.snapshot } });
     }
     // (one whose contents were fetched is a file like any other: the record says what was sent of it. Those of `sent` itself
-    //  were said before a page was closed in the middle of this)
-    if (sure) for (const was of marks) if (!done.has(was) && !was.mark.out && was.mark.v !== sent.snapshot && was.mark.at in sent.files) changes.push({ was, mark: was.mark.sha === undefined ? { ...was.mark, out: true } : null });
+    //  were said before a page was closed in the middle of this. Not sure of the others: only one that was sent as deleted, and
+    //  is listed there: put back since)
+    for (const was of marks) if (!done.has(was) && !was.mark.out && was.mark.v !== sent.snapshot && was.mark.at in sent.files && (sure || (sent.files[was.mark.at] === null && !was.trashed && was.path === was.mark.at))) changes.push({ was, mark: was.mark.sha === undefined ? { ...was.mark, out: true } : null });
     return changes;
   }
   /** What the volume has at a mark's path isn't what the mark says any more: it stands for that path no longer. (`of`: only
