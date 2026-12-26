@@ -1,0 +1,194 @@
+True True False False False False True True False False True True
+False False True True True False True False False True False True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+False False True True True False True False False True False True
+False False True True False True False True True False True False
+1 2 True 1
+2 1 5
+True True
+[False, True]
+I == r I < sqrt(2) I < +Infinity
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True False False False False False False False False
+False False True True True False True False False True False True
+False False True True False True False True True False True False
+e^(2/7*I*pi) == +Infinity +Infinity != e^(2/7*I*pi)
+True True False
+True True False
+True True False
+True True False
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+False False True True TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+True True False False TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+True True False False TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+False False True True False True False True True False True False
+True True False False TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+True True False False False False True True False False True True
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+True True False False False False True True False False True True
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+False False True True False True False True True False True False
+True True False False False False True True False False True True
+False False True True False True False True True False True False
+False False True True False False False False False False False False
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+3
+1
+TypeError
+TypeError
+TypeError
+TypeError
+[p, -p + r, r - 1]
+[-p + r, r - 1, p]
+[r - 1, p, -p + r]
+[1/(p + r), 1/p, r/p, p/r]
+(-1) * (-p + r) * (r - 1) * p
+[p, -p + r, r - 1]
+[-p + r, r - 1, p]
+[r - 1, p, -p + r]
+[1/(p + r), 1/p, r/p, p/r]
+(-1) * (-p + r) * (r - 1) * p
+[p, -p + r, r - 1]
+[-p + r, r - 1, p]
+[r - 1, p, -p + r]
+[1/(p + r), 1/p, r/p, p/r]
+(-1) * (-p + r) * (r - 1) * p
+(2) * (p + r + s) * (-2*p + 2*r + s) * (p^2 + r*s)
+ValueError
+ValueError
+ValueError
+ValueError
+[d, 2*d, 3*d, 4*d, 5*d]
+[0, d, 2*d]
+ValueError
+TypeError
+TypeError
+ValueError
+TypeError
+TypeError
+TypeError
+TypeError
+[zeta7, 2*zeta7, 3*zeta7, 4*zeta7, 5*zeta7]
+[0, zeta7, 2*zeta7]
+ValueError
+TypeError
+t^2 + zeta7
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+[d, 2*d, 3*d, 4*d, 5*d]
+[0, d, 2*d]
+ValueError
+TypeError
+t^2 + d
+TypeError
+[0, 1, 2]
+[0, 1/2, 1, 3/2, 2]
+[1, 2]
+[d, d + 1]
+[d, 2*d, 3*d, 4*d, 5*d]
+[0, d, 2*d]
+ValueError
+TypeError
+TypeError
+2
+True 0 True 0
+True 1 True 1
+True 2 True 0
+True 3 True 1
+True 0 True 0
+True 1 True 0
+True 0 True 0
+True 1 True 3
+True 2 True 0
+True 3 True 3
+True True False False False False True True False False True True
+True True False False False False True True False False True True
+[0, 1, 2, 3] [1, 3/2, 2, 5/2]
+False False True True False True False True True False True False
+True True False False False False True True False False True True
+False False True True True False True False False True False True
+True True False False False False True True False False True True
+p + 2*r
+(2) * (-2*p + q - r)
+False False True True True False True False False True False True
+True True False False False False True True False False True True
+False False True True False True False True True False True False
+False False True True True False True False False True False True
+False False True True True False True False False True False True
+False False True True False True False True True False True False
+False False True True True False True False False True False True
+False False True True True False True False False True False True
+False False True True False True False True True False True False
+False False True True True False True False False True False True
+False False True True True False True False False True False True
+False False True True False True False True True False True False
+False False True True True False True False False True False True
+False False True True True False True False False True False True
+False False True True False True False True True False True False
+False False True True True False True False False True False True
+False False True True True False True False False True False True

@@ -1,12 +1,11 @@
 // Memory's global notes and the records of them (records.ts). What an agent here writes for every host becomes a record;
 // what the records say, wherever they came from, becomes this host's copy of the note, so its agents search and read it
 // as any other (memory/store.ts).
-//   - What the person wrote or confirmed through this host alone (an older page) is this host's word for it: it holds
-//     here, and waits for the person everywhere else (a note of theirs says so in its record, says: "person"). So does
-//     what it made of an older note: that a newer one stands in for it (superseded_here).
-//   - The person's own signed version decides everywhere, here too.
+//   - Only a browser's signature is the person's word. So they change such a note in the page, never through one host
+//     (verbs/memory.ts), and a file of this host's that says they confirmed one is an agent's note, which waits for them.
 //   - Not in a record: a note's checks and its PR (they'd be looked up with another host's sign-in), and handoffs.
-import type { Memory, Note } from "../memory/store.ts";
+import { inTurn, type Note, OWN_WORD } from "../memory/read.ts";
+import type { Memory } from "../memory/store.ts";
 import { agentOf, currentOf, dataOf, type Kept, notesOf, type Said } from "./records.ts";
 import type { Global } from "./store.ts";
 
@@ -14,9 +13,9 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   const { global, memory } = o, log = o.log ?? (() => {});
   let adopting = false;
   const mine = (n: Note) => n.scope === "global" && !n.private && !n.untrusted && n.kind !== "handoff";
-  /** This host's own word that it's the person's, which no unsigned record takes back. */
-  const vouched = (n: Note) => !n.untrusted && (n.provenance === "confirmed" || !!n.pinned || !!n.approved || !!n.edits?.length);
-  const signed = (id: string) => currentOf(global.of(id))?.person === true;
+
+  /** A note as an agent's, whatever its file says of the person. */
+  const byAgent = ({ pinned: _p, approved: _a, edits: _e, signed: _s, claims: _c, ...n }: Note): Note => ({ ...n, author: { ...n.author, by: "agent" }, provenance: OWN_WORD(n.kind) ? "relayed" : "agent" });
 
   /** the notes that say they replace one another, both ways: what one is hangs on these alone */
   const kin = new Map<string, Set<string>>();
@@ -28,40 +27,53 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   };
   /** Those notes, and all that hang together with them. */
   const around = (ids: Iterable<string>) => { const got = new Set(ids); for (const id of got) for (const x of kin.get(id) ?? []) got.add(x); return got; };
-  /** What the records say, put into memory: of these notes, or of all. */
+  /** from before there were records, and replaced here: put away (see below) */
+  const away = new Set<string>(), putAway = (n: Note): Note => (away.has(n.id) ? { ...n, archived: true } : n);
+  /** notes whose file the disk didn't take as the records have them: this host's agents have them as they were till then */
+  const behind = new Set<string>();
+  function adopt(n: Note) {
+    try { memory.adopt(n); behind.delete(n.id); } catch (e) {
+      if (!behind.size) log(`[global] notes for every host stay as they were in this one's memory, what the person said of them too, until its disk takes them: ${n.id}: ${(e as Error).message}`);
+      behind.add(n.id);
+    }
+  }
+  /** What the records say, put into memory: of these notes and those that are behind, or of all. */
   function sync(ids?: Iterable<string>) {
     const was = adopting;
     adopting = true;
     try {
-      const said = notesOf(ids ? [...around(ids)].flatMap((x) => global.of(x)) : global.all());
-      const adopt = (n: Note) => { try { memory.adopt(n); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } };
+      const said = notesOf(ids ? [...around([...ids, ...behind])].flatMap((x) => global.of(x)) : global.all());
       for (const [id, n] of said) {
-        const here = memory.get(id), newer = n.superseded_by ? said.get(n.superseded_by) : undefined;
-        if (here && !n.signed && vouched(here)) {
-          // (only one the person signed or confirmed in the page stands in for it, here too)
-          if (newer?.signed && newer.provenance === "confirmed" && here.superseded_by !== newer.id) { const { superseded_here: _h, ...was } = here; adopt({ ...was, superseded_by: newer.id }); }
-          continue;
-        }
-        if (!here || here.untrusted) { adopt(n); continue; }
-        // (what this host knows of its own note and a record doesn't say stays. That a newer one stands in for it too,
-        //  unless the person signed a version of either)
-        const mark = here.superseded_here && here.superseded_by && !n.signed && !signed(here.superseded_by) && (n.superseded_by ?? here.superseded_by) === here.superseded_by;
-        adopt({ ...n, ...(here.checks ? { checks: here.checks } : {}), ...(here.pr ? { pr: here.pr } : {}), ...(mark ? { superseded_by: here.superseded_by, superseded_here: true as const } : {}) });
+        // (what this host knows of its own note and a record doesn't say stays)
+        const here = memory.get(id), own = here?.untrusted ? undefined : here;
+        adopt({ ...n, ...(own?.checks ? { checks: own.checks } : {}), ...(own?.pr ? { pr: own.pr } : {}) });
       }
+      // (one from before there were records that can't be one, or isn't yet)
+      for (const id of [...behind]) if (!global.of(id).length) { const n = memory.get(id); if (n) adopt(byAgent(putAway(n))); else behind.delete(id); }
     } finally { adopting = was; }
   }
+  /** notes whose record the disk didn't take (full, say): made with the next one it does take, or at the next start */
+  const left = new Set<string>();
+  let told = false;
+  const again = () => { for (const id of [...left]) { const n = memory.get(id); if (!n) left.delete(id); else { put(putAway(n)); if (left.has(id)) return; } } told = false; };
   /** A note of this host's as a record, if there's anything new in it; or why it can't be one. */
   function put(n: Note): string | undefined {
     if (!mine(n)) return;
-    const l = global.of(n.id), cur = currentOf(l), data = dataOf(n, false);
-    if (cur && JSON.stringify(dataOf(notesOf(l).get(n.id)!, false)) === JSON.stringify(data)) return;
+    const l = global.of(n.id), cur = currentOf(l), words = (x: Note) => JSON.stringify(dataOf(x, false, 0));
+    if (cur && words(notesOf(l).get(n.id)!) === words(n)) return;
     const was = agentOf(l), conv = n.source?.conversation, me = o.me();
     const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(n.from ? { handle: n.from } : {}) };
     let no: string | undefined;
-    global.make("note", n.id, data, n.author.by === "person" ? { ...by, says: "person" } : by, n.updated, (why) => { no = why; });
+    try { global.make("note", n.id, dataOf(n, false, n.updated), by, n.updated, (why) => { no = why; }); } catch (e) {
+      left.add(n.id);
+      if (!told) log(`[global] notes for every host stay on this one until its disk takes them: ${(e as Error).message}`);
+      told = true;
+      return `it couldn't be saved: ${(e as Error).message}`;
+    }
+    left.delete(n.id);
     return no;
   }
-  memory.onChange((n) => { if (adopting || !mine(n)) return; const why = put(n); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
+  memory.onChange((n) => { if (adopting) return; if (!mine(n)) { if (behind.size) { again(); sync([]); } return; } const why = put(n); if (left.size && !left.has(n.id)) again(); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });
   global.onChange((came) => {
     link(came);
     if (came.some((k) => k.rec.kind === "browser")) return sync();
@@ -69,15 +81,24 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
     if (ids.length) sync(ids);
   });
   link(global.all());
-  // (as the host starts: what was written before there were records, or as it stopped)
-  const older = memory.all().filter((n) => mine(n) && !global.of(n.id).length);
-  // (which of them a newer one stands in for, only this host knows: kept with the note before there's a record of it)
-  for (const n of older) if (n.superseded_by && !n.superseded_here) { try { memory.adopt({ ...n, superseded_here: true }); } catch (e) { log(`[global] ${n.id}: ${(e as Error).message}`); } }
-  for (const n of older) put(n);
+  // (as the host starts: what was written before there were records, or as it stopped.
+  //  In the order they were written. One that was replaced here is put away: what replaced it is only an agent's word
+  //  now, and both would count)
+  for (const n0 of inTurn(memory.all())) if (mine(n0) && !global.of(n0.id).length) {
+    if (n0.superseded_by) away.add(n0.id);
+    const n = putAway(n0);
+    // (also where it can't be a record: too large, say)
+    adopting = true;
+    try { adopt(byAgent(n)); } finally { adopting = false; }
+    put(n);
+  }
   sync();
   return {
-    /** Why the person's change to a note can't be made through this host, or undefined: it's signed, so only a browser
-     *  can make its next version. */
-    signed: (id: string) => { const c = currentOf(global.of(id)); return c?.person ? "this note is on every host, so it's changed in Memory on the page, not on one host: reload the page if it has no such note" : undefined; },
+    /** Whether there's a record of a note, so the page has it too. */
+    has: (id: string) => global.of(id).length > 0,
+    /** …or will be, once the disk takes it. */
+    shared: (id: string) => left.has(id) || global.of(id).length > 0,
+    /** what keeps this host from taking part in what's for every host, for the person; or null */
+    trouble: () => (left.size ? `${left.size === 1 ? "a note" : `${left.size} notes`} for every host ${left.size === 1 ? "is" : "are"} on that one only, as its disk took no more (it's full, or can't be written)` : null),
   };
 }

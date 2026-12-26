@@ -103,7 +103,7 @@ const allWeb = WEB_BUCKETS.flatMap(([, groups]) => groups);
 const browser = runBlock("browser groups ${{ matrix.groups }}", 'failed=""');
 const conformance = runBlock("conformance, then the catalog examples and coverage, on node, deno and bun");
 const modes = runBlock("mode groups magma-matlab, numeric and aux");
-const modeSage = runBlock("mode group sage");
+const modeSage = [1, 2].map((k) => runBlock(`mode group sage, half ${k}`));
 
 const report = (findings) => findings.forEach(fail);
 report(check("web-browser", browser, { env: { WEB_GROUPS: allWeb.join(" ") }, stopsAtFailure: true, expectGroups: allWeb }));
@@ -131,10 +131,10 @@ function checkOne(label, script, cmd) {
   }
   return findings;
 }
-report(checkOne("modes, sage", modeSage, "python3 sage-tests/run.py -v"));
+modeSage.forEach((s, i) => report(checkOne(`modes, sage-${i + 1}`, s, `python3 sage-tests/run.py -v --shard ${i + 1}/2`)));
 for (const [what, bad] of [["its status lost in a pipe", " | tee sage.log"], ["its status dropped", " || true"], ["a filter of the files", " modsym"]]) {
   checks++;
-  if (checkOne("control", modeSage.trimEnd() + bad + "\n", "python3 sage-tests/run.py -v").length === 0) fail(`control modes, sage, ${what}: not caught`);
+  if (checkOne("control", modeSage[0].trimEnd() + bad + "\n", "python3 sage-tests/run.py -v --shard 1/2").length === 0) fail(`control modes, sage, ${what}: not caught`);
 }
 
 // the controls: each bad loop must be caught

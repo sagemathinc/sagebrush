@@ -37,11 +37,11 @@ const run = (cwd, script, args, env = {}) =>
   const wb = jobs.find((j) => j.name === "web-browser");
   ok(wb && buckets > 0 && wb.runs === buckets, `web-browser is planned with the full tier's ${buckets} buckets (planned: ${wb?.runs})`);
   ok((plan?.skipped ?? []).some((s) => s.name === "size-gate" && typeof s.why === "string"), "what only CI can run is listed as skipped, with why");
-  // (web-artifacts' timeout is CI's long-tier choice, `needs.changes.outputs.long == 'true' && 40 || 30`: a number here)
+  // (web-artifacts' timeout is CI's long-tier choice, `needs.changes.outputs.long == 'true' && 40 || 20`: a number here)
   const wa = jobs.find((j) => j.name === "web-artifacts");
   const lr = run(root, join(root, "scripts", "ci-local.py"), ["--list-json", "--long"]);
   const waLong = (() => { try { return JSON.parse(lr.stdout).jobs.find((j) => j.name === "web-artifacts"); } catch { return null; } })();
-  ok(wa?.timeout_minutes === 30 && waLong?.timeout_minutes === 40, `an expression timeout is the long tier's choice: ${wa?.timeout_minutes} without --long, ${waLong?.timeout_minutes} with it`);
+  ok(wa?.timeout_minutes === 20 && waLong?.timeout_minutes === 40, `an expression timeout is the long tier's choice: ${wa?.timeout_minutes} without --long, ${waLong?.timeout_minutes} with it`);
   // (the text list and the JSON agree)
   const t = run(root, join(root, "scripts", "ci-local.py"), ["--list"]);
   const textJobs = t.stdout.split("\n").filter((l) => /^[a-z0-9-]+: \d+ run/.test(l)).map((l) => l.split(":")[0]);

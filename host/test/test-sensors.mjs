@@ -249,7 +249,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.params.author === "host" && /"pong"/.test(n.params.event.params.text ?? "")), 15_000), "its wake: the host's message in the conversation");
     ok((await client.call("sensor.list", {})).result.items.some((i) => i.id === pend[0].id && i.source === "sensor"), "sensor.list: the sensor in the one overview");
     ok(/s[0-9a-f]{8}: script "ping"/.test((await H.tools.call(id, "sensors", {})).text) && /woke/.test((await H.tools.call(id, "sensor_log", { id: pend[0].id })).text), "sensors and sensor_log: the agent's view of its own");
-    ok((await client.call("sensor.list", {})).result.budget.limit === 75, "the wake budget counts a conversation whose only live thing is a sensor (50 + 25)");
+    ok((await client.call("sensor.list", {})).result.budget.limit === 2000, "the wake budget is there too: 2,000 a day");
     {
       const one = { id: pend[0].id }, log = (await client.call("sensor.runs", one)).result.runs, mine = (await client.call("sensor.approved", one)).result;
       ok(log.length >= 1 && log[0].woke && log[0].by === "person" && log[0].summary === "pong", "sensor.runs: the person reads its runs", log);

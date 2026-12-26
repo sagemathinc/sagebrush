@@ -199,6 +199,19 @@ export async function changedPast(tx: IDBTransaction, ns: string): Promise<boole
 export async function notOver(tx: IDBTransaction, ns: string): Promise<void> {
   if (await changedOff(tx, ns)) throw changedSince();
 }
+/** What was asked for or read under a lease that isn't this browser's any more: nothing of it is written. */
+export class Fenced extends Error {
+  constructor(lease: { ns: string; gen: number }) { super(`sync: the lease for ${lease.ns} (generation ${lease.gen}) is no longer current`); }
+}
+/** Asked in every transaction of `ns`'s sync that writes what it brings (a page of the index, a file's contents, a step of a
+ * rebuild or of the first sync), before it writes: this browser's sync is on, as `ns`'s, and with `gen` it is that very lease.
+ * Else Fenced, and nothing is written: sync was turned off here, or its place taken (my-files-other.ts bindHere), while that
+ * was under way.  A large move that is published goes on to its end without (drainConfirmed, sync-replay.ts), as its files are
+ * between two places; and what clears away (sync-reset.ts, cleanStep).  (No lease at all: never on here) */
+export async function underLease(meta: IDBObjectStore, ns: string, gen?: number): Promise<void> {
+  const cur = await readOnce<Lease>(meta, "sync:current");
+  if (cur !== undefined && (cur.off || cur.ns !== ns || (gen !== undefined && cur.gen !== gen))) throw new Fenced({ ns, gen: gen ?? cur.gen });
+}
 export const changedSince = () => new ReplayHalted("sync was turned off here, and something was changed since");
 export const syncOn = async (meta: IDBObjectStore) => (await liveLease(meta)) !== undefined;
 export const epochOf = async (meta: IDBObjectStore) => (await readOnce<number>(meta, "sync:epoch")) ?? 0;
@@ -497,17 +510,27 @@ export async function syncOffIf(w: Workspace, expect?: LifeMark, why?: OffWhy): 
   const r = await inTx(w.ws, ["meta"], "readwrite", async (tx) => {
     const meta = tx.objectStore("meta");
     if (expect && !sameLife(await lifeMarkOf(meta), expect)) return { applied: false, ended: null };
-    const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
-    if (!cur || cur.off) return { applied: true, ended: null };
-    metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
-    const fromEpoch = await epochOf(meta);
-    await newEpoch(meta);
-    return { applied: true, ended: { ns: cur.ns, fromEpoch } };
+    return { applied: true, ended: await syncOffIn(meta, why) };
   });
-  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
-  if (r.ended) hubOf(w.ws).post({ t: "lifecycle", ns: r.ended.ns, fromEpoch: r.ended.fromEpoch, toEpoch: r.ended.fromEpoch + 1, kind: "off" });
-  afterReleases(w);
+  syncEnded(w, r.ended);
   return r.applied;
+}
+/** The lease turned off in the transaction `meta` is of: from its commit on, a client still under way is refused in each
+ *  transaction that would write (its outbox's fence, `underLease`). What ended, for syncEnded after the commit; null: nothing was on. */
+export async function syncOffIn(meta: IDBObjectStore, why?: OffWhy): Promise<Ended | null> {
+  const cur = (await req(meta.get("sync:current"))) as Lease | undefined;
+  if (!cur || cur.off) return null;
+  metaWrite(meta, "sync:current", { ns: cur.ns, gen: cur.gen + 1, off: true, ...(why ? { why } : {}) });
+  const fromEpoch = await epochOf(meta);
+  await newEpoch(meta);
+  return { ns: cur.ns, fromEpoch };
+}
+export type Ended = { ns: string; fromEpoch: number };
+/** Once that is committed. */
+export function syncEnded(w: Workspace, ended: Ended | null) {
+  // (the waits of that epoch told it ended (task #14): by type, past their epoch filter)
+  if (ended) hubOf(w.ws).post({ t: "lifecycle", ns: ended.ns, fromEpoch: ended.fromEpoch, toEpoch: ended.fromEpoch + 1, kind: "off" });
+  afterReleases(w);
 }
 /** The lifecycle epoch moved on (off, sign-out, a namespace switch), in `meta`'s transaction, and the purge of
  * every pin of an older one recorded. */
