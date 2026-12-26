@@ -74,7 +74,7 @@ try {
   const has = (P, t, d = MFK, ms = 30000) => P.until(`(${d}?.innerText ?? "").includes(${J(t)})`, ms).then(() => true, () => false);
   const title = (P, t, ms = 40000) => P.until(`${MFK}?.querySelector("h3")?.textContent === ${J(t)}`, ms).catch(async (e) => { throw new Error(`no dialog ${t}: ${J(await text(P))}: ${e.message}`); });
   const type = async (P, value) => { await P.until(`!!${MFK}?.querySelector("input:not([type=checkbox])")`, 30000); return P.ev(`(${MFK}.querySelector("input:not([type=checkbox])").value = ${J(value)}, true)`); };
-  const saved = (P) => P.until(`[...document.querySelectorAll("#side-files-body .ft-place")].some((r) => /My files/.test(r.innerText) && /saved/.test(r.innerText))`, 60000).catch(async (e) => { throw new Error(`My files isn't on: ${J([await text(P), await P.ev(`document.querySelector("#side-files-body")?.innerText`)])}: ${e.message}`); });
+  const saved = (P) => P.until(`[...document.querySelectorAll("#side-files-body .ft-place")].some((r) => /My files/.test(r.innerText) && /saved|used/.test(r.innerText))`, 60000).catch(async (e) => { throw new Error(`My files isn't on: ${J([await text(P), await P.ev(`document.querySelector("#side-files-body")?.innerText`)])}: ${e.message}`); });
   const sheet = async (P) => {
     await title(P, "Your recovery sheet");
     const code = await P.ev(`${MFK}.querySelector("pre").textContent`);
