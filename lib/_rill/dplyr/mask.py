@@ -11,7 +11,7 @@ Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or acro
 
 from ..eval import NotSupported, RError, _Promise
 from ..fmt import deparse, deparse_call_line
-from ..values import Lang, RList, RVector, Sym
+from ..values import Lang, RList, RVector, Sym, head_of
 from .rlang import RlangError
 
 
@@ -46,11 +46,11 @@ class Mask:
 
 def _pronoun_index(e):
     """For .data$x or .data[[i]]: the expression naming the column (x as a string, or i); else None."""
-    if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("$", "[[") and len(e.args) == 2
+    if not (head_of(e) in ("$", "[[") and len(e.args) == 2
             and isinstance(e.args[0][1], Sym) and e.args[0][1].name == ".data" and e.args[1][0] is None):
         return None
     i = e.args[1][1]
-    if e.fn.name == "$":
+    if head_of(e) == "$":
         return RVector("character", [i.name]) if isinstance(i, Sym) else i
     return i
 
@@ -81,7 +81,7 @@ def _walk(e, f):
     r = f(e)
     if r is not None:
         return r
-    if isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote"):
+    if head_of(e) in ("function", "~", "quote"):
         return e
     return Lang(_walk(e.fn, f), [(n, _walk(a, f)) for n, a in e.args])
 
@@ -90,7 +90,7 @@ def _injected(sess, expr):
     """expr with each .data[[i]]'s i replaced by its value, evaluated now in the caller's environment."""
     def f(e):
         i = _pronoun_index(e)
-        if i is None or e.fn.name != "[[" or isinstance(i, RVector):
+        if i is None or head_of(e) != "[[" or isinstance(i, RVector):
             return None
         return Lang(e.fn, [e.args[0], (None, sess.evaluate(i))])
     return _walk(expr, f)

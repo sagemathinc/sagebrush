@@ -12,7 +12,7 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, lgl, sym
+from .values import MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownCall, Sym, RVector, SpecialFrame, chr_, has_class, head_of, lgl, sym
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -1145,10 +1145,10 @@ class Session:
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
-            elif isinstance(t, RVector) and t.type == "character" and len(t.data) == 1:
-                var = t.data[0]
             else:
-                raise RError("invalid (do_set) left-hand side to assignment", e)
+                # (a string is no variable here, R 4.5.3: "x"[1] <- 9 stops, though "x" <- 9 assigns)
+                raise RError("invalid (NULL) left side of assignment" if t is NULL else
+                             "target of assignment expands to non-language object", e)
             setters = []
             for k, lv in enumerate(levels):
                 if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
@@ -1231,6 +1231,10 @@ class Session:
                 target.fn.name + "<-" * (len(args) > len(target.args)) in self.s3_generics:
             from .dispatch import replacing
             return replacing(self, f, target, e, args)
+        # (the call to count is `names<-`(x, 1, value = "a"), not the assignment _apply sees)
+        name = target.fn.name + "<-"
+        if len(args) > len(target.args) and len(args) not in OPERATOR_ARITY.get(name, (len(args),)):
+            args = _miscounted(self, name, e, args, OPERATOR_ARITY[name][-1])
         return self._apply(f, e, args)
 
     def _repl_next(self, st):
@@ -1264,7 +1268,7 @@ class Session:
             e = named_head(e)
             fn = e.fn
         if not isinstance(fn, Sym):
-            if isinstance(fn, Lang) and isinstance(fn.fn, Sym) and fn.fn.name in ("::", ":::"):
+            if head_of(fn) in ("::", ":::"):
                 raise NotSupported("namespace-qualified calls")
             konts.append(("call_head", e))
             return "eval", fn, None
@@ -1647,10 +1651,7 @@ class Session:
 def named_head(e):
     """e as it is called: a string before the bracket is the function's name ("["(x, 1) is x[1], and the constant
     NA_character_ the name NA, R 4.5.3).  The tree keeps the string: quote("f"(1))[[1]] is "f"."""
-    fn = e.fn
-    if isinstance(fn, RVector) and fn.type == "character":
-        return Lang(sym("NA" if fn.data[0] is None else fn.data[0]), e.args, e.attrs)
-    return e
+    return Lang(sym(head_of(e)), e.args, e.attrs) if isinstance(e.fn, RVector) and e.fn.type == "character" else e
 
 
 def _miscounted(sess, name, call, args, needed):

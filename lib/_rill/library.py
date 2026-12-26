@@ -5,7 +5,7 @@ import collections
 
 from .eval import Callback, LazyArg, NotSupported, RError, _Literal, _Promise
 from .packages import DEFAULT, OTHER_BASE, PACKAGES, is_attached
-from .values import MISSING, Lang, RBuiltin, RVector, Sym, lgl, sym
+from .values import MISSING, Lang, RBuiltin, RVector, Sym, head_of, lgl, sym
 
 
 class Namespace:
@@ -154,11 +154,11 @@ def _package(sess, args, call):
     e = _expr(args["package"])
     if isinstance(e, Sym):
         return e.name
-    if isinstance(e, Lang) and isinstance(e.fn, Sym):
+    if head_of(e) is not None:
         # (as.character(substitute(package)): a call gives its function's name and each argument)
         if e.args:
             raise RError(_LENGTH, call)
-        return e.fn.name
+        return head_of(e)
     if isinstance(e, RVector) and len(e.data) == 1 and e.type in ("character", "logical", "integer", "double") \
             and not e.attrs:
         # (a constant's as.character(): "TRUE", "1", "1.5", "1e+20", "Inf", "NaN"; NA is no name)

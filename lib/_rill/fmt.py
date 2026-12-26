@@ -10,7 +10,8 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts, sym
+from .parse import BINARY, POSTFIX, UNARY as PREFIX
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts, head_of, sym
 
 
 class Options:
@@ -382,12 +383,65 @@ def deparse_constant(v, scipen=None):
     return None
 
 
-def _operand(e, tight=False, scipen=None):
+def _binding(f, n):
+    """How much operator f with n operands binds, and the side it groups on (help(Syntax), parse.py's table); a call
+    shown with its own brackets, f(x) or x[1], as much as any."""
+    if n == 1 and f in UNARY:
+        return PREFIX[f], ""
+    if n == 2 and (f in BINARY_SPACED or f in BINARY_TIGHT or f in ARITH_TIGHT or f[:1] == "%"):
+        return BINARY.get(_KINDS.get(f, "SPECIAL" if f[0] == "%" else f), (POSTFIX, ""))
+    return POSTFIX, ""
+
+
+_KINDS = {"=": "EQ_ASSIGN", "<-": "LEFT_ASSIGN", "<<-": "LEFT_ASSIGN"}
+_COMPARISONS = ("==", "!=", "<", ">", "<=", ">=")
+_OPEN = ("if", "for", "while", "repeat")
+
+
+def _bracketed(e, op, place):
+    """Whether e has brackets as an operand of op, the first or second one or the only one (place 1, 2, 0): when it
+    binds less than op, or as much on the side where op doesn't group.  An operator with one operand has none in the
+    second place or below another, a loop or `if` only in the first (observed, R 4.5.3)."""
+    f = head_of(e)
+    if f in _OPEN:
+        return place == 1
+    n = len(e.args) if f is not None else 0
+    inner = _binding(f, n)[0]
+    outer, side = _binding(op, 2 if place else 1)
+    if inner == POSTFIX or n == 1 and place != 1:
+        return False
+    return inner < outer or inner == outer and (place == 0 or place == 2 and side == "left" or place == 1 and
+                                                (side == "right" or op in _COMPARISONS))
+
+
+def _closed(e, op):
+    """e as op's first operand: what is open to the right at its very end, an operator with one operand that binds
+    less than op or a loop or `if`, has brackets: a - (!b) - 1 (observed, R 4.5.3)."""
+    calls = []
+    x = e
+    while head_of(x) is not None:
+        f, n = head_of(x), len(x.args)
+        power = _binding(f, n)[0]
+        if calls and (f in _OPEN or n == 1 and power < _binding(op, 2)[0]):
+            x = Lang(sym("("), [(None, x)])
+            for c in reversed(calls):
+                x = Lang(c.fn, c.args[:-1] + [(None, x)])
+            return x
+        if power == POSTFIX or _bracketed(x.args[-1][1], f, 2 if n == 2 else 0):
+            break
+        calls.append(x)
+        x = x.args[-1][1]
+    return e
+
+
+def _operand(e, op, place, tight=False, scipen=None):
     """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
     only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
     if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
-        return "(" + deparse_constant(e, scipen) + ")"
-    return e
+        return ["(" + deparse_constant(e, scipen) + ")"]
+    if _bracketed(e, op, place):
+        return ["(", e, ")"]
+    return [_closed(e, op) if place == 1 and isinstance(e, Lang) else e]
 
 
 # deparse breaks a line after an operator or a comma once it is longer than this (R 4.5.3: an error's call is the
@@ -468,29 +522,29 @@ def _expand(e, scipen=None, closure_block=False):
     if not isinstance(e, Lang):
         return "<object>"
     fn, args = e.fn, e.args
-    if isinstance(fn, RVector) and fn.type == "character":
-        # (a string before the bracket, as R 4.5.3 shows it: y ~ "log"(x) is y ~ log(x), its column log(x).  An
-        # operator of further operators, "*"("+"(a, b), c), stays as written: its brackets aren't worked out)
-        name = "NA" if fn.data[0] is None else fn.data[0]
-        if syntactic(name) or all(not isinstance(v, Lang) or isinstance(v.fn, Sym) and syntactic(v.fn.name) for _, v in args):
-            fn = sym(name)
-    if isinstance(fn, Sym):
-        f = fn.name
+    f = head_of(e)
+    if f is not None:
+        # (`%o%`(1, Y = 2) is shown as a call, the other operators without such names)
+        special = f[:1] == "%" and f[-1:] == "%" and len(f) > 1 and all(name is None for name, _ in args)
+        # (a string before the bracket too, as R 4.5.3 shows it: y ~ "log"(x) is y ~ log(x), its column log(x))
         n = len(args)
-        if n == 2 and all(a[0] is None for a in args):
+        if n == 2 and (f not in ("$", "@") or not isinstance(args[1][1], (Lang, RVector)) or
+                       getattr(args[1][1], "type", "") == "character"):
             a, b = args[0][1], args[1][1]
+            if f == "$" and isinstance(b, RVector) and len(b.data) == 1 and syntactic(b.data[0] or ""):
+                b = sym(b.data[0])      # (x$"a" is x$a, R 4.5.3)
             if f in ARITH_TIGHT:
-                return [_operand(a, scipen=scipen), f, _operand(b, scipen=scipen)]
-            if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
-                return [_operand(a, scipen=scipen), " %s " % f, BREAK, _operand(b, scipen=scipen)]
+                return _operand(a, f, 1, scipen=scipen) + [f] + _operand(b, f, 2, scipen=scipen)
+            if f in BINARY_SPACED or special:
+                return _operand(a, f, 1, scipen=scipen) + [" %s " % f, BREAK] + _operand(b, f, 2, scipen=scipen)
             if f in BINARY_TIGHT:
-                return [_operand(a, True, scipen), f, _operand(b, True, scipen)]
-        if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1], True, scipen)]
+                return _operand(a, f, 1, True, scipen) + [f] + _operand(b, f, 2, True, scipen)
+        if n == 1 and f in UNARY:
+            return [f] + _operand(args[0][1], f, 0, True, scipen)
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
-            return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
+            return _operand(args[0][1], f, 1) + [f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
         if f == "{":
             # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
             parts = ["{", INDENT]
@@ -502,7 +556,7 @@ def _expand(e, scipen=None, closure_block=False):
             body = args[1][1] if n > 1 else NULL
             parts = ["if (", condition, ") ", body]
             if closure_block:
-                if not (isinstance(body, Lang) and isinstance(body.fn, Sym) and body.fn.name == "{"):
+                if head_of(body) != "{":
                     parts[-1:] = [INDENT, NEWLINE, body, DEDENT]
                 return parts + ([NEWLINE, "else ", args[2][1]] if n > 2 else [])
             return parts + ([" else ", args[2][1]] if n > 2 else [])
@@ -539,7 +593,8 @@ def _arg_parts(args):
             parts += [", ", BREAK]
         if name is not None:
             parts += [deparse_symbol(name), " = "]
-        parts.append(v)
+        # (R 4.5.3: f((a = 1)) for an assignment as an argument, which f(a = 1) isn't)
+        parts += ["(", v, ")"] if head_of(v) == "=" else [v]
     return parts
 
 

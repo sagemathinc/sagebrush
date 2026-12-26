@@ -29,7 +29,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -94,7 +94,7 @@ def _recycle_check(sess, x, y, call, arith=False):
 
 def _shared(e):
     """Whether an operand, as written, is a variable's value (x, or (x)), which R's arithmetic doesn't reuse."""
-    while isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "(" and len(e.args) == 1:
+    while head_of(e) == "(" and len(e.args) == 1:
         e = e.args[0][1]
     return isinstance(e, Sym)
 
@@ -972,7 +972,7 @@ def print_(sess, call, args):
     table = _is_table_class(v)
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table or table and "dim" not in v.attrs and (
-                name == "na.print" or name == "quote" and quote) and list(v.attrs["class"].data) == ["table"]:
+                name == "na.print" and None in v.data or name == "quote" and quote) and list(v.attrs["class"].data) == ["table"]:
             raise NotSupported("print(%s =) of this kind of value" % name)
     if not quote and not date and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
             # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,

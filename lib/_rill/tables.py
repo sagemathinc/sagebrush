@@ -212,6 +212,8 @@ def prop_table(sess, call, args):
     x, margin = _arg(args, "x"), _arg(args, "margin")
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
         raise NotSupported("prop.table() of this kind of value")
+    # (a part of a summary is a table without extents: divided as a vector is, its class kept, and R has no margin of it)
+    table = is_table(x) and "dim" in x.attrs
     if is_table(x):
         extents = _parts(x)[0]
         if 0 in extents:
@@ -230,7 +232,7 @@ def prop_table(sess, call, args):
                                                                            (None, sym("sum"))]))
         err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
         raise err
-    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and plain(margin) \
+    elif table and isinstance(margin, RVector) and margin.type in ("integer", "double") and plain(margin) \
             and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
             and all(m is not None and m == m and not math.isinf(m) and m == int(m) and 1 <= m <= len(extents)
                     for m in margin.data):
@@ -268,7 +270,7 @@ def prop_table(sess, call, args):
         for i, e in enumerate(x.data):
             s = sums[group(i)]
             out.append(float(e) / s if s else (math.nan if e == 0 else math.copysign(math.inf, e)))
-        if is_table(x):
+        if table:
             return RVector("double", out, {"class": x.attrs["class"], "dim": x.attrs["dim"],
                                            "dimnames": x.attrs["dimnames"]})
         return RVector("double", out, dict(x.attrs) if x.attrs else None)

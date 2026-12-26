@@ -14,7 +14,7 @@ does.
 """
 
 from .lex import lex
-from .values import (MISSING, NULL, Formals, Lang, Placeholder, Sym, RVector, chr_, cplx, dbl, int_,
+from .values import (MISSING, NULL, Formals, Lang, Placeholder, Sym, RVector, chr_, cplx, dbl, head_of, int_,
                      lgl, sym)
 
 # binding powers (?Syntax, lowest first); a left-associative operator stops at an
@@ -498,7 +498,7 @@ def _is_string(x):
 def _extraction_head(rhs):
     """For `x |> _$a$b`, the innermost extraction whose object is the placeholder."""
     node = rhs
-    while isinstance(node, Lang) and isinstance(node.fn, Sym) and node.fn.name in ("$", "[[", "[", "@") and node.args:
+    while head_of(node) in ("$", "[[", "[", "@") and node.args:
         first = node.args[0][1]
         if isinstance(first, Placeholder):
             return node

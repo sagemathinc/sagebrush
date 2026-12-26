@@ -31,8 +31,8 @@ grouping variables (the `~ 1` form) or without response columns.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, Shortened, force_arg
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .eval import LazyArg, NotSupported, RError, Shortened, force_arg, named_head
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, head_of, sym
 
 # unlist()'s order of types: a column's results take the highest
 _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -118,7 +118,7 @@ def aggregate(sess, call, args):
     if is_df(x):
         got, extra = _matched(call, rest, _sig("x", "by", "FUN", "...", "simplify", "drop"), "aggregate.data.frame")
         by_expr = got["by"].expr if isinstance(got.get("by"), LazyArg) else None
-        if isinstance(by_expr, Lang) and isinstance(by_expr.fn, Sym) and by_expr.fn.name == "~":
+        if head_of(by_expr) == "~":
             # (a formula written as by, as x |> aggregate(len ~ supp, FUN = mean) passes it: R 4.5.3's
             # aggregate.data.frame takes it to aggregate.formula(x = by, data = x, FUN = FUN, ...).  Only a formula
             # written there is taken, so nothing is forced before FUN, as R forces it; one-sided, R's error in that
@@ -513,12 +513,12 @@ def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, 
 
 def _leaves(e, out):
     """The variables of a formula's right side: each operand of +, :, * and binary -, R grouping by each."""
-    if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("+", ":", "*", "-") and len(e.args) == 2:
+    if head_of(e) in ("+", ":", "*", "-") and len(e.args) == 2:
         _leaves(e.args[0][1], out)
         _leaves(e.args[1][1], out)
-    elif isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "(" and len(e.args) == 1:
+    elif head_of(e) == "(" and len(e.args) == 1:
         _leaves(e.args[0][1], out)
-    elif isinstance(e, Sym) or (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name not in
+    elif isinstance(e, Sym) or (head_of(e) is not None and head_of(e) not in
                                 ("~", "+", "-", "*", "/", ":", "^", "|", "%in%")):
         out.append(e)
     else:
@@ -542,7 +542,7 @@ def _term_key(e):
             for n, a in reversed(x.args):
                 todo.append(a)
                 todo.append(_Label(n))
-            todo.append(x.fn)
+            todo.append(named_head(x).fn)
         elif isinstance(x, Formals):
             out.append(("formals", len(x.items)))
             for n, d in reversed(x.items):
@@ -628,7 +628,7 @@ def _formula_method(sess, call, x, rest):
         taken = {label(e) for e in right}
         left = [sym(c) for c in data.attrs["names"].data if c not in taken]
         names = [e.name for e in left]
-    elif isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
+    elif head_of(lhs) == "cbind":
         if any(n == "deparse.level" for n, _ in lhs.args):
             # (a control argument, not a column: its names are R's V1, ... then; not modelled yet)
             raise NotSupported("aggregate() of a formula with cbind(deparse.level =)")

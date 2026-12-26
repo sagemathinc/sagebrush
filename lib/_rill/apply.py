@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -311,7 +311,7 @@ def _has_jump(v):
     while stack:
         v = stack.pop()
         if isinstance(v, Lang):
-            if isinstance(v.fn, Sym) and v.fn.name in ("break", "next"):
+            if head_of(v) in ("break", "next"):
                 return True
             stack.append(v.fn)
             stack.extend(a for _, a in v.args)
