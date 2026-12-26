@@ -1,4 +1,9 @@
 {
+ "lib/_sage_nf_relative.py :: NumberField_relative.__contains__ :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
+ },
  "lib/_sage_nf_relative.py :: NumberField_relative._split_eigenvalues :: raise NotImplementedError(\"eigenvalues over a relative number field outside the base field\") #0": {
   "class": "coverage",
   "owner": "number fields",
@@ -34,20 +39,15 @@
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute discriminants."
  },
- "lib/_sage_nf_relative.py :: _TowerField.extension :: raise NotImplementedError(\"extensions of a tower by a polynomial with irrational coefficients\") from None #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "A tower of three or more fields is built here only from a rational top polynomial; coefficients in the relative base field need arithmetic over that base."
+ "lib/_sage_nf_relative.py :: _TowerField.hom :: except (AttributeError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage number fields",
+  "reason": "catches the refusal of a conversion: the answer is False or a named ValueError; refuses no size"
  },
  "lib/_sage_nf_relative.py :: _TowerField.polynomial :: raise NotImplementedError(\"specify relative or absolute polynomial\") #0": {
   "class": "coverage",
   "owner": "number fields",
   "reason": "A tower has separate relative and absolute polynomials."
- },
- "lib/_sage_nf_relative.py :: _TowerOverTower.automorphisms :: raise NotImplementedError(\"automorphisms of a tower of three or more fields\") #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "Automorphisms and embeddings need roots over a relative base field, which this tower class does not compute."
  },
  "lib/_sage_nf_relative.py :: _TowerOverTower.relative_discriminant :: raise NotImplementedError(\"relative discriminants over a relative base field\") #0": {
   "class": "coverage",
