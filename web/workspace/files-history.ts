@@ -1,7 +1,9 @@
 // A file of My files' earlier versions, in a dialog: when each was saved to Cloud and how large it was, newest first,
 // listed as they are found; one looked at (read only), or brought back as a new version (my-files.ts bringBack), with Undo.
+// And in the Trash, the deleted files only Cloud still has, each put back.
 // In the Cloud chunk (cloud-boot.ts), loaded only where My files is.
 import type { DriveHistory, Version } from "./cloud-history";
+import type { TrashItem } from "./files-tree";
 import type { MyFiles } from "./my-files";
 import { sizeText } from "./size-text";
 
@@ -128,4 +130,29 @@ export async function showVersions(mf: MyFiles, path: string, ui: HistoryUI): Pr
   } catch (e) {
     if (open) line.textContent = `Couldn't read the earlier versions: ${words(e)}`;
   }
+}
+
+/** The deleted files only Cloud still has, each given to `draw` as the Trash shows one, in the Trash's dialog. */
+export async function showDeleted(mf: MyFiles, box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void): Promise<void> {
+  const list = el("div", "ft-trash-list"), line = el("p", "muted ft-hist-line", "Looking in Cloud…"), head = el("h3", "ft-hist-head", "Deleted, and only in Cloud");
+  line.setAttribute("role", "status");
+  head.hidden = list.hidden = true;
+  box.replaceChildren(head, list, line);
+  let closed = () => {}, n = 0;
+  const open = () => { const on = box.isConnected; if (!on) closed(); return on; };
+  // (the dialog is another's: whether it's still there is looked at while a question waits)
+  const t = setInterval(open, 1000);
+  try {
+    await mf.flush();
+    const h = await mf.history();
+    if (!(await lookThrough(mf.deletedElsewhere(), line, open, (f) => (closed = f), (d) => {
+      n++;
+      head.hidden = list.hidden = false;
+      draw({ name: nameOf(d.path), path: d.path, from: d.path.includes("/") ? "/" + d.path.slice(0, d.path.lastIndexOf("/")) : "", time: d.time, size: async () => sizeText(d.size), read: () => h.read(d),
+        restore: async () => { const to = await mf.putBack(d); return `Put back ${nameOf(d.path)}${nameOf(to) !== nameOf(d.path) ? ` as ${nameOf(to)}` : ""}`; } }, list);
+    }))) return;
+    line.textContent = n ? "" : "Cloud has no other deleted files.";
+  } catch (e) {
+    if (box.isConnected) line.textContent = `Couldn't look in Cloud: ${words(e)}`;
+  } finally { clearInterval(t); }
 }

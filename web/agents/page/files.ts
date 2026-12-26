@@ -35,7 +35,7 @@ import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { uiNext } from "./ui-flag";
-import { earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
+import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -620,6 +620,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
     preview: previewIn,
+    deleted: (place) => (place === "browser" ? deletedFiles() : null),
     earlier: (a) => (a.place === "browser" ? earlierVersions(a.path, { toast: (t, o) => treeToast(t, o), preview: previewIn }) : null),
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),

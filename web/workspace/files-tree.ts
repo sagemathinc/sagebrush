@@ -45,6 +45,8 @@ export interface TreeHooks {
   copyText(text: string): void;
   /** a deleted file shown, read only, in `box` (a notebook as a notebook, Markdown drawn, text as text) */
   preview?(box: HTMLElement, name: string, bytes: Uint8Array): void;
+  /** the deleted files of a place that this browser's Trash doesn't have, each given to `draw`, in `box` (null: none) */
+  deleted?(place: string): ((box: HTMLElement, draw: (t: TrashItem, into: HTMLElement) => void) => void) | null;
   /** what shows a file's earlier versions, where its place keeps them for the person to look at (null: it doesn't) */
   earlier?(a: TreeAddr): (() => void) | null;
   /** the 3D view, where this page offers it: a folder's 3D view (`kind` "folder") and a notebook's View in 3D
@@ -1564,7 +1566,8 @@ export function createFiles(hooks: TreeHooks) {
     const list = el("div", "ft-trash-list", "Reading…"), view = el("div", "ft-trash-view"); view.hidden = true;
     const row = el("div", "row"); const cb = el("button", "", "Close"); cb.type = "button"; cb.onclick = close; row.append(cb);
     const kept = el("p", "muted ft-trash-kept", "Deleted files stay here, each put back where it was by Restore. There's no Empty Trash here yet.");
-    box.append(el("h2", "", `Trash · ${labelOf(r.place)}`), kept, list, view, row);
+    const more = hooks.deleted?.(r.place), elsewhere = el("div");
+    box.append(el("h2", "", `Trash · ${labelOf(r.place)}`), kept, list, elsewhere, view, row);
     dlg.append(box); document.body.append(dlg);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
@@ -1580,15 +1583,15 @@ export function createFiles(hooks: TreeHooks) {
       if (items.length) list.append(head);
       // (a few hundred drawn at a time, the rest by Show more, which says how many)
       const rest = items.sort((a, b) => b.time - a.time);
-      const more = el("button", "ft-trash-more"); more.type = "button";
-      const empty = () => { if (!list.querySelector(".ft-trash-item:not(.ft-trash-head)")) { if (rest.length) showMore(); else list.textContent = "The Trash is empty."; } };
+      const older = el("button", "ft-trash-more"); older.type = "button";
+      const empty = () => { if (!list.querySelector(".ft-trash-item:not(.ft-trash-head)")) { if (rest.length) showMore(); else list.textContent = more ? "Nothing in this browser's Trash." : "The Trash is empty."; } };
       const showMore = () => {
         for (const t of rest.splice(0, 300)) drawItem(t);
-        more.remove();
-        if (rest.length) { more.textContent = `Show more (${rest.length.toLocaleString("en")} older)`; list.append(more); }
+        older.remove();
+        if (rest.length) { older.textContent = `Show more (${rest.length.toLocaleString("en")} older)`; list.append(older); }
       };
-      more.onclick = showMore;
-      const drawItem = (t: TrashItem) => {
+      older.onclick = showMore;
+      const drawItem = (t: TrashItem, into = list) => {
         const it = el("div", "cloud-row ft-trash-item");
         it.dataset.path = t.path;
         const when = el("span", "ft-trash-when", t.time ? ago(t.time) : ""); if (t.time) when.title = new Date(t.time).toLocaleString();
@@ -1607,13 +1610,14 @@ export function createFiles(hooks: TreeHooks) {
         }
         const rb = el("button", "primary", t.restoreLabel ?? "Restore"); rb.type = "button";
         rb.disabled = !t.restore; if (!t.restore) rb.title = "Not from this browser";
-        rb.onclick = () => { rb.disabled = true; void t.restore!().then((said) => { it.remove(); hooks.toast(said, { ms: 3000 }); after(t); empty(); }, (e) => { rb.disabled = false; hooks.toast(`Not put back: ${errText(e)}`, { ms: 5000 }); }); };
+        rb.onclick = () => { rb.disabled = true; void t.restore!().then((said) => { it.remove(); hooks.toast(said, { ms: 3000 }); after(t); if (into === list) empty(); }, (e) => { rb.disabled = false; hooks.toast(`Not put back: ${errText(e)}`, { ms: 5000 }); }); };
         acts.prepend(rb);
         const nm = el("span", "ft-trash-name", t.name); nm.title = t.path;
         it.append(nm, el("span", "ft-trash-from", t.from), when, size, acts);
-        list.append(it);
+        into.append(it);
       };
       empty();
+      more?.(elsewhere, drawItem);
     } catch (e) { list.textContent = `Couldn't read the Trash: ${errText(e)}`; }
   }
 

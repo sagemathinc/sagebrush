@@ -38,7 +38,7 @@ function barePage(account) {
   const wasm = join(here, "../../../wasm", WASM_NAME);
   const dir = mkdtempSync(join(tmpdir(), "sb-my-files-rig-"));
   writeFileSync(join(dir, "entry.ts"), [["api.ts", "Workspace"], ["cloud-client.ts", "CloudClient"], ["my-files.ts", "MyFiles, MY_FILES, NeedsKeys"], ["cloud-volume.ts", "VolumeSync"],
-    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"]].map(([f, names]) => `export { ${names} } from ${J(join(ws, f))};`).join("\n")
+    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["paths.ts", "TRASH"]].map(([f, names]) => `export { ${names} } from ${J(join(ws, f))};`).join("\n")
     + `\nexport * as signedIn from ${J(join(ws, "signed-in.ts"))};\nexport * as coreModule from ${J(join(ws, existsSync(wasm) ? "cloud-core-wasm.ts" : "cloud-core-mock.ts"))};`);
   const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
   rmSync(dir, { recursive: true, force: true });

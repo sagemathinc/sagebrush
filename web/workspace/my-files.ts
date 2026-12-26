@@ -29,7 +29,7 @@ import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
 import { sha256, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
-import { DriveHistory, type Version } from "./cloud-history";
+import { DriveHistory, type Deleted, type Version } from "./cloud-history";
 import { mergeBoth } from "./merge-both";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
@@ -38,7 +38,7 @@ import { isElsewhere } from "./row-meta";
 import { readMyFiles, takeMade, updateMyFiles, ownersOf, claimFor, type MyFilesBinding } from "./my-files-bind";
 import { accountStill, awayFrom, forgetAway, setFilesBound, signedInHere, signedInSince, unreadSince, SIGNED_IN_EVENT, SIGNED_IN_KEY, UNREAD_KEY } from "./signed-in";
 import { WS_DB } from "./db";
-import { TRASH } from "./paths";
+import { TRASH, freePath, kindOf, nameOf as fileName, parentOf, splitExt, within } from "./paths";
 import { gatherPresence } from "../shell/presence";
 import { syncOffIf } from "./sync-pins";
 import { bindHere, contentHere, finishMove, otherSync, sayInstead, type FinishRead, type OtherSync, type Shown, type Was } from "./my-files-other";
@@ -1146,6 +1146,52 @@ export class MyFiles {
       };
     }
     throw new Error("it keeps changing; try again in a moment");
+  }
+
+  /** The files deleted from My files that this browser's Trash doesn't have (deleted on another device before this browser
+   *  had them, or gone from its Trash since), the last deleted first; null for each change looked through. */
+  async *deletedElsewhere(): AsyncGenerator<(Deleted & { size: number }) | null> {
+    const h = await this.history(), { ws } = this.h;
+    // (this browser's Trash, by where each file was: a folder put there has its files with it)
+    const here = new Map<string, Entry[]>(), all = await ws.list(TRASH, { recursive: true }), tops = all.filter((e) => e.trashed), when = new Map<Entry, number>();
+    for (const e of all) {
+      const top = e.kind === "folder" ? undefined : tops.find((t) => within(e.path, t.path));
+      if (!top) continue;
+      const from = (top.trashed!.from + e.path.slice(top.path.length)).slice(1).normalize("NFC");
+      here.set(from, [...(here.get(from) ?? []), e]);
+      when.set(e, top.trashed!.at);
+    }
+    // (a file is the same by its bytes. A document's text here is not always, letter for letter, what Cloud has: one put
+    //  in the Trash when it was deleted, or later, is that one)
+    const isHere = async (d: Deleted, size: number) => {
+      for (const e of here.get(d.path.normalize("NFC")) ?? []) {
+        if (e.kind !== "file") { if (when.get(e)! > d.time - 120_000) return true; continue; }
+        if (!e.missing && !e.remote && e.size === size && (e.sha256 ?? "") === (await sha256(await h.read(d)))) return true;
+      }
+      return false;
+    };
+    for await (const d of h.deleted()) {
+      if (!d || DRIVE_FOLDER.test(d.path)) { yield null; continue; }
+      const size = await h.size(d);
+      if (size === null || await isHere(d, size)) continue;
+      yield { ...d, size };
+    }
+  }
+  /** A deleted file made again from its last version, where it was, or beside what has its name now: its path. */
+  async putBack(d: Pick<Deleted, "snapshot" | "path">): Promise<string> {
+    const bytes = await (await this.history()).read(d), { sync } = this, { ws } = this.h;
+    if (!sync) throw new Error("My files isn't open here");
+    const from = "/" + d.path.normalize("NFC"), folder = parentOf(from), [base, ext] = splitExt(fileName(from));
+    for (let tries = 0; tries < 5; tries++) {
+      const names = new Set((await ws.list(folder).catch(() => [] as Entry[])).map((e) => e.path.normalize("NFC")));
+      const to = names.has(from) ? freePath(folder, base, ext, (x) => names.has(x.normalize("NFC"))) : from;
+      if (!to) break;
+      if (this.away()) throw new Error("My files isn't open here any more");
+      const done = await ((sync.files.put ?? sync.files.write) as typeof sync.files.write)(to.slice(1), bytes, null);
+      if (done === "unread") throw new Error(`this browser can't open it as a ${kindOf(to)}`);
+      if (done) return to;
+    }
+    throw new Error(`there is no place for it in ${folder}`);
   }
 
   private conflictKey() { return `sagebrush-myfiles-conflicts:${this.sync?.vid ?? ""}`; }
