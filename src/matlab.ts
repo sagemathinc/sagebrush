@@ -1495,6 +1495,9 @@ class Emitter {
   topLit = "True";
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
+  /** whether that class has, or in a file of an @-folder may have, its own subsref or subsasgn: its methods index its
+   * objects the built-in way, and say so to the runtime */
+  ownIndex = false;
   // (in a class's constructor, whose statements alone set immutable properties)
   private making = false;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
@@ -1537,6 +1540,7 @@ class Emitter {
     this.emit("import _matlab as _m");
     for (const f of cd.locals) this.funcDef(f);
     const methods: string[] = [];
+    this.ownIndex = /[\\/]@[^\\/]+[\\/][^\\/]+$/.test(path) || [...cd.methods.map((m) => m.f.name), ...cd.sigs.map((s) => s.name)].some((n) => n === "subsref" || n === "subsasgn");
     cd.methods.forEach((m, k) => {
       this.classCtx = qual;
       const self = m.f.name === cd.name && m.f.outs.length ? m.f.outs[0] : undefined;
@@ -2164,17 +2168,18 @@ class Emitter {
     if (plain) {
       (lv.path[0] as Extract<Expr, { k: "index" }>).frame.code = base;
       const subs = made?.subs ?? plain.map((a) => this.expr(a, scope));
+      const own = this.classCtx && this.ownIndex;
       if (scope.globals.has(lv.name)) {
         // (a global: the index and the value first, which may call functions
         // that change it, then the registry's value at that point as the base)
         const t = this.fresh();
         this.emit(`${t} = [${subs.join(", ")}, ${value}]`);
-        this.emit(`${name} = _m.set${subs.length}(${base}, *${t})`);
+        this.emit(`${name} = ${own ? this.assignCall(base, `[("p", ${t}[:-1])]`, `${t}[-1]`) : `_m.set${subs.length}(${base}, *${t})`}`);
         scope.vars.add(lv.name);
         this.afterAssign(lv.name, scope);
         return;
       }
-      this.emit(`${name} = _m.set${subs.length}(${base}, ${subs.join(", ")}, ${value})`);
+      this.emit(`${name} = ${own ? this.assignCall(base, `[("p", [${subs.join(", ")}])]`, value) : `_m.set${subs.length}(${base}, ${subs.join(", ")}, ${value})`}`);
       scope.vars.add(lv.name);
       this.afterAssign(lv.name, scope);
       return;
@@ -2432,7 +2437,7 @@ class Emitter {
         // aa.bb.Name constructs, as aa.bb.Name() does)
         return this.clearRoot !== "var" && this.chainOnName(e, scope) ? `_m.val(${f})` : f;
       }
-      case "dynfield": return `_m.${isBase ? "field_b" : "field"}(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)}))`;
+      case "dynfield": return `_m.${this.classCtx ? "c" : ""}field${isBase ? "_b" : ""}(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)})${this.ctxArg()})`;
       case "matrix": {
         return this.matrix(e, scope);
       }
@@ -2602,6 +2607,7 @@ class Emitter {
     else if (f.k === "field") base = `_m.mfield(${this.fieldBase(f.e, scope)}, ${JSON.stringify(f.name)}, ${this.classCtx ? JSON.stringify(this.classCtx) : "None"})`;
     else base = this.expr(f, scope, true);
     base = this.onceBase(e.frame, base);
+    if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope)}, ${nargout}${this.ctxArg()})`;
     return `_m.paren(${base}, ${this.argList(e.args, scope)}, ${nargout})`;
   }
 
@@ -2980,6 +2986,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
       em.fnNames.delete(p.functions[0].name);
       const pkgs = at[1].split(/[\\/]/).filter((x) => x).map((x) => x.slice(1));
       em.classCtx = [...pkgs, at[2]].join(".");
+      em.ownIndex = true;
     }
     return "#function\n" + checkPython(em.functionFile());
   }

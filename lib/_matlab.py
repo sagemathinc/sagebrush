@@ -2283,17 +2283,14 @@ def columns(v):
             col = flat[j * r:(j + 1) * r].reshape((1, r)).copy()
             yield Char(col) if t is Char else _box(col)
         return
+    if t is Obj or t is ObjArr:
+        _cd().guard(v.cls, "subsref")
     if t is Cell or t is Struct or t is StrArr or t is ObjArr or isinstance(v, ValueObj):
         for j in range(ncol):
             yield v._like(v.a[j * r:(j + 1) * r], (r, 1))
         return
     if t is Sparse:
         yield from _sp.columns(v)
-        return
-    if isinstance(v, ValueObj):
-        # (for d = t1:t2, a value class's range or array)
-        for j in range(ncol):
-            yield v._like(v.a[j * r:(j + 1) * r].copy(), (r, 1))
         return
     yield v
 
@@ -3850,9 +3847,11 @@ def _quoted_colons(args):
     return args
 
 
-def index(obj, args):
-    """obj(args)"""
+def index(obj, args, own=False):
+    """obj(args) (own: the built-in way, whatever its class)"""
     t = type(obj)
+    if (t is Obj or t is ObjArr) and not own:
+        _cd().guard(obj.cls, "subsref")
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
@@ -4140,7 +4139,7 @@ def peek(base, path, ctx=None):
             if type(cur) in (Builtin, Function, Namespace, MapObj) or type(cur) is Struct and arg not in cur.fields:
                 return None
         try:
-            cur = field(cur, arg) if kind == "f" else index(cur, arg) if kind == "p" else brace(cur, arg)
+            cur = field(cur, arg) if kind == "f" else index(cur, arg, True) if kind == "p" else brace(cur, arg)
         except MatlabError:
             return None
     return cur
@@ -4398,7 +4397,7 @@ def _asg(cur, path, i, v):
             if cur is None:
                 arg = [1.0 if a is COLON else a for a in arg]
         try:
-            inner = index(cur, arg) if cur is not None else None
+            inner = index(cur, arg, True) if cur is not None else None
         except MatlabError:
             inner = None
         if inner is not None and _isempty_double(inner):
@@ -4673,6 +4672,8 @@ def _assign_paren(cur, args, v, brace=False):
         elif (tv is Obj or tv is ObjArr) and (cur is None or isinstance(cur, Undef) or _isempty_double(cur)):
             # (objects into a new variable, or into []: an empty array of their class first)
             cur = ObjArr(v.cls, [], (0, 0))
+        if type(cur) is ObjArr:
+            _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     return _assign_paren_any(cur, args, v, brace)
 
 
@@ -12067,10 +12068,9 @@ def _size_key(d):
 
 def _element(a, k):
     t = type(a)
-    if t is ObjArr:
-        return a.a[k]
-    if t is Obj:
-        return a
+    if t is Obj or t is ObjArr:
+        _cd().guard(a.cls, "subsref")
+        return a if t is Obj else a.a[k]
     if t is Cell:
         return Cell([a.a[k]], (1, 1))
     if t is Struct:

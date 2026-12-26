@@ -458,3 +458,27 @@ test("numbers in cells and structures: NaN beside integers, a single's stored bi
     ...cell("1.0000e+00 + 2.0000e+00i"), ...struct("1.0000e+00 + 2.0000e+00i"), ...cell("1.0000000e+00 + 2.0000000e+00i"), ...cell("1"),
     "x =", "            1        +    1/100000i  10000000000        +    1i       "));
 });
+
+test("a class's own subsref and subsasgn: refused where MATLAB would call them, built-in indexing in the class's methods", () => {
+  const dir = tree({
+    "Rd.m": lines("classdef Rd", "  properties", "    v = 1", "    q = [1 2 3]", "  end", "  properties (Access = private)", "    h = 9", "  end", "  methods", "    function o = Rd(x)", "      if nargin, o.v = x; end", "    end", "    function r = subsref(o, s)", "      r = 55;", "    end", "    function r = twice(o), r = 2 * o(1).v; end", "    function r = priv(o), n = 'h'; r = o.(n); end", "    function r = other(o, p), r = p.v; end", "    function r = lastq(o), r = o(end).q(end); end", "    function o = two(o), o(2) = Rd(7); end", "    function r = sumv(o), r = 0; for k = 1:numel(o), r = r + o(k).v; end, end", "  end", "  methods (Static)", "    function r = st(), r = 3; end", "  end", "end"),
+    "Wr.m": lines("classdef Wr", "  properties", "    v = 1", "    q = [1 2 3]", "  end", "  methods", "    function o = Wr(x)", "      if nargin, o.v = x; end", "    end", "    function o = subsasgn(o, s, x)", "      o = 77;", "    end", "    function o = in(o)", "      o(1).v = 5; o.q(end + 1) = 8; o(3) = Wr(6); o(2) = []; o(1, 1) = Wr(4);", "    end", "    function b = other(o, b), b = b.v; end", "  end", "end"),
+  });
+  const reads = ["o.v", "o(1)", "o(1).v", "s.o.v", "s.o(1)", "c{1}.v", "o.twice()", "o.('v')", "o(end)", "a(2).v", "[a.v]", "a([1 2])", "arrayfun(@(x) 1, o)", "repmat(o, 1, 2)", "h(a)", "num2cell(a)", "w.other(o)"];
+  const writes = ["w.v = 3;", "w(1) = w;", "w(2) = w;", "w(1).v = 4;", "w(2).v = 4;", "w.q(end + 1) = 4;", "w(1) = [];", "t.w.v = 4;", "t.w(2) = w;", "[w.v, z] = deal(1, 2);", "n1(1) = w;", "n2 = []; n2(2) = w;"];
+  const r = run(dir, lines(
+    "h = @flip; o = Rd(4); w = Wr(2); s.o = o; c = {o}; t.w = w; a = two(o);",
+    // (in the methods; static methods; what indexes nothing; a class with subsref alone is assigned to as any other)
+    "disp(twice(o)), disp(priv(o)), disp(lastq(o)), disp(Rd.st), disp(Rd.st()), disp(size(a)), disp(sumv(a)), disp(class(a))",
+    "x = in(w); disp(size(x)), disp(class(x)), disp(size([a a])), disp(size(a')), disp(isequal(o, o)), disp(w.v), disp(w.q(end))",
+    "o.v = 12; o(2) = Rd(5); o(2).v = 6; disp(sumv(o)), o(1) = []; disp(sumv(o)), disp(size(repmat(w, 1, 2)))",
+    "o = Rd(4);",
+    ...reads.map((e) => `try, x = ${e}; disp('no refusal'), catch e, disp(e.message), end`),
+    "try, for x = a, disp('no refusal'), end, catch e, disp(e.message), end",
+    ...writes.map((e) => `try, ${e} disp('no refusal'), catch e, disp(e.message), end`)));
+  assert.equal(r.err, "");
+  const no = (c: string, m: string) => `${c}: overloaded indexing (the method ${m}) is not supported in Sagebrush yet.`;
+  assert.equal(r.out, lines("     8", "     9", "     3", "     3", "     3", "     1     2", "    11", "Rd",
+    "     1     2", "Wr", "     1     4", "     2     1", "   1", "     2", "     3", "    18", "     6", "     1     2",
+    ...reads.map(() => no("Rd", "subsref")), no("Rd", "subsref"), ...writes.map(() => no("Wr", "subsasgn"))));
+});

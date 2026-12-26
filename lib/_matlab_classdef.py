@@ -5,7 +5,8 @@ file, or the first call of a built-in only objects have (properties, methods, is
 
 What a class file uses that Sagebrush doesn't do yet is refused when the class loads, with a clear error, never
 ignored: superclasses (handle classes and inheritance), events, enumerations, property validation, Dependent and
-Abstract members, property get and set methods, and overloaded indexing (subsref, subsasgn, subsindex).
+Abstract members, property get and set methods, and overloaded indexing: a class with a method subsindex when it is
+loaded, one with subsref or subsasgn where MATLAB would call the method (guard).
 """
 
 import os as _os
@@ -18,7 +19,7 @@ class ClassDef:
     """a class: its name, its properties in order with their attributes, their defaults (evaluated once, when the
     class is first used), its constants, its methods by name (with their attributes), and its constructor"""
     __slots__ = ("name", "file", "props", "attrs", "defaults", "dvals", "consts", "cvals", "methods", "ctor_fn",
-                 "ctor", "folder_methods")
+                 "ctor", "folder_methods", "indexing")
 
     def __init__(self, name, file):
         self.name = name
@@ -33,6 +34,7 @@ class ClassDef:
         self.ctor_fn = None
         self.ctor = None
         self.folder_methods = set()
+        self.indexing = set()    # which of subsref and subsasgn it has
 
 
 _CLASSES = {}
@@ -96,22 +98,63 @@ def define(meta, methods, defaults):
         if mname == name:
             cd.ctor_fn = fn
             continue
-        if mname in _INDEXING:
-            _refuse(name, "overloaded indexing (the method %s)" % mname)
+        _note_indexing(cd, mname)
         cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
     sig_attrs = {s["name"]: s["attrs"] for s in meta["sigs"]}
     for s in meta["sigs"]:
         if _true(s["attrs"], "Abstract"):
             _refuse(name, "Abstract methods")
-        if s["name"] in _INDEXING:
-            _refuse(name, "overloaded indexing (the method %s)" % s["name"])
+        _note_indexing(cd, s["name"])
     _PENDING.append((cd, sig_attrs))
     return cd
 
 
 _PENDING = []
-# (methods that would change what obj(k), obj{k}, obj.name and x(obj) mean)
-_INDEXING = ("subsref", "subsasgn", "subsindex")
+
+
+def _note_indexing(cd, mname):
+    """a method called mname: one that would change what obj(k), obj{k} and obj.name mean is noted, for guard; one that
+    would change what x(obj) means is refused"""
+    if mname == "subsindex":
+        _refuse(cd.name, "overloaded indexing (the method subsindex)")
+    if mname == "subsref" or mname == "subsasgn":
+        cd.indexing.add(mname)
+
+
+def guard(cd, mname, ctx=None):
+    """refuses indexing an object of class cd where MATLAB would call the class's own subsref or subsasgn (mname). In
+    the class's own methods (ctx, the class whose method the code is in) indexing is the built-in one"""
+    if mname in cd.indexing and ctx != cd.name:
+        _refuse(cd.name, "overloaded indexing (the method %s)" % mname)
+
+
+# (built-ins that pick an object array's elements one by one; whether MATLAB's do it with the class's subsref isn't known,
+# so they are refused for such a class. reshape, permute, transposes and concatenation index nothing)
+_PICKING = ("repmat", "repelem", "flip", "fliplr", "flipud", "rot90", "circshift", "num2cell")
+_WATCHED = set()
+
+
+def _watch(b):
+    """makes the built-in b refuse an object whose class has its own subsref; done when the first such class is loaded"""
+    if b in _WATCHED:
+        return
+    _WATCHED.add(b)
+    f = b.f
+
+    def checked(nargout, *args):
+        for a in args:
+            if type(a) is Obj or type(a) is ObjArr:
+                guard(a.cls, "subsref")
+        return f(nargout, *args)
+    b.f = checked
+
+
+def paren(obj, args, nargout, ctx):
+    """obj(args) in a method of class ctx, which has indexing methods of its own"""
+    if (type(obj) is Obj or type(obj) is ObjArr) and obj.cls.name == ctx:
+        r = _m.index(obj, args, True)
+        return [r] + [NOVAL] * (nargout - 1) if nargout > 1 else r
+    return _m.paren(obj, args, nargout)
 
 
 def overload(name, vals, ctx):
@@ -151,8 +194,7 @@ def load(name, path, body, function_file):
             if fn is None:
                 continue
             attrs = sig_attrs.get(mname, {})
-            if mname in _INDEXING:
-                _refuse(name, "overloaded indexing (the method %s)" % mname)
+            _note_indexing(cd, mname)
             if mname not in cd.methods:
                 cd.methods[mname] = (fn, attrs, _true(attrs, "Static"))
                 cd.folder_methods.add(mname)
@@ -168,6 +210,9 @@ def load(name, path, body, function_file):
         if not static:
             _m._CDM[mname] = True
     _m._CD_GEN[0] += 1
+    if "subsref" in cd.indexing:
+        for n in _PICKING:
+            _watch(_m._B[n])
     return cd.ctor
 
 
@@ -232,6 +277,7 @@ def _check_method(cd, name, attrs, ctx):
 def get(obj, name, ctx, call):
     """obj.name: a property's value, or a method, called (call) or as a callable, with the access of class ctx"""
     cd = obj.cls
+    guard(cd, "subsref", ctx)
     if name in obj.props:
         _check_get(cd, name, ctx)
         return obj.props[name]
@@ -258,6 +304,7 @@ def get_array(arr, name, ctx, call):
     """arr.name for an array of objects: a property's values, the first as one value (all of them as arr.name in a
     comma-separated list, _m.field_cs); a method called with the array"""
     cd = arr.cls
+    guard(cd, "subsref", ctx)
     if name in cd.props or name in cd.consts:
         if not arr.a:
             raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
@@ -302,6 +349,7 @@ def set_member(obj, name, path, i, v, ctx, making=False):
     """obj.name = v (or deeper: obj.name.x = v, obj.name(k) = v), with the access of class ctx (making: written in its
     constructor)"""
     cd = obj.cls
+    guard(cd, "subsasgn", ctx)
     if name not in obj.props:
         if name in cd.consts:
             raise _err("Unable to set the '%s' property of class '%s' because it is read-only." % (name, cd.name),
