@@ -592,6 +592,15 @@ try {
     // (turned off here and on again: this browser's keys are here, so it is only sync, asked in words of its own)
     r = await P.ev(`(async () => { click("Turn off sync here"); await wait(() => !pn.owner.client && seen().includes("Turn on sync…")); const off = seen(); confirmed.length = 0; click("Turn on sync…"); const on = await wait(() => !!pn.owner.client); return { off, on, sealed: !!pn.owner.client?.opts?.e2e?.keys, confirmed }; })()`);
     ok(r.on && r.sealed && r.confirmed.length === 1 && /^Turn on sync\?\n1 data file \(5 B\) will be encrypted and uploaded/.test(r.confirmed[0]), "off here and on again: asked once, no new setup, a client with the keys again", r);
+    // (this browser's files become My files' copy, as the Agents page makes them: no sync to turn on, and where they are instead)
+    r = await P.ev(`(async () => {
+      const mine = async (v) => { await new Promise((ok, no) => { const tx = pn.w.ws.transaction("meta", "readwrite"), s = tx.objectStore("meta"); v ? s.put(v, "myfiles-keys") : s.delete("myfiles-keys"); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }); pn.owner.nudge("off"); };
+      await mine({ account: "a".repeat(64), vid: "v", at: Date.now(), held: [] });
+      const said = await wait(() => !pn.owner.client && !!document.querySelector("#box a[href='/agents/']")); await new Promise((r) => setTimeout(r, 300));
+      const out = { said, seen: seen(), text: text(), link: document.querySelector("#box a[href='/agents/']")?.textContent };
+      await mine(null);
+      return { ...out, back: await wait(() => seen().includes("Turn on sync…") || !!pn.owner.client) }; })()`);
+    ok(r.said && r.link === "Open the Agents page" && r.text.split("My files keeps these files in Cloud").length === 2 && !r.seen.some((b) => /^Turn o/.test(b)) && !/not in this browser/.test(r.text) && r.seen.includes("Approve a new device…") && r.back, "a browser whose files My files keeps: that, once, with the way to the Agents page; no Turn on sync, and its devices still here", r);
     await P.ev(`endPanel().then(() => true)`);
     // (an account whose sync was on before encryption: the same one button)
     await sentNow();

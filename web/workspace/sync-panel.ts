@@ -27,6 +27,7 @@ import { openHistoryDb } from "../notebook/stores.js";
 import { readDebt, unackedDocs } from "../journal/rows.js";
 import { CLIENT, type Refusal } from "./sync-client";
 import { listedSummary, type Listed } from "./sync-view";
+import { MY_FILES_REASON } from "./my-files-bind";
 import { OLD_SYNC_REASON, UNREADABLE_MESSAGE, UNREADABLE_REASON, OldSyncError } from "./sync-old";
 import { MAY_BE_BACK, RESET_BUTTON, RESET_CONFIRM, RESET_DONE } from "./sync-reset";
 import { learnMore } from "../docs-link";
@@ -397,7 +398,9 @@ export function syncSection(w: Workspace, into: HTMLElement, host: SectionHost, 
     const here = owner.client !== null || v.s.state !== "off";
     if (!on || !here) {
       const elsewhere = "Sync is on for your account, not in this browser.";
-      if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
+      // (My files has this browser's files, so there is no sync to turn on here: where it is, instead)
+      if (why === MY_FILES_REASON) sec.append(h("p", { className: "note" }, `${MY_FILES_REASON}. `, h("a", { href: "/agents/", textContent: "Open the Agents page" })));
+      else if (setup === "asking") sec.append(h("p", { className: "note", textContent: "Checking sync…" }));
       else if (setup === "unknown") sec.append(h("p", { className: "note", textContent: "Can't check sync right now" }));
       else if (setup === "unavailable") line(`Sync is ${NOT_HERE}.`, "storage#sync");
       else if (setup === "withheld") sec.append(h("p", { className: "note", textContent: DOWNGRADED }));

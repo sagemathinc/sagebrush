@@ -21,7 +21,7 @@ const MADE = "myfiles:made:";
 /** The file `id`, made in the transaction `meta` is of, is `account`'s. */
 export const noteMade = (meta: IDBObjectStore, id: string, account: string) => void meta.put(account, MADE + id);
 /** What the Sync line says while My files owns this browser's files. */
-export const MY_FILES_REASON = "My files (Cloud) syncs this browser's files";
+export const MY_FILES_REASON = "My files keeps these files in Cloud, while it's open on the Agents page";
 
 export type MyFilesBinding = { account: string; vid: string; at: number; held: string[]; owners?: Record<string, string[]> };
 

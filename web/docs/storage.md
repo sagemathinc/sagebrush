@@ -59,7 +59,7 @@ The line beside it says when you last exported on this device. When that was mor
 
 With sync on, your notebooks and data files sync between your own browsers and devices, through Sagebrush's server, signed in with your account. Everything is encrypted before it leaves your browser: the server can't read it (see [Encryption](#encryption)). (A self-hosted site doesn't sync: your notebooks and files stay in this browser.) It isn't peer-to-peer, and nothing is shared with other people.
 
-**Turn on sync…** in the Storage panel sets it up. On your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. Where a site doesn't offer sync yet, the panel says so.
+**Turn on sync…** in the Storage panel sets it up. On your first device it makes this browser's keys and shows a recovery code, once: save it. On every other device you approve the new browser from one that already syncs, or use the recovery code. While a new browser waits to be approved, a browser that already syncs asks you about it by itself, once Sagebrush is open and in view there. Where a site doesn't offer sync yet, the panel says so.
 
 - **Data files**, such as CSV tables and images, sync with their contents.
 - **Notebooks:** cells' code and text, and pictures attached to text cells, sync; their outputs don't. Outputs aren't kept in TimeTravel or included in a push to GitHub either.
@@ -72,7 +72,7 @@ With sync on, your notebooks and data files sync between your own browsers and d
 
 **Turn off sync here** stops syncing in this browser. Your files here stay.
 
-When your plan has a storage limit, the Sync panel shows how much of it you've used. Synced files and what you publish count against the same storage.
+When your plan has a storage limit, the Storage panel shows how much of it you've used. Synced files and what you publish count against the same storage.
 
 ## Encryption {#encryption}
 
@@ -95,7 +95,7 @@ Exactly what end-to-end encryption hides, and what the server can still see, is 
 
 ## Same name on two devices {#sync-same-name}
 
-A notebook, board or file made on two devices before sync was on is two separate documents, even with the same name. When the second device turns sync on, nothing is overwritten or lost: the first one keeps its name, and the second device's own copy is renamed with a number, for example `spiral (2).ipynb`. If its title was still its old file name, the title changes to match; a title you set yourself stays. Both devices list both. The Sync panel lists what was renamed. Edits sync within each document, not between the two: open the one you want to keep working on, on every device.
+A notebook, board or file made on two devices before sync was on is two separate documents, even with the same name. When the second device turns sync on, nothing is overwritten or lost: the first one keeps its name, and the second device's own copy is renamed with a number, for example `spiral (2).ipynb`. If its title was still its old file name, the title changes to match; a title you set yourself stays. Both devices list both. The Storage panel lists what was renamed. Edits sync within each document, not between the two: open the one you want to keep working on, on every device.
 
 ## Delete my synced data {#sync-delete}
 

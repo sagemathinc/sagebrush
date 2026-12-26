@@ -29,6 +29,7 @@ export { REPLAY, PLAN_STATE, runReplay, replayOf, markerKey, lateKey, SENDER_HOL
 export { emptiedEnd, goneSince, placeAgain, crecordKey, setConfirmedCut, drainConfirmed, LARGE_LOG, type CRecord } from "./sync-confirmed";
 export { reduceAll, SyncIndex } from "./sync-reduce";
 export { SYNC_E2E_HOOK } from "./sync-e2e";
+export { askAboutNewBrowsers } from "./new-browser-ask";
 export { STARTED_OVER, SyncOwner, startSync, STATUS_PUB, OWNER, statusMessage, type Snapshot, type StatusMsg } from "./sync-owner";
 export { syncReady, readyOf, readyToken, SYNC_READY, type Ready, type ReadyOwner } from "./sync-ready";
 export { AWAY, install as installFetched, queued as fetchQueue } from "./sync-fetch";

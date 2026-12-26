@@ -47,10 +47,11 @@ export class DriveKeys implements MyFilesKeys {
   /** why a removal's last step isn't done yet, null when there is none */
   unfinished: Unfinished | null = null;
 
-  constructor(private readonly o: { account: string; core: Core; client: CloudClient; chunk?: () => Promise<Chunk> }) {}
+  /** `account`: the account's id; `hash`: its hash, for a page that knows only that. */
+  constructor(private readonly o: ({ account: string } | { hash: string }) & { core: Core; client: CloudClient; chunk?: () => Promise<Chunk> }) {}
 
   chunk(): Promise<Chunk> { return (this.o.chunk ?? (() => import(/* @vite-ignore */ new URL("/sagebrush-e2e.js", location.href).href) as Promise<Chunk>))(); }
-  async id(): Promise<string> { return e2eAccountOf(await accountHash(this.o.account)); }
+  async id(): Promise<string> { return e2eAccountOf("hash" in this.o ? this.o.hash : await accountHash(this.o.account)); }
   /** Told when what this browser's keys say changed. */
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private tell() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files: keys", e); } }

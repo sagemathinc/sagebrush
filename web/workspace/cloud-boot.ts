@@ -14,6 +14,7 @@ import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
 import { MyFiles, timedFetch, type MyFilesHost } from "./my-files.ts";
 import { DriveKeys } from "./my-files-keys.ts";
 import { KeysUI } from "./my-files-keys-ui.ts";
+import type { Asker } from "./new-browser-ask.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -258,6 +259,22 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/** The questions about a new browser alone (new-browser-ask.ts), for the account with this hash, on a page that doesn't run
+ *  My files; null if this browser isn't one of the account's. */
+export async function bootAsker(hash: string): Promise<Asker | null> {
+  const client: CloudClient = new CloudClient("", { fetch: timedFetch, device: () => keys.device() }), keys = new DriveKeys({ hash, core: CORE, client });
+  // (removed meanwhile: what is being asked is over too)
+  const recheck = async () => { await keys.need(); if (!keys.current) ui.stop(); };
+  // (a page with a dialog of its own open isn't asked over it: approving a browser from the Storage panel is one)
+  const ui: KeysUI = new KeysUI({
+    view: { state: "saved", need: null, vid: null, pending: 0 }, onChange: () => () => {}, unlock: async () => false,
+    recheck, clear: async () => ({ done: false, wiped: 0, kept: 0, open: [] }),
+  }, keys, "", () => document.querySelector("dialog[open]") !== null);
+  const stop = () => { ui.stop(); keys.close(); };
+  try { if (await keys.need()) { stop(); return null; } } catch (e) { stop(); throw e; }
+  return { get over() { return keys.current === null; }, stop };
 }
 
 /** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
