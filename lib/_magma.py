@@ -6802,7 +6802,10 @@ _CAT_RESERVE = 4 << 20
 _cat_credit = None
 
 
-def _admit_field_cat(n, replacing=0):
+# A cat of n entries, of which made are new elements. replacing: the length
+# of the sequence that a cat:= grows (0 for an empty one or a range), None
+# for an ordinary cat.
+def _admit_field_cat(n, replacing=None, made=0):
     global _cat_credit
     need = n * _CAT_SLOT_BYTES
     allow = _COLLECT_MAX * _COLLECT_COST
@@ -6819,20 +6822,26 @@ def _admit_field_cat(n, replacing=0):
     # when the need more than doubles or the remaining space runs out.
     # In a growing cat:= the previous result is replaced: keep its peak
     # reserved and charge the new elements, not all the old slots again.
-    reserve = _CAT_RESERVE if replacing else 0
+    reserve = 0 if replacing is None else _CAT_RESERVE
+    last_n = 0 if replacing is None else n
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
         growth = replacing and replacing == last and n > last
-        charge = (n - last) * _COLLECT_COST if growth else need
+        charge = (n - last) * _COLLECT_COST if growth else need + made * _COLLECT_COST
         if need <= twice and charge + reserve <= left:
-            _cat_credit = twice, left - charge, n if replacing else 0, saved if growth else None
+            _cat_credit = twice, left - charge, last_n, saved if growth else None
             return
     free = _heap_admit(need + reserve, what)
     if free is not None:
         # A replacing cat keeps the result itself. Its peak includes
         # one set of slots for a copy, charged by _own only if saved.
-        left = free - need + (n * _FIELD_REF_BYTES if replacing else 0)
-        _cat_credit = 2 * need, left, n if replacing else 0, None
+        # The elements made stay too. Only half of the space above the
+        # reserve is given out: saved copies were measured to take up to
+        # twice their charge, and the next reading, one for each half
+        # used, sees what they took.
+        spare = free - need - _CAT_RESERVE
+        left = _CAT_RESERVE + (spare // 2 if spare > 0 else spare) + last_n * _FIELD_REF_BYTES - made * _COLLECT_COST
+        _cat_credit = 2 * need, left, last_n, None
 
 
 def _groups_in(s):
@@ -6911,7 +6920,7 @@ def _cat(a, b, pos=None, replacing=False):
                     items = other if v is u else _into_universe(other, u, "seq")
                     left, right = (s, items) if s is a else (items, s)
                     return _carry(MSeq(_itertools.chain(left, right), u), a, b)
-        old = len(a) if replacing and isinstance(a, MSeq) else 0
+        old = None if not replacing else len(a) if isinstance(a, MSeq) else 0
         # S cat:= [F!i] needs no coercions or scan of S: its declared
         # universe is enforced on every write. Keep the operands intact.
         if isinstance(a, MSeq) and isinstance(a.universe, _MFinField) and isinstance(b, MSeq):
@@ -6928,11 +6937,11 @@ def _cat(a, b, pos=None, replacing=False):
             # going into U, refused as a comprehension's are, before any is
             # made, when there are more than _COLLECT_MAX; U's own elements
             # are kept as they are, and undefined entries stay undefined)
-            if sum(s.size() if isinstance(s, MRange) else
-                   sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
-                   for s in (a, b)) > _COLLECT_MAX:
+            made = sum(s.size() if isinstance(s, MRange) else
+                       sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K)) for s in (a, b))
+            if made > _COLLECT_MAX:
                 raise _collect_refusal()
-            _admit_field_cat(len(a) + len(b), old)
+            _admit_field_cat(len(a) + len(b), old, made)
             # (only the entries made here go through the coercion, put back
             # in place: a cat of U's own elements copies no more than before)
             items = list(a) + list(b)
@@ -7015,7 +7024,7 @@ def _cat(a, b, pos=None, replacing=False):
     raise _bad_types("cat", (a, b), pos)
 
 
-def _cat_field(a, b, pos, old=0):
+def _cat_field(a, b, pos, old=None):
     """The finite field a cat b is over, as Magma 2.18-5's: the smallest
     field containing both sides' fields (a side's universe, or its
     elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
