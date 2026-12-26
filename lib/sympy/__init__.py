@@ -5895,9 +5895,13 @@ def _symbol_latex(name):
         while i < n and name[i] not in "_^":
             i += 1
         out.append(name[j:i])
-    letters = base.rstrip("0123456789")
-    if letters != base and letters.isalpha():
-        subs.insert(0, base[len(letters):])
+    k = len(base)
+    while k and base[k - 1].isdecimal():
+        k -= 1
+    letters = base[:k]
+    # (any script's digits, after letters or signs such as \u00b2 and \u00bd that are no decimal digits)
+    if letters != base and letters.isalnum() and not any([c.isdecimal() for c in letters]):
+        subs.insert(0, base[k:])
         base = letters
     s = _name_part(base)
     if supers:
@@ -5907,11 +5911,16 @@ def _symbol_latex(name):
     return s
 
 
+_DIGITS = tuple("0123456789")
+
+
 def _latex_times(factors):
-    """The product of printed factors: a dot between two of them where a digit would meet a digit, 2 \\cdot 2^{x}."""
-    s = factors[0]
+    """The product of printed factors: a dot between two of them where a digit would meet a digit, 2 \\cdot 2^{x}
+    (0 to 9 before it, any script's decimal digit after it)."""
+    s = last = factors[0]
     for f in factors[1:]:
-        s += (" \\cdot " if f[:1].isdigit() and s.rstrip("} ")[-1:].isdigit() else " ") + f
+        s += (" \\cdot " if f[:1].isdecimal() and last.rstrip("} ")[-1:] in _DIGITS else " ") + f
+        last = f
     return s
 
 
@@ -5980,7 +5989,7 @@ class _Printer(object):
         if self.latex:
             if b.is_symbol() and "^" in s:
                 return "\\left(%s\\right)" % s
-            if b.is_numeric() and isinstance(_num(b), float) and s[0] != "\\":
+            if b.is_numeric() and isinstance(_num(b), float):
                 return "{%s}" % s
         return s
 

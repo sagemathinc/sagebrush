@@ -71,3 +71,14 @@ for e in [
     x_1*2**X, -3*2**X, 2*sqrt(2)*2**X, 3*2**Rational(1, 3), Rational(3, 4)*2**X, 2.0*2**X, 1.5*2**X, 7*2**X*0.5**Y,
 ]:
     show(e)
+
+# Digits of other scripts, and signs that hold a digit's value but are no decimal digits (a superscript two, a half).
+for name in ["\u00b2H", "x\u2081", "theta\uff13", "H\u20821", "x\u00b23", "x\u00bd2", "x3\uff13", "\uff133", "\uff13x", "x\u0663", "\u00e91",
+             "e\u03011", "x_\uff13", "xhat\uff13", "alpha\u24611", "x.\uff13", "x.3"]:
+    s = Symbol(name)
+    print(ascii(name), "|", latex(s), "|", latex(2*s), "|", latex(2**s*3**Y), "|", latex(3*s**2/5))
+# (only the factor just before counts: a blank name between two digits)
+print(repr(latex(2*Symbol(" ")*Symbol("4"))), repr(latex(X/(Symbol(" ")*Symbol("4")*Symbol("5")))))
+# A negative Float base has braces around its parentheses.
+for e in [(-0.5)**X, (-1e-5)**X, 3*(-2.0)**X*Y, (-0.5)**(-X), Y/(-0.5)**(X + 1)]:
+    print(latex(e))
