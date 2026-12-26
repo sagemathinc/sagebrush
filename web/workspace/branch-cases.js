@@ -576,7 +576,7 @@ const CASES = {
       await w.putFile("/A/two.bin", file(2, 200_000));
       W.HISTORY_CAP.bytes = 300_000 + 199_999;
       const r = await refused(w, "c");
-      check(r.e?.message === T.room(200_000, 199_999) && r.e.code === "limit" && r.clean, `one byte short: refused, no folder, no record, nothing copied (${r.e?.message})`);
+      check(r.e?.message === T.room(200_000, 199_999, { bytes: 0 }) && r.e.code === "limit" && r.clean, `one byte short: refused, no folder, no record, nothing copied (${r.e?.message})`);
       check((await store.usage()) === 300_000, "and nothing of it in the history");
       W.HISTORY_CAP.bytes++;
       check((await caught(make(w, "c"))) === null, "with that byte: made");
@@ -585,7 +585,7 @@ const CASES = {
       await w2.createByPerson("/nb.ipynb", { content: { cells: [{ code: "1", outputs: [{ type: "text", text: "x".repeat(400_000) }], n: 1 }] } });
       W.HISTORY_CAP.bytes = 300_000;
       const d = await refused(w2, "d");
-      check(/^a branch of main needs 0\.4 MiB of this workspace's branch history, which has 0\.2 MiB left of 0\.3 MiB .*files, saving and TimeTravel work as before$/.test(d.e?.message ?? "") && d.clean, `a notebook's outputs count: refused before anything is made (${d.e?.message})`);
+      check(/^a branch of main needs 0\.4 MiB of this workspace's branch history, which has 0\.2 MiB left of 0\.3 MiB: .*files, saving and TimeTravel work as before$/.test(d.e?.message ?? "") && d.clean, `a notebook's outputs count: refused before anything is made (${d.e?.message})`);
     } finally { W.HISTORY_CAP.bytes = REAL; }
   },
 };

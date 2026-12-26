@@ -6,7 +6,7 @@
 // does the reconcile, which therefore never sees a live run's `making` record.  In order:
 //   1. reconcile (records whose root left /Branches/<name> released; a `making` one of a run that ended, failed);
 //   2. capture: the entries, their identity and revision, their logical sizes; the limits checked, and that the branch
-//      store has room for the first commit, so a branch too large is refused before anything is made or copied;
+//      store has room for the first commit (made, if need be, of what only removed branches used: branch-free.ts), so a branch too large is refused before anything is made or copied;
 //   3. the root and its reservation made together (makeBranchRoot), or nothing made;
 //   4. each entry copied (copyForBranch: rechecked holding the workspace's lock right before it is written);
 //   5. published (publishBranch): ready, with the hashes' pages, in one transaction, if the root is still its own.
@@ -15,7 +15,8 @@
 
 import { BRANCHES, BRANCH_LIMITS, BRANCH_NAME, RULE_TEXT, BranchStop, branchCopy, hashPages, type BranchCanon, type BranchSource } from "./branch-rules";
 import { CANON, canonBytes } from "./branch-canon";
-import { HISTORY_CAP, openBranchStore } from "./branch-store";
+import { BRANCH_LOCK, freeUnused, type FreeHost, type Freed } from "./branch-free";
+import { HISTORY_CAP, mib, openBranchStore } from "./branch-store";
 import { baseCommit, fullBytes } from "./git-verbs";
 // (the git verbs past git_branch, for the pages that hand this module to mountAgentPairing as `branches`)
 export { gitServe } from "./git-verbs";
@@ -23,9 +24,6 @@ import { grantProblem, inGrant, norm, type Grant } from "./agent-grant";
 import { badValue, check } from "./agent-schema";
 import { PAGE_VERBS } from "./verbs-page";
 import { within, normPath, type Kind } from "./paths";
-
-/** A size as the agent is told it, in MiB, rounded up (a byte over a limit never reads as the limit). */
-const mib = (n: number) => `${Math.ceil((n / 2 ** 20) * 10) / 10} MiB`;
 
 /** What the agent is told (board's COPY, packet r2–r4e and Option A), word for word: the ownership rule's refusals
  * (branch-rules.ts, which the workspace carries) and git_branch's own. */
@@ -38,7 +36,7 @@ export const BRANCH_TEXT = {
   branches: `this workspace has ${BRANCH_LIMITS.branches} branches, the most it holds: ask the person to remove one, or work in the folders you have`,
   entries: "main has more than 2,000 entries, the most git_branch copies: work in the folders you have",
   bytes: (n: number) => `main's files come to ${mib(n)}, and git_branch copies at most ${mib(BRANCH_LIMITS.bytes)}: work in the folders you have`,
-  room: (need: number, left: number) => `a branch of main needs ${mib(need)} of this workspace's branch history, which has ${Math.floor((left / 2 ** 20) * 10) / 10} MiB left of ${mib(HISTORY_CAP.bytes)} (removing branches frees none of it): work in the folders you have, where files, saving and TimeTravel work as before`,
+  room: (need: number, left: number, freed: Freed) => `a branch of main needs ${mib(need)} of this workspace's branch history, which has ${Math.floor((left / 2 ** 20) * 10) / 10} MiB left of ${mib(HISTORY_CAP.bytes)}${freed.bytes ? `, after ${mib(freed.bytes)} of removed branches was freed` : ""}: ${freed.why === "busy" ? "a commit under way kept removed branches' part from being freed, so try again, " : "ask the person to remove branches they no longer need, "}or work in the folders you have, where files, saving and TimeTravel work as before`,
   hashBytes: "main's paths are too long in total for git_branch to copy: work in the folders you have",
   failed: (reason: string, name: string) => `the branch couldn't be made (${reason}): what was copied stays in ${BRANCHES}/${name} until the person removes it; try another name, or work in the folders you have`,
   moved: "the branch couldn't be made: its folder in /Branches was moved, removed or replaced during the copy; make a new one with git_branch",
@@ -66,7 +64,7 @@ export function gitBranchProblem(params: any, g: Grant | null, now: number): str
   return inGrant(norm(`${BRANCHES}/${params.name}`), g!.folders) ? null : T.notInGrant;
 }
 
-export const BRANCH_LOCK = "sagebrush-git-branch";
+export { BRANCH_LOCK };
 /** What main isn't: never copied into a branch. */
 const NOT_MAIN = [BRANCHES, "/Trash", "/Proposals"];
 /** Tests' hook at named steps of a run (awaited: a test pauses the run there, or closes the tab). */
@@ -85,6 +83,8 @@ export type BranchHost = {
   publishBranch(fid: string, name: string, pages: [string, string][][], live: () => boolean, canon?: 2): Promise<"ok" | "moved" | "grant">;
   failBranch(fid: string, reason: string): Promise<void>;
   reconcileBranches(closed: string): Promise<unknown>;
+  records: FreeHost["records"];
+  branchReview: FreeHost["branchReview"];
 };
 export type GitBranchResult = { branch: string; worktree: string; files: number; bytes: number; next: string };
 
@@ -182,8 +182,12 @@ export function gitBranch(host: BranchHost, a: { name: string; owner: string; fo
     // (the hashes' pages laid out now, exactly: every hash is 64 characters)
     const fill = "0".repeat(64);
     if (!hashPages(all.filter((s) => s.kind !== "folder").map((s) => [rel(s.path), fill] as [string, string]), BRANCH_LIMITS, folders)) throw said("limit", T.hashBytes);
-    const lacks = await lacksRoom(host, all, bytes);
-    if (lacks) throw said("limit", T.room(lacks.need, lacks.left));
+    if (await lacksRoom(host, all, bytes)) {
+      const freed = await freeUnused(host, { held: true }).catch((): Freed => ({ bytes: 0, why: "doubt" }));
+      // (looked at anew: what went may have been this main's files too)
+      const lacks = await lacksRoom(host, all, bytes);
+      if (lacks) throw said("limit", T.room(lacks.need, lacks.left, freed));
+    }
     await step("captured");
     // (the grant checked again inside the root's own transaction, right before anything is made)
     if (!a.live()) throw said("invalid", T.grantChanged);

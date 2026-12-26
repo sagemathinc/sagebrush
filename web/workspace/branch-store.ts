@@ -21,7 +21,7 @@ import type { Canon } from "./branch-canon";
 export const STORE_LIMITS = Object.freeze({
   /** commits on one branch, the first (its base) included */
   commits: 200,
-  /** new blob bytes the store has taken, all branches, all time: also the most one git_branch copies (one number, kept
+  /** blob bytes the store holds, all branches (branch-free.ts makes room when it is needed): also the most one git_branch copies (one number, kept
    * in branch-rules.ts, which every page has) */
   historyBytes: BRANCH_LIMITS.bytes,
   /** characters */
@@ -39,12 +39,18 @@ export const STORE_LIMITS = Object.freeze({
 export const HISTORY_CAP = { bytes: STORE_LIMITS.historyBytes };
 /** A commit refused because the workspace's history would pass HISTORY_CAP (nothing of it was written). */
 export class HistoryFull extends Error {}
+/** Tests' hook: the last act inside free()'s transaction, before it commits (a tab closed there keeps everything). */
+export const FREE_TX: { last?: () => void } = {};
+/** A size as an agent is told it, in MiB, rounded up (a byte over a limit never reads as the limit). */
+export const mib = (n: number) => `${Math.ceil((n / 2 ** 20) * 10) / 10} MiB`;
 
 /** Relative path (within the branch) -> canonical bytes. */
 export type Files = Map<string, Uint8Array>;
 /** A file's whole document as submitted (a notebook's or board's JSON, outputs included; a data file's bytes), with
  * its kind and mode: what accepting it writes, so nothing changed after the review is applied. */
 export type Full = { bytes: Uint8Array; kind: string; mode?: string };
+/** What of the history a branch uses: its ref, and the commits its review names; `whole`: it must have a ref. */
+export type InUse = { ref: string; commits: string[]; whole: boolean };
 export type Who = { name: string; email?: string };
 /** A commit as log() gives it (the shape isomorphic-git's log has). */
 export type LogEntry = { oid: string; commit: { message: string; tree: string; parent: string[]; author: { name: string; email: string; timestamp: number; timezoneOffset: number } } };
@@ -108,7 +114,7 @@ export class BranchStore {
     return n;
   }
 
-  /** The new blob bytes the store has taken so far (all branches, all time). */
+  /** The blob bytes the store holds (all branches). */
   async usage(): Promise<number> {
     return (await this.get<number>("meta", "usage")) ?? 0;
   }
@@ -220,6 +226,70 @@ export class BranchStore {
     st.put(oid, ref);
     await done(tx);
     return true;
+  }
+
+  /** Everything `living` doesn't use, deleted (branch-free.ts, which holds the locks that keep every commit out); the
+   * blob bytes that went, and the count made anew from what is left.  Null, and nothing deleted, if anything in use
+   * isn't there, isn't what its id says or can't be read.  `ready` is awaited once all in use is known. */
+  async free(living: InUse[], ready: () => Promise<void>): Promise<number | null> {
+    const all = await this.keys("objects"), used = new Set<string>(), commits = new Set<string>(), heads = new Map<string, string | null>();
+    const whole = async (oid: string, type: ObjType) => {
+      const o = await this.object(oid);
+      if (o.type !== type || !(o.bytes instanceof Uint8Array) || (await objectId(type, o.bytes)) !== oid) throw new Error(`the branch history's object ${oid} isn't whole`);
+      used.add(oid);
+    };
+    const tree = async (oid: string): Promise<void> => {
+      if (used.has(oid)) return;
+      await whole(oid, "tree");
+      for (const [mode, , id] of await this.entriesOf(oid)) { if (mode === "40000") await tree(id); else if (!used.has(id)) await whole(id, "blob"); }
+    };
+    try {
+      for (const b of living) {
+        const head = await this.head(b.ref);
+        if (!head && b.whole) return null;
+        heads.set(b.ref, head);
+        const next = [...b.commits, ...(head ? [head] : [])];
+        for (let oid = next.pop(); oid; oid = next.pop()) {
+          if (commits.has(oid)) continue;
+          await whole(oid, "commit");
+          commits.add(oid);
+          const c = await this.commitOf(oid);
+          await tree(c.tree);
+          for (const [, f] of (await this.get<[string, { oid: string }][]>("meta", "full:" + oid)) ?? []) if (!used.has(f.oid)) await whole(f.oid, "blob");
+          next.push(...c.parent);
+        }
+      }
+    } catch { return null; }
+    await ready();
+    // (only what was there before the reading began can go: anything newer is no one's to judge here)
+    const gone = new Set(all.filter((k) => !used.has(k)));
+    const tx = (await this.open()).transaction(["objects", "refs", "meta"], "readwrite"), finished = done(tx);
+    const os = tx.objectStore("objects"), refs = tx.objectStore("refs"), meta = tx.objectStore("meta");
+    for (const [ref, head] of heads)
+      if ((((await req(refs.get(ref))) as string | undefined) ?? null) !== head) { tx.abort(); await finished.catch(() => {}); return null; }
+    for (const k of (await req(refs.getAllKeys())) as string[]) if (!heads.has(k)) refs.delete(k);
+    for (const k of gone) meta.delete("full:" + k);
+    let freed = 0, left = 0;
+    await Promise.race([finished, new Promise<void>((ok, no) => {
+      const r = os.openCursor();
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => {
+        const c = r.result;
+        if (!c) return ok();
+        const n = c.value?.type === "blob" ? c.value.bytes?.length ?? 0 : 0;
+        if (gone.has(c.key as string)) { freed += n; c.delete(); } else left += n;
+        c.continue();
+      };
+    })]);
+    meta.put(left, "usage");
+    FREE_TX.last?.();
+    await finished;
+    return freed;
+  }
+
+  private async keys(store: string): Promise<string[]> {
+    const tx = (await this.open()).transaction(store, "readonly");
+    return (await req(tx.objectStore(store).getAllKeys())) as string[];
   }
 
   private async object(oid: string): Promise<{ type: ObjType; bytes: Uint8Array }> {
