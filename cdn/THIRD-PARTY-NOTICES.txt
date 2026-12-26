@@ -41,6 +41,9 @@ Copyright (c) 2001 Python Software Foundation. See
 
 - `lib/`: standard-library modules copied unchanged from CPython 3.14, each
   marked "Copied unchanged from CPython 3.14" in its first line.
+- `engine/algo-linkage/src/cut.rs` (`up` and the loop of `cut_last_merges`) and `verify_cut` in
+  `engine/algo-linkage-check`: the heap of CPython 3.14.10's `Lib/heapq.py`, rewritten in Rust (the PSF License's
+  clause 3 on derivative works).
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
 - `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
