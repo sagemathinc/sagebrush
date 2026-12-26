@@ -45,6 +45,8 @@ export const myFiles = (): MyFiles | null => mf;
 export const myFilesKeys = (): Notice | null => (view ? ui?.notice() ?? null : null);
 /** The list of the account's browsers, for the account's menu, once this one is among them (null: not). */
 export const myBrowsers = (): (() => void) | null => (view && ui?.has ? () => void ui!.browsers() : null);
+/** Whether something in that list is worth a look: a dot in the account's menu, no more. */
+export const browsersLook = (): boolean => !!view && !!ui?.has && ui.needsLook();
 /** `f` whenever the view changes; returns the unsubscribe. */
 export function onMyFiles(f: () => void): () => void {
   subs.add(f);

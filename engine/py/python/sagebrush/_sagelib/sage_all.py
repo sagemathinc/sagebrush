@@ -19,7 +19,7 @@ from fractions import Fraction as _Fraction
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
-    "AbelianGroup", "GL", "MatrixGroup", "Sp",
+    "AbelianGroup", "AdditiveAbelianGroup", "GL", "MatrixGroup", "Sp",
     "flatten", "Sequence", "add", "mul", "reduce", "compose", "exists", "basis", "charpoly",
     "gen", "objgen", "is_odd", "odd_part", "prime_to_m_part", "log2",
     # permutation groups (Sagebrush's engine)
@@ -916,7 +916,8 @@ def parent(x):
     return T
 
 
-from _pyjs_docsearch import search_doc
+# (search_doc and the interact controls, _pyjs_docsearch and _interact: loaded at their first use, through the index
+# (__getattr__ below), so neither mode's start holds them)
 
 # `from sage.x.y import name` for code written for Sage (pyjs only: under
 # CPython a real Sage may be installed)
@@ -929,9 +930,6 @@ if _sys0.implementation.name == "pyjs":
 if "_sage_shim" in _sys0.modules and _sys0.modules["_sage_shim"]._INSTALLED:
     import sage
     __all__.append("sage")
-
-from _interact import (interact, slider, range_slider, selector, checkbox, input_box,
-                       color_selector, text_control)
 
 
 # ------------------------------------------------------------------ Rational

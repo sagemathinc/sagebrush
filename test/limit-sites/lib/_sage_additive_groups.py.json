@@ -1,0 +1,12 @@
+{
+ "lib/_sage_additive_groups.py :: AdditiveAbelianGroup.__iter__ :: raise NotImplementedError(\"the group must be finite to iterate over it\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
+ },
+ "lib/_sage_additive_groups.py :: AdditiveAbelianGroup.list :: raise NotImplementedError(\"the group must be finite to iterate over it\") #0": {
+  "class": "coverage",
+  "owner": "Sage groups",
+  "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
+ }
+}

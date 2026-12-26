@@ -5,8 +5,8 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { askOwner, copyOf, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -29,6 +29,22 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   }
 }
 
+/** An answer that names another account than the one whose hosts, or notes, these are takes all of that one's out of this
+ *  browser. So the first such answer only hides them (doubtHere), and the site is asked again at once: only a second one
+ *  that says the same counts. No answer then is none at all: they stay as they are, hidden, till a question has one. With
+ *  when the answer was asked for. */
+export async function askedTwice(a: AccountState, asked: number): Promise<{ a: AccountState; asked: number }> {
+  for (let i = 0; i < 3; i++) {
+    const id = a.state === "in" ? a.id : "", owner = ownerNow(), of = copyOf();
+    if (!id || ((owner ?? id) === id && (of ?? id) === id)) return { a, asked };
+    if (owner !== null && owner !== id) await doubtHere(id, asked).catch(() => {});
+    const at = Date.now(), b = await readAccount(AbortSignal.timeout(10_000));
+    if (b.state !== "in" || b.id === id) return { a: b, asked: at };
+    [a, asked] = [b, at];
+  }
+  return { a: { state: "none" }, asked };
+}
+
 /** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
  *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
@@ -40,7 +56,7 @@ export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked(
  *  once. */
 const askSite = async (): Promise<AccountState> => {
   for (let i = 0; i < 2; i++) {
-    const asked = Date.now(), a = await readAccount(AbortSignal.timeout(10_000));
+    const t = Date.now(), { a, asked } = await askedTwice(await readAccount(AbortSignal.timeout(10_000)), t);
     if (a.state === "none" || signingOut()) return a;
     const id = a.state === "in" ? a.id : null;
     if (await outdated(id, asked)) continue;
@@ -102,6 +118,9 @@ const CSS = `
 .sbacct-who span { display: block; font-size: 12.5px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sbacct-menu button[hidden] { display: none; }
+.sbacct-btn, .sbacct-av, .sbacct-menu button { position: relative; }
+.sbacct:not(.sbacct-side).sbacct-look .sbacct-btn::after, .sbacct-look .sbacct-av::after, .sbacct-look .sbacct-browsers::after { content: ""; position: absolute; top: 0; right: 0; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: #c08a00; border: 1.5px solid var(--bg, var(--cell, #fff)); }
+.sbacct-look .sbacct-browsers::after { top: calc(50% - 4px); right: 10px; border: 0; width: 8px; height: 8px; }
 .sbacct-menu button:hover, .sbacct-menu button:focus-visible { background: var(--code, var(--board-hover, #f3f2ec)); outline: none; }
 .sbacct-dlg { box-sizing: border-box; width: min(500px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
   background: var(--cell, var(--board-surface, #fff)); color: var(--fg, inherit); box-shadow: 0 12px 40px rgba(0, 0, 0, .22); font: 14px/1.45 system-ui, sans-serif; }
@@ -248,8 +267,9 @@ export function followFiles() {
   addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) void followLock(false); });
 }
 
-/** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. */
-export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; destroy(): void } {
+/** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. `look`:
+ *  whether something in the list of browsers is worth a look, a dot beside it and on the button. */
+export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; look(on: boolean): void; destroy(): void } {
   if (!document.getElementById("sbacct-css")) {
     const st = document.createElement("style");
     st.id = "sbacct-css";
@@ -261,9 +281,9 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   if (host.side) slot.classList.add("sbacct-side");
   slot.hidden = true;
   // (asked now: until it's read, who is signed in here isn't known (signed-in.ts))
-  const asked = accountAsked();
+  const begun = accountAsked();
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
-  let gone = false, offDoc: (() => void) | null = null;
+  let gone = false, offDoc: (() => void) | null = null, looks = false, said = () => {};
   let leaving = false;
   // (`go` answers false when the page stays after all; `first`: what's open let go of before it, not by it)
   const navigate = async (go: (leave?: () => Promise<boolean>) => void | Promise<void | boolean>, first = true) => {
@@ -314,7 +334,6 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       btn.append(av, nm);
     } else btn.textContent = a.name.charAt(0).toUpperCase() || "?";
     btn.title = a.email ? `${a.name} (${a.email})` : a.name;
-    btn.setAttribute("aria-label", `Account: ${btn.title}`);
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
     const menu = document.createElement("div");
@@ -341,6 +360,12 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
     const browsers = host.browsers && item("Browsers and recovery…", () => host.browsers!()?.());
+    if (browsers) browsers.className = "sbacct-browsers";
+    said = () => {
+      btn.setAttribute("aria-label", `Account: ${btn.title}${looks ? ". Look at your recovery code" : ""}`);
+      if (browsers) browsers.title = looks ? "Look at your recovery code" : "";
+    };
+    said();
     // (asked first, and what's open let go of once the answer is yes)
     item("Sign out", () => void navigate(signOut, false));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
@@ -377,22 +402,23 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
   // (whichever read, one that fails outright is "none", hidden, as any other error is: never an uncaught rejection)
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
-  let late = false;
-  const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
+  const ready = read.catch((): AccountState => ({ state: "none" })).then(async (first) => {
     clearTimeout(timer);
-    late = a.state !== "none" && (await outdated(a.state === "in" ? a.id : null, asked).catch(() => false));
-    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
-    if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
-    else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
+    let { a, asked } = await askedTwice(first, begun);
+    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
+    //  An answer that is out of date is neither written nor shown: asked again)
+    const id = a.state === "in" ? a.id : null;
+    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
+    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;
   });
-  // (whose the hosts are goes by no answer that is out of date: askSite)
-  void askOwner(askSite, ready.then((a) => (late ? askSite() : a)));
+  void askOwner(askSite, ready);
   return {
     ready,
-    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
+    look(on) { if (on === looks) return; looks = on; slot.classList.toggle("sbacct-look", on); said(); },
+    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.classList.remove("sbacct-look"); slot.replaceChildren(); slot.hidden = true; },
   };
 }
 
