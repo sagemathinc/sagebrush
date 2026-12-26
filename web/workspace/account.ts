@@ -6,7 +6,7 @@
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, copyOf, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { accountAsked, doubtHere, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -29,13 +29,20 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
   }
 }
 
-/** An answer that names another account than the one whose hosts, or notes, these are takes all of that one's out of this browser. So
- *  the site is asked once more first, for what another tab has heard since comes to this one a moment late: the later
- *  answer counts, the first one only where there is no other. With when it was asked for. */
+/** An answer that names another account than the one whose hosts, or notes, these are takes all of that one's out of this
+ *  browser. So the first such answer only hides them (doubtHere), and the site is asked again at once: only a second one
+ *  that says the same counts. No answer then is none at all: they stay as they are, hidden, till a question has one. With
+ *  when the answer was asked for. */
 export async function askedTwice(a: AccountState, asked: number): Promise<{ a: AccountState; asked: number }> {
-  if (a.state !== "in" || !a.id || (ownerNow() ?? copyOf() ?? a.id) === a.id) return { a, asked };
-  const at = Date.now(), b = await readAccount(AbortSignal.timeout(10_000));
-  return b.state === "none" ? { a, asked } : { a: b, asked: at };
+  for (let i = 0; i < 3; i++) {
+    const id = a.state === "in" ? a.id : "", owner = ownerNow(), of = copyOf();
+    if (!id || ((owner ?? id) === id && (of ?? id) === id)) return { a, asked };
+    if (owner !== null && owner !== id) await doubtHere(id, asked).catch(() => {});
+    const at = Date.now(), b = await readAccount(AbortSignal.timeout(10_000));
+    if (b.state !== "in" || b.id === id) return { a: b, asked: at };
+    [a, asked] = [b, at];
+  }
+  return { a: { state: "none" }, asked };
 }
 
 /** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).

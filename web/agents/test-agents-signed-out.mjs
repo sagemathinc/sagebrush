@@ -240,6 +240,26 @@ try {
     ok(newer && !next.length && k.hosts === 1 && k.lists && k.dbs === 2 && words, what, { newer, left: next.length, k, words });
   }
 
+  // (…nor a page that starts, whose own first question that was. The second one: the account after all, that nobody is signed
+  //  in, nothing)
+  for (const then of ["acct-1", null, "?"]) {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    await P.type("still mine"); await sleep(5100);
+    const { identifier } = await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem, was = get.call(localStorage, "sagebrush-signed-in-asked"); window.__lag = true; Storage.prototype.getItem = function (k) { return k === "sagebrush-signed-in-asked" && window.__lag ? was : get.call(this, k); }; }` });
+    next.push({ tab: "R", who: "acct-2", held, asked: asked1 }, { tab: "R", who: then });
+    const loads = R.go("&home"); await Promise.race([asked, sleep(5000)]);
+    const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 15_000);
+    if (then === null) who = null;
+    go(); await loads; for (let i = 0; i < 50 && next.length; i++) await sleep(100);
+    await sleep(1500);
+    const k = await kept(P), words = await P.ev(`/still mine/.test(JSON.stringify({ ...localStorage }))`);
+    ok(newer && !next.length && k.hosts === 1 && k.lists && k.dbs === 2 && words, `a page that starts is told late that it's another account, and hasn't heard of a newer answer; asked again, ${then === "?" ? "nothing comes" : then ? "it's the account after all" : "nobody is signed in"}: the pairing, the chats and what was typed stay`, { newer, left: next.length, k, words });
+    who = "acct-1"; await R.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); await R.go("&home");
+    await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  }
+
   // (a page's own first question, answered that late)
   {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
@@ -387,9 +407,38 @@ try {
   await P.type("for Ada's eyes");
   await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
   await P.ev(`(window.__same = true)`);
-  // (one answer says so, and none comes after it)
+  // (one answer says so: hidden at once, in every tab, and not connected, but nothing is deleted till a second one says it too)
+  await seen(P, `!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  await P.type("a thought for later"); await sleep(700);
+  const CHECKS = `/^Checking who is signed in here/.test(${NOTICE}?.innerText ?? "") && !${NOTICE}.querySelector("button, textarea")`;
+  const stays = async () => { const k = await kept(P); return k.hosts === 1 && k.lists && k.dbs === 2 && await P.ev(`/a thought for later/.test(JSON.stringify({ ...localStorage }))`) ? "" : k; };
+  const again = `!${NOTICE} && /first words/.test(${SIDE}) && /first words/.test(${LOG}) && !!document.querySelector("#threads .thost .conn.on") && /a thought for later/.test(document.querySelector("#editor").innerText + (document.querySelector("#editor textarea")?.value ?? ""))`;
+  {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: "acct-1", held, asked: asked1 });
+    await P.look(); await Promise.race([asked, sleep(5000)]);
+    const hides = await seen(P, `${HID} && ${CHECKS} && !/a thought for later/.test(${ALL})`, 1000), too = await seen(Q, `${HID} && ${CHECKS}`, 1000);
+    await sleep(300);
+    ok(hides && too && !next.length && H.transport.connections() === 0 && !(await stays()), "the site names another account, and is asked again: till that is answered nothing of the first one's is seen in any tab, nor connected, nor deleted", { said, hides, too, open: H.transport.connections(), k: await stays() });
+    go();
+    ok(await seen(P, again, 15_000) && await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && !(await stays()), "…it's the first one after all: all of it is back, the chat that was open and what was typed in it too", said);
+    ok(await P.ev("window.__same === true"), "…with no load of the page");
+  }
   next.push({ tab: "P", who: "acct-2" }); who = "?";
   await P.look();
+  const none = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(1500);
+  ok(none && !next.length && await P.ev(`${HID} && ${CHECKS}`) && await Q.ev(HID) && H.transport.connections() === 0 && !(await stays()), "…no answer to the second question: it stays hidden, and nothing is deleted", { said, left: next.length, k: await stays() });
+  await R.go("&home"); await sleep(500);
+  ok(await R.ev(`${HID} && ${CHECKS}`), "…nor is it seen in a page opened then", (await R.ev(ALL)).slice(0, 300));
+  await P.send("Page.bringToFront"); who = "acct-1";
+  ok(await seen(P, again, 25_000) && !(await stays()) && await P.ev("window.__same === true"), "…asked again by itself, and it's the first one: all of it is back", said);
+  // (nobody is signed in, then: said so, with what was typed to copy)
+  next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: null }); who = null;
+  await P.look();
+  ok(await seen(P, `${HID} && /You are signed out/.test(${NOTICE}.innerText) && ${NOTICE}.querySelector("textarea")?.value === "a thought for later" && document.readyState === "complete"`, 8000) && !next.length && !(await stays()), "…or nobody is signed in: as signed out, with what was typed", { said, left: next.length, text: await P.ev(`${NOTICE}?.innerText`) });
+  who = "acct-1"; await P.go(`&chat=${chat}`); await seen(P, again, 15_000);
+  await P.ev(`(window.__same = true)`); await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`); await P.send("Page.bringToFront");
+  who = "acct-2"; await P.look();
   const GONE = `!/lab box|first words|for Ada/.test(${ALL})`;
   const inP = await seen(P, GONE, 8000);
   // (a tab behind draws again as it's next shown)
@@ -397,7 +446,7 @@ try {
   ok(inP && front, "another account is signed in as the page is looked at again: nothing of the one before is in it, nor in another tab", await Promise.all([P, Q].map((T) => T.ev(`${ALL}.match(/.{0,80}(lab box|first words|for Ada).{0,40}/gs)`))));
   let k2; for (let i = 0; i < 50 && ((k2 = await kept(P)).dbs || k2.hosts); i++) await sleep(100);
   await sleep(1000);
-  ok(k2.hosts === 0 && !k2.lists && k2.dbs === 0 && H.transport.connections() === 0 && !(await P.ev(`/first words|for Ada/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…its pairing, chats and unsent text are deleted, and no connection is open", { k2, open: H.transport.connections() });
+  ok(k2.hosts === 0 && !k2.lists && k2.dbs === 0 && H.transport.connections() === 0 && !(await P.ev(`/first words|for Ada|thought for later/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…its pairing, chats and unsent text are deleted, and no connection is open", { k2, open: H.transport.connections() });
   ok(await P.ev("window.__same === true"), "…with no load of the page");
   // ---- the notes and the board for all of the person's agents, which this browser has itself, with no computer paired
   who = "acct-1";
