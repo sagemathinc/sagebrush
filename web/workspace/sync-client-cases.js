@@ -3109,8 +3109,15 @@ async function readoptedWhose() {
       if (e.fid > dir.fid) break;
       await d.a.rename(p, `/older${n++}.txt`);
     }
+    // (none of those left on either: a file B never changed goes up only once B has read the log, which some of these hold until
+    // B has sent)
+    for (let i = 0; i < n; i++) await d.a.remove(`/older${i}.txt`);
+    await d.a.emptyTrash();
     await until(() => settled(d.a, d.ca));
-    for (const p of paths) { await seen(d.b, d.cb, p); await until(async () => { const e = await d.b.stat(p); return e && !e.remote; }); }
+    // (B has these very files, not the ones that had their names before)
+    const has = async (w) => J((await w.list("/", { recursive: true })).map((e) => [e.path, e.ident]).sort());
+    const same = async () => { await ctl("notice", { head: (await serverOps(d.b)).all.at(-1)?.seq ?? 0 }); await sleep(100); return (await has(d.a)) === (await has(d.b)) && (await Promise.all(paths.map((p) => d.b.stat(p)))).every((e) => e && !e.remote); };
+    check(await until(same, 20_000), "readopted, whose removal: (the same on both before)");
     await stop(d.ca);
     await stop(d.cb);
     await account();
@@ -3142,16 +3149,21 @@ async function readoptedWhose() {
   for (const first of ["sent", "read"]) for (const file of [true, false]) {
     let { a, b, ca, cb } = await start(["/d/f.txt"]);
     const was = W.Outbox.prototype.scanPage, drains = W.Outbox.prototype.drainJournal;
-    let open, held = false;
-    const gate = new Promise((ok) => (open = ok));
+    // (B's looks at what it has to send are held from before the page that says its file is to go once more: none begun
+    // earlier is still going as that page is kept, which could send it before A's removal)
+    let open, held = false, closing = false;
+    const looks = new Set(), gate = new Promise((ok) => (open = ok));
     try {
       await a.write("/d/f.txt", "A's own");
       await b.write("/d/f.txt", "B's own");
       ca = viewClient(a);
       await until(() => settled(a, ca), 20_000);
       W.Outbox.prototype.scanPage = async function (...x) {
-        if (this.w.device === b.device && !held && ((await metaGet(b.ws, `sync:${this.ns}:successors`)) ?? []).length) { held = true; await gate; }
-        return was.apply(this, x);
+        if (this.w.device !== b.device) return was.apply(this, x);
+        if (closing && !held) { held = true; await gate; }
+        const run = was.apply(this, x);
+        looks.add(run);
+        try { return await run; } finally { looks.delete(run); }
       };
       const head = (await serverOps(a)).all.at(-1).seq, sent = async () => (await serverOps(b)).mine.some((o) => o.path === "/d/f.txt");
       if (first === "read") W.Outbox.prototype.drainJournal = async function (...x) {
@@ -3159,8 +3171,8 @@ async function readoptedWhose() {
         return drains.apply(this, x);
       };
       const index = W.confirmedIndex(b);
-      cb = viewClient(b, first === "sent" ? { onIndex: async (page) => { await until(sent, 20_000); return index(page); } } : {});
-      const got = await until(first === "sent" ? () => held : async () => (await sent()) && (await settled(b, cb)), 20_000);
+      cb = viewClient(b, first === "sent" ? { onIndex: async (page) => { await until(sent, 20_000); closing = true; await Promise.allSettled([...looks]); return index(page); } } : {});
+      const got = await until(first === "sent" ? async () => held && ((await metaGet(b.ws, `sync:${nsOf(cb)}:successors`)) ?? []).length > 0 : async () => (await sent()) && (await settled(b, cb)), 20_000);
       await a.remove(file ? "/d/f.txt" : "/d");
       await until(() => settled(a, ca), 10_000);
       const gone = await until(async () => { await ctl("notice", { head: (await serverOps(b)).all.at(-1).seq }); await sleep(100); return !(await b.stat("/d/f.txt")); }, 6_000);
@@ -12469,6 +12481,10 @@ async function editInReusedFolder(kitOf) {
     try {
       const b = viewClient(w, e2e(keysB));
       check(await until(() => b.stats.rebuildPasses > 0 && b.stats.rebuildDoneAt > 0, 20_000), `${t0}: (rebuilt, nothing looked at before) ` + J(b.status));
+      // (it may have looked by now, and found no room with nothing in the queue: no answer is to come that would make it look
+      // again.  A full queue always has some)
+      W.OUTBOX.maxRecords = max;
+      b.kick();
       return b;
     } finally { W.OUTBOX.maxRecords = max; }
   };
