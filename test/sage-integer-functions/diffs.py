@@ -63,8 +63,6 @@ DIFFS = {
     ('complex', None, 'factorial(complex(-1e30,1))', 'factorial(complex(-1e30,1))'): ('D6 a double: no overflow', '0j | complex'),
     ('complex', None, 'factorial(ComplexField(100)(-1e30,1))', 'factorial(ComplexField(100)(-1e30,1))'): ('N22 below every exponent: 0', '0.00000000000000000000000000000 | Complex Field with 100 bits of precision'),
     ('complex', None, 'factorial(ComplexField(20)(-1e30,1))', 'factorial(ComplexField(20)(-1e30,1))'): ('N22 below every exponent: 0', '0.00000 | Complex Field with 20 bits of precision'),
-    ('complex', None, 'factorial(CC(1e-400,1))', 'factorial(CC(1e-400,1))'): ('N8 not available', 'ERR NotImplementedError : CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet'),
-    ('complex', None, 'factorial(CC(1,1e-400))', 'factorial(CC(1,1e-400))'): ('N8 not available', 'ERR NotImplementedError : CC(1.00000000000000e-400): complex numbers beyond the range of doubles are not available in sagebrush yet'),
     ('complex', None, 'factorial(CDF(NaN,1))', 'factorial(CDF(NaN,1))'): ('N21 the type of the error', 'ERR ValueError : cannot convert float NaN to integer'),
     ('complex', None, "factorial(complex('inf'))", "factorial(complex('inf'))"): ('D6 correctly rounded (checked with mpmath)', 'Infinity | Symbolic Ring'),
     ('complex', None, "factorial(complex('nan'))", "factorial(complex('nan'))"): ('D6 correctly rounded (checked with mpmath)', 'Infinity | Symbolic Ring'),
