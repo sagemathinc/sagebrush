@@ -7,7 +7,8 @@
 //     stored, as is one to a notebook that nothing else has changed; one whose record is another by then, or gone, is
 //     refused, and nothing is changed;
 //  3. two tabs opened at the same moment at a first visit: one notebook, in both;
-//  4. the workspace can't be opened: said, and the page opens at once, not saved and said so;
+//  4. the workspace can't be opened: said, and the page opens at once, not saved and said so; what was typed is kept over
+//     the reload it asks for, as a notebook of its own, once;
 //  5. the wait over before the workspace came (the test ends it early): the notebook opens, and what is typed in it
 //     once the workspace is there is stored, and shown after a reload, in the one notebook.
 // Serve web/dist first (python3 web/serve.py 8765), then
@@ -30,6 +31,8 @@ const waiting = new Map();
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  // (leaving a page with typed text that can't be saved: asked, and left)
+  if (m.method === "Page.javascriptDialogOpening") void raw("Page.handleJavaScriptDialog", { accept: true }, m.sessionId);
   if (m.method === "Runtime.exceptionThrown") errors.push((m.params.exceptionDetails?.exception?.description ?? "").slice(0, 200));
 };
 const raw = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(J({ id, method, params, sessionId })); });
@@ -135,7 +138,7 @@ const together = async () => {
 };
 const failed = async () => {
   const t = await Tab.open(await visit());
-  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const O = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-workspace") throw new DOMException("the test's refusal", "UnknownError"); return O.call(this, name, ...a); }; })()` });
+  const { identifier } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const O = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-workspace") throw new DOMException("the test's refusal", "UnknownError"); return O.call(this, name, ...a); }; })()` });
   const from = Date.now();
   await t.go();
   const up = await t.until(`document.querySelector("#cells .cell textarea")?.readOnly === false`, 30000), ms = Date.now() - from;
@@ -145,6 +148,15 @@ const failed = async () => {
   const s = await now();
   check(up && !/Setting up/.test(s.status) && s.page.includes("the test's refusal"), "4. the workspace can't be opened: said, and the notebook opens, not after a minute's wait", { up, ms, status: s.status, page: s.page.slice(0, 300) });
   check(/not saved/.test(s.said), "4. …and what is typed is said not to be saved", s.said);
+  // (the reload it asks for, the files there now)
+  await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  for (const n of ["the next page", "one more reload"]) {
+    await t.go();
+    await t.until(editable);
+    const h = await t.settled((h) => h.stored.length === 2 && h.listed.length === 2);
+    const copies = h.stored.filter((d) => d.code.includes("typed_here"));
+    check(copies.length === 1 && copies[0].name === "Welcome (your changes, not saved there)" && h.listed.length === 2, `4. …and kept as a notebook of its own, once, by ${n}`, h);
+  }
 };
 const over = async () => {
   const t = await Tab.open(await visit());

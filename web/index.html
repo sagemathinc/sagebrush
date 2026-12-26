@@ -941,6 +941,7 @@ import { answerPresence, TAB } from "./shell/presence.ts";
 import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
+import { keepTyped, typedKept } from "./page/typed-kept.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -2141,7 +2142,7 @@ nb.on("left", (n) => (n > 0 ? addEventListener : removeEventListener)("beforeunl
 // deleted) since is left as it is, and the later save is a new copy
 // (CORR-E46-2, as the board page's copies, CORR-105-1).
 const nbKept = new WeakMap();
-nb.onDetachedConflict(async (doc, theirs, key, why) => {
+const keepAsCopy = async (doc, theirs, key, why) => {
   if (!db) throw new Error("this browser has no storage to keep it in");
   // (a copy is its own notebook: not the share, nor the share's pending attempt, of the one it copies)
   const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...rest } = doc;
@@ -2173,11 +2174,18 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
   }
   nbKept.set(key, { id, rev: rec.rev });
   said();
-});
+};
+nb.onDetachedConflict(keepAsCopy);
+// (a page whose workspace couldn't be opened saves nothing and asks for a reload: what was typed in it is kept over that,
+// as a copy: web/page/typed-kept.ts)
+let typedHere = null, refusedNow = false;
+$("#cells").addEventListener("input", (e) => { if (e.isTrusted) typedHere = nb.docKey; }, true);
+if (!LOCAL) keepTyped(sessionStorage, () => (wsSettled && !ws && refusedNow && typedHere === nb.docKey ? { ...nb.snapshot(), name: docName() } : null));
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
   if (of?.left) return;
+  refusedNow = /^not saved/.test(String(text));
   if (!/^not saved/.test(String(text))) notLeft = "";
   savedEl.textContent = notLeft ? text + notLeft : text;
 });
@@ -7140,6 +7148,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     }
   }
   booted();
+  if (ws && !LOCAL) void typedKept(sessionStorage, (doc) => keepAsCopy(doc, null, {}, { shown: true, refused: true, message: "this browser's files couldn't be opened" })).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:
