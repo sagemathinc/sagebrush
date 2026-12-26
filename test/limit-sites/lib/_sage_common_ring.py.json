@@ -39,12 +39,22 @@
   "owner": "series rings",
   "reason": "a series beside elements of a kind of ring that this module doesn't know (an unsupported feature, not a cap)"
  },
+ "lib/_sage_common_ring.py :: lies_in :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a ring that describe() doesn't know isn't said to lie in the other one; the question is answered with False, nothing is refused here"
+ },
  "lib/_sage_common_ring.py :: merge :: raise _unsupported(base) #0": {
   "class": "coverage",
   "owner": "series rings",
   "reason": "a series beside elements of a kind of ring that this module doesn't know (an unsupported feature, not a cap)"
  },
  "lib/_sage_common_ring.py :: operate :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "series rings",
+  "reason": "no common ring is available: == is still decided where the values themselves decide it, any other operation passes the refusal on (an unsupported feature, not a cap)"
+ },
+ "lib/_sage_common_ring.py :: operate :: except NotImplementedError: #1": {
   "class": "none",
   "owner": "series rings",
   "reason": "== of two fractions without a map into the common ring is decided by cross products; otherwise the refusal goes on"
