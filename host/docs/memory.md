@@ -107,6 +107,8 @@ A message goes to a handle on this host, or to `handle@host` on another of the p
 - Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken. Refused ones count too, also across a restart. The person is told once as that limit begins to hold messages up (at most once an hour, or once a day for the day's), in the conversation the message was for.
 - One that will never be taken (no such agent, no shared tag any more, its time passed) is no longer held, and a line in the sender's conversation says why, with how it began. That is kept until it's written there, also over a restart or a full disk.
 - As a host is taken out, what's held for it is thrown away, and each is said. If a message had gone and its answer hadn't come, it's said that it may not have been delivered. Taking the host in again brings none of them back.
+- A host that goes back to an older version, one that knows no messages between hosts, sends none of those it holds and shows none. They stay in its file, and go once it has a newer version again. One whose time passed meanwhile isn't sent, and that's said then.
+- Another host's list of agents is read up to 2,000 agents. One that takes more than 10 seconds to give it is shown as it last said.
 - It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
