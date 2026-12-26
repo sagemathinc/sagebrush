@@ -864,7 +864,11 @@ for (const [kind, F] of [["admin", "66666666-6666-4666-8666-666666666666"], ["se
       h.L.close();
     })(),
     (async () => {
-      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS), r = reader(a, 1);
+      const { h, c, a } = await open({ stalledMs: 600, slowestBytesPerS: 10 * MiB }, {}, READS);
+      // (the pipe is through before so much is sent: what comes before the host's side is in is held only within heldBytes)
+      c.send("go");
+      for (let m; (m = await a.next(8000)) !== "go" && m !== null; );
+      const r = reader(a, 1);
       // (this one answers the first mark, and no other)
       fill(c, 1.5 * MiB);
       ok((await c.closedWith(8000)) === 4413 && (await a.closedWith()) === 4413, "…and so does a host's side that answers once and then no more", [a.closed, c.closed, r.bytes]);
