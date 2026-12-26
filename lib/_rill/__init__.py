@@ -254,7 +254,8 @@ def quit_status(src):
     e = exprs[0]
     if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("q", "quit")):
         return None
-    if e.fn.name in session().globals:
+    sess = session()
+    if e.fn.name in sess.globals or sess.search_path and sess.search_path.masks(e.fn.name):
         return None
     formals = ["save", "status", "runLast"]
     got = {}

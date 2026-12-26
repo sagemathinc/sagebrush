@@ -316,7 +316,7 @@ print("".join(out), end="")
     "exit code": "start_quiet(); " + f("leaving(1); 1") + "f(3)", "error in exit code": "start_quiet(); " + f("leaving(stop('u')); 1") + "f(3)",
     Stop: f("sum(1)") + "f(3)", "Stop and exit code": "start_quiet(); " + f("leaving(1); sum(1)") + "f(3)",
     "a generator closed": f("open_file('a', 'r')") + "closing(f(3))", "a call by Rill": f("1") + "sapply(1, f)", noted: f("1") + "run_noted(f, 3)",
-    "two kinds of exit code": "start_quiet(); " + f("leaving(1); on.exit(2)") + "f(3)",
+    "two kinds of exit code": "start_quiet(); " + f("leaving(1); on.exit(2)") + "f(3)", "noted, called again by Recall()": f("if (x) 1") + "g <- function(x, n = 1) { k <<- function() x; if (n) Recall(3, 0) else x <- 0; 1 }; run_noted(g, 3)",
     "noted, an error": f("note(); stop('e')") + "f(3)", "noted, Stop": f("note(); sum(1)") + "f(3)",
   };
   beside((run) => {
@@ -335,21 +335,31 @@ for way, src in json.loads(${JSON.stringify(JSON.stringify(Object.entries(ways))
     except (RError, NotSupported, KeyboardInterrupt):
         pass
     frame = s.globals["k"].enclosing
-    print(way, frame.args, frame.note)
+    call = frame.call
+    print(way, frame.args, frame.note, *([] if not hasattr(call, "note") or not call.args and call.note is None else ["its call has them"]))
 `);
     assert.equal(out, Object.keys(ways).map((w) => `${w} None None\n`).join(""));
   });
+});
+
+test("an error in a function that a Run called, and one in a default evaluated after it, still show the call", { timeout: 240000 }, () => {
+  check([
+    ["run_plain(function(x) stop('b'), 3)", "Error in (function (x)  : b\nCalls: run_plain -> <Anonymous>\n"],
+    ["f <- run_plain(function(x, y = stop('z')) function() y, 3); f()", "Error in (function (x, y = stop(\"z\"))  : z\nCalls: f\n"],
+    ["f <- run_noted(function(x) function() x, as.integer('b')); f()", "[1] NA\nWarning message:\nIn f() : NAs introduced by coercion\n"],
+  ]);
 });
 
 test("a value that a function has overwritten is freed: 190 large ones where 600 MB are allowed", { timeout: 240000 }, () => {
   // (each vector takes about 2 MB, each check wants 20 MB free: kept, they are refused after about 0.45 GB)
   const programs = {
     overwritten: "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) mk(numeric(300000))); l[[3]]()",
+    "given by a Run": "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) run_noted(mk, numeric(300000))); l[[3]]()",
     "its caller's variable": "mk <- function(x) { x <- x + 1; function() x }; g <- function(i) { big <- numeric(300000); small <- length(big) + i; mk(small) }; l <- lapply(1:190, g); l[[3]]()",
   };
   beside((run) => {
     const out = Object.values(programs).map((src) => run(`import sys\n_rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)\n`, 600));
-    assert.deepEqual(out, ["[1] 300000\n", "[1] 300004\n"]);
+    assert.deepEqual(out, ["[1] 300000\n", "[1] 300000\n", "[1] 300004\n"]);
   });
 });
 

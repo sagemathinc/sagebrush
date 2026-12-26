@@ -312,6 +312,20 @@ test("the enclosure of an environment on the path is the next entry, however it 
   ]);
 });
 
+test("at the prompt q() and quit() are looked for on the search path, as any other call is", { timeout: 240000 }, () => {
+  beside((run) => {
+    const asked = (src: string) => run(`_rill.run_cell(${JSON.stringify(src)})
+print(_rill.quit_status("q()"), _rill.quit_status("quit(status = 3)"))`);
+    // (observed, R 4.5.3: a function there is called, a value that isn't one is passed over)
+    assert.equal(asked("invisible(path_labels())"), "0 3\n");
+    assert.equal(asked("put_on(list(q = function(...) 42), 'L')"), "None 3\n");
+    assert.equal(asked("put_on(list(q = 5, quit = function(...) 42), 'L')"), "0 None\n");
+    assert.equal(asked("put_on(list(q = function(...) 42), 'L'); take_off('L')"), "0 3\n");
+    // (behind R's own packages the call itself refuses)
+    assert.equal(asked("put_on(list(q = function(...) 42), 'L', 4)"), "None 3\n");
+  });
+});
+
 test("a change of the path that is refused leaves it; R's own packages don't tell their names", { timeout: 240000 }, () => {
   const own = "[1] \"taking one of R's own packages off the search path, or moving it\"\n";
   const odd = "[1] \"a place on the search path for anything but an environment with a label\"\n";

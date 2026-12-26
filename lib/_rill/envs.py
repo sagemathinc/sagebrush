@@ -986,6 +986,14 @@ class SearchPath(list):
         at = 0 if env is GLOBAL_ENV else next((i for i, p in enumerate(self, 1) if p.frame is env.frame), None)
         return None if at is None else self[at] if at < len(self) else BASE_ENV
 
+    def masks(self, name):
+        """Whether a call of this function of base's may be another's: what stands on the path has one of the name, or it
+        can't be told which comes first (the call then refuses)."""
+        try:
+            return self.sess.attached_function(name) is not None
+        except (NotSupported, RError):
+            return True
+
     def holder(self, name):
         """The frame of the environment a part put on the path that has the name first, for <<-; else None."""
         behind = False

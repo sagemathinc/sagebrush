@@ -183,6 +183,15 @@ class _RunCall(ShownCall):
         self.note, self.formal = note, formal
 
 
+def _over(frame):
+    """A call has ended: its frame lets go of its arguments and its note, those in the call a Run made too."""
+    frame.args = frame.note = None
+    call = frame.call
+    if type(call) is _RunCall:
+        # (another call: an error that is on its way still shows this one)
+        frame.call = _RunCall(call.fn, [], call.shown, None, call.formal)
+
+
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
@@ -1037,7 +1046,7 @@ class Session:
             konts.append(("closure_exit", frame, caller, result, visible, exits, transfer))
             return "eval", expr, None
         self.frame, self.visible = caller, visible
-        frame.args = frame.note = None
+        _over(frame)
         self.depth -= 1
         if transfer is None:
             return "return", None, result
@@ -1097,7 +1106,7 @@ class Session:
                 konts.append(("closure_exit", frame, caller, NULL, False, exits, (signal, stop, handler)))
                 return "eval", expr, None
             self.frame = caller
-            frame.args = frame.note = None
+            _over(frame)
             self.depth -= 1
         if handler is None:
             raise signal
@@ -1136,7 +1145,7 @@ class Session:
         elif k[0] == "callback":
             k[1].steps.close()
         elif k[0] in ("closure", "closure_exit"):
-            k[1].args = k[1].note = None
+            _over(k[1])
         self.depth -= 1
 
     def _call_context(self, err, konts):
