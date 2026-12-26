@@ -3303,8 +3303,9 @@ class RealNumberMP:
         systematic review's R2-NUM-F9)."""
         return RealField(self._R._prec + 30 + (max(0, -self._mag()) if self._m else 0))
 
-    def nth_root(self, n):
-        """The real n-th root.
+    def nth_root(self, n, algorithm=0):
+        """The real n-th root, rounded once; n is cut to an integer.  algorithm
+        must be a number, and has no other effect.
 
         EXAMPLES::
 
@@ -3315,39 +3316,8 @@ class RealNumberMP:
             sage: RealField(60)('-0').nth_root(2), RealField(60)('-inf').nth_root(3)
             (-0.00000000000000000, -infinity)
         """
-        n = int(n)
-        R = self._R
-        if n <= 0:
-            raise ValueError("n must be positive")
-        if self._special == "nan":
-            return self
-        if (self._m < 0 or self._special == "-inf") and not n % 2:
-            raise ValueError("taking an even root of a negative number")
-        if self._special or not self._m:
-            # +-0 and +-infinity are their own roots (-0 too for an even n)
-            return self
-        # exp(log|x| / n) with its sign, rounded once in R's direction (not
-        # negated after rounding |x|'s root, which flips a directed mode), and
-        # an exact root found exact (B77 item 24: RNDZ (1/64)^(1/3) was 127/512)
-        neg = self._m < 0
-        a = -self if neg else self
-        mag = max(0, abs(self._e + abs(self._m).bit_length()).bit_length())
-
-        def fn(F):
-            H = RealField(F._prec + mag)
-            v = (H(a).log() / n).exp()
-            return F(-v if neg else v)
-
-        # an exact root (|x| = N 2^t, N odd: N a perfect n-th power and n | t)
-        # rounded directly; any other root is irrational, never a rounding
-        # boundary, so Ziv's loop settles
-        N, _, t = _odd2(abs(self._m), 1, self._e)
-        if t % n == 0:
-            r = _iroot(N, n)
-            if r ** n == N:
-                m, e = _round_int(-r if neg else r, t // n, R._prec, R._rnd)
-                return RealNumberMP(R, m, e)
-        return _ziv_eval(R, fn)
+        import _sage_nthroot
+        return _sage_nthroot.real_number_root(self, n, algorithm)
 
     def gamma(self):
         """The gamma function (by Stirling's series after shifting).
