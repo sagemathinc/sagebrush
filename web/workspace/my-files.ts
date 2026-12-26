@@ -74,6 +74,8 @@ export const MY_FILES = {
   askMs: 1_000,
   /** what the pages that show one document (a notebook's, a board's) have open is asked for this long */
   pagesMs: 500,
+  /** what My files takes in Cloud is asked at most this often, and only once something changed there */
+  usedMs: 60_000,
 };
 
 /** What has to happen before My files opens in this browser. */
@@ -168,6 +170,8 @@ export type MyFilesView = {
   message?: string;
   quota?: boolean;
   vid?: string;
+  /** what My files takes in Cloud's storage, in bytes, earlier versions with it (not there: not known) */
+  used?: number;
 };
 
 export type MyFilesHost = {
@@ -1007,7 +1011,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ used: hv?.used, state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1036,6 +1040,7 @@ export class MyFiles {
         if (accountStill(this.me, this.askedAt)) this.kick(0);
         this.readSoon();
         this.recount();
+        this.askUsed();
         break;
       case "error": {
         // (not one of the account's browsers any more, perhaps: its own keys say)
@@ -1044,7 +1049,7 @@ export class MyFiles {
         this.set(offline ? { state: "offline" } : { state: "error", message: s.message, ...(s.quota ? { quota: true } : { quota: undefined }) });
         break;
       }
-      case "volume-missing": this.set({ state: "missing" }); break;
+      case "volume-missing": this.set({ state: "missing", used: undefined }); break;
       case "needs-compaction": this.set({ state: "compaction" }); break;
     }
   }
@@ -1059,6 +1064,33 @@ export class MyFiles {
       void this.read?.check().catch((e) => console.warn("my files: read back", e));
     }, MY_FILES.readMs);
   }
+
+  /** What My files takes in Cloud, asked once the volume has changed since it was last asked, at most every usedMs. It is
+   *  only said: a failure is tried again after the next sync, and a site that doesn't tell isn't asked again. */
+  private askUsed() {
+    const { sync } = this;
+    if (this.askingUsed || !sync || this.stopped || this.usedAt >= this.at) return;
+    this.askingUsed = setTimeout(async () => {
+      this.usedAsked = Date.now();
+      let known = false;
+      try {
+        const u = await this.client.usage(sync.vid);
+        if (this.stopped || this.sync !== sync || this.away()) return;
+        this.usedAt = u.generation;
+        known = true;
+        this.set({ used: u.bytes });
+      } catch (e) {
+        if (e instanceof CloudError && e.status === 404) this.usedAt = Infinity;
+      } finally {
+        this.askingUsed = null;
+        if (known && this.usedAt < this.at) this.askUsed(); // (changed since: a failure waits for the next sync)
+      }
+    }, Math.max(0, this.usedAsked + MY_FILES.usedMs - Date.now()));
+  }
+  private askingUsed: ReturnType<typeof setTimeout> | null = null;
+  private usedAsked = 0;
+  /** the generation what is said is of */
+  private usedAt = -1;
 
   private conflictKey() { return `sagebrush-myfiles-conflicts:${this.sync?.vid ?? ""}`; }
   private keptConflicts(): string[] {
@@ -1173,7 +1205,8 @@ export class MyFiles {
   }
   private quiet() {
     for (const f of this.timers.splice(0)) try { f(); } catch {}
-    for (const t of [this.settle, this.reading]) if (t) clearTimeout(t);
-    this.settle = this.reading = null;
+    for (const t of [this.settle, this.reading, this.askingUsed]) if (t) clearTimeout(t);
+    this.settle = this.reading = this.askingUsed = null;
+    this.usedAt = -1;
   }
 }

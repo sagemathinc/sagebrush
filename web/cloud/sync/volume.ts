@@ -166,6 +166,7 @@ export async function firstRefused<T, R>(items: T[], f: (x: T) => Promise<R | nu
 }
 const hexOf = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 export const keys = {
+  volume: (vid: string) => `v/${vid}/`,
   head: (vid: string) => `v/${vid}/HEAD`,
   config: (vid: string) => `v/${vid}/config`,
   data: (vid: string, id: string) => `v/${vid}/data/${id.slice(0, 2)}/${id}`,
@@ -544,6 +545,31 @@ export class SyncVolume extends DurableObject<VolumeEnv> {
     if (!h) return err(404, "missing", "no such volume");
     return { ok: { snapshot: h.head.snapshot, generation: h.head.generation, etag: h.etag, index: h.head.index, locator: locatorOf(h.head), sealed_meta: h.head.sealed_meta } };
   }
+
+  /** What the volume takes in storage: every object of it, as stored (sealed), with the versions it keeps. Listed once a
+   *  generation (a page is 1000 objects); asked by many at once, listed once. */
+  async usage(a: { owner: string }): Promise<VolResult<{ bytes: number; generation: number }>> {
+    const o = this.own(a.owner);
+    if ("error" in o) return o;
+    const h = await this.readHead(o.ok);
+    if (!h) return err(404, "missing", "no such volume");
+    const { generation } = h.head;
+    if (this.used?.generation !== generation) {
+      const bytes = (async () => {
+        let n = 0;
+        for (let cursor: string | undefined; ; ) {
+          const page = await this.bucket().list({ prefix: keys.volume(o.ok), cursor, limit: 1000 });
+          for (const x of page.objects) n += x.size;
+          if (!page.truncated) return n;
+          cursor = page.cursor;
+        }
+      })();
+      const used = (this.used = { generation, bytes });
+      bytes.catch(() => { if (this.used === used) this.used = null; });
+    }
+    return { ok: { bytes: await this.used!.bytes, generation } };
+  }
+  private used: { generation: number; bytes: Promise<number> } | null = null;
 
   /** A push in progress (§3): its staging prefix is writable while its lease lives, at most leaseCapMs in all. */
   async push(a: { owner: string; device: string; base_generation: number }): Promise<VolResult<{ push_id: string; lease_ms: number }>> {
