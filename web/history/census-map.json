@@ -433,6 +433,30 @@
    "class": "NOT-SOURCE",
    "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   },
+  "workspace/contents.ts|1|const done = await inTx(ws.ws, withSync(\"entries\", \"ops\"), \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "place: files of My files listed without their contents: none here to have a version of (install notes the token when they come)"
+  },
+  "workspace/contents.ts|1|for (let i = 0; i < changes.length; i += AT_ONCE) out.push(...(await ws.locked(() => inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "mark: what an entry says of the volume, its contents unchanged"
+  },
+  "workspace/contents.ts|1|out.push(...(await inTx(ws.ws, [\"entries\", \"meta\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "unlist: entries whose contents aren't here, no longer listed: no content"
+  },
+  "workspace/contents.ts|1|out.push(...(await inTx(ws.ws, [\"entries\", \"fileBytes\", \"meta\", \"pins\"], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "letGo: a file's bytes leave this browser, the volume having the same ones: what the file is stays as it was, and its versions stay"
+  },
+  "workspace/contents.ts|1|const next = await inTx(ws.ws, [\"entries\", \"fileBytes\", \"meta\"], \"readwrite\", async (tx): Promise<Entry | null> => {": {
+   "class": "EXEMPT",
+   "why": "install: the contents of a file listed without them, as the volume has them; nothing calls it yet, and the part that fetches notes their token with them"
+  },
+  "cloud/sync/marks-page.js|1|const raw = (f) => new Promise((ok, no) => { const tx = ws.ws.transaction(\"entries\", \"readwrite\"); f(tx.objectStore(\"entries\")); tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });": {
+   "class": "EXEMPT",
+   "why": "the page of a test (test-cloud-marks-page.mjs): an entry as an older build would leave it, on a workspace of its own"
+  },
   "workspace/my-files-other.ts|1|const after = await inTx(w.ws, [\"meta\", \"entries\"], \"readwrite\", async (tx) => {": {
    "class": "READ-ONLY",
    "why": "this browser made My files' copy: meta's binding written and sync's lease turned off; entries only read (which files are here, and what is still on its way)"

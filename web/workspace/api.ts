@@ -47,6 +47,7 @@ import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WH
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
+import type { Mark } from "./cloud-marks";
 import { FIRST_REV, newIdent } from "./ident";
 import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, syncView, VIEW_READ, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
@@ -107,6 +108,10 @@ export type Entry = {
   /** listed from the server's index (design/sync-client.md C3): a data file whose bytes (its `sha256`) aren't
    * fetched yet, or a document whose content isn't here (slice 2); read-only until they are */
   remote?: boolean;
+  /** a file of My files (Cloud) that is listed here without its contents (then `remote` too), or whose contents were
+   * fetched since and are still to be told to the sync: which they are, and where the volume has them (cloud-marks.ts).
+   * Changed by contents.ts alone; a rename and Trash take it along */
+  cloud?: Mark;
   /** a data file listed from the server: the SHA-256 whose bytes are to be fetched (the fetch queue, index byFetch:
    * design/sync-client.md L1); gone once they are installed, or once the file is written here */
   fetch?: string;
@@ -139,12 +144,15 @@ export type Op = {
   /** the sync namespace `view` was read in (its account and server generation): in another it says nothing */
   viewNs?: string;
 };
+/** Why a file listed here without its contents can't be read or written. */
+export const notHere = (path: string) => `${path} is in Cloud, not on this device: open it first`;
+const elsewhere = (e: Entry) => (e.cloud ? new WorkspaceError("missing", notHere(e.path)) : new WorkspaceError("invalid", `${e.path}'s content is synced in the next step: open it on the device that made it`));
 /** An entry's identity (design/sync-client.md §3): a data file's or folder's fid, a document's ref; undefined
  * where it has none yet (a folder or file from before ids were kept, until the migrator gives it one). */
 export const identOf = (e: Pick<Entry, "kind" | "fid" | "ref">): string | undefined => ((e.kind === "file" || e.kind === "folder" ? e.fid : e.ref) ?? undefined);
 /** Whether `e` is a data file whose bytes are beside the index but whose SHA-256 isn't kept (written before it
  * was: design/sync-client.md §3): the migrator hashes it (Workspace.fillHash). */
-export const needsHash = (e: Entry): boolean => e.kind === "file" && !!e.migrated && !!e.fid && !e.sha256;
+export const needsHash = (e: Entry): boolean => e.kind === "file" && !!e.migrated && !!e.fid && !e.sha256 && !e.remote;
 
 /** Bytes kept the old way that reconcile found no entry for, to be adopted (Workspace.adoptOld): "free", nobody's;
  * "older", written at a moved file's key by an older tab since it moved; "trash", bytes in Trash with no entry
@@ -284,7 +292,7 @@ type LookalikeTest = { deliver?(path: string): void; request?(kind: "getAll" | "
 // (the stores a version is kept in, with the change that keeps it)
 const VERSION_STORES = ["versions", "versionBytes", "prunable", "meta"];
 // (a change's stores with sync's: its pending note and pins in its own transaction (design/sync-client.md C2))
-const withSync = (...stores: string[]) => [...new Set([...stores, ...SYNC_STORES])];
+export const withSync = (...stores: string[]) => [...new Set([...stores, ...SYNC_STORES])];
 /** A transaction that writes a board's row: its stores, with the index (the board's place) and history's. */
 const withBoard = (...stores: string[]) => [...new Set([...stores, "boards", "entries", ...HIST_STORES])];
 /** Every write of a board's row, with its history token in the same transaction (web/history/tokens.ts; inert until
@@ -577,7 +585,7 @@ function path(p: unknown): string {
 // (every path under `p`: the keys from `p/` up to, not including, `p0`, "0"
 // being the character after "/", so every name, whatever its first
 // character, is in it: CORR-4A0-3)
-const subtree = (p: string) => (p === "/" ? undefined : IDBKeyRange.bound(p + "/", p + "0", false, true));
+export const subtree = (p: string) => (p === "/" ? undefined : IDBKeyRange.bound(p + "/", p + "0", false, true));
 
 /** pathOfFile reads at most this many entries with one identity (normally one); more is "ambiguous", unread. */
 export const PATH_OF_FILE_MAX = 64;
@@ -1472,7 +1480,8 @@ export class Workspace {
     }
     return { notebook, board };
   }
-  async list(folder: string = "/", opts: { recursive?: boolean } & Admitted = {}): Promise<Entry[]> {
+  /** `opts.trash`: the root's list has Trash and what is in it too, all as they are at one moment. */
+  async list(folder: string = "/", opts: { recursive?: boolean; trash?: boolean } & Admitted = {}): Promise<Entry[]> {
     const f = path(folder), admit = admitOf(opts.admit);
     this.open();
     // (through the read model: while a large move is being applied, the tree as it is after it, D11)
@@ -1492,7 +1501,7 @@ export class Workspace {
       }
       return opts.recursive ? ev.subtree(f) : ev.list(f);
     });
-    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (within(f, TRASH) || !within(e.path, TRASH))).map((e) => this.withNote(e));
+    const shown = all.filter((e) => (opts.recursive || parentOf(e.path) === f) && (opts.trash || within(f, TRASH) || !within(e.path, TRASH))).map((e) => this.withNote(e));
     if (!admit) return shown;
     const folders = new Map(shown.filter((e) => e.kind === "folder").map((e) => [e.path, e]));
     return shown.filter((e) => {
@@ -1595,7 +1604,7 @@ export class Workspace {
       if (e.kind !== "file") throw new WorkspaceError("invalid", `${e.path} isn't a data file`);
       if ((e.size ?? 0) > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
       const c = await this.contents(e);
-      if (c === undefined) throw new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+      if (c === undefined) throw e.remote && e.cloud ? elsewhere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
       if (c.byteLength > max) throw new WorkspaceError("limit", `${e.path} is larger than ${max} bytes`);
       return { entry: e, content: c };
     });
@@ -1623,7 +1632,7 @@ export class Workspace {
     const e = await this.mustStat(p);
     if (e.kind === "folder") return { entry: e, content: await this.list(e.path, admit ? { admit } : {}), rev: 0 };
     const c = await this.contents(e);
-    if (c === undefined) throw new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+    if (c === undefined) throw e.remote && e.cloud ? elsewhere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
     if (e.kind === "notebook") return { entry: e, content: c, rev: c.rev ?? 0 };
     if (e.kind === "board") return { entry: e, content: (c as BoardRecord).doc, rev: (c as BoardRecord).rev, ...((c as BoardRecord).tag ? { tag: (c as BoardRecord).tag } : {}) };
     return { entry: e, content: c, rev: e.rev ?? 0 };
@@ -1834,7 +1843,7 @@ export class Workspace {
       const e = await this.mustStat(p);
       if (e.trashed || within(e.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
       if (e.kind !== "notebook" || e.ref !== ref) throw new WorkspaceError("conflict", `${e.path} is another notebook now (read it again)`);
-      if (e.remote) throw new WorkspaceError("invalid", `${e.path}'s content is synced in the next step: open it on the device that made it`);
+      if (e.remote) throw elsewhere(e);
       if (opts.expect && (e.kind !== opts.expect.kind || e.fid !== opts.expect.fid || e.created !== opts.expect.created || (e.ref ?? null) !== (opts.expect.ref ?? null))) throw new WorkspaceError("conflict", `${e.path} is another notebook now (read it again)`);
       return e;
     };
@@ -1992,7 +2001,7 @@ export class Workspace {
       if (e.kind === "file") return this.writeFile(await this.migrateOne(e), content, opts, guard);
       if (guard) throw new WorkspaceError("invalid", "a guarded save is of a data file");
       // (a document listed from the server: its content comes in slice 2, read-only until then)
-      if (e.remote) throw new WorkspaceError("invalid", `${e.path}'s content is synced in the next step: open it on the device that made it`);
+      if (e.remote) throw elsewhere(e);
       const t = this.now();
       let rev: number;
       if (e.kind === "notebook") {
@@ -2069,7 +2078,7 @@ export class Workspace {
         const e = await this.mustStat(q);
         if (e.kind !== "board" || e.ref !== ref) return "not saved: this board was moved while it was written: try again";
         if (e.trashed || within(e.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
-        if (e.remote) throw new WorkspaceError("invalid", `${e.path}'s content is synced in the next step: open it on the device that made it`);
+        if (e.remote) throw elsewhere(e);
         const body = jw.markOnly ? null : stripBoard(doc ?? {});
         if (body) this.checkBoard(body);
         const t = this.now();
@@ -2134,6 +2143,8 @@ export class Workspace {
    * author, in the same transaction: kept with the write, or nothing is (a write whose versions can't be kept doesn't
    * happen). */
   private async writeFile(e: Entry, content: unknown, opts: { base?: number; keepEmpty?: boolean; fid?: string; over?: boolean } & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
+    // (in Cloud, and nobody here has seen what it says: fetched first, then written)
+    if (e.remote && e.cloud) throw new WorkspaceError("missing", notHere(e.path));
     const b = bytesOf(content);
     if (b.length > this.limits.maxFileBytes) throw new WorkspaceError("limit", `a file is at most ${this.limits.maxFileBytes} bytes`);
     if (opts.fid !== undefined && e.fid !== opts.fid) throw new WorkspaceError("conflict", `${e.path} is another file now`);
@@ -2306,7 +2317,7 @@ export class Workspace {
       if (e.kind === "folder") throw new WorkspaceError("invalid", "a folder can't be duplicated yet");
       if (e.unmoved) throw new WorkspaceError("limit", tooLarge(e));
       const c = await this.contents(e);
-      if (c === undefined) throw new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
+      if (c === undefined) throw e.remote && e.cloud ? elsewhere(e) : new WorkspaceError("missing", `the contents of ${e.path} are not in this browser`);
       if (opts.expect) {
         const x = opts.expect;
         // (the revision is the record's own, the one this call clones: a notebook's, a board's, or a file's entry's)
@@ -3886,6 +3897,8 @@ export class Workspace {
 
   /** An entry's contents: a notebook's record, a board's record, a data file's bytes; undefined if not there. */
   async contents(e: Entry): Promise<any> {
+    // (whatever is kept under its id isn't what the entry stands for)
+    if (e.remote && e.cloud) return undefined;
     if (e.kind === "notebook") return this.mainTx("notebooks", "readonly", (st) => st.get(e.ref!));
     if (e.kind === "board") return inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").get(e.ref!)));
     if (e.kind === "file") {
@@ -3905,6 +3918,8 @@ export class Workspace {
     }
     return undefined;
   }
+  /** What lists a file of My files without its contents, and puts them in or takes them out (contents.ts). */
+  cloudFiles(): Promise<typeof import("./contents.ts")> { return import("./contents.ts"); }
   /** A data file's bytes where they were kept before fileBytes: "sagebrush"/files, or in Trash, trash. */
   private async legacyBytes(e: Entry): Promise<Uint8Array | undefined> {
     // (a row a large move hasn't rewritten yet: its bytes at its physical key, D11 r3 §4)
@@ -4389,7 +4404,7 @@ export class Workspace {
   }
 
   /** The folders `folder` and those above it, made where missing (in `tx`); a file in the way is an error. */
-  private async folders(tx: IDBTransaction, folder: string, ops: Op[]) {
+  async folders(tx: IDBTransaction, folder: string, ops: Op[]) {
     const st = tx.objectStore("entries");
     const names = folder === "/" ? [] : folder.slice(1).split("/");
     let at = "";
@@ -4412,7 +4427,7 @@ export class Workspace {
   /** `p` refused when a name in its folder looks the same but isn't (the same NFC form, different
    * characters: design/capabilities.md §3, CORR-CAP-3).  Names are kept exactly; this only stops a new
    * lookalike.  A name all ASCII has none, so is let through without looking at its folder. */
-  private async lookalike(st: IDBObjectStore, p: string) {
+  async lookalike(st: IDBObjectStore, p: string) {
     // (one bounded lookup by the index: at most two keys, whatever the folder holds; every name, ASCII
     // included, as U+212A KELVIN SIGN is "K" in NFC: CORR-9A3-1, LIMIT-CAP1B-1; through the read model, D11)
     const others = (await (await entriesOf(st.transaction)).lookalikes(p, 2)).map((e) => e.path).filter((k) => k !== p);
@@ -4531,7 +4546,8 @@ export class Workspace {
     // (never a data file's op without its hash (the correctness review's CORR-9C2-2): every path to one has it first: create and
     // write compute it, adopt is given it, a move migrates the file or hashes it first.  Should one not, the
     // change is refused whole (its transaction aborted) rather than an op left incomplete for ever)
-    if (e.kind === "file" && !e.sha256) throw new WorkspaceError("invalid", `${e.path}: a data file's op without its SHA-256 (design/sync-client.md §3)`);
+    // (one listed without its contents has none to have a hash of, and no sync of ops to go to)
+    if (e.kind === "file" && !e.sha256 && !e.cloud) throw new WorkspaceError("invalid", `${e.path}: a data file's op without its SHA-256 (design/sync-client.md §3)`);
     const folder = parentOf(e.path);
     let parent: string | null = null;
     if (!e.trashed && folder !== "/" && folder !== TRASH && parentHint !== undefined) parent = parentHint;
