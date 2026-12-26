@@ -242,5 +242,32 @@
  "lib/_sage_poly.py :: _zero_range :: y = args[1] if len(args) > 1 else kwds.get(\"max\", 1) #0": {
   "class": "none",
   "owner": "Sage polynomials"
+ },
+ "lib/_sage_poly.py :: ring_names :: if size > limit: #0": {
+  "class": "none",
+  "owner": "Sage mode",
+  "reason": "A bound of the mathematics, a chosen range or a name with min, max or limit in it; it refuses no size."
+ },
+ "lib/_sage_poly.py :: ring_names :: limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage mode",
+  "reason": "The memory guard asks for a quarter of the heap before a list is made."
+ },
+ "lib/_sage_poly.py :: ring_names :: raise memory_guard(\"Variable names\", size, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Sage mode",
+  "reason": "The memory guard asks for a quarter of the heap before a list is made."
  }
 }

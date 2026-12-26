@@ -43,6 +43,11 @@
   "owner": "p-adics",
   "reason": "catches the old factorization's refusals only to choose the order of the roots (as Sage's): not a refusal"
  },
+ "lib/_sage_padic_ext.py :: _NewtonPolygonParent.__call__ :: raise NotImplementedError(\"only zero and one have a constant Newton polygon here\") #0": {
+  "class": "coverage",
+  "owner": "Sage mode",
+  "reason": "A form that isn't written yet: it refuses a kind of input, no size."
+ },
  "lib/_sage_padic_ext.py :: _nonintegral_factors :: raise NotImplementedError(\"unresolved factors of negative root valuation\") #0": {
   "class": "coverage",
   "owner": "p-adics"
