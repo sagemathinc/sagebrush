@@ -19,11 +19,19 @@ const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
 const { profile, close } = launchChrome("sb-first-visit-", ["--headless", "--no-sandbox", "--remote-debugging-port=0", "--window-size=1280,860", "about:blank"]);
-const port = await devtoolsPort(profile);
-const fails = [], errors = [], said = [];
+const fails = [], errors = [], said = [], going = new Set();
 let checks = 0;
 const check = (ok, what, detail) => { checks++; said.push(what); console.log((ok ? "ok   " : "FAIL ") + what + (ok || detail === undefined ? "" : " " + J(detail).slice(0, 700))); if (!ok) fails.push(what); return ok; };
 
+const end = () => { console.log(fails.length ? `FAIL ${fails.length} of ${checks} checks:\n  ${fails.join("\n  ")}` : `ok: a first visit, however slow, ${checks} checks`); process.exit(fails.length ? 1 : 0); };
+// (3 min in all, Chrome's start included: past them the cases still going are named, each by its last row said)
+setTimeout(() => {
+  for (const k of going) check(false, `${k}. not over after 3 min; its last row`, said.findLast((x) => x.startsWith(k + ".")) ?? "none yet");
+  if (!going.size) check(false, "3 min over: Chrome didn't start, or didn't end");
+  setTimeout(end, 5000);
+  void close().catch(() => {}).then(end);
+}, 180_000);
+const port = await devtoolsPort(profile);
 const ws = new WebSocket((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let n = 0;
@@ -32,14 +40,15 @@ ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
   // (a reload while the page still has a save under way: Chrome asks whether to leave, and answers nothing else meanwhile)
+  if (m.method === "Page.javascriptDialogOpening" && m.params.type !== "beforeunload") check(false, "the page opened a dialog", m.params);
   if (m.method === "Page.javascriptDialogOpening") void raw("Page.handleJavaScriptDialog", { accept: true }, m.sessionId).catch(() => {});
   if (m.method === "Runtime.exceptionThrown") errors.push((m.params.exceptionDetails?.exception?.description ?? "").slice(0, 200));
 };
 // (each thing asked of the browser has 60 s: past that the case ends, naming what it stood at)
 const raw = (method, params = {}, sessionId) => {
-  const id = ++n, late = new Error(`no answer in 60 s: ${method} ${J(params).slice(0, 300)}`);
+  const id = ++n, what = `no answer in 60 s: ${method} ${J(params).slice(0, 300)}`, late = new Error(what);
   return new Promise((ok, no) => {
-    const over = setTimeout(() => { waiting.delete(id); no(late); }, 60_000);
+    const over = setTimeout(() => { waiting.delete(id); check(false, what); no(late); }, 60_000);
     waiting.set(id, (r) => { clearTimeout(over); ok(r); });
     ws.send(J({ id, method, params, sessionId }));
   });
@@ -57,7 +66,13 @@ class Tab {
   send(method, params) { return raw(method, params, this.session); }
   async ev(expression) { const r = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 400)); return r?.result?.value; }
   async until(expr, ms = 45000) { for (const s = Date.now(); Date.now() - s < ms; await sleep(50)) if (await this.ev(expr).catch(() => false)) return true; return false; }
-  go() { return this.send("Page.navigate", { url: base }); }
+  /** The page (again).  Back once the one before is gone: Chrome answers as the new one is about to take its place, and what is
+   * typed then would still be typed there. */
+  async go() {
+    await this.ev(`void (window.__before = true)`).catch(() => {});
+    await this.send("Page.navigate", { url: base });
+    check(await this.until(`!window.__before`), "(the next page is there)");
+  }
   /** Typed at the end of the first cell that takes it (a Welcome begins with text cells, shown, not edited). */
   async type(text) { await this.ev(`(() => { const t = [...document.querySelectorAll("#cells .cell textarea")].find((t) => (t.focus(), document.activeElement === t)); t.setSelectionRange(t.value.length, t.value.length); })()`); await this.send("Input.insertText", { text }); }
   /** What this browser has: its stored notebooks (id, name, code), its listed ones, and what this tab shows. */
@@ -75,12 +90,20 @@ class Tab {
 const visit = async () => (await raw("Target.createBrowserContext")).browserContextId;
 const one = (h) => h.stored.length === 1 && h.listed.length === 1;
 // (the first opening of the workspace's database is told of its success only when the test says so: __open())
-const HOLD = `(() => { const O = IDBFactory.prototype.open, d = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "onsuccess"), add = EventTarget.prototype.addEventListener;
+// Told in the page itself, by its clock: `__said`, how long after that opening was asked for the page said it is still setting
+// up, and `__free`, what could be typed in before.  (The page gives the opening up after 15 s: here never, the test's say.)
+const HOLD = `(() => { const T = window.setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 15000 ? 1e6 : ms, ...a);
+  const look = setInterval(() => {
+    if (window.__let) return clearInterval(look);
+    const s = document.querySelector("#status"), shown = (e) => e && getComputedStyle(e).visibility !== "hidden" && !e.readOnly;
+    if (window.__held && !window.__said && /^Setting up your files…/.test(s?.textContent)) window.__said = Math.round(performance.now() - window.__held);
+    for (const e of document.querySelectorAll("#nbname, #cells textarea")) if (shown(e)) window.__free ??= [e.id || "a cell", Math.round(performance.now())];
+  }, 20); const O = IDBFactory.prototype.open, d = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "onsuccess"), add = EventTarget.prototype.addEventListener;
   const go = new Promise((ok) => (window.__open = ok));
   IDBFactory.prototype.open = function (name, ...a) {
     const r = O.call(this, name, ...a);
     if (name !== "sagebrush-workspace" || window.__held) return r;
-    window.__held = true;
+    window.__held = performance.now();
     const late = (f) => (typeof f === "function" ? (e) => void go.then(() => { window.__let = true; f.call(r, e); }) : f);
     Object.defineProperty(r, "onsuccess", { set: (f) => d.set.call(r, late(f)) });
     r.addEventListener = (t, f, o) => add.call(r, t, t === "success" ? late(f) : f, o);
@@ -96,7 +119,10 @@ const slow = async () => {
   const title = await t.ev(`(() => { const i = document.querySelector("#nbname"); i.focus(); return i.readOnly; })()`);
   await t.send("Input.insertText", { text: "typed too early" });
   check(title && !(await t.ev(`document.querySelector("#nbname").value + document.querySelector("#cells").textContent`)).includes("too early"), "1. …and no typing is taken meanwhile", title);
+  const now = await t.ev(`({ said: window.__said, free: window.__free ?? null })`);
   check(said && cells === 0, "1. files not set up after 5 s: said, and no notebook opened yet", { said, cells });
+  check(now.said >= 4000 && now.said < 8000, "1. …said within 8 s of asking for them, by the page's clock", now);
+  check(now.free === null, "1. …and nothing could be typed in from the page's start on", now);
   await t.ev(`__open()`);
   check((await t.until(editable)) && !(await t.ev(`document.querySelector("#nbname").readOnly`)), "1. …then the notebook opens, and its title and cells can be edited");
   check(await t.until(`!/^Setting up your files…/.test(document.querySelector("#status")?.textContent)`), "1. …and it is no longer said");
@@ -181,11 +207,9 @@ const over = async () => {
   check(one(h) && h.shown.includes("typed_here"), "5. …and shown after a reload, in the one notebook", h);
 };
 try {
-  // (3 min in all: past them the cases still going are named, each by its last row said)
-  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, 5: over }, going = new Set(Object.keys(cases));
-  const all = Promise.all(Object.entries(cases).map(([k, f]) => f().catch((e) => check(false, `${k}. threw`, String(e?.stack ?? e))).finally(() => going.delete(k))));
-  if (await Promise.race([all.then(() => false), sleep(180_000).then(() => true)])) for (const k of going) check(false, `${k}. not over after 3 min; its last row`, said.findLast((x) => x.startsWith(k + ".")) ?? "none yet");
+  const cases = { 1: slow, 2: between, 3: async () => { await together(); await together(true); }, 4: failed, 5: over };
+  for (const k of Object.keys(cases)) going.add(k);
+  await Promise.all(Object.entries(cases).map(([k, f]) => f().catch((e) => check(false, `${k}. threw`, String(e?.stack ?? e))).finally(() => going.delete(k))));
   check(errors.length === 0, "no page errors", errors);
 } finally { await close(); }
-console.log(fails.length ? `FAIL ${fails.length} of ${checks} checks:\n  ${fails.join("\n  ")}` : `ok: a first visit, however slow, ${checks} checks`);
-process.exit(fails.length ? 1 : 0);
+end();
