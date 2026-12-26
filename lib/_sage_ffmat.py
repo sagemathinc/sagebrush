@@ -323,10 +323,11 @@ def _numerical_pair(a, b):
 
 
 def _check_field_work(R, products, what):
-    if _mod_ring(R) and R.is_field():
-        import _sage_ffsub as sub
-        sub.charge([sub.WORK], products * sub.m(R),
-                   lambda: NotImplementedError("%s exceeds the finite field work budget" % what))
+    # Products in the elimination loop are sequential. Only one multiply
+    # and subtraction are live in addition to the admitted augmented matrix.
+    if products:
+        from _sage_matrix import _check_allocation
+        _check_allocation(what, 3 * _entry_cost(R), _heap_limit() // _HEAP_SHARE, "field arithmetic")
 
 
 def _admit_size(base, m, n, factor=1):
@@ -2846,7 +2847,7 @@ def _ff_index(k, n):
 def _binary_extension(base):
     # The dense binary-extension matrix class has distinct copy and
     # empty echelon conventions. Larger degrees use generic matrices.
-    return isinstance(base, _ff.FiniteField_ext) and base._p == 2 and base._n <= 16
+    return isinstance(base, _ff.FiniteField_ext) and base.characteristic() == 2 and 1 < base.degree() <= 16
 
 
 @_meet_symbolic
@@ -3009,49 +3010,41 @@ class FFMatrix:
         return self.str()
 
     def str(self, rep_mapping=None):
-        """Format each entry with a callable or a dictionary of replacements."""
-        if not self._rows or not self.ncols():
+        m, n = self.nrows(), self.ncols()
+        if not m or not n:
             return "[]"
-        from _sage_matrix import _allocation_allowance, _check_allocation
-        if rep_mapping is None:
-            cell = repr
-        elif callable(rep_mapping):
-            cell = rep_mapping
-        else:
-            cell = lambda x: rep_mapping.get(x, repr(x))
-        limit = _allocation_allowance()
-        cells, size = [], 0
-        for r in self._rows:
-            row = []
-            for x in r:
-                if rep_mapping is not None and self._base in (_sa().ZZ, _sa().QQ):
-                    x = self._base(x)
-                s = cell(x)
-                size += 64 + 4 * len(s)
-                if size > limit:
-                    _check_allocation("Formatting a matrix", size, limit, "one matrix string")
-                row.append(s)
-            cells.append(row)
-        # (one width for every entry, the widest, as Sage over every field:
-        # matrix(GF(101), [[1, 100], [2, 3]]) printed its columns at their
-        # own widths, [1 100] for Sage's [  1 100])
-        w = max((len(c) for r in cells for c in r), default=0)
-        rc, cc = getattr(self, "_subdiv", None) or ([], [])
-        need = (self.nrows() + len(rc)) * (self.ncols() * (w + 1) + len(cc) + 3) * 4
-        _check_allocation("Formatting a matrix", size + need, limit, "one matrix string")
-        if not rc and not cc:
-            return "\n".join("[" + " ".join(c.rjust(w) for c in r) + "]" for r in cells)
-        # (subdivided: | between column blocks, a -+- line between row blocks)
-        cuts = [0] + list(cc) + [self.ncols()]
-        segs = [(cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
-        # (a line before row i for each time i is listed, so also at the
-        # bottom edge and twice for a repeated index, as Sage prints them)
-        sep = "[" + "+".join("-" * max(0, (b - a) * (w + 1) - 1) for a, b in segs) + "]"
+        from _sage_matrix import _shape, _check_allocation, _allocation_allowance
+        _shape(m, n)
+
+        def render(x):
+            if rep_mapping is None:
+                return repr(x)
+            if callable(rep_mapping):
+                return rep_mapping(x)
+            return rep_mapping[x] if x in rep_mapping else repr(x)
+
+        cells = [[render(x) for x in row] for row in self._rows]
+        width = max(len(x) for row in cells for x in row)
+        horizontal, vertical = self._subdiv or ([], [])
+        size = (m + len(horizontal)) * (n * (width + 1) + len(vertical) + 3)
+        _check_allocation("Matrix text", 4 * size, _allocation_allowance(), "one matrix")
+        cuts = [0] * (n + 1)
+        breaks = [0] * (m + 1)
+        for j in vertical:
+            if 0 <= j <= n:
+                cuts[j] += 1
+        for i in horizontal:
+            if 0 <= i <= m:
+                breaks[i] += 1
+        sep = ["|" * count if count or j == 0 else " " for j, count in enumerate(cuts[:-1])]
+        end = "|" * cuts[n] + "]"
+        divider = "[" + "".join(s.replace("|", "+").replace(" ", "-") + "-" * width
+                                for s in sep) + "+" * cuts[n] + "]" if horizontal else ""
         lines = []
-        for i, r in enumerate(cells):
-            lines.extend([sep] * rc.count(i))
-            lines.append("[" + "|".join(" ".join(c.rjust(w) for c in r[a:b]) for a, b in segs) + "]")
-        lines.extend([sep] * rc.count(len(cells)))
+        for i, row in enumerate(cells):
+            lines.extend([divider] * breaks[i])
+            lines.append("[" + "".join(s + x.rjust(width) for s, x in zip(sep, row)) + end)
+        lines.extend([divider] * breaks[m])
         return "\n".join(lines)
 
 
@@ -3106,9 +3099,12 @@ class FFMatrix:
         _set_matrix_entries(self, ij, v, self._entry)
 
     def _entry(self, x):
-        if x is None and isinstance(self._base, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
-            return self._base(0)
-        return self._base(x)
+        R = self._base
+        if x is None and (isinstance(R, _ff.IntegerModRing_) or _nf_ring(R) or
+                          isinstance(R, _ff.FiniteField_ext) and R.order() < 2**16 or
+                          _rdf_loaded() is not None and R is _rdf_loaded().CDF):
+            return R(0)
+        return R(x)
 
     def set_immutable(self):
         """Make the matrix immutable (an entry can no longer be set), as Sage's.
@@ -4158,29 +4154,26 @@ class FFMatrix:
         return self._rdivide(o)
 
     def eigenmatrix_right(self, other=None):
-        """Eigenvalues and corresponding columns (zero for missing vectors)."""
         if getattr(self._base, "_numeric", False):
-            return self.__getattr__("eigenmatrix_right")(other)
-        import _sage_matrix
-        _sage_matrix._no_generalized(self, other)
-        _check_field_work(self._base, self.nrows()**4, "eigenmatrix")
-        _admit_size(self._base, self.nrows(), self.ncols(), 4)
-        return _sage_matrix.Matrix._eigenmatrix(self, "right")
+            return self._numeric_route("eigenmatrix_right", (other,), {})
+        from _sage_matrix import Matrix, _no_generalized
+        _no_generalized(self, other)
+        _admit_size(self._base, self.nrows(), self.nrows())
+        return Matrix._eigenmatrix(self, "right")
 
     def elementary_divisors(self):
-        """Over a field each nonzero Smith factor is a unit."""
-        if not self._base.is_field():
-            raise NotImplementedError("elementary divisors require a field")
-        n = min(self.dimensions())
-        _check_field_work(self._base, n * self.nrows() * self.ncols(), "elementary divisors")
-        if self.dimensions() == (1, 1):
+        m, n = self.dimensions()
+        R = self._base
+        if not m or not n:
+            return []
+        if m == n == 1:
             return [self[0, 0]]
-        if hasattr(self._base, "is_exact") and not self._base.is_exact():
-            if self.is_zero():
-                return [self._base.zero()] * n
+        if getattr(R, "_numeric", False):
             raise NotImplementedError("Smith form over non-exact rings not implemented at present")
+        if not _field(R):
+            raise TypeError("Smith form only defined over Noetherian integral domains")
         r = self.rank()
-        return [self._base.one()] * r + [self._base.zero()] * (n - r)
+        return [R(1)] * r + [R(0)] * (min(m, n) - r)
 
     def charpoly(self, var="x"):
         """The characteristic polynomial (Hessenberg reduction).
@@ -4296,12 +4289,10 @@ class FFMatrix:
         return m
 
     def base_extend(self, R):
-        """Change the base along a canonical map to R."""
         from _sage_matrix import _base_extend
         return _base_extend(self, R)
 
     def maxspin(self, v):
-        """The independent initial segment of the row Krylov sequence."""
         from _sage_matrix import _maxspin
         return _maxspin(self, v)
 
@@ -4837,44 +4828,40 @@ class FFMatrixSpace:
         return iter(self.list())
 
     def list(self):
-        """Enumerate by total degree in the indices of the field elements,
-        breaking ties by decreasing lexicographic order (row major)."""
-        from _sage_matrix import _allocation_allowance, _check_allocation, _ROW_BYTES
-        m, n = self.dims()
-        if not m or not n:
-            from _sage_matrix import _empty_space_list
+        from _sage_matrix import _empty_space_list, _check_allocation, _allocation_allowance
+        R, m, n = self._base, self._nrows, self._ncols
+        k = m * n
+        if not k:
             return _empty_space_list(self)
-        if not _mod_ring(self._base):
+        if not isinstance(R, (_ff.IntegerModRing_, _ff.FiniteField_ext)):
             raise NotImplementedError("cannot list an infinite set")
-        q, d = int(self._base.order()), m * n
-        if q == 1:
-            return [self.zero()]
-        # Charge the whole list, without first computing an unbounded q^d.
-        limit = _allocation_allowance()
-        cost = _ROW_BYTES * (m + 4) + d * _entry_cost(self._base)
+        q = int(R.order())
+        allowance = _allocation_allowance()
+        unit = 256 + 64 * m + k * _entry_cost(R)
+        # Saturate the count once even the lower bound exceeds the budget.
         count = 1
-        for _ in range(d):
-            count *= q
-            _check_allocation("Listing a matrix space", cost * count, limit, "one matrix list")
-        _check_field_work(self._base, d * count, "matrix enumeration")
-        elements = list(self._base)
+        if q > 1:
+            for _ in range(k):
+                count *= q
+                if count * unit > allowance:
+                    break
+        _check_allocation("List of matrices", count * unit, allowance, "one list")
+        elements = list(R)
         out = []
-
-        def emit(left, total):
-            if left == 1:
-                indices.append(total)
-                out.append(self([elements[i] for i in indices]))
-                indices.pop()
-                return
-            low = max(0, total - (left - 1) * (q - 1))
-            for i in range(min(q - 1, total), low - 1, -1):
-                indices.append(i)
-                emit(left - 1, total - i)
-                indices.pop()
-
-        indices = []
-        for weight in range(d * (q - 1) + 1):
-            emit(d, weight)
+        # Bounded compositions. Visit the largest feasible next digit first.
+        for weight in range(k * (q - 1) + 1):
+            digits = [0] * k
+            todo = [(0, weight, min(q - 1, weight))]
+            while todo:
+                pos, left, d = todo.pop()
+                digits[pos] = d
+                if d > 0 and left - d < (k - pos - 1) * (q - 1):
+                    todo.append((pos, left, d - 1))
+                if pos + 1 < k:
+                    todo.append((pos + 1, left - d, min(q - 1, left - d)))
+                else:
+                    out.append(FFMatrix(R, [[elements[d] for d in digits[i:i+n]]
+                                            for i in range(0, k, n)], n))
         return out
 
     def dims(self):

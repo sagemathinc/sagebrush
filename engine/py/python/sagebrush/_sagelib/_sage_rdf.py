@@ -1500,10 +1500,9 @@ def _no_generalized(args, kwds):
     # A v = lambda B v (Sage: LAPACK's generalized problem) is refused rather
     # than B ignored: eigenmatrix_right(B) gave the eigenvalues of A alone;
     # the refusal in _sage_matrix_more, loaded on first use
-    other = args[0] if args else kwds.get("other")
-    if other is not None:
-        import _sage_matrix_more
-        _sage_matrix_more.refuse_generalized_numeric()
+    if (args and args[0] is not None) or any(kwds.get(k) is not None for k in ("other", "B", "b")):
+        from _sage_matrix_more import refuse_generalized_numeric
+        refuse_generalized_numeric()
 
 
 def _eigenvalues(M, *args, **kwds):
@@ -1730,67 +1729,69 @@ def _reflector_dot(x, v):
 
 
 def _real_qr(M):
-    """Unblocked Householder QR (Golub and Van Loan, Matrix Computations).
-    Use the LAPACK convention H = I - tau v v^T with v[0] = 1 and
-    identity reflectors for columns already zero below the diagonal."""
-    from _sage_ffmat import FFMatrix
-    m, n = M.dimensions()
-    R = [[float(x) for x in row] for row in M._rows]
-    Q = [[float(i == j) for j in range(m)] for i in range(m)]
-    reflectors = []
-
-    def apply(B, width, k, v, tau):
-        for j in range(k + 1, width):
-            d = _reflector_dot([B[i][j] for i in range(k, m)], v)
-            scale = -tau * d
-            for i in range(k, m):
-                B[i][j] += v[i-k] * scale
-
-    for k in range(min(m, n)):
-        a = R[k][k]
-        tail = [R[i][k] for i in range(k + 1, m)]
-        # A power of two keeps the reflector unchanged. Scale before
-        # taking the norm so even the smallest subnormal retains its
-        # direction, and neither a - beta nor its reciprocal overflows.
-        peak = max(map(abs, tail), default=0.0)
-        if not peak:
-            for i in range(k + 1, m):
-                Q[i][k] = -0.0 * R[i][k]
-            continue
-        exponent = math.frexp(max(abs(a), peak))[1]
-        a = math.ldexp(a, -exponent)
-        tail = [math.ldexp(t, -exponent) for t in tail]
-        norm = math.hypot(*tail)
-        hi, lo = max(abs(a), norm), min(abs(a), norm)
-        ratio = lo / hi
-        beta = -math.copysign(hi * math.sqrt(1.0 + ratio * ratio), a)
-        tau = (beta - a) / beta
-        inv = 1.0 / (a - beta)
-        v = [1.0] + [t * inv for t in tail]
-        R[k][k] = math.ldexp(beta, exponent)
-        for i in range(k + 1, m):
-            R[i][k] = 0.0
-        reflectors.append((k, v, tau))
-        apply(R, n, k, v, tau)
-    for k, v, tau in reversed(reflectors):
-        apply(Q, m, k, v, tau)
-        Q[k][k] = 1.0 - tau
-        for i in range(k + 1, m):
-            Q[i][k] = -tau * v[i-k]
-    return FFMatrix(RDF, Q, m), FFMatrix(RDF, R, n)
+    # The real array kernel already implements scaled Householder QR.
+    np = _np()
+    a = _array(M)
+    if not np.isfinite(a).all():
+        raise ValueError("array must not contain infs or NaNs")
+    q, r = np.linalg.qr(a, mode="complete")
+    if not np.isfinite(r).all() or not np.isfinite(q).all():
+        raise OverflowError("QR factors exceed the double precision range")
+    return _from_array(M._base, q), _from_array(M._base, r)
 
 
 def _QR(M):
-    if M._base is RDF:
-        from _sage_ffmat import _admit_size
-        from _sage_matrix import _allocation_allowance, _SLOT_BYTES
-        m, n = M.dimensions()
-        _admit_size(RDF, m, m + n)
-        if m * (m + n) * min(m, n) <= _allocation_allowance() // _SLOT_BYTES:
-            return _real_qr(M)
-    np = _np()
-    q, r = np.linalg.qr(_array(M), mode="complete")
-    return _from_array(M._base, q), _from_array(M._base, r)
+    # rewritten from public sources: Golub and Van Loan §§5.1–5.2, Sage 10.10 printed answers
+    from _sage_ffmat import FFMatrix, _admit_size, identity_matrix
+    m, n = M.dimensions()
+    R = M._base
+    _admit_size(R, m, m)
+    _admit_size(R, m, n)
+    if not m or not n:
+        return identity_matrix(R, m), M.__copy__()
+    if not _is_complex_base(R):
+        Q, T = _real_qr(M)
+    else:
+        a = [[complex(x) for x in row] for row in M._rows]
+        if any(not cmath.isfinite(x) for row in a for x in row):
+            raise ValueError("array must not contain infs or NaNs")
+        q = [[complex(i == j) for j in range(m)] for i in range(m)]
+        for k in range(min(m, n)):
+            x = [a[i][k] for i in range(k, m)]
+            if not x[0].imag and not any(x[1:]):
+                continue
+            scale = max(max(abs(z.real), abs(z.imag)) for z in x)
+            u = [complex(z.real / scale, z.imag / scale) for z in x]
+            beta = -math.copysign(math.sqrt(math.fsum(abs(z)**2 for z in u)), u[0].real)
+            alpha = u[0]
+            tau = (beta - alpha) / beta
+            v = [1.0] + [z / (alpha - beta) for z in u[1:]]
+            w = [z.conjugate() for z in v]
+            a[k][k] = beta * scale
+            if not math.isfinite(a[k][k]):
+                raise OverflowError("QR factors exceed the double precision range")
+            for i in range(k + 1, m):
+                a[i][k] = 0.0
+            # R <- H* R, independently scaling each active column.
+            for j in range(k + 1, n):
+                col = [a[i][j] for i in range(k, m)]
+                s = max(max(abs(z.real), abs(z.imag)) for z in col)
+                if not s:
+                    continue
+                y = [complex(z.real / s, z.imag / s) for z in col]
+                t = tau.conjugate() * sum(b*z for b, z in zip(w, y))
+                for i, z in enumerate(y):
+                    a[k + i][j] = (z - v[i]*t) * s
+            # Q <- Q H.
+            for row in q:
+                t = tau * sum(z*b for z, b in zip(row[k:], v))
+                row[k:] = [z - t*b for z, b in zip(row[k:], w)]
+        if any(not cmath.isfinite(x) for row in a for x in row):
+            raise OverflowError("QR factors exceed the double precision range")
+        Q, T = FFMatrix(R, q, m), FFMatrix(R, a, n)
+    Q.set_immutable()
+    T.set_immutable()
+    return Q, T
 
 
 def _largest_singular_value(rows):

@@ -1,0 +1,57 @@
+1 3 2 3 Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[1 0 0]
+[0 0 1]
+True True True ((1, 0, 0), (0, 0, 1))
+True True False False (1, 0)
+True True 1
+True
+[0, 1, 0, 0, 0, 1]
+[1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 0, 0, 0, 0, 1, 0] True
+1 3 2 3 Vector space of degree 3 and dimension 2 over Rational Field
+User basis matrix:
+[1 0 0]
+[0 0 1]
+True True True ((1, 0, 0), (0, 0, 1))
+True True False False (1, 0)
+True True 1
+True
+[0, 1, 0, 0, 0, 1]
+[1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 0, 0, 0, 0, 1, 0] True
+1 3 2 3 Vector space of degree 3 and dimension 2 over Finite Field of size 5
+User basis matrix:
+[1 0 0]
+[0 0 1]
+True True True ((1, 0, 0), (0, 0, 1))
+True True False False (1, 0)
+True True 1
+True
+[0, 1, 0, 0, 0, 1]
+[1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 0, 0, 0, 0, 1, 0] True
+1 3 2 3 Vector space of degree 3 and dimension 2 over Finite Field in a of size 2^2
+User basis matrix:
+[1 0 0]
+[0 0 1]
+True True True ((1, 0, 0), (0, 0, 1))
+True True False False (1, 0)
+True True 1
+True
+[0, 1, 0, 0, 0, 1]
+[1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 0, 0, 0, 0, 1, 0] True
+1 3 2 3 Vector space of degree 3 and dimension 2 over Finite Field in b of size 3^2
+User basis matrix:
+[1 0 0]
+[0 0 1]
+True True True ((1, 0, 0), (0, 0, 1))
+True True False False (1, 0)
+True True 1
+True
+[0, 1, 0, 0, 0, 1]
+[1, 0, 0, 0, 1, 0, 0, 0, 1] [1, 0, 0, 0, 0, 0, 0, 1, 0] True
+2 (1, 1) True (2)
+1 (1, 0) True (2)
+True (1) True True
+True (1) True True
+True (1) True True
+True 1 True
+ArithmeticError argument gens (= [[0, 1]]) does not generate a submodule of self

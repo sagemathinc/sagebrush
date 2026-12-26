@@ -1,0 +1,12 @@
+TypeError [2, 3, 4, 5]
+ZeroDivisionError [2, 3, 4, 5]
+NotImplementedError generalized eigenvector decomposition is unavailable over Integer Ring
+NotImplementedError generalized eigenvector decomposition is unavailable over Rational Field
+NotImplementedError generalized eigenvector decomposition is unavailable over Finite Field of size 5
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+NotImplementedError a generalized eigenproblem needs a verified matrix pencil solver
+True True
+True True
+True
