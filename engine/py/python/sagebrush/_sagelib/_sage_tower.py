@@ -621,7 +621,7 @@ class _TowerPolynomial:
             R = self._ring
             if R._symbolic:
                 return False
-            if type(other._R._base).__name__ == "_FractionField":
+            if type(other._R._base).__name__ == "_FractionField" and _over_series(self, other):
                 return other == self  # (the common ring decides, as on the other side: _sage_series._defers)
             if _over_series(self, other):
                 # (a coefficient of the series, or in its variable: the series decides, as for + and *)

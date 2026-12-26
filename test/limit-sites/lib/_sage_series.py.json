@@ -168,6 +168,11 @@
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
  },
+ "lib/_sage_series.py :: _knows :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "the variables of a ring that describe() doesn't know aren't asked for: the common ring decides, and refuses there if it has to"
+ },
  "lib/_sage_series.py :: _series_multiple :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (a, b)) #0": {
   "class": "none",
   "owner": "power series",

@@ -622,7 +622,8 @@ def _defers(s, o):
         return False
     B = s._R._base
     import _sage_common_ring
-    if type(f).__name__ == "_TowerPolynomial" and (_sage_common_ring.involved(B) or _sage_common_ring.outer_variable(s._R, o.parent())):
+    known = type(f).__name__ == "_TowerPolynomial" and _knows(s._R, f._ring._name)
+    if known and (_sage_common_ring.involved(B) or _sage_common_ring.outer_variable(s._R, o.parent())):
         # (coefficients with fractions; x of k[y][x] beside a series in x over k[x,y] or k[x][y], the series
         # variable: the common ring, by the names of the variables)
         return False
@@ -631,12 +632,30 @@ def _defers(s, o):
         # (y of k[x][y] beside a series in y over k[[x]], y/x beside one in y over k[x] or one over k[x][y]: a ring of
         # series holds both)
         return False
-    if type(f).__name__ == "_TowerPolynomial" and (
+    if known and (
             type(B).__name__ == "_FractionField"
             or f is not o and type(B).__name__.startswith("PolynomialRing_") and str(B.variable_name()) in _levels(f._ring)):
         # (y of k[x][y] beside a series over Frac(k[y]), x/y beside one over k[y]: the common ring decides)
         return False
     return f._ring is not B and not _same_ring(o.parent(), B)
+
+
+def _knows(R, name):
+    """Whether name is the variable of the ring R of series or one of its coefficients'.  An outer variable that isn't
+    stays outside: z of k[x][z] beside a series in x is in a ring of polynomials in z over the series.
+
+    EXAMPLES::
+
+        sage: f = Frac(QQ['y'])[['x']].gen(); z = QQ['x']['z'].gen(); f + z, f*z
+        (z + x, x*z)
+    """
+    from _sage_common_ring import describe
+    if name == R._name:
+        return True
+    try:
+        return any(name in names for _, names in describe(R._base)[1])
+    except NotImplementedError:
+        return True
 
 
 def _levels(T):
