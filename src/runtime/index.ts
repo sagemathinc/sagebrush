@@ -441,7 +441,7 @@ function setFrames(e: any, tb: any, inner: Frame[], drop: boolean, why: string |
   let frames = (drop ? now.slice(0, -1) : now).concat(inner);
   const max = Error.stackTraceLimit;
   // (frames that can't be known are no less cut)
-  let cut = sites.length >= max || why !== null;
+  let cut = sitesCut(sites) || why !== null;
   if (frames.length > max) {
     frames = frames.slice(frames.length - max);
     cut = true;
@@ -485,7 +485,7 @@ Obj.hooks.genRaised = (e: any) => {
   const here: any = {};
   Error.captureStackTrace(here);
   const sites = sitesOf(here);
-  if (sites.length >= Error.stackTraceLimit) return;
+  if (sitesCut(sites)) return;
   const now = pyFrames(sites);
   const gen = frames[now.length];
   if (gen === undefined || (now.length && frames[now.length - 1].fn !== now[now.length - 1].fn)) return;
@@ -1472,6 +1472,10 @@ export interface ScriptInfo {
   filename: string;
   lines: string[]; // Python source lines
   lineMap: number[]; // JS line (1-based) -> Python line
+  // (its compiled code, kept where the engine gives its stacks as text, which doesn't tell where a frame's function
+  // starts: enclosingFunction; and what that found)
+  code?: string;
+  functions?: { lines: number[]; spans: [number, number][] };
   // (the namespace this script's one run executes in, its compiled code's $g:
   // weakly, for sys._getframe's f_globals.  While a frame of the script runs,
   // its code and its functions' $globals hold it strongly; once none is left
@@ -1545,7 +1549,7 @@ function raisedFrames(e: any): { frames: Frame[]; cut: boolean; why: string | nu
   const r = e.$reraised;
   if (r !== undefined && r.tb === e.$tb) return r;
   const sites = sitesOf(e.$tb);
-  return { frames: pyFrames(sites), cut: sites.length >= Error.stackTraceLimit, why: null };
+  return { frames: pyFrames(sites), cut: sitesCut(sites), why: null };
 }
 function framesOf(e: any): Frame[] {
   return raisedFrames(e).frames;
@@ -1554,14 +1558,67 @@ function framesOf(e: any): Frame[] {
 /** The call sites of a stack that the engine gives as text, not as V8's objects: Bun's "at name (file:line:col)" lines,
  *  Firefox's "name@file:line:col".  (Safari's "name@" has no file and no line for evaluated code: nothing to read.) */
 export function textSites(stack: string): any[] {
-  const sites: any[] = [];
+  const sites: any[] & { lines?: number } = [];
+  sites.lines = 0;
   for (const l of stack.split("\n")) {
-    const m = /^\s*at (?:(\S+) \()?(.+?):(\d+):\d+\)?\s*$/.exec(l) ?? /^(?:async\*)?([^@]*)@(.+?):(\d+):\d+$/.exec(l);
+    const m = /^\s*at (?:(\S+) \()?(.+?):(\d+):(\d+)\)?\s*$/.exec(l) ?? /^(?:async\*)?([^@]*)@(.+?):(\d+):(\d+)$/.exec(l);
     if (!m) continue;
+    sites.lines++;
     const name = /[/<]/.test(m[1] ?? "") ? "" : m[1] ?? ""; // (Firefox names a nameless function by its place: "f/g<")
-    sites.push({ getFileName: () => m[2], getLineNumber: () => Number(m[3]), getFunctionName: () => name });
+    sites.push({ getFileName: () => m[2], getLineNumber: () => Number(m[3]), getColumnNumber: () => Number(m[4]), getFunctionName: () => name });
   }
   return sites;
+}
+
+// Whether this engine gives a stack as text; and how many JavaScript frames it keeps: Firefox the innermost 128, whatever
+// Error.stackTraceLimit says (Firefox 162).
+let textStacks: boolean | undefined, firefoxStacks = false;
+export function stacksAreText(): boolean {
+  if (textStacks === undefined) {
+    const prev = (Error as any).prepareStackTrace;
+    (Error as any).prepareStackTrace = (_: any, cs: any[]) => cs;
+    let s: any;
+    try {
+      s = new Error().stack;
+    } finally {
+      (Error as any).prepareStackTrace = prev;
+    }
+    textStacks = !Array.isArray(s);
+    firefoxStacks = textStacks && /^[^@\n]*@.+:\d+:\d+$/m.test(String(s));
+  }
+  return textStacks;
+}
+const FIREFOX_FRAMES = 128;
+const framesKept = (): number => (stacksAreText() && firefoxStacks ? Math.min(FIREFOX_FRAMES, Error.stackTraceLimit) : Error.stackTraceLimit);
+// (whether a stack's outer frames may be missing)
+const sitesCut = (sites: any[] & { lines?: number }): boolean => (sites.lines ?? sites.length) >= framesKept();
+
+/** Where the innermost function around a place of compiled code starts, as an offset into the code: which function a
+ *  frame is, two of one name told apart, where the engine names a frame's function but not its place. -1 for none.
+ *  (Line and column from 1. The compiled code has strings, comments and braces, no regular expressions: src/emit.ts.) */
+export function enclosingFunction(info: { code?: string; functions?: ScriptInfo["functions"] }, line: number, column: number): number {
+  if (info.code === undefined) return -1;
+  if (info.functions === undefined) {
+    const lines = [0], spans: [number, number][] = [], open: ([number, number] | null)[] = [];
+    let next: [number, number] | null = null;
+    for (const m of info.code.matchAll(/"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|`(?:[^`\\]|\\[^])*`|\/\/.*|\/\*[^]*?\*\/|(?<![\w$.])function(?![\w$])|[{}\n]/g)) {
+      const t = m[0], at = m.index!;
+      if (t === "\n") lines.push(at + 1);
+      else if (t === "function") spans.push((next = [at, info.code.length]));
+      else if (t === "{") {
+        open.push(next);
+        next = null;
+      } else if (t === "}") {
+        const f = open.pop();
+        if (f) f[1] = at + 1;
+      } else for (let i = t.indexOf("\n"); i >= 0; i = t.indexOf("\n", i + 1)) lines.push(at + i + 1);
+    }
+    info.functions = { lines, spans };
+  }
+  const { lines, spans } = info.functions, p = (lines[line - 1] ?? NaN) + column - 1;
+  // (in the order they start: the last one around the place is the innermost)
+  for (let i = spans.length - 1; i >= 0; i--) if (spans[i][0] <= p && p < spans[i][1]) return spans[i][0];
+  return -1;
 }
 
 // a captured stack's call sites, innermost first
@@ -1596,7 +1653,7 @@ function pyFrames(sites: any[]): Frame[] {
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";
     const at = cs.getEnclosingLineNumber?.();
-    const fn = at === undefined ? `${info.filename}:${name}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
+    const fn = at === undefined ? `${info.filename}:${name}:${info.code === undefined ? "" : enclosingFunction(info, cs.getLineNumber(), cs.getColumnNumber?.() ?? 1)}` : `${info.filename}:${at}:${cs.getEnclosingColumnNumber?.()}`;
     frames.push({ file: info.filename, line: pyLine, name, text: Ty.stripChars(info.lines[pyLine - 1] ?? "", null, true, true), fn, kind, info, first: at === undefined ? undefined : info.lineMap[at], marked });
   }
   return frames.reverse();
@@ -1952,7 +2009,7 @@ function caughtFrames(e: any): Frame[] {
     catcher = near[near.length - 1];
   }
   if (catcher === undefined) unknown("it was not caught in Python code");
-  if (cut) unknown(`its traceback is deeper than the ${Error.stackTraceLimit} JavaScript frames kept`);
+  if (cut) unknown(`its traceback is deeper than the ${framesKept()} JavaScript frames kept`);
   const at: number[] = [];
   const fr = catcher!;
   frames.forEach((f, i) => f.fn === fr.fn && at.push(i));
@@ -1970,6 +2027,8 @@ function formatOne(e: any, caught = false, limit: number | null = null): string[
   if (limit !== null) frames = limit >= 0 ? frames.slice(0, limit) : frames.slice(Math.max(0, frames.length + limit));
   if (frames.length) {
     out.push("Traceback (most recent call last):\n");
+    // (never a traceback that seems to start in the middle of the program)
+    if (limit === null && firefoxStacks && raisedFrames(e).cut) out.push(`  [the outermost calls are missing: Firefox keeps only the last ${framesKept()} JavaScript calls]\n`);
     out.push(...entryLines(frames));
   }
   out.push(...exceptionOnly(e));
