@@ -10518,7 +10518,7 @@ def _refcall(*args, **kw):
             for i in refs:
                 if i not in getattr(prog, "_mrefs", ()) and i < len(prog._mparams):
                     raise MagmaError("Argument %d must be a value (not a variable reference)" % (i + 1), "procedure call", False, at)
-        elif any(a is _UNASSIGNED for a in args):
+        elif any(a is _UNASSIGNED and not (i and i == len(args) - 1 and i in refs and f is globals().get("Sort")) for i, a in enumerate(args)):
             # (an intrinsic given a variable without a value)
             raise _bad_types(getattr(f, "__name__", "procedure call"), args)
         if _user_fn(prog):
@@ -14729,7 +14729,7 @@ def Reverse(s):
     if isinstance(s, str):
         return s[::-1]
     if isinstance(s, MList):
-        if _REFCALL[0] is not None:
+        if _REFCALL[0] is not None and _REFCALL[0][0] is globals().get("Reverse"):
             raise _bad_types("Reverse", (s,))  # (Reverse(~L) takes a sequence only, as Magma's)
         return MList(reversed(s))
     _complete(s, "Reverse", "Sequence 1 must be complete")
@@ -14752,16 +14752,48 @@ class Perm(tuple):
                 c.append(j)
                 j = self[j - 1]
             cycles.append("(" + ", ".join(map(str, c)) + ")")
-        return "".join(cycles) or "Id"
+        return "".join(cycles) or "Id($)"
 
 
-def Sort(s, f=None):
+def _sort_perm(order):
+    """The permutation taking positions in the sorted sequence to positions in the one given."""
+    n = len(order)
+    return Sym(n)._magma_coerce(MSeq(i + 1 for i in order)) if n else Perm(())
+
+
+def Sort(s, f=None, p=None):
+    # (Sort(~S), Sort(~S, ~p), Sort(~S, f) and Sort(~S, f, ~p): by reference, the last one the permutation)
+    rc = _REFCALL[0]
+    refs = rc[1] if rc is not None and rc[0] is globals().get("Sort") else ()
+    n = 1 + (f is not None) + (p is not None)
+    perm = len(refs) == 2 and refs == (0, n - 1)
+    if refs and refs != (0,) and not perm or p is not None and not perm:
+        raise _bad_types("Sort", [s, f, p][:n])
+    if perm:
+        # (the calls that f makes are none of them this one)
+        _REFCALL[0] = None
+        if n == 2:
+            f = None
+        out = _sort(s, f, True)
+        return RefK([out[0], _sort_perm(out[1])])
+    if refs:
+        _REFCALL[0] = None
+        return _sort(s, f, True)[0]  # (Sort(~S, f): no permutation asked for, nothing printed)
+    return _sort(s, f, False)
+
+
+def _sort(s, f, both):
+    """s sorted, by f if it isn't None: with `both` it and the order (the positions in s), else what Sort(S), Sort(S, f) return."""
     _complete(s, "Sort", more=() if f is None else (f,))
     items = list(s)
     if f is None:
         _no_made("Sort", items, one=True)
         _require_order(items, "Sort")
-        items = sorted(items, key=_matrix_sort_key(items))
+        key = _matrix_sort_key(items)
+        order = sorted(range(len(items)), key=(lambda i: items[i]) if key is None else lambda i: key(items[i])) if both else None
+        items = [items[i] for i in order] if both else sorted(items, key=key)
+        if both:
+            return _carry(MSet(items, kind="indexed", universe=_declared(s)) if isinstance(s, MSet) else MSeq(items, _declared(s)), s), order
         if isinstance(s, MSet):
             return _carry(MSet(items, kind="indexed", universe=_declared(s)), s)
         return _carry(MSeq(items, _declared(s)), s)
@@ -14769,13 +14801,12 @@ def Sort(s, f=None):
     order = sorted(range(len(items)), key=functools.cmp_to_key(lambda i, j: f(items[i], items[j])))
     if isinstance(s, MSet):
         # (an indexed set, without the permutation, as Magma's)
-        return _carry(MSet((items[i] for i in order), kind="indexed", universe=_declared(s)), s)
+        done = _carry(MSet((items[i] for i in order), kind="indexed", universe=_declared(s)), s)
+        return (done, order) if both else done
     # the permutation taking positions in the result to positions in s
     # (keeping a declared universe as the default sort does, CORR-CBA-2)
     done = _carry(MSeq((items[i] for i in order), _declared(s)), s)
-    if _REFCALL[0] is not None and _REFCALL[0][1] == (0,):
-        return done  # (Sort(~S, f): no permutation asked for, nothing printed)
-    return _multi([done, Perm(i + 1 for i in order)])
+    return (done, order) if both else _multi([done, _sort_perm(order)])
 
 
 def _index_of(name, s, x):
