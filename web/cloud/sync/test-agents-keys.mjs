@@ -874,6 +874,8 @@ try {
     const at = q.loads;
     await q.ev(`(window.asks = [], window.confirm = (t) => { asks.push(t); return false; }, true)`);
     await menu(q, "Sign out");
+    // (whether to sign out at all is asked before it)
+    await q.until(`(() => { const b = [...document.querySelectorAll("dialog.sbacct-ask[open] button")].find((x) => x.textContent === "Sign out"); b?.click(); return !!b; })()`, 30000);
     await q.until(`asks.length > 0`, 30000);
     const asks = await q.ev(`asks`), hook = `window.__sbAccountHooks.begun()`;
     ok((await q.ev(hook)) === true && (await a.ev(hook)) === false, "the page itself knows that something begun in q may still finish, and nothing in a");

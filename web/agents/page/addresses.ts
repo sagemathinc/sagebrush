@@ -9,7 +9,7 @@ import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, placeNames, resolve
 import { locations, onLocations, type FileLocation } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
 import { highlightMarkdown } from "../../notebook/highlight.js";
-import { chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
+import { chipFor, chipify, chipHtml, folderText, installChipCopy, markAddresses, paintChips, type ChipPlaces } from "../chips";
 import { mountAtMenu, type AtFile } from "../at-menu";
 import { toast } from "./dom";
 import { filesTree } from "./files";
@@ -21,7 +21,8 @@ import { mdMine } from "./render";
 import { closedOf } from "./pane";
 import { openFromSide, sideShows } from "./side";
 import { openInto, stillThere } from "./tabs";
-import { workspace } from "./state";
+import { current } from "./session";
+import { hostAgents, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The locations an address's place names, reachable by address. */
@@ -54,7 +55,10 @@ export async function openAddress(text: string): Promise<void> {
   let r: ReturnType<typeof resolve>;
   try { r = resolve(a); } catch (e) { toast(`Can't open ${text}: ${(e as Error).message}`, 5000); return; }
   const { loc, path, shown } = r, into = openInto();
-  if (loc.status() !== "online") { void loc.reach?.(); toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
+  const away = loc.status() !== "online";
+  if (away) void loc.reach?.();
+  // (offline, a file this browser keeps opens from that)
+  if (away && !(await loc.recent?.(path).catch(() => null))) { toast(`${loc.label} is ${loc.status() === "locked" ? "locked" : "offline"}: its files open when it's back`, 4000); return; }
   // (a place's own root, or a home folder: no folder lists it)
   if (path === "/" || path === "~") { toast(`${shown} is a folder`, 3000); return; }
   if (loc.kind === "browser") {
@@ -73,12 +77,23 @@ export async function openAddress(text: string): Promise<void> {
   // (another place's: its entry as its folder lists it, so a folder isn't opened as a file; where the listing can't be
   //  had, the file is opened as one and its view says what it finds)
   const parent = path.replace(/\/[^/]*$/, "") || (path.startsWith("~") ? "~" : "/");
-  const entry = await loc.list(parent).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
+  const entry = away ? undefined : await loc.list(parent).then((es) => es.find((x) => x.path === path) ?? null, () => undefined);
   if (entry === null) { toast(`${shown} isn't there`, 4000); return; }
   if (entry?.kind === "folder") { toast(`${shown} is a folder`, 3000); return; }
   if (!stillThere(into)) return;
   noteRecent(shown);
   openLocationFile(loc, entry ?? { path, kind: "file", size: 0, mtime_ms: 0, version: "" }, undefined, {}, into);
+}
+
+/** A file attached to a chat on a host: its line in the message has the path as the agent there reads it. It's a chip
+ *  too, of that host's address. */
+function attached(root: ParentNode, chat: string) {
+  if (!hostAgents?.has(chat)) return;
+  for (const code of root.querySelectorAll<HTMLElement>(".user code")) {
+    if (code.closest("pre, a, .sb-chip") || !/(^|\n)File: $/.test(code.previousSibling?.nodeValue ?? "")) continue;
+    const s = code.textContent ?? "", text = hostAgents.attachedAt(chat, s), addr = text ? tryParse(text) : null;
+    if (addr && opens(addr)) code.replaceWith(chipFor(addr, chipPlaces, s));
+  }
 }
 
 /** A file's address and its parsed form, if it has one here that opens it. */
@@ -131,7 +146,7 @@ function start() {
       if (now === was) return;
       was = now;
       const log = document.getElementById("log");
-      if (log) chipify(log, chipPlaces);
+      if (log) { attached(log, current().id); chipify(log, chipPlaces); }
       paintChips(document, chipPlaces);
     });
   };
@@ -196,5 +211,5 @@ if (uiNext()) {
   hooks.composerExtras.push(start);
   // (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
   //  rows alike)
-  hooks.entryNode.push((node) => chipify(node, chipPlaces));
+  hooks.entryNode.push((node, t) => { attached(node, t.id); chipify(node, chipPlaces); });
 }

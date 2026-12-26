@@ -148,6 +148,14 @@ try {
   await press(`dialog.use-dlg input[value="plan"]`);
   ok("HM-refused", await seen(`/Not changed: the disk is full/.test(${text("dialog.use-dlg")})`) && (await chosen()) === "default" && modeOf(A) === "default", "not taken by the host: said, and shown as it still is", await ev(text("dialog.use-dlg")));
   delete at["chat.set"];
+  // (while it's kept, the sheet stays as it is)
+  await pick("plan"); await pick("default");
+  { const high = `document.querySelector("dialog.use-dlg").offsetHeight`, h0 = await ev(high); let go; const gone = new Promise((r) => (go = r));
+    at["chat.set"] = async () => { await gone; };
+    await press(`dialog.use-dlg input[value="acceptEdits"]`); await until(`/Saving/.test(${text("dialog.use-dlg")})`, 5000);
+    const h1 = await ev(high); go(); delete at["chat.set"]; await until(`!/Saving/.test(${text("dialog.use-dlg")})`, 8000);
+    ok("HM-steady", h0 === h1 && h1 === await ev(high), "nothing moves while the host keeps it", [h0, h1, await ev(high)]); }
+  await pick("default");
   ok("HM-folder", /Its folder\s+~\/work\s+Change…/.test(await ev(text("dialog.use-dlg"))), "in such a mode it works in a folder, said", await ev(text("dialog.use-dlg .use-folder")));
   mkdirSync(join(home, "proj"));
   const folder = async (v) => { if (await ev(`document.querySelector(".use-folder form").hidden`)) await press(".use-folder .use-row button"); await ev(`(document.querySelector(".use-folder input").select(), true)`); await send("Input.insertText", { text: v }); await press(".use-folder button[type=submit]"); await until(`!/Saving/.test(${text("dialog.use-dlg")})`, 8000); };
@@ -247,6 +255,16 @@ try {
   ok("HM-reopened-folder", waited && await (async () => { for (let i = 0; i < 200 && !existsSync(join(home, "proj", "after.md")); i++) await sleep(25); return existsSync(join(home, "proj", "after.md")); })() && !existsSync(join(home, "work", "after.md")), "a folder set as the sheet was open again, the choice before it still on its way: the message runs there", [waited, H.chats.get(A).meta, await ev(text("dialog.use-dlg"))]);
   await idle(A); H.chats.set(A, { folder: "" });
 
+  // (in a chat longer than the page, at its end: the end stays in view over the card, and once it has gone)
+  {
+    const below = `(() => { const l = document.querySelector("#log"); return l.scrollHeight > l.clientHeight + 100 ? Math.round(l.scrollHeight - l.scrollTop - l.clientHeight) : "short"; })()`;
+    say(A, "A long paragraph of many words. ".repeat(120)); await idle(A); await until(`!/Working…/.test(${text("#log")})`); await sleep(300);
+    await ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(200);
+    say(A, "ask touch end"); await until(`!!document.querySelector("#host-approvals .apq")`); await sleep(300);
+    const over = await ev(below); await answer("Allow once"); await idle(A); await until(`!document.querySelector("#host-approvals")`); await sleep(300);
+    ok("HM-end", over < 5 && (await ev(below)) < 5, "a card in a long chat, at its end: what was said last stays in view", { over, after: await ev(below) });
+  }
+
   // (several, and a double press: the second of it is on the next card)
   say(A, "askhold touch h"); await waits(A, 3); await until(`document.querySelectorAll("#host-approvals .apq").length === 3`);
   let spot = await (async () => { const q = await button("Allow once"); await ev(`(document.querySelector('${q}').scrollIntoView({ block: "nearest" }), true)`); await sleep(500); return post(q); })();
@@ -277,6 +295,11 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await sleep(400);
   const fit = await ev(`(() => { const r = document.querySelector("#host-approvals").getBoundingClientRect(), e = document.querySelector("#editor").getBoundingClientRect(); return { allow: document.querySelector("#host-approvals .primary").getBoundingClientRect().bottom, bottom: r.bottom, left: r.left, right: r.right, top: r.top, editor: e.bottom, wide: document.documentElement.scrollWidth }; })()`);
   ok("HM-phone", fit.left >= 0 && fit.right <= 390 && fit.top >= 0 && fit.editor <= 780 && fit.wide <= 390 && fit.allow <= fit.bottom + 1, "on a phone it fits, its answers in sight, with the message box under it", fit);
+  // (a small phone with its keyboard up; a file its agent wrote before is open, over all of a phone: closed)
+  await ev(`(document.querySelector("#artifacts") && document.body.classList.contains("has-artifact") && document.querySelector("#artifacts #close")?.click(), true)`); await seen(`!document.body.classList.contains("has-artifact")`, 3000);
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(500);
+  const tight = await ev(`(() => { const at = (q) => document.querySelector(q).getBoundingClientRect(), box = at(".composer-wrap .composer"), list = at("#host-approvals"), pre = at("#host-approvals pre"), row = at("#host-approvals .clq-row"); const seen = (b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }; return { box: box.bottom, buttons: [...document.querySelectorAll("#host-approvals button")].map(seen), words: Math.round(Math.min(row.top, list.bottom) - Math.max(pre.top, list.top)), wide: document.documentElement.scrollWidth }; })()`);
+  ok("HM-phone-keyboard", tight.box <= 380 && tight.buttons.every(Boolean) && tight.words >= 36 && tight.wide <= 360, "…over a small phone's keyboard too: what it asks, every answer and the message box", tight);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
   // (by keyboard alone)
   await ev(`([...document.querySelectorAll("#host-approvals button")].find((b) => b.textContent === "Deny").focus(), true)`); await sleep(500);

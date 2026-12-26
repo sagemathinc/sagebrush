@@ -64,7 +64,7 @@ import { mountVersionStamp } from "../version";
 import { ATTACH_COPY, ATTACH_MAX, mountAttach } from "./attach";
 import { inGrant } from "../workspace/agent-grant";
 import "../tauri-ipc";
-import { agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
+import { agentKnown, agentTried, agentUi, checkOtherTab, mountPairing, wireConnBar } from "./page/connection";
 import { $, setText, toast } from "./page/dom";
 import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
@@ -80,7 +80,7 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
+import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -95,6 +95,7 @@ import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
 import { mountBoardPlace } from "./page/board";
 import "./page/activity";
+import "./page/usage";
 import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
@@ -102,11 +103,13 @@ import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
 import "./page/host-term";
+// (and its links to messages)
+import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { setNewHere, watchSidebarPress } from "./page/sidebar";
+import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
-import { LINUX_PROTO, STORE, draftOf, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
+import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
 // (the build this site serves, under the chat list, for whoever tests it: web/version.ts; first, before anything that
 // waits, so it shows even while the workspace opens; nothing where the site doesn't say)
@@ -252,7 +255,7 @@ const dictation = mountDictation({
     if ((draftOf || current().id) === conv) {
       editor.add(join(editor.value));
       putDraft(conv, editor.value);
-    } else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+    } else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); }
   },
   toast: (t, ms) => toast(t, ms),
 });
@@ -267,7 +270,7 @@ const addLine = (chat: string, line: string) => {
   // (what is there kept as it is, every space of it; the line after a blank line)
   const join = (v: string) => (v ? v + (v.endsWith("\n\n") ? "" : v.endsWith("\n") ? "\n" : "\n\n") : "") + line;
   if (draftOf === conv) { editor.add(join(editor.value), true); putDraft(conv, editor.value, true); }
-  else putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true);
+  else { putDraft(conv, join(draftsPending.get(conv) ?? readDrafts()[conv] ?? ""), true); renderSidebar(); } // (an empty chat with a draft is listed)
 };
 let mdBox: ReturnType<typeof mountMd> | null = null;
 mountToEnd();
@@ -321,13 +324,15 @@ if (mdWanted()) mdBox = mountMd(editor, $("#editor"), {
   } else $("#attach-add").onclick = attach;
 }
 for (const f of hooks.composerExtras) f($(".composer"));
+if (uiNext()) keepEnd();
 // (the page's slots for an addition's controls (page/hooks.ts start): the header's, in the place the next UI's header
 //  leaves free (no Use your own Claude or Connect Claude there): its actions on the right, before ☰ Artifacts (n) and
 //  the chat's ✕, as the prototype has 🔍 and Turns | Chat)
 if (hooks.start.length) {
   const headerTools = Object.assign(document.createElement("span"), { className: "top-tools" });
   headerTools.style.cssText = "display: inline-flex; align-items: center; gap: 8px";
-  $("#arts-top").before(headerTools);
+  // (the classic page's header has no room to spare for it, nor anything in it)
+  if (uiNext()) $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
@@ -506,6 +511,7 @@ async function openWorkspace(again = false): Promise<boolean> {
     // (the files here are an account's My files, and it isn't signed in (signed-in.ts))
     locked = (e as { code?: string })?.code === "locked";
   }
+  filesKnown();
   $("#connect").hidden = !workspace;
   $("#review").hidden = true;
   if (workspace) { stopReviewButton?.(); stopReviewButton = showWhenBranches(workspace, $("#review")); }
@@ -540,7 +546,7 @@ answerAgentsLive(() => pairing?.state === "granted", {
     if (id !== state.current && state.threads.some((t) => t.id === id)) { state.current = id; setOpenArtifact(lastOpen(current())); save(); renderAll(); }
   },
 });
-void checkOtherTab();
+const known = agentKnown(), tried = agentTried();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkOtherTab(); });
 // (the person's review of an agent's branches: in a dialog, its chunk fetched at the first click)
 $("#review").onclick = () => { if (workspace) void openReviewDialog(workspace.reviewHost(), new URL("../", import.meta.url)); };
@@ -607,9 +613,10 @@ mountLayout();
   if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
-//  come in the message box, and Enter send them)
+//  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
 if (!document.activeElement || document.activeElement === document.body) editor.focus();
-void firstDone(offered, () => { renderHeader(); renderComposer(); });
+// (on a slow line this browser's agents come late: half a minute at most, for what's sent meanwhile waits too)
+void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise((r) => setTimeout(r, 30_000))]), known]) : offered, () => { renderHeader(); renderComposer(); }, tried);
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
 //  was, so this changes the page only when the answer has changed)
 if (uiNext()) startLinuxMay();

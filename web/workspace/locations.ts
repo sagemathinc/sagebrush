@@ -83,6 +83,9 @@ export interface FileLocation {
   list(dir: string): Promise<LocationEntry[]>;
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read. */
   read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** the file as this browser last read or wrote it there, kept here (file-cache.ts): shown at once, then compared with
+   *  versions(); null: not kept. Never what the place has now. */
+  recent?(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string } | null>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it

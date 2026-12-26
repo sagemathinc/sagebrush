@@ -47,12 +47,12 @@ body.sbft:not(.wsfiles):has(.tex-page:not(.tex-embed)) .sb-files-toggle { color:
 body.sbft:not(.wsfiles):has(.tex-page:not(.tex-embed)) .sb-files-toggle:hover { background: rgba(255, 255, 255, .14); color: #fff; }
 body.sbft:not(.wsfiles):has(.tex-page:not(.tex-embed)) .sb-files-toggle:focus-visible { outline-color: #dfe8d8; }
 /* (beside the button, every page's top bar the same height, its name and title on the button's centre line) */
-body.sbft:not(.wsfiles) .tex-head, body.sbft:not(.wsfiles) .code-page .code-head, body.sbft:not(.wsfiles) [data-sbb="top"] { min-height: 48px; box-sizing: border-box; }
+body.sbft:not(.wsfiles) .tex-page:not(.tex-embedded) .tex-head, body.sbft:not(.wsfiles) .code-page .code-head, body.sbft:not(.wsfiles) [data-sbb="top"] { min-height: 48px; box-sizing: border-box; }
 .sb-files-toggle[hidden] { display: none; }
 body.sbft .sbfiles .fh { padding-left: calc(var(--sbft-w) + 4px); padding-top: 8px; min-height: 40px; box-sizing: border-box; }
 /* (the header's own word, beside the button, as claude.ai's name beside its toggle) */
 body.sbft .sbfiles .fh > b { font-size: 15px; font-weight: 650; }
-body.sbft:not(.wsfiles) .tex-head, body.sbft:not(.wsfiles) .code-page .code-head, body.sbft:not(.wsfiles) [data-sbb="top"] { padding-left: calc(var(--sbft-w) + 4px) !important; }
+body.sbft:not(.wsfiles) .tex-page:not(.tex-embedded) .tex-head, body.sbft:not(.wsfiles) .code-page .code-head, body.sbft:not(.wsfiles) [data-sbb="top"] { padding-left: calc(var(--sbft-w) + 4px) !important; }
 body.sbft .tex-back, body.sbft .code-files { display: none !important; }
 /* (a message a page puts at the top of the window, such as "This file isn't here any more") */
 body.sbft:not(.wsfiles) > p:first-child, body.sbft:not(.wsfiles) > .sb-files-toggle + p { margin-left: calc(var(--sbft-w) + 12px); }

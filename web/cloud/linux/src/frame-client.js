@@ -28,6 +28,8 @@
 //     clear      { chat }                the chat's agent forgets (a new session or thread at its next turn)
 //     result     { id, content: [{ type: "text", text } | { type: "image", data, mimeType }], isError }   a tool call's answer
 //     terminal   { }                     >_ : boot Linux if needed and show the terminal
+//     look       { light, colors }       how the page's terminals look: this one is drawn so, with no head of its own
+//                                        (colors: xterm's names for them, each #rrggbb)
 //   frame -> page:
 //     takes      { pictures: true }      this frame takes a message's pictures (said before ready; an older page, which
 //                                        doesn't know it, refuses it and sends none)
@@ -44,6 +46,7 @@
 //                                        the turn was running)
 //     catalog    { codex: [{ slug, name, efforts, isDefault, defaultEffort }] }   Codex's models, from Codex itself
 //     call       { id, chat, actor, name, args }   a guest's tool call, only a granted tool, only during that chat's turn
+//     dressed    { }                     the look was taken (only ever said in answer to one: an older page sends none)
 //     refused    { why }
 // The frame never offers the page a file read, an exec or a shell: the page reaches the guest only through turns.
 
@@ -188,7 +191,7 @@ const AGENTS = {
     },
     versionOf: (out) => out.trim().split(" ")[0],
     terminal: "claude; exec bash -l",
-    signIn: "Sign in below: choose a theme, then your Claude account, open the link, and paste the code here.",
+    signIn: "Sign in to Claude: choose a theme, then your account, open the link, and paste the code here.",
     signedInTest: "test -s ~/.claude/.credentials.json",
     firstAnswer: "the first answer takes about 20-30 s while Claude Code starts",
     env: CLAUDE_ENV,
@@ -205,7 +208,7 @@ const AGENTS = {
     },
     versionOf: (out) => (/(\d+\.\d+\.\d+)/.exec(out) ?? [, out.trim()])[1],
     terminal: "codex login status >/dev/null 2>&1 || codex login --device-auth; echo; echo 'Codex: chat in the Agents page, or run codex here.'; exec bash -l",
-    signIn: "Sign in below: open the link, sign in with your ChatGPT account and enter the code shown. (If ChatGPT refuses the code, turn on device code sign-in for Codex in ChatGPT's settings, then run `codex login --device-auth` here.)",
+    signIn: "Sign in to Codex: open the link, sign in with your ChatGPT account and enter the code shown. (If ChatGPT refuses the code, turn on device code sign-in for Codex in ChatGPT's settings, then run `codex login --device-auth` here.)",
     signedInTest: "test -s ~/.codex/auth.json",
     firstAnswer: "a message while Codex works steers it",
     env: CODEX_ENV,
@@ -233,6 +236,7 @@ const isPicture = (p) => keysAre(p, ["name", "mimeType", "data"]) && typeof p.na
   str(p.data, 2 << 20) && p.data.length % 4 === 0 && p.data.startsWith(p.mimeType === "image/png" ? "iVBORw0KGgo" : "/9j/") && /^[A-Za-z0-9+/]+={0,2}$/.test(p.data);
 const picturesOk = (o) => !Object.hasOwn(o, "pictures") || (Array.isArray(o.pictures) && o.pictures.length >= 1 && o.pictures.length <= 8 && o.pictures.every(isPicture) &&
   o.pictures.reduce((n, p) => n + p.data.length, 0) <= 8 << 20 && new Set(o.pictures.map((p) => p.name)).size === o.pictures.length);
+const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].flatMap((c) => [c, `bright${c[0].toUpperCase()}${c.slice(1)}`]);
 /** The rules for what the page sends (see the header). */
 const IN = {
   grant: (g) => keysAre(g, ["tools", "instructions"]) && str(g.instructions, 16384) && Array.isArray(g.tools) && g.tools.length <= 64 &&
@@ -249,6 +253,7 @@ const IN = {
       (keysAre(c, ["type", "text"]) && c.type === "text" && str(c.text, MAX_TEXT)) ||
       (keysAre(c, ["type", "data", "mimeType"]) && c.type === "image" && str(c.data, 2 << 20) && /^[A-Za-z0-9+/]+=*$/.test(c.data) && (c.mimeType === "image/png" || c.mimeType === "image/jpeg"))),
   terminal: (s) => keysAre(s, []),
+  look: (l) => keysAre(l, ["light", "colors"]) && typeof l.light === "boolean" && keysAre(l.colors, ["background", "foreground", "cursor", "selectionBackground"], ANSI) && Object.values(l.colors).every((c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)),
 };
 const ON = {
   grant: (g) => { grant = { tools: g.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), instructions: g.instructions }; },
@@ -263,7 +268,16 @@ const ON = {
   interrupt: (s) => handles.get(s.turn)?.interrupt(),
   clear: (s) => clearChat(s.chat),
   result: (r) => { const w = calls.get(r.id); if (w) { calls.delete(r.id); w({ content: r.content, ...(r.isError ? { isError: true } : {}) }); } },
-  terminal: () => { void may().then(bootLinux).then(() => show(true), (e) => failed(e)); },
+  // (a page with a look for it shows it itself as it asks: the person may have hidden it again meanwhile)
+  terminal: () => { void may().then(bootLinux).then(() => { if (!look) show(true); }, (e) => failed(e)); },
+  look: (l) => {
+    look = { light: l.light, colors: { ...l.colors } };
+    const st = document.documentElement.style;
+    st.setProperty("--bg", look.colors.background); st.setProperty("--ink", look.colors.foreground); st.colorScheme = look.light ? "light" : "dark";
+    document.body.classList.add("dressed");
+    if (xt) xt.options.theme = look.colors;
+    post({ dressed: {} });
+  },
 };
 function onPort(e) {
   const m = e.data, k = oneKey(m);
@@ -288,16 +302,20 @@ function listen() {
 }
 
 // ---- the panel: status, progress, the relay line, the terminal
-const say = (s) => { $("say").textContent = s; };
-function status(text, frac, short) {
-  say(text);
+/** The page's look, once it gave one; until then, and in a page that has none, the frame's own. */
+let look = null;
+const OWN_COLORS = { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" };
+/** `read`: the person has to read it, so it's here above the terminal also where the page's panel says how it's going. */
+const say = (s, read = false) => { $("say").textContent = s; document.body.classList.toggle("says", read); };
+function status(text, frac, short, read = false) {
+  say(text, read);
   const bar = $("bar");
   bar.parentElement.hidden = frac === null;
   if (frac !== null) bar.style.width = `${Math.round(frac * 100)}%`;
   post({ status: { text: String(text).slice(0, 2000), frac: frac === null ? null : Math.max(0, Math.min(1, frac)), short: String(short ?? "").slice(0, 80) } });
 }
 const show = (on) => post({ show: { on } });
-function failed(e) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start"); show(true); }
+function failed(e) { if (over) return; status(`Couldn't start: ${e?.message ?? e}`, null, "couldn't start", true); show(true); }
 
 // ---- the relay token and the asset session (as /linux/'s page): the site mints both for a signed-in, eligible account,
 // and says where the relay is
@@ -329,7 +347,7 @@ async function askSite() {
   if (over) throw new Error(over);
   $("term").style.visibility = "";
   // (the Debian image is read by Range after boot, under the session's cookie: both renewed before it lapses)
-  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => { if (!ENDS.has(err.message)) say(err.message); }), 5 * 60 * 1000); }
+  if (!refreshing) { refreshing = true; setInterval(() => relayToken().catch((err) => { if (!ENDS.has(err.message)) say(err.message, true); }), 5 * 60 * 1000); }
   return { relay: to.href, token: t.token };
 }
 /** Before anything of the person's goes to a Linux that is somebody's already (a message, a word to a running turn, its
@@ -354,6 +372,8 @@ const FIRST = `Sign in on ${APP} first, then try again.`;
 const ENDS = new Set([OFF, OTHER, OUT, FIRST]);
 const NETWORK = "Network: Sagebrush's relay. Connections stay encrypted end to end inside Linux; the relay sees only host names.";
 const net = (s) => { $("net").textContent = s; };
+/** Why there's no network, in the page's own panel, where the network line isn't shown: above the terminal, until there is one. */
+let lost = "";
 // (each connection to the relay takes a token of its own, asked for when it is made, so the site decides each time whether
 //  this account may; none is kept from before. The guest's network outlives a token,
 //  and the relay ends connections (idle, 6 hours, its own restart). The SDK's worker knows one address for good, so the
@@ -369,11 +389,11 @@ function answerDials() {
   if (dials) return;
   const ch = (dials = new BroadcastChannel(DIAL));
   ch.onmessage = async ({ data: m }) => {
-    if (m.up) return net(NETWORK);
+    if (m.up) { if (lost && $("say").textContent === lost) say(""); lost = ""; return net(NETWORK); }
     if (m.down) return m.down === 4403 ? turnedOff() : net("Network: not connected. It connects again when Linux next needs it.");
     if (!m.ask) return;
     try { ch.postMessage({ to: m.ask, ...await dialWith() }); }
-    catch (e) { if (!ENDS.has(e?.message)) net(String(e?.message ?? e)); ch.postMessage({ to: m.ask, no: true }); }
+    catch (e) { if (!ENDS.has(e?.message)) { net(lost = String(e?.message ?? e)); if (look) say(lost, true); } ch.postMessage({ to: m.ask, no: true }); }
   };
 }
 /** The site or the relay says this account may not, or it isn't the one signed in: said, to the page first (what waits
@@ -382,7 +402,7 @@ function answerDials() {
 function turnedOff(why = OFF) {
   post({ off: { why: why === OTHER ? "other" : why === OFF ? "off" : "out", text: why } });
   net(why);
-  status(why, null, "turned off");
+  status(why, null, "turned off", true);
   if (why !== OFF) $("term").style.visibility = "hidden";
   for (const t of [...turns.values()]) handles.get(t.id)?.interrupt("error", why);
   if (over) endLinux();
@@ -464,7 +484,25 @@ function holdDisk(name) {
 }
 
 // ---- Linux in this tab: booted once, at the first turn that needs an agent (or >_)
-let linux = null, xt = null, pty = null;
+let linux = null, xt = null, pty = null, watch = null;
+// (the page gives this frame the keyboard: it's the terminal's)
+addEventListener("focus", () => { if (document.activeElement === document.body || !document.activeElement) xt?.focus(); });
+/** On a touch screen, the keys its keyboard lacks (as web/term/xterm-view.ts has them). */
+const KEYS = [["Esc", "Escape", "\x1b"], ["Tab", "Tab", "\t"], ["^C", "Control+C", "\x03"], ["`", "Backtick", "`"], ["←", "Left arrow", "\x1b[D"], ["↑", "Up arrow", "\x1b[A"], ["↓", "Down arrow", "\x1b[B"], ["→", "Right arrow", "\x1b[C"]];
+function extraKeys() {
+  if ($("keys") || !matchMedia("(pointer: coarse)").matches) return;
+  const row = Object.assign(document.createElement("div"), { id: "keys" });
+  row.setAttribute("role", "toolbar"); row.setAttribute("aria-label", "Extra keys");
+  for (const [label, title, data] of KEYS) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, title });
+    b.setAttribute("aria-label", title);
+    // (never the focus from the terminal, so the phone's keyboard stays up)
+    b.addEventListener("pointerdown", (e) => e.preventDefault());
+    b.addEventListener("click", () => { void pty?.write(data); xt?.focus(); });
+    row.append(b);
+  }
+  $("term").after(row);
+}
 const T = { t0: 0 };
 const mark = (k) => (T[k] = ((performance.now() - T.t0) / 1000).toFixed(1));
 function bootLinux() {
@@ -482,17 +520,25 @@ function bootLinux() {
     const { Terminal } = await import(XTERM);
     // (a link the agent prints (its sign-in link): opened in a new tab from this origin, http and https only)
     const linkHandler = { activate: (_e, uri) => { try { const u = new URL(uri); if (u.protocol === "https:" || u.protocol === "http:") window.open(u.href, "_blank", "noopener,noreferrer"); } catch {} }, allowNonHttpProtocols: false };
-    xt = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "monospace", scrollback: 5000, theme: { background: "#0e1116" }, linkHandler });
+    // (tried again after a start that failed: that one's screen goes)
+    xt?.dispose(); watch?.disconnect();
+    // (as every terminal of the page's is: web/term/xterm-view.ts. A colour a program draws is shown at a readable contrast)
+    xt = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', scrollback: 5000, theme: look?.colors ?? OWN_COLORS, minimumContrastRatio: 4.5, linkHandler });
     xt.open($("term"));
+    extraKeys();
     try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {}
     // (Ctrl+C with text selected is the browser's copy; Ctrl+V is always the browser's paste)
     xt.attachCustomKeyEventHandler((e) => !(e.type === "keydown" && (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "v" || (e.key.toLowerCase() === "c" && xt.hasSelection()))));
     const fit = () => {
-      const r = $("term").getBoundingClientRect(), cell = xt._core?._renderService?.dimensions?.css?.cell;
+      const r = $("term").getBoundingClientRect(), p = getComputedStyle($("term")), cell = xt._core?._renderService?.dimensions?.css?.cell;
       const w = cell?.width || 7.8, h = cell?.height || 17;
-      xt.resize(Math.max(20, Math.floor((r.width - 8) / w)), Math.max(5, Math.floor((r.height - 8) / h)));
+      // (14: its scrollbar's)
+      xt.resize(Math.max(20, Math.floor((r.width - parseFloat(p.paddingLeft) - parseFloat(p.paddingRight) - 14) / w)), Math.max(5, Math.floor((r.height - parseFloat(p.paddingTop) - parseFloat(p.paddingBottom)) / h)));
     };
     fit();
+    watch = new ResizeObserver(fit);
+    watch.observe($("term"));
+    if (document.hasFocus()) xt.focus();
     xt.onData((d) => void pty?.write(d));
     xt.onResize(({ cols, rows }) => pty?.resize(cols, rows));
     status("Starting Linux…", 0.08, "starting Linux");
@@ -517,18 +563,19 @@ function bootLinux() {
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
     addEventListener("pagehide", save);
-    addEventListener("resize", fit);
     void vm.exec("bash", ["-c", "sed -i 's#http://deb.debian.org#https://deb.debian.org#g' /etc/apt/sources.list.d/debian.sources"], { user: "root" }).catch(() => {});
     // (each agent's own MCP command, its stdio served here; its calls go to the page under that agent's actor)
     for (const a of Object.values(AGENTS)) await vm.addCommand(a.mcp, (ctx) => mcpServe(ctx, a.actor));
     await terminal(vm, "exec bash -l", {});
-    status(`Linux is running (in ${T.boot} s).${mine ? "" : " Another tab has your Linux disk open: what changes here isn't kept."}`, null, "Linux running");
+    status(`Linux is running (in ${T.boot} s).${mine ? "" : " Another tab has your Linux disk open: what changes here isn't kept."}`, null, "Linux running", !mine);
     return vm;
   })().catch((e) => { linux = null; throw e; }));
 }
 /** The terminal's shell: `cmd` in a new pty (the one before ended). */
 async function terminal(vm, cmd, env) {
   try { pty?.kill?.("SIGKILL"); } catch {}
+  // (on a line of its own, not after the last shell's prompt)
+  if (xt.buffer?.active.cursorX) xt.write("\r\n");
   const me = pty = await vm.spawn("bash", ["-lc", cmd], { env, cols: xt.cols, rows: xt.rows });
   (async () => { const rd = me.output.getReader(); for (;;) { const { value, done } = await rd.read().catch(() => ({ done: true })); if (done) break; if (pty === me) xt.write(value); } })();
 }
@@ -561,8 +608,9 @@ function ensureAgent(id, t) {
     mark(id);
     const ver = agent.versionOf(v.stdout);
     const signedIn = async () => (await vm.exec("bash", ["-c", agent.signedInTest]).catch(() => ({ exitCode: 1 }))).exitCode === 0;
+    // (the keyboard is the page's to give, where it draws the window: the person may be typing elsewhere)
     // (its own sign-in in the terminal, here on the Linux origin: the turn waits for it)
-    const ask = () => { show(true); status(`${agent.product} ${ver} is running (Linux in ${T.boot} s). ${agent.signIn}`, null, `${agent.product}: sign in`); xt.focus(); };
+    const ask = () => { show(true); status(agent.signIn, null, `${agent.product}: sign in`, true); if (!look) xt.focus(); };
     while (!(await signedIn())) {
       if (!w.size) {
         if (ready.get(id) === p) ready.delete(id);
@@ -672,6 +720,8 @@ function toolOutcome(name, text, ok) {
 }
 
 // ---- the chat's turns: each one's events go to the page as { event: { turn, draft } }, ended once
+// (what a turn used, counted as the host's drivers count it: put here by gen-linux-client.mjs)
+// @meters
 const turns = new Map(); // chat -> its running turn (newTurn's t)
 const handles = new Map(); // turn id -> { steer, interrupt(outcome, message): "interrupted" (Stop) unless given }
 function newTurn(id, code, chat, agent) {
@@ -682,9 +732,12 @@ function newTurn(id, code, chat, agent) {
     // (lost: the steers the agent didn't take (what says it, of each): said lost once the turn has ended)
     // (cleared: the chat's clears when the turn was sent; a clear since then means its process and session or thread
     //  serve this turn only, never the chat's next one)
-    id, agent, emit, calls: new Map(), ended: false, done, lost: [], cleared: clears.get(chat) ?? 0,
+    // (used: says what it used, once, as it ends however it does; at: when it began, as its first event said)
+    id, agent, emit, calls: new Map(), ended: false, used: null, at: Date.now(), done, lost: [], cleared: clears.get(chat) ?? 0,
     end(outcome, message) {
       if (t.ended) return;
+      const e = usageEvent(t.used?.() ?? [], { duration_ms: Date.now() - t.at, paid: t.paid?.() });
+      if (e) emit(e);
       t.ended = true;
       post({ steerable: { turn: id, on: false } });
       if (message && outcome === "error") emit({ type: "turn_error", code, message: String(message).slice(0, 2000) });
@@ -796,8 +849,9 @@ async function startClaude(vm, t, id, model, effort) {
     let p;
     starting++;
     try { p = await vm.spawn(CLAUDE, args, { pty: false, env: CLAUDE_ENV }); } finally { starting--; wake(); }
-    me = { p, owner: null, pending: 0, idle: 0, key, chat: id, session: c.claudeSession, used: Date.now(), model: null, broken: false };
+    me = { p, owner: null, pending: 0, idle: 0, key, chat: id, session: c.claudeSession, used: Date.now(), model: null, broken: false, meter: new ClaudeMeter(!!c.claudeStarted), effort: null, paid: null, said: new Map() };
     live.add(me);
+    if (c.claudeStarted) query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => me.meter.totals(r?.session?.model_usage));
     readLines(p.stdout, (x) => claudeLine(me, x), () => { live.delete(me); if (procs.get(id) === me) procs.delete(id); me.owner?.end("error", "Claude Code stopped."); wake(); });
     void p.stderr?.cancel?.().catch?.(() => {});
     if ((clears.get(id) ?? 0) === t.cleared) { procs.set(id, me); continue; }
@@ -808,10 +862,31 @@ async function startClaude(vm, t, id, model, effort) {
     return me;
   }
 }
+// (each model's thinking level when none is chosen, as Claude Code said it here)
+const claudeLevels = () => { try { return JSON.parse(localStorage.getItem("lf-claude-levels") ?? "{}") || {}; } catch { return {}; } };
+/** Ask Claude Code something of itself: no turn of its own, and nothing waits for it. */
+let queries = 0;
+function query(me, request, then) {
+  const id = `frame-${++queries}`;
+  me.said.set(id, then);
+  writeBytes(me, new TextEncoder().encode(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n")).catch(() => {});
+}
+/** What the turn runs on, said when it's known and when it changes. */
+function runsOn(me, t) {
+  const e = { type: "turn_info", ...(okArg(me.model) ? { model: me.model } : {}), ...(okArg(me.effort) ? { effort: me.effort } : {}) }, s = JSON.stringify(e);
+  if (t && !t.ended && e.model && t.info !== s) { t.info = s; t.emit(e); }
+}
 function claudeLine(me, m) {
+  if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.said.get(id); me.said.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
+  me.meter.note(m);
+  if (m.type === "system" && m.subtype === "compact_boundary") untold(me.chat);
+  if (m.type === "rate_limit_event") me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
+  // (counted whether or not a turn waits for it: what Claude Code did between two turns is the next one's)
+  if (m.type === "result") me.meter.result(m, me.model, me.effort);
   const t = me.owner;
   if (m.type === "system" && m.subtype === "init") {
-    if (typeof m.model === "string") me.model = m.model.slice(0, 64);
+    if (typeof m.model === "string") { me.model = m.model.slice(0, 64); runsOn(me, t); }
+    if (typeof m.apiKeySource === "string") me.paid = m.apiKeySource !== "none" && m.apiKeySource !== "oauth" ? "key" : me.paid ?? "plan";
     // (only for the session it was started with: a cleared chat's new session is never marked started by the old one)
     const c = chatOf(me.chat); if (c.claudeSession === me.session && !c.claudeStarted) { c.claudeStarted = true; putChat(me.chat, c); }
   }
@@ -826,15 +901,6 @@ function claudeLine(me, m) {
   } else if (m.type === "user" && Array.isArray(m.message?.content)) {
     for (const c of m.message.content) if (c.type === "tool_result") t.finished(c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x) => x.text ?? "").join(""));
   } else if (m.type === "result") {
-    // (a result for each line written in the turn, the prompt and each steer: the turn's usage is their sum, sent as the
-    //  running total, since the chat keeps a turn's last usage)
-    if (m.usage) {
-      const u = (t.usage ??= { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 });
-      const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
-      u.input_tokens += n(m.usage.input_tokens); u.output_tokens += n(m.usage.output_tokens);
-      u.cache_read_tokens += n(m.usage.cache_read_input_tokens); u.cache_write_tokens += n(m.usage.cache_creation_input_tokens);
-      t.emit({ type: "turn_usage", usage: { ...u } });
-    }
     me.pending = Math.max(0, me.pending - 1);
     if (m.is_error) { release(me); t.end("error", String(m.result ?? m.subtype ?? "error")); }
     else if (me.pending === 0) { release(me); t.end("completed"); }
@@ -845,19 +911,35 @@ function claudeLine(me, m) {
 const pictureLabel = (p, i, all) => `Picture ${i + 1} of ${all.length} in the person's message: ${p.name}`;
 const userLine = (text, pictures = []) => new TextEncoder().encode(JSON.stringify({ type: "user", message: { role: "user", content: pictures.length ? [
   ...pictures.flatMap((p, i) => [{ type: "text", text: pictureLabel(p, i, pictures) }, { type: "image", source: { type: "base64", media_type: p.mimeType, data: p.data } }]), { type: "text", text }] : text } }) + "\n");
-function writeLine(me, text, pictures) {
-  const run = async () => { const w = me.p.stdin.getWriter(); try { await w.write(userLine(text, pictures)); } finally { w.releaseLock(); } };
+const writeLine = (me, text, pictures) => writeBytes(me, userLine(text, pictures));
+function writeBytes(me, bytes) {
+  const run = async () => { const w = me.p.stdin.getWriter(); try { await w.write(bytes); } finally { w.releaseLock(); } };
   const next = (me.writes ?? Promise.resolve()).then(run, run);
   me.writes = next.catch(() => {});
   return next;
 }
+/** What the agent of this chat runs as, for the end of the message it's given: once, and again when it's another, or when
+ *  what it was told may be gone (a clear, a compaction). `own`: the turn has a session the chat doesn't keep. */
+function runsNote(id, own, model, name, effort) {
+  const as = [model && (name && name !== model ? `${name} (${model})` : model), effort && `thinking level ${effort}`].filter(Boolean).join(", ");
+  const c = own ? {} : chatOf(id), had = c.told;
+  if (!as || had === as) return "";
+  if (!own) { c.told = as; putChat(id, c); }
+  return `\n\n---\n[You ${had === undefined ? "" : "now "}run as ${as}.]`;
+}
+const untold = (id) => { const c = chatOf(id); if (c.told !== undefined) { delete c.told; putChat(id, c); } };
+const ownSession = (id, t) => (clears.get(id) ?? 0) !== t.cleared;
+const claudeName = (id) => { const m = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id); return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id; };
 function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, pictures }) {
   const t = newTurn(tid, "claude", id, "claude");
   const model = claudeModel(wanted);
-  // (the thinking level Claude Code is started with, and only that one is reported: another is Claude Code's default)
+  // (the thinking level Claude Code is started with; with none, it says its own (get_settings), and that one is reported)
   const effort = CLAUDE_EFFORTS.includes(asked) ? asked : "";
-  t.emit({ type: "turn_info", model, ...(effort ? { effort } : {}) });
+  t.info = JSON.stringify({ type: "turn_info", model, ...(effort ? { effort } : {}) });
+  t.emit(JSON.parse(t.info));
   let mine = null;
+  t.used = () => mine?.meter.end(mine.model, mine.effort) ?? [];
+  t.paid = () => mine?.paid;
   (async () => {
     await same();
     if (t.ended) return;
@@ -869,8 +951,18 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     if (!t.ended) await may();
     if (t.ended) { release(mine); return; }
     t.steerable(true);
+    const me = mine;
+    query(me, { subtype: "get_settings" }, (r) => {
+      const a = r?.applied;
+      if (!a) return;
+      if (typeof a.model === "string") me.model ??= a.model.slice(0, 64);
+      me.effort = typeof a.effort === "string" ? a.effort.slice(0, 16) : null;
+      if (!effort && okArg(me.effort) && a.model === model) { const l = claudeLevels(); if (l[model] !== me.effort) try { localStorage.setItem("lf-claude-levels", JSON.stringify({ ...l, [model]: me.effort })); } catch {} }
+      runsOn(me, me.owner);
+    });
     mine.pending++;
-    await writeLine(mine, prompt, pictures);
+    const level = effort || claudeLevels()[model];
+    await writeLine(mine, prompt + runsNote(id, ownSession(id, t), model, claudeName(model), okArg(level) ? level : ""), pictures);
   })().catch((e) => {
     // (its stdin broken: the process isn't kept)
     if (mine?.owner === t) { if (procs.get(id) === mine) procs.delete(id); release(mine); }
@@ -909,13 +1001,16 @@ async function ensureCodex(vm, id, t) {
   const have = cleared() ? null : codexProcs.get(id);
   if (have && !have.dead) { try { await have.ready; } catch {} if (!have.dead && !have.stale && !cleared()) return have; }
   const p = await vm.spawn("bash", ["-c", 'cd ~ && exec "$0" "$@" app-server', CODEX, ...CODEX_OVERRIDES()], { pty: false, env: { ...CODEX_ENV, SB_CHAT: id } });
-  const me = { p, dead: false, next: 0, wait: new Map(), turn: null, thread: null, model: null, effort: null, errTail: "", writing: Promise.resolve(), starting: true, stale: false };
+  const me = { p, dead: false, next: 0, wait: new Map(), turn: null, thread: null, resumes: null, model: null, effort: null, moved: null, meter: new CodexMeter(), paid: null, errTail: "", writing: Promise.resolve(), starting: true, stale: false };
   const send = (msg) => (me.writing = me.writing.then(async () => { const w = p.stdin.getWriter(); try { await w.write(new TextEncoder().encode(JSON.stringify(msg) + "\n")); } finally { w.releaseLock(); } }));
   me.req = (method, params) => new Promise((resolve) => { const rid = ++me.next; me.wait.set(rid, resolve); send({ jsonrpc: "2.0", id: rid, method, params }).catch((e) => { me.wait.delete(rid); resolve({ error: { message: String(e?.message ?? e) } }); }); });
   me.note = (method, params) => send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) });
   readLines(p.stdout, (m) => {
     if (m.id !== undefined && !m.method && me.wait.has(m.id)) { me.wait.get(m.id)(m); me.wait.delete(m.id); return; }
     if (m.id !== undefined && m.method) { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported here" } }).catch(() => {}); return; }
+    const im = me.moved ?? me.model;
+    me.meter.note(m, me.thread ?? me.resumes, im ?? undefined, me.effort ?? defaultEffort(im) ?? undefined);
+    if (m.method === "model/rerouted" && m.params?.threadId === me.thread && okArg(m.params.toModel)) { me.moved = m.params.toModel; me.turn?.runsOn(); }
     me.turn?.onNote(m);
   }, () => {
     me.dead = true;
@@ -933,7 +1028,9 @@ async function ensureCodex(vm, id, t) {
     await me.note("initialized");
     const c = me.stale || cleared() ? {} : chatOf(id);
     const opts = { cwd: GUEST_HOME, approvalPolicy: "never", sandbox: "danger-full-access" };
-    let r = CODEX_THREAD_RE.test(c.codexThread ?? "") ? await me.req("thread/resume", { threadId: c.codexThread, ...opts, excludeTurns: true }) : null;
+    // (Codex speaks of a thread it goes on with as soon as it has it, before its answer is read here)
+    if (CODEX_THREAD_RE.test(c.codexThread ?? "")) me.resumes = c.codexThread;
+    let r = me.resumes ? await me.req("thread/resume", { threadId: me.resumes, ...opts, excludeTurns: true }) : null;
     if (!r || r.error) r = await me.req("thread/start", opts);
     if (r.error) throw new Error(r.error.message);
     const thread = r.result?.thread?.id;
@@ -941,6 +1038,14 @@ async function ensureCodex(vm, id, t) {
     me.thread = thread;
     if (okArg(r.result?.model)) me.model = r.result.model;
     if (okArg(r.result?.reasoningEffort)) me.effort = r.result.reasoningEffort;
+    // (which model it runs when none is chosen, and each one's own level: its list says it, whatever its catalog does)
+    void me.req("model/list", { includeHidden: true }).then((x) => {
+      const said = new Map((Array.isArray(x.result?.data) ? x.result.data : []).filter((m) => okArg(m?.model)).map((m) => [m.model, m]));
+      if (!codexModels.some((m) => said.has(m.slug))) return;
+      const next = codexModels.map((m) => { const s = said.get(m.slug); return s ? { ...m, isDefault: s.isDefault === true, defaultEffort: okArg(s.defaultReasoningEffort) ? s.defaultReasoningEffort : m.defaultEffort } : { ...m, isDefault: false }; });
+      if (JSON.stringify(next) !== JSON.stringify(codexModels)) { codexModels = next; post({ catalog: { codex: codexModels } }); }
+    });
+    void me.req("account/read", {}).then((x) => { const k = x.result?.account?.type; me.paid = k === "chatgpt" ? "plan" : k === "apiKey" ? "key" : null; });
     if (codexProcs.get(id) === me && !cleared()) { const k = chatOf(id); k.codexThread = thread; putChat(id, k); }
   })();
   try { await me.ready; }
@@ -958,8 +1063,14 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
   let mine = null, turnId = null, lastError = null;
   let early = [], steering = 0, ended = null;
   const followUps = [];
-  const used = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
-  let usedAny = false;
+  t.used = () => mine?.meter.sum.take() ?? [];
+  t.paid = () => mine?.paid;
+  let told = "";
+  const runsOn = () => {
+    const im = mine?.moved ?? mine?.model, ie = mine?.effort ?? defaultEffort(im);
+    const e = { type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) }, s = JSON.stringify(e);
+    if ((im || ie) && !t.ended && s !== told) { told = s; t.emit(e); }
+  };
   const label = (it) => it.type === "commandExecution" ? "shell" : it.type === "mcpToolCall" ? `${it.server ?? "mcp"}.${it.tool ?? "tool"}` : it.type === "fileChange" ? "edit" : it.type === "webSearch" ? "web_search" : it.type;
   const what = (it) => it.type === "commandExecution" ? String(it.command ?? "") : it.type === "mcpToolCall" ? JSON.stringify(it.arguments ?? {}) : it.type === "fileChange" ? JSON.stringify({ path: (it.changes ?? []).map((x) => String(x.path ?? "")).join(", ") }) : it.type === "webSearch" ? JSON.stringify(webArgs(it)) : "";
   function webArgs(it) {
@@ -976,15 +1087,12 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (st !== "completed") for (const f of followUps.splice(0)) t.lose(f.said);
     if (mine?.turn === hooks) mine.turn = null;
     if (mine?.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} }
-    if (usedAny) {
-      const cached = Math.min(used.cachedInputTokens, used.inputTokens);
-      t.emit({ type: "turn_usage", usage: { input_tokens: used.inputTokens - cached, output_tokens: used.outputTokens, cache_read_tokens: cached } });
-    }
     if (st === "completed") t.end("completed");
     else if (st === "interrupted") t.end("interrupted");
     else t.end("error", err ?? lastError ?? "Codex's turn failed.");
   };
   const hooks = {
+    runsOn,
     end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
     onNote(m) {
       if (t.ended) return;
@@ -994,6 +1102,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
       const it = pr.item;
       if (m.method === "item/started" && it && TOOLISH.has(it.type) && it.type !== "webSearch") t.started(it.id, label(it), what(it));
       else if (m.method === "item/completed" && it) {
+        if (it.type === "contextCompaction") untold(id);
         if (it.type === "agentMessage" && it.text) t.text(`codex:${mine?.thread ?? "t"}:${String(it.id).slice(0, 100)}`, it.text);
         else if (it.type === "reasoning") { const r = textOf(it.summary) || textOf(it.content); if (r) t.emit({ type: "thinking_delta", text: r }); }
         else if (TOOLISH.has(it.type)) {
@@ -1004,8 +1113,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
             : it.type === "webSearch" ? (hits ? `${hits.length} result${hits.length === 1 ? "" : "s"}\n` + hits.slice(0, 8).map((h) => [h?.title, h?.url].filter(Boolean).join(" ")).filter(Boolean).join("\n") : "") : what(it);
           t.finished(it.id, ok, out ?? "");
         }
-      } else if (m.method === "thread/tokenUsage/updated" && pr.tokenUsage?.last) { usedAny = true; for (const k of Object.keys(used)) used[k] += Number(pr.tokenUsage.last[k]) || 0; }
-      else if (m.method === "error" && pr.error?.message && !pr.willRetry) lastError = pr.error.message;
+      } else if (m.method === "error" && pr.error?.message && !pr.willRetry) lastError = pr.error.message;
       else if (m.method === "turn/completed" && pr.turn && pr.turn.id === turnId) { ended = { status: pr.turn.status, err: pr.turn.error?.message }; settle(); }
     },
   };
@@ -1023,6 +1131,7 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     const r = await mine.req("turn/start", { threadId: mine.thread, input: codexInput(text, pictures), ...(okArg(model) ? { model } : {}), ...(effort ? { effort } : {}) });
     if (r.error) return no(r.error.message);
     turnId = r.result?.turn?.id ?? null;
+    if (turnId) mine.meter.turns.add(turnId);
     if (!turnId) return no("Codex didn't start a turn");
     for (const said of carried) said(true);
     // (Codex keeps a turn's overrides for the thread's next turns)
@@ -1040,16 +1149,23 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (t.ended) return;
     mine = await ensureCodex(vm, id, t);
     if (t.ended) { if (mine.stale && !mine.turn) { mine.dead = true; try { mine.p.kill("SIGKILL"); } catch {} } return; }
-    // (what the turn runs with: the overrides given, else the thread's own (kept from its earlier turns), else the
-    //  catalog's defaults; a thinking level the model doesn't offer isn't sent)
-    const im = model || mine.model || codexModels.find((x) => x.isDefault)?.slug || null;
+    // (what the turn runs with: the overrides given, else what Codex runs by default, as the menu says, not what an
+    //  earlier turn chose, which Codex keeps for the thread; a thinking level the model doesn't offer isn't sent)
+    const usual = codexModels.find((x) => x.isDefault)?.slug, had = mine.model;
+    const im = model || usual || had || null;
+    if (!model && im && im !== had) model = im;
     const offered = codexModels.find((x) => x.slug === im)?.efforts;
     effort = okArg(wanted) && (!offered || offered.includes(wanted)) ? wanted : null;
     const kept = mine.effort && (!offered || offered.includes(mine.effort)) ? mine.effort : null;
-    const ie = effort || kept || defaultEffort(im);
-    if (im || ie) t.emit({ type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) });
+    if (!effort && defaultEffort(im) && kept !== defaultEffort(im)) effort = defaultEffort(im);
+    const ie = effort || kept;
+    // (Codex keeps a turn's overrides for the thread's next turns)
+    if (im) mine.model = im;
+    if (effort || kept) mine.effort = effort || kept;
+    mine.moved = null;
+    if (im || ie) { const e = { type: "turn_info", ...(im ? { model: im } : {}), ...(ie ? { effort: ie } : {}) }; told = JSON.stringify(e); t.emit(e); }
     mine.turn = hooks;
-    await start(prompt, shown);
+    await start(prompt + runsNote(id, ownSession(id, t), im, codexModels.find((x) => x.slug === im)?.name ?? im, ie), shown);
   })().catch((e) => t.end("error", ENDS.has(e?.message) ? e.message : `Couldn't reach Codex: ${e?.message ?? e}`));
   return {
     interrupt(outcome = "interrupted", message) {

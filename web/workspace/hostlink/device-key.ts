@@ -1,4 +1,4 @@
-// This browser's device key for its hosts (P1): the X25519 static key a host binds this browser's sessions to
+// This browser's device keys for its hosts (P1), one for each: the X25519 static key a host binds this browser's sessions to
 // (host/src/sessions.ts), the Noise channel's initiator key (host/src/link/channel.mjs).
 //
 // - Made by WebCrypto with `extractable: false` and kept as its CryptoKey pair in this origin's IndexedDB. Page scripts
@@ -11,19 +11,24 @@
 //   static key takes part in (with the host's static key, known from the pairing link, and with the host's ephemeral
 //   key, the first 32 bytes of message 2), and hands the core a key that gives back exactly those: noiseKey(peers).
 //   The core itself is unchanged.
-// - One key per origin (PROD and DEV are separate origins, so separate keys). Forgetting it (resetDeviceKey) makes
-//   this browser a new device to every host: each must pair it again. So does signing out (sign-out.ts), and a key
-//   being made when that comes isn't kept.
+// - A key per host, made as this browser first pairs with it (hostKey), so it ends with that host alone: forgetting the
+//   host deletes it, and a host that says it removed this browser is paired again with a new one (hosts.ts). A key a
+//   host has removed is never of use again. Hosts paired before each had its own share one key, till they're paired
+//   again. PROD and DEV are separate origins, so separate keys.
+// - Signing out (sign-out.ts) deletes them all, and a key being made when that comes isn't kept.
 
 import { DEVICE_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 const DB = DEVICE_DB;
 const STORE = "keys";
-const ID = "x25519";
+/** The key that hosts paired before each had its own share; a host's own has the host's id after it. */
+const SHARED = "x25519", idOf = (host?: string) => (host === undefined ? SHARED : `${SHARED}:${host}`);
 const ALG = { name: "X25519" } as const;
 
 /** Where the key pair is kept: IndexedDB in a page; a test passes its own (it must keep CryptoKey objects as they are). */
-export type KeyStore = { get(): Promise<CryptoKeyPair | undefined>; put(k: CryptoKeyPair): Promise<"put" | "exists">; clear(): Promise<void> };
+export type KeyStore = { get(): Promise<CryptoKeyPair | undefined>; put(k: CryptoKeyPair): Promise<"put" | "exists">;
+  /** delete it; with `was`: only if it's still that one (another tab may have made a new one) */
+  clear(was?: CryptoKeyPair): Promise<void> };
 
 /** The Noise core's key shape: the public key's 32 bytes, and the shared secret with a peer's public key. */
 export type NoiseKey = { readonly raw: Uint8Array; dh(peer: Uint8Array): Uint8Array | null };
@@ -35,6 +40,8 @@ export type DeviceKey = {
    *  not worked out gives null, so the core refuses the handshake. learn(peer) works one more out (the host's
    *  ephemeral key, once message 2 is here), before the core is given that message. */
   noiseKey(peers: Uint8Array[]): Promise<NoiseKey & { learn(peer: Uint8Array): Promise<void> }>;
+  /** Delete this key, and no newer one kept in its place. */
+  drop(): Promise<void>;
 };
 
 /** Whether this browser can make and use a non-extractable X25519 key. */
@@ -51,38 +58,48 @@ const NO_KEY = "this browser can't hold a Sagebrush device key (it needs WebCryp
 const SIGNED_OUT = "signed out";
 
 /** Another tab's sign-out was heard after this tab made the key kept as `made`: that key goes, and no other (this tab may
- *  hear it late, when this browser has paired anew), unless a host is remembered, which knows this browser by the key
- *  that's here. Read and deleted in one transaction, so a key kept meanwhile stays; the database isn't made for it. */
-function unmake(made: string) {
+ *  hear it late, when this browser has paired anew), unless a host is remembered that knows this browser by it.
+ *  Read and deleted in one transaction, so a key kept meanwhile stays; the database isn't made for it. */
+function unmake(made: string, host?: string) {
   const r = indexedDB.open(DB, 1);
   r.onupgradeneeded = () => { r.transaction!.abort(); };
   r.onerror = (e) => { e.preventDefault(); };
   r.onsuccess = () => {
-    const db = r.result, t = db.transaction(STORE, "readwrite"), s = t.objectStore(STORE), g = s.get(ID);
+    const db = r.result, t = db.transaction(STORE, "readwrite"), s = t.objectStore(STORE), g = s.get(idOf(host));
     t.oncomplete = t.onabort = () => db.close();
     g.onsuccess = () => {
       if (g.result?.made !== made) return;
-      try { if (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").length) return; } catch {}
-      s.delete(ID);
+      try { if (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]").some((r: { id?: string }) => host === undefined || r?.id === host)) return; } catch {}
+      s.delete(idOf(host));
     };
   };
 }
 
-function idbStore(epoch = linkEpoch()): KeyStore {
-  const open = () => new Promise<IDBDatabase>((resolve, reject) => {
+export function idbStore(host?: string, epoch = linkEpoch()): KeyStore {
+  const ID = idOf(host);
+  // (the database is made for a key to be kept in it, and never once signed out: a look while a sign-out deletes it would
+  //  leave an empty one after. Undefined: there is none)
+  const open = (make = false) => new Promise<IDBDatabase | undefined>((resolve, reject) => {
     const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore(STORE); };
+    let none = false;
+    r.onupgradeneeded = () => {
+      if (make && linkEpoch() === epoch) { r.result.createObjectStore(STORE); return; }
+      none = true;
+      r.transaction!.abort();
+    };
     r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error ?? new Error("IndexedDB failed"));
+    r.onerror = (e) => { if (none) { e.preventDefault(); resolve(undefined); } else reject(r.error ?? new Error("IndexedDB failed")); };
   });
   const req = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
   return {
     async get() {
       const db = await open();
+      if (!db) return undefined;
       try { return (await req(db.transaction(STORE, "readonly").objectStore(STORE).get(ID))) as CryptoKeyPair | undefined; } finally { db.close(); }
     },
     async put(k) {
-      const db = await open();
+      const db = await open(true);
+      if (!db) throw new Error(SIGNED_OUT);
       try {
         const s = db.transaction(STORE, "readwrite").objectStore(STORE);
         // (in the same transaction as the write: two tabs making a key at once can't both keep one)
@@ -92,14 +109,19 @@ function idbStore(epoch = linkEpoch()): KeyStore {
         const made = crypto.randomUUID();
         // (before the write, not after it: another tab's sign-out may be heard while it's under way, its deletion done
         //  before this database was opened here, and then only this takes the key back)
-        undoOnForget(() => unmake(made));
+        undoOnForget(() => unmake(made, host));
         await req(s.put({ publicKey: k.publicKey, privateKey: k.privateKey, made }, ID));
         return "put";
       } finally { db.close(); }
     },
-    async clear() {
+    async clear(was) {
       const db = await open();
-      try { await req(db.transaction(STORE, "readwrite").objectStore(STORE).delete(ID)); } finally { db.close(); }
+      if (!db) return;
+      try {
+        const s = db.transaction(STORE, "readwrite").objectStore(STORE);
+        if (was && ((await req(s.get(ID))) as { made?: string } | undefined)?.made !== (was as { made?: string }).made) return;
+        await req(s.delete(ID));
+      } finally { db.close(); }
     },
   };
 }
@@ -109,7 +131,15 @@ function isKeyPair(k: unknown): k is CryptoKeyPair {
   return !!p && p.privateKey?.algorithm?.name === "X25519" && p.publicKey?.algorithm?.name === "X25519" && p.privateKey.extractable === false;
 }
 
-/** This browser's device key: the one kept, else a new one made and kept. Fails plainly where WebCrypto X25519 is
+/** The key `host` knows this browser by: its own; else, for one that's `paired` already, the one shared by those paired
+ *  before each had its own; else a new one of its own. (`stores`: a test's) */
+export async function hostKey(host: string, paired: boolean, stores: (host?: string) => KeyStore = idbStore): Promise<DeviceKey> {
+  const own = stores(host);
+  if (paired && !isKeyPair(await own.get()) && isKeyPair(await stores().get())) return deviceKey(stores());
+  return deviceKey(own);
+}
+
+/** The device key in `store`: the one kept, else a new one made and kept. Fails plainly where WebCrypto X25519 is
  *  missing, or the key can't be kept (no fallback of any kind), and when a sign-out comes while a new one is made. */
 export async function deviceKey(store: KeyStore = idbStore()): Promise<DeviceKey> {
   const epoch = linkEpoch();
@@ -119,7 +149,9 @@ export async function deviceKey(store: KeyStore = idbStore()): Promise<DeviceKey
     try { made = (await crypto.subtle.generateKey(ALG, false, ["deriveBits"])) as CryptoKeyPair; } catch { throw new Error(NO_KEY); }
     if (made.privateKey.extractable !== false) throw new Error(NO_KEY);
     if (linkEpoch() !== epoch) throw new Error(SIGNED_OUT);
-    if ((await store.put(made)) === "exists") made = (await store.get()) as CryptoKeyPair;
+    await store.put(made);
+    // (as it's kept: another tab may have made one first)
+    made = (await store.get()) as CryptoKeyPair;
     if (!isKeyPair(made)) throw new Error("this browser's device key couldn't be kept");
     pair = made;
   }
@@ -139,10 +171,11 @@ export async function deviceKey(store: KeyStore = idbStore()): Promise<DeviceKey
       for (const peer of peers) await learn(peer);
       return Object.freeze({ raw: publicRaw, dh: (peer: Uint8Array) => known.get(hex(peer)) ?? null, learn });
     },
+    drop: () => store.clear(pair),
   });
 }
 
-/** Forget this browser's device key: every host must pair this browser again. */
+/** Forget the key that hosts paired before each had its own share: each of those must pair this browser again. */
 export async function resetDeviceKey(store: KeyStore = idbStore()): Promise<void> { await store.clear(); }
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");

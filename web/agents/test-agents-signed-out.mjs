@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { check } from "../../host/test/kit.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { startServe } from "../test-port.mjs";
 import { browser } from "./a14-cases.mjs";
 
@@ -137,7 +138,7 @@ try {
   await sleep(2500);
   ok(await R.ev(HID) && !(await R.ev("window.__shown")), "a page opened at that chat, signed out: never shown, not for a moment", (await R.ev(ALL)).slice(0, 400));
   await R.ev(`(document.getElementById("sb-hosts-btn")?.click(), true)`);
-  ok(await seen(R, `/Sign in to see/.test(document.querySelector("dialog.sb-hosts-dlg")?.innerText ?? "") && !/lab box/.test(${ALL})`, 4000), "…the list of hosts names none", said);
+  ok(await seen(R, `/^Your hosts[^]*Sign in to see[^]*Already a host/.test(document.querySelector("dialog.sb-hosts-dlg")?.innerText ?? "") && !/lab box/.test(${ALL})`, 4000), "…the list of hosts names none", said);
 
   who = "?";
   await R.go(`&chat=${chat}`);
@@ -154,18 +155,35 @@ try {
   await Q.go("&new=1");
   await Q.ev(`([...document.querySelectorAll("#threads button")].find((b) => /New chat/.test(b.textContent)), true)`);
   await Q.ev(`(window.__keep = true, window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
+  // (a terminal runs there, which the Activity window has listed)
+  {
+    const { client: C } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code });
+    await C.call("term.open", { id: "main", cols: 80, rows: 24 }); C.close();
+  }
+  await Q.ev(`(document.querySelector("#activity-btn").click(), true)`);
+  ok(await seen(Q, `/Terminals[^]*Shell[^]*on lab box/.test(document.querySelector("dialog.win[open]")?.innerText ?? "")`, 8000), "(Activity lists the terminal there)", said);
+  await Q.ev(`(document.querySelector('dialog.win [data-key="close"]').click(), true)`);
   // (the computers' list open over it, and a line at its foot that names a file of one)
   await Q.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
   ok(await seen(Q, `/lab box/.test(document.querySelector("dialog[open].sb-hosts-dlg")?.innerText ?? "")`, 5000), "(the list of hosts open there)", said);
   await Q.ev(`((t) => { t.textContent = "plan.txt on lab box"; t.hidden = false; return true; })(document.querySelector("#toast"))`);
+  await Q.ev(`(document.getElementById("new").click(), true)`);
+  ok(await Q.ev(`/lab box/.test(document.querySelector(".new-menu")?.innerText ?? "")`), "(and the menu for a new chat, which names it)", await Q.ev(`document.querySelector(".new-menu")?.innerText`));
   const hash = await Q.ev(`localStorage.getItem("sagebrush-signed-in")`);
   who = null;
   const n1 = Q.loads;
   await P.look();
   await sleep(500); await Q.send("Page.bringToFront");
   ok(await seen(Q, HID, 8000) && Q.loads === n1 && await Q.ev("window.__keep === true"), "a page that would lose something by loading again stays, without the chats", { said, all: (await Q.ev(ALL)).slice(0, 400) });
-  ok(!(await Q.ev(`!!document.querySelector("dialog[open]") || /plan\\.txt/.test(document.body.innerText)`)), "…and what was open over them, or said at its foot, is closed", await Q.ev(`document.querySelector("dialog[open]")?.innerText`));
+  ok(!(await Q.ev(`!!document.querySelector("dialog[open], .new-menu") || /plan\\.txt/.test(document.body.innerText)`)), "…and what was open over them, or said at its foot, is closed", await Q.ev(`document.querySelector("dialog[open]")?.innerText`));
   ok(await seen(Q, `!!document.querySelector(".sbacct-in")`, 5000), "…its place for the account says Sign in", said);
+  // (its button is there whenever something of this browser's own is open, a notebook say)
+  {
+    await Q.ev(`(window.__named = false, new MutationObserver(() => { if (/lab box/.test(document.body.innerText)) window.__named = true; }).observe(document.body, { childList: true, subtree: true, characterData: true }), document.querySelector("#activity-btn").click(), true)`);
+    await seen(Q, `!!document.querySelector("dialog.win[open]")`, 5000); await sleep(1000);
+    ok(!(await Q.ev(`window.__named || /lab box/.test(document.body.innerText)`)), "…and Activity, opened now, names nothing of the host, not for a moment", await Q.ev(`document.querySelector("dialog.win")?.innerText`));
+    await Q.ev(`(document.querySelector('dialog.win [data-key="close"]')?.click(), true)`);
+  }
   // (another tab has signed in: this page asks whose the hosts are, and that question alone is told that nobody is)
   const S = await tab("S");
   await S.send("Page.navigate", { url: `${origin}/agents/build.json` });

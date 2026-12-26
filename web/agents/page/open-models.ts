@@ -162,7 +162,7 @@ function drawForChat(t: { id: string }) {
   info.querySelector(".om-who")?.remove();
   const box = document.createElement("p");
   box.className = "om-who";
-  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; run(); }; return x; };
+  const b = (cls: string, text: string, run: () => void) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = () => { info.hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); run(); }; return x; };
   if (m) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
     box.append(b("om-who-change", "Change the model…", () => void chooseOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));

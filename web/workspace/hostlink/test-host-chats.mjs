@@ -10,9 +10,23 @@ import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
-import { HostChats, inShort, wokenBy } from "./host-chats.ts";
+import { lastExchanges } from "../../agents/chat-clone.ts";
+import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
+import { fieldsOf } from "../agent-chat/search.ts";
+import { modelsFrom } from "../../agents/page/runs-on.ts";
 
 const { ok, done } = check("host-chats");
+// ---- what a browser keeps of a host's answers: only so much
+{
+  const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
+  const all = Array.from({ length: 600 }, (_, i) => row(i)), big = keptList([...all, row(1000, "x".repeat(3e6)), ...Array.from({ length: 50 }, (_, i) => row(700 + i, "y".repeat(20_000)))]);
+  ok(keptList(all).length === 500 && keptList(all)[0].id === "c599" && all[0].id === "c0", "a host's list: its latest 500 chats are kept");
+  ok(JSON.stringify(big).length <= LIST_KEPT + 2 && big.length > 15 && !big.some((c) => c.id === "c1000"), "…and no more than so many characters, however long their titles: one too long alone takes no other's place", { rows: big.length, chars: JSON.stringify(big).length });
+  const m = { claude: { models: [{ slug: "a", name: "A", isDefault: true, defaultEffort: "low", efforts: ["low", "high"] }], efforts: ["low", "high"] }, codex: { models: [{ slug: "b", name: "B", efforts: ["low"] }], default: { model: "b", name: "B", effort: "low" } } };
+  ok(JSON.stringify(modelsFrom(m)) === JSON.stringify({ ...m, claude: { ...m.claude, models: [{ slug: "a", name: "A", efforts: ["low", "high"], isDefault: true, defaultEffort: "low" }] } }), "what a host's agents run on: kept as it says it", modelsFrom(m));
+  const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
+  ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
+}
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -40,8 +54,25 @@ try {
   const s1 = await C.send(id, "hello host");
   ok(s1.state === "started", "send: it starts a turn", s1);
   ok(await until(() => text(t) === "stub reply to: hello host" && turns(t)[0]?.state === "completed", 15_000), "the turn's reply arrives in the thread, and the turn completes", text(t));
+  {
+    const said = turns(t)[0].parts.find((p) => p.kind === "message"), began = (await client.call("chat.events", { conversation: id, after: 0 })).result.events.find((e) => e.params.event?.type === "message_revised");
+    ok(began && said.time === began.t, "each of the agent's messages has the time it was begun", [said, began]);
+  }
   ok(users(t).length === 1 && users(t)[0].text === "hello host" && users(t)[0].mode === "sent", "the person's message is in the thread, before the turn");
   ok(changed > 0, "each change is told to the page");
+  {
+    // (what's open beside the chat: its agent has it with the message, the person's words stay as they wrote them; and the
+    //  same again when the message had no answer and is sent once more)
+    const context = { open: [{ address: "/h/a.tex", kind: "LaTeX document", shown: true }] }, c = await C.create("claude", "beside"), u = await C.open(c.id);
+    await C.send(c.id, "look at this file", { context });
+    ok(await until(() => /look at this file[^]*shown beside this chat: "\/h\/a\.tex" \(LaTeX document\)/.test(text(u)), 15_000) && users(u)[0].text === "look at this file", "what's open beside the chat goes to the agent with the message, and isn't in it", [text(u), users(u)[0]?.text]);
+    const went = [], quiet = new HostChats({ call: async (method, params) => { went.push([method, params]); return method === "chat.send" ? { timeout: true } : {}; } }, {});
+    const r = await quiet.send(c.id, "and this", { context }); await quiet.sendAgain(c.id, r.id);
+    const sent = went.filter(([m]) => m === "chat.send").map(([, p]) => JSON.stringify(p.context));
+    ok(sent.length === 2 && sent.every((x) => x === JSON.stringify(context)), "…sent once more after no answer: with the same", sent);
+    const made = went.length; await quiet.answer(c.id, "q1", "that one", "m1", context);
+    ok(went.slice(made).some(([m, p]) => m === "chat.answer" && p.context === context), "…and with an answer to its question");
+  }
   ok(turns(t)[0].agent === "Claude Code", "the turn names the agent that ran it (Claude Code), never a demo's", turns(t)[0].agent);
 
   // ---- the same message again (its own id): harmless
@@ -209,6 +240,14 @@ try {
     await L.catchUp(kc.id);
     ok(again.join() === "A,B" && !L.unansweredAll().length, "…and by a page that was loaded again, from its kept copy", again);
     lost = false;
+    // (the host answered before this browser's copy was read: from the copy, only the files open beside the chat and the
+    //  tabs closed; what was opened since is after them)
+    const M = new HostChats(client), kept2 = structuredClone(K.kept(kc.id)), file = (id, path) => ({ id, name: path.slice(1), kind: "code", path, location: "machine:x" });
+    kept2.thread.artifacts.push(file("f1", "/one.py"), file("f2", "/two.py"), file("f3", "/three.py")); kept2.thread.closed = ["f1", "f3"]; kept2.thread.entries.length = 1;
+    await M.refresh(); const mt = await M.open(kc.id), n = mt.entries.length;
+    mt.artifacts.push(file("n1", "/new.py"), file("n3", "/three.py"));
+    M.adopt(kc.id, kept2);
+    ok(n > 1 && mt.entries.length === n && mt.artifacts.map((a) => a.id).join() === "f1,f2,n1,n3" && mt.closed.join() === "f1,f3", "a copy read after the host answered: the files open beside the chat come from it, what was said doesn't", [n, mt.entries.length, mt.artifacts.map((a) => a.id), mt.closed]);
   }
   // (its event heard before the send is given up on: it went)
   {
@@ -329,6 +368,36 @@ try {
   const tw = await W.open(wid);
   ok(tw.entries.length === 1 && tw.entries[0].marker === "woken" && tw.entries[0].mode === "note" && !tw.entries[0].receipt, "in the chat, a line once, whatever is said of it after; and no one else's message", tw.entries);
 
+  // ---- a wake that a new session answers, not the chat's agent
+  {
+    const id = "defghijklmnopqrs", fresh = { sensor: "s0123abcd", title: "disk", instructions: "Tidy." }, log = [];
+    const w = (method, params) => log.push({ seq: log.length + 1, t: log.length + 1, method, params: { conversation: id, ...params } });
+    const turn = (turn_id, messages, text) => [{ type: "turn_started" }, { type: "message_revised", message: `${turn_id}-1`, revision: 1 }, { type: "text_delta", message: `${turn_id}-1`, revision: 1, text }, { type: "turn_finished", outcome: "completed" }].forEach((event, i) => w("turn.event", { turn_id, ...(i ? {} : { messages }), event }));
+    const tidy = '[sensor s0123abcd "disk"] a fresh run of it says:\n  > 3 GB freed\n  > more';
+    w("chat.message", { id: "p1", author: "person", text: "Hello" }); turn("t1", ["p1"], "Hello to you.");
+    w("chat.message", { id: "h1", author: "host", text: wake, fresh }); turn("t2", ["h1"], "Tidied.");
+    log.splice(log.length - 1, 0, { ...log.at(-1), params: { ...log.at(-1).params, event: { type: "turn_meta", subject: "3 GB freed", priority: "low" } } }); log.forEach((e, i) => { e.seq = e.t = i + 1; });
+    w("chat.message", { id: "h2", author: "host", text: tidy }); turn("t3", ["h2"], "Good to know.");
+    const F = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log.filter((x) => x.seq > p.after), last: log.length } } : { result: { chats: [] } }) });
+    const t = await F.open(id), marks = t.entries.filter((e) => e.marker).map((e) => e.text), turns = t.entries.filter((e) => e.kind === "turn");
+    ok(marks[0] === 'New session for “disk "C"”: "at 91%", and 1 more' && marks[1] === "Woken by “disk”: 3 GB freed", "a new session's line says so; what it told the chat's agent is a wake", marks);
+    ok(turns.length === 3 && turns.map((x) => !!x.fresh).join() === "false,true,false", "…and its turn is known as its own", turns.map((x) => x.fresh));
+    ok(turns[1].meta?.subject === "3 GB freed" && turns[1].meta.priority === "low", "what an agent on a host says a turn is about: the list of turns has it", turns[1].meta);
+    const sum = lastExchanges(t, 9);
+    ok(sum.includes("Hello to you.") && !sum.includes("Tidied."), "a clone's summary leaves out what the chat's agent never had", sum);
+  }
+
+  // ---- what the host tells the person in a chat: a line across it, once, also when it's read again; never the agent's or
+  //      the person's message, and not found by a search, as on the host
+  {
+    const c = await C.create("claude", "told"), u = await C.open(c.id), said = "@builder's messages here are stopped. Turn them on again in Activity.";
+    H.chats.notice(c.id, said);
+    const line = (t) => t.entries.filter((e) => e.marker === "notice" && e.mode === "note" && e.text === said).length;
+    ok(await until(() => line(u) === 1, 5000) && u.entries.length === 1, "what the host tells the person is a line in the chat", u.entries);
+    const again = new HostChats(client, {});
+    ok(line(await again.open(c.id)) === 1 && ![...fieldsOf(u)].length, "…there when the chat is read again, and no search finds it as a message");
+  }
+
   // ---- a notification during a catch-up: asked again when it's done, so it isn't lost
   const conv = "abcdefghijklmnop";
   const ev = (seq, mid) => ({ seq, t: seq, method: "chat.message", params: { conversation: conv, id: mid, author: "person", text: mid } });
@@ -379,6 +448,15 @@ try {
   await Each.open(conv); silent.clear();
   await Each.recheck();
   ok(!Each.problem(conv), "…and one let go and opened again starts afresh", Each.problem(conv));
+  // (a message without an answer has its own too: one that's never settled takes none from another, sent later)
+  const gone = { "chat.send": { timeout: true }, "chat.events": { timeout: true } }, at = [];
+  const Own = new HostChats({ dated: true, call: (m, p) => { if (m === "chat.events") at.push(p.conversation); return Promise.resolve(gone[m] ?? { result: m === "chat.events" ? { events: [], last: 0 } : m === "chat.send" ? { state: "started" } : { chats: [{ id: conv }, { id: two }] } }); } });
+  await Own.send(conv, "one");
+  for (let i = 0; i < 5; i++) await Own.recheck();
+  await Own.send(two, "another");
+  delete gone["chat.send"]; delete gone["chat.events"]; at.length = 0;
+  await Own.recheck();
+  ok(await until(() => !Own.unansweredAll().some((x) => x.conversation === two && x.at !== undefined), 1000) && at.includes(two), "a message without an answer has its own looks: another's are none of its", { at, all: Own.unansweredAll() });
 
   // ---- a question in short: plain text, without the signs of its Markdown, and nothing else of it changed
   const short = [["May I **delete** the folder `old-results`? It has 40 files.\nMore.", "May I delete the folder old-results? It has 40 files."], ["Is 2**3 or x**2 + y**2 meant?", "Is 2**3 or x**2 + y**2 meant?"],

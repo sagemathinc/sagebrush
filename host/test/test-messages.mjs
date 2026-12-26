@@ -483,6 +483,7 @@ try {
       mkdirSync(join(root, "work"), { recursive: true });
       W.open = () => {
         W.chats = new Chats({ dir: join(root, "chats"), claude: { cwd: join(root, "work"), bin: () => join(STUBS, "claude"), privateDir: join(root, "private"), mcp: () => '{"mcpServers":{}}', system: "stub" }, codex: { cwd: join(root, "work"), bin: () => join(STUBS, "codex"), overrides: [] } });
+        W.chats.resume();
         W.M = openMessages({ dir: join(root, "messages"), chats: W.chats, retryMs: 3_600_000 });
       };
       W.close = () => { W.M.stop(); W.chats.stopAll(); };
@@ -514,11 +515,11 @@ try {
     ok(/^Delivered to @beta\.$/.test(W1.send(X)) && W1.given(X) === 2, "…and 20 s after its turn started, the same text is a new message");
     await W1.idle();
     W1.chats.send(W1.to, { id: "p2", text: "slow work" });
-    W1.send("dropped by the restart");
+    W1.send("waiting at the restart");
     W1.restart();
-    ok(/^Delivered to @beta\.$/.test(W1.send("dropped by the restart")), "a message still queued when the host stopped never ran: sent again, it goes");
+    ok(/already/.test(W1.send("waiting at the restart")), "a message still queued when the host stopped runs at its next start: sent again, it's there already");
     await W1.idle();
-    ok(W1.replies("dropped by the restart") === 1, "…once");
+    ok(W1.replies("waiting at the restart") === 1, "…once");
     W1.close();
 
     // r3-2: queued for longer than two minutes
@@ -563,12 +564,12 @@ try {
     renameSync(meta, meta + ".away"); W4.open();
     ok(/^Not delivered/.test(W4.send(X)), "queued, the host restarted, its conversation can't be opened: sent again, it says it wasn't delivered");
     W4.close(); renameSync(meta + ".away", meta); W4.open();
-    ok(/^Delivered/.test(W4.send(X)), "…and once it can be opened, it's delivered");
+    ok(/already|^Delivered/.test(W4.send(X)), "…and once it can be opened, it's delivered");
     await W4.idle();
     ok(W4.replies(X) === 1, "…once");
     W4.close();
 
-    // (one that started a turn of its own, the host gone before that turn logged anything: the restart drops it)
+    // (one that started a turn of its own, the host gone before that turn logged anything: it runs at the next start)
     const W6 = mk("r3-6");
     W6.send(X);
     W6.close();
@@ -577,7 +578,7 @@ try {
     W6.open();
     const dropped = W6.log().some((e) => e.method === "chat.receipt" && e.params.state === "dropped"), resent = W6.send(X);
     await W6.idle();
-    ok(dropped && /^Delivered to @beta\.$/.test(resent) && W6.replies(X) === 1, "given to its agent as the host died, dropped by the restart, sent again at once: it runs", resent);
+    ok(!dropped && /already/.test(resent) && W6.replies(X) === 1, "given to its agent as the host died: it runs at the next start, once, also when it's sent again at once", resent);
     W6.close();
 
     // (a resumed message that joined a queue, but the held list couldn't be written: the next try finds it queued)

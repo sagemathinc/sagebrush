@@ -13,6 +13,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { BUSY_FOR_MS, busyWait, isBusy } from "../share.ts";
 import PINS from "./pins.json";
 
 export type AgentKind = "claude" | "codex";
@@ -55,7 +56,9 @@ export function atLeast(a: string, b: string): boolean {
   return true;
 }
 
-const STATUS_MS = 20_000;
+/** How long a program may take to answer: on a busy machine the same answer comes, only later, so a slow one is never
+ *  taken for one that isn't there, or isn't signed in. Its version is asked again, once, before it's given up. */
+const STATUS_MS = 180_000, VERSION_MS = [60_000, 300_000];
 /** a program's output, or null if it couldn't run or took too long */
 function run(argv: string[], env?: Record<string, string>, timeout = STATUS_MS): { code: number | null; out: string; err: string } | null {
   try {
@@ -63,14 +66,20 @@ function run(argv: string[], env?: Record<string, string>, timeout = STATUS_MS):
     return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
   } catch { return null; }
 }
-async function runAsync(argv: string[], env?: Record<string, string>, timeout = STATUS_MS) {
-  try {
-    const p = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
-    const timer = setTimeout(() => { try { p.kill(9); } catch {} }, timeout);
-    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
-    clearTimeout(timer);
-    return { code: await p.exited, out, err };
-  } catch { return null; }
+/** The same, without holding up the host; late: it took too long. (a machine with no room for another process: tried again) */
+async function runAsync(argv: string[], env?: Record<string, string>, timeout = STATUS_MS): Promise<{ code: number | null; out: string; err: string; late?: true } | null> {
+  for (let tries = 0, t0 = Date.now(); ; tries++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const p = Bun.spawn(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
+      const late = new Promise<{ code: null; out: string; err: string; late: true }>((r) => { timer = setTimeout(() => { try { p.kill(9); } catch {} r({ code: null, out: "", err: "", late: true }); }, timeout); });
+      const said = (async () => { const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]); return { code: await p.exited, out, err }; })();
+      return await Promise.race([said, late]);
+    } catch (e) {
+      if (!isBusy(e) || Date.now() - t0 > BUSY_FOR_MS) return null;
+      await new Promise((r) => setTimeout(r, busyWait(tries)));
+    } finally { clearTimeout(timer); }
+  }
 }
 
 /** What a program's status command says: signed in or not, and who as, in words made here and never the program's line as
@@ -109,7 +118,7 @@ export type ProgramsOptions = {
   /** a program was installed, whoever waits for it (nobody may, any more) */
   installed?: (k: AgentKind) => void;
   /** shorter times (tests) */
-  stallMs?: number; retryMs?: number;
+  stallMs?: number; retryMs?: number; versionMs?: number[];
 };
 
 export function agentPrograms(o: ProgramsOptions) {
@@ -143,13 +152,24 @@ export function agentPrograms(o: ProgramsOptions) {
     if (f) found.set(k, f);
     return f;
   };
-  /** The program to run for `k`, if there is one fit to use now. */
+  /** The program to run for `k`, if that's known without running anything. */
+  function known(k: AgentKind): Found | null { const r = look(k); return r && "f" in r ? fit(k, r, null) : null; }
+  /** The program to run for `k`, if there is one fit to use now. (One on the PATH is asked its version here and now: what
+   *  the host does while it serves asks findAsync first.) */
   function find(k: AgentKind): Found | null { const r = look(k); return fit(k, r, r && "onPath" in r ? versionOf(r.onPath) : null); }
   /** The same, without holding up the host while a program on the PATH says its version (asked once at a time). */
   function findAsync(k: AgentKind): Promise<Found | null> {
     const r = look(k);
     if (!r || "f" in r) return Promise.resolve(fit(k, r, null));
-    const p = finding.get(k) ?? runAsync([r.onPath, "--version"], undefined, 15_000).then((x) => fit(k, look(k) ?? r, versionIn(x?.out))).finally(() => finding.delete(k));
+    const p = finding.get(k) ?? (async () => {
+      let x: Awaited<ReturnType<typeof runAsync>> = null;
+      for (const ms of o.versionMs ?? VERSION_MS) {
+        x = await runAsync([r.onPath, "--version"], undefined, ms);
+        if (!x?.late) break;
+        o.log(`[agents] ${NAMES[k]} took more than ${Math.round(ms / 1000)} s to say its version`);
+      }
+      return fit(k, look(k) ?? r, versionIn(x?.out));
+    })().finally(() => finding.delete(k));
     finding.set(k, p);
     return p;
   }
@@ -292,7 +312,7 @@ export function agentPrograms(o: ProgramsOptions) {
   async function signOutAsync(k: AgentKind, env: Record<string, string> = {}): Promise<boolean> {
     const f = await findAsync(k);
     if (!f || f.how === "given") return false;
-    const r = await runAsync(k === "claude" ? [f.bin, "auth", "logout"] : [f.bin, "logout"], env, 30_000);
+    const r = await runAsync(k === "claude" ? [f.bin, "auth", "logout"] : [f.bin, "logout"], env);
     signedIn.delete(cacheKey(k, env));
     if (r?.code === 0) return true;
     const st = await runAsync(statusArgv(k, f.bin), env);
@@ -307,6 +327,6 @@ export function agentPrograms(o: ProgramsOptions) {
   const forget = (k: AgentKind) => { found.delete(k); for (const key of [...signedIn.keys()]) if (key.startsWith(k + "|")) signedIn.delete(key); };
   /** The host stops: so does a download, what came of it kept for the next start. */
   const stop = () => ending.abort();
-  return { find, findAsync, install, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
+  return { known, find, findAsync, install, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
 }
 export type AgentPrograms = ReturnType<typeof agentPrograms>;

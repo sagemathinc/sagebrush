@@ -18,9 +18,9 @@ import { join } from "node:path";
 import { startHost } from "../../../host/src/main.ts";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
 import { deviceKey } from "./device-key.ts";
-import { b64u, clocks, connectHost, hello, OLD_MS } from "./host-client.ts";
+import { b64u, clocks, connectHost, hello, LATE, OLD_MS } from "./host-client.ts";
 import { claim, fates, readSent, shareFate, writeSent } from "./sent-record.ts";
-import { HostChats, RESEND_MS, UNSURE_CHARS, UNSURE_MAX } from "./host-chats.ts";
+import { HostChats, RESEND_MS, toldWords, UNSURE_CHARS, UNSURE_MAX } from "./host-chats.ts";
 
 const { ok, done } = check("host-frozen");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,7 +61,7 @@ async function page({ ms = 1500, old = false, on = {}, kept } = {}) {
     },
     get dated() { return !P.old && !!P.client?.dated; },
   };
-  P.chats = new HostChats(P.caller, { landed: (_c, t) => P.took.push(["landed", t]), unsent: (_c, t) => P.took.push(["unsent", t]), begun: (_c, t) => P.took.push(["begun", t]), old: (_c, t) => P.took.push(["old", t]), back: (_c, t) => P.boxed.push(t), ...on });
+  P.chats = new HostChats(P.caller, { landed: (_c, t) => P.took.push(["landed", t]), unsent: (_c, t) => P.took.push(["unsent", t]), begun: (_c, t, _theirs, was) => P.took.push([was, t]), old: (_c, t) => P.took.push(["old", t]), back: (_c, t) => P.boxed.push(t), ...on });
   P.open = async () => {
     const up = await connectHost(at, { device, onNotify: (m, p) => P.chats.notify(m, p), onClose: () => { P.client = null; } });
     if (!up.client) throw new Error(`no connection: ${JSON.stringify(up)}`);
@@ -129,6 +129,36 @@ try {
     await idle(c.id);
     P.drop();
   }
+  // ---- the same connection answers again: what isn't sure is looked into there
+  {
+    const P = await page(), c = await P.chats.create("claude"), t = await P.chats.open(c.id);
+    P.line.freeze();
+    const r = await P.chats.send(c.id, "on the same line");
+    P.line.thaw(); await sleep(300);
+    ok("unsure" in r && !said(c.id).length, "held up too long, then delivered on the connection that's still open: not done", said(c.id));
+    await P.chats.recheck(); await P.chats.recheck();
+    ok(await until(() => said(c.id).length === 1, 5000), "looked into: it goes again");
+    await idle(c.id); await sleep(100);
+    ok(said(c.id).length === 1 && turnsIn(c.id) === 1 && user(t, "on the same line").length === 1 && !user(t, "on the same line")[0].doubt, "…and runs once, in the chat once", said(c.id));
+    P.calls.length = 0;
+    await P.chats.recheck();
+    ok(!P.calls.length, "with nothing unsure, nothing is asked", P.calls);
+    // (taken back before the line answers again)
+    P.line.freeze();
+    const q = await P.chats.send(c.id, "not this one"), back = P.chats.takeBack(c.id, q.id);
+    await sleep(6300);
+    ok((await back).was === "later", "(taken back, and the host can't say)");
+    P.line.thaw();
+    await P.chats.recheck(); await sleep(400);
+    ok(!P.chats.takenAll().length && !said(c.id).includes("not this one"), "taken back, and then the line answers: the host is told, and it never runs", said(c.id));
+    // (a host that's there but never says: not asked over and over)
+    P.chats.keepTaken(c.id, "x", "m-never");
+    const real = P.client.call; let n = 0;
+    P.client = { ...P.client, call: async (m, x, ms) => (m === "chat.cancel" ? (n++, { timeout: true }) : real(m, x, ms)) };
+    for (let i = 0; i < 8; i++) await P.chats.recheck();
+    ok(n === 3, "one it never gets an answer about: asked a few times, not for ever", n);
+    P.drop();
+  }
   // ---- delivered while its sender still waits, elsewhere cancelled: a cancel that comes by another connection first
   {
     const P = await page({ ms: 8000 }), Q = await page(), c = await P.chats.create("claude");
@@ -166,12 +196,31 @@ try {
     const b = await P.chats.takeBack(c.id, r.id);
     P.chats.notify = say;
     await P.open(); await P.chats.resume();
-    ok(b?.was === "later" && await until(() => box(P) === "begun:it runs,landed:it runs", 3000) && user(t, "it runs").length === 1, "taken back too late: the person is told it had begun, it's in the chat, and its words leave the box", box(P));
+    ok(b?.was === "later" && await until(() => /^landed:it runs,(begun|ran):it runs$/.test(box(P)), 3000) && user(t, "it runs").length === 1, "taken back too late: the person is told it had begun, it's in the chat, and its words leave the box", box(P));
+    P.drop();
+  }
+  // (whether its turn runs still: Stop is named only then)
+  {
+    const P = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    const real = P.client.call;
+    P.client = { ...P.client, dated: true, call: async (m, p, ms) => { const r = await real(m, p, ms); return m === "chat.send" ? { timeout: true } : r; } };
+    const say = P.chats.notify.bind(P.chats);
+    for (const still of [true, false]) {
+      const words = still ? "it runs on" : "it ran";
+      if (still) writeFileSync(process.env.STUB_HOLD, words);
+      P.chats.notify = () => {}; // (the page hasn't heard of it)
+      const r = await P.chats.send(c.id, words);
+      if (still) await until(() => H.chats.list().find((x) => x.id === c.id)?.running, 5000); else await idle(c.id);
+      const b = await P.chats.takeBack(c.id, r.id);
+      P.chats.notify = say;
+      ok("unsure" in r && b?.was === (still ? "begun" : "ran") && /Stop/.test(toldWords("lab", b.was)) === still, `taken back once it had begun, its turn ${still ? "still running: Stop ends it" : "over: nothing said of Stop"}`, [r, b]);
+      rmSync(process.env.STUB_HOLD, { force: true }); await idle(c.id); await P.chats.resume();
+    }
     P.drop();
   }
   // ---- the same message twice, by a frozen connection and a new one
   {
-    const P = await page({ ms: 9000 }), Q = await page(), c = await P.chats.create("claude");
+    const P = await page({ ms: 9000 }), Q = await page({ ms: 9000 }), c = await P.chats.create("claude");
     P.line.freeze();
     const p = P.client.call("chat.send", { conversation: c.id, id: "m-twice", text: "twice" }, 9000);
     await sleep(100);
@@ -234,6 +283,32 @@ try {
     await Q.open(); await Q.chats.open(c.id); await Q.chats.resume();
     ok(await until(() => said(c.id).length === 2, 20_000) && said(c.id).join() === "step one,step two", "…and they go in that order", said(c.id));
     await idle(c.id); Q.drop();
+  }
+  // (…the host held up as it takes the first, so that the second comes too late to be done)
+  {
+    const P = await page({ ms: 700 }), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    P.line.freeze();
+    await P.chats.send(c.id, "step one");
+    void P.chats.send(c.id, "step two");
+    await sleep(100);
+    const Q = await reloaded(P), send = H.chats.send, late = [];
+    await Q.open();
+    const { call } = Q.client;
+    Q.client = { ...Q.client, dated: true, call: async (m, ...a) => { const r = await call(m, ...a); if (r.error?.code === LATE) late.push(a[0].text); return r; } };
+    H.chats.send = function (...a) { H.chats.send = send; const t0 = performance.now(); while (performance.now() - t0 < 600); return send.apply(this, a); };
+    await Q.chats.open(c.id);
+    ok(await until(() => said(c.id).length === 2, 5000) && said(c.id).join() === "step one,step two" && late.join() === "step two" && !box(Q).includes("unsent"), "one that came too late to a busy host goes again by itself, after the one before it", [said(c.id), late, Q.took]);
+    await idle(c.id); Q.drop();
+  }
+  // (…each time)
+  {
+    const P = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    const { call } = P.client; let n = 0;
+    P.client = { ...P.client, dated: true, call: async (m, ...a) => (m === "chat.send" ? (n++, { error: { code: LATE, message: "it came too late" } }) : call(m, ...a)) };
+    P.chats.unanswered(c.id, "always late", "m-late", Date.now());
+    await P.chats.catchUp(c.id); await until(() => P.boxed.length, 5000); await sleep(200);
+    ok(n === 3 && P.boxed.join() === "always late" && !said(c.id).length, "one that comes too late each time: three times, then it's the person's again", [n, P.boxed]);
+    P.drop();
   }
   // (…the first of them too old to go by itself)
   {
@@ -377,9 +452,10 @@ try {
     {
       const { l, c, id, boxes } = await tabs(n, "too late for that"), [A, ...others] = l;
       await Promise.all(others.map((T) => up(T, c))); await until(() => said(c).length, 3000); await idle(c);
-      ok((await A.chats.takeBack(c, id))?.was === "later", "(taken back in the one that isn't connected, once another sent it)");
-      await up(A, c); await until(() => A.took.length > 1, 5000); await sleep(100);
-      ok(said(c).join() === "too late for that" && turnsIn(c) === 1 && box(A).split(",").sort().join() === "begun:too late for that,landed:too late for that" && !others.some((T) => T.boxed.length || box(T)), `sent again by ${n - 1} of ${n} pages, then taken back in the last: it ran once, and the person is told so, there`, [said(c), l.map(box), boxes()]);
+      const r = await A.chats.takeBack(c, id);
+      ok(r?.was === "ran" && !A.boxed.length && A.chats.unansweredAll().map((x) => x.id).join() === id && !A.chats.takenAll().length && fates().get(id) === "there", "taken back in the one that isn't connected, once another sent it: said at once that it had begun, and it stays in the chat, not in the box", [r, A.boxed, readSent()]);
+      await up(A, c); await until(() => !A.chats.unansweredAll().length, 5000); await sleep(300);
+      ok(said(c).join() === "too late for that" && turnsIn(c) === 1 && !boxes().length && !l.some(box) && user(A.chats.thread(c), "too late for that").length === 1 && !A.chats.unansweredAll().length && !withdrawals(c).length, `sent again by ${n - 1} of ${n} pages, then taken back in the last: it ran once, and is once in its chat`, [said(c), l.map(box), boxes()]);
       for (const T of l) T.drop();
     }
     // (nobody took it back)
@@ -403,7 +479,7 @@ try {
       const [r, s] = both ? await Promise.all([A.chats.takeBack(c, id), B.chats.sendAgain(c, id)]) : [await A.chats.takeBack(c, id), await B.chats.sendAgain(c, id)];
       await idle(c); await sleep(200);
       const ran = said(c).length;
-      if (both) ok(ran ? ran === 1 && r?.was === "begun" && turnsIn(c) === 1 : r?.was === "back" && s?.state !== "started", "sent again in one page as it's taken back in another: the host decides, and the person is told that", [r, s, said(c)]);
+      if (both) ok(ran ? ran === 1 && ["begun", "ran"].includes(r?.was) && turnsIn(c) === 1 : r?.was === "back" && s?.state !== "started", "sent again in one page as it's taken back in another: the host decides, and the person is told that", [r, s, said(c)]);
       else ok(!ran && s === null && r?.was === "back", "taken back in one page, then sent again in another: it isn't", [r, s, said(c)]);
       ok(boxes().join() === "yes and no", "…its words in one box", boxes());
       for (const T of l) T.drop();
@@ -547,14 +623,16 @@ try {
     ok(!box(P) && user(t, "of an older host")[0]?.doubt === true, "an older host: one that isn't in its log stays in doubt, for it may still come", box(P));
     const b = await P.chats.takeBack(c.id, "m-before");
     ok(b?.was === "old" && P.calls.some(([m]) => m === "chat.cancel"), "…taken back: the host is asked all the same, and the person told it may still run", b);
-    // (a moment ago, over a connection that froze: nothing goes there by itself)
+    // (a moment ago, over a connection that froze: a new one, and the same one answering again)
     P.line.freeze();
-    const u = await P.chats.send(c.id, "just now");
+    const u = await P.chats.send(c.id, "just now"), line = P.line;
     P.drop(); await P.open(); P.calls.length = 0;
-    await P.chats.resume(); await P.chats.catchUp(c.id); await sleep(200);
-    ok("unsure" in u && !P.calls.some(([m]) => m === "chat.send") && P.chats.inDoubt(c.id, u.id) && user(t, "just now")[0]?.doubt === true && !box(P) && !said(c.id).length, "…one from a moment ago isn't sent again by itself: in doubt, in sight", { calls: P.calls, said: said(c.id) });
-    ok((await P.chats.sendAgain(c.id, u.id))?.state === "started" && said(c.id).join() === "just now", "…it goes when the person says so");
-    await idle(c.id);
+    await P.chats.resume(); await P.chats.recheck(); await P.chats.catchUp(c.id); await sleep(200);
+    ok("unsure" in u && !P.calls.some(([m]) => m === "chat.send") && P.chats.inDoubt(c.id, u.id) && user(t, "just now")[0]?.doubt === true && !box(P) && !said(c.id).length, "…one from a moment ago isn't sent again by itself either: in doubt, in sight", { calls: P.calls, said: said(c.id) });
+    const again = await P.chats.sendAgain(c.id, u.id);
+    ok(again?.state === "started" && said(c.id).join() === "just now", "…it goes when the person says so", { again, said: said(c.id) });
+    await idle(c.id); line.thaw(); await sleep(300);
+    ok(turnsIn(c.id) === 1 && user(t, "just now").length === 1 && !user(t, "just now")[0].doubt, "…and runs once", said(c.id));
     // (taken back while it's away: once it's there, the person hears that it can't, once; and that it ran after all)
     P.line.freeze();
     const w = await P.chats.send(c.id, "back, too late"); P.drop();

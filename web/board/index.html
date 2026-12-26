@@ -23,11 +23,17 @@
   #board.sbb-present { bottom: 0; }
   /* (the terminal's dock open, web/shell/panel.ts: the board ends above it; --sb-term-h is the dock's height and its lift) */
   body.sb-term-open #board:not(.sbb-present) { bottom: var(--sb-term-h, 280px); }
+  /* (until the board's script is here and has put it up: after a moment, so a quick one shows no more than the board) */
+  #opening { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; color: #6b7064; pointer-events: none; opacity: 0; animation: opening .2s .3s forwards; }
+  #opening::before { content: ""; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #c9cdc0; border-top-color: #4a6b4a; border-radius: 50%; animation: turning .8s linear infinite; }
+  #board:not(:empty) ~ #opening { display: none; }
+  @keyframes opening { to { opacity: 1; } } @keyframes turning { to { transform: rotate(360deg); } }
   html:has(.sbb-present) #sb-alpha-banner { display: none !important; }
 </style>
 </head>
 <body>
 <div id="board"></div>
+<div id="opening" role="status">Opening…</div>
 <script type="module" src="/board/board.js"></script>
 </body>
 </html>

@@ -45,6 +45,7 @@ if [ "$1 $2 $3" = "auth login --claudeai" ]; then
   [ "$code" = good ] || { echo "Wrong code"; exit 1; }
   echo ${SECRET} > "$D/secret"; echo "Done"; exit 0
 fi
+[ -e "$D/secret" ] || export STUB_OUT="$0"
 exec ${join(STUBS, "claude")} "$@"
 `, { mode: 0o755 });
 writeFileSync(join(bin, "codex"), `#!/bin/sh\nexec ${join(STUBS, "codex")} "$@"\n`, { mode: 0o755 });
@@ -101,18 +102,26 @@ try {
   await press(`document.querySelector('dialog[open] .sb-yes')`);
   const heading = `document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .thost-name')`, P = `document.querySelector("dialog.host-page-dlg[open]")`;
   await until(`!!document.querySelector("#threads .thost .conn.on")`);
-  const page = async () => { if (!(await ev(`!!${P}`))) await press(heading); await until(`!!${btn("Manage…", P)} || !!${P}?.querySelector(".hp-over.on")`); if (await ev(`!${P}.querySelector(".hp-over.on")`)) await press(btn("Manage…", P)); await until(`!!${P}?.querySelector(".si-more")`); };
-  const row = (key) => `(${P}?.querySelector('.si-more[data-key="${key}"]')?.closest(".si-row")?.innerText ?? "")`;
-  const signIn = async (key) => { await page(); await until(`!!${P}.querySelector('.si-more[data-key="${key}"]')`); await press(`${P}.querySelector('.si-more[data-key="${key}"]')`); await until(`!!${btn("Sign in…", P)}`, 5000); await press(btn("Sign in…", P)); };
+  const page = async () => { if (!(await ev(`!!${P}`))) await press(heading); await until(`!!${btn("Manage…", P)} || !!${P}?.querySelector(".hp-over.on")`); if (await ev(`!${P}.querySelector(".hp-over.on")`)) await press(btn("Manage…", P)); await until(`!!${P}?.querySelector(".si-acts button")`); };
+  const row = (key) => `(${P}?.querySelector('.si-acts [data-key="${key}"]')?.closest(".si-row")?.innerText ?? "")`;
+  const signIn = async (key) => { await page(); await until(`${P}.querySelector('.si-acts [data-key="${key}"]')?.textContent === "Sign in…"`, 5000); await press(`${P}.querySelector('.si-acts [data-key="${key}"]')`); };
   // (what a click there would reach: a dialog over it would take it)
   const reached = () => seen(`(() => { const r = ${D}?.querySelector('.ht-body:not([hidden])')?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#host-term'); })()`);
 
-  // ---- signed in
-  await signIn("claude/default");
+  // ---- a chat with it before that
+  const c = H.chats.create("claude").id, log = `document.querySelector("#log").innerText`, inLog = (words) => `[...document.querySelectorAll("#log button")].find((b) => b.textContent === ${JSON.stringify(words)})`;
+  const real = async (sel) => { const p = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 }); };
+  H.chats.send(c, { id: "s1", text: "words that wait" });
+  await go(`${origin}/agents/?speed=20&chat=${c}`);
+  const SAYS = "Claude Code isn't signed in on lab box. Your message waits until it is.";
+  ok("HS-chat-says", await seen(`${log}.includes(${JSON.stringify(SAYS)})`) && await ev(`document.querySelectorAll("#log .turn-error").length === 1 && !/\\/login|Error:|Not logged in/.test(${log})`), "a message to a program that isn't signed in: says so, once", await ev(log));
+  ok("HS-chat-offers", await ev(`!!${inLog("Sign in")} && !!${inLog("Try again")}`), "…with Sign in, and Try again", await ev(log));
+  await real(inLog("Sign in"));
   ok("HS-opens", await has(/Paste the code:/, 15000) && await reached(), "Sign in… opens the program's own sign-in in a terminal, in front of all else", await ev(text));
-  ok("HS-tab", await ev(`${D}.querySelector('.ht-tab').textContent === "Sign in: default" && document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "its tab says which, and it has the keyboard");
+  ok("HS-tab", await ev(`${D}.querySelector('.ht-tab').textContent === "Sign in to Claude Code" && document.activeElement === ${D}.querySelector('.ht-body:not([hidden]) textarea')`), "its tab says which, and it has the keyboard");
   await line("good");
   ok("HS-done", await seen(`/^Signed in\\./.test(${said})`), "the code pasted: it says so", await ev(said));
+  ok("HS-chat-goes-on", await seen(`/stub reply to: words that wait/.test(${log})`) && await ev(`!${inLog("Sign in")} && !${log}.includes("waits until")`), "…and the chat's message runs by itself", await ev(log));
   await page();
   ok("HS-who", await seen(`/person@example\\.com, max/.test(${row("claude/default")})`) && existsSync(join(own, "secret")), "the host's list says who, without being asked again", await ev(row("claude/default")));
 
@@ -121,7 +130,7 @@ try {
   await until(`!!${P}.querySelector('[data-key="add-name"]')`);
   await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
   await line("work");
-  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: work"`);
+  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: work"`);
   await has(/Paste the code:/, 15000);
   await line("bad");
   ok("HS-wrong", await seen(`/ended without signing in \\(1\\)/.test(${said})`), "a wrong code: it ended without signing in", await ev(said));
@@ -134,7 +143,8 @@ try {
   await signIn("claude/work");
   ok("HS-reload", await has(/Paste the code:/, 15000) && H.terms.list({ key: "" }).filter((t) => t.kind === "sign-in").length === 1, "a reload in the middle: Sign in… goes on with the same one", await ev(text));
   await line("good");
-  await seen(`/^Signed in\\./.test(${said})`);
+  // (what was typed, or its end, may be what didn't get there: told apart from a list that isn't there yet)
+  ok("HS-second-done", await seen(`/^Signed in\\./.test(${said})`), "…the code pasted there: it says so", { said: await ev(said), shown: (await ev(text)).trim().slice(-160), keyboard: await ev(`document.activeElement?.className`), running: H.terms.list({ key: "" }).map((t) => t.kind) });
   await page();
   ok("HS-second", await seen(`/person@example\\.com, max/.test(${row("claude/work")})`), "…and it signs that one in", await ev(row("claude/work")));
 
@@ -143,7 +153,7 @@ try {
   await until(`!!${P}.querySelector('[data-key="add-name"]')`);
   await ev(`(${P}.querySelector('[data-key="add-name"]').focus(), true)`);
   await line("third");
-  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+  await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
   await has(/Paste the code:/, 15000);
   await more("Stop the sign-in");
   for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
@@ -168,7 +178,7 @@ try {
     let asked = 0, given = 0;
     H.terms.o.signIn = async (...a) => { asked++; await sleep(1200); const r = await give(...a); given++; return r; };
     await signIn("claude/third");
-    await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+    await until(`${D}.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
     for (let i = 0; i < 100 && !asked; i++) await sleep(20);
     await more("Stop the sign-in");
     const early = given === 0;
@@ -181,16 +191,16 @@ try {
   // ---- a reload, and stopped as the page joins it again (a slow answer)
   await signIn("claude/third");
   await has(/Paste the code:/, 15000);
-  await ev(`(window.before = 1, true)`);
-  await send("Page.reload");
-  await until(`window.before === undefined && document.readyState === "complete" && !!document.querySelector("#threads .thost .conn.on")`);
   {
     const attach = H.terms.attach;
     let joined = 0;
-    // (answered as ever, but the page is told late: as on a slow link)
+    // (answered as ever, but the page is told late: as on a slow link; the page joins it by itself)
     H.terms.attach = function (...a) { joined++; const r = attach.apply(this, a); return new Promise((y) => setTimeout(() => y(r), 1500)); };
+    await ev(`(window.before = 1, true)`);
+    await send("Page.reload");
+    await until(`window.before === undefined && document.readyState === "complete" && !!document.querySelector("#threads .thost .conn.on")`);
     await signIn("claude/third");
-    await until(`${D}?.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in: third"`);
+    await until(`${D}?.querySelector(".ht-tab[aria-selected=true]")?.textContent === "Sign in to Claude Code: third"`);
     for (let i = 0; i < 100 && !joined; i++) await sleep(20);
     await more("Stop the sign-in");
     await sleep(2200);

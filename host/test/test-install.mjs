@@ -180,6 +180,8 @@ for (const how of ["stopped", "killed"]) {
   writeFileSync(join(lc, "live.jsonl"), all.slice(0, cut + 1).join("\n") + "\n");
   H = start(`${on}-cut`); await sleep(500);
   ok(!H.chats.isRunning(a.id) && times(words) === before + 1, "one whose agent was about to be given it isn't run again");
+  const its = turnEvents(H, a.id).filter((e) => e.turn === turn).slice(-2);
+  ok(its.map((e) => e.code ?? e.outcome).join() === "host_stopped,error" && await until(() => times(`behind ${how}`) === 2), "…and says that the host stopped; what was behind it runs", its);
   H.stop();
 }
 {
@@ -442,7 +444,7 @@ for (const how of ["stopped", "killed", "failed"]) {
   fresh(); R.limit = 1_000_000; H.chats.send(a.id, { id: "m2", text: "/compact" }); await partWay(H, a.id);
   const on = join(home, "i11-2"), log = join(on, "chats", a.id, "live.jsonl"); cpSync(join(home, "i11"), on, { recursive: true });
   const lines = readFileSync(log, "utf8").split("\n"), cut = lines.findIndex((x) => x.includes('"state":"started"'));
-  ok(cut > 0 && lines.slice(0, cut).some((x) => x.includes('"load"')), "(cut there)");
+  ok(cut > 0 && lines[cut - 1].includes('"turn_started"'), "(cut there)"); // (its program was still being looked for)
   writeFileSync(log, lines.slice(0, cut).join("\n") + "\n");
   H.chats.interrupt(a.id); H.stop(); fresh();
   for (let k = 0; k < 2; k++) { H = start("i11-2"); await until(() => since(n).length === 2); await quiet(H, a.id); H.stop(); }
@@ -509,6 +511,9 @@ for (const how of ["stopped", "killed", "an update now"]) {
   R.limit = Infinity; R.status = 404; R.breakAt = 1_000_001; await idle(H, a.id);
   const q = l().queued, had = H.chats.interrupt(a.id, first);
   ok(!!first && q === 1 && had === true && l().queued === 1 && l().cut?.by === "person", "a Stop for an earlier turn leaves what waits behind a later one", [first, q, had, l()]);
+  H.stop();
+  fresh(); H = start("i13"); await sleep(300);
+  ok(l().queued === 1 && !receipts(H, a.id, "m3").some((x) => x.startsWith("dropped")), "…and so does the next start", [l(), receipts(H, a.id, "m3")]);
   H.stop();
 }
 {

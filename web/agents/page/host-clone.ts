@@ -20,8 +20,8 @@ import { state } from "./session";
 export interface Cloner {
   /** a chat's host, and its name there (null: not a chat on a host, or not made there yet) */
   of(chat: string): { record: HostRecord; link: HostLink; title: string } | null;
-  /** a model's name, as that host's chats say it */
-  model(host: string, agent: AgentKind, slug: string): string;
+  /** what a chat with these choices runs on there, by name ("": not known) */
+  runs(host: string, agent: AgentKind, model?: string, effort?: string): { model: string; effort: string };
   /** a mode's name there, as its program has it ("": not known) */
   mode(host: string, agent: AgentKind, id: string): string;
   /** a clone is asked for there: what shows it once it's made, if the person is still where they were then */
@@ -188,7 +188,7 @@ function draw(again = false) {
 
 function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const s = q.source, own = s.conversation === q.requester.conversation, host = A?.of(w.chat)?.record.name ?? "its host";
-  const model = s.model ? A?.model(id, s.agent, s.model) || s.model : "", tools = s.open ? list(s.open.tools) : [];
+  const runs = A?.runs(id, s.agent, s.model || undefined, s.effort || undefined), model = runs?.model || s.model || "", tools = s.open ? list(s.open.tools) : [];
   const near = q.tags.filter((t) => !q.wider.includes(t));
   // (none: said in words, or it would look like nothing to say)
   const does = (x: May) => (!x.mode ? "does everything without asking" : `may do: ${A?.mode(id, x.agent, x.mode) || x.mode}`);
@@ -204,7 +204,7 @@ function card(id: string, h: Its, w: Waiting, q: Request): HTMLElement {
   const rows: [string, string][] = [
     ["Asked by", `${called(q.requester)}${q.requester.handle ? `, "${q.requester.title}"` : ""}, tags ${q.requester.tags.join(", ") || "none"}; ${does(q.requester)}, in ${q.requester.folder}`],
     ["Clones", `${called(s)}${s.handle ? `, "${s.title}"` : ""}, tags ${s.tags.join(", ") || "none"}`],
-    ["Agent", AGENT_NAMES[s.agent]], ["Model", model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : "its default"], ["Thinking", s.effort || "its default"], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder],
+    ["Agent", AGENT_NAMES[s.agent]], ["Model", s.model ? `${model}${model !== s.model ? ` (${s.model})` : ""}` : model ? `${model} (its default)` : "its default"], ["Thinking", s.effort || (runs?.effort ? `${runs.effort} (its default)` : "its default")], ...(s.open ? [] : [["May do", s.mode ? `${A?.mode(id, s.agent, s.mode) || "a mode this page doesn't know"} (${s.mode})` : "everything, without asking"] as [string, string]]), ...(s.held ? [["Held back", "moved to another program, it asks there first"] as [string, string]] : []), ["Folder", s.folder],
     ...(s.open ? Object.entries(s.open).map(([k, v]) => [`Open model: ${text(k, 40)}`, text(typeof v === "string" ? v : JSON.stringify(v), FACT_MAX)] as [string, string]) : []),
     ...q.wider.filter((t) => names(t).length > 12).map((t) => [`Has the tag ${t}`, names(t).join(", ")] as [string, string]),
     ["Its handle", q.handle ? `@${q.handle}` : "none"],

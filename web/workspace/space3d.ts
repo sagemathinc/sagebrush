@@ -40,7 +40,7 @@ export const SPACE3D_TESTING: {
   beforeSelectionWrite: null | (() => Promise<void>);
 } = { reading: null, copying: null, beforeSelectionWrite: null };
 // (a read of the workspace: a data file's bytes capped (readUpTo), or a document (read), told to the tests' hook)
-const readCapped = async (ws: Workspace, path: string, cap: number) => {
+const readCapped = async <R>(ws: { readUpTo(path: string, max: number): Promise<R> }, path: string, cap: number) => {
   await SPACE3D_TESTING.reading?.(path, 1, { method: "readUpTo", cap });
   try { return await ws.readUpTo(path, cap); } finally { SPACE3D_TESTING.reading?.(path, -1); }
 };
@@ -255,6 +255,15 @@ export async function openIn3D(ws: Workspace, folder: string, enter?: string): P
 }
 
 /** What the Agents chat keeps of a shown space: its text to copy, and how to let it go. */
+/** The files the view reads and writes its own in: this browser's, or a place's (web/agents/page/space-view.ts). A write is
+ *  over the revision given; one that isn't the file's any more is refused ("conflict"). */
+export type SpaceFiles = {
+  readUpTo(path: string, max: number): Promise<{ entry: { rev?: number; fid?: string }; content: unknown }>;
+  write(path: string, text: string, o: { base: number; fid?: string }): Promise<{ rev: number; entry: { fid?: string } }>;
+  watch(path: string, changed: () => void): () => void;
+  /** absent: they can be */
+  canWrite?(): boolean;
+};
 export type SpaceHost = {
   dirty: () => boolean;
   /** Whether anything here isn't in the file: edits in the view, or the last selection. */
@@ -274,11 +283,12 @@ export type SpaceHost = {
 const PANE_CSS = `#artifacts .pane-body:has(> .space-host:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; }
 #artifacts .pane-body > .space-host:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .space-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: #0e1116; }`;
-export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceHost {
+/** `own`: the file's head as the page draws every file's, and where in it how the file is goes. */
+export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: { head: HTMLElement; status: HTMLElement } | null): SpaceHost {
   if (!document.getElementById("sb-space3d-css")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-space3d-css", textContent: PANE_CSS }));
   const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-  const head = mk("div", "file-path", path + " "), saved = mk("span", "saved");
-  head.append(saved);
+  const head = own?.head ?? mk("div", "file-path", path + " "), saved = own?.status ?? mk("span", "saved");
+  if (!own) head.append(saved);
   const frame = frameOf("The 3D view of " + path);
   frame.className = "space-frame";
   el.replaceChildren(head, frame);
@@ -321,9 +331,7 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
     send();
   };
   void reread().catch((e) => say(`Couldn't read it: ${String((e as Error)?.message ?? e)}`));
-  const unwatch = ws.watch((c) => {
-    if (c.ops.some((o) => o.path === path || o.to === path)) void reread().catch(() => {});
-  });
+  const unwatch = ws.watch(path, () => void reread().catch((e) => { if ((e as { code?: string })?.code !== "missing") return; rev = -1; say("(deleted or moved)"); }));
   // (an object's id in the space shown, or null: anything else isn't written)
   const selectable = (id: unknown): id is string | null =>
     id === null || (typeof id === "string" && id.length <= SPACE_SELECT_ID && Array.isArray(space?.nodes) && (space!.nodes as unknown[]).some((n) => (n as { id?: unknown } | null)?.id === id));
@@ -343,7 +351,7 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   /** Whether the file has `want`, written now if need be (or it is no longer one to write). */
   const writeSelection = async (tries = 2): Promise<boolean> => {
     if (!alive || writing) return false;
-    if (!space || (space.selected ?? null) === want || !selectable(want)) return true;
+    if (!space || (space.selected ?? null) === want || !selectable(want) || ws.canWrite?.() === false) return true;
     // (the text and its revision taken together: the write is on that revision, whatever was read since)
     const next = { ...space, selected: want }, base = rev, baseFid = fid;
     // Even a selection alone can put a space past the reader's limits.

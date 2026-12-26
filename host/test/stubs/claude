@@ -25,8 +25,18 @@
 //               waiting for the answer after 0.5 s, and its turn goes on; "asklater C": it asks once its turn is over; "askbehind C":
 //               it asks, and answers without waiting; the message after it waits for that answer; "asklong": a command
 //               of 120,000 characters; "askhold C": three times, all at once. What was answered goes to $STUB_LOG.
+//   "sub …"     a subagent on another model (stub-small) works in the turn too
+//   "cutoff"    the reply begins (what its request had read is said) and never ends
+//   "behind …"  …and a second after the turn's end it does something more by itself, with a result of its own
+//               Its counts are the real program's: each result has the main agent's own (usage) and what the SESSION has
+//               used, per model (modelUsage, total_cost_usd); a session that goes on starts from what it saved, which it
+//               does only when it ends by itself; get_usage says that, and get_settings what it runs on.
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
+// What the host says after a message of what the agent runs as goes to $STUB_LOG.runs, {runs, text}, and isn't quoted.
+// While the file $STUB_OUT is there, it isn't signed in: auth status says so, and any message gets Claude Code's own words
+// for that (as 2.1.354 sends them: an "authentication_failed" message, then an error result); "apikey …" gets the ones
+// for a key that isn't good.
 // While the file $STUB_HOLD is there, the reply to a message with its words in it stops after its first piece. With CLAUDE_CONFIG_DIR set, each result is appended to the session's transcript where Claude Code keeps it
 // (projects/<the folder's name>/<session>.jsonl; a name over 200 characters cut, with a short hash after it), and
 // --resume needs that transcript to be there. With $STUB_REQUESTS set, each message handled appends a line there,
@@ -37,10 +47,11 @@ import { dirname, join, resolve } from "node:path";
 
 const argv = process.argv.slice(2);
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+const isOut = () => !!process.env.STUB_OUT && existsSync(process.env.STUB_OUT);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (argv[0] === "--version") { console.log("2.1.354 (Claude Code)"); process.exit(0); }
 if (argv[0] === "auth" && argv[1] === "status") {
-  console.log(JSON.stringify(process.env.STUB_SIGNED_IN === "0" ? { loggedIn: false } : { loggedIn: true, email: "person@example.com", subscriptionType: "max" }));
+  console.log(JSON.stringify(process.env.STUB_SIGNED_IN === "0" || isOut() ? { loggedIn: false } : { loggedIn: true, email: "person@example.com", subscriptionType: "max" }));
   process.exit(0);
 }
 if (argv[0] === "auth" && argv[1] === "logout") process.exit(0);
@@ -56,7 +67,17 @@ if (process.env.CLAUDE_CONFIG_DIR && session) {
   if (opt("--resume") && !existsSync(transcript)) { process.stderr.write(`No conversation found with session ID: ${session}\n`); process.exit(1); }
   mkdirSync(dirname(transcript), { recursive: true });
 }
-out({ type: "system", subtype: "init", session_id: session, model });
+out({ type: "system", subtype: "init", session_id: session, model, apiKeySource: process.env.ANTHROPIC_API_KEY ? "ANTHROPIC_API_KEY" : "none" });
+// (what the session used, by model; kept in its transcript when it ends by itself)
+let totals = {};
+if (opt("--resume") && transcript) { try { totals = readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.totals).at(-1)?.totals ?? {}; } catch {} }
+const PRICE = { input: 5, output: 25 };
+const use = (m, i, o, r, w, w1, th) => {
+  const t = (totals[m] ??= { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, cacheCreationEphemeral1hInputTokens: 0, thinkingTokens: 0, webSearchRequests: 0, costUSD: 0, costBasis: "list" });
+  t.inputTokens += i; t.outputTokens += o; t.cacheReadInputTokens += r; t.cacheCreationInputTokens += w; t.cacheCreationEphemeral1hInputTokens += w1; t.thinkingTokens += th; t.costUSD += (i * PRICE.input + o * PRICE.output) / 1e6;
+};
+const session_ = () => ({ modelUsage: structuredClone(totals), total_cost_usd: Object.values(totals).reduce((n, t) => n + t.costUSD, 0) });
+const usageOf = (o) => ({ input_tokens: 11, output_tokens: o, cache_read_input_tokens: 3, cache_creation_input_tokens: 2, cache_creation: { ephemeral_5m_input_tokens: 1, ephemeral_1h_input_tokens: 1 }, ...(o > 1 ? { output_tokens_details: { thinking_tokens: 4 } } : {}) });
 const result = (m) => { if (transcript) appendFileSync(transcript, JSON.stringify({ type: "result", is_error: m.is_error }) + "\n"); out(m); };
 
 // (read without asking first whether it's there: a suite removes it at any moment, and a throw here would leave the
@@ -94,8 +115,9 @@ const queue = [];
 let busy = false, behind = null;
 async function handle(given) {
   if (behind) { await behind; behind = null; }
-  // (what the host puts first when the last turn was cut off isn't part of what's asked)
-  const text = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, "");
+  // (what the host puts first when the last turn was cut off isn't part of what's asked; nor what's open beside the chat,
+  //  said after the message)
+  const said = given.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, ""), text = said.replace(/\n\n\[Sagebrush: [^\n]*\]/g, "");
   n++;
   const id = `msg${process.pid}-${n}`;
   if (text.startsWith("/model ")) model = text.slice(7).trim();
@@ -156,17 +178,32 @@ async function handle(given) {
   }
   // (what the session remembers: "remember <word>" keeps it in the transcript; "what fruit" answers from it)
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
+  if (isOut()) {
+    const words = text.startsWith("apikey") ? "Invalid API key · Fix external API key" : "Not logged in · Please run /login";
+    if (text.startsWith("begun")) out({ type: "assistant", message: { id: `${id}b`, content: [{ type: "text", text: "I began" }] } });
+    out({ type: "assistant", message: { id, model: "<synthetic>", content: [{ type: "text", text: words }] }, error: "authentication_failed" });
+    result({ type: "result", subtype: "success", is_error: true, result: words });
+    return;
+  }
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
-  const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
+  const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${said}`;
   if (text === "think twice") for (const s of ["one", "two"]) out({ type: "assistant", message: { id: `${id}k`, content: [{ type: "thinking", thinking: `thought ${s}` }] } });
-  out({ type: "stream_event", event: { type: "message_start", message: { id } } });
+  if (text.startsWith("sub")) {
+    out({ type: "assistant", parent_tool_use_id: `call${n}`, message: { id: `${id}s`, model: "stub-small", content: [], usage: { input_tokens: 40, output_tokens: 1 } } });
+    use("stub-small", 40, 9, 0, 0, 0, 0);
+  }
+  out({ type: "stream_event", event: { type: "message_start", message: { id, model, usage: usageOf(1) } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
+  if (text === "cutoff") await sleep(60_000);
   while (held(text)) await sleep(20);
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
+  out({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: usageOf(7) } });
   out({ type: "stream_event", event: { type: "message_stop" } });
+  use(model, 11, 7, 3, 2, 1, 4);
   const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
-  out({ type: "assistant", message: { id, content } });
-  result({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
+  out({ type: "assistant", message: { id, model, content, usage: usageOf(1) } });
+  result({ type: "result", subtype: "success", is_error: false, result: reply, usage: usageOf(7), ...session_() });
+  if (text.startsWith("behind")) setTimeout(() => { use(model, 100, 50, 0, 0, 0, 0); result({ type: "result", subtype: "success", is_error: false, result: "more", usage: { input_tokens: 100, output_tokens: 50 }, ...session_() }); }, 300);
 }
 async function pump() {
   if (busy) return;
@@ -182,7 +219,20 @@ for await (const chunk of process.stdin) {
     if (!line.trim()) continue;
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.type === "control_response") answers.get(m.response?.request_id)?.(m.response?.response);
-    if (m.type === "user") { queue.push(String(m.message?.content ?? "")); void pump(); }
+    if (m.type === "control_request") {
+      const say = (response) => out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response } });
+      if (m.request?.subtype === "get_settings") say({ applied: { model, effort: opt("--effort") ?? (/haiku/.test(model) ? "low" : "medium") } });
+      else if (m.request?.subtype === "apply_flag_settings") { model = m.request.settings?.model ?? model; say({}); }
+      else if (m.request?.subtype === "get_usage") say({ session: { total_cost_usd: 0, model_usage: session_().modelUsage }, rate_limits: null });
+      else out({ type: "control_response", response: { subtype: "error", request_id: m.request_id, error: "stub: no such request" } });
+    }
+    if (m.type === "user") {
+      // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
+      const whole = String(m.message?.content ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      if (whole !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: whole.slice(text.length).trim(), text }) + "\n");
+      queue.push(text); void pump();
+    }
   }
 }
 while (busy) await sleep(20);
+if (transcript && existsSync(transcript)) appendFileSync(transcript, JSON.stringify({ totals }) + "\n");

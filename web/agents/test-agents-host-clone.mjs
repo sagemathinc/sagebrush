@@ -164,7 +164,7 @@ try {
   ok("HC-script", decided().length === 0, "a script's click decides nothing", decided());
   reqs.push(reqOf("c2222bbbb", {}, { requester: lead, source: { ...lead, agent: "claude", model: null, effort: null, mode: "plan", folder: "/home/x/work", open: null }, handle: "lead-2", tags: ["ops"], sensors: null })); reqs[1].wider = []; changed();
   await until(`document.querySelectorAll(${JSON.stringify(card())}).length === 2`);
-  ok("HC-may-mode", await ev(`/May doPlan \\(plan\\)Folder/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent) && /Claude Code · may do: Plan ·/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent)`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
+  ok("HC-may-mode", await ev(`/May doPlan \\(plan\\)Folder/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent) && /Claude Code, Opus 5\\.6 · may do: Plan ·/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent)`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
   {
     const q = no("c1111aaaa");
     await ev(`(document.querySelector(${JSON.stringify(q)}).scrollIntoView({ block: "center" }), true)`);
@@ -306,7 +306,7 @@ try {
 
   // ---- the person's own
   reqs = []; changed(); asked.length = 0;
-  ok("HC-menu", (await menuOf(B)).join() === "Rename,Pin,Agent and model…,Clone…,Delete", "a chat on the host has Clone… in its menu", await ev(text(".tmenu")));
+  ok("HC-menu", (await menuOf(B)).join() === "Rename,Pin,Agent and model…,Handle and tags…,Clone…,Delete", "a chat on the host has Clone… in its menu", await ev(text(".tmenu")));
   const dlg = "dialog.host-chat-dlg[open]", choose = () => ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Clone…").click(), true)`);
   await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
   const own = await ev(`[...document.querySelectorAll("${dlg} .clq-tick")].map((x) => (x.querySelector("input").checked ? "[x] " : "[ ] ") + x.querySelector("span").firstChild.textContent)`);
@@ -392,7 +392,7 @@ try {
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {
     off = null; reqs = [reqOf("c6666ffff")]; changed(); await showChat(A); await until(`!!document.querySelector("${card()}")`);
     off = { code, message: "cloning agents is off on this host" }; changed();
-    ok(`HC-${name}`, await seen(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`) && (await menuOf(A)).join() === "Rename,Pin,Agent and model…,Delete", `a host ${name === "off" ? "with cloning off" : "from before cloning"}: no card and no menu item`, await ev(text(".tmenu")));
+    ok(`HC-${name}`, await seen(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`) && (await menuOf(A)).join() === "Rename,Pin,Agent and model…,Clear context…,Handle and tags…,Delete", `a host ${name === "off" ? "with cloning off" : "from before cloning"}: no card and no menu item`, await ev(text(".tmenu")));
     await ev(`(document.querySelector(".tmenu")?.remove(), true)`);
   }
   // (it goes off while the dialog's open)

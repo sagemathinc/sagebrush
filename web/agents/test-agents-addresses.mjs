@@ -443,6 +443,26 @@ try {
   const writing = await maybe(`!!document.querySelector('#editor textarea')`, 3000);
   await sleep(600);
   ok("COMP-chip", writing && JSON.stringify([await tabs(), await recents()]) === before, "a click on a chip in the composer: writing goes on there, no file opened", { before, now: [await tabs(), await recents()] });
+  // (a press in the chat, held as a person holds it, with the caret in the message box and the chat at its end, as
+  //  the box gets taller and the chat has less room; what is pressed stays under the pointer, so the click opens it)
+  {
+    const sent = `document.querySelector('#log .user .sb-chip[data-addr="browser:/plan.md"]')`;
+    const chat = () => ev(`(() => { const L = document.querySelector('#log'), r = ${sent}.getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2, tall: L.clientHeight, left: Math.round(L.scrollHeight - L.scrollTop - L.clientHeight), over: L.scrollHeight - L.clientHeight }; })()`);
+    await ev(`(() => { const L = document.querySelector('#log'); for (const d of L.querySelectorAll('details.thinking')) d.open = true; L.scrollTop = L.scrollHeight; return true; })()`);
+    await sleep(100);
+    const p0 = await chat();
+    await mouse(p0.x, p0.y, "mouseMoved", { button: "none", clickCount: 0 });
+    await mouse(p0.x, p0.y, "mousePressed");
+    // (leaving the box doesn't change its height, so it's changed here)
+    await ev(`(document.querySelector('#editor').style.minHeight = "70px", true)`);
+    await sleep(150);
+    const p1 = await chat();
+    await mouse(p0.x, p0.y, "mouseReleased");
+    const opened = await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="/plan.md"]')`, 8000);
+    const ended = await maybe(`(() => { const L = document.querySelector('#log'); return L.scrollHeight - L.scrollTop - L.clientHeight < 2; })()`, 2000);
+    await ev(`(document.querySelector('#editor').style.minHeight = "", true)`);
+    ok("CHAT-press", p0.over > 0 && p0.left < 2 && p1.tall < p0.tall && p1.y === p0.y && opened && ended, "a press in the chat while the message box changes its height: what is pressed stays under the pointer, its click counts, and the chat's end is in view after it", { p0, p1, opened, ended });
+  }
   // (a tab closed is no longer open: the open file first, the closed one a recent one)
   const open = async (addr, tab) => { await click(`(document.querySelector('#log .user .sb-chip[data-addr="${addr}"]'))`); await maybe(`!!document.querySelector('#artifacts .tab.on[data-tab="${tab}"]')`, 8000); };
   await open("browser:/plan.md", "/plan.md");

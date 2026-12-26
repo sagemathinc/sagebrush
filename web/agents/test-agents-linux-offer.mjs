@@ -409,7 +409,8 @@ try {
   await ev(`(document.getElementById('send-hint-act').click(), true)`); await until(BUTTON, 5000); await sleep(3500);
   ok("LO-taken-yes", /^Not sent: the page was closed/.test(await tag("behind it")) && !said().includes("behind it"), "...and with a yes it is the person's to send", { tag: await tag("behind it"), said: said() });
   // ---- Sign out, with a message waiting: from the click on nothing goes, whatever the site still says
-  const signOut = (t = { ev }, label = "Sign out") => t.ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`);
+  // (Sign out asks first: its question is answered at once)
+  const signOut = (t = { ev }, label = "Sign out") => t.ev(`(document.querySelector('#acctslot .sbacct-btn').click(), [...document.querySelectorAll('#acctslot [role=menuitem]')].find((b) => b.textContent === ${JSON.stringify(label)}).click(), document.querySelector("dialog.sbacct-ask .sbacct-foot button:last-child")?.click(), true)`);
   const frames = () => site.asked.filter((x) => x.endsWith("/linux/frame")).length;
   const SUMMARY = "send me a summary";
   const pageGone = async () => { await until(`!window.__here`, 9000); await until(READY, 30000); await sleep(1500); };

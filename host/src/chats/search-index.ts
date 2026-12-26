@@ -24,6 +24,7 @@ import { Database, type Statement } from "bun:sqlite";
 import { mkdirSync, rmSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { apply, newThread, type Thread, type Turn } from "../../../web/workspace/agent-chat/events.ts";
+import { partKey } from "../../../web/workspace/message-link.ts";
 import { fieldsOf, matcher, matches, snippet, type Field, type SearchOptions } from "../../../web/workspace/agent-chat/search.ts";
 import { CREDENTIAL, scrubCredentials, scrubPieces } from "../secrets.ts";
 import { INVISIBLE_SRC } from "../checks/checks.ts";
@@ -727,18 +728,33 @@ export class ChatIndex {
     return { hits: left, more: !whole || cut.size > 0, cut: [...cut].filter((id) => this.o.get(id)), ...(reading ? { reading } : {}), ...(unread.length ? { unread } : {}) };
   }
 
+  /** Where a message is in its conversation's log: the event that has the person's message `entry` (sent again: the last),
+   *  or the first of the turn `entry`, or of the message of that turn whose id has the digest `part`
+   *  (web/workspace/message-link.ts). null: it isn't in the index. */
+  seqOf(conversation: string, entry: string, part?: string): number | null {
+    const c = this.chats.get(conversation);
+    if (!c || !this.db) return null;
+    try {
+      if (part === undefined) return this.unit(c, USER, entry, "", true)?.spans.at(-1) ?? this.turn(c, entry)?.first ?? null;
+      const open = [...c.units.values()].filter((u) => u.kind === SAID && u.entry === entry).map((u) => ({ key: u.key, first: u.spans[0] }));
+      const kept = (this.st("SELECT key, spans FROM units WHERE chat = ? AND kind = ? AND entry = ?").all(c.n, SAID, plain(entry)) as { key: string; spans: string }[]).map((r) => ({ key: r.key, first: nums(r.spans)[0] }));
+      return [...open, ...kept].find((u) => partKey(u.key) === part)?.first ?? null;
+    } catch (e) { this.trouble(e, "couldn't be read"); return null; }
+  }
+
   /** The agents' search (xchat.ts): the texts of their reading that hold the query (any case), newest first, but not the
-   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it. It's given
-   *  the texts as the log has them, and so is who asked, who cleans each whole before any of it is shown. */
-  texts(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
-  private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string) => boolean) {
+   *  tool calls' bodies; of the conversations `may` allows. `also`: what else is asked of one that holds it (its
+   *  conversation and seq too). It's given the texts as the log has them, and so is who asked, who cleans each whole
+   *  before any of it is shown. */
+  texts(query: string, may: (id: string) => boolean, max: number, also: (text: string, conversation: string, seq: number) => boolean = () => true): Promise<{ hits: IndexText[]; more: boolean; whole: boolean; unread: string[] }> { return this.guarded(() => this.textsNow(query, may, max, also)); }
+  private async textsNow(query: string, may: (id: string) => boolean, max: number, also: (text: string, conversation: string, seq: number) => boolean) {
     if (!this.db) throw new Error(this.problem!);
     const all = !this.reading(), chats = new Map([...this.chats.values()].filter((c) => may(c.id) && this.o.get(c.id)).map((c) => [c.n, c])), until = performance.now() + SEARCH_MS, hits: IndexText[] = [];
     let more = false, whole = all;
     for (const table of ["words", "lines"] as const) {
       let n = 0, full = false;
       const done = await this.scan(query, {}, table, AGENTS, chats, until, () => this.stopped, (u, x) => {
-        if (!also(x.raw!)) return;
+        if (!also(x.raw!, u.c.id, x.seq)) return;
         if (++n > max) { more = full = true; return "stop"; }
         hits.push({ conversation: u.c.id, seq: x.seq, t: x.t, who: x.who, text: x.raw! });
       });

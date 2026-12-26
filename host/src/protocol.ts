@@ -73,6 +73,7 @@ export const FAMILIES = {
   "chat.": "P2", // conversations, turns, steering
   "accounts.": "P2", // Claude/Codex subscriptions on the host
   "term.": "P2",
+  "usage.": "P2", // what the agents used, added up
   "clone.": "P2", // cloning a conversation, with its authority
   "page.": "P4", // the page answering the host's reads and writes of its files
   "host.": "P3", // activity, sessions, upgrades

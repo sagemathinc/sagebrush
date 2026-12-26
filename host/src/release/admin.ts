@@ -12,7 +12,7 @@
 //   - `sagebrush-host install` over a running host (restart): the version it placed in versions/, or the same one again
 //     for new options, started the same way as an upgrade: drained first, then with the same health check and rollback.
 //   - An upgrade (or a rollback) drains: no new messages are taken (chat.send says the host is restarting), the running
-//     turns end ("idle") or are interrupted ("now"); then bin/current switches, the pending upgrade is written
+//     turns end ("idle") or are cut off ("now"); then bin/current switches, the pending upgrade is written
 //     (upgrade.ts: the new version has MAX_ATTEMPTS starts to come up healthy), and the host exits with RESTART_CODE for
 //     its service to start the new one. Asked for "idle", it first waits, for at most NOTEBOOKS_MS, while notebooks on
 //     this host hold variables a restart would lose, and messages are still taken meanwhile; status says how many, so the
@@ -23,7 +23,7 @@ import { chmodSync, existsSync, readFileSync, rmdirSync, unlinkSync } from "node
 import { dirname, join } from "node:path";
 import { command, isAlive } from "./advice.ts";
 import { SOCKET_MAX, beforeBoot, clearStaleSockets, makePrivateFolder, nobodyAt, plain, socketFolders, type PairAnswer } from "./ask.ts";
-import { Drain, RESTART_CODE, VERSION_RE, exeOf, isInstalled, layout, linkVersion, put, readNote, switchTo, writePending, type Updater, type When } from "./upgrade.ts";
+import { Drain, RESTART_CODE, VERSION_RE, beginTrial, exeOf, isInstalled, layout, linkVersion, put, readNote, restoreOlder, switchTo, type Updater, type When } from "./upgrade.ts";
 
 /** Set in the host's environment by its service: an upgrade restarts by exiting only under it. */
 export const SERVICE_ENV = "SB_HOST_SERVICE";
@@ -55,7 +55,7 @@ export type AdminOptions = {
   terminals?: () => number;
   updater: Updater | null;
   /** a new pairing link (main.ts), or null while the host isn't up */
-  pair?: () => PairAnswer | null;
+  pair?: () => Promise<PairAnswer | null>;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
   browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number }[] | null;
   remove?: (code: string) => { ok: true } | { ok: false; error: string };
@@ -189,7 +189,7 @@ export function startAdmin(o: AdminOptions) {
       // (the pending record first: if it can't be written, nothing is switched; if the switch then fails, it's removed)
       try {
         // (the same version again, for new options, has nothing to be rolled back to)
-        if (to !== o.version) writePending(o.dir, { from: o.version, to, attempts: 0, at: Date.now() });
+        if (to !== o.version) beginTrial(o.dir, o.version, to);
       } catch (e: any) {
         log(`[upgrade] couldn't record the upgrade to ${to}, so nothing is switched: ${e?.message ?? e}`);
         over();
@@ -206,6 +206,8 @@ export function startAdmin(o: AdminOptions) {
       log(`[upgrade] bin/current is ${to}: restarting`);
       try { o.beforeRestart?.(); } catch {}
       stop();
+      // (a rollback during this version's trial: what it brought up to its own formats, as `to` can read it)
+      try { restoreOlder(o.dir, to, log); } catch (e: any) { log(`[upgrade] ${e?.message ?? e}`); }
       (o.exit ?? ((c) => process.exit(c)))(RESTART_CODE);
     });
     return { ok: true, to, ...waits() };
@@ -226,7 +228,7 @@ export function startAdmin(o: AdminOptions) {
       // (started and turns: for an install over this host; a host without them is from before it could be asked to restart)
       if (path === "/admin/status") return Response.json({ ...status(), started, ...(o.port?.() ? { port: o.port() } : {}), ...(o.waiting ? { waiting: o.waiting } : {}) });
       if (path === "/admin/pair") {
-        const p = o.pair?.();
+        const p = await o.pair?.();
         if (!p) return new Response("not up yet", { status: 503 });
         log("[pair] a new pairing link was made on this computer (the one before it no longer works)");
         return Response.json(p);

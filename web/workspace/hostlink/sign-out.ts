@@ -47,10 +47,14 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  yet: the tab's own in sessionStorage (HOST_DRAFT), and every tab's here (HOST_NEW), each with the page that has it, so
  *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
+/** The hosts' files this browser read lately, kept in it to show them at once (../file-cache.ts). */
+export const HOST_FILES_DB = "sagebrush-place-files-v1";
 /** This browser's copy of what all the person's agents share (agents/global/db.ts), and the chats in which the person
  *  turned that off (agents/page/global.ts). */
 export const GLOBAL_DB = "sagebrush-global-v1", CHAT_MEMORY_OFF = "sb-chat-memory-off-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
+/** What each host's agents run on, as it last said (its models, and what runs when none is chosen). */
+export const HOST_MODELS = "sb-host-models-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
@@ -72,8 +76,8 @@ export const NOTE_DRAFTS = "sb-host-note-drafts-v1";
  *  they outlast another one's signing in, and go at a sign-out. Also what's typed in a chat, of a host or of this
  *  browser (`of` ""), whose draft another tab wrote meanwhile: beside it, until that page is closed. */
 export const HOST_EARLY = "sb-host-early-v1";
-/** What each host's own window last showed (agents/page/host-facts.ts), by host: the browsers it's paired with, its
- *  version. */
+/** What each host's own window last showed (agents/page/host-facts.ts), by host: who its sign-ins are of (an email, a
+ *  plan), the browsers it's paired with, its version. */
 export const HOST_FACTS = "sb-host-facts-v1";
 /** Which kernel on a host each of its notebooks had here (agents/page/host-kernel.ts), by the place and the path. */
 export const HOST_KERNELS = "sb-host-kernels-v1";
@@ -87,6 +91,8 @@ export const DRAFTS_KEY = "sagebrush-agents-drafts-v1", HOME_TABS_KEY = "sb-home
 /** The Files tree's own (files-tree.ts): the listings last seen, the folders open, the places seen, the large folders,
  *  and the addresses of the files opened last. */
 export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1", FILES_SEEN_KEY = "sb-files-seen-v1", FILES_BIG_KEY = "sb-files-big-v1", FILES_RECENT_KEY = "sb-files-recent-v1";
+/** …and in the tab's storage, where its list was scrolled to: {key, dy}, the row at its top. */
+export const FILES_AT_KEY = "sb-files-at-v1";
 /** The Agents page as it was last shown, for its first paint (agents/first-paint.js, page/first-paint.ts): goes whole. */
 export const FIRST_PAINT_KEY = "sb-first-paint-v1";
 /** A new chat for a host, not made there yet: its id. */
@@ -95,28 +101,50 @@ export const isNewHostChat = (id: string) => id.startsWith("host-");
 /** A chat a host has made: its id (this browser's own chats' are shorter). */
 export const isHostChat = (id: string) => /^[a-z2-7]{16}$/.test(id);
 
+const local = () => localStorage;
+type Edit = (k: string, f: (v: any) => any, s?: () => Storage) => void;
+/** One of this browser's records changed by `f`, if it's there. `tab`: only one of this tab's own. */
+const editor = (tab: boolean): Edit => (k, f, s = local) => {
+  if (tab && s === local) return;
+  try {
+    const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
+    if (!v || typeof v !== "object") return;
+    const now = JSON.stringify(f(v));
+    if (now !== was) s().setItem(k, now);
+  } catch {}
+};
+const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
+/** What the Files panel saw and has open of a host's (every host's), in those records. */
+function forgetFiles(host: string | undefined, edit: Edit) {
+  const at = (p: unknown) => typeof p === "string" && (host === undefined ? p.startsWith("machine:") : p === `machine:${host}`);
+  const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
+  edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
+  edit(FILES_BIG_KEY, (v) => without(v, its));
+  edit(HOST_KERNELS, (v) => without(v, its));
+  edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
+  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
+  for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
+}
+/** What this browser saw of a host and only shows again: its sign-ins and models, the names of its files. For one that let
+ *  this browser go (agents/page/host-live.ts); what the person typed isn't touched. */
+export function forgetSeen(host: string) {
+  const edit = editor(false);
+  for (const k of [HOST_FACTS, HOST_MODELS]) edit(k, (v) => without(v, (h) => h === host));
+  forgetFiles(host, edit);
+}
+
 /** Take out of this browser's records what's of a host's chats and files: `host`'s when it's forgotten (text typed in its
  *  files and not saved stays in its tab: only here is it still), every host's at a sign-out, that text too. `tab`: only what's this tab's own. `chat`: more chats that are the host's, by
  *  their ids, whose drafts go. */
 export function forgetKept(host?: string, tab = false, chat: (id: string) => boolean = () => false): void {
-  const local = () => localStorage;
   try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {}
-  const edit = (k: string, f: (v: any) => any, s: () => Storage = local) => {
-    if (tab && s === local) return;
-    try {
-      const was = s().getItem(k), v = was === null ? null : JSON.parse(was);
-      if (!v || typeof v !== "object") return;
-      const now = JSON.stringify(f(v));
-      if (now !== was) s().setItem(k, now);
-    } catch {}
-  };
-  const without = (v: any, gone: (k: string) => boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone(k)));
+  const edit = editor(tab);
   const ids = new Set<string>();
   edit(HOST_CHAT_LISTS, (v) => {
     for (const [h, l] of Object.entries(v)) if ((host === undefined || h === host) && Array.isArray(l)) for (const c of l) if (typeof c?.id === "string") ids.add(c.id);
     return without(v, (h) => host === undefined || h === host);
   });
-  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
+  for (const k of [HOST_CHAT_CHOICE, HOST_FACTS, HOST_MODELS]) edit(k, (v) => without(v, (h) => host === undefined || h === host));
   const fresh = (v: any) => { const l = Array.isArray(v) ? v : []; for (const d of l) if (d?.host === host && typeof d?.id === "string") ids.add(d.id); return host === undefined ? [] : l.filter((d) => d?.host !== host); };
   edit(HOST_DRAFT, fresh, () => sessionStorage);
   edit(HOST_NEW, fresh);
@@ -137,12 +165,7 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     const tabs = Array.isArray(v.tabs) ? v.tabs.filter((t: any) => !at(t?.location) || (host !== undefined && unsaved(t.location, t.path))) : [];
     return { ...v, tabs, ...(tabs.some((t: any) => t?.id === v.open) ? {} : { open: null }) };
   });
-  const its = (k: unknown) => typeof k === "string" && at(k.split("\u0000")[0]);
-  edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
-  edit(FILES_BIG_KEY, (v) => without(v, its));
-  edit(HOST_KERNELS, (v) => without(v, its));
-  edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.filter((x) => !at(x?.from?.place) && !at(x?.to?.place)) : v));
-  for (const k of [FILES_OPEN_KEY, FILES_SEEN_KEY]) edit(k, (v) => (Array.isArray(v) ? v.filter((x) => !its(x)) : v));
+  forgetFiles(host, edit);
   const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
@@ -354,9 +377,9 @@ const keepOnlyHere = (): Promise<boolean> => within(new Promise<boolean>((done) 
   } catch { done(false); }
 }), 3000, false);
 
-/** The keys, the copies of the chats and of the global records: true when all are known to be gone (`sure`, as for deleteDb).
+/** The keys, the copies of the chats, of the hosts' files and of the global records: true when all are known to be gone (`sure`, as for deleteDb).
  *  Records whose they are the person hasn't said yet stay, but at a sign-out, which has asked about them. */
-const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
+const deleteAll = async (sure = false, stays = copyWaits() && copyOf() === null) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_FILES_DB, sure), stays || deleteDb(GLOBAL_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */
@@ -365,7 +388,7 @@ function forgetNow(id?: string) {
   // (the records first, so whatever shows the hosts, told by dropLinks, finds none)
   try { localStorage.removeItem(HOSTS_KEY); } catch {}
   forgetKept();
-  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS]) { try { localStorage.removeItem(k); } catch {} }
+  for (const k of [HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_CHAT_CHOICE, HOST_NEW, HOST_SENT, HOST_ANSWERS, HOST_MODELS]) { try { localStorage.removeItem(k); } catch {} }
   try { sessionStorage.removeItem(HOST_DRAFT); sessionStorage.removeItem(BOARD_DRAFTS); sessionStorage.removeItem(HOST_TERMS); sessionStorage.removeItem(NOTE_DRAFTS); } catch {}
   if (out) {
     try { localStorage.removeItem(OWNER_KEY); } catch {}

@@ -211,7 +211,7 @@ export async function run() {
     const evil = dlg.querySelector('button[data-id="notebook/evil-title"]');
     check(evil && evil.querySelector(".t").textContent.startsWith("</script><img") && !dlg.querySelector("img") && !dlg.querySelector("li b") && !dlg.querySelector("li i") && window.pwned === undefined, "a title, summary and tag with markup are text in the panel: no element made, no script run");
     const frame = dlg.querySelector("iframe");
-    check(frame.getAttribute("sandbox") === "" && /^\/examples\/notebook\/[a-z0-9-]+\/$/.test(frame.getAttribute("src") ?? ""), "the preview is the example's page, in an <iframe sandbox=\"\">: " + frame.getAttribute("sandbox") + " " + frame.getAttribute("src"));
+    check(frame.getAttribute("sandbox") === "" && /^\/examples\/notebook\/[a-z0-9-]+\/#panel-light$/.test(frame.getAttribute("src") ?? ""), "the preview is the example's page, in an <iframe sandbox=\"\">: " + frame.getAttribute("sandbox") + " " + frame.getAttribute("src"));
     dlg.querySelector('button[data-kind="board"]').click();
     check(ids().length >= 1 && ids().every((id) => id.startsWith("board/")), "the Boards tab: boards only: " + ids());
     dlg.querySelector('button[data-kind="all"]').click();
@@ -222,7 +222,7 @@ export async function run() {
     search.value = "";
     search.dispatchEvent(new Event("input"));
     dlg.querySelector('button[data-id="board/hello"]').click();
-    check(frame.getAttribute("src") === "/examples/board/hello/" && dlg.querySelector(".acts a").getAttribute("href") === "/examples/board/hello/hello.zip", "choosing one shows its page and its ZIP");
+    check(frame.getAttribute("src") === "/examples/board/hello/#panel-light" && dlg.querySelector(".acts a").getAttribute("href") === "/examples/board/hello/hello.zip", "choosing one shows its page and its ZIP");
     // Expand (William, Nov 6): the preview across the whole window, the list hidden; again, back as it was
     const big = dlg.querySelector('button[data-act="expand"]');
     const w0 = frame.getBoundingClientRect().width;
@@ -234,7 +234,7 @@ export async function run() {
     check(big.textContent === "Show the list" && /Back to the list/.test(big.title), "…its button now says Show the list: " + JSON.stringify([big.textContent, big.title]));
     big?.click();
     check(big.textContent === "Expand" && /whole window/.test(big.title), "…and Expand again, once back: " + JSON.stringify([big.textContent, big.title]));
-    check(!dlg.classList.contains("big") && big.getAttribute("aria-pressed") === "false" && Math.abs(frame.getBoundingClientRect().width - w0) < 2 && getComputedStyle(dlg.querySelector("ul")).display !== "none" && frame.getAttribute("src") === "/examples/board/hello/", "…and again: back as it was, the same example shown");
+    check(!dlg.classList.contains("big") && big.getAttribute("aria-pressed") === "false" && Math.abs(frame.getBoundingClientRect().width - w0) < 2 && getComputedStyle(dlg.querySelector("ul")).display !== "none" && frame.getAttribute("src") === "/examples/board/hello/#panel-light", "…and again: back as it was, the same example shown");
     dlg.querySelector(".acts button").click();
     await closed;
     check(opened?.kind === "board" && /^\/Examples\/Hello, board/.test(opened.path) && !document.querySelector("dialog.sb-examples"), "Open a copy: copied, the panel closed, the host told to open its main: " + opened?.path);

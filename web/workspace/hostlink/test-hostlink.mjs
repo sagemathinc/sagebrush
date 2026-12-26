@@ -28,7 +28,7 @@ import { runOptions } from "../../../host/src/options.ts";
 import { allowedRelay, ownRelay, pageRelays, readPairing, relayAddress, scrubbed, siteServesRelay } from "./pair-url.ts";
 
 const { ok, done } = check("hostlink");
-const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async () => { k = undefined; } }; };
+const memStore = () => { let k; return { get: async () => k, put: async (p) => (k ? "exists" : ((k = p), "put")), clear: async (was) => { if (!was || was === k) k = undefined; } }; };
 const memStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 const rejects = async (p) => { try { await p; return false; } catch { return true; } };
 
@@ -767,6 +767,47 @@ dead.stop(true);
   const back = await connectHost({ host: rec.id, key: rec.key, way: { relay: front } }, { ...opts });
   const h = "client" in back ? await hello(back.client) : null;
   ok(h?.error?.data?.reason === "removed", "…so the host refuses its key from then on", h);
+}
+// ---- a key for each host: forgotten or removed, and paired again
+{
+  const all = new Map(), keys = (host = "") => { if (!all.has(host)) all.set(host, memStore()); return all.get(host); };
+  const m = memStorage(), { device: _, ...rest } = opts, o = { ...rest, keys, storage: m };
+  const link = (T) => readPairing(pairingUrl("https://sagebrush.example", T.pairing().query)).pairing;
+  const keyOf = async (host) => { const k = await all.get(host)?.get(); return k ? b64u(new Uint8Array(await crypto.subtle.exportKey("raw", k.publicKey))) : null; };
+  const H2 = startTransport({ stateDir: join(home, "state-two"), verbs: new VerbTable(), host: { name: "box two" }, loopback: { port: await freePort(), origins: [] }, log: () => {} });
+  const id = H.keys.id, before = H.sessions.list().devices.length, has = (T, k) => T.sessions.list().devices.some((d) => d.key === k);
+  const a = await pairFromLink(link(H), o), b = await pairFromLink(link(H2), o), k1 = await keyOf(id), k2 = await keyOf(H2.keys.id);
+  ok(a.ok && b.ok && k1 && k2 && k1 !== k2 && has(H, k1) && has(H2, k2) && !all.get("") , "two hosts: each knows this browser by a key of its own", { a, b, k1, k2 });
+  const f = await forgetHost(hostRecords(m).find((r) => r.id === id), o);
+  ok(f.removedAtHost && (await keyOf(id)) === null && !has(H, k1) && (await keyOf(H2.keys.id)) === k2 && "client" in await openHost(hostRecords(m)[0], o), "one forgotten: its key is gone here and there, and the other host still knows this browser", f);
+  const c = await pairFromLink(link(H), o), k3 = await keyOf(id);
+  ok(c.ok && k3 && k3 !== k1 && has(H, k3) && H.sessions.list().devices.length === before + 1, "…and a new link pairs it again, with a new key", c);
+  // (the host out of reach as it's forgotten: the key is gone all the same, and never used again)
+  const off = await forgetHost({ ...hostRecords(m).find((r) => r.id === id), relay: undefined, port: await freePort() }, o);
+  const d = await pairFromLink(link(H), o), k4 = await keyOf(id);
+  ok(!off.removedAtHost && has(H, k3) && d.ok && k4 !== k3 && k4 !== k1, "forgotten while it can't be reached: the old key is gone from here, and pairing makes a new one", { off, d });
+  // (removed at the host by another device of theirs)
+  const other = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  H.sessions.hello(other, { code: H.sessions.newCode().code, kind: "browser" });
+  H.sessions.remove(other, k4);
+  const no = await openHost(hostRecords(m).find((r) => r.id === id), o);
+  let codes = 0;
+  const stop = new AbortController(), e = await pairFromLink(link(H), { ...o, signal: stop.signal, onCode: () => { codes++; stop.abort(); } }), k5 = await keyOf(id);
+  ok(/pair it with a new link/.test(no.failed ?? "") && e.ok && codes === 1 && k5 !== k4 && has(H, k5) && !has(H, k4), "removed at the host: told so, and a new link pairs this browser with a new key, once the code is sent whatever is pressed", { no, e, codes });
+  const old = H.sessions.hello(k4, { code: H.sessions.newCode().code, kind: "browser" });
+  ok(old.reason === "removed", "…while the key it removed stays refused, even with a good code", old);
+  // (a host paired before each had a key of its own: the shared key goes on for the others)
+  const shared = memStore(); all.set("", shared);
+  const s = await deviceKey(shared), sk = b64u(s.publicRaw), m2 = memStorage(), o2 = { ...o, storage: m2 };
+  for (const T of [H, H2]) { all.delete(T.keys.id); await pairFromLink(link(T), { ...o2, device: s }); }
+  H.sessions.remove(other, sk);
+  const g = await pairFromLink(link(H), o2), k6 = await keyOf(id);
+  ok(g.ok && k6 && k6 !== sk && has(H2, sk) && (await keyOf("")) === sk && "client" in await openHost(hostRecords(m2).find((r) => r.id === H2.keys.id), o2), "one of two hosts that share a key from before removes it: that one gets a key of its own, and the other goes on", { g, k6 });
+  await forgetHost(hostRecords(m2).find((r) => r.id === id), o2);
+  const stays = await keyOf("");
+  await forgetHost(hostRecords(m2)[0], o2);
+  ok(stays === sk && (await keyOf("")) === null && !has(H2, sk), "…the shared key goes with the last host forgotten");
+  H2.stop();
 }
 
 H.stop();

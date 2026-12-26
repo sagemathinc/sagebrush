@@ -85,6 +85,9 @@ try {
   ok(open(v, hashOf(A)), "…and the classic page after it: open as before", v);
 
   await menu("Sign out");
+  const yes = `[...document.querySelectorAll("dialog.sbacct-ask[open] button")].find((b) => b.textContent === "Sign out")`;
+  await P.until(`!!${yes}`, 20000);
+  await P.ev(`(${yes}.click(), true)`);
   await reloaded();
   v = await look();
   ok(open(v, ""), "signed out from the menu: open, and the same files", v);

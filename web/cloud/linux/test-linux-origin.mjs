@@ -125,7 +125,7 @@ for (const p of ["/", "/linux/frame/", "/linux/frame.mjs", "/linuxx/", "/api/rel
 }
 
 // ---- the page script's module is fresh: exactly ./src/linux-client.js, as gen-linux-client.mjs writes it
-const { render, OUTPUTS } = await import("./gen-linux-client.mjs");
+const { render, OUTPUTS, withMeters } = await import("./gen-linux-client.mjs");
 for (const [src, out, name] of OUTPUTS) {
   ok(readFileSync(new URL(`./src/${out}`, import.meta.url), "utf8") === render(readFileSync(new URL(`./src/${src}`, import.meta.url), "utf8"), `./${src}`, name), `src/${out} is fresh (node web/cloud/linux/gen-linux-client.mjs)`);
 }
@@ -171,7 +171,7 @@ ok(r?.status === 200 && (await r.text()) === "" && r.headers.get("content-securi
   }
   r = await request("/linux/frame.js");
   const fjs = await r.text();
-  ok(r.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && fjs === readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8") && r.headers.get("cross-origin-resource-policy") === "same-origin", "/linux/frame.js: ./src/frame-client.js, exactly, same-origin only");
+  ok(r.status === 200 && r.headers.get("content-type") === "text/javascript; charset=utf-8" && fjs === withMeters(readFileSync(new URL("./src/frame-client.js", import.meta.url), "utf8")) && fjs.includes("class CodexMeter") && !fjs.includes("// @meters") && r.headers.get("cross-origin-resource-policy") === "same-origin", "/linux/frame.js: ./src/frame-client.js with the counting of what a turn used, exactly, same-origin only");
   r = await request("/linux/frame.css");
   ok(r.status === 200 && r.headers.get("content-type") === "text/css; charset=utf-8" && (await r.text()).includes("#term"), "the frame's styles");
   // (what the script asks for: only listed assets, the agents' rows matching what the guest checks)

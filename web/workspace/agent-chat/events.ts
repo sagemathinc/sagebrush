@@ -10,6 +10,7 @@
 
 import { isWebTool, webSummary } from "../agent-egress";
 import { messageKey } from "./preface";
+import { modelsOf, type ModelUse, type Paid, paidOf } from "./usage";
 
 export type TurnOutcome = "completed" | "interrupted" | "error";
 
@@ -35,8 +36,8 @@ export type TurnEvent = { seq: number; turn_id: string } & (
       saved?: string[];
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
-  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number } }
+  | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string; /** the agent opened it for the person: shown, though it was there before */ open?: boolean }
+  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
@@ -50,7 +51,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
   //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
   | { type: "turn_meta"; subject?: string; priority?: string }
-  | { type: "turn_error"; code: string; message: string }
+  // (`agent`, `account`, `waits`: a host's program that isn't signed in there, which sign-in, and that it had nothing of its
+  //  message yet)
+  | { type: "turn_error"; code: string; message: string; agent?: string; account?: string; waits?: boolean }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
 export type PrepState = "download" | "load" | "shaders" | "ready" | "failed";
@@ -100,8 +103,11 @@ export interface UserEntry {
   pos?: number;
   // (a line across the chat, never sent: the agent's context was cleared here (C8), or the chat switched agents (C7)
   //  with or without the conversation so far; a note entry, so nothing that sends or exports messages takes it)
-  //  ("woken": a message of its host's own, which a watch, a sensor or a schedule there made: what started the turn after it)
-  marker?: "context-cleared" | "agent-switched" | "woken";
+  //  ("woken": a message of its host's own, which a watch, a sensor or a schedule there made: what started the turn after it;
+  //  "notice": what its host tells the person, and its agent doesn't have)
+  marker?: "context-cleared" | "agent-switched" | "woken" | "notice";
+  /** (woken) a new session answers it, not the chat's agent */
+  fresh?: true;
   /** the question of the agent's this answers, in short (a chat on one of the person's hosts) */
   answers?: string;
 }
@@ -155,6 +161,8 @@ export interface Artifact {
   seq?: number;
   // a workspace file: the pane shows (and edits) the file itself
   path?: string;
+  /** the number of the event with which its agent last opened it for the person */
+  opened?: number;
   /** a file of a host's, by its whole path there, till the page has put it in its place (page/host-agents.ts) */
   file?: string;
   // a file of another Files location (locations.ts: "cloud:<vid>", "machine:<id>"): `path` is within it
@@ -164,7 +172,8 @@ export interface Artifact {
 // A turn's parts in arrival order: what the page lays out top to bottom.
 export type Part =
   | { kind: "thinking"; text: string; at?: number }
-  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean }
+  // (`time`: when it was begun, in a chat of a host's, whose log says so; else only its turn's start is known)
+  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
   | { kind: "artifact"; id: string }
@@ -182,11 +191,15 @@ export interface Turn {
   tools: Record<string, ToolCall>;
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
-  error?: { code: string; message: string };
+  /** `signIn`: the sign-in that isn't good on its host; `waits`: its agent had nothing of its message, which the host keeps
+   *  for it */
+  error?: { code: string; message: string; signIn?: { agent: "claude" | "codex"; id: string }; waits?: true };
   /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
    *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
   cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
   usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
+  /** what each model it used took of that (usage.ts), and how it was paid for: only of a turn whose agent says */
+  models?: ModelUse[]; paid?: Paid;
   /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
   prep_ms?: number;
   /** the Working line's live figures (turn_speed), while it runs */
@@ -223,6 +236,8 @@ export interface Turn {
   /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
    *  message */
   retried?: true;
+  /** a new session's that one of its host's sensors started: the chat's agent knows nothing of it */
+  fresh?: true;
 }
 
 /** Live messages applied while the log before them was still to come (its ask was refused): the last number from before
@@ -252,6 +267,10 @@ export interface RunPlace {
 export interface Thread extends RunPlace {
   id: string;
   title: string;
+  /** the title is the person's (title.ts: the page never gives the chat another) */
+  named?: true;
+  /** the title the page gave it (title.ts): with another one, the person named it */
+  made?: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
   pinned?: boolean;
   entries: (UserEntry | Turn)[];
@@ -278,6 +297,8 @@ export interface Thread extends RunPlace {
   reader?: import("./reader-model").ReaderState;
 }
 
+/** What the line of a chat given to another agent says when that agent got what was said before; without it, it didn't. */
+export const GIVEN_SO_FAR = "which was given the conversation so far";
 /** A line put in a chat's log ("Context cleared"): above the messages still `waiting` in the queue, which are answered
  *  after it; never above a turn. */
 export function putMarker(entries: (UserEntry | Turn)[], marker: NonNullable<UserEntry["marker"]>, text: string, waiting: readonly UserEntry[] = []) {
@@ -411,8 +432,8 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
 });
 /** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
  *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
- *  what to do); any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider") ? message : `Error: ${message}`);
+ *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
@@ -507,7 +528,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       const existing = thread.artifacts.find((a) => a.id === e.id);
       // (an agent's artifact is always its turn's: one the event doesn't name a turn for is this turn's, so it is never
       //  taken for one the person opened from the sidebar (turn_id "": a board's live frame rather than its card))
-      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}) };
+      const value: Artifact = { id: e.id, kind: e.kind, title: e.title, lang: langOf(e.lang), body: e.body, turn_id: e.turn_id || turn.turn_id, ...(e.path ? { path: e.path } : {}), ...(typeof e.file === "string" && !e.path ? { file: e.file } : {}), ...(e.open === true ? { opened: e.seq } : {}) };
       // (one the person had opened from the sidebar, now written by the agent: it becomes the agent's, with its card here)
       const personOpened = !!existing && !existing.turn_id;
       // (a host's, written again: said as its host names it, so put in its place anew (page/host-agents.ts))
@@ -530,6 +551,9 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         const usd = typeof e.usage.cost_usd === "number" && Number.isFinite(e.usage.cost_usd) && e.usage.cost_usd >= 0 && e.usage.cost_usd < 1e4 ? e.usage.cost_usd : undefined;
         const pt = count(e.usage.prefill_tps), dt = count(e.usage.decode_tps);
         turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}), ...(usd !== undefined ? { cost_usd: usd } : {}), ...(pt && pt < 1e6 ? { prefill_tps: pt } : {}), ...(dt && dt < 1e6 ? { decode_tps: dt } : {}) };
+        const models = modelsOf(e.models), paid = paidOf(e.paid);
+        if (models.length) turn.models = models; else delete turn.models;
+        if (paid) turn.paid = paid; else delete turn.paid;
       }
       break;
     case "model_prep": {
@@ -560,6 +584,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     }
     case "turn_error":
       turn.error = { code: e.code, message: e.message };
+      if (e.code === "host_not_signed_in" && (e.agent === "claude" || e.agent === "codex") && typeof e.account === "string" && e.account.length <= 128) Object.assign(turn.error, { signIn: { agent: e.agent, id: e.account } }, e.waits === true ? { waits: true } : {});
       break;
     case "turn_finished":
       turn.outcome = OUTCOMES.includes(e.outcome) ? e.outcome : "error";

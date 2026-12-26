@@ -1,0 +1,111 @@
+// Clear context on the assembled host (chat.clear): Claude Code's next turn is in a new session, Codex's in a new thread,
+// and neither the host's copy of the old one nor what memory and the host said before counts any more; the log stays, with
+// an event where it was cleared; refused while a turn runs, or that turn stopped first and what was queued dropped, as
+// what waits for a sign-in is; the conversation's choices stay; the same after a restart; and an agent that looks back
+// in its own conversation finds nothing from before by words, nor by a search, but still opens an address.
+//   bun host/test/test-clear.mjs
+// ci: checks.1 order=65 runner=bun
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startHost } from "../src/main.ts";
+import { openXchat } from "../src/xchat/xchat.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("clear");
+const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname, LOG = join(home, "stub.log");
+Object.assign(process.env, { STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "claude-config"), CODEX_HOME: join(home, "codex-home") });
+const start = () => startHost({ dir: join(home, "state"), name: "lab", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+let H = start();
+const connect = async () => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
+let client = await connect();
+const lines = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const sessions = () => lines().map((l) => l.argv).filter((a) => a && (a.includes("--session-id") || a.includes("--resume"))).map((a) => (a.includes("--resume") ? ["resume", a[a.indexOf("--resume") + 1]] : ["new", a[a.indexOf("--session-id") + 1]]));
+const threads = () => lines().map((l) => l.method).filter((m) => m === "thread/start" || m === "thread/resume");
+const evs = (id) => H.chats.get(id).after(0, 1e9), kinds = (id) => evs(id).map((e) => (e.method === "turn.event" ? e.params.event.type : e.method));
+const ends = (id, n) => until(() => kinds(id).filter((k) => k === "turn_finished").length === n && !H.chats.isRunning(id), 20_000);
+const agentDir = (id) => join(home, "state", "chats", id, "agent");
+let k = 0;
+const say = async (id, text, o = {}) => client.call("chat.send", { conversation: id, id: `m${++k}`, text, ...o });
+
+try {
+  // ---- Claude Code
+  const c = H.chats.create("claude", "work"), old = H.chats.get(c.id).meta.session;
+  H.chats.set(c.id, { model: "claude-sonnet-5-6", effort: "high" });
+  await say(c.id, "the walrus plan"); await ends(c.id, 1);
+  ok(sessions().at(-1)?.join() === `new,${old}` && existsSync(join(agentDir(c.id), "claude-transcript.jsonl")), "before: a session of its own, with the host's copy of it", sessions());
+  const before = evs(c.id).length, r = await client.call("chat.clear", { conversation: c.id });
+  const meta = H.chats.get(c.id).meta;
+  ok(r.result?.cleared === true && meta.session !== old && !meta.started && !existsSync(join(agentDir(c.id), "claude-transcript.jsonl")), "cleared: another session, not begun, and the copy of the old one is gone", [r, meta]);
+  ok(evs(c.id).length === before + 1 && evs(c.id).at(-1).method === "chat.cleared", "…the log is whole, with an event that says so");
+  ok(meta.model === "claude-sonnet-5-6" && meta.effort === "high" && meta.title === "work", "…its model, thinking level and title stay", meta);
+  await say(c.id, "a new start"); await ends(c.id, 2);
+  ok(sessions().at(-1).join() === `new,${meta.session}`, "its next message begins the new session, and goes on with nothing", sessions());
+  await say(c.id, "and on"); await ends(c.id, 3);
+  ok(H.chats.get(c.id).meta.session === meta.session && !sessions().some(([how, s]) => how === "resume" && s === old), "…which later ones go on with");
+  const me = H.xchat, own = (a) => me.find(c.id, a).text;
+  ok(!/walrus/.test(own({ words: "walrus" })) && /new start/.test(own({ words: "new start" })) && !/walrus/.test(me.read(c.id, c.id)) && /walrus/.test(own({ link: `message:${c.id}/m1` })), "looking back in its own conversation, by words or as a whole: from there on; an address from before still opens", [own({ words: "walrus" }), own({ link: `message:${c.id}/m1` })]);
+
+  // (a search of the chats: by the host's index, and by the logs themselves, as before there's an index)
+  {
+    const e = H.chats.create("claude", "other"), logs = openXchat({ dir: join(home, "x"), chats: H.chats });
+    for (const [how, x] of [["the index", me], ["the logs", logs]]) {
+      const by = async (who, words) => String(await x.search(who, words));
+      ok(!/walrus/.test((await by(c.id, "walrus")).split("\n").slice(1).join()) && /new start/.test(await by(c.id, "new start")), `nor does a search find it for its own agent, by ${how}`, await by(c.id, "walrus"));
+      ok(/the walrus plan/.test(await by(e.id, "walrus")) && JSON.stringify(await x.personSearch("walrus")).includes("walrus"), "…another agent's does, and the person's");
+    }
+  }
+
+  // (a log so long that it isn't read to its end in time: what was read is still searched, and that's said)
+  {
+    const long = H.chats.create("claude", "long");
+    await say(long.id, "the quoll plan"); await ends(long.id, 1); await client.call("chat.clear", { conversation: long.id });
+    await say(long.id, "the numbat plan"); await ends(long.id, 2);
+    const l = H.chats.get(long.id), after = l.after.bind(l), upTo = evs(long.id).findIndex((e) => e.params.text === "the numbat plan") + 1; let t = Date.now();
+    l.after = (from, n, bytes) => { t += 10_000; return after(from, Math.min(n, upTo), bytes); };
+    const got = String(await openXchat({ dir: join(home, "x2"), chats: { get: (id) => (id === long.id ? l : undefined), list: () => [l.meta], isRunning: () => false, titleOf: () => "long" }, now: () => t }).search(long.id, "plan"));
+    l.after = after;
+    ok(/numbat/.test(got) && !/quoll/.test(got) && /took too long/.test(got), "a log that isn't read to its end in time: found is what came after the clear, and that the search was cut short", got);
+  }
+
+  // ---- while a turn runs
+  await say(c.id, "slow one"); await until(() => H.chats.isRunning(c.id));
+  await say(c.id, "queued behind it");
+  const no = await client.call("chat.clear", { conversation: c.id }), at = H.chats.get(c.id).meta.session;
+  ok(!!no.error && H.chats.isRunning(c.id) && at === meta.session, "refused while a turn runs, which goes on", no);
+  const yes = await client.call("chat.clear", { conversation: c.id, stop: true });
+  const order = kinds(c.id);
+  ok(yes.result?.cleared === true && !H.chats.isRunning(c.id) && order.at(-1) === "chat.cleared" && order.lastIndexOf("turn_finished") < order.length - 1 && evs(c.id).findLast((e) => e.params.event?.type === "turn_finished").params.event.outcome === "interrupted", "stop: it's stopped first, then cleared", order.slice(-5));
+  ok(evs(c.id).some((e) => e.method === "chat.receipt" && e.params.state === "dropped") && !/queued behind it/.test(JSON.stringify(evs(c.id).filter((e) => e.params.event?.type === "text_delta"))), "…and what was queued is dropped, as with Stop");
+
+  // ---- Codex
+  const d = H.chats.create("codex", "x"); let n = threads().length;
+  await say(d.id, "the quokka plan"); await ends(d.id, 1); await say(d.id, "more of it"); await ends(d.id, 2);
+  const thread = H.chats.get(d.id).meta.thread;
+  ok(!!thread && threads().slice(n).join() === "thread/start", "Codex: a thread of its own, gone on with", threads());
+  n = threads().length;
+  await client.call("chat.clear", { conversation: d.id });
+  ok(H.chats.get(d.id).meta.thread === undefined && !existsSync(join(agentDir(d.id), "codex-rollout.jsonl")), "cleared: no thread, and no copy of it");
+
+  // ---- a message that waits for its agent's sign-in
+  const out = process.env.STUB_OUT = join(home, "signed-out"); writeFileSync(out, "");
+  const w = H.chats.create("claude", "waits");
+  await say(w.id, "the heron plan"); await ends(w.id, 1);
+  const waits = evs(w.id).find((e) => e.params.event?.type === "turn_error")?.params;
+  await client.call("chat.clear", { conversation: w.id });
+  ok(waits?.event.waits === true && evs(w.id).findLast((e) => e.method === "chat.receipt").params.state === "dropped" && !H.chats.retry(w.id, waits.turn_id), "a message that waited for a sign-in isn't sent any more, nor tried again", evs(w.id));
+  rmSync(out); H.chats.signedIn("claude");
+  await say(w.id, "and a new one"); await ends(w.id, 2);
+  const said = evs(w.id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
+  ok(/and a new one/.test(said) && !/heron/.test(said), "…signed in, its agent has only what came after", said);
+
+  // ---- a restart
+  client.close?.(); H.stop(); H = start(); client = await connect();
+  await say(d.id, "fresh words"); await ends(d.id, 3);
+  ok(threads().slice(n).join() === "thread/start" && H.chats.get(d.id).meta.thread !== thread, "after a restart too: its next message begins a new thread", threads().slice(n));
+  await say(c.id, "after all that"); await until(() => kinds(c.id).at(-1) === "turn_finished" && !H.chats.isRunning(c.id));
+  ok(sessions().at(-1).join() === `new,${H.chats.get(c.id).meta.session}`, "…and Claude Code's a new session", sessions().slice(-2));
+
+  ok(!!(await client.call("chat.clear", { conversation: "aaaaaaaaaaaaaaaa" })).error && !!(await client.call("chat.clear", { conversation: c.id, stop: "yes" })).error, "no such conversation, or no plain answer: refused");
+} finally { client.close?.(); H.stop(); }
+done();

@@ -242,7 +242,8 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     const box = h("div", { className: "sbag-box" }, h("h2", { textContent: title }));
     const dlg = h("div", { className: "sbag-dlg" }, box);
     dlg.setAttribute("role", "dialog");
-    const close = () => { if (!dlg.isConnected) return; dlg.remove(); onClose?.(); };
+    const from = document.activeElement as HTMLElement | null;
+    const close = () => { if (!dlg.isConnected) return; const had = dlg.contains(document.activeElement); dlg.remove(); if (had) from?.focus?.({ preventScroll: true }); onClose?.(); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
     body(box, close);
     document.body.append(dlg);
@@ -821,11 +822,13 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
 
   if (o.button) o.button.addEventListener("click", () => connect());
   const link = pairLink();
+  // (the agent this page may have again by itself, as it loads: tried, and had or not)
+  let tried: Promise<void> = Promise.resolve();
   // (a fresh ?pair= link supersedes this page's record of an earlier pairing: taken (dropped) now, before anything of
   //  the new one, so a cancelled Allow and a reload never bring the old agent back; another page's record stays)
   if (link) { if (o.reload) void takeReloadRecord(storage, o.reload.scope); connect(link.code, link.port); }
   // (in a microtask: the caller has this function's result before any restore state is said to it)
-  else queueMicrotask(() => void restoreOnLoad());
+  else tried = new Promise((over) => queueMicrotask(() => void restoreOnLoad().finally(over)));
   // (another way to reach an agent: a socket the page makes itself (the /linux/ prototype's, over vsock to the agent in
   //  the tab's own Linux), paired with the code the agent printed, then the grant dialog as after Connect)
   async function connectVia(code: string, port: number, WebSocketImpl: typeof WebSocket): Promise<AgentPairing | null> {
@@ -838,7 +841,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
     await grantDialog(p);
     return p;
   }
-  return { connect, connectVia, reconnectKept, remembered, release, releasable, cached, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
+  return { tried, connect, connectVia, reconnectKept, remembered, release, releasable, cached, useRemembered: () => { retryGen++; return reconnect(); }, get canReconnect() { return !!(kept ?? pairing?.lostRecord); }, get pairing() { return pairing; },
     // (another way to connect, the page's own (the Agents page's Chat here): a pairing over its link, watched as any,
     //  and the grant dialog for it)
     adopt: (link: AgentLink, computer: string) => { if (pairing?.cleanup) throw new AgentError("busy", "Revoked; local cleanup pending."); retryGen++; const p = make(0, { link, computer }); watch(p); return p; }, grant: (p: AgentPairing) => { if (pairing?.cleanup) showBar(); else grantDialog(p); }, live: () => !pairing?.cleanup && pairingLive() };

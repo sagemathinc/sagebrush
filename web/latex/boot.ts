@@ -9,11 +9,9 @@ import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { openFilesDialog, recentLabel, recentOpened } from "../workspace/fileopen";
 import { freePath, safeName } from "../workspace/paths";
 import { openGallery } from "../examples/open";
-import { render as markdown } from "../markdown";
-import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
 import { desktopApp } from "../desktop-app";
-import { frameBridge, placeWorkspace, type PlaceBridge, type PlaceInfo } from "./place-ws";
+import { commentMarkdown, inPane, mountPlaceTex, PAGE } from "./boot-place";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -30,8 +28,6 @@ export function texSandboxFor<K, W, A>(o: { runner: boolean; desktop: boolean },
   return o.runner ? { WorkerKernel: w.WorkerKernel, RunnerWorker: w.RunnerWorker } : o.desktop ? { WorkerKernel: w.WorkerKernel, RunnerWorker: w.AppTexWorker } : null;
 }
 
-// (the page module, from the site's root, where this page is: a variable, so the bundler leaves it to the browser)
-const PAGE = "/sagebrush-latex.js";
 const g: any = globalThis;
 const isTex = (e: Entry) => /\.tex$/i.test(e.path);
 // (the editor's address for a .tex: the notebook page's /?tex=<fid>; on the CLI's page (sagebrush notebook,
@@ -88,18 +84,6 @@ function texFileMenu(ws: Workspace, menu: HTMLElement, o: { print(): void; close
   return (e: KeyboardEvent) => { const it = fileMenuKey(e); if (it) { e.preventDefault(); menu.querySelector<HTMLElement>(`[data-item="${it}"]:not([disabled])`)?.click(); } };
 }
 
-// (a comment's text as Markdown with math, as the notebook's text cells draw it (markdown.ts, already in this page's
-//  script); KaTeX, the site's sagebrush-math.js, fetched the first time a comment has math. Another site's picture
-//  only on a click: a comment may come from an agent. That click is taken here, in the capture phase, so it loads the
-//  picture and goes no further: not to the comment's list item or bubble, which would open the thread instead)
-const MATH = "/sagebrush-math.js";
-let mathModule: Promise<{ typeset(el: Element): void }> | null = null;
-const commentMarkdown = (box: HTMLElement, text: string) => {
-  box.innerHTML = markdown(text, { texParens: true, remote: "click" });
-  box.addEventListener("click", loadRemotePicture, true);
-  if (box.querySelector(".math")) (mathModule ??= import(MATH)).then((m) => m.typeset(box)).catch(() => {});
-};
-
 /** The page's Share dialog for a .tex (the share client's: the .tex in a notebook's place, its results file beside it):
  * its id, its workspace path now, its text when the dialog publishes, and a save of it now (rejects unless written). */
 export type TexShare = (doc: { fid: string; path: string; data: () => Uint8Array; save: () => Promise<void> }) => void;
@@ -139,7 +123,8 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   const doc = p.get("tex-doc");
   if (doc !== null) { const root = el("div"); document.body.append(root); await (await import(PAGE)).openDoc(root, doc, ws, g.__sbTex); return true; }
   // (a file of another place (a Cloud volume, a machine) in the Agents page's pane: ?place=1&embed=1, in a frame of this
-  //  site's own; the document read and written by that page, over its connection to the place: place-ws.ts)
+  //  site's own; the document read and written by that page, over its connection to the place: place-ws.ts. It opens the
+  //  editor's own page, /tex-frame/, frame.ts, for that: this is for one that was open since before there was that page)
   if (tex !== null && p.get("place") === "1" && p.get("embed") === "1" && parent !== window) {
     const root = el("div");
     document.body.append(root);
@@ -157,84 +142,9 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   return true;
 }
 
-// (in the Agents page's pane, a frame as wide as the pane: the source and the preview side by side, with the edge between
-//  them, down to 520 px, as the embeddable editor has them (component.ts), rather than one at a time below 700 px as on
-//  a phone; its home link and the notebook page's Terminal button never shown there)
-const EMBEDDED_CSS = `
-.tex-page.tex-embedded .tex-home { display: none !important; }
-.tex-place .sb-termbtn { display: none !important; }
-@media (min-width: 521px) and (max-width: 700px) {
-  .tex-page.tex-embedded .tex-view [data-view="both"] { display: inline-block; }
-  .tex-page.tex-embedded[data-view="both"] .tex-main > .tex-left { display: block !important; flex: 1 1 50% !important; }
-  .tex-page.tex-embedded[data-view="both"] .tex-main > .tex-right { display: block !important; flex: 1 1 0 !important; }
-  .tex-page.tex-embedded[data-view="both"] .tex-main.sb-split > .tex-left { flex: 0 0 var(--tex-split, 50%) !important; }
-  .tex-page.tex-embedded[data-view="both"] .tex-main > .sb-edge { display: block !important; }
-}
-`;
-/** The Agents page's side of an embedded document (page.ts Host.pane): its layout, the view the address asks for (at full
- *  width, Home's, &view=both: both, as on its own page), and the pane's messages, only from the frame's own parent, of this
- *  very origin. It asks before it closes, {t: "may-close", id}, and the page's leave guard answers, its edit written or the
- *  person asked, {t: "may-close", id, ok}; {t: "stay"}: it stays after all (its file wasn't renamed), written in again. */
-function inPane(leave?: string) {
-  document.head.append(Object.assign(document.createElement("style"), { textContent: EMBEDDED_CSS }));
-  const view = new URLSearchParams(location.search).get("view");
-  return {
-    ...(view === "both" || view === "source" ? { view } : {}), ...(leave ? { leave } : {}),
-    listen(leaveOk: () => Promise<boolean | null>, stay: () => void, on: AddEventListenerOptions) {
-      addEventListener("message", (e: MessageEvent) => {
-        if (e.source !== parent || e.origin !== location.origin) return;
-        if (e.data?.t === "stay") return stay();
-        if (e.data?.t !== "may-close") return;
-        const id = String(e.data.id ?? "").slice(0, 64);
-        void leaveOk().then((ok) => parent.postMessage({ t: "may-close", id, ok }, location.origin));
-      }, on);
-    },
-  };
-}
-
 /** The editor for file `fid` mounted in `root`, as /?tex=<fid> has it (latexBoot); the app's self-test mounts it the same
  * way (web/notebook/selftest-latex.js). In the desktop app (`desktop`): no Agent, as on its notebook page; Run runs in
  * the app's engine (`sandbox`, index.html texSandbox), and only without one says why it doesn't (`app`). */
 export async function mountTex(root: HTMLElement, ws: Workspace, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null, share: TexShare | null | undefined, embed = false, noAgent = false) {
   await (await import(PAGE)).mount(root, { ws, fid, back: () => leave(pageAt()), sandbox, site: siteHref(""), ...(desktopApp() ? { desktop: true, ...(sandbox ? {} : { app: APP_NO_RUN }) } : {}), ...(embed ? { embed: true, pane: inPane() } : {}), ...(noAgent ? { noAgent: true } : {}), fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null; save(): Promise<void> }) => texFileMenu(ws, menu, { ...o, fid, share }), markdown: commentMarkdown });
-}
-
-/** A file of another place in the editor, its workspace the page around this frame's (place-ws.ts): the same page as
- * /?tex=, embedded, with its File menu (Print or save as PDF, the .tex downloaded, its address, and the place's own). */
-export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { WorkerKernel: unknown; RunnerWorker: unknown } | null) {
-  const bridge = frameBridge(parent, fid);
-  let info: PlaceInfo;
-  try { info = await bridge.hello(); } catch (e) { root.textContent = "This file can't be opened here: " + String((e as Error)?.message ?? e); return; }
-  const ws = placeWorkspace(bridge, fid, info);
-  // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
-  root.classList.add("tex-place");
-  await (await import(PAGE)).mount(root, { ws, fid, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
-    fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
-}
-/** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */
-function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }, bridge: PlaceBridge, info: PlaceInfo) {
-  renderFileMenu(menu, {
-    attr: "data-f", latex: true, hideDisabled: true, chosen: o.close,
-    keys: { print: "texprint" },
-    downloads: [{ key: "texsrc", label: ".tex", title: "The document's source, as it is now" }],
-    extra: [
-      { after: "print", key: "copyaddr", label: "Copy address", title: info.address },
-      ...info.acts.map((a) => ({ after: "print" as const, key: "act:" + a.key, label: a.label, title: a.title })),
-    ],
-  });
-  // (what doesn't apply isn't there at all: its items, an empty group and its box, a rule left over)
-  for (const x of menu.querySelectorAll<HTMLElement>("[hidden]:not(.fmgroup)")) if ((x as HTMLButtonElement).disabled || x.tagName === "HR" || x.dataset.group) x.remove();
-  for (const g of menu.querySelectorAll<HTMLElement>(".fmgroup")) if (!(g.previousElementSibling as HTMLElement | null)?.dataset.group) g.remove();
-  menu.addEventListener("click", (ev) => {
-    const k = (ev.target as HTMLElement).closest("[data-f]")?.getAttribute("data-f");
-    if (!k) return;
-    o.close();
-    if (k === "texprint") o.print();
-    else if (k === "texsrc") {
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([o.text() ?? ""], { type: "text/x-tex;charset=utf-8" })), download: info.path.split("/").pop() || "document.tex" });
-      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    } else if (k === "copyaddr") bridge.act("copy");
-    else if (k.startsWith("act:")) bridge.act(k.slice(4));
-  });
-  return (e: KeyboardEvent) => { const it = fileMenuKey(e); if (it === "print") { e.preventDefault(); o.print(); } };
 }

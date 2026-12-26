@@ -49,6 +49,8 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
       const jobs: (() => Promise<string | null>)[] = [];
       const drain = async (after?: Promise<unknown>) => {
         busy = true;
+        // (as high as it was, so nothing moves while it's kept)
+        said.style.minHeight = `${said.offsetHeight}px`;
         said.textContent = "Saving…";
         const p = (async () => {
           let no: string | null = null;
@@ -60,6 +62,7 @@ export function useOf(o: { modes: Modes; agent: string; mode(): string | undefin
         const { no } = await p;
         busy = false;
         show();
+        said.style.minHeight = "";
         said.textContent = no === null ? words : `Not changed: ${no}. This is how it is now.`;
       };
       const keep = (change: () => Promise<string | null>) => new Promise<string | null>((done) => {
@@ -211,5 +214,16 @@ const CSS = `
 .apq .clq-facts { max-height: 4.6em; overflow-y: auto; }
 .apq .clq-row { flex-wrap: wrap; }
 @media (max-width: 640px) { .apq pre { max-height: 17vh; } #host-approvals { max-height: 56vh; } }
-@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }`;
+@media (pointer: coarse) { .apq .clq-row button { min-height: 42px; } }
+/* (its answers stay in sight as a long one scrolls; on a short window, as over a phone's keyboard, the card gives way,
+   never the message box under it) */
+.apq .clq-row { position: sticky; bottom: 0; margin: 4px -12px -10px; padding: 6px 12px 10px; background: var(--card); border-radius: 0 0 10px 10px; }
+@media (max-width: 640px) { .apq .clq-row { gap: 6px; } .apq .clq-row button { padding-left: 9px; padding-right: 9px; white-space: nowrap; } }
+@media (max-height: 620px) {
+  .composer-wrap:has(> #host-approvals) { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .composer-wrap:has(> #host-approvals) > * { flex: none; width: 100%; }
+  .composer-wrap:has(> #host-approvals) > #host-approvals { flex: 0 1 auto; min-height: 84px; }
+  .composer-wrap:has(> #host-approvals) { padding-top: 0; padding-bottom: 8px; } .apq { padding-top: 6px; }
+}
+@media (max-height: 620px) and (pointer: coarse) { .composer-wrap:has(> #host-approvals) > #host-approvals { min-height: 120px; } }`;
 export function mountApprovals(a: Approver) { A = a; document.head.append(el("style", { textContent: CSS })); }

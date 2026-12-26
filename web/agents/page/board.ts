@@ -6,7 +6,7 @@ import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
 import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
@@ -55,7 +55,7 @@ function address(push: boolean) {
   for (const k of ["home", "chat", "file", "task", "new", "board"]) q.delete(k);
   const extra = q.toString(), url = `${location.pathname}?board${at ? `=${encodeURIComponent(at).replace("%2F", "/")}` : ""}${extra ? `&${extra}` : ""}${location.hash}`;
   if (url === location.pathname + location.search + location.hash) return;
-  if (push) history.pushState(history.state, "", url); else history.replaceState(history.state, "", url);
+  if (push) history.pushState(stateOfNew(), "", url); else history.replaceState(history.state, "", url);
 }
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {

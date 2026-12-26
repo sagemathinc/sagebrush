@@ -4,12 +4,14 @@
 // person sees of them here and hosts the frame (web/workspace/agent-frame-host.ts: the port protocol and the grant):
 //   - the chooser, per chat: Claude or Codex, then in your browser or on your computer, carrying the conversation over;
 //   - each chat's model and thinking menus under the composer (#agent-opts), named with exact versions;
-//   - >_ beside the header's status: the frame's panel (its terminal, where the person signs in);
+//   - its terminal (where the person signs in) by the button beside the header's status: a tab of the page's one terminal
+//     panel, a host's being the others (host-term.ts), in the same colours; the frame draws what's in it;
 //   - the reload guard while an agent in this tab is working.
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameLook, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import type { MessagePictures } from "../../workspace/message-pictures";
@@ -17,6 +19,7 @@ import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
 import { uiNext } from "./ui-flag";
+import type { OwnTab, OwnTerminal } from "./host-term";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
@@ -38,6 +41,10 @@ export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
   origin: string;
   grant(): ToolGrant;
+  /** the page's terminal panel: this element is one of its tabs from now on (host-term.ts) */
+  panel(its: HTMLElement, o: OwnTerminal): OwnTab;
+  /** what the terminal's button shows, where it's as a host's */
+  icon?(): Node;
   call(c: FrameCall, signal: AbortSignal): Promise<ToolResult>;
   /** the pictures a message of the person's shows, being read (null: it shows none), to go with it */
   pictures?(message: string): Promise<MessagePictures> | null;
@@ -74,6 +81,11 @@ export const claudeModel = (m: unknown) => {
   return CLAUDE_MODELS.find(([v]) => v.includes(line))![0];
 };
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+// (its thinking level when none is chosen, till a turn here has said it: what this very version answers for each model
+//  offered; another version's isn't known)
+const CLAUDE_LEVEL: Record<string, string> = { "2.1.354": "medium" };
+const LEVELS = "lp-claude-levels";
+const claudeLevels = (): Record<string, string> => { try { const v = JSON.parse(localStorage.getItem(LEVELS) ?? "{}"); return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => CLAUDE_EFFORTS.includes(x as string))) as Record<string, string> : {}; } catch { return {}; } };
 
 // (forget: a clear the frame hasn't taken yet (asked for with no frame connected): sent before the chat's next turn, and
 //  kept, across reloads, until the frame has taken that turn's prompt)
@@ -101,9 +113,8 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-why{margin:10px 0 0;font-size:13px;color:#4a5546}.lp-why summary{cursor:pointer}.lp-why p{margin:6px 0}.lp-row.lp-row2{justify-content:space-between}
 .lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:#4a5246;cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:#fff}.lp-opt span{color:#5b6656;font-size:13px}
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
-.lp-panel{position:fixed;right:12px;top:56px;width:min(720px,calc(100vw - 24px));height:min(520px,calc(100vh - 230px));z-index:1500;background:#0e1116;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35);overflow:hidden}
-.lp-panel.min{visibility:hidden}.lp-panel iframe{border:0;width:100%;height:100%;display:block}
-#lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}#lp-term-btn:hover,#lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
+.lp-panel,.lp-panel iframe{border:0;width:100%;height:100%;display:block}.lp-panel.waits iframe{visibility:hidden}
+body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload{border:0;border-radius:12px;padding:18px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px system-ui,sans-serif}#lp-reload p{margin:0 0 14px}#lp-reload form{display:flex;gap:10px;justify-content:flex-end}#lp-reload button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
 const el = (tag: string, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): any => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -115,25 +126,34 @@ const WAYS_HELP = [
 const ON_COMPUTER: Record<AgentId, string> = { claude: "/agents/connect/#chat", codex: "/agents/" };
 const PREAMBLE_MAX = 24000;
 
+/** how long an answer to the look is waited for: without one it's an older frame, shown as it is */
+const DRESS_MS = 700;
+
 /** The in-browser agents, their frame made at the first turn (or >_) that needs it. */
 export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
-  let host: FrameHost | null = null, panel: HTMLElement | null = null;
+  let host: FrameHost | null = null, tab: OwnTab | null = null, look: FrameLook | null = null;
+  // (dressed: the frame draws its terminal as the page's; unasked: it's shown because the frame asked, for a sign-in)
+  let dressed = false, unasked = false;
+  /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
+  let from: Element | null = null;
   let shownChat: string | null = null;
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
   const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
-  const termBtn = el("button", { id: "lp-term-btn", type: "button", textContent: ">_", title: "Linux in this tab: show the terminal" });
+  const termBtn = el("button", { id: "lp-term-btn", type: "button", title: "Linux in this tab: show the terminal" }, d.icon?.() ?? ">_");
+  if (d.icon) termBtn.className = "ghost";
+  termBtn.setAttribute("aria-label", "Terminal of Linux in this tab");
   termBtn.setAttribute("aria-pressed", "false");
   (document.getElementById("who") ?? document.body).after(termBtn);
+  /** The frame shows its terminal (a sign-in), or is done with it: what the person opened stays open. */
   const show = (on: boolean) => {
-    if (!panel) return;
-    panel.classList.toggle("min", !on);
-    panel.toggleAttribute("inert", !on);
-    termBtn.setAttribute("aria-pressed", String(on));
+    if (!tab) return;
+    if (on) { if (!tab.shown) unasked = true; tab.show(false); } else if (!dressed || unasked || !tab.shown) { unasked = false; tab.hide(); }
   };
-  /** The frame, made once: an iframe on the Linux origin, in a panel hidden until the person or a sign-in needs it. */
+  /** The frame, made once: an iframe on the Linux origin, in the terminals' panel, out of sight until the person or a
+   *  sign-in needs it. */
   function ensure(): FrameHost {
     if (host) return host;
     const frame: HTMLIFrameElement = el("iframe", { title: "Linux in this tab", src: `${d.origin}/linux/frame` });
@@ -142,15 +162,32 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     frame.setAttribute("allow", "cross-origin-isolated");
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
     frame.setAttribute("referrerpolicy", "no-referrer");
-    const box: HTMLElement = el("div", { className: "lp-panel min" }, frame);
-    box.toggleAttribute("inert", true);
-    document.body.append(box);
-    panel = box;
+    // (until it's drawn as the panel is, only the panel's own colour shows)
+    const box: HTMLElement = el("div", { className: "lp-panel waits" }, frame);
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const seen = () => {
+      clearTimeout(late);
+      if (!box.classList.contains("waits")) return;
+      box.classList.remove("waits");
+      own.say("");
+      const a = document.activeElement;
+      if (tab?.shown && (!a || a === document.body || a === from)) frame.focus();
+    };
+    const own = tab = d.panel(box, {
+      name: "Linux in this tab",
+      look: (l) => { look = l; host?.relook(); },
+      focus: () => frame.focus(),
+      shown: (on) => { termBtn.setAttribute("aria-pressed", String(on)); if (!on) unasked = false; },
+      again: () => host?.terminal(),
+    });
+    own.say("Loading…");
     d.begun?.();
     host = hostFrame({
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call,
-      ready: (v) => { version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); },
+      look: () => look,
+      dressed: () => { dressed = true; seen(); },
+      ready: (v) => { dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
+      status: (s) => { termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
@@ -163,10 +200,12 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
   termBtn.onclick = () => {
     if (d.terminal?.() || d.may?.() === false) return;
-    if (!host) { ensure().terminal(); show(true); return; }
-    const on = panel!.classList.contains("min");
-    if (on) host.terminal();
-    show(on);
+    const h = ensure();
+    if (tab!.shown) { tab!.hide(); return; }
+    unasked = false;
+    from = document.activeElement;
+    tab!.show(true);
+    h.terminal();
   };
   // (the reload guard: reloading while an agent here is mid-turn stops it (its Linux is this tab's), so it asks first.
   //  The reload keys get this page's own dialog; the browser's button and closing the tab, the browser's)
@@ -247,6 +286,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
 
   // ---- each chat's model and thinking level: the menus under the composer, for the chat shown
+  /** Claude Code's thinking level for a model when none is chosen: as its latest turn said, else as this version has it. */
+  const claudeLevel = (model: string | undefined): string | null => claudeLevels()[model ?? ""] ?? CLAUDE_LEVEL[version.claude] ?? null;
   const defaultCodex = () => codexModels.find((x) => x.isDefault) ?? null;
   function drawOptions(id: string) {
     shownChat = id;
@@ -257,17 +298,17 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     const codex = c.agent === "codex";
     const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
     const dm = defaultCodex();
-    const models: [string, string][] = codex ? [["", dm ? `Default (${dm.name})` : "Default model"], ...codexModels.map((m) => [m.slug, m.name] as [string, string])] : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
+    const models: [string, string][] = codex ? rows(codexModels.map((m) => ({ v: m.slug, t: m.name })), dm ? { v: dm.slug, t: dm.name } : undefined, "Default model").map((x) => [x.v, x.t] as [string, string]) : CLAUDE_MODELS.map(([v, t]) => [v, `${t}`]);
     if (!codex && c.model !== claudeModel(c.model)) { c.model = claudeModel(c.model); putChat(id, c); }
     const efforts = codex ? ((codexModels.find((m) => m.slug === c.model) ?? dm)?.efforts ?? ["low", "medium", "high"]) : CLAUDE_EFFORTS;
     // (a model or thinking level no longer offered goes back to the default, and is saved so: what's shown is what's sent)
     const was = `${c.model ?? ""}/${c.effort ?? ""}`;
-    if (!models.some(([v]) => v === (c.model ?? ""))) c.model = "";
+    if (!models.some(([v]) => v === (c.model ?? "")) && !(codex && dm && c.model === dm.slug)) c.model = "";
     if (c.effort && !efforts.includes(c.effort)) c.effort = "";
     if (`${c.model ?? ""}/${c.effort ?? ""}` !== was) putChat(id, c);
-    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : null;
+    const de = codex ? ((codexModels.find((m) => (c.model ? m.slug === c.model : m.isDefault)))?.defaultEffort ?? null) : claudeLevel(c.model);
     const sel = (opts: [string, string][], value: string, label: string) => { const s = el("select"); s.setAttribute("aria-label", label); for (const [v, t] of opts) s.append(new Option(t, v, false, v === value)); return s; };
-    const m = sel(models, c.model ?? "", "Model"), e = sel([["", de ? `Default (${cap(de)})` : "Default thinking"], ...efforts.map((x) => [x, cap(x)] as [string, string])], c.effort ?? "", "Thinking level");
+    const m = sel(models, codex ? rowOf(c.model, dm?.slug) : c.model ?? "", "Model"), e = sel(rows(efforts.map((x) => ({ v: x, t: cap(x) })), de ? { v: de, t: cap(de) } : undefined, "Default thinking").map((x) => [x.v, x.t] as [string, string]), rowOf(c.effort, de ?? undefined), "Thinking level");
     m.onchange = () => { const k = chatOf(id); k.model = m.value; putChat(id, k); drawOptions(id); };
     e.onchange = () => { const k = chatOf(id); k.effort = e.value; putChat(id, k); };
     // (what runs, by its exact version: "Claude Code 2.1.354", "Codex 0.177.4")
@@ -320,7 +361,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
         putChat(id, k);
       };
       const model = c.agent === "claude" ? claudeModel(c.model) : okArg(c.model) && codexModels.some((m) => m.slug === c.model) ? c.model! : "";
-      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, emit as (d: Record<string, unknown> & { type: string }) => void, accepted);
+      const told = (e: Record<string, unknown> & { type: string }) => {
+        // (no level chosen: the one it says it runs at is that model's own)
+        if (e.type === "turn_info" && c.agent === "claude" && !c.effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
+          try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
+          if (shownChat) drawOptions(shownChat);
+        }
+        (emit as (d: Record<string, unknown> & { type: string }) => void)(e);
+      };
+      const t = h.turn({ chat: id, agent: c.agent, model, effort: okArg(c.effort) ? c.effort! : "", prompt, pictures, ...(more ? { more } : {}) }, told, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
       void t.done.then(over, over);
@@ -353,7 +402,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     release: () => host?.release(),
     close(why) {
       host?.close(why); host = null;
-      panel?.remove(); panel = null;
+      tab?.gone(); tab = null;
       unchoose?.();
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();
       termBtn.remove();

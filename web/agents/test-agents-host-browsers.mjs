@@ -108,11 +108,12 @@ try {
   await press("Edge"); await seen(`${D}.querySelector(".hp-paired-note").textContent !== ""`);
   ok((await note()) === "Not removed: its disk is full." && (await rows()).length === 2 && await seen(`!${D}.querySelector(".hp-b button").disabled`), "HB-why: the host refuses: said why, and it can be pressed again", await note());
   delete at["device.remove"];
-  at["device.list"] = async (raw, real) => { const r = await real(); delete r.result.ends; return r; };
+  at["device.list"] = at["host.facts"] = async (raw, real) => { const r = await real(); delete r.result.ends; return r; };
   await P.ev(`(${D}.close(), true)`); await open(); await sleep(600); yes = false; await press("Edge");
   ok(/paired again to come back; what it runs there goes on, for lite is of an older version: update it first to have that end too\. Agents' work goes on\.$/.test(asked.at(-1)), "HB-older: a host from before this ends connections only: said, with what helps", asked.at(-1));
-  delete at["device.list"];
-  ok(!/"key"|"code"|added/.test(await P.ev(`localStorage.getItem("sb-host-facts-v1")`)), "HB-kept: what names them to the host isn't kept in this browser", await P.ev(`localStorage.getItem("sb-host-facts-v1")`));
+  delete at["device.list"]; delete at["host.facts"];
+  const kept = await P.ev(`JSON.stringify(Object.values(JSON.parse(localStorage.getItem("sb-host-facts-v1"))).map((x) => x.devices))`);
+  ok(/lastUsed/.test(kept) && !/"key"|"code"|added/.test(kept), "HB-kept: what names them to the host isn't kept in this browser", kept);
 
   // ---- not connected: as last known, with nothing to press
   H.stop();

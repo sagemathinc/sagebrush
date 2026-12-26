@@ -99,11 +99,11 @@ const text = (x: unknown) => JSON.stringify(canon(x));
 export const shaOfRequest = (r: Pick<CloneRequest, "id" | "at" | "reason" | "facts">) => createHash("sha256").update(text({ v: 1, id: r.id, at: r.at, reason: r.reason, facts: r.facts })).digest("hex");
 
 /** Whether the agent did anything in a turn it was given the summary with: any but a command's own ("/context" goes
- *  alone, with nothing added to it, and what it prints shows nothing of the summary). */
+ *  alone, with nothing added to it, and what it prints shows nothing of the summary) or a sensor's new session's. */
 function hadIt(events: readonly LogEvent[]): boolean {
   const commands = new Set<unknown>(), alone = new Set<unknown>();
   for (const { method, params: p } of events) {
-    if (method === "chat.message" && p.command === true) { commands.add(p.id); if (p.turn_id) alone.add(p.turn_id); }
+    if (method === "chat.message" && (p.command === true || p.fresh)) { commands.add(p.id); if (p.turn_id) alone.add(p.turn_id); }
     else if (method === "chat.receipt" && p.state === "started" && commands.has(p.id)) alone.add(p.turn_id);
     else if (method === "turn.event" && !alone.has(p.turn_id) && WORK.has(String((p.event as { type?: unknown } | undefined)?.type))) return true;
   }
@@ -398,6 +398,8 @@ export function openClones(o: ClonesOptions) {
       given.add(chat);
       return s;
     },
+    /** The conversation's agent starts afresh: with no summary either, if it still waits. */
+    cleared(chat: string) { given.delete(chat); rmSync(briefPath(chat), { force: true }); },
     started(chat: string, ok: boolean) { if (given.delete(chat) && ok) rmSync(briefPath(chat), { force: true }); },
     /** A conversation removed: its requests, and those to clone it, are void. Never a throw: the rest of the removal goes
      *  on (one not voided here is as soon as it's looked at). */

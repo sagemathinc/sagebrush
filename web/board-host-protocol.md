@@ -87,6 +87,27 @@ the host posts it no port.
 A host that posts a board without a port gets the board shown without
 Submit. Showing a board needs no channel.
 
+### In a pane with a head of its own: `?pane=1`
+
+A host that shows the board as an open file, under a head that already has
+the file's name, loads the frame with `?pane=1`
+(`https://sagebrush.space/frame/board/?pane=1#sb-nonce=N`). It changes how
+the frame looks, not what it may do:
+
+- the frame leaves out its own link home before the board's title;
+- a board nobody named (no title, "Untitled" or "Untitled board") shows
+  `name` from the `board` message, without `.board.json`, as its title. The
+  document isn't changed by this;
+- a board without anything on it opens ready to be edited, if editing is
+  granted;
+- it posts `shown` once the board is drawn (below), and asks the host for
+  the engine's parts before it downloads them (see The engine's parts);
+- the files the board's code writes are named over the board, each with
+  Download: the code runs in this browser, and they go with the frame. The
+  host isn't told of them.
+
+Without a parent window the parameter does nothing here.
+
 ## The messages
 
 All messages are objects with a `sagebrush` field naming the message and
@@ -102,6 +123,11 @@ On the window (`postMessage` to `window.parent`, or to the frame's
   `["by-reference"]`: the frame can take pictures by reference (see Pictures).
 - From the frame: `{ sagebrush: "error", version: 1, message }`. A posted
   text isn't a board; the board shown stays.
+- From the frame with `?pane=1`: `{ sagebrush: "shown", version: 1 }`, once,
+  after the first board is drawn, or couldn't be. The host may cover the
+  frame till then ("Opening…"). It says nothing of the board, and an older
+  frame never sends it: a cover goes after a while by itself. The site's own
+  board page sends it too, in a pane of the Agents page (`?embed=1`).
 - From the host: `{ sagebrush: "board", version: 1, text, name?, revision?, edit?, pictures? }`,
   with the transferred port. `revision` is any string up to 200 characters,
   which the frame only echoes back. `edit: true` (with a `revision`) grants
@@ -380,6 +406,14 @@ The host grants editing in the `board` message it posts with the port:
 - `{ sagebrush: "resync", version: 1 }`: the frame lost track of the
   revisions and asks for the whole board (`replace`).
 
+- `{ sagebrush: "writing", version: 1, on }`: whether the user is writing
+  something that isn't an edit yet (a note's words, a title), sent when
+  that changes, at most about three times a second. It starts as `false`.
+  The host uses it to ask before its page is left. It says nothing of what
+  is written, and nothing is answered.
+- `{ sagebrush: "settled", version: 1, id, ok }`: the answer to the host's
+  `settle` with that `id` (below).
+
 ### Host to frame
 
 Every message that carries a `revision` also carries the `base` it follows
@@ -434,6 +468,23 @@ host sent on this channel, which need not be an edit's own `base`.
     `"history-full"` always comes with `keepUnsaved: true`.
   - An older frame, from before its editing side was built, acts as
     without the flag, since a receiver drops fields it doesn't know.
+
+- `{ sagebrush: "settle", version: 1, id }`: the host is about to close the
+  frame, or needs the board as the user has it now. The frame ends what is
+  being written, so that it becomes an edit, sends every edit it holds
+  without waiting for the 250 ms, and waits for their answers. Then it
+  sends `settled` with the same `id`.
+  - `ok: true`: nothing is being written, and the host has answered every
+    edit. The host may close the frame without losing anything.
+  - `ok: false`: something is still being written or unanswered after about
+    eight seconds (four to end what is written, four for the answers), or
+    editing had ended with edits not taken.
+  - `id` is any string, new for each `settle`. Editing goes on after it: a
+    host that keeps the frame open has nothing to undo.
+  - The host still answers edits while it waits: `settle` can't end
+    otherwise. It keeps a limit of its own (about nine seconds), since an
+    older frame doesn't know the message and never answers. On no answer, or
+    `ok: false`, it doesn't take the user's work as saved.
 
 **Every edit is answered exactly once:** by its `saved`, by its `refused`,
 or by an entry in a `replace`'s `answered`, never more than one of these.
@@ -968,6 +1019,30 @@ say why.
 (Authorization). A host never serves a picture by name alone from another
 document.
 
+## The engine's parts: engineGet and enginePart
+
+A frame with an origin of its own shares no cache with the page it is in, so
+it would download the engine (12 MB and more) each time a board with code is
+opened. With `?pane=1`, and a port (a board posted with `edit: true`), it
+asks the host first, on the channel:
+
+```js
+{ sagebrush: "engineGet", version: 1, id, engine, name }   // frame to host
+{ sagebrush: "enginePart", version: 1, id, bytes }         // host to frame
+```
+
+- `engine` is the engine's id (20 hex digits), and `name` one of its files:
+  `sagebrush-….js`, `sagebrush-….wasm` or `lib/….<hash>.json`. `id` is any
+  string, new for each question. `bytes` is an `ArrayBuffer`, transferred;
+  without it the host gives none.
+- The host answers for no other name, asks its own site without
+  credentials, and gives only these public files. It answers also while the
+  board can't be edited, since its code may still run.
+- The frame checks each part against the hash its board or its own build
+  names, as it does with a part it downloads. Given none, or no answer in a
+  minute, it downloads the part itself. A host that isn't the site's own page
+  can leave the message unanswered; the frame's code then starts later.
+
 ## Privacy
 
 The frame posts `ready` and `error` to `"*"` because it cannot know its
@@ -1048,6 +1123,11 @@ function openChannel(me) {
   editing offers no Edit.
   CoCalc's host side (step 2, which saves edits made in the card to the
   file) is built apart, with `editState`.
+- `settle`, `settled`, `writing`, `shown`, `engineGet`, `enginePart` and
+  `?pane=1`: built in the frame (web/board/page.ts, web/board/engine.ts)
+  and used by the Agents page for a board on one of the user's hosts
+  (web/agents/page/place-board.ts).
+  web/agents/test-agents-place-board.mjs plays them in a real frame.
 - Pictures in an edit, to a host that keeps them inline (no
   `pictures: "by-reference"` yet): the frame sends them as `data:` URLs, as
   posted. An action is taken when it is made (its changes and their `was`,
