@@ -1080,3 +1080,72 @@ fn missing_delete_never_widens_a_replacement() {
     let listed = run(core.list(&id, "d", &mut fetch));
     assert!(listed.iter().any(|n| n["name"] == "e" && n["type"] == "dir"));
 }
+
+// Many index files made one: rustic finds the repository whole by that one alone, and every version reads as before.
+#[test]
+fn many_index_files_made_one() {
+    let (mut core, config, file) = fresh_core(b"merge");
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("config"), &config).unwrap();
+    fs::create_dir(root.join("keys")).unwrap();
+    fs::write(root.join("keys").join(hash(&file)), &file).unwrap();
+    let mut fetch = async |key: String| fs::read(root.join(key)).map_err(|_| Error::MissingBlob);
+    let mut heads: Vec<(String, u32)> = Vec::new();
+    let mut index = Vec::new();
+    for i in 0..12u32 {
+        let base = heads.last().map(|h| h.0.clone());
+        let staged = run(core.edit(
+            base.as_deref(),
+            vec![
+                change(&format!("d{}/f{i}", i % 3), Some(pattern(5000, i))),
+                change("same", Some(pattern(3000, i))),
+            ],
+            "",
+            i64::from(i) + 1,
+            &mut fetch,
+        ));
+        save(root, &staged);
+        index = staged.index;
+        heads.push((staged.snapshot, i));
+    }
+    assert_eq!(index.len(), 12);
+    let (old, kept) = index.split_at(9);
+    // (one of them twice: a pack is listed once)
+    let twice: Vec<_> = old.iter().chain(&old[..1]).cloned().collect();
+    let one = run(core.merge_index(&twice, &mut fetch));
+    let again = run(core.merge_index(old, &mut fetch));
+    assert_eq!(one.len(), again.len());
+    let bad = std::pin::pin!(core.merge_index(&["0".repeat(64)], &mut fetch))
+        .poll(&mut Context::from_waker(Waker::noop()));
+    assert!(matches!(bad, Poll::Ready(Err(Error::MissingBlob))));
+    fs::write(root.join("index").join(hash(&one)), &one).unwrap();
+    for id in old {
+        fs::remove_file(root.join("index").join(id)).unwrap();
+    }
+    let mut ids = kept.to_vec();
+    ids.push(hash(&one));
+    run(core.load_index(ids.clone(), &mut fetch));
+    for (id, i) in &heads {
+        assert!(run(core.read(id, "same", &mut fetch)) == pattern(3000, *i));
+        assert!(run(core.read(id, &format!("d{}/f{i}", i % 3), &mut fetch)) == pattern(5000, *i));
+    }
+    // (and what is written next goes on from it)
+    let next = run(core.edit(
+        Some(&heads[11].0),
+        vec![change("next", Some(pattern(5000, 3)))],
+        "",
+        99,
+        &mut fetch,
+    ));
+    assert_eq!(next.index[..4], ids[..]);
+    save(root, &next);
+    let repo = Repository::new(&RepositoryOptions::default().no_cache(true), &backend(root))
+        .unwrap()
+        .open(&Credentials::password("merge"))
+        .unwrap();
+    repo.check(CheckOptions::default().read_data(true))
+        .unwrap()
+        .is_ok()
+        .unwrap();
+}

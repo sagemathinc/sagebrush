@@ -4,10 +4,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 let boot = "";
+type Stat = { parent: number; session: number; started: string };
 /** Linux: process `pid`'s parent, its session (the process that leads it), and when it started (with the boot it was in);
  *  null: no such process, or one that has ended and only waits to be collected. `sure`: throws where it couldn't be told
- *  (no file could be opened, say), for a list that must not miss one. */
-export function statOf(pid: number, sure = false): { parent: number; session: number; started: string } | null {
+ *  (no file could be opened, say), for a list that must not miss one; "kept": this system doesn't tell about that one. */
+export function statOf(pid: number): Stat | null;
+export function statOf(pid: number, sure: true): Stat | "kept" | null;
+export function statOf(pid: number, sure = false): Stat | "kept" | null {
   try {
     const s = readFileSync(`/proc/${pid}/stat`, "utf8");
     // (after the name, which may hold spaces and parentheses: state, parent, group, session, …; the 22nd field, starttime, is the 20th)
@@ -16,9 +19,10 @@ export function statOf(pid: number, sure = false): { parent: number; session: nu
     boot ||= readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
     return { parent: Number(f[1]), session: Number(f[3]), started: `${boot} ${f[19]}` };
   } catch (e) {
-    // (not there any more, or another person's)
-    if (sure && !["ENOENT", "ESRCH", "EACCES", "EPERM"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
-    return null;
+    const code = (e as NodeJS.ErrnoException).code ?? "";
+    if (!sure || code === "ENOENT" || code === "ESRCH") return null; // (not there any more)
+    if (code === "EACCES" || code === "EPERM") return "kept"; // (another person's, mostly)
+    throw e;
   }
 }
 /** When process `pid` started, as this system tells it (with the boot it was in, on Linux); null: no such process, one

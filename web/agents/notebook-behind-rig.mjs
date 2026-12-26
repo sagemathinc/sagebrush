@@ -121,7 +121,7 @@ export async function openPage() {
   };
   const asked = `!!document.querySelector("dialog[open]")`;
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, books = `document.querySelectorAll(".act-books .act-run").length`;
+  const book = `document.querySelector(".act-notebooks .act-run")`, books = `document.querySelectorAll(".act-notebooks .act-run").length`;
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 

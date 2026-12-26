@@ -6,6 +6,7 @@
 // whole, create, rename, remove.
 //   1. an agent's edit is of the very file it read: another at that path since (made again, or brought by a sync), at the
 //      same revision, is never written over: refused, and both texts are there;
+//   1b. a tab that sees late what the one that syncs agreed with Cloud doesn't go on saying that changes wait;
 //   2. ten tabs, set up in the first: the others open by themselves; the tab that syncs killed, another goes on by itself;
 //   3. ten agents and two in the second browser, at random, while tabs are closed, the tab that syncs is killed (twice),
 //      and the first browser loses the network and gets it back: at the end every line an agent was told is saved is in
@@ -205,6 +206,26 @@ try {
     ok(J([...again].sort()) === J([...two].sort()) && !theirs.some((c) => c.includes("dev-a")), "1: …and still, with the kept list of them lost; never in the other browser", { again, theirs });
     a2.go();
     await a2.send("Page.close").catch(() => {});
+  }
+
+  // ---- 1b. the tab that syncs writes down what it agreed with Cloud in localStorage, which another tab sees 300 ms late
+  {
+    const a3 = await tab(0), h1 = await holder(), other = h1 === a3 ? a : a3;
+    await other.until(settled, 30000);
+    await other.ev(`(() => { const get = Storage.prototype.getItem, seen = new Map(); window.waited = false;
+      const look = () => { for (const k of Object.keys(localStorage)) if (k.startsWith("sagebrush-cloud-folder:")) { const l = seen.get(k) ?? seen.set(k, []).get(k), v = get.call(localStorage, k); if (!l.length || l.at(-1)[1] !== v) l.push([l.length ? performance.now() : -Infinity, v]); } };
+      look();
+      const t = setInterval(look, 5);
+      Storage.prototype.getItem = function (k) { const l = seen.get(k); return l ? l.filter(([at]) => at <= performance.now() - 300).at(-1)?.[1] ?? null : get.call(this, k); };
+      window.late = () => { clearInterval(t); Storage.prototype.getItem = get; };
+      mf.onChange((v) => { if (v.pending > 0) waited = true; }); })()`);
+    await b.ev(`Promise.all([1, 2, 3, 4, 5].map((i) => do_.create("/late-" + i + ".txt", "late " + i))).then(() => mf.flush(20000))`);
+    await other.until(`files().then((f) => [1, 2, 3, 4, 5].every((i) => f["/late-" + i + ".txt"]))`, 30000);
+    const waited = await other.until(`waited`, 10000).then(() => true, () => false), right = await other.until(settled, 10000).then(() => true, () => false);
+    ok(waited && right, "1b: what was agreed with Cloud seen late by another tab: the changes it takes for waiting are counted again, and it says saved", { waited, view: await other.ev(`view()`) });
+    await other.ev(`late()`);
+    a3.go();
+    await a3.send("Page.close").catch(() => {});
   }
 
   // ---- 2. ten tabs, set up in the first; the one that syncs killed

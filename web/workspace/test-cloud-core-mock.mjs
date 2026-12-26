@@ -135,6 +135,25 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
       const sizes = [...packs].filter((k) => asked.includes(k)).map((k) => b.m.get(k)?.length ?? 0);
       ok(sizes.every((n) => n < 1024 * 1024), "without fetching its contents", sizes);
     }
+    // (several index files made one: read by it alone as by them all)
+    {
+      const w = await core.openWithKey(made.config, made.key), snaps = [];
+      let at = null, index = [];
+      for (let i = 0; i < 5; i++) {
+        const st = await w.edit(at, [{ path: `m${i}`, bytes: enc.encode(`text ${i}`), mtime_ms: i }], b.fetch, { device: "dev-a", time_ms: i + 1 });
+        b.put(st); index = st.index; at = await w.snapshot(st.snapshot, b.fetch); snaps.push(at);
+      }
+      const bytes = await w.mergeIndex(index.slice(0, 4), b.fetch), id = await sha256(bytes);
+      const loaded = await w.edit(at, [{ path: "m0", bytes: enc.encode("text 4"), mtime_ms: 9 }], b.fetch, { device: "dev-a", time_ms: 9 });
+      ok(index.length === 5 && index.every((x, i) => loaded.index[i] === x), "index files made one: what is loaded stays as it is");
+      const reader = await core.openWithKey(made.config, made.key);
+      const fetch = async (key, range) => (key === `index/${id}` ? bytes : index.slice(0, 4).some((x) => key.endsWith(x)) ? Promise.reject(Object.assign(new Error("gone"), { status: 404 })) : b.fetch(key, range));
+      await reader.loadIndex([index[4], id], fetch);
+      let good = true;
+      for (const [n, sn] of snaps.entries()) for (let i = 0; i <= n; i++) good &&= dec.decode(await reader.read(sn, `m${i}`, fetch)) === `text ${i}`;
+      ok(good, "…and every version is read by the one, the others gone");
+      ok(await kindOf(reader.mergeIndex([index[4], index[0]], fetch)) === "MissingBlob", "…one that isn't there is MissingBlob");
+    }
     ok(await kindOf(core.openWithKey(made.config, made.key.slice(0, 63))) === "BadKey", "a key of another length is BadKey");
     const flipped = made.key.slice(); flipped[0] ^= 1;
     ok(await kindOf(core.openWithKey(made.config, flipped)) === "BadKey", "a key one bit off is BadKey");
