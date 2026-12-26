@@ -392,14 +392,16 @@ try {
   await anew();
   const l11 = await answers();
   ok("HP-end-first", l11.length >= 15 && l11.length < 200 && l11.at(-1) === 1200 && gapless(l11) && (await ev(atEnd)) && (await ev(`document.querySelector("#log").scrollHeight >= 3 * document.querySelector("#log").clientHeight`)), "a long chat opens with its end alone, some screens of it", { n: l11.length, last: l11.at(-1) });
-  await ev(`(document.querySelector("#log").scrollTop -= 500, true)`);
+  // (as the person's wheel moves it: from then on it isn't held at its end)
+  const wheel = `document.querySelector("#log").dispatchEvent(new WheelEvent("wheel"))`;
+  await ev(`(${wheel}, document.querySelector("#log").scrollTop -= 500, true)`);
   await sleep(300);
   const x11 = await places(), i11 = await idle(), l12 = await answers();
   ok("HP-end-rest", i11.k > 3 && l12.length === 1198 && l12.every((n, i) => !i || n > l12[i - 1]), "…the rest of it as the page is idle, in order", { ...i11, n: l12.length });
   ok("HP-end-still", i11.by < 1 && stayed(x11, await places()), "…and what's being read stays where it is", { ...i11, x11, now: await places() });
   await anew();
   const n12 = (await answers()).length;
-  await ev(`(document.querySelector("#log").scrollTop = 900, true)`);
+  await ev(`(${wheel}, document.querySelector("#log").scrollTop = 900, true)`);
   const x12 = await places();
   await sleep(200);
   const n13 = (await answers()).length;
