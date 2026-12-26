@@ -689,6 +689,18 @@ try {
     await seen(`/m1\\.ipynb/.test(${tab})`);
     await run("ticks");
     ok("NB-rename-closed-tab", await onHost(() => saved("ticks", book3) === TICKS, 20000) && !existsSync(book2) && await ev(`[...document.querySelectorAll("#artifacts .tab")].filter((t) => /m1\\.ipynb/.test(t.textContent)).length === 1 && !${nb}.closest("[inert]")`) && only().length === 1 && only()[0].id === was, "renamed to the name of a file whose tab was closed: its own tab goes on, and what it writes is in the file", [only(), existsSync(book3) && saved("ticks", book3), await ev(`document.querySelector("#artifacts")?.innerText.slice(0, 200)`)]);
+
+    // ---- named as another kind of file, or moved to another place, while a cell runs that ends before the answer: the page
+    //      goes on, the file as it was saved last is there, and its kernel has ended
+    // (a page that hangs never answers)
+    const answers = () => Promise.race([ev("new Promise((r) => setTimeout(() => r(true), 50))"), sleep(8000).then(() => false)]);
+    const late = (of) => ev(`(() => { const l = ${loc}, to = l[${JSON.stringify(of)}]; window.__told = false; l[${JSON.stringify(of)}] = async function (...a) { l[${JSON.stringify(of)}] = to; const r = await to.apply(l, a); await new Promise((f) => setTimeout(f, 6000)); setTimeout(() => (window.__told = true), 0); return r; }; return true; })()`);
+    await run("ticks");
+    await until(`/t2;/.test(${out("ticks")}) && !${idle("ticks")}`, 20000);
+    await late("rename");
+    await rename(row("m1.ipynb"), "m1.txt");
+    await until(`window.__told === true`, 15000).catch(() => {});
+    ok("NB-rename-kind", await answers() && await seen(`/m1\\.txt/.test(${tab}) && !${nb}`) && /ticks/.test(readFileSync(join(home, "proj", "m1.txt"), "utf8")) && await onHost(() => only().length === 0, 20000), "a running notebook named .txt, its cell ending before the answer: the page goes on, the file is shown as text, its kernel has ended", [await answers(), existsSync(join(home, "proj", "m1.txt")), only()]);
   }
   ok("NB-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 

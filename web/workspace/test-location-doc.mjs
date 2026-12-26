@@ -5,6 +5,7 @@
 // shown over newer text; a failed write said and tried again; Close keeps what couldn't be written as a copy beside it,
 // or hands it back where the location takes no new files.
 //   bun web/workspace/test-location-doc.mjs
+import { Worker } from "node:worker_threads";
 import { LocationDoc } from "./location-doc.ts";
 import { mergeText, resolveText } from "./review/merge3.ts";
 import { placesIn } from "./text-place.ts";
@@ -1068,6 +1069,24 @@ for (const gone of [false, true]) {
   const waited = L.now("/r2.txt"); d.stay();
   ok(waited === "theirs" && await until(() => L.now("/r2.txt") === "D"), "not renamed after all: written where it was", [waited, L.now("/r2.txt")]);
   d.dispose();
+}
+
+// let go while its file is moved (to another place, or named as another kind of file) and a save waits for that: the save
+// ends, writes nothing, and the page goes on
+{
+  const L = stand({ "/m.txt": "A" }), tried = [], { writeIfUnchanged } = L;
+  L.writeIfUnchanged = async (p, ...a) => { tried.push(p); return writeIfUnchanged(p, ...a); };
+  const d = new LocationDoc(L, "/m.txt", { text: () => {}, state: () => {} });
+  await clean(d);
+  await d.hold(); d.edit("B"); const waits = d.save(); await sleep(10);
+  // (a save that never ends holds up every timer: this one tells from outside)
+  const watch = new Worker(`const { workerData } = require("node:worker_threads"); setTimeout(() => { require("node:fs").writeSync(1, "FAIL let go while a save waits: the page hangs\\n"); process.kill(workerData, "SIGKILL"); }, 5000);`, { eval: true, workerData: process.pid });
+  d.dispose();
+  const ended = await Promise.race([waits.then(() => true), sleep(500).then(() => false)]);
+  await watch.terminate();
+  ok(ended && !tried.length && L.now("/m.txt") === "A", "let go while a save waits for its file's move: the save ends, and writes nothing", [ended, tried, L.now("/m.txt")]);
+  d.stay(); await d.save();
+  ok(!tried.length, "…nor does anything after", tried);
 }
 
 // renamed again before it was read under its first new name: nothing is written till the second has its answer (given, or
