@@ -2188,14 +2188,15 @@ class PermutationGroup:
         # A subgroup refers to its ambient group, and the named groups'
         # __new__ takes a degree: copies are made from the state alone.
         # The character table is left out: its numbers cannot be pickled with
-        # protocols 0 and 1, and a copy computes it again when asked.
+        # protocols 0 and 1, and a copy computes it again when asked. So are the
+        # transversals of the enumeration, for their size.
         r = object.__reduce_ex__(self, protocol)
         if not isinstance(r, tuple) or len(r) < 3:
             return r  # (a subclass with its own __reduce__)
         pair = isinstance(r[2], tuple) and len(r[2]) == 2  # (a subclass with __slots__)
         state = r[2][0] if pair else r[2]
-        if isinstance(state, dict) and isinstance(state.get("_cache"), dict) and "characters" in state["_cache"]:
-            state = dict(state, _cache={k: v for k, v in state["_cache"].items() if k not in ("characters", "determinants")})
+        if isinstance(state, dict) and isinstance(state.get("_cache"), dict) and any(k in state["_cache"] for k in ("characters", "levels", "few")):
+            state = dict(state, _cache={k: v for k, v in state["_cache"].items() if k not in ("characters", "determinants", "levels", "few")})
             r = tuple(r[:2]) + ((state, r[2][1]) if pair else state,) + tuple(r[3:])
         if type(self).__module__ == __name__ and getattr(r[0], "__name__", "") == "__newobj__":
             return (_bare, (type(self),)) + tuple(r[2:])
@@ -2371,102 +2372,9 @@ class PermutationGroup:
         import random
         return self._elt(self._q("random", seed=random.getrandbits(62))[0])
 
-    def _affine_elements(self, gens, degree):
-        """Enumerate S3, A4 and S4 by a regular normal subgroup and a point
-        stabilizer. The first factor varies fastest. Work in domain order
-        throughout, even on a support embedded in a larger domain."""
-        one = self.identity()
-        g = next(x for x in gens if not x.is_one())
-        if degree == 2:
-            return [one, g]
-        # Find the cyclic subgroup of order three or the normal Klein four.
-        # Start with a prime-order power. A noncommuting conjugate gives a
-        # commutator deeper in the derived series.
-        if g.order() == 4:
-            g = g*g
-        while True:
-            conjugates = sorted({h.inverse() * g * h for h in gens} - {g})
-            h = next((x for x in conjugates if x*g != g*x), None)
-            if h is None:
-                break
-            g = h.inverse() * g.inverse() * h * g
-        if degree == 3:
-            kernel = [one, g.inverse(), g]
-        else:
-            h = conjugates[0]
-            kernel = [one, g, h, g*h]
-        # The least image tuple in each coset fixes the first moved point.
-        stabilizer = [min(x*k for k in kernel) for x in gens]
-        if all(x.is_one() for x in stabilizer):
-            return kernel
-        return [x*k for x in self._affine_elements(stabilizer, degree-1) for k in kernel]
-
-    def _square_elements(self, gens):
-        """The dihedral action on four points, including diagonal reflections."""
-        one = self.identity()
-        a = next(g for g in gens if not g.is_one())
-        if a.order() == 4:
-            block = [one, a*a, a.inverse(), a]
-        elif a.sign() == -1:
-            # The two diagonal reflections have disjoint supports. Between
-            # them enumerate the two cosets on the pairs of opposite points.
-            b = next(g.inverse() for g in gens if g*a != a*g)
-            c = b.inverse() * a * b
-            block = [one, a, b, a*b]
-            return block + [c*k for k in block]
-        else:
-            b = next((g.inverse() * a * g for g in gens if g*a != a*g), None)
-            if b is None:
-                # A central half turn needs a second fixed-point-free generator.
-                b = next(g.inverse() for g in gens if g != a
-                         and sum(i != j for i, j in enumerate(g._im)) == 4)
-            block = [one, a, b, a*b]
-        reflection = min(g*k for g in gens if g not in block for k in block)
-        return block + [reflection*k for k in block]
-
-    def _symmetric_elements(self, gens, points):
-        """Strong generators for the natural symmetric action, from degree
-        five on. Enumerate inverse transversals in orbit discovery order."""
-        one = self.identity()
-
-        def cycle(indices):
-            im = list(one._im)
-            for i, j in zip(indices, indices[1:] + indices[:1]):
-                im[points[i]] = points[j]
-            return self._elt(im)
-
-        n = len(points)
-        adjacent = [cycle([i, i+1]) for i in range(n-1)]
-        long_cycle = cycle(list(range(n)))
-        gens = list(dict.fromkeys(g for g in gens if not g.is_one()))
-        if set(gens) == set(adjacent):
-            chain = [adjacent[i:] for i in range(n-1)]
-        elif gens == [long_cycle, adjacent[0]]:
-            chain = [gens, [cycle(list(range(1, n)))]]
-            chain.extend(adjacent[i:] for i in range(2, n-1))
-        elif gens == [adjacent[0], long_cycle]:
-            # Adding the long cycle last gives a star of transpositions
-            # about the penultimate point in the two-point stabilizer.
-            chain = [gens, [adjacent[-1], cycle(list(range(1, n-2)) + [n-1])]]
-            star = [adjacent[-1]] + [cycle([i, n-2]) for i in range(n-3, 1, -1)]
-            chain.extend(star[:n-i-1] for i in range(2, n-1))
-        else:
-            return None
-        out = [one]
-        for point, generators in zip(points, chain):
-            steps = [g.inverse() for g in generators]
-            seen, reps = {point}, [one]
-            for r in reps:
-                for step in steps:
-                    image = step._im[r._im[point]]
-                    if image not in seen:
-                        seen.add(image)
-                        reps.append(r * step)
-            out = [r*x for r in reps for x in out]
-        return out
-
     def _abelian_elements(self, gens):
-        """Extend the list by inverse powers in each successive prime factor."""
+        """Extend the list by inverse powers in each successive prime factor.
+        (For actions on more than 100 points: _elements lists the others.)"""
         out = [self.identity()]
         seen = {out[0]._im}
         pivots = {}
@@ -2511,39 +2419,60 @@ class PermutationGroup:
         from _sage_groups import _admit
         order = int(self.order())
         _admit("Permutation group enumeration", order * (256 + 40*self._n))
-        gens = self.gens()
-        if order == 1:
-            return [self.identity()]
-        if len(gens) == 1:
-            out = [self.identity()]
-            for _ in range(order-1):
-                out.append(out[-1] * gens[0])
-            return out
-        support = {i for g in gens for i, j in enumerate(g._im) if i != j}
-        if (len(support), order) in ((3, 6), (4, 12), (4, 24)):
-            return self._affine_elements(gens, len(support))
-        if len(support) == 4 and order == 8:
-            return self._square_elements(gens)
+        if self._ordered():
+            return list(self._elements())
         if self.is_abelian():
-            return self._abelian_elements(gens)
-        # A full cycle of index two gives the rotations followed by the
-        # coset of the reflection fixing the first moved point.
-        if order == 2*len(support) and gens[0].order() == len(support) and len(gens[0].cycle_tuples()) == 1:
-            rotations = self._abelian_elements([gens[0]])
-            outside = next(g for g in gens if g not in rotations)
-            reflection = min(outside*r for r in rotations)
-            return rotations + [reflection*r for r in rotations]
-        # n! >= 2^(n-1). Avoid constructing a large factorial for a sparse action.
-        from math import factorial
-        if len(support) <= order.bit_length() and order == factorial(len(support)):
-            elements = self._symmetric_elements(gens, sorted(support))
-            if elements is not None:
-                return elements
-        # (other groups: every element, in the engine's order, as before; Sage's order for them isn't modelled)
+            return self._abelian_elements(self.gens())
+        # (every element, in the engine's order: Sage's order for these isn't modelled)
         return [self._elt(g) for g in self._q("elements", limit=10 ** 6)]
 
     def __iter__(self):
-        return iter(self.list())
+        return self._elements() if self._ordered() else iter(self.list())
+
+    def _ordered(self):
+        """Whether _elements lists the group: always in Sage's order, which is known
+        for soluble groups that move at most 100 points, and for the others up to the point 100."""
+        gens = [g._im for g in self.gens()]
+        if len(gens) == 1 or all(all(x == i for i, x in enumerate(g[100:], 100)) for g in gens):
+            return True
+        if sum(any(g[i] != i for g in gens) for i in range(self._n)) > 100:
+            return False
+        try:
+            return self.is_solvable()
+        except ValueError:
+            return False  # (the derived series can need more memory than the engine allows itself)
+
+    def _elements(self):
+        """The elements in Sage's order, which depends on the generators and not on
+        earlier calls: the powers of a single generator; otherwise the products of the
+        transversals of a stabilizer chain, the first level fastest. The chain is
+        built by Sims's method for soluble groups, else by Schreier-Sims."""
+        gens = [g._im for g in self.gens()]
+        one = tuple(range(self._n))
+        if len(gens) == 1:
+            from _sage_permgroup_more import _mul
+            yield self._elt(one)
+            g = gens[0]
+            while g != one:
+                yield self._elt(g)
+                g = _mul(g, gens[0])
+            return
+        if "levels" not in self._cache:
+            from _sage_permgroup_more import transversals
+            self._cache["levels"] = transversals(self, [g for g in gens if g != one])
+        levels = self._cache["levels"]
+
+        def walk(i):
+            # (nested generators: nothing is listed ahead)
+            if i == len(levels):
+                yield one
+                return
+            for g in walk(i + 1):
+                for h in levels[i]:
+                    yield tuple([h[x] for x in g])
+
+        for g in walk(0):
+            yield self._elt(g)
 
     # --- orbits and blocks
     def _first_moved(self):
@@ -2790,7 +2719,11 @@ class PermutationGroup:
             sage: SymmetricGroup(4).is_solvable(), SymmetricGroup(5).is_solvable()
             (True, False)
         """
-        return self._cached("is_solvable", "is_solvable")
+        if "is_solvable" not in self._cache:
+            from _sage_permgroup_more import few_gens
+            gens = [list(g) for g in few_gens(self)]
+            self._cache["is_solvable"] = _call("perm_group", n=self._n, gens=gens, what=["is_solvable"])["is_solvable"]
+        return self._cache["is_solvable"]
 
     def is_perfect(self):
         """Whether the group equals its commutator subgroup.
@@ -3872,7 +3805,7 @@ class _ProjectiveStabilizer(_Subgroup):
 
 
 def _projective_chain(gens):
-    """Ordered Schreier-Sims transversals for projective enumeration.
+    """Ordered Schreier-Sims transversals for the enumeration of projective and other insoluble groups.
 
     The engine handles membership and order. Its randomized strong
     generators need not give the same transversals as Sage's lists.
@@ -3901,7 +3834,10 @@ def _projective_chain(gens):
         start = len(strong)
         strong.extend(new)
         edges = [inverse(g) for g in strong]
-        extend(i + 1, [g for g in new if g[b] == b])
+        # (one at a time: each generator's orbit is complete before the next one's)
+        for g in new:
+            if g[b] == b:
+                extend(i + 1, [g])
 
         points = list(trans)
         before = len(points)
