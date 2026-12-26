@@ -41,13 +41,16 @@ elementary functions f(z, p, tick) (-> complex)
   arcsin arccos arctan arccot arcsec arccsc  arcsinh arccosh arctanh arccoth arcsech arccsch
   log(z, p, tick)    log_base(z, b, p, tick), b a complex number                  [both from _sage_log.py]
 
-ERRORS  NotImplementedError if an angle has to be reduced modulo pi and is 2^(2^24) or more; ValueError for nth_root with n < 1;
+ERRORS  NotImplementedError if an angle has to be reduced modulo pi and is 2^(2^24) or more, and from log_base if a part of
+  a log to a negative or complex base cannot be separated from 0 (_sage_log.py); ValueError for nth_root with n < 1;
   ZeroDivisionError for from_ratio with d = 0. Poles, infinities and NaN give special values, never an exception: complexfield.md 9.
 ACCURACY  Each part is the exact value rounded once, to nearest, ties to even. For z^n this is guaranteed when |n| <= 8, and
   whenever z^|n| is short (complexfield.md 8.2). For other powers and for roots the loop stops at a precision of 8p + 512 bits (and the bits
   lost); the error is then at most (1/2 + 2^-32) ulp. Such inputs exist: exact ties, which are rounded to even, and
   (1 + iy)^c with tiny y where c y is a tie. A part that is exactly 0 is always found: (-1)^(1/2) = I, (-4)^(3/2) = -8*I.
   log_base with a negative or complex base has the bound given in _sage_log.py.
+  The range is judged from the exact value too, not from the rounded one: |v| > m/2 gives the smallest number m, |v| <= m/2 gives 0.
+  Only a power that stops at its cap beside m/2 can take the other one of the two (complexfield.md 8.4).
 SPECIAL VALUES follow C99 Annex G, with these differences:
   - Branch cuts of the inverse functions: a zero part has no sign there, and the cut belongs to the side that is reached last when
     its finite end is circled counter-clockwise (Kahan): arcsin(2 + 0i) = arcsin(2 - 0i) = 1.57... - 1.31...i.
@@ -57,7 +60,7 @@ SPECIAL VALUES follow C99 Annex G, with these differences:
   - z^c for real c takes the angle of an infinite z exactly (a multiple of pi/4), and is the limit where the other part of z is
     finite and not 0: (inf + 0i)^2 = inf + 0i, (2 + inf i)^2 = -inf + inf i.
 """
-from math import isqrt as _isqrt, comb as _comb, copysign as _copysign, frexp as _frexp, ldexp as _ldexp
+from math import isqrt as _isqrt, comb as _comb, factorial as _factorial, copysign as _copysign, frexp as _frexp, ldexp as _ldexp
 
 import _sage_log as _lg
 from _sage_log import INF, NINF, NAN, PZERO, NZERO
@@ -71,13 +74,15 @@ _NANS = (NAN, NAN)
 
 # ================================================================ rounding
 
-def _range(s, q, e, p):
-    """Overflow and underflow of s*q*2^e, q of p bits, |0.1..*2^E| with E = e + p."""
+def _range(s, q, e, p, above):
+    """Overflow and underflow. s*q*2^e, q of p bits, |0.1..*2^E| with E = e + p, is an exact value v already rounded to p bits.
+    m = 2^(-EMAX-1) is the smallest number, and v goes to m if |v| > m/2, to 0 if |v| <= m/2. If q*2^e is not m/2, it is on the
+    same side of m/2 as |v|. If it is m/2, only v itself can tell: above says |v| > m/2. complexfield.md 4.7."""
     E = e + p
     if E > EMAX:
         return INF if s > 0 else NINF
     if E < -EMAX:
-        if E == -EMAX - 1 and q != 1 << (p - 1):                   # above half of the smallest number
+        if E == -EMAX - 1 and (above or q != 1 << (p - 1)):
             return s, 1 << (p - 1), e + 1
         return s, 0, 0
     return s, q, e
@@ -110,7 +115,7 @@ def _rn(n, e, p):
         q = n
     if -EMAX <= e + p <= EMAX:
         return s, q, e
-    return _range(s, q, e, p)
+    return _range(s, q, e, p, sh > 0 and n > q << sh)
 
 
 def _rn_beside(n, e, t, p):
@@ -555,6 +560,9 @@ def _far_ratio(num, den, p):
     r = _accept(s * q, (q >> (P - 1)) + 1, e, p)
     if r is not None:
         return r
+    if _near_half(q, (q >> (P - 1)) + 1, e):                       # above m/2?
+        t = _sparse([(s * n, f) for n, f in num] + [(-n, f - EMAX - 2) for n, f in den], 1)[0]
+        return _range(s, 1 << (p - 1), -EMAX - 1 - p, p, t > 0)
     # one breakpoint M is left: which side of it?
     sh = q.bit_length() - p
     M = 2 * (q >> sh) + 1
@@ -724,7 +732,22 @@ def _accept(mid, rad, e, p):
     e += sh
     if -EMAX <= e + p <= EMAX:
         return s, q, e
-    return _range(s, q, e, p)
+    above = False
+    if e + p == -EMAX - 1 and q == 1 << (p - 1):                   # rounded to m/2: the ball must be on one side of it
+        d = mid - (q << sh)
+        above = d > rad
+        if not above and d > -rad:
+            return None
+    return _range(s, q, e, p, above)
+
+
+def _near_half(mid, rad, e):
+    """Does the narrow ball mid*2^e, rad*2^e contain m/2 or -m/2, half of the smallest number?"""
+    mid = abs(mid)
+    k = -EMAX - 2 - e
+    if k < 0 or abs(k - mid.bit_length()) > 2 or 4 * rad > mid:
+        return False
+    return abs(mid - (1 << k)) <= rad
 
 
 def _ball(s, f, W):
@@ -736,9 +759,11 @@ def _ball(s, f, W):
     return s * m, (m * (k + (k * k >> W) + 1) >> W) + 1, e
 
 
-def _loop(parts, p, tick, capped=False):
+def _loop(parts, p, tick, capped=False, half=None):
     """The precision loop. parts(W) gives for each part a ball, or (s, None) for an exact zero of sign s. A part that has been
-    accepted is kept. capped: stop at W = 8p + 512 + (bits lost)."""
+    accepted is kept. capped: stop at W = 8p + 512 + (bits lost).
+    half(i), asked if the ball of part i contains +-m/2, m the smallest number: is |part i| > m/2? It decides exactly where the part
+    can be m/2 times (1 + tiny), so that no enclosure of a sensible size would tell (complexfield.md 4.7)."""
     W = p + 20
     got = None
     first = True
@@ -755,13 +780,15 @@ def _loop(parts, p, tick, capped=False):
                     got[i] = b[0], 0, 0
                     continue
                 r = _accept(b[0], b[1], b[2], p)
-                if r is None:
+                if r is None and half is not None and _near_half(b[0], b[1], b[2]):
+                    r = _range(1 if b[0] > 0 else -1, 1 << (p - 1), -EMAX - 1 - p, p, half(i))
+                elif r is None:
                     # bits that the enclosure has less than expected
                     n = W - max(0, abs(b[0]).bit_length() - b[1].bit_length())
                     if capped and W >= 8 * p + 512 + n:
                         # rounded midpoint; a breakpoint inside is taken for the value, ties to even
-                        t = _rn(b[0], b[2], p + 1)
-                        r = _rn(t[0] * t[1], t[2], p) if t.__class__ is tuple and t[1] else t
+                        t = _lg._round(1 if b[0] > 0 else -1, abs(b[0]), b[2], p + 1, 'N')
+                        r = _rn(t[0] * t[1], t[2], p)
                     elif n > lost:
                         lost = n
                 got[i] = r
@@ -927,6 +954,51 @@ def _sinhcosh(m, e, W, tick):
     return (B, top - Q, k), (C, -Q, k)
 
 
+# ================================================================ above half of the smallest number? (complexfield.md 4.7)
+# m = 2^(-EMAX-1). A polynomial is a list of terms (n, e) = n*2^e, as in _sparse.
+
+def _times(A, B):
+    return [(a * b, e + f) for a, e in A for b, f in B]
+
+
+def _signs(T, R):
+    """The sign of the sum of T, where the rest left out of it is at most the sum of |t|, t in R; 0 if that does not tell."""
+    R = [(abs(n), e) for n, e in R]
+    if _sparse(T + [(-n, e) for n, e in R], 1)[0] > 0:
+        return 1
+    return -1 if _sparse(T + R, 1)[0] < 0 else 0
+
+
+def _above_square(A, B, C, g):
+    """A - S B + S^2 C > 0? S = sin(m/2)^2 for g = -1, sinh(m/2)^2 for g = 1: the sum of -(-1)^j m^(2j)/(2 (2j)!), or of
+    m^(2j)/(2 (2j)!), j >= 1. The rest after k terms is less than twice the next term."""
+    k = 2
+    while True:
+        F = 2 * _factorial(2 * k + 2)
+        S = [((g if not j & 1 else 1) * (F // (2 * _factorial(2 * j))), -2 * j * (EMAX + 1)) for j in range(1, k + 1)]
+        one = [(F, 0)]
+        T = _times(_times(one, one), A) + _times(_times(S, S), C) + [(-n, e) for n, e in _times(_times(one, S), B)]
+        # |d/dS| <= |B| + |C|, as 2S + rest < 1
+        t = _signs(T, _times([(2 * F, -2 * (k + 1) * (EMAX + 1))], B + C))
+        if t:
+            return t > 0
+        k += 1
+
+
+def _above_tangent(U, V, g):
+    """U cos m - V sin m > 0 for g = -1, U cosh m - V sinh m > 0 for g = 1? The rests of both series after the terms j <= k are
+    less than twice the next term m^(2k+2)/(2k+2)! of the first one."""
+    k = 1
+    while True:
+        F = _factorial(2 * k + 2)
+        c = [((g if j & 1 else 1) * (F // _factorial(2 * j)), -2 * j * (EMAX + 1)) for j in range(k + 1)]
+        s = [((-g if j & 1 else -1) * (F // _factorial(2 * j + 1)), -(2 * j + 1) * (EMAX + 1)) for j in range(k + 1)]
+        t = _signs(_times(U, c) + _times(V, s), _times([(2, -2 * (k + 1) * (EMAX + 1))], U + V))
+        if t:
+            return t > 0
+        k += 1
+
+
 # ================================================================ exp, circular and hyperbolic functions (complexfield.md 5)
 
 def _finite(z):
@@ -979,6 +1051,15 @@ def _circular(kind, x, y, p, tick):
         if kind == 'sec':
             return (_part(cs, _fdiv(_fmul(c, C, N), D, N), W), _part(ss * sy, _fdiv(_fmul(s, S, N), D, N), W))
         return (_part(ss, _fdiv(_fmul(s, C, N), D, N), W), _part(-cs * sy, _fdiv(_fmul(c, S, N), D, N), W))
+
+    if (kind == 'cos' or kind == 'sec') and x[1] and y[1] and (
+            x[1].bit_length() + x[2] < -p - 4 and y[1].bit_length() + y[2] < -p - 4):
+        # the imaginary part is -+xy (1 + tiny), and xy can be a breakpoint or m/2: complexfield.md 5.4
+        t = _sparse(((y[1], y[2]), (-x[1], x[2])), 1)[0]
+        t = -1 if not t else 1 if (t > 0) == (kind == 'cos') else -1
+        s = x[0] * y[0] if kind == 'sec' else -x[0] * y[0]
+        im = _rn_beside(s * x[1] * y[1], x[2] + y[2], s * t, p)
+        return _loop(lambda W: parts(W)[:1], p, tick)[0], im
     return _loop(parts, p, tick)
 
 
@@ -1082,21 +1163,38 @@ def arg(z, p, tick=None):
 
     def parts(W):
         return (_ball(y[0], _fball(_lg.arg_ball(x, y, W + 2, tick), W), W),)
-    return _loop(parts, p, tick)[0]
+
+    def half(i):                                                   # x > 0; |y| > x m/2 is more than x tan(m/2), too
+        return _sparse(((y[1], y[2]), (-x[1], x[2] - EMAX - 2)), 1)[0] > 0
+    return _loop(parts, p, tick, False, half)[0]
 
 
-def _in_range(z, p):
-    return tuple([t if t.__class__ is str or not t[1] else _range(t[0], t[1], t[2], p) for t in z])
+def _in_range(z, p, f, *args):
+    """z = f(*args, p, 'N'), numbers of p bits without a range, put into the range. If a part is m/2, mode 'A', the same value rounded
+    away from zero, says whether the value is above m/2: just then it is another number."""
+    x, y = z
+    if x.__class__ is not str and y.__class__ is not str and -EMAX <= x[2] + p <= EMAX and -EMAX <= y[2] + p <= EMAX:
+        return z
+    res = []
+    for i, t in enumerate(z):
+        if t.__class__ is not str and t[1] and not -EMAX <= t[2] + p <= EMAX:
+            above = t[2] + p == -EMAX - 1 and t[1] == 1 << (p - 1) and f(*args, p, 'A')[i] != t
+            t = _range(t[0], t[1], t[2], p, above)
+        res.append(t)
+    return tuple(res)
 
 
 def log(z, p, tick=None):
     if NAN in z and (INF in z or NINF in z):                       # G.6.3.2
         return INF, NAN
-    return _in_range(_lg.complex_log(_field(z, p), p, 'N', tick), p)
+    z = _field(z, p)
+    return _in_range(_lg.complex_log(z, p, 'N', tick), p, _lg.complex_log, z)
 
 
 def log_base(z, b, p, tick=None):
-    return _in_range(_lg.complex_log_base(_field(z, p), _field(b, p), p, 'N', tick), p)
+    z = _field(z, p)
+    b = _field(b, p)
+    return _in_range(_lg.complex_log_base(z, b, p, 'N', tick), p, _lg.complex_log_base, z, b)
 
 
 # ================================================================ sqrt (complexfield.md 4.6)
@@ -1121,7 +1219,10 @@ def sqrt(z, p):
         if x[0] < 0:
             U, V = V, U
         return _ball(1, U, W), _ball(side, V, W)
-    return _loop(parts, p, None)
+
+    def half(i):                                                   # V > M = m/2: (y/2V)^2 - V^2 = |x| falls with V
+        return _sparse(((y[1] * y[1], 2 * y[2]), (-x[1], x[2] - 2 * EMAX - 2), (-1, -4 * EMAX - 6)), 1)[0] > 0
+    return _loop(parts, p, None, False, half)
 
 
 def sqrt_all(z, p):
@@ -1228,7 +1329,20 @@ def _asin_values(x, y, by_norm, p, tick, want):
         h, u, q = _asin_kernel(X, Y, by_norm, W, tick)
         t = _fatan2(u, 1, q, W, tick) if want == 'sin' else _fatan2(q, x[0], u, W, tick)
         return _part(1, t, W), _part(1, h, W)
-    return _loop(parts, p, tick)
+
+    def half(i):
+        # w is on the hyperbola with the angle, and on the ellipse with h; by_norm multiplied by n^2: complexfield.md 4.7
+        one = [(1, 0)]
+        xx, yy = [(X[0] * X[0], 2 * X[1])], [(Y[0] * Y[0], 2 * Y[1])]
+        n = xx + yy
+        nn = _times(n, n) if by_norm else one                      # n^2 and n^2 |w|^2
+        minus = [(-1, 0)]
+        if not i and want == 'sin':
+            return _above_square(xx, nn + n, nn, -1)
+        if not i:
+            return _above_square(yy, n + _times(minus, nn), _times(minus, nn), -1)
+        return _above_square(yy, nn + _times(minus, n), _times(minus, nn), 1)
+    return _loop(parts, p, tick, False, half)
 
 
 def _reciprocal(z):
@@ -1325,7 +1439,12 @@ def _arctanh_w(x, y, by_norm, p, tick):
             d = (0, 0, 0)
         a, b, c = _fatan2((Y[0], Y[1] + 1, 0) if ky else (0, 0, 0), s, d, W, tick)
         return re, _part(side, (a, b - 1, c), W)
-    return _loop(parts, p, tick)
+
+    def half(i):                                                   # tanh(2 Re) = 2x/(1 + n), tan(2 Im) = 2y/(g (1 - n)): 4.7
+        if not i:
+            return _above_tangent([(X[0], X[1] + 1)], [(1, 0), xx, yy], 1)
+        return _above_tangent([(Y[0], Y[1] + 1)], [(g, 0), (-g * xx[0], xx[1]), (-g * yy[0], yy[1])], -1)
+    return _loop(parts, p, tick, False, half)
 
 
 def _has_nan(z):

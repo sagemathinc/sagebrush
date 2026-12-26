@@ -3691,20 +3691,6 @@ def _cparts(v):
     return c == 0, math.isfinite(c.real) and math.isfinite(c.imag)
 
 
-_CPOW_SCALE_MAX = 512
-
-
-def _cpow_scale(a, b):
-    """The larger part of b log a in magnitude (a nonzero, finite), before
-    any powering."""
-    if isinstance(a, ComplexNumberMP):
-        w = a.log() * b
-        return max(abs(float(w._re)), abs(float(w._im)))
-    import cmath
-    w = complex(b) * cmath.log(complex(a))
-    return max(abs(w.real), abs(w.imag))
-
-
 def _real_complex_pow(x, prec, z, rev=False):
     """x^z (z^x if rev) for a real x of precision prec and a CC or
     ComplexField(q) number z, as Sage: in the complex field of the lower
@@ -3732,10 +3718,6 @@ def _real_complex_pow(x, prec, z, rev=False):
         # part, is a complex NaN, x^0 too, CORR-3FE-3)
         nan = float("nan")
         return C(nan, nan)
-    if _cpow_scale(a, b) >= _CPOW_SCALE_MAX:
-        # (exp(z log x) past the doubles, or a huge phase: Sage's infinities,
-        # signed zeros and reduced phases there are not reproduced)
-        raise NotImplementedError("a complex power with |z log x| of %d or more is not available in sagebrush yet" % _CPOW_SCALE_MAX)
     return a ** b
 
 
@@ -4236,6 +4218,14 @@ def _log_base(C, R, base):
             return _log_number(b._re), _log_number(b._im)
         base = b._re
     return _log_number(R(base))
+
+
+def _below_cut(b):
+    """Whether the number b of a complex field has the imaginary part -0."""
+    if not isinstance(b, (_Element, ComplexNumberMP)):
+        return False
+    y = b.imag()
+    return not y and (getattr(y, "_mp", y)._neg if not isinstance(y, float) else math.copysign(1, y) < 0)
 
 
 def _log_gamma_stirling(x):
@@ -5150,7 +5140,8 @@ class ComplexNumberMP:
         z = _log_number(self._re), _log_number(self._im)
         b = _log_base(C, C._R, base)
         if b is not None and (len(b) != 2 or isinstance(b, str)):
-            b = b, _sage_log.PZERO
+            # (-CC(2) as the base lies below the cut, as it does as self: its logarithm is log 2 - pi*I)
+            b = b, _sage_log.NZERO if _below_cut(base) else _sage_log.PZERO
         v = _sage_log.complex_log(z, C._prec) if b is None else _sage_log.complex_log_base(z, b, C._prec)
         return ComplexNumberMP(C, _log_element(C._R, v[0]), _log_element(C._R, v[1]))
 
@@ -5170,7 +5161,8 @@ class ComplexNumberMP:
         if isinstance(n, int) or type(n).__name__ == "Integer":
             return self._apply("power_int", int(n))
         if type(n).__name__ == "Expression":
-            return (self.log() * n).exp()
+            q = _tree_q(n)
+            return (self.log() * n).exp() if q is None else self ** (int(q) if q.denominator == 1 else q)
         d = self._double(n)
         if d is not None:
             return d ** n
@@ -5200,7 +5192,8 @@ class ComplexNumberMP:
         """
         if digits is not None:
             prec = digits_to_prec(digits)
-        return ComplexField(prec or 53)(self) if (prec or 53) != 53 else _sa().CC(complex(self))
+        prec = _approx_prec(53 if prec is None else prec, self._C._prec)
+        return ComplexField(prec)(self) if prec != 53 else _cc_from_mp(self if self._C._prec == 53 else _cc_mp()(self))
 
     numerical_approx = N = n
 

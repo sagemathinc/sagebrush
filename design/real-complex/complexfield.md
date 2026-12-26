@@ -17,7 +17,7 @@ How `lib/_sage_complex.py` computes, and why its results are right. "Sage" is wh
 | Manual | Sage 10.10 reference manual, rendered pages complex_mpfr and real_mpfr |
 
 ## 1. Notation, enclosures, loop, promise
-- p >= 1 precision; a finite part is a triple (s, m, e): s*m*2^e. o(t): t rounded once to p bits, to nearest, ties to even (MCA Def. 3.1, Thm 3.2), as if exponents were unbounded, then overflow to +-infinity and underflow to +-0 (MPFR, exceptions). Exponent range as in the Manual for real_mpfr: |e| <= 2^62 - 1 for the number in the form 0.1xxx * 2^e (decision D9).
+- p >= 1 precision; a finite part is a triple (s, m, e): s*m*2^e. o(t): t rounded once to p bits, to nearest, ties to even (MCA Def. 3.1, Thm 3.2), as if exponents were unbounded, then overflow to +-infinity (MPFR, exceptions). Underflow is decided from t itself, not from o(t): 4.7. Exponent range as in the Manual for real_mpfr: |e| <= 2^62 - 1 for the number in the form 0.1xxx * 2^e (decision D9).
 - **Breakpoint** = p+1-bit midpoint between two neighbours. W = working precision, u = 2^-W.
 - **Enclosure**: per part a midpoint and a radius (log.md section 1). The radius that is carried is the proof of a result. The counts "K u" below are proofs that the radius stays below K u; they fix only the first W and the cost.
 - **Loop** (Ziv, MCA 3.1.8): W0 = p + 20 + (bits known to be lost). Accept a part when both ends round to the same number and lie on one side of 0. Otherwise repeat only that part, W <- W + max(32, bits seen lost), then W <- 2W (log.md section 6).
@@ -72,6 +72,26 @@ r = |z|, U = sqrt((r + |x|)/2), V = |y|/(2U). Result U + iV for x >= 0, V + iU f
 [P] The loop ends at W = O(p): M satisfies g(M) = 4M^4 - 4M^2|x| - y^2 != 0; for exponents of x, y less than 2p+8 apart g(M) is a dyadic number of O(p) bits, which bounds |U - M| from below; for larger gaps U is sqrt(|x|)(1 + relative < 2^-(4p)) and M^2 - |x| != 0 has 2p+2 bits (for |y| much larger than |x| the same with |y|/2).
 **sqrt(z) and z^(1/2) differ when Re z < 0 and Im z is -0**, because the power uses log, where -0 is the lower side of the cut (6, 8.1): for z = -4 - 0i, sqrt(z) = 2i and z^(1/2) = -2i. Sage prints the same two signs (Sage 10.10: 2.0*I and 1.22e-16 - 2.0*I).
 `sqrt(all=True)`: [s, -s]; for zero one entry. Cost 2 square roots + 1 division.
+### 4.7 The bottom of the range: one decision, not two [P]
+m = 2^(-2^62) is the smallest number. A value v that is not 0 becomes the nearest of 0 and m: m for |v| > m/2, 0 for |v| <= m/2 (the tie goes to the even neighbour, 0). Sage 10.10 prints the same for products and quotients at p = 2, 3, 5, 24, 53, 100.
+Let r be |v| rounded to p bits. m/2 is itself a p-bit number and rounding is monotone, so r > m/2 implies |v| > m/2, and r < m/2 implies |v| < m/2. **Only r = m/2 says nothing**: then v itself is asked (argument `above` of `_range`). At the top there is no such case: the bound between the largest number and infinity is a breakpoint of p+1 bits, and "round, then compare" is one decision.
+How v is asked, always after the rounding, so ordinary results pay nothing:
+- exact integers with a sticky bit (+ - * / ~ norm abs, short powers, conversions): were the bits cut off above r? The sticky bit is right for m/2, too, as m/2 is a one-bit number.
+- `_far_ratio`: if the quotient's enclosure contains m/2, the sign of (numerator) - (m/2)(denominator) by 4.1.
+- enclosures (`_accept`): the ball must lie above m/2, or not above it; otherwise the loop goes on. It ends for transcendental values.
+- log, log to a base: _sage_log.py has no range. If a part comes back as m/2, it is asked for once more, rounded away from zero: another number appears just when |v| > m/2.
+**Values m/2 (1 + tiny).** For some functions the loop would need as many bits as the exponent has size, about 2^62. For these an exact criterion decides as soon as the enclosure contains m/2; M = m/2, n = x^2 + y^2, x, y >= 0, every sum by 4.1:
+| part | is above M just when | why |
+|---|---|---|
+| smaller part V of sqrt | y^2 - 4M^2 abs(x) - 4M^4 > 0 | (y/2V)^2 - V^2 = abs(x), and the left side falls with V |
+| arg, x > 0 | y > M x | y > x tan M is meant; y - Mx is 0 or at least 2^-(2p) of Mx, and tan M = M(1 + O(M^2)) |
+| Re arcsin | x^2 - S(n + 1) + S^2 > 0, S = sin^2 M | hyperbola x^2/S - y^2/(1-S) = 1 through w for M = the part; the polynomial is x^2 >= 0 at S = 0, -y^2 <= 0 at S = 1, one zero between |
+| Re arccos | y^2 - S(n - 1) - S^2 > 0 | the same with cos and sin exchanged |
+| their Im part h | y^2 - S(1 - n) - S^2 > 0, S = sinh^2 M | ellipse x^2/(1+S) + y^2/S = 1; the product of the zeros is -y^2, so one is positive |
+| Re arctanh | 2x cosh m - (1 + n) sinh m > 0 | tanh(2 Re) = 2x/(1+n) |
+| Im arctanh | 2y cos m - (1 - n) sin m > 0 | tan(2 Im) = 2y/(1-n) |
+For 1/w the first three polynomials are multiplied by n^2, and 1 - n becomes n - 1 in the last. S, sin m, ... are replaced by their Taylor sums in m (exact fractions) with the rest bounded by twice the first omitted term; more terms are taken until the sign is clear. That ends: the left sides are not 0, as e^(im) and e^m are transcendental and the coefficients are algebraic, not all 0.
+Im cos and Im sec at tiny x, y have another main term, xy: see 5.4.
 
 ## 5. The direct functions
 ### 5.1 Why the loop ends [P]
@@ -106,6 +126,7 @@ Cost O(sqrt(W)) M(W); large W: bit-burst (MCA 4.9.2).
 **SH(y), sinh and cosh**. |y| >= 1: from E(|y|) and its inverse; the difference costs a factor coth 1 < 1.32. |y| < 1: w = cosh t - 1, w(2t) = 2w(2 + w), condition <= (y coth(y/2))/2 <= 1.09, sinh = sqrt(w(w+2)), cosh = 1 + w.
 ### 5.4 Very large and very small arguments
 - Tiny x or y (2^-10^9): no reduction, the series stops at once; no cost.
+- **Im cos, Im sec (cosh, sech) with x, y both below 2^-(p+4)** [P]: the main term xy has 2p bits, so it can be a breakpoint, or m/2, and the loop would follow the exponent. sin x sinh y = xy(1 + (y^2 - x^2)/6 + O(4)), and for x = y it is x^2(1 - x^4/90 + ...). The same divided by cos^2 x + sinh^2 y = 1 - x^2 + y^2 + O(4) is xy(1 + 5(x^2 - y^2)/6 + O(4)), and for x = y x^2(1 - 2x^4/3 - x^4/90 + ...). If x and y differ, abs(x^2 - y^2) >= 2^-p max(x,y)^2, and the terms O(4) are smaller. The whole deviation is below 2^-(2p+8), which reaches no other breakpoint: round "xy, a little more (or less)" from the exact product.
 - |y| large in tan, cot (tanh, coth in x): if |y| > W + 4 the imaginary part is +-1 with radius 2^-(W+1): |1 - S C/D| = |c^2 - e^-|y| |S||/D <= 1/S^2. The real part s c/D comes from E with an unbounded exponent. It underflows for |y| above about 1.6 * 10^18.
 - |y| >= 2^64 in sin, cos, exp...: overflow or underflow is certain unless the other factor has an exponent below -2^63; only its sign and exponent are needed. **e^y itself is not computed.**
 - **Where the size of the exponent does cost**: sin, cos of x with exponent e > 0, and exp's imaginary part, need pi to W + e bits; e^x needs log 2 to W + min(e, 65) bits only, because larger x overflow. For e up to the limit L_red (decision D8: 2^24) the work is announced by tick(M(e) log e) before it starts. Above it: NotImplementedError. Sage 10.10: Sage answers for 2^(10^6).
@@ -192,7 +213,7 @@ So always L = 0, |z| = 1. Dyadic x = a/2^m, y = b/2^m, m least, with a^2 + b^2 =
 Conversely these cases do give a 0. They are tested, with integers only, before the loop. For a root T + 2 pi k only adds 8k to j in the first case (d = 0 there).
 So CC(-1)^(1/2) = I and CC(-4)^(3/2) = -8*I exactly; Sage prints a real part 6.12e-17 and -1.47e-15.
 All other parts are not 0, so the loop always reaches an enclosure free of 0.
-**The cap.** That a part is never a breakpoint is not true in general, so there is a cap W = 8p + 512 + (bits lost), and there the rounded midpoint, ties to even: error <= (1/2 + 2^-32) ulp. Two kinds of input reach it: (1) exact ties, such as 9^(3/2) = 27 at p = 4; ties to even is then right; (2) a main term that is a breakpoint times (1 + tiny): Im (1+iy)^c = c y (1 + O(y^2)) with y tiny (about 2^-(4p) or less) and c y of just p+1 bits, for example c = 3/2, y = 4503599627370499 * 2^-1000, p = 53. There the result may be the other neighbour of the tie; the bound holds.
+**The cap, and what is open at it.** That a part is never a breakpoint is not true in general, so there is a cap W = 8p + 512 + (bits lost), and there the rounded midpoint, ties to even: error <= (1/2 + 2^-32) ulp. Two kinds of input reach it: (1) exact ties, such as 9^(3/2) = 27 at p = 4; ties to even is then right; (2) a main term that is a breakpoint times (1 + tiny): Im (1+iy)^c = c y (1 + O(y^2)) with y tiny (about 2^-(4p) or less) and c y of just p+1 bits, for example c = 3/2, y = 4503599627370499 * 2^-1000, p = 53. There the result may be the other neighbour of the tie; the bound holds. The same holds for m/2 at the bottom of the range (4.7): at the cap a value m/2 (1 + tiny) is taken for m/2 and gives 0. That is right for an exact m/2; it is wrong by the bound above for some m/2 (1 + tiny) with a rational or half-integer exponent. Known example, p = 53: (27*2^-3000 + 2^(-2^62+997) i)^(4/3), whose imaginary part is m/2 (1 + t^2/27 + ...), t = y/x, prints 0 instead of m. **Open.** Integer exponents up to 8 are exact and not concerned.
 ### 8.5 nth_root(n, all=False)
 z^(1/n), n >= 1, exponent exact. all=True: the n values |z|^(1/n) e^(i(T+2 pi k)/n), k = 0..n-1, in this order, each angle computed directly, not by repeated multiplication. Zero parts: with T = t pi/4, t + 8k = 2nj. Zero: one entry, 0. Cost for all: one log, one exp, n times sin/cos; tick once per root.
 n <= 0 ValueError. Sage 10.10: Sage gives NaN for n = 0, OverflowError for negative n, and for 5/2 a number that is no 5/2-th root: absolute value of z^(1/2), angle of z^(2/5) (D6).
@@ -414,4 +435,5 @@ Size of the ordinary errors: the direct functions stay within about 2 ulp (4.3 a
 ## 13. What was checked, and how
 - **Proved here**: the exact decisions of section 4; the radii of 5.2, 5.3, 7.1-7.4, 8.2, 8.3; the ends of the loops 5.1, 7.6; the zero parts 8.4. The proofs of 5.1, 7.6 and 8.4 rest on Lindemann-Weierstrass, Gelfond-Schneider and Baker, cited from memory. In the code each number carries its error count, so the proof of a result is that count, not the table of radii.
 - **Tests of the library**: exact operations against fractions; every function against mpmath at 9000 bits by other formulas; the true error of each kernel against its count; Sage's 7547 + 3116 printed parts: where Sage is nearest ours is the same bit for bit; Annex G's rows typed in from the standard; tick raising at every call; 49 planted faults.
+- **tests_fix.py**: + - * / ~ norm abs, squares, cubes and roots at both ends of the range against exact fractions, p = 2, 3, 5, 24, 53, 100; all functions with the range made small (abs(e) <= 3, 5: every argument for p = 1, 2, 3; abs(e) <= 20..60: the neighbours of the arguments where a part crosses m/2, p = 5 ... 100) against their own values at 300 and 700 bits.
 - **Not checked by a program**: the proofs themselves; the transcription of N1256; a Python that runs in JavaScript.

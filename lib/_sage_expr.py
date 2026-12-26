@@ -1309,6 +1309,9 @@ class Expression:
         if self._s[:1] == "z" and op != "pow" and _algebraic(other):
             # (I + QQbar(3) is in QQbar, as QQbar(3) + I)
             return NotImplemented
+        if self._s[:1] == "z" and type(other).__name__ in ("ComplexNumber", "_WideComplex"):
+            # (I*CC(1, 2) is in CC, computed there; a power too)
+            return NotImplemented
         o = _to_s(other)
         if o is None:
             return NotImplemented
@@ -6443,6 +6446,12 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None)
             if h is not None:
                 return h()
+            if name in ("arccot", "arcsec", "arccsc") and (
+                    type(args[0]).__name__ == "ComplexNumberMP" or args[0].parent().rounding_mode() == "RNDN"):
+                # (a real value of a real number stays in the real field)
+                from _sage_real import ComplexField
+                v = ComplexField(args[0].prec())(args[0])._apply(name)
+                return v.real() if v.imag() == 0 and type(args[0]).__name__ == "RealNumberMP" else v
         if name in ("floor", "ceil") and len(args) == 1 and _algebraic(args[0]) and args[0]._is_real():
             from _sage_qqbar import AA
             return getattr(AA(args[0]), name)()  # (exact; a real element of QQbar has no such method, as in Sage)
@@ -6527,8 +6536,8 @@ def _special_function(name, nargs=(1,)):
         if name == "zeta" and type(args[0]) is not bool and isinstance(args[0], int) and args[0] < 0 and args[0] % 2 == 0:
             import sage_all
             return sage_all.Integer(0)   # (the trivial zeros, however large)
-        if name == "zeta" and _is_mp_real(args[0]):
-            return args[0].zeta()
+        if name == "zeta" and _is_mp_real(args[0]) or name == "log_gamma" and type(args[0]).__name__ == "RealNumberMP":
+            return getattr(args[0], name)()
         if all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args) \
                 and not (name == "psi" and len(args) == 2) and name != "zetaderiv":
             rr = _rr_args(args)
@@ -7636,7 +7645,7 @@ def _complex_log_quotient(v, b):
         # (two Python complex numbers: Python's logarithms)
         import cmath
         return cmath.log(v) / cmath.log(b)
-    if kind not in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement"):
+    if kind not in ("ComplexNumber", "_WideComplex", "ComplexNumberMP", "ComplexDoubleElement"):
         return None
     if isinstance(b, Expression) and (_call("number", b._s)[0] and "z" not in b._s and "/1;" in b._s or _FLOAT_TOKEN.match(b._s)):
         b = b.pyobject()
@@ -7648,10 +7657,14 @@ def _complex_log_quotient(v, b):
         return ComplexDoubleElement._of(_cdiv(complex(_log_of(v)), complex(w)))
     if isinstance(b, complex) and not b.imag:
         b = b.real if b.real > 0 else b
-    elif type(b).__name__ in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement") and b.imag() == 0 and b.real() > 0:
+    elif type(b).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP", "ComplexDoubleElement") and b.imag() == 0 and b.real() > 0:
         b = b.real()
     if not isinstance(b, (Expression, complex)) and _is_real_element(b) and b > 0:
-        return _log_of(v) / v.parent()(b).log()
+        return v.log(b)
+    if type(b).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP") and b and v:
+        # (a negative number of either sign of zero has the logarithm above the cut)
+        v, b = (z.parent()(z.real()) if z.imag() == 0 else z for z in (v, b))
+        return v.log(b) if v.prec() <= b.prec() else b.parent()(v).log(b)
     r = _upper_log(v)
     return (_expr(r) if isinstance(b, (int, _Fraction, Expression)) else r) / _upper_log(b)
 

@@ -9,7 +9,8 @@ NUMBERS
   signed zero        (1, 0, 0) or (-1, 0, 0)
   special            INF, NINF, NAN (the strings 'inf', '-inf', 'nan')
   Arguments may have any number of bits in m. A non-zero finite result has exactly p bits in m.
-  Exponents are unbounded; the caller applies the exponent range of its field.
+  Exponents are unbounded; the caller applies the exponent range of its field. Half of the smallest number is a breakpoint of the
+  range: if a result is exactly that, the same call with mode 'A' gives another number just when the value is above it.
 COMPLEX NUMBERS are pairs (re, im) of such numbers; a -0 imaginary part is the lower side of a cut.
 ROUNDING MODES  'N' nearest-even, 'U' up, 'D' down, 'Z' to zero, 'A' away from zero.
 TICK  None, or a callable tick(work): called once per pass of the precision loop, and inside a pass after at
@@ -25,7 +26,8 @@ PUBLIC FUNCTIONS
   result is complex and both components are rounded to nearest, whatever the mode.
   The result is correctly rounded, except that real_log_gamma, and logs to a negative or complex base, stop at a cap
   on the precision (log.md section 6): then the error is at most 1/2 ulp (1 ulp in a directed mode) plus the radius of
-  the last enclosure. No input that reaches it is known.
+  the last enclosure, which is below 2^-(p+8) of the result. If it is not that narrow, NotImplementedError is raised: a part
+  is returned as 0 only if that is proved.
 
 ENCLOSURE KERNELS (used by _sage_complex.py). A ball (mid, rad, F) of integers says |value - mid * 2^-F| <= rad * 2^-F; F may be
 negative; rad = 0 means exact.
@@ -42,6 +44,7 @@ from math import isqrt as _isqrt
 INF, NINF, NAN = 'inf', '-inf', 'nan'
 PZERO, NZERO = (1, 0, 0), (-1, 0, 0)
 _CHUNK = 1 << 22
+_DEEP = 1 << 17                    # the highest precision used because of the size of an exponent (log.md section 6)
 
 
 def _special(x):
@@ -133,10 +136,12 @@ def _to(ball, F):
     return _shift(mid, d), _shift(rad, d) + 2
 
 
-def _loop(make, p, mode, w, capped, exact, tick):
+def _loop(make, p, mode, w, capped, exact, tick, deep=None):
     """The precision loop. make(w) gives a ball with relative radius about 2^-w unless something cancels.
     exact(ball), if given, is asked after a failure until it knows: ('yes', result), ('no', None), ('unknown', None), or
-    ('wide', None) if the ball is still too wide to name a candidate."""
+    ('wide', None) if the ball is still too wide to name a candidate.
+    deep: None, or the arguments of _deep, the bits that the input can make cancel: up to _DEEP of them are added to the cap when
+    it is reached."""
     cap = w + 8 * p + 512
     first = True
     while True:
@@ -154,9 +159,15 @@ def _loop(make, p, mode, w, capped, exact, tick):
                 capped = True
             if verdict != 'wide':
                 exact = None
+        if capped and w >= cap and deep is not None:
+            cap += min(_deep(*deep), _DEEP)
+            deep = None
         if capped and w >= cap:
             mid = ball[0]
-            return _round(1 if mid > 0 else -1, abs(mid), -ball[2], p, mode) if mid else PZERO
+            if abs(mid) <= ball[1] << (p + 8):                     # 0 is possible, but not proved, or digits are missing
+                raise NotImplementedError("a part of this logarithm is 0 or so close to 0 that its digits cannot be found "
+                                          "with a reasonable precision; this is not available in sagebrush yet")
+            return _round(1 if mid > 0 else -1, abs(mid), -ball[2], p, mode)
         if first:
             first = False
             have = max(0, abs(ball[0]).bit_length() - ball[1].bit_length())
@@ -717,12 +728,35 @@ def _complex_base(z, b, p, mode, tick):
         tick(1 + (w >> 6) ** 2)
     re, im = parts(w)
     if abs(im[0]) <= im[1]:
+        if _same(z, b):
+            return _round(1, 1, 0, p, mode), PZERO
         c = _gauss_ratio(z, b, *parts(max(w, 128)))                # p may be small: decide on a narrow enclosure
         if c is not None:
             n, m = c
             return (_round_ratio(1 if n > 0 else -1, abs(n), m, 0, 0, p, mode) if n else PZERO), PZERO
-    return (_loop(lambda w: parts(w)[0], p, mode, w, True, None, tick),
-            _loop(lambda w: parts(w)[1], p, mode, w, True, None, tick))
+    deep = (z, b), p
+    return (_loop(lambda w: parts(w)[0], p, mode, w, True, None, tick, deep),
+            _loop(lambda w: parts(w)[1], p, mode, w, True, None, tick, deep))
+
+
+def _same(z, b):
+    """z = b, part by part, the signs of zeros too?"""
+    for s, t in zip(z, b):
+        if s[0] != t[0] or bool(s[1]) != bool(t[1]) or s[1] and _odd(s[1], s[2]) != _odd(t[1], t[2]):
+            return False
+    return True
+
+
+def _deep(numbers, p):
+    """The bits that can cancel in log z/log b, or in log_gamma, because of the size of the exponents or the length of the operands: log.md 6.1."""
+    gap = size = 0
+    for x, y in numbers:
+        size = max(size, x[1].bit_length(), y[1].bit_length())
+        if x[1] and y[1]:
+            gap = max(gap, abs(_top(x) - _top(y)))
+    if gap > _DEEP:                                                # out of reach: do not try
+        gap = 0
+    return 4 * gap + 8 * max(0, size - p)
 
 
 def _simplest(lo, hi, den):
@@ -761,7 +795,7 @@ def _gauss_ratio(z, b, re, im):
     gb, eb = _gauss(b)
     if gz is None or gb is None:
         return None
-    if m * _gbits(gz) > 1 << 18 or n * _gbits(gb) > 1 << 18:
+    if m * _gbits(gz) > 1 << 23 or n * _gbits(gb) > 1 << 23:
         return None
     # size of m log z - n log b = m log b (log z/log b - n/m)
     off = 2 * rad + _shift(abs(im[0]) + im[1], F - im[2]) + 1
@@ -1059,7 +1093,8 @@ def real_log_gamma(x, p, mode='N', tick=None):
     if s > 0 and integer and M.bit_length() + e <= 2 and _shift(M, e) in (1, 2):
         return PZERO, None
     size = _log_gamma_size(x)
-    re = _loop(lambda w: _log_gamma_ball(x, w - size, tick), p, mode if s > 0 else 'N', p + 14, True, None, tick)
+    re = _loop(lambda w: _log_gamma_ball(x, w - size, tick), p, mode if s > 0 else 'N', p + 14, True, None, tick,
+               (((x, PZERO),), p))
     if s > 0:
         return re, None
     return re, _pi_times(-(_shift(M, e) + 1), 0, p, 'N', tick)

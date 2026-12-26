@@ -14,20 +14,90 @@
   "owner": "sage kernel",
   "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
  },
- "lib/_sage_complex.py ::  :: ERRORS NotImplementedError if an angle has to be reduced modulo pi and is 2^(2^24) or more; ValueError for nth_root with n < 1; #0": {
-  "class": "coverage",
-  "owner": "sage kernel",
-  "reason": "the reduction modulo pi of a number of 2^(2^24) or more needs pi to more than 16 million bits (Sage gives the value after some seconds); refused as not available, never a wrong value"
+ "lib/_sage_complex.py ::  :: ERRORS NotImplementedError if an angle has to be reduced modulo pi and is 2^(2^24) or more, and from log_base if a part of #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py ::  :: Only a power that stops at its cap beside m/2 can take the other one of the two (complexfield.md 8.4). #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _above_square :: S = [((g if not j & 1 else 1) * (F // (2 * _factorial(2 * j))), -2 * j * (EMAX + 1)) for j in range(1, k + 1)] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _above_square :: t = _signs(T, _times([(2 * F, -2 * (k + 1) * (EMAX + 1))], B + C)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _above_tangent :: c = [((g if j & 1 else 1) * (F // _factorial(2 * j)), -2 * j * (EMAX + 1)) for j in range(k + 1)] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _above_tangent :: s = [((-g if j & 1 else -1) * (F // _factorial(2 * j + 1)), -(2 * j + 1) * (EMAX + 1)) for j in range(k + 1)] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _above_tangent :: t = _signs(_times(U, c) + _times(V, s), _times([(2, -2 * (k + 1) * (EMAX + 1))], U + V)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
  },
  "lib/_sage_complex.py :: _accept :: if -EMAX <= e + p <= EMAX: #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
  },
+ "lib/_sage_complex.py :: _accept :: if e + p == -EMAX - 1 and q == 1 << (p - 1): # rounded to m/2: the ball must be on one side of it #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
  "lib/_sage_complex.py :: _ball :: \"\"\"The ball of s times a float; None if the count is too large to say anything.\"\"\" #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "a line of documentation; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _far_ratio :: return _range(s, 1 << (p - 1), -EMAX - 1 - p, p, t > 0) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _far_ratio :: t = _sparse([(s * n, f) for n, f in num] + [(-n, f - EMAX - 2) for n, f in den], 1)[0] #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _in_range :: above = t[2] + p == -EMAX - 1 and t[1] == 1 << (p - 1) and f(*args, p, 'A')[i] != t #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _in_range :: if t.__class__ is not str and t[1] and not -EMAX <= t[2] + p <= EMAX: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _in_range :: if x.__class__ is not str and y.__class__ is not str and -EMAX <= x[2] + p <= EMAX and -EMAX <= y[2] + p <= EMAX: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _loop :: r = _range(1 if b[0] > 0 else -1, 1 << (p - 1), -EMAX - 1 - p, p, half(i)) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: _near_half :: k = -EMAX - 2 - e #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
  },
  "lib/_sage_complex.py :: _power :: raise NotImplementedError(\"the sine and cosine of a number of 2^(2^24) or more are not available in sagebrush yet\") #0": {
   "class": "coverage",
@@ -59,15 +129,20 @@
   "owner": "sage kernel",
   "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
  },
- "lib/_sage_complex.py :: _range :: if E == -EMAX - 1 and q != 1 << (p - 1): # above half of the smallest number #0": {
+ "lib/_sage_complex.py :: _range :: if E == -EMAX - 1 and (above or q != 1 << (p - 1)): #0": {
   "class": "none",
-  "owner": "sage kernel",
-  "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
  },
  "lib/_sage_complex.py :: _range :: if E > EMAX: #0": {
   "class": "none",
   "owner": "sage kernel",
   "reason": "the exponent range of Sage's numbers (2^62): a larger result is an infinity, a smaller one 0, as in Sage; refuses nothing"
+ },
+ "lib/_sage_complex.py :: _range :: m = 2^(-EMAX-1) is the smallest number, and v goes to m if |v| > m/2, to 0 if |v| <= m/2. If q*2^e is not m/2, it is on the #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
  },
  "lib/_sage_complex.py :: _rn :: if -EMAX <= e + p <= EMAX: #0": {
   "class": "none",
@@ -78,5 +153,15 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "the reduction modulo pi of a number of 2^(2^24) or more needs pi to more than 16 million bits (Sage gives the value after some seconds); refused as not available, never a wrong value"
+ },
+ "lib/_sage_complex.py :: arg.half :: return _sparse(((y[1], y[2]), (-x[1], x[2] - EMAX - 2)), 1)[0] > 0 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
+ },
+ "lib/_sage_complex.py :: sqrt.half :: return _sparse(((y[1] * y[1], 2 * y[2]), (-x[1], x[2] - 2 * EMAX - 2), (-1, -4 * EMAX - 6)), 1)[0] > 0 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the exponent range of Sage's real and complex numbers (2^62 - 1) and the precision at which an enclosure is judged; no computation is refused by this line"
  }
 }

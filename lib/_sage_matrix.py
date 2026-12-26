@@ -7612,7 +7612,7 @@ class ComplexField_(_ParentMethods):
         import _sage_real
         # (numbers that a double may not hold)
         if any(isinstance(x, (_sage_real.RealNumberMP, _sage_real.ComplexNumberMP)) or _beyond_doubles(x)
-               or isinstance(x, int) and x.bit_length() > 1023 for x in (re, im)):
+               or isinstance(x, int) and x.bit_length() > 1023 or getattr(x, "_s", "")[:1] == "z" for x in (re, im)):
             import _sage_cc
             return _sage_cc.convert(re, None if one else im)
         # (re + im i by parts: complex(im) * 1j made a NaN or infinite

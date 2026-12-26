@@ -87,7 +87,7 @@ Enclosures of log z and log b, the quotient (4.2.8) as an enclosure, then o once
 - Breakpoints are dyadic, so only c = n/2^j matters. Test N^(2^j) = b^(2n) exactly for the one candidate that lies in the enclosure. If the odd parts of N and b are both 1, c is a ratio of exponents. If exactly one is 1, there is no equality. If neither is 1, both odd parts are powers of a common g >= 3; take j square roots of the odd part of b (coprime exponents), compare lengths, then the power. If the exponents of x and y are so far apart that N has more than about 40000 + 128p bits, N is not formed; the answer is then 'unknown' and the cap of section 6 applies. For real x, 2^j < p and the test handles at most about p^2 bits.
 - Imaginary part theta/log b: theta = 0 gives 0. Otherwise it is transcendental: if c = theta/log b were algebraic, then b^(2ic) = e^(2 i theta) is algebraic with 2ic algebraic and not real, against Gelfond-Schneider.
 So correct rounding is guaranteed (but for the case 'unknown' just named), and exact powers come out exact: log(RR(243), 3) = 5.
-**Negative or complex b**: the complex quotient; correct rounding whenever the loop accepts, cap as in section 6. Components that are 0 because log|z|, arg z, log|b| or arg b is 0 are exact. If the enclosure of the imaginary part contains 0, the simplest fraction n/m in the enclosure of the real part is tried: z^m = b^n in Q(i) makes m log z - n log b a multiple of 2 pi i, and the enclosures show that it is smaller than 1; then the quotient is exactly n/m. [P]
+**Negative or complex b**: the complex quotient; correct rounding whenever the loop accepts, cap as in section 6, zeros as in 6.1. Components that are 0 because log|z|, arg z, log|b| or arg b is 0 are exact. If the enclosure of the imaginary part contains 0, the simplest fraction n/m in the enclosure of the real part is tried: z^m = b^n in Q(i) makes m log z - n log b a multiple of 2 pi i, and the enclosures show that it is smaller than 1; then the quotient is exactly n/m. [P]
 **z = 0 or infinite, b negative or complex and finite**: only the infinite part of log z counts: (s inf) * conj(log b), a product 0 * inf being NaN. This is what Sage prints.
 **b = 1, 0, infinity, NaN**: componentwise division of the two logs by the rules of IEEE 754; this reproduces every line of o18 where Sage gives an answer, apart from log(3/5 - 4/5 I), whose real part is 0 in Sage. b = -infinity: NaN + NaN*I.
 
@@ -161,10 +161,18 @@ w starts at p + 18 (log), p + 24 (complex base), p + 14 (log_gamma), all relativ
 - log x, x real; both components of log z for complex z, any p (3.1);
 - log(z, b) for a real base b > 0, b != 1, both components (3.7, but for its case 'unknown');
 - log_gamma at 1 and 2 (exact 0), the imaginary part pi floor(x) for x < 0, and at integers n >= 3 (log((n-1)!) is transcendental by Lindemann).
-**Correct rounding whenever the loop accepts, otherwise only a bound:** log_gamma at all other x (no publication known to me excludes that log_gamma(x) is a breakpoint or 0 at some other dyadic x), log to a negative or complex base, and 'unknown' of 3.7.
-Cap: w_max = w_start + 8p + 512. At the cap the rounded midpoint is returned, without a message. **Promise: |result - value| <= (1/2 ulp of the result, 1 ulp in a directed mode) + R, R = the radius of the last enclosure** [P: the midpoint is rounded once, and the value is within R of the midpoint].
-How large R can be: R = U 2^(sigma - w_max), with U the radius in units. For log_gamma U <= 14 was measured for p up to 10^4; U grows like sqrt(w) through the kernels' 12k + 17. In ulps of a value v that is R <= U 2^(p + sigma - log2|v| - w_max) = U 2^-(8p + 526 - loss), loss = sigma - log2|v| the bits that cancel: far below one ulp unless more than about 8p + 500 bits cancel. If more cancel, or v = 0, the enclosure contains 0, the relative error is not bounded, and the promise is the absolute R.
-No input that reaches the cap is known; the tests reach it with artificial enclosures.
+**Correct rounding whenever the loop accepts, otherwise a bound or a refusal:** log_gamma at all other x (no publication known to me excludes that log_gamma(x) is a breakpoint or 0 at some other dyadic x), log to a negative or complex base, and 'unknown' of 3.7.
+Cap: w_max = w_start + 8p + 512 + min(D, 2^17), D from 6.1; D is computed only when the first three terms are used up. At the cap:
+- if the radius R of the last enclosure is above 2^-(p+8) of its midpoint (in particular if it contains 0): **NotImplementedError**. A part is never taken for 0 because its enclosure contains 0.
+- otherwise the rounded midpoint. **Promise: |result - value| <= (1/2 ulp of the result, 1 ulp in a directed mode) + R** [P: the midpoint is rounded once, and the value is within R of the midpoint], and R is below 2^-7 ulp.
+
+### 6.1 Bits that cancel, and what is proved about 0
+**When a part is returned as 0** (base negative or complex), it is proved: (a) every product in it has a factor that is exactly 0 (3.7); (b) z = b part by part, signs of zeros included: the quotient is 1, for exponents of any size; (c) z^m = b^n exactly and |m log z - n log b| < 1: the quotient is n/m (3.7). If log z/log b = n/m in lowest terms, then z^m = b^n, so (c) finds every rational quotient whose powers have at most 2^23 bits and whose parts are at most 2^17 bits apart; beyond that a real quotient ends in the refusal.
+**What is not proved**: that the quotient is never real and irrational. log z log(conj b) = log(conj z) log b with dyadic z, b is a question of the kind of the four exponentials conjecture (cited from memory; nothing here rests on it). So a loop without a cap could not be shown to end, and at the cap an enclosure around 0 stays undecided.
+**D** = 4g + 8 max(0, l - p); g = the largest distance of the exponents of re and im in z and in b (0 if it is above 2^17), l = the greatest length of a mantissa. Reason (an estimate; the enclosures decide): with t = 2^-g the quotient is a power series in t. When its real main part cancels in the imaginary part, the first terms can cancel, too: z = 4 + 4ti, b = 2 + ti differ from z = b^2 by t^2, and the imaginary part is about t^3. Terms up to t^4 are covered, and more if p is large enough to write z = b^k more exactly. For log_gamma g = 0: near a simple zero an argument of l bits comes about 2^-l near, so about l bits cancel.
+**Work**: at most w_max bits, i.e. at most 2^17 more than without D. Example z = 2 + ti, b = 4 + 4ti, p = 53 (Sage at 2048 bits: 2.17235560798582e-543 for t = 2^-600): right for t = 2^-600, 2^-30000 and 2^-43000 (0.3 to 0.9 s); above g = 2^17 the loop does not try, and the refusal comes at once; between about 2^17/3 and 2^17 the answer depends on whether the cancelled part is of order t, t^2 or t^3.
+**log_gamma had the same fault**: x < 0 with a mantissa much longer than p, next to a zero of log|Gamma(x)|, cancels more than 8p + 500 bits. x = -2.457... with 3000 bits, p = 53, gave a number without a right digit. With D it is right. For p-bit arguments nothing changes.
+In real logs to a real base nothing changes: 3.7 decides them.
 
 Rounding modes: a real result is rounded in the mode of its field; a complex result has both components rounded to nearest. Sage 10.10: so does Sage (500 random x for each of the four modes: log and log_gamma right in the mode, log(-x) to nearest in both components).
 
@@ -179,7 +187,7 @@ Settled:
 3. log_gamma(-infinity) as printed: NaN + NaN*I.
 4. Bases: real b of either sign and every numerical complex b are accepted, giving the quotient 4.2.8.
 5. b = 0, 1, infinity as printed.
-6. The cap of section 6 with its bound; the result is returned without a message.
+6. The cap of section 6 with its bound; an enclosure that is still wide there, or contains 0, is refused with NotImplementedError.
 
 ## 8. Sage's odd answers
 In scope: D1 (its CC lines), D3 (RR, RealField, CC), D7 (last line), D11. The others are outside the scope.

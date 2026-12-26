@@ -42,6 +42,18 @@ def real_element(x):
     return _rr_from_mp(_log_element(_rr_mp(), _cc53().wide(x)))
 
 
+def _gaussian(o):
+    """The parts in CC of a symbolic a + b*I with rational a and b, b != 0, each rounded once; else None. (Sage has
+    these numbers outside its symbolic ring.)"""
+    s = o._s
+    if s[:1] != "z":
+        return None
+    from _sage_real import _cc_mp
+    R = _cc_mp()._R
+    a, b = s[1:].split(";")[:2]
+    return number(R(_F(a))), number(R(_F(b)))
+
+
 def parts(o):
     """The parts of a number o that an element of CC meets in CC, else None:
     o is no number, or its field is coarser than CC or doesn't come into CC."""
@@ -82,12 +94,14 @@ class Element:
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
         a, b = self._parts(), parts(o)
-        if b is None and type(self).__name__ == "_WideComplex" and type(o).__name__ == "Expression":
-            # (I and the numbers made from it, as in Sage: a number with a
-            # part past the doubles has no symbolic form here)
-            from _sage_matrix import _cc_of_nonreal_number
-            z = _cc_of_nonreal_number(o)
-            b = None if z is None else (z.real, z.imag)
+        if b is None and type(o).__name__ == "Expression":
+            b = _gaussian(o)
+            if b is None and type(self).__name__ == "_WideComplex":
+                from _sage_matrix import _cc_of_nonreal_number
+                z = _cc_of_nonreal_number(o)
+                if z is None:
+                    raise NotImplementedError("%s, an element of CC past the double range, has no symbolic form in sagebrush yet" % (self,))
+                b = z.real, z.imag
         if b is None:
             return self._coarser(name, o, swap)
         f = getattr(_cc53(), name)
@@ -152,6 +166,18 @@ class Element:
 
     def __rpow__(self, b):
         return self._operate("power", b, True)
+
+    def n(self, prec=None, digits=None):
+        """The number with prec bits, at most 53, or digits decimal digits.
+
+        EXAMPLES::
+
+            sage: CC(1, 2).n(20), CC(2^1200).n(), CC(2^-1200).n()
+            (1.0000 + 2.0000*I, 1.72184794563858e361, 5.80771375621750e-362)
+        """
+        return self._as_mp().n(prec, digits)
+
+    numerical_approx = n
 
     def conjugate(self):
         """The complex conjugate.
@@ -350,6 +376,10 @@ def convert(re, im=None):
             k = max((i for i, c in enumerate(x) if c in "+-" and x[i - 1:i] not in ("e", "E")), default=0)
             y = x[k:] + ("" if x[-1:].isdigit() or x[-1:] == "." else "1")
             return number(C._R(x[:k] or 0)), number(C._R(y))
+        if type(x).__name__ == "Expression":
+            z = _gaussian(x)
+            if z is not None:
+                return z
         if not isinstance(x, _sage_real.ComplexNumberMP):
             x = C(x)
         return number(x._re), number(x._im)

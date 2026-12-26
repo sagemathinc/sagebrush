@@ -180,9 +180,10 @@ def _count(start, stop, step, tolerance=1e-5):
         re, im = q.real(), q.imag()
         if re != re or im != im or abs(re) == _m.inf:
             raise ValueError("cannot convert %r, the length of the range, to an integer" % (q,))
-        if im != 0 and not (step.imag() != 0 and abs(im) * 2 ** (int(step.prec()) - 1) <= abs(re)):
-            # (a complex step: an imaginary part under the rounding of start,
-            # stop and step is none, 3 + I/2 by steps of 1 + I/6)
+        d = stop - start
+        if im != 0 and (name == "ComplexDoubleElement" or d.imag() * step.real() != d.real() * step.imag()):
+            # (3 + I/2 by steps of 1 + I/6: the quotient has an imaginary part only because 1/6 is rounded; so the
+            # two are parallel if their cross products agree, each rounded in the field.  CDF's quotient decides itself)
             raise TypeError("unable to convert %r to float; use abs() or real_part() as desired" % (q,))
         tolerance = _Fraction(float(tolerance))
         n = -int((tolerance - _exact(re)) // 1)
