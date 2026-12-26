@@ -75,7 +75,7 @@ test("inside with() and a formula's data, return() whose function has ended is t
 });
 
 test("an error that exit code ends is still written, with the warnings before it, unless something may catch it", { timeout: 240000 }, () => {
-  // (observed, R 4.5.3, but for the last three)
+  // (observed, R 4.5.3, but for the last three; with mget() R has a line "Calls:" too)
   const f = "f <- function() { on.exit(return(4)); stop('a') }; ", a = "Error in f() : a\n", nan = "Warning message:\nIn log(-1) : NaNs produced\n";
   check([
     [f + "f(); cat('on\\n')", "[1] 4\non\n" + a],
@@ -88,9 +88,12 @@ test("an error that exit code ends is still written, with the warnings before it
     // (the warnings: those before the error go with it, a later one is the statement's)
     ["f <- function() { on.exit({ sqrt(-1); return(4) }); log(-1); stop('a') }; f(); 3", `[1] 4\n[1] 3\n${a}In addition: ${nan}Warning message:\nIn sqrt(-1) : NaNs produced\n`],
     ["f <- function() { on.exit({ sqrt(-1); stop('b') }); log(-1); stop('a') }; f()", `${a}In addition: ${nan}Error in f() : b\nIn addition: Warning message:\nIn sqrt(-1) : NaNs produced\n`],
+    ["f <- function() { on.exit(stop('b')); log(-1); stop('a') }; g <- function() { on.exit({ sqrt(-1); return(3) }); f() }; g()",
+      `[1] 3\n${a}Calls: g -> f\nIn addition: ${nan}Error in f() : b\nCalls: g -> f\nWarning message:\nIn sqrt(-1) : NaNs produced\n`],
     // (nothing where tryCatch() is around it, near or in an evaluation further out)
     [f + "tryCatch(f(), error = function(e) 'caught')", "[1] 4\n"],
     [f + "g <- function() { f(); 5 }; tryCatch(sapply(1:2, function(i) g()), error = function(e) 'caught')", "[1] 5 5\n"],
+    [f + "h <- function(v) mget('v'); tryCatch(h(f())[[1]], error = function(e) 'caught'); h(f())[[1]]", "[1] 4\n[1] 4\n" + a],
     ["f <- function() { on.exit(stop('b')); stop('a') }; tryCatch(f(), error = function(e) conditionMessage(e))", '[1] "b"\n'],
     // (nor where tryCatch() inside the function has taken it)
     ["f <- function() { on.exit(return(4)); tryCatch(stop('a'), error = function(e) 'c') }; f()", "[1] 4\n"],
