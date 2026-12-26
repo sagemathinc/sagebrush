@@ -32,7 +32,7 @@ import { browserLocation } from "../../workspace/location-browser";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { uiNext } from "./ui-flag";
-import { myFiles, myFilesView, onMyFiles } from "./my-files";
+import { myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -624,7 +624,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
 // ---- My files' notice at the top of Files (page/my-files.ts): the files that were only in this browser before it became
 //      My files' copy, "N files are stored only in this browser. [Move them to Cloud] [Not now]" (the prototype's); Not now
 //      hides it for this tab, and it's back on the next visit until they're moved (they're never dropped, and nothing of
-//      theirs is uploaded without this); another account's copy, said.
+//      theirs is uploaded without this); what My files' keys wait for (my-files-keys-ui.ts); another account's copy, said.
 const NOT_NOW = "sagebrush-myfiles-notnow";
 const J = JSON.stringify;
 let noticeBox: HTMLElement | null = null, noticeBusy = false, noticeKey = "";
@@ -634,7 +634,7 @@ function myFilesNotice() {
   // (drawn again only when what it says changes: a button being reached with the keyboard keeps its focus)
   let notNowKey = "";
   try { notNowKey = sessionStorage.getItem(NOT_NOW) ?? ""; } catch {}
-  const key = J([v?.state, v?.held, !!m, notNowKey]);
+  const key = J([v?.state, v?.held, myFilesKeys()?.key, !!m, notNowKey]);
   if (key === noticeKey) return;
   noticeKey = key;
   const el = (tag: string, props: Record<string, unknown>): HTMLElement => Object.assign(document.createElement(tag), props);
@@ -644,6 +644,13 @@ function myFilesNotice() {
   let notNow = false;
   // (as many as were there then: one held back since is said)
   try { notNow = !!v && v.held <= Number(sessionStorage.getItem(NOT_NOW) ?? 0); } catch {}
+  // (first what keeps My files from opening, or its keys from being in order: the files held back wait for it too)
+  const keys = m && myFilesKeys();
+  if (keys) {
+    box.replaceChildren(el("span", { textContent: keys.text }), acts(...keys.acts.map((a) => { const b = button(a.label, a.title, a.primary); b.onclick = a.run; return b; })));
+    tree.notice(box);
+    return;
+  }
   if (v && m && v.held > 0 && !notNow) {
     const n = v.held;
     const move = button("Move them to Cloud", "Into My files, where they are now, then uploaded", true);

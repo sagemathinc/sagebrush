@@ -314,6 +314,11 @@
   "owner": "Sage numerics",
   "reason": "a sample 0*oo with no exact value either: it stays NaN, as in C"
  },
+ "lib/_sage_expr.py :: _held_sample :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, SyntaxError): #0": {
+  "class": "none",
+  "owner": "Sage-mode numerical integration",
+  "reason": "an integrand whose parts have no compiled form is sampled without the check of its parts"
+ },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -623,6 +628,16 @@
   "class": "coverage",
   "owner": "sage kernel",
   "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode numerical integration",
+  "reason": "a part without a value at the sample tells nothing: the value of the whole integrand stands"
+ },
+ "lib/_sage_expr.py :: _watch.watch :: except (ArithmeticError, ValueError, TypeError, NotImplementedError): #1": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a part without a value among the doubles is one to compute again: no refusal"
  },
  "lib/_sage_expr.py :: bessel_I :: raise NotImplementedError(\"bessel_I needs an integer order and a real number\") #0": {
   "class": "coverage",
