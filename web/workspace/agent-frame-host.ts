@@ -31,8 +31,16 @@
 // is told to give its agents nothing new meanwhile either. A steer is delivered once that frame has said that its agent
 // was given it, and isn't if the frame goes first; a frame that doesn't say is sent none (the message waits its turn).
 // The answers themselves come from the page's own tools (`call`): the address-based file tools and the run verbs.
+//
+// My files in that Linux (/cloud): a frame that can mount it says { mount: { can: true } }, and is told { mount: { on } }
+// when the page offers it (`cloud.on()`), with a line about it in the grant's instructions. From then on each operation of
+// the mounted file system comes as { file: { id, op, args, body? } } (FILE_OPS below, each argument checked) and is
+// answered { filed: { id, value | bytes | code, message } }. Linux is one machine for every chat here, so an operation
+// can't say whose it is: it is answered only while a turn of this port runs (not one the person stopped), and `cloud.op`
+// is given all of those, for what every one of them may.
 
 import { modelsOf, paidOf } from "./agent-chat/usage";
+import { CLOUD_ROOT } from "./cloud-at";
 import { cleanPictures, leftNote, olderNote, SHORT_NOTE, type MessagePictures, type Picture } from "./message-pictures";
 
 export const FRAME_PROTOCOL = 1;
@@ -55,6 +63,11 @@ export type FrameLook = { light: boolean; /** xterm's names for them, each #rrgg
 type PortLike = { postMessage(m: unknown): void; onmessage: ((e: { data: unknown; ports?: readonly unknown[] }) => void) | null; close?(): void };
 type ChannelLike = { port1: PortLike; port2: unknown };
 type WindowLike = { postMessage(m: unknown, targetOrigin: string, transfer?: unknown[]): void };
+/** An operation of the file system mounted at /cloud, checked; and its answer. */
+export type FileOp = { op: string; args: Record<string, unknown>; body?: Uint8Array };
+export type FileAnswer = { value: unknown } | { bytes: Uint8Array } | { code: string; message: string };
+/** A turn running in the frame now. */
+export type AtWork = { chat: string; agent: AgentId; actor: string };
 export interface FrameHostOptions {
   /** the page's window: where the frame's hello arrives */
   win: { addEventListener(t: "message", f: (e: MessageEvent) => void): void; removeEventListener(t: "message", f: (e: MessageEvent) => void): void };
@@ -88,6 +101,11 @@ export interface FrameHostOptions {
   refused?(why: string): void;
   /** a message from the frame this page refused (for tests and the console) */
   dropped?(why: string): void;
+  /** My files at /cloud there: whether it's offered now; the line the agents are told; an operation, by the turns at work
+   *  (one or more); the person pressed Stop (its programs may be
+   *  ended in the middle of a file from now on); and a turn's end (`cut`: it was stopped, or failed), with the turns still
+   *  at work, and whether another is being stopped */
+  cloud?: { on(): boolean; says: string; op(f: FileOp, who: AtWork[]): Promise<FileAnswer>; stopping(): void; ended(cut: boolean, left: AtWork[], stopping: boolean): void };
   /** for tests: the channel to hand over */
   channel?(): ChannelLike;
 }
@@ -173,6 +191,26 @@ export function cleanResult(r: ToolResult): ToolResult {
   return { content: content.length ? content : [{ type: "text", text: r?.isError ? "refused" : "no answer" }], ...(r?.isError ? { isError: true } : {}) };
 }
 const refusal = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+/** The operations below /cloud, and each argument's rule. */
+export const MAX_FILE_PART = 4 << 20;
+/** Operations asked and not yet answered, at most (Linux itself asks far fewer at once). */
+export const MAX_FILE_OPS = 512;
+const okPath = (p: unknown): p is string => str(p, 4096) && !p.includes("\0") && (p === CLOUD_ROOT || (p.startsWith(`${CLOUD_ROOT}/`) && p.slice(1).split("/").every((x) => x !== "" && x !== "." && x !== "..")));
+const okHandle = (h: unknown): h is number => int(h) && h > 0;
+const okPos = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+const okBool = (b: unknown): b is boolean => typeof b === "boolean";
+const FILE_OPS: Record<string, Record<string, (v: unknown) => boolean>> = {
+  stat: { path: okPath }, list: { path: okPath }, open: { path: okPath, write: okBool, trunc: okBool }, create: { path: okPath },
+  read: { h: okHandle, pos: okPos, max: (n) => okPos(n) && n <= MAX_FILE_PART }, fstat: { h: okHandle }, write: { h: okHandle, pos: okPos }, size: { h: okHandle, size: okPos },
+  truncate: { path: okPath, size: okPos }, sync: { h: okHandle }, close: { h: okHandle },
+  mkdir: { path: okPath }, remove: { path: okPath }, rename: { from: okPath, to: okPath },
+};
+const okFile = (f: unknown): boolean => {
+  if (!keysAre(f, ["id", "op", "args"], ["body"]) || !int(f.id) || typeof f.op !== "string" || !Object.hasOwn(FILE_OPS, f.op)) return false;
+  const rule = FILE_OPS[f.op], a = f.args;
+  if (!keysAre(a, Object.keys(rule)) || !Object.keys(rule).every((k) => rule[k](a[k]))) return false;
+  return f.op === "write" ? f.body instanceof Uint8Array && f.body.buffer instanceof ArrayBuffer && f.body.length <= MAX_FILE_PART : !Object.hasOwn(f, "body");
+};
 /** The rules for what the frame sends. */
 const IN: Record<string, (v: any) => boolean> = {
   ready: (r) => keysAre(r, ["v", "claude", "codex"]) && r.v === FRAME_PROTOCOL && str(r.claude, 32) && VERSION.test(r.claude) && str(r.codex, 32) && VERSION.test(r.codex),
@@ -188,6 +226,8 @@ const IN: Record<string, (v: any) => boolean> = {
     keysAre(m, ["slug", "name", "efforts", "isDefault", "defaultEffort"]) && okArg(m.slug) && str(m.name, 60) && Array.isArray(m.efforts) && m.efforts.length <= 8 && (m.efforts as unknown[]).every(okArg) &&
     typeof m.isDefault === "boolean" && (m.defaultEffort === null || okArg(m.defaultEffort))),
   call: (c) => keysAre(c, ["id", "chat", "actor", "name", "args"]) && int(c.id) && okChat(c.chat) && typeof c.actor === "string" && ACTORS.has(c.actor) && typeof c.name === "string" && TOOL_NAME.test(c.name) && isObj(c.args) && jsonSize(c.args) <= MAX_TEXT + 65536,
+  mount: (c) => keysAre(c, ["can"]) && c.can === true,
+  file: okFile,
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
   dressed: (d) => keysAre(d, []),
 };
@@ -211,6 +251,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   const steers = new Map<number, (given: boolean) => void>();
   const steerless = () => { for (const f of [...steers.values()]) f(false); };
   const atReady = new Set<() => void>();
+  // (whether the frame on this port can mount /cloud, whether it was told to, and its operations not yet answered)
+  let canCloud = false, cloudOn = false, asked = 0;
   let portGen = 0;
   const turns = new Map<number, Running>();
   /** The one way out for what begins something there or goes to an agent. */
@@ -236,6 +278,16 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     if (said === undefined) o.unsaid?.(chat);
     return { text: text + (said ?? ""), ...(takes && pictures.length ? { pictures } : {}) };
   };
+  /** The turns at work on this port (one the person stopped isn't, from that moment). */
+  const atWork = (): AtWork[] => [...turns.values()].filter((t) => t.gen && t.gen === portGen && !t.stopping).map((t) => ({ chat: t.chat, agent: t.agent, actor: ACTOR[t.agent] }));
+  const ended = (t: Running, cut: boolean) => { if (t.gen) o.cloud?.ended(cut, atWork(), [...turns.values()].some((x) => x.gen === portGen && !!x.stopping)); };
+  /** The grant, and whether /cloud is there, as they are now. */
+  const tellGrant = (p: PortLike) => {
+    const g = o.grant();
+    cloudOn = canCloud && !!o.cloud?.on();
+    p.postMessage({ grant: cloudOn ? { tools: g.tools, instructions: `${g.instructions} ${o.cloud!.says}`.trim() } : g });
+    if (canCloud) p.postMessage({ mount: { on: cloudOn } });
+  };
   /** Every running turn ended here (the frame went away): an error, and turn_finished, once each. */
   const endAll = (message: string) => {
     steerless();
@@ -246,6 +298,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       t.emit({ type: "turn_error", code: "linux", message });
       t.emit({ type: "turn_finished", outcome: "error" });
       t.end();
+      ended(t, true);
     }
   };
   const onHello = (e: MessageEvent) => {
@@ -262,10 +315,11 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     w.postMessage({ connect: { v: FRAME_PROTOCOL } }, o.origin, [ch.port2]);
     port = ch.port1;
     portGen++;
-    takes = readied = tells = held = false;
+    takes = readied = tells = held = canCloud = false;
+    asked = 0;
     // (turns asked for before any port: sent now, on this one; one waiting for its pictures, when it is sent)
     for (const t of turns.values()) if (!t.gen && !t.held) t.gen = portGen;
-    port.postMessage({ grant: o.grant() });
+    tellGrant(port);
     // (before what was asked for: it's drawn so from the start)
     relook();
     release();
@@ -287,6 +341,23 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     if (t.ac.signal.aborted) r = refusal("The turn ended before this answered.");
     answer(r);
   }
+  /** An operation below /cloud: answered on the port it came from, and only while some turn is at work, before and after. */
+  async function onFile(f: { id: number } & FileOp, from: PortLike) {
+    const no = (code: string, message: string): FileAnswer => ({ code, message });
+    const over = no("EACCES", "My files are there only while an agent works on a turn.");
+    const answer = (r: FileAnswer) => { if (port === from) from.postMessage({ filed: "bytes" in r ? { id: f.id, bytes: r.bytes } : "code" in r ? { id: f.id, code: r.code, message: r.message.slice(0, 2000) } : { id: f.id, value: r.value } }); };
+    if (!cloudOn || !o.cloud?.on()) return answer(no("EACCES", "My files aren't open to Linux in this tab now."));
+    const who = atWork();
+    if (!who.length) return answer(over);
+    if (asked >= MAX_FILE_OPS) return answer(no("EBUSY", "too many operations at once"));
+    asked++;
+    let r: FileAnswer;
+    try { r = await o.cloud.op({ op: f.op, args: f.args, ...(f.body ? { body: f.body } : {}) }, who); }
+    catch (e) { r = no("EIO", String((e as Error)?.message ?? e)); }
+    if (port !== from) return;
+    asked--;
+    answer(atWork().length ? r : over);
+  }
   function onPort(e: { data: unknown; ports?: readonly unknown[] }, from: PortLike) {
     if (from !== port) return;
     const m = e.data, k = oneKey(m);
@@ -305,6 +376,8 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
       case "call": return void onCall(v, from);
+      case "mount": canCloud = true; if (o.cloud) tellGrant(from); return;
+      case "file": return void onFile(v, from);
       case "event": {
         const t = turns.get(v.turn);
         if (!t) return drop("event for no running turn");
@@ -312,7 +385,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
         if (!d) return drop("malformed event");
         if (d.type === "text_delta" || d.type === "tool_call_started" || d.type === "turn_usage" || (d.type === "turn_finished" && d.outcome === "completed")) took(t);
         t.emit(d);
-        if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); }
+        if (d.type === "turn_finished") { turns.delete(v.turn); t.ac.abort(); t.end(); ended(t, d.outcome !== "completed"); }
         return;
       }
     }
@@ -335,7 +408,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       const me: Running = { chat: t.chat, agent: t.agent, emit, steerable: false, end, ac: new AbortController(), gen: port && !t.pictures && !t.more ? portGen : 0, msg, ...(t.pictures || t.more ? { held: true } : {}), ...(accepted ? { accepted } : {}) };
       // (one turn per chat here: one still running in the chat is stopped first, as the frame does; one still queued for a
       //  port is taken out, never sent)
-      for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); if (!unqueue(r)) stop(x); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); }
+      for (const [x, r] of turns) if (r.chat === t.chat) { turns.delete(x); r.ac.abort(); if (!unqueue(r)) stop(x); r.emit({ type: "turn_finished", outcome: "interrupted" }); r.end(); ended(r, true); }
       turns.set(id, me);
       if (!t.pictures && !t.more) send(msg);
       else void (t.pictures ?? Promise.resolve<MessagePictures>({ pictures: [], left: [] })).catch((): MessagePictures => ({ pictures: [], left: [] })).then(async (m) => {
@@ -356,10 +429,11 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
           if (turns.get(id) !== me) return;
           // (Stop before the frame connected: the turn taken out of the queue and ended here, never sent)
           if (unqueue(me)) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); return; }
+          if (!me.stopping && me.gen) o.cloud?.stopping();
           me.stopping = true;
           stop(id);
           // (the frame says interrupted; if it doesn't (it's gone), the turn ends here anyway)
-          setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); } }, 5000);
+          setTimeout(() => { if (turns.get(id) === me) { turns.delete(id); me.ac.abort(); emit({ type: "turn_finished", outcome: "interrupted" }); end(); ended(me, true); } }, 5000);
         },
         answer() {},
         steer(text, pictures) {
@@ -386,7 +460,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     terminal() { send({ terminal: {} }); },
     release,
     relook,
-    regrant() { if (port) port.postMessage({ grant: o.grant() }); },
+    regrant() { if (port) tellGrant(port); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
     close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); endAll(why); try { port?.close?.(); } catch {} port = null; },

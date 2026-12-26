@@ -33,6 +33,7 @@ export const demoStill = new Set<string>();
 export const linuxFor = (id: string): boolean => LINUX_PROTO && !demoStill.has(id);
 // (the in-browser agents: each chat's own agent, chosen per chat; nothing starts until a turn needs it)
 type LinuxAgents = {
+  regrant(): void;
   agentOf(chat: string): { name: string; short: string } | null;
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;

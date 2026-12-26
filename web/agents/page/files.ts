@@ -39,7 +39,8 @@ import { hostRecords } from "../../workspace/hostlink/hosts";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { uiNext } from "./ui-flag";
-import { myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
+import { deletedFiles, earlierVersions, myFiles, myFilesKeys, myFilesView, onMyFiles } from "./my-files";
+import { sizeWords } from "../../workspace/size-words";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -564,6 +565,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (This browser as a location: the classic file browser registers it while it's mounted; here the tree does)
   if (!locations().some((l) => l.id === "browser")) registerLocation(browserLocation(ws, "This browser"));
   const ios = new WeakMap<FileLocation, PlaceIO>();
+  // (a file shown, read only, in the Trash or among its earlier versions: Markdown drawn, a picture, else its text)
+  const previewIn = (box: HTMLElement, name: string, bytes: Uint8Array) => {
+    const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
+    if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
+    const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
+    if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
+    box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
+  };
   const ioOf = (loc: FileLocation) => { let io = ios.get(loc); if (!io) ios.set(loc, (io = placeIOOf(loc, loc.kind === "browser" ? { maxBytes: LIMITS.maxFileBytes } : {}))); return io; };
   // (the hosts first, this browser's files last, whichever was known first: the same order after a reload)
   const rank = (l: FileLocation) => l.kind === "machine" ? 0 : l.id === "browser" ? 2 : 1;
@@ -572,7 +581,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   //  Offline it stays usable (local first): only its line says offline)
   const places = (): TreePlace[] => locations().sort((a, b) => rank(a) - rank(b)).map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeWords(mine.used)} used`, title: `My files takes ${sizeWords(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
@@ -618,14 +627,9 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     },
     toast: (t, o) => treeToast(t, o),
     copyText: (t) => void navigator.clipboard.writeText(t).then(() => treeToast(`Copied ${t}`, { ms: 2500 }), () => treeToast("Couldn't copy it: this browser didn't allow it", { ms: 4000 })),
-    // (a deleted file shown, read only, in the Trash: Markdown drawn, a picture, else its text)
-    preview: (box, name, bytes) => {
-      const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase(), text = () => new TextDecoder().decode(bytes.subarray(0, 2_000_000));
-      if (ext === "md" || ext === "markdown") { const d = Object.assign(document.createElement("div"), { className: "doc board-text" }); d.innerHTML = md(text()); typeset(d); box.append(d); return; }
-      const pic = ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" } as Record<string, string>)[ext];
-      if (pic) { const img = Object.assign(document.createElement("img"), { alt: name, src: URL.createObjectURL(new Blob([bytes as BlobPart], { type: pic })) }); img.style.maxWidth = "100%"; box.append(img); return; }
-      box.append(Object.assign(document.createElement("pre"), { className: "code", textContent: bytes.subarray(0, 8192).includes(0) ? `(a binary file, ${bytes.length} bytes)` : text() }));
-    },
+    preview: previewIn,
+    deleted: (place) => (place === "browser" ? deletedFiles() : null),
+    earlier: (a) => (a.place === "browser" ? earlierVersions(a.path, { toast: (t, o) => treeToast(t, o), preview: previewIn }) : null),
     // (Examples…: the gallery's, copied into this browser and opened beside the chat)
     examples: () => void openGallery(ws, (e) => how.openEntry(e, "here")).then((shown) => { if (!shown) treeToast("The examples aren't available here.", { ms: 4000 }); }),
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)

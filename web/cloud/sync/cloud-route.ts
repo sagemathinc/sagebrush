@@ -26,6 +26,7 @@
 //                                                              -> {vid, generation, key?: the key file's id}
 //                                                              (409 "limit" at VOLUME.perAccount of them)
 //   GET  /api/cloud/v1/volumes/<vid>/head                      {snapshot, generation, etag, index, locator, sealed_meta}
+//   GET  /api/cloud/v1/volumes/<vid>/usage                     {bytes, generation}: what it takes in storage, as stored
 //   GET  /api/cloud/v1/volumes/<vid>/keys                      {keys: [key file ids]}
 //   POST /api/cloud/v1/volumes/<vid>/pushes                    {base_generation} -> {push_id, lease_ms}
 //   POST /api/cloud/v1/volumes/<vid>/pushes/<push>/renew       {lease_ms}
@@ -392,6 +393,7 @@ export async function handleCloud(req: Request, env: CloudEnv): Promise<Response
     return vol(vid).fetch(new Request("https://volume/feed", { headers: h }));
   }
   if (req.method === "GET" && rest === "head") return fromVol(await vol(vid).head({ owner }), (v) => json(200, v));
+  if (req.method === "GET" && rest === "usage") return fromVol(await vol(vid).usage({ owner }), (v) => json(200, v));
   if (req.method === "GET" && rest === "keys") return fromVol(await vol(vid).keyIds({ owner }), (v) => json(200, v));
   if (req.method === "POST" && rest === "pushes") {
     const b = await body(req);

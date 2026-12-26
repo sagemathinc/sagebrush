@@ -25,7 +25,9 @@ import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
-import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, runPython, search, type PyFolder } from "./py-tools";
+import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, type PyFolder } from "./py-tools";
+import { MY_FILES_AT } from "../../workspace/cloud-at";
+import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
 import { contextNote, type OpenItem } from "./context-note";
 import { locations as allLocations, type FileLocation } from "../../workspace/locations";
@@ -472,8 +474,9 @@ export function openModels(d: OMDeps) {
         if (!go) { repeatStop = tool; ac.abort(); }
         return go;
       };
+      const cloudOn = withTools && canAsk() && !!d.files?.cloud?.();
       const identity = withTools
-        ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).`}`
+        ? `${identityOf(m)} Your working folder is ${folderAddr}${local ? "." : `: Python runs there (open("data.csv"), savefig("plot.png")); files it saves there are kept and the person can open them; give their address to open, read and ls (${folderAddr}plot.png).${cloudOn ? ` The person's files are there too: browser:/x.csv is ${MY_FILES_AT}/x.csv.` : ""}`}`
         : identityOf(m);
       // (the file tools, for a model that calls tools and a page that gives them; each call a row in the turn)
       // (each place only as the person has it for this chat, read at each call)
@@ -516,6 +519,13 @@ export function openModels(d: OMDeps) {
           return out;
         },
         save: (path, bytes, base, signal) => ft!.save(`${BROWSER_PLACE}:${path}`, bytes, base, signal),
+        // (My files at /cloud, as this chat may use it at each operation)
+        cloud: () => (!files || !d.files?.cloud?.() ? null : new PyCloud({
+          location: browserLoc, folder,
+          may: (loc, path) => files.may?.(loc, path) ?? "write",
+          closed: () => `My files is off for this chat.${files.closed ? ` ${files.closed().how}` : ""}`,
+          save: (path, bytes, base, signal) => ft!.save(`${BROWSER_PLACE}:${path}`, bytes, base, signal),
+        })),
       };
       // (every tool's answer without a key in it, before the model reads it)
       const call = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> => {
@@ -558,7 +568,7 @@ export function openModels(d: OMDeps) {
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());
