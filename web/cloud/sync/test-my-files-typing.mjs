@@ -204,13 +204,15 @@ try {
   await a.ev(`(${row("calc.ipynb")}.click(), true)`);
   const CELLS = `[...document.querySelectorAll("#artifacts .nb-root textarea, #artifacts textarea")].filter(${VIS})`;
   await a.until(`${CELLS}.map((t) => t.value).join() === "a = 1,b = 2"`, 20000);
+  // (open a while, its bar at rest: what opening it says of itself isn't a change)
+  await sleep(1500);
   // (the notebook put under another name, as the sync does with both of two versions of one)
   await a.ev(`${W}.rename("/calc.ipynb", "/calc (conflict, elsewhere).ipynb").then(() => true)`);
   const BAR = `[...document.querySelectorAll("#artifacts .pane-bar")].find((x) => !x.hidden && x.checkVisibility())`;
   await a.until(`/is now calc \\(conflict, elsewhere\\)\\.ipynb\\. Open it to go on\\./.test(${BAR}?.textContent ?? "")`, 10000).catch(() => {});
   const bar = await a.ev(`${BAR}?.textContent ?? ""`);
   await a.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent === "Open it")?.click(), true)`);
-  await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).catch(() => {});
+  await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2 && !document.querySelector("#artifacts .nb-opening")`, 20000).catch(() => {});
   await clickAt(a, `${CELLS}[0]`);
   await end(a);
   await keys(a, "0");
