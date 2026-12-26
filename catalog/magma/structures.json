@@ -578,5 +578,25 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "Error",
+    "kind": "function",
+    "signature": "(<Any> x) -> Err",
+    "summary": "An error object whose Object is x, for the error statement; try ... catch e gives one for the error it caught.",
+    "examples": [
+      {
+        "code": "e := Error(\"too small\"); e`Object; try error e; catch f print \"caught:\", f`Object; end try;",
+        "expected": "too small\ncaught: too small\n"
+      }
+    ],
+    "differs": [
+      "The Traceback of an error caught inside a function lists the calls from that function on; Magma's lists the calls around it too."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]

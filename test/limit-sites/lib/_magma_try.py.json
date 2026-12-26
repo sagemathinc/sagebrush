@@ -1,0 +1,7 @@
+{
+ "lib/_magma_try.py ::  :: r\"|more than \\d|limit of|not (?:yet|made|known|computed|decided) |can't|bytes|budget|^[a-z]|^\\w+: |of a boolean\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Recognizes the words of Sagebrush's refusals, which catch must not take; sets no bound."
+ }
+}

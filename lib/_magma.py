@@ -118,7 +118,12 @@ class _FFRefusal(_Refusal):
 
 
 class _UserError(MagmaError):
-    """Raised by Magma's `error` statement: reported without the source line."""
+    """Raised by Magma's `error` statement: reported without the source line, unless it raises an error object
+    that has one (at: the statement's place)."""
+
+    def __init__(self, msg, obj, at=None, kind="Err"):
+        super().__init__(msg)
+        self.obj, self.at, self.kind = obj, at, kind
 
 
 class _UserErrorAt(MagmaError):
@@ -267,10 +272,43 @@ def _frame(e, f, loc, pos):
     then (loc); the innermost also gives where in its body the error happened (pos: the statement's start, for an
     error without a place of its own).  An error statement's (error "...") lists none, as Magma's."""
     info = getattr(f, "_mframe", None)
-    if info is None or isinstance(e, _UserError):
+    if info is None:
         return
     label, line, lines, params = info
-    _frame_put(e, label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params], pos)
+    back = _refs_back(e, params, loc)
+    if isinstance(e, _UserError) and e.at is None:
+        return
+    _frame_put(e, label, line, lines, [(m, back.get(k, loc.get(py, _UNASSIGNED))) for k, (m, py, _) in enumerate(params)], pos)
+
+
+def _refs_back(e, params, loc):
+    """e leaving a call whose references are among params: their values then, by position (_refcall gives them to the
+    variables passed, which keep what was done before the error, as Magma's do); a deleted one gives none."""
+    pend = getattr(e, "_mpend", None) or {}
+    back = {k: pend[py] if py in pend else loc[py] for k, (_, py, ref) in enumerate(params) if ref and (py in pend or py in loc)}
+    if back or pend or hasattr(e, "_mback"):
+        try:
+            e._mback, e._mpend = back, {}
+        except AttributeError:
+            pass  # (an exception that takes no attributes)
+    return back
+
+
+def _refs_given(e, refs, to):
+    """After an error in a procedure called with references: the variables they are, to = (the top level's globals or
+    None, a name or None for each), given what the call left in them (_refs_back)."""
+    back, g = getattr(e, "_mback", None), to[0]
+    if not back:
+        return
+    got = {py: back[i] for i, py in zip(refs, to[1:]) if py is not None and i in back}
+    e._mback = {}
+    if g is None:
+        e._mpend = got  # (the function's that called: its handler or its try takes them)
+        return
+    g.update(got)
+    s = g.get("_magma_session")
+    if isinstance(s, dict):
+        s.update(got)
 
 
 def _frame_put(e, label, line, lines, values, pos):
@@ -321,7 +359,7 @@ def _call_frame(f, e, args, kw):
 
 def _func_frame(call, e, args):
     """e leaving a call of the func< > call (_func's wrapper) with arguments args: its frame (_frame_put)."""
-    if not isinstance(e, _UserError):
+    if not isinstance(e, _UserError) or e.at is not None:
         _, _, _, params, at = call._mfunc
         label, line, lines, _ = call._mframe
         _frame_put(e, label, line, lines, [(m, v) for (m, _, _), v in zip(params, args)], at)
@@ -497,7 +535,11 @@ def _report(e, line, col):
             raise SystemExit(1)  # no recovery: a cell stops, as before
         return
     if isinstance(e, _UserError):
-        _sys.stdout.write("%s\n" % _wrap("Runtime error: %s" % e, 0, 0))
+        at = ""
+        if e.at is not None:
+            frames, _, lines = _frames(e)
+            at = _frames_text(frames) + _where(*e.at, "", lines if frames else None)[1:]
+        _sys.stdout.write("%s%s\n" % (at, _wrap("Runtime error: %s" % e, 0, 0)))
     else:
         um = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e)) if isinstance(e, UnboundLocalError) else None
         if um is None and isinstance(e, NameError):
@@ -552,8 +594,49 @@ def _quit():
     raise SystemExit(0)
 
 
-def _error(args):
-    raise _UserError(" ".join(_str(a) for a in args))
+def _error(args, pos=None):
+    if len(args) == 1 and _is_err(args[0]):
+        # (an error object raised (again): its words, at this statement unless it came from an error statement)
+        x = args[0]
+        raise _UserError(_str(x.obj), x.obj, None if x.position == "" else pos, x.type)
+    text = " ".join(_str(a) for a in args)
+    raise _UserError(text, text)
+
+
+def _is_err(x):
+    """Whether x is an error object (_magma_try.py)."""
+    return type(x).__name__ == "MErr"
+
+
+def Error(*args):
+    import _magma_try
+    return _magma_try.error_object(args)
+
+
+def _try():
+    """At a try: what its statements may leave half done, for _caught."""
+    return len(_CYCLE_CTX), len(_UNIVS), len(_LOOPS), len(_pos), len(_CALLPOS)
+
+
+def _caught(e, marks, iters, pos, f=None, values=None):
+    """At a try's catch: the error object for e, and the values that references passed in it have now; e goes on if
+    it is no error of the program's (_magma_try.py).  What the statements left half done is undone: the contexts of
+    permutation groups, the loops at the top level (their variables get their values back) and the iterators."""
+    global _cat_credit
+    import _magma_try
+    pend = getattr(e, "_mpend", None) or {}
+    err = _magma_try.caught(e, pos, f, values)
+    if err is None:
+        raise e
+    a, b, c, d, k = marks
+    del _CYCLE_CTX[a:], _UNIVS[b:], _pos[d:], _CALLPOS[k:]
+    while len(_LOOPS) > c:
+        _loop_restore(*_LOOPS[-1])
+    if iters is not None:
+        while len(iters[0]) > iters[1]:
+            iters[0].pop().close()
+    _cat_credit = None
+    return err, pend
 
 
 def _assert(c):
@@ -1377,10 +1460,9 @@ def _ctx_enter(R):
 
     This relies on an invariant: no code here catches a MagmaError raised
     while user code is evaluated and goes on within the statement (the
-    catches that don't re-raise are equality helpers, and Magma mode
-    refuses try/catch), so every error ends its statement.  Code that
-    catches one and continues mid-statement must restore _CYCLE_CTX
-    itself."""
+    catches that don't re-raise are equality helpers), so every error ends
+    its statement.  Code that catches one and continues mid-statement must
+    restore _CYCLE_CTX itself, as try ... catch does (_caught)."""
     if _is_perm_group(R):
         _CYCLE_CTX.append((R, _ctx_degree(R)))
     return R
@@ -2246,7 +2328,7 @@ def _set_universe(items, pos=None):
     items = _ff_universe(items, "{ ... }", pos=pos)
     for x in items:
         if isinstance(x, (MRec, _RationalField, RealField_, _sp.PolynomialRing_, _SubgroupData)) or isinstance(
-                x, _sfrac.PrincipalIdeal) and x.ring() is not _sp.ZZ or (
+                x, _sfrac.PrincipalIdeal) and x.ring() is not _sp.ZZ or _is_err(x) or (
                 isinstance(x, MTuple) and any(isinstance(y, MRec) for y in x)):
             raise MagmaError("Invalid set universe (no hashing algorithm)", "{ ... }", True, pos)
     return items
@@ -3533,7 +3615,7 @@ def _assign_path(obj, path, val):
         return _assign_path(obj, [("idx", j, pos) for j in i] + list(path[1:]), val)
     obj = _cow(obj)
     if kind == "attr":
-        if isinstance(obj, MRec):
+        if isinstance(obj, MRec) or _is_err(obj):
             if len(path) == 1:
                 obj._set(i, val, pos)
             else:
@@ -3654,7 +3736,7 @@ def _matrix_assign(M, path, val, pos):
 
 def _getattr(x, name, pos=None):
     """x`name (and x``s, with s a string)."""
-    if isinstance(x, MRec):
+    if isinstance(x, MRec) or _is_err(x):
         return x._get(name, pos)
     if not isinstance(name, str):
         raise MagmaError("Bad argument types", "`", True, pos)
@@ -3671,6 +3753,8 @@ def _assigned(x, name):
     if isinstance(x, MRec):
         x._field(name, None)
         return name in x.vals
+    if _is_err(x):
+        return x._assigned(name)
     raise _no_attributes(name)
 
 
@@ -6088,6 +6172,8 @@ def _eq(a, b, pos=None, op="eq"):
             if isinstance(x, _sfrac.PrincipalIdeal) and x.ring() is not _sp.ZZ:
                 raise MagmaError("No equality algorithm for sequence elements", "'%s'" % op, True, pos)
         return len(a) == len(b) and all(_cmpeq(x, y) for x, y in zip(a, b))
+    if _is_err(a) or _is_err(b):
+        raise _bad_types(op, (a, b), pos)
     if ka in ("set", "mset") and isinstance(a, MSet) and isinstance(b, MSet):
         a, b = _ff_sets(a, b, op, pos, "Arguments 1 and 2 have incompatible univers" + ("es" if a.kind == b.kind == "indexed" else "al sets"))
     return a == b
@@ -6135,7 +6221,7 @@ def _order(a, b, op, pos):
         raise MagmaError("ordering of polynomials and matrices is not supported yet", "'%s'" % op, True, pos)
     ka, kb = _eq_kind(a), _eq_kind(b)
     if op == "ge" and ka == "tup" and type(b) is int:
-        raise _UserError("")
+        raise _UserError("", "")
     if ka == kb == "seq":
         if _ff_universe_clash(a, b, op, pos):
             raise _FFRefusal("Incompatible sequences", "'%s'" % op, True, pos)
@@ -6203,7 +6289,7 @@ def _cmpeq(a, b):
     except Exception as e:
         if getattr(e, "_memory_refusal", False):
             raise
-        return False
+        return a is b and _is_err(a)  # (error objects have no eq)
 
 
 def _same(a, b):
@@ -8384,6 +8470,8 @@ def _str1(v, indent, col, tail):
     col = indent if col is None else col
     if _user_fn(v):
         return _fn_text(v), False
+    if _is_err(v):
+        return v._text(), False
     if callable(v) and getattr(v, "__wrapped__", None) is not None and globals().get(getattr(v, "__name__", None)) is v:
         # an intrinsic, as Magma prints one: its signatures, each with
         # Sagebrush's summary (not a Python function's repr)
@@ -9308,6 +9396,8 @@ for _c in _CATEGORIES:
 
 
 def _type_name(x):
+    if _is_err(x):
+        return "Err"
     if isinstance(x, MModSym):
         return "ModSym"
     if isinstance(x, _Cat):
@@ -10532,7 +10622,7 @@ def _refcall(*args, **kw):
         f, kw, at = f.f, {**f.kw, **kw}, f.pos
     # (one variable at several reference positions: told to a program's procedure, which keeps them one
     # variable, _aliased; an intrinsic's are never one another's; never one of the call's parameters)
-    mal = kw.pop("_mal", None)
+    mal, to = kw.pop("_mal", None), kw.pop("_mto", None)
     if kw:
         _kw_check(f, len(args), kw, at)
     if mal is not None and getattr(_program_of(f), "_mal_ok", False):
@@ -10551,6 +10641,10 @@ def _refcall(*args, **kw):
         if _user_fn(prog):
             _REFCALL[0] = None  # (the calls in a program's body are none of them this one)
         return f(*args, **kw)
+    except Exception as e:
+        if to is not None:
+            _refs_given(e, refs, to)
+        raise
     finally:
         _REFCALL[0] = old
 
@@ -19321,7 +19415,7 @@ def _identity(G):
 # intrinsics have no signature for them: every intrinsic refuses a string
 # or a boolean argument with Magma's error, except in the positions listed
 # here (None: any position).  Checked against Magma.
-_STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
+_STR_ARGS = {"Error": None, "Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
