@@ -142,7 +142,12 @@ try {
     const shown = async (n) => { await a.ev(`(${NAME(n)}.click(), true)`); await a.until(`!!${headOf(n)}`, 20000); return a.ev(`${HEAD}.querySelector(".place-where").textContent.trim()`); };
     const on = await shown("early.ipynb"), chip = await a.ev(`document.querySelector("#chip80 .chip-place").textContent`);
     // (run, so that it's the same one that goes on under its new name)
-    await a.until(`(() => { const t = [...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7"); t?.focus(); if (!t || document.activeElement !== t) return false; window.__ranIn = t.closest(".cell"); return true; })()`, 20000);
+    // (clicked, as a person does: while the notebook still opens, only that keeps the focus there, page/pane-hosts.ts)
+    const six = `[...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7" && x.offsetParent)`;
+    await a.until(`!!${six}`, 20000);
+    const at = await a.ev(`(() => { const t = ${six}; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await a.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
+    await a.until(`(() => { const t = ${six}; if (!t || document.activeElement !== t) return false; window.__ranIn = t.closest(".cell"); return true; })()`, 20000);
     for (const type of ["keyDown", "keyUp"]) await a.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
     await a.until(`[...document.querySelectorAll("#artifacts .cell")].some((c) => /\\b42\\b/.test(c.innerText))`, 60000).catch(async (e) => {
       // (whether it ran: its cells, queued or running and with what in them, and whether the one the key went to is still there)
