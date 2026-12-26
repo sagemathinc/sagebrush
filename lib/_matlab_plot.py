@@ -170,6 +170,14 @@ class GObj(_m.HandleObj):
                 if t == self.TYPE and not (low == "interpreter" and _m._istext(v) and _m._text(v).lower() == "latex"):
                     GObj.mset(self, name, _m.cp(v))
 
+    def list_rows(self, objs):
+        """an array's display: a line for each object, its class and, for one that has a name (its DisplayName, or a
+        text's String), the name"""
+        cls = [o._mclass.split(".")[-1] for o in objs]
+        names = [_m._text(t) if _m._istext(t) else "" for t in (o.props.get("String" if isinstance(o, Text) else "DisplayName") for o in objs)]
+        w = max(map(len, cls))
+        return ["    " + ("%s    (%s)" % (c.ljust(w), n) if n else c) for c, n in zip(cls, names)]
+
     def shown_handle(self):
         """whether searches (findobj, Children, gca, cla, close) see the object: HandleVisibility is 'on', or groot's
         ShowHiddenHandles is"""
@@ -315,7 +323,7 @@ def _invalidate(o):
         if isinstance(t, GObj):
             _invalidate(t)
     # (its legend and colorbar too: closing a figure deletes them with their axes, Codex train review on #12733)
-    for name in ("legend", "colorbar"):
+    for name in ("legend", "colorbar", "right_axes"):
         t = getattr(o, name, None)
         if isinstance(t, GObj) and t is not o:
             _invalidate(t)
@@ -1015,7 +1023,7 @@ class Axes(GObj):
         if lo > hi:
             return np.array([[0.0], [1.0]])
         if lo == hi:
-            lo, hi = lo - 1, hi + 1
+            lo, hi = lo - (0 if any(getattr(c, "first_color", False) for c in self.children) else 1), hi + 1
         return np.array([[lo], [hi]])
 
 
@@ -1551,7 +1559,7 @@ class Legend(AxesPart):
 
 def _legend_objects(ax):
     return [c for c in ax.children if isinstance(c, (Line, Scatter, Bar, Patch, Contour, Histogram, ConstantLine, Quiver)) and c.valid
-            and _m._text(c.props.get("HandleVisibility", _m.Char("on"))) != "off"]
+            and getattr(c, "in_legend", True) and _m._text(c.props.get("HandleVisibility", _m.Char("on"))) != "off"]
 
 
 def _legend_labels(ax):
@@ -3628,7 +3636,7 @@ def _view_dir_to_data(ax, d):
     proj = _Proj(ax)
     T = proj.T
     u = [sum(T[r][c] * d[r] for r in range(3)) for c in range(3)]
-    return [u[i] / proj.size[i] * proj.spans[i] for i in range(3)]
+    return [u[i] / proj.size[i] * proj.spans[i] * proj.sign[i] for i in range(3)]
 
 
 @_fn("camlight")
@@ -5163,6 +5171,11 @@ def _draw_axes(ax, mx, mfig):
             mx.tick_params(axis=k.lower(), labelrotation=ax.props[k + "TickLabelRotation"])
         if _second_label(ax, k):
             mx.text(x, y, _second_label(ax, k), transform=mx.transAxes, fontsize=9, color=_INK, ha=ha, va=va)
+    if "YColor" in ax.props and _rgbof(ax.props["YColor"]) is not None:
+        mx.tick_params(axis="y", colors=_hex(_rgbof(ax.props["YColor"])))
+    if getattr(ax, "right_axes", None) is not None and ax.right_axes.valid:
+        # (a second y axis at the right: pareto's)
+        ax.right_axes.draw_right(mx)
     _draw_line_labels(ax, mx, xl, yl)
     if _m._text(ax.props["XGrid"]) == "on" or _m._text(ax.props["YGrid"]) == "on":
         mx.set_axisbelow(True)  # (MATLAB's Layer 'bottom': under every plot, which are drawn as they were added)
@@ -5634,6 +5647,8 @@ class _Proj:
             pb = _vec(ax.props.get("PlotBoxAspectRatio", _colvec([1.0, 1.0, 1.0])))
             self.size = [t / max(pb) for t in pb] if len(pb) == 3 and max(pb) > 0 else [1.0, 1.0, 1.0]
         self.spans = spans
+        # (an axis whose direction is 'reverse' runs the other way through the box)
+        self.sign = [-1.0 if _m._text(ax.props.get(k + "Dir", _m.Char("normal"))) == "reverse" else 1.0 for k in "XYZ"]
         v = _vec(ax.props["View"])
         self.T = _viewmtx(v[0], v[1])
 
@@ -5642,7 +5657,7 @@ class _Proj:
             # (nothing at or below 0 is shown on a log axis)
             x, y, z = [(math.log10(t) if t > 0 else math.nan) if g else t for t, g in zip((x, y, z), self.log)]
         u = [((x, y, z)[i] - self.ends[i][0]) / self.spans[i] - 0.5 for i in range(3)]
-        u = [u[i] * self.size[i] for i in range(3)]
+        u = [u[i] * self.size[i] * self.sign[i] for i in range(3)]
         T = self.T
         return (T[0][0] * u[0] + T[0][1] * u[1] + T[0][2] * u[2],
                 T[1][0] * u[0] + T[1][1] * u[1] + T[1][2] * u[2],
@@ -5679,7 +5694,7 @@ from _graphics import Primitive as _Primitive, _fmt as _gfmt, _esc as _gesc, Inl
 
 class _Faces(_Primitive):
     """surface faces, drawn in the order given (far to near): [(points, fill, edge)], or (points, None, edge, True)
-    for an open line (a patch face cut by NaN corners: its edges only, not closed)"""
+    for an open line (a patch face cut by NaN corners: its edges only, not closed); a fifth item is the edge's width"""
     kind = "polygon"
 
     def __init__(self, faces, what="surface", thickness=0.6, alpha=None):
@@ -5707,7 +5722,7 @@ class _Faces(_Primitive):
             stroke = edge or (fill if not op else None)
             out.append('<path d="%s" fill="%s"%s%s/>' % (
                 d, _gesc(fill or "none"), op,
-                ' stroke="%s" stroke-width="%s" stroke-linejoin="round"' % (_gesc(stroke), _gfmt(self.thickness if edge else 0.5)) if stroke else ""))
+                ' stroke="%s" stroke-width="%s" stroke-linejoin="round"' % (_gesc(stroke), _gfmt((f[4] if len(f) > 4 else self.thickness) if edge else 0.5)) if stroke else ""))
         return "".join(out)
 
     def describe(self):
@@ -5736,14 +5751,16 @@ def _surface_swatch(c, cmap, clim):
     ones ('flat', 'interp') at the middle of CLim, as Octave's legend draws them"""
     pal = _palette(cmap)
     lo, hi = (clim[0], clim[1]) if len(clim) == 2 else (0.0, 1.0)
-    mid = pal[_cindex((lo + hi) / 2, lo, hi, len(pal))]
+    # (a surface of one color value has that color: a ribbon's, a bar series')
+    r = c.crange() if isinstance(c, Surface) else None
+    mid = pal[_cindex(r[0] if r is not None and r[0] == r[1] else (lo + hi) / 2, lo, hi, len(pal))]
 
     def one(v):
         mode = _m._text(v).lower() if _m._istext(v) else None
         if mode in ("flat", "interp", "texturemap"):
             return mid
         return None if mode == "none" else _hex(_rgbof(v))
-    return one(c.props["FaceColor"]), one(c.props["EdgeColor"])
+    return one(c.props.get("FaceColor", _m.Char("none"))), one(c.props.get("EdgeColor", c.props.get("LineColor")))
 
 
 def _palette(cmap):
@@ -5799,6 +5816,12 @@ def _surface_faces(c, proj, cmap, clim, shade=None):
                 fill = _hex(shade(tuple(int(fill[i:i + 2], 16) / 255 for i in (1, 3, 5)), nrm))
             out.append(((vs[0][2] + vs[1][2] + vs[2][2] + vs[3][2]) / 4, [(v[0], v[1]) for v in vs], fill, edge))
     return out
+
+
+def _wide(c, faces):
+    """_surface_faces' faces with the surface's LineWidth, where it isn't the default"""
+    w = _f(c.props.get("LineWidth", 0.5))
+    return faces if w == 0.5 else [f[:4] + (False, 0.1 + w) for f in faces]
 
 
 def _patch_colors(c, which, cmap, clim, nf, nv, rows):
@@ -6003,16 +6026,22 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
                 p[kk], q[kk] = lims[kk]
                 seg(p, q, ex, ey)
     from _graphics import Line as GLine
-    if gx:
+    # (axis off: no planes, ticks or labels, as in 2-D)
+    hidden = _m._text(ax.props["Visible"]) == "off"
+    if gx and not hidden:
         mx._add(GLine(gx, gy, color="#dfdfdf", thickness=0.6))
-    mx._add(GLine(ex, ey, color="#262626", thickness=0.6))
+    if not hidden:
+        mx._add(GLine(ex, ey, color="#262626", thickness=0.6))
     # the surfaces' faces, far to near
     faces = []
     for c in ax.children:
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
-        if isinstance(c, Surface):
-            faces += _surface_faces(c, proj, cmap, clim, _shader(ax, proj, c))
+        if hasattr(c, "faces3d"):
+            # (a chart that knows its own order from far to near, or draws lines among the faces: _matlab_fn/graphics_charts3d.py)
+            faces += c.faces3d(ax, proj, cmap, clim, _shader(ax, proj, c))
+        elif isinstance(c, Surface):
+            faces += _wide(c, _surface_faces(c, proj, cmap, clim, _shader(ax, proj, c)))
         elif isinstance(c, Patch):
             faces += _patch_faces(c, proj, cmap, clim, _shader(ax, proj, c))
     faces.sort(key=lambda f: f[0])
@@ -6025,7 +6054,7 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off":
             continue
         label = labels.get(id(c))
-        if isinstance(c, (Surface, Patch)):
+        if isinstance(c, (Contour, Patch)):
             if label:
                 mx._add(_LegendSwatch(label, *_surface_swatch(c, cmap, clim)))
             continue
@@ -6065,8 +6094,8 @@ def _draw_axes3d(ax, mx, mfig, cmap, clim):
     # z on the leftmost vertical edge
     center = proj(*mid)
     labels = [ax.xlabel, ax.ylabel, ax.zlabel]
-    zb = z0 if _vec(ax.props["View"])[1] >= 0 else z1
-    for i in range(3):
+    zb = z0 if (_vec(ax.props["View"])[1] >= 0) == (proj.sign[2] > 0) else z1
+    for i in range(0 if hidden else 3):
         if i < 2:
             other = 1 - i
             base = [0.0] * 3
@@ -6438,7 +6467,10 @@ def figure_scene(fig):
     for c in ax.children:
         if not c.valid or _m._text(c.props.get("Visible", _m.Char("on"))) == "off" or isinstance(c, Light):
             continue
-        if isinstance(c, Surface):
+        if hasattr(c, "scene3d"):
+            if not c.scene3d(ax, cmap, clim, objs, budget):
+                return None
+        elif isinstance(c, Surface):
             k = len(objs)
             if not _scene_surface(c, cmap, clim, objs, budget):
                 return None
@@ -6499,7 +6531,19 @@ def figure_scene(fig):
         for k, r in enumerate(M):
             cm.extend([k / max(1, len(M) - 1), float(r[0]), float(r[1]), float(r[2])])
         scene["colorbar"] = {"color_map": cm, "range": [clim[0], clim[1]]}
-    return scene if _scene_within(scene) else None
+    if not _scene_within(scene):
+        return None
+    for i in range(3):
+        if proj.sign[i] < 0:
+            # (a reversed axis: the scene of the negated coordinate, its ticks labelled with the axis' own values)
+            scene["lo"][i], scene["hi"][i] = 0.0 - hi[i], 0.0 - lo[i]
+            ticks[i][:] = [0.0 - t for t in ticks[i]]
+            for o in objs:
+                o["pos"][i::3] = [0.0 - t for t in o["pos"][i::3]]
+    if _m._text(ax.props["Visible"]) == "off":
+        # (axis off: no planes, ticks or labels)
+        scene["box"] = scene["labels"] = None
+    return scene
 
 
 # the viewer's text sizes (px), to which a scene's styled runs are relative

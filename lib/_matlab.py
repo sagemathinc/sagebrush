@@ -2098,7 +2098,7 @@ def _transposed(a):
         return np.array(a.T)
     if t is Char:
         return Char(np.array(a.a.T))
-    if t is Cell or t is Struct or t is StrArr or t is ObjArr:
+    if t is Cell or t is Struct or t is StrArr or t is ObjArr or t is HandleArr:
         if len(a.shape) > 2:
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         r, c = a.shape
@@ -4479,7 +4479,7 @@ def _asg(cur, path, i, v):
         else:
             inner = cur.mget(arg)
             nv = _asg(inner, path, i + 1, v)
-            if nv is not inner or getattr(cur, "sets_parts", False):
+            if nv is not inner or type(nv) is np.ndarray or getattr(cur, "sets_parts", False):
                 cur.mset(arg, nv)
         return cur
     if kind == "f" and type(cur) is HandleArr:
@@ -6175,7 +6175,7 @@ def _blocks(v):
         # (objects of different classes: a "graphics array", as MATLAB calls it)
         kinds = set(o._mclass for o in v.a)
         name = class_(v).split(".")[-1] if len(kinds) == 1 else "graphics"
-        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join("    %s" % o._mclass.split(".")[-1] for o in v.a)], False
+        return ["  %s %s array:" % (_dimstr(v.shape), name)], ["\n".join(v.a[0].list_rows(v.a) if v.a and hasattr(v.a[0], "list_rows") else ["    %s" % o._mclass.split(".")[-1] for o in v.a])], False
     if t is MException:
         return ["  MException with properties:"], ["\n".join([
             "    identifier: '%s'" % v.identifier,
