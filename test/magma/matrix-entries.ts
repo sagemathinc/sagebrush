@@ -311,3 +311,16 @@ test("every way to bracket cat and join gives the same universe", () => {
       cases.push([`x := ${e}; a in x, A in x, b in x, Type(Universe(x));`, "true true false AlgMat"]);
   same(cases);
 });
+
+test("a range in a tuple stays a sequence beside a set, in the search for a tuple with a matrix", () => {
+  const cases: [string, string][] = [["F := GF(5); I := IdentityMatrix(F, 2);", ""]];
+  // (Magma 2.18-5 has an error for a sequence beside a set, Sagebrush false, as for [1, 2])
+  for (const r of ["[1..2]", "[2..1 by -1]", "[1, 2]"]) {
+    for (const s of ["{F!1, F!2}", "{@ F!1, F!2 @}", "{* F!1, F!2 *}", "{1, 2}"])
+      cases.push([`<I, ${r}> in {<I, ${s}>}, <${r}, I> in [<${s}, I>];`, "false false"]);
+    const t = r[1] === "1" ? "[F!1, F!2]" : "[F!2, F!1]";
+    cases.push([`<I, ${r}> in {<I, ${t}>}, <${r}, I> in [<${t}, I>];`, "true true"]);
+  }
+  for (const s of ["{1, 2}", "{1..2}", "{F!2, F!1}"]) cases.push([`<I, ${s}> in {<I, {F!1, F!2}>};`, "true"]);
+  same(cases);
+});

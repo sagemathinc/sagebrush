@@ -171,8 +171,7 @@ def ff_made_like(y, x):
         if v is None or isinstance(x, MRange) and not isinstance(v, _MFFMat) and not _is_ff(v):
             return x
         if isinstance(x, MRange):
-            x = range_items(x, y)
-            x = MSet(x, "set") if isinstance(y, MSet) else MSeq(x)
+            x = MSeq(range_items(x, y))
         out = [u if u is _UNDEF else ff_made_like(v, u) for u in (x if isinstance(x, MSeq) or x.kind == "multi" else x.items)]
         if None in map(_absent, out):
             return None
