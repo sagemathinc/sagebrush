@@ -133,6 +133,17 @@ def _sym_gens(n):
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
 
 
+def _private(G):
+    """Whether G's generators are a choice made here (a computed subgroup's, or of what is made from one)."""
+    return isinstance(G, MPermGroup) and G.computed and bool(G.gens)
+
+
+def _refuse_private(G):
+    """For an operation whose answer shows which generators, or which of the conjugate subgroups, were chosen."""
+    if isinstance(G, MPermGroup):
+        G.public_gens()
+
+
 def _used(G):
     """G's generators as image tuples, used by an operation after which Magma prints a Sym(n) with them: Orbit, Orbits,
     Stabilizer, DerivedSubgroup, IsAbelian, IsEven, IsOdd, and G given as a generator (not IsTransitive, IsSolvable, Index,
@@ -603,7 +614,7 @@ def construct(n, gens, pos=None):
     # first, as one collection, before any is made)
     _admit_points((len(gens) + 1) * n)
     ims = _generators(_MSymGroup(n), gens, "PermutationGroup< ... >", pos)
-    return _m._multi([MPermGroup(n, ims), _MapNotModelled("PermutationGroup")])
+    return _m._multi([MPermGroup(n, ims, computed=any(_private(g) for g in gens)), _MapNotModelled("PermutationGroup")])
 
 
 def sub(G, gens, pos=None):
@@ -615,7 +626,7 @@ def sub(G, gens, pos=None):
         gens = gens[0]
     _admit_points((len(gens) + 1) * G._n)
     ims = _generators(G, gens, "sub< ... >", pos)
-    H = MPermGroup(G._n, ims, up=G)
+    H = MPermGroup(G._n, ims, up=G, computed=any(_private(g) for g in gens))
     return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
 
 
@@ -647,6 +658,7 @@ def _images(G, B, images, pos):
 
 
 def hom(G, B, images, pos):
+    _refuse_private(G)
     _admit_points((len(images) + 1) * (G._n + B._n))
     images = [B._magma_coerce(x) for x in images]
     table = _images(G, B, [x.images for x in images], pos)
@@ -692,7 +704,7 @@ def quotient(G, gens, pos):
 
     if any(coset[_product(r, h)] != i for i, r in enumerate(reps, 1) for h in hs):
         return _m._unsupported("quo", pos)
-    Q = MPermGroup(index, [action(g) for g in gs], index)
+    Q = MPermGroup(index, [action(g) for g in gs], index, computed=_private(G))
     Q.quotient = Q
     return _m._multi([Q, _m._MNaturalMap(G, Q, rule=lambda x: _MPerm(Q, action(x.images)))])
 
@@ -742,6 +754,7 @@ def orbit(G, x):
     show_points(G)
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
         raise MagmaError("Cannot apply permutation to this object", "'Orbit'", True, _m._call_pos("Orbit"))
+    _refuse_private(G)
     _used(G)
     return _gset(_orbit_points(G, x))
 
@@ -750,6 +763,7 @@ def orbits(G):
     """Magma's order: by size, then by the least point, each from its least
     point."""
     show_points(G)
+    _refuse_private(G)
     _used(G)
     seen, orbs = set(), []
     for x in range(1, G.n + 1):
@@ -774,6 +788,7 @@ def stabilizer(G, x, name="Stabilizer"):
     show_points(G)
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
+    _refuse_private(G)
     _known(G)
     _used(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
@@ -801,7 +816,7 @@ def derived_subgroup(G):
     _known(G)
     _used(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
+    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G, computed=_private(G))
 
 
 def is_even(G):
@@ -832,7 +847,7 @@ def direct_product(G, H):
     n = G.n + H.n
     # Internal generators suffice for the product, even if either factor's
     # presentation is unknown. Do not expose those through the product.
-    computed = any(isinstance(F, MPermGroup) and F.computed and F.gens for F in (G, H))
+    computed = _private(G) or _private(H)
     a, b = gens_of(G), gens_of(H)
     _admit_points(n * (1 + len(a) + len(b)))
     left, right = tuple(range(1, G.n + 1)), tuple(range(G.n + 1, n + 1))
@@ -841,14 +856,26 @@ def direct_product(G, H):
     return MPermGroup(n, gens, order(G) * order(H), computed=computed)
 
 
+def _prime_count(m):
+    """The number of prime factors of m > 0, with multiplicity."""
+    k, p = 0, 2
+    while p * p <= m:
+        while m % p == 0:
+            m //= p
+            k += 1
+        p += 1
+    return k + (m > 1)
+
+
 class _SubgroupRecords(_m._SubgroupData):
-    """In increasing order of subgroup order. For a tie or a non-singleton
+    """In Magma's order: by the number of prime factors of the subgroup's
+    order (with multiplicity), then by that order. For a tie or a non-singleton
     conjugacy class we know the order but not Magma's representative."""
 
     def __init__(self, n, rows, name):
         super().__init__(self._message, "'%s'" % name)
         self.n = n
-        self.rows = sorted(rows, key=lambda row: row[0])
+        self.rows = sorted(rows, key=lambda row: (_prime_count(row[0]), row[0]))
 
     def __len__(self):
         return len(self.rows)

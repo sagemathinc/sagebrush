@@ -94,6 +94,33 @@ test("new subgroup generators stay private, including in products and subgroup r
   assert.match(out, /Runtime error in 'DirectProduct': DirectProduct's embeddings are not supported yet 16 true$/);
 });
 
+test("operations that would show the chosen generators of a computed subgroup refuse", () => {
+  // Magma 2.18-5 answers 3 to the first one and #Stabilizer(T,1) = 8; the generators chosen here gave 4 and 4.
+  const refused = [
+    "Orbits(S)[1][3];", "Orbit(S,1);", "Orbits(D);", "Orbits(sub<G|S>);", "Stabilizer(S,1);", "#Stabilizer(T,1);",
+    "sub<S|S>;", "Ngens(sub<G|S,G!(1,2,3)>);", "DerivedSubgroup(S);", "Ngens(quo<S|sub<S|>>);", "hom<S->G | G!1,G!1,G!1>;",
+    "P.1;",
+  ];
+  const out = run([
+    "G := SymmetricGroup(4); S := SylowSubgroup(G,2); T := SylowSubgroup(Sym(6),2); D := DirectProduct(S,Sym(2));",
+    "P := PermutationGroup<4|S>;", ...refused,
+    "print IsTransitive(S), #DerivedSubgroup(S), #sub<G|S,G!(1,2,3)>, #quo<S|sub<S|>>, #P;",
+    "print Orbit(Center(G),2), #Stabilizer(Center(G),1), Ngens(sub<S|>);",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.equal(out.match(/Runtime error: access to generators of a computed subgroup is not supported yet/g)?.length, refused.length, out);
+  assert.match(out, /true 2 24 8 8 GSet\{@ 2 @\} 1 0$/);
+});
+
+test("Magma 2.18-5 lists subgroup records by the number of prime factors of their order, then by the order", () => {
+  const orders = (g: string, f: string, n: number) => `print [${f}(${g})[i]\`order : i in [1..${n}]];`;
+  const out = run([
+    orders("Sym(5)", "Subgroups", 19), orders("Alt(5)", "Subgroups", 9),
+    orders("CyclicGroup(20)", "NormalSubgroups", 6), orders("CyclicGroup(60)", "Subgroups", 12),
+    "N := NormalSubgroups(CyclicGroup(20)); print Order(N[3]`subgroup), Order(N[4]`subgroup);",
+  ].join("\n")).replace(/\s+/g, " ").trim();
+  assert.equal(out, "[ 1, 2, 2, 3, 5, 4, 4, 4, 6, 6, 6, 10, 8, 12, 12, 20, 24, 60, 120 ] [ 1, 2, 3, 5, 4, 6, 10, 12, 60 ] [ 1, 2, 5, 4, 10, 20 ] [ 1, 2, 3, 5, 4, 6, 10, 15, 12, 20, 30, 60 ] 5 4");
+});
+
 test("permutation groups keep their lines inside sequences and tuples", () => {
   const out = run([
     "G := SymmetricGroup(4); Z := Center(G); print [Z], <Z>;",
