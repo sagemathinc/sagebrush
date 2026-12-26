@@ -275,23 +275,26 @@ def _frame(e, f, loc, pos):
     if info is None:
         return
     label, line, lines, params = info
-    back = _refs_back(e, params, loc)
+    loc = _refs_back(e, params, loc)
     if isinstance(e, _UserError) and e.at is None:
         return
-    _frame_put(e, label, line, lines, [(m, back.get(k, loc.get(py, _UNASSIGNED))) for k, (m, py, _) in enumerate(params)], pos)
+    _frame_put(e, label, line, lines, [(m, loc.get(py, _UNASSIGNED)) for m, py, _ in params], pos)
 
 
 def _refs_back(e, params, loc):
     """e leaving a call whose references are among params: their values then, by position (_refcall gives them to the
-    variables passed, which keep what was done before the error, as Magma's do); a deleted one gives none."""
-    pend = getattr(e, "_mpend", None) or {}
-    back = {k: pend[py] if py in pend else loc[py] for k, (_, py, ref) in enumerate(params) if ref and (py in pend or py in loc)}
+    variables passed, which keep what was done before the error, as Magma's do); a deleted one gives none.  loc,
+    with what a call inside it left in the variables passed to it."""
+    pend = getattr(e, "_mpend", None)
+    if pend:
+        loc = {**loc, **pend}
+    back = {k: loc[py] for k, (_, py, ref) in enumerate(params) if ref and py in loc}
     if back or pend or hasattr(e, "_mback"):
         try:
             e._mback, e._mpend = back, {}
         except AttributeError:
             pass  # (an exception that takes no attributes)
-    return back
+    return loc
 
 
 def _refs_given(e, refs, to):
