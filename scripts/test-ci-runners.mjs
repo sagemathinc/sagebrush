@@ -757,6 +757,90 @@ for (const w of ["ci", "app"]) {
   assert.deepEqual([...steps[0].run.matchAll(/--(?:test-)?shard[= ](\$\{\{[^}]*\}\}\S*|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${SHARDS}`], "the test step's one --shard is over the same N");
   n += 5;
 }
+// ---- checks' parts: every command and every suite of the job in exactly one.  (A suite's shard left out, or a step for a
+// part the matrix doesn't have, also fails scripts/web-tests.mjs check, in the changes job, which no part's loss can skip)
+{
+  const job = ci.jobs.checks, parts = job.strategy.matrix.part;
+  assert.deepEqual(job.strategy, { "fail-fast": false, matrix: { part: ["host-1", "host-2", "host-3", "site-1", "site-2"] } }, "checks: its parts, nothing included or excluded, none cancelling another");
+  assert.ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined), "checks: no part's or step's failure is let pass");
+  // (each step is every part's, the setup, or one part's; the schedule's alarm is one part's too)
+  const own = job.steps.flatMap((s) => {
+    if (s.if === undefined) { assert.ok(s.uses || ["scripts/ci-cpus.sh", "pnpm install --frozen-lockfile", "pnpm run build"].includes(s.run), `checks: a step for every part is setup: ${s.name ?? s.run}`); return []; }
+    const m = /^(?:\$\{\{ !cancelled\(\) && github\.event_name == 'schedule' && )?matrix\.part == '([a-z0-9-]+)'(?: \}\})?$/.exec(s.if);
+    assert.ok(m && parts.includes(m[1]), `checks: a step's part: ${s.if}`);
+    return [[m[1], s]];
+  });
+  assert.deepEqual([...new Set(own.map(([p]) => p))].sort(), [...parts].sort(), "checks: every part has a step of its own");
+  // (the commands that aren't suites, pinned here and not read from the workflow, so a deleted one is seen: adding, changing
+  //  or removing one is a line here too.  The builds, by part: a part without one would leave its suites less to check)
+  const COMMANDS = String.raw`
+    SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
+    node scripts/bench-ff-limits.mjs
+    node scripts/check-export-size.mjs
+    git diff --exit-code web/js-dependencies.json
+    node build/cli/pyjs.cjs --licenses | grep -q "JavaScript packages in the notebook page"
+    node scripts/offline-size-gate.mjs --check
+    node scripts/third-party-notices.mjs --check
+    node scripts/packages.mjs --check
+    node scripts/core-api-surface.mjs --check
+    git diff --quiet HEAD^1 HEAD -- core-api-surface.json src/pkgset.ts || git fetch -q --no-tags $([ "$(git rev-parse --is-shallow-repository)" = true ] && echo --unshallow) origin +refs/heads/master:refs/remotes/origin/master
+    node scripts/core-api-surface.mjs --verify-stamp
+    node dist/src/cli.js engine/py/test_matrix_checks.py
+    node dist/src/cli.js engine/py/test_sage_colors.py
+    node scripts/size-budget.mjs --check
+    node scripts/heap-budget.mjs --check
+    python3 scripts/sage_names.py --check
+    python3 test/sage_shim_index.py
+    node scripts/pypi-import.mjs --check
+    node scripts/tzdata-import.mjs --check
+    node dist/src/cli.js engine/py/test_series_ops.py
+    node dist/src/cli.js engine/py/test_poly_mul.py
+    scripts/sync-python-package.sh --check
+    node scripts/gen-viewer3d.mjs --check
+    node cdn/build.mjs --check
+    node scripts/check-engine-module.mjs --self-test
+    node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
+    node scripts/board-format-schema.mjs --check
+    node scripts/architecture-article.mjs --check
+    mermaid_src="$(mktemp -d "$\{RUNNER_TEMP}/sagebrush-mermaid-src.XXXXXX")"
+    mermaid_npm="$(mktemp -d "$\{RUNNER_TEMP}/sagebrush-mermaid-npm.XXXXXX")"
+    trap 'rm -rf "$mermaid_src" "$mermaid_npm"' EXIT
+    git clone -q --depth 1 --branch mermaid@12.1.0 --filter=blob:none --sparse https://github.com/mermaid-js/mermaid.git "$mermaid_src"
+    git -C "$mermaid_src" sparse-checkout set e2e packages/mermaid/src/docs/syntax
+    (cd "$mermaid_npm" && npm init -y >/dev/null && npm i --no-audit --no-fund mermaid@12.1.0 >/dev/null)
+    MIN_SAME=0.97 CHROME=google-chrome node web/board/test-mermaid.mjs "$mermaid_npm" "$mermaid_src/e2e" "$mermaid_src/packages/mermaid/src/docs/syntax/flowchart.md"
+    python3 -m pip install nbclient==0.11.0
+    python3 bench/notebooks/test_score.py
+    git fetch --quiet --unshallow origin master || git fetch --quiet origin master
+    node scripts/wasm-pins.mjs --pending-age --max-hours 24
+  `.split("\n").map((l) => l.trim().replaceAll("$\\{", "${")).filter(Boolean);
+  const CLI = "node scripts/build-cli.mjs", SITE = "bun web/build.ts", APP = "node app/build-frontend.mjs";
+  const BUILDS = { "host-1": [CLI, SITE, CLI], "host-2": [CLI], "host-3": [CLI, SITE, CLI], "site-1": [CLI, SITE, CLI, APP], "site-2": [CLI, SITE, CLI, APP] };
+  const linesOf = (steps) => steps.flatMap(([, s]) => (s.run ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
+  const isBuild = (l) => [CLI, SITE, APP].includes(l), SUITES = /^node scripts\/web-tests\.mjs run (\S+)(?: --shard ["']?([^\s"']+)["']?)?$/;
+  const commandsOf = (steps) => linesOf(steps).filter((l) => !isBuild(l) && !SUITES.test(l));
+  // (each pinned command once, and no other: missing, or repeated or unknown)
+  const amiss = (steps) => {
+    const left = [...COMMANDS], extra = commandsOf(steps).filter((l) => { const i = left.indexOf(l); if (i >= 0) left.splice(i, 1); return i < 0; });
+    return { missing: left, extra };
+  };
+  assert.deepEqual(amiss(own), { missing: [], extra: [] }, "checks: every pinned command in exactly one part, and no other");
+  // (controls: one deleted, and one in a second part)
+  const EXPORT = "node scripts/check-export-size.mjs";
+  assert.deepEqual(amiss(own.map(([p, s]) => [p, { ...s, run: s.run?.replace(`${EXPORT}\n`, "") }])), { missing: [EXPORT], extra: [] }, "control: a deleted command is missing");
+  assert.deepEqual(amiss([...own, ["host-2", { run: EXPORT }]]), { missing: [], extra: [EXPORT] }, "control: a command in two parts is refused");
+  for (const p of parts) assert.deepEqual(linesOf(own.filter(([q]) => q === p)).filter(isBuild), BUILDS[p], `checks (${p}): its builds, in order`);
+  const plan = (...a) => execFileSync(process.execPath, [join(root, "scripts", "web-tests.mjs"), "plan", ...a], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const runs = linesOf(own).map((l) => SUITES.exec(l)).filter(Boolean);
+  assert.deepEqual(runs.flatMap(([, t, k]) => plan(t, ...(k ? ["--shard", k] : []))).sort(), plan().filter((l) => l.startsWith("checks.")).sort(), "checks: every suite of its targets, each in one part");
+  // (ci: red when a part failed or was cancelled, which is what the matrix's result then is; green only past it)
+  assert.ok(ci.jobs.ci.needs.includes("checks") && ci.jobs.ci.if.startsWith("always()"), "ci waits for every part, and always runs");
+  const last = ci.jobs.ci.steps.find((s) => s.env?.RESULTS);
+  assert.match(last.env.RESULTS, /\$\{\{ needs\.checks\.result \}\}/, "ci reads checks' result");
+  for (const [result, code] of [["success", 0], ["failure", 1], ["cancelled", 1]])
+    assert.equal(spawnSync("bash", ["-e", "-c", last.run], { env: { PATH: process.env.PATH, CHANGES: "success", RESULTS: last.env.RESULTS.replace(/\$\{\{ needs\.checks\.result \}\}/, result).replace(/\$\{\{[^}]*\}\}/g, "success") } }).status, code, `ci, with checks ${result}: exit ${code}`);
+  n += 18;
+}
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
