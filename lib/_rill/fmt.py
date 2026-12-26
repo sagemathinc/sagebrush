@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .parse import BINARY, POSTFIX, UNARY as PREFIX
+from . import parse
 from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownCall, Sym, RVector, cplx_na, cplx_parts, head_of, sym
 
 
@@ -387,10 +387,10 @@ def _binding(f, n):
     """How much operator f with n operands binds, and the side it groups on (help(Syntax), parse.py's table); a call
     shown with its own brackets, f(x) or x[1], as much as any."""
     if n == 1 and f in UNARY:
-        return PREFIX[f], ""
+        return parse.UNARY[f], ""
     if n == 2 and (f in BINARY_SPACED or f in BINARY_TIGHT or f in ARITH_TIGHT or f[:1] == "%"):
-        return BINARY.get(_KINDS.get(f, "SPECIAL" if f[0] == "%" else f), (POSTFIX, ""))
-    return POSTFIX, ""
+        return parse.BINARY.get(_KINDS.get(f, "SPECIAL" if f[0] == "%" else f), (parse.POSTFIX, ""))
+    return parse.POSTFIX, ""
 
 
 _KINDS = {"=": "EQ_ASSIGN", "<-": "LEFT_ASSIGN", "<<-": "LEFT_ASSIGN"}
@@ -408,7 +408,7 @@ def _bracketed(e, op, place):
     n = len(e.args) if f is not None else 0
     inner = _binding(f, n)[0]
     outer, side = _binding(op, 2 if place else 1)
-    if inner == POSTFIX or n == 1 and place != 1:
+    if inner == parse.POSTFIX or n == 1 and place != 1:
         return False
     return inner < outer or inner == outer and (place == 0 or place == 2 and side == "left" or place == 1 and
                                                 (side == "right" or op in _COMPARISONS))
@@ -427,7 +427,7 @@ def _closed(e, op):
             for c in reversed(calls):
                 x = Lang(c.fn, c.args[:-1] + [(None, x)])
             return x
-        if power == POSTFIX or _bracketed(x.args[-1][1], f, 2 if n == 2 else 0):
+        if power == parse.POSTFIX or _bracketed(x.args[-1][1], f, 2 if n == 2 else 0):
             break
         calls.append(x)
         x = x.args[-1][1]
