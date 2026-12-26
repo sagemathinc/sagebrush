@@ -267,3 +267,14 @@ with np.errstate(over="warn", divide="raise", invalid="raise"):
         a[:] = 1, 2, 3, 4
         a %= type("Like", (), {"__array__": lambda self, dtype=None, copy=None: view()})()
         print(a)
+
+# a cast to integers, and divmod of 64-bit integers
+with np.errstate(all="raise", under="ignore"):
+    for f in (lambda: np.add(np.array([1e30]), 0, dtype="i8", casting="unsafe"),
+              lambda: np.negative(np.array([np.nan]), dtype="i4", casting="unsafe"),
+              lambda: divmod(np.uint64(2**64 - 1), 0), lambda: divmod(np.uint64(2**64 - 1), np.uint64(7)),
+              lambda: divmod(5, np.uint64(2**64 - 1)), lambda: divmod(np.int64(2**62 + 1), 0)):
+        try:
+            print(f())
+        except FloatingPointError as e:
+            print("FloatingPointError:", e)

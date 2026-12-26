@@ -466,7 +466,12 @@ def _arith(cls):
                     r = h(self, o)
                 if type(r) is tuple and not isinstance(o, ndarray):
                     _np._fp_begin()
-                    _np._fp_check("divmod", "scalar divmod", [o, self] if rev else [self, o], r)
+                    try:
+                        _np._fp_check("divmod", "scalar divmod", [o, self] if rev else [self, o], r)
+                    except NotImplementedError:
+                        # (64-bit integers no array here holds: only a zero divisor is an error)
+                        if (self if rev else o) == 0:
+                            _fp_report("scalar divmod", divide=True)
                 return r
             r = _np.binary("divmod", o, self, True) if rev else _np.binary("divmod", self, o, True)
             if r is not NotImplemented:
@@ -2908,6 +2913,15 @@ def _cast_quietly(x, t):
         return x.astype(t)
 
 
+def _cast_operand(x, t):
+    # (an operand cast for its loop: a narrowing's overflow and underflow were _cast_report's, when the call was admitted;
+    # a NaN or a float too large for an integer type is reported here)
+    if not _fp_watch:
+        return x.astype(t)
+    with errstate(over="ignore", under="ignore"):
+        return x.astype(t)
+
+
 def _int_out_of_bounds(v, dt):
     """NumPy's OverflowError for a Python int v out of integer dtype dt's range: past a C long's (but a uint64's
     values), its conversion's"""
@@ -3509,11 +3523,11 @@ class ufunc:
         for d in shape:
             n *= d
         if n <= _CAST_BLOCK:
-            return self._apply([x if x.dtype == t else _cast_quietly(x, t) for x, t in pairs])
+            return self._apply([x if x.dtype == t else _cast_operand(x, t) for x, t in pairs])
         views = [broadcast_to(x, shape) for x, _ in pairs]
         res = None
         for idx in _blocks(shape, _CAST_BLOCK):
-            r = asarray(self._apply([v[idx] if v.dtype == t else _cast_quietly(v[idx], t) for v, (_, t) in zip(views, pairs)]))
+            r = asarray(self._apply([v[idx] if v.dtype == t else _cast_operand(v[idx], t) for v, (_, t) in zip(views, pairs)]))
             if res is None:
                 res = _np.empty(shape, r.dtype, True)
             res[idx] = r
