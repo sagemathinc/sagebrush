@@ -150,7 +150,7 @@ function wrong(e: unknown): string {
 }
 
 /** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
-export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending"> };
+export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
 
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
 type How = "chosen" | "auto" | "here";
@@ -178,9 +178,9 @@ export class KeysUI {
     keys.onChange(() => { void this.known(); this.changed(); });
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
-    document.addEventListener("visibilitychange", this.shown);
+    document.addEventListener("visibilitychange", this.looked);
   }
-  private readonly shown = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); };
+  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); };
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
   private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
@@ -886,7 +886,7 @@ export class KeysUI {
     this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    document.removeEventListener("visibilitychange", this.shown);
+    document.removeEventListener("visibilitychange", this.looked);
     this.box?.end();
   }
 }
