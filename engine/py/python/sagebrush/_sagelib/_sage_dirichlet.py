@@ -311,7 +311,8 @@ class DirichletCharacter:
         if type(n).__name__ == "Expression":
             raise TypeError("Unable to coerce entries (=%s) to coefficients in Symbolic Ring" % list(self._e))
         modulus = self._G._lam
-        module = "Ambient free module of rank %d over Ring of integers modulo %d" % (len(self._e), modulus)
+        kind = "Vector space of dimension" if sa.is_prime(modulus) else "Ambient free module of rank"
+        module = "%s %d over Ring of integers modulo %d" % (kind, len(self._e), modulus)
         raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (sa.parent(n), module))
 
     def __invert__(self):

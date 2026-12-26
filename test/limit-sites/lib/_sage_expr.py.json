@@ -592,6 +592,10 @@
   "owner": "sage",
   "reason": "the symbolic solve found fewer roots than the degree: refused rather than an incomplete list; not a resource cap"
  },
+ "lib/_sage_expr.py :: _sign_const :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_expr.py :: _special_function.f :: raise NotImplementedError(\"%s(%s): the value in CC, past the double range, is not available in sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "Sage kernel",

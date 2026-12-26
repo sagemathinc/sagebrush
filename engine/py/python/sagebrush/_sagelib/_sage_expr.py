@@ -475,7 +475,7 @@ _INFINITIES = {"+Infinity": 1, "-Infinity": -1, "Infinity": 0}
 _FINITE_REAL_FUNS = frozenset("fun:" + f for f in ("sin", "cos", "exp", "sinh", "cosh", "tanh", "arctan", "arcsinh", "sech", "abs"))
 
 
-def _finite_real(c):
+def _finite_real(c, real_symbols=False):
     """Whether c is proved a finite real number under the assumptions: a
     symbol assumed real, a constant with a certified real sign, and sums,
     products, powers with a nonnegative integer exponent and functions
@@ -496,13 +496,13 @@ def _finite_real(c):
         return sg is not None and sg != "c"
     if k == "symbol":
         n = c._names()
-        return len(n) == 1 and _assumed_real(n[0])
+        return len(n) == 1 and (real_symbols or _assumed_real(n[0]))
     if k in ("add", "mul"):
-        return all(_finite_real(Expression(t)) for t in op[1:])
+        return all(_finite_real(Expression(t), real_symbols) for t in op[1:])
     if k == "pow":
-        return _re.match(r"^n[0-9]+/1;$", op[2]) is not None and _finite_real(Expression(op[1]))
+        return _re.match(r"^n[0-9]+/1;$", op[2]) is not None and _finite_real(Expression(op[1]), real_symbols)
     if k in _FINITE_REAL_FUNS and len(op) == 2:
-        return _finite_real(Expression(op[1]))
+        return _finite_real(Expression(op[1]), real_symbols)
     return False
 
 
@@ -1080,14 +1080,13 @@ def _rel_combine(a, b):
 
 
 def _sign_const(c):
-    """1 or -1 for a constant shown real positive or negative, else None."""
-    if c.variables() or _call("is_zero", c.imag_part()._s)[0] != "1":
+    """Certified sign of a finite real constant, or None."""
+    if c.variables() or c._s in ("c+", "c-", "cu", "c?") or _is_directed(c._s):
         return None
-    if _decide(c > 0) is True or bool(c > 0):
-        return 1
-    if _decide(c < 0) is True or bool(c < 0):
-        return -1
-    return None
+    try:
+        return _const_sign(c)
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return None
 
 
 _INFINITE = ("c+", "c-")
@@ -1103,15 +1102,68 @@ def _side(op, a, b):
     return r
 
 
-def _eq_sign(e):
-    """The sign (1 or -1) of the value an equation's sides share, when a
-    side is a constant of known sign (y == 2: 1), else None."""
-    for c in (e.lhs(), e.rhs()):
-        if not c.variables():
-            sg = _sign_const(c)
-            if sg is not None:
-                return sg
-    return None
+_DIRECTION = "The direction of the inequality is not determined."
+
+
+def _rel_exact(c):
+    # Rounding a translated endpoint can invalidate a strict inequality.
+    if _FLOAT_TOKEN.search(c._s):
+        c = _exact_values(c)
+        if c is None:
+            raise ValueError(_DIRECTION)
+    return c
+
+
+def _kept_power(a, b):
+    # The interval operand has no scalar encoding. Keep its endpoints
+    # through the power and retain the original order of the operands.
+    expr, number = a._sides
+    k = _py_number(_whole_floats(b)._s)
+    if a._symbol == "==":
+        if not isinstance(k, int):
+            raise ValueError("An interval equation needs an integer exponent.")
+        if k == 0:
+            if expr._s in ("c+", "c-", "cu") or _is_directed(expr._s):
+                raise ValueError("Infinity to power zero is undefined.")
+            return _expr(1) == 1
+    elif (not isinstance(k, int) or k <= 0 or _sign_const(expr) != 1
+          or (_algebraic(number) and not number._is_real()) or not number > 0):
+        raise ValueError(_DIRECTION)
+    if k > 1 and isinstance(a, _atoms()._IntervalRelation):
+        # A power of a p-bit dyadic needs at most k*p significant bits.
+        # Outward rounding at p bits can cross a strict bound.
+        from _sage_real import RealIntervalField
+        number = RealIntervalField(k * number.parent().precision())(number)
+    return type(a)(_rel_exact(expr) ** k, number ** k, a._symbol, a._reverse)
+
+
+def _interval_scalar(op, a, b, rev):
+    import operator
+    expr, box = a._sides
+    if b.is_relational() or op == "div" and rev:
+        raise ValueError(_DIRECTION)
+    scalar = _py_number(_rel_exact(b)._s)
+    if not isinstance(scalar, (int, _Fraction)):
+        raise ValueError(_DIRECTION)
+    if op == "div" and scalar == 0:
+        raise ZeroDivisionError("symbolic division by zero")
+    if op == "mul" and scalar == 0:
+        if a._symbol == "==":
+            return _expr(0) == 0
+        raise ValueError(_DIRECTION)
+    flip = op == "sub" and rev or op in ("mul", "div") and scalar < 0
+    symbol = _FLIPPED[a._symbol] if flip else a._symbol
+    f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul, "div": operator.truediv}[op]
+
+    def apply(v):
+        return f(scalar, v) if rev else f(v, scalar)
+
+    image = apply(box)
+    result = type(a)(apply(_rel_exact(expr)), image, symbol, a._reverse)
+    if symbol != "==" and sorted((apply(box._lo), apply(box._hi))) != [image._lo, image._hi]:
+        if expr.variables() or not result:
+            raise ValueError(_DIRECTION)
+    return result
 
 
 def _rel_arith(op, a, b, rev):
@@ -1121,26 +1173,56 @@ def _rel_arith(op, a, b, rev):
     right = None if op == "pow" else _rel_sides(b)
     if not left and not right:
         return None
+    two_orders = left and right and left[0] != "Eq" and right[0] != "Eq"
     if left and right:
+        if two_orders and (op != "add" or left[0] == right[0] == "Ne"):
+            raise ValueError(_DIRECTION)
         tag = _rel_combine(left[0], right[0])
         if tag is None:
             raise TypeError("incompatible relations")
     else:
         tag = (left or right)[0]
-    if tag in _REL_FLIP:
-        flip = op == "sub" and (not left or left[0] == "Eq")
-        if op in ("mul", "div"):
-            if not right:
-                flip = _sign_const(b) == -1
-            elif right[0] == "Eq":
-                flip = _eq_sign(b) == -1
-            elif op == "mul":
-                flip = (_eq_sign(a) if left and left[0] == "Eq" else
-                        _sign_const(a) if not left else None) == -1
-        if flip:
-            tag = _REL_FLIP[tag]
     u, v = left[1:] if left else (a, a)
     s, t = right[1:] if right else (b, b)
+    if op == "pow":
+        if tag == "Ne":
+            # Positive odd powers are injective on the reals.
+            k = _py_number(_whole_floats(b)._s)
+            u, v = _rel_exact(u), _rel_exact(v)
+            if not (isinstance(k, int) and k > 0 and k % 2 and
+                    all(_finite_real(c, real_symbols=True) for c in (u, v))):
+                raise ValueError(_DIRECTION)
+            s = t = _expr(k)
+        elif tag != "Eq":
+            raise ValueError(_DIRECTION)
+        if b._s in ("c+", "c-", "cu") or _is_directed(b._s):
+            raise ValueError("An infinite exponent is undefined for an equation.")
+        if _is_zero_expr(b):
+            if any(c._s in ("c+", "c-", "cu") or _is_directed(c._s) for c in (u, v)):
+                raise ValueError("Infinity to power zero is undefined.")
+            s = t = _expr(0)
+    elif tag != "Eq":
+        u, v, s, t = map(_rel_exact, (u, v, s, t))
+        reverse = not left or left[0] == "Eq"
+        common = (u, v) if reverse else (s, t)
+        flip = op == "sub" and reverse
+        if op == "div" and reverse:
+            raise ValueError(_DIRECTION)
+        if tag == "Ne" and common[0]._s.startswith("z") and not _is_zero_expr(common[0]):
+            # A non-real Gaussian constant is finite and nonzero.
+            pass
+        elif op in ("mul", "div"):
+            sign = next((sg for sg in map(_sign_const, common) if sg is not None), None)
+            if op == "div" and sign == 0:
+                raise ZeroDivisionError("symbolic division by zero")
+            if not sign:
+                raise ValueError(_DIRECTION)
+            flip = sign < 0
+        elif not two_orders:
+            if not any(_finite_real(c, real_symbols=True) for c in common):
+                raise ValueError(_DIRECTION)
+        if flip and tag in _REL_FLIP:
+            tag = _REL_FLIP[tag]
     return _one("rel", _relop(tag), _side(op, u, s)._s, _side(op, v, t)._s)
 
 
@@ -1308,6 +1390,11 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if op != "pow":
+            if self._keeps_operand and isinstance(self, _atoms()._IntervalRelation):
+                return _interval_scalar(op, self, _expr(other), rev)
+            if isinstance(other, Expression) and other._keeps_operand and isinstance(other, _atoms()._IntervalRelation):
+                return _interval_scalar(op, other, self, not rev)
         if type(other).__name__ == "_TowerPolynomial" and other.base_ring() is SR_parent or type(other).__name__ == "FractionFieldElement" and other._num.base_ring() is SR_parent:
             # (over SR[x] this expression is a constant)
             return NotImplemented
@@ -1348,6 +1435,8 @@ class Expression:
         if mod is not None:
             # (the modulus was ignored: pow(SR(2), 3/2, 5) was 2*sqrt(2)), as Sage
             raise TypeError("the 3-argument version of pow() is not supported")
+        if self._keeps_operand and (self._symbol != "==" or isinstance(self, _atoms()._IntervalRelation)):
+            return _kept_power(self, _expr(o))
         if self._s == "ce" and _exp_in_own_field(o):
             # e^x for an element x of a real or complex field is x.exp() in
             # x's field, as Sage: e^727.95 is past the doubles, 1.39...e316
@@ -1361,6 +1450,8 @@ class Expression:
     def __xor__(self, o): raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
     __rxor__ = __xor__
     def __neg__(self):
+        if self._keeps_operand:
+            return self * -1
         if self._s[:1] == "R":
             return _rel_arith("mul", self, Expression(_to_s(-1)), False)
         r = _one("neg", self._s)

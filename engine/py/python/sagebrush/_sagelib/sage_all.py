@@ -5485,12 +5485,30 @@ _CONSTANTS = ("Expression", "AlgebraicReal", "AlgebraicNumber", "NumberFieldElem
 
 
 def _binomial_order(n, k):
+    from _sage_expr import _algebraic
+    value = _py_number(k._s) if isinstance(k, _Expr) and k.is_numeric() else k
     try:
-        order = _int_value(k)
+        order = _int_value(value)
     except (TypeError, ValueError, OverflowError):
+        # A real field admits a complement with AA, but not with QQbar.
+        if (_algebraic(n) and _real_kind(value)) or (_algebraic(value) and _real_kind(n)):
+            from _sage_qqbar import QQbar
+            if (n if _algebraic(n) else value).parent() is QQbar:
+                raise TypeError("either m or x-m must be an integer") from None
+        # Exact algebraic orders must themselves be integral.
+        if _algebraic(n) and isinstance(value, _Expr):
+            raise ValueError("unable to represent as an algebraic number") from None
+        if (_algebraic(value) and not _real_kind(n)) or (_algebraic(n) and
+                (isinstance(value, _Fraction) or hasattr(value, "_is_rational"))):
+            if _algebraic(value) and not value._is_real():
+                raise ValueError("Cannot coerce algebraic number with nonzero imaginary part to algebraic real") from None
+            if not _algebraic(value) and hasattr(value, "_is_rational") and not value._is_rational():
+                raise ValueError("An algebraic binomial order must be an integer.") from None
+            raise ValueError("Cannot coerce non-integral Algebraic Real %s to Integer" % value) from None
         try:
-            a = _real_qq(n) if _real_kind(n) else n
-            b = _real_qq(k) if _real_kind(k) else k
+            a = _py_number(n._s) if isinstance(n, _Expr) and n.is_numeric() else n
+            a = _real_qq(a) if _real_kind(a) else a
+            b = _real_qq(value) if _real_kind(value) else value
             return _int_value(a - b)
         except (TypeError, ValueError, OverflowError):
             if (_poly_like(n) or (isinstance(k, _Expr) and not k.is_numeric())
@@ -5580,6 +5598,12 @@ def _binom_general(n, k):
         if type(n) is complex:
             return complex(float(u), float(v))
         return n.parent()(_q(u), _q(v))
+    if isinstance(k, _Expr) and order <= 0 and k.is_numeric():
+        value = _py_number(k._s)
+        if _real_kind(value):
+            if order < 0 and type(n).__name__ == "AlgebraicReal":
+                return _expr(value.parent()(0))
+            k = value
     if isinstance(n, _Expr):
         if n._s in ("c+", "c-"):
             if order <= 0:

@@ -1,0 +1,51 @@
+10 Integer Ring
+TypeError 'sage.rings.real_mpfr.RealLiteral' object cannot be interpreted as an integer
+10 Integer Ring
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
+ValueError unable to represent as an algebraic number
+ValueError unable to represent as an algebraic number
+ValueError unable to represent as an algebraic number
+ValueError unable to represent as an algebraic number
+binomial(5, pi) Symbolic Ring
+0.2928932188134525? Algebraic Real Field
+ValueError Cannot coerce non-integral Algebraic Real 1.414213562373095? to Integer
+10 Integer Ring
+TypeError either m or x-m must be an integer
+10 Integer Ring
+TypeError either m or x-m must be an integer
+10 Integer Ring
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
+10 Integer Ring
+TypeError either m or x-m must be an integer
+10 Symbolic Ring
+TypeError either m or x-m must be an integer
+10 Symbolic Ring
+TypeError either m or x-m must be an integer
+10 Symbolic Ring
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
+10 Symbolic Ring
+TypeError either m or x-m must be an integer
+15/8 Rational Field
+1 Rational Field
+15/8 Rational Field
+1 Rational Field
+15/8 Rational Field
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
+15/8 Rational Field
+1 Rational Field
+1.87500000000000 Real Field with 53 bits of precision
+1.00000000000000 Real Field with 53 bits of precision
+1.87500000000000 Real Field with 53 bits of precision
+1.00000000000000 Real Field with 53 bits of precision
+1.87500000000000 Real Field with 53 bits of precision
+1.00000000000000 Real Field with 53 bits of precision
+1.87500000000000 Real Field with 53 bits of precision
+1.00000000000000 Real Field with 53 bits of precision
+10 Algebraic Real Field
+TypeError either m or x-m must be an integer
+10 Algebraic Real Field
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
+10 Algebraic Real Field
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
+10 Algebraic Real Field
+ValueError Cannot coerce non-integral Algebraic Real 5/2 to Integer
