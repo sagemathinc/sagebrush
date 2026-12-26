@@ -1354,8 +1354,8 @@ class MixedIntegerLinearProgram:
         quotients = {}
         for r, (_, f, l, h) in enumerate(self._rows):
             a = [abs(float(v)) for v in f._c.values() if v]
-            if sizes.rows[r] is not None and len(a) == 1:
-                quotients[r] = [None if b is None else float(b) / a[0] for b in (l, h)]
+            if self._highs and sizes.rows[r] is not None and len(a) == 1:
+                quotients[r] = [None if b is None else _F(float(b) / a[0]) for b in (l, h)]
         if self._highs:
             _presolve(rows, lo, hi, ints, sizes, quotients)
         try:
@@ -1578,7 +1578,7 @@ def _presolve(rows, lo, hi, ints, sizes, quotients):
     They are absolute, as Sage's answers with HiGHS show (2e-9*x <= 0 holds
     for x = 5); a side whose doubles are less exact than that is left to
     _lp_doubles (sizes is kept up to date). quotients: r -> the sides of the row r divided by the absolute
-    value of its only coefficient, in doubles."""
+    value of its only coefficient, divided in doubles, as exact numbers."""
     integral = set(ints)
     for i in range(len(lo)):
         if i in integral:

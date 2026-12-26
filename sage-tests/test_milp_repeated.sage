@@ -70,3 +70,25 @@ for sv in ['HiGHS','PPL']:
                 show('one %s %s %s %s min'%(sv,M,i,lo),lambda: one(sv,M,i,lo,False))
             show('two %s %s %s'%(sv,M,i),lambda: two(sv,M,i))
         if M<1e8: show('bigm %s %s'%(sv,M),lambda: bigm(sv,M))
+
+# one integer or binary variable, a row and the same row at another scale the other way round
+def t(sv,kind,rows,mx,lo=None):
+    p=MixedIntegerLinearProgram(solver=sv,maximization=mx); x=p.new_variable(nonnegative=True,integer=(kind=='i'),binary=(kind=='b'))
+    for a,s,b in rows:
+        if s=='<': p.add_constraint(a*x[0]<=b)
+        elif s=='>': p.add_constraint(a*x[0]>=b)
+        else: p.add_constraint(a*x[0]==b)
+    p.set_objective(x[0])
+    try: return '%.9g'%float(p.solve())
+    except Exception as e: return type(e).__name__+' '+str(e)[:70]
+k=0
+for a in [3300.0,0.1,0.7,1/3.0,110.0]:
+    for f in [1000.0,10.0,0.1,3.0,0.7]:
+        for v in [1,3]:
+            for kind in 'ib':
+                for (s1,s2) in ['<>','><','<=']:
+                    r=[]
+                    for sv in ('HiGHS','GLPK'):
+                        for mx in (True,False): r.append(t(sv,kind,[(a,s1,a*v),(f*a,s2,f*a*v)],mx))
+                    k+=1; print('grid',k,a,f,v,kind,s1+s2,'|'.join(r))
+for (a,b) in [(1e-8,1e305),(1e-5,1e14)]: print('quotient',a,b,t('HiGHS','i',[(a,'<',b),(1.0,'<',7.0)],True))
