@@ -36,3 +36,4 @@ Named graphs
 - `DeBruijn(k, n)`: negative numbers are ValueErrors; an alphabet with which two words get the same name is one too (Sage makes one
   vertex of them).
 - The random graphs for a seed are not Sage's.
+- `digraphs.RandomDirectedGNC(0)` has no vertex; Sage's has one.

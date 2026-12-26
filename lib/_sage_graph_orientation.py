@@ -117,13 +117,14 @@ def _sums_as_ints(weights):
     difference itself decides, a sum of the weights: by its sign, or, of a
     symbolic one, whose sign our symbolic ring may not know, by its value to
     1300 bits after the point, or after the first bit of the smallest weight
-    if that is less than 1 (0 if the first 1200 are 0). Weights beyond the
+    if that is less than 1 (0 if the first 1200 are 0). The third result is
+    a difference from which on two sums compare as the integers do. Weights beyond the
     range of our real numbers, like exp(exp(100)), are a NotImplementedError.
 
     EXAMPLES::
 
         sage: from _sage_graph_orientation import _sums_as_ints
-        sage: (a, b, c), less = _sums_as_ints([sqrt(2), sqrt(8), sqrt(2) + 10^-90])
+        sage: (a, b, c), less, near = _sums_as_ints([sqrt(2), sqrt(8), sqrt(2) + 10^-90])
         sage: less(a, b), less(a + a, b), less(b, a + a), less(a, c), less(c + c, b)
         (True, False, False, True, False)
     """
@@ -175,7 +176,7 @@ def _sums_as_ints(weights):
         if rest not in known:
             known[rest] = sign(rest)
         return known[rest]
-    return [(near[i] << low) + (1 << 64 * i) for i in which], less
+    return [(near[i] << low) + (1 << 64 * i) for i in which], less, 1 << low + 81
 
 
 def _least_outdegree(n, ends, tick=None):
@@ -261,26 +262,633 @@ def _least_outdegree(n, ends, tick=None):
     return tails
 
 
+# The search for weights is for one part of the graph (a component) and one
+# bound at a time: is there an orientation in which every load is less than the
+# bound? Two methods take turns, each with twice the steps of its last turn:
+#
+# _Prices bounds what all vertices together can take, and tries both ends of
+#   an edge where that doesn't decide. It is the faster one nearly always, but
+#   leaves out vertices with many edges.
+# _Learner decides single edges and learns a clause from every contradiction
+#   (J. Marques-Silva and K. Sakallah, GRASP: a search algorithm for
+#   propositional satisfiability, IEEE Trans. Computers 48, 1999; the two
+#   watched literals and the activities: M. Moskewicz and others, Chaff, DAC
+#   2001; reasons from sums: D. Chai and A. Kuehlmann, A fast pseudo-Boolean
+#   constraint solver, DAC 2003). It is complete for all graphs.
+
+class _Learner:
+    """Whether positive weights can be given each to one of its edge's two
+    ends so that no end v gets caps[v] or more.
+
+    The literal 2e says that edge e leaves its first end, 2e + 1 its second.
+    less compares two sums; if it is None they are whole numbers, and else two
+    sums need it only if they differ by no more than near. At a vertex, what
+    can still leave it is what fits into its room; an edge that doesn't has to
+    leave its other end. The reason for this, some edges that leave the vertex
+    already, and which together with this one are too heavy, is looked up only
+    when a contradiction is traced back.
+
+    EXAMPLES::
+
+        sage: from _sage_graph import _Clock; from _sage_graph_orientation import _Learner
+        sage: s = _Learner(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], None, 0, _Clock(None))
+        sage: s.start([4, 4, 4]); s.run(100), s.tails()
+        (True, [0, 1, 2])
+        sage: s.start([3, 3, 3]); s.run(100)
+        False
+    """
+
+    def __init__(self, n, ends, weights, less, near, clock):
+        self.n, self.ends, self.w, self.less, self.near, self.clock = n, ends, weights, less, near, clock
+        m = len(ends)
+        self.tail = [v for pair in ends for v in pair]
+        self.at = [[] for _ in range(n)]  # the literals of a vertex, the heaviest edge first
+        for e in sorted(range(m), key=lambda e: -weights[e]):
+            for l in (2 * e, 2 * e + 1):
+                self.at[self.tail[l]].append(l)
+        self.value, self.level, self.place, self.reason = [None] * (2 * m), [0] * m, [0] * m, [None] * m
+        self.trail, self.starts, self.head = [], [], 0  # the literals in the order of their time, where each level starts
+        self.caps = None
+        heavy = max(weights) or 1
+        self.active, self.unit = [x / heavy for x in weights], 1.0
+        self.wish = [2 * e for e in range(m)]  # the literal that an edge had last: tried first
+        self.forget()
+
+    def over(self, x):
+        """Whether what exceeds a cap by x is too much."""
+        if self.less is None:
+            return x >= 0
+        return x > self.near or x >= -self.near and not self.less(x, 0)
+
+    def forget(self):
+        self.learned, self.watch, self.most = [], [[] for _ in range(2 * len(self.w))], 1500
+
+    def start(self, caps):
+        """Begin with new caps. What was learned stays true if none is larger."""
+        if self.caps is None or any(x > y for x, y in zip(caps, self.caps)):
+            self.forget()
+            self.back(-1)
+        else:
+            self.back(0)
+        self.caps = list(caps)
+        self.room = list(caps)
+        for l in self.trail:
+            self.room[self.tail[l]] -= self.w[l >> 1]
+        self.head = 0
+        self.fresh, self.pause, self.since = True, 100, 0
+        # A vertex that can take all its edges takes them, which only helps the
+        # others; so on with what is left. The search need not decide these.
+        self.taker = [None] * len(self.w)
+        left = [sum(self.w[l >> 1] for l in row) for row in self.at]
+        todo = [v for v in range(self.n) if not self.over(left[v] - caps[v])]
+        done = set(todo)
+        for v in todo:  # (it grows)
+            self.clock()
+            for l in self.at[v]:
+                e = l >> 1
+                if self.taker[e] is None:
+                    self.taker[e] = l
+                    u = self.tail[l ^ 1]
+                    left[u] -= self.w[e]
+                    if u not in done and not self.over(left[u] - caps[u]):
+                        done.add(u)
+                        todo.append(u)
+        self.hard = [e for e, l in enumerate(self.taker) if l is None]
+
+    def tails(self):
+        """The ends that the edges leave."""
+        value, tail = self.value, self.tail
+        chosen = (2 * e if value[2 * e] else 2 * e + 1 if value[2 * e] is False else self.taker[e] for e in range(len(self.w)))
+        return [None if l is None else tail[l] for l in chosen]  # (None: still open)
+
+    def put(self, l, why):
+        e = l >> 1
+        self.value[l], self.value[l ^ 1] = True, False
+        self.level[e], self.place[e], self.reason[e] = len(self.starts), len(self.trail), why
+        self.trail.append(l)
+        self.room[self.tail[l]] -= self.w[e]
+
+    def back(self, level):
+        """Undo all levels above this one (-1: everything)."""
+        if level < 0:
+            at = 0
+        elif len(self.starts) > level:
+            at = self.starts[level]
+        else:
+            return
+        value, room, tail, w, wish = self.value, self.room if self.trail else None, self.tail, self.w, self.wish
+        for l in self.trail[at:]:
+            e = l >> 1
+            value[l] = value[l ^ 1] = None
+            room[tail[l]] += w[e]
+            wish[e] = l
+        del self.trail[at:], self.starts[max(level, 0):]
+        self.head = at
+
+    def spread(self):
+        """All that follows from what is put so far; the vertex or the clause
+        with a contradiction, or None."""
+        value, w, at, tail, room, trail, watch = self.value, self.w, self.at, self.tail, self.room, self.trail, self.watch
+        near, exact, put, clock = self.near, self.less is not None, self.put, self.clock
+        while self.head < len(trail):
+            clock()
+            l = trail[self.head]
+            self.head += 1
+            v = tail[l]
+            free = room[v] - near
+            if free <= 0 and self.over(-room[v]):
+                return v
+            for f in at[v]:
+                x = w[f >> 1]
+                if x < free:
+                    break
+                if value[f] is None and (not exact or self.over(x - room[v])):
+                    put(f ^ 1, v)
+            no = l ^ 1
+            row = watch[no]
+            if row:
+                keep = []
+                for i, c in enumerate(row):
+                    if c[0] == no:
+                        c[0], c[1] = c[1], no
+                    if value[c[0]]:
+                        keep.append(c)
+                        continue
+                    for k in range(2, len(c)):
+                        x = c[k]
+                        if value[x] is not False:
+                            c[1], c[k] = x, no
+                            watch[x].append(c)
+                            break
+                    else:
+                        keep.append(c)
+                        if value[c[0]] is False:
+                            keep += row[i + 1:]
+                            watch[no] = keep
+                            return c
+                        put(c[0], c)
+                watch[no] = keep
+        return None
+
+    def because(self, why, l):
+        """The literals that together led to l, or (None) to a contradiction."""
+        if type(why) is list:
+            return [x ^ 1 for x in why if x != l]
+        w, place, value, over = self.w, self.place, self.value, self.over
+        x, before = -self.caps[why], len(self.trail)
+        if l is not None:
+            x, before = x + w[l >> 1], place[l >> 1]
+        found = []
+        for f in self.at[why]:  # (the heaviest first: few are enough)
+            if value[f] and place[f >> 1] < before:
+                found.append(f)
+                x += w[f >> 1]
+                if over(x):
+                    break
+        # without those that are not needed, the latest first
+        for f in sorted(found, key=lambda f: -place[f >> 1]):
+            if over(x - w[f >> 1]):
+                x -= w[f >> 1]
+                found.remove(f)
+        return found
+
+    def learn(self, why):
+        """The clause that a contradiction teaches, its first literal the only
+        one of the last level, and the level at which this one follows."""
+        level, active, trail, reason = self.level, self.active, self.trail, self.reason
+        now, seen, out, count, l, i = len(self.starts), set(), [], 0, None, len(trail) - 1
+        while True:
+            for q in self.because(why, l):
+                e = q >> 1
+                if level[e] and e not in seen:
+                    seen.add(e)
+                    active[e] += self.unit
+                    if level[e] == now:
+                        count += 1
+                    else:
+                        out.append(q ^ 1)
+            while trail[i] >> 1 not in seen:
+                i -= 1
+            l = trail[i]
+            i -= 1
+            count -= 1
+            if not count:
+                break
+            why = reason[l >> 1]
+        # (a literal that follows from the others is left out)
+        out = [q for q in out if reason[q >> 1] is None
+               or any(level[x >> 1] and x >> 1 not in seen for x in self.because(reason[q >> 1], q ^ 1))]
+        out.sort(key=lambda q: -level[q >> 1])
+        return [l ^ 1] + out, level[out[0] >> 1] if out else 0
+
+    def shorten(self):
+        """Leave out half of the clauses, the long and old ones."""
+        used = {id(c) for c in self.reason if type(c) is list}
+        half = len(self.learned) // 2
+        rank = sorted(range(len(self.learned)), key=lambda i: (len(self.learned[i]) > 3, i < half, len(self.learned[i])))
+        stay = set(rank[:half])
+        self.learned = [c for i, c in enumerate(self.learned) if i in stay or id(c) in used]
+        self.watch = [[] for _ in self.watch]
+        for c in self.learned:
+            self.watch[c[0]].append(c)
+            self.watch[c[1]].append(c)
+        self.most += 300
+
+    def run(self, steps):
+        """True: there is one (tails()). False: there is none. None: not known
+        after so many contradictions; the next call goes on."""
+        if self.fresh:
+            for v, row in enumerate(self.at):
+                if self.over(-self.room[v]):
+                    return False
+                for f in row:
+                    if self.value[f] is None and self.over(self.w[f >> 1] - self.room[v]):
+                        self.put(f ^ 1, v)
+            self.fresh = False
+        value, active, clock = self.value, self.active, self.clock
+        while True:
+            why = self.spread()
+            if why is not None:
+                if not self.starts:
+                    return False
+                clause, level = self.learn(why)
+                self.back(level)
+                if len(clause) > 1:
+                    self.watch[clause[0]].append(clause)
+                    self.watch[clause[1]].append(clause)
+                    self.learned.append(clause)
+                self.put(clause[0], clause)
+                self.unit *= 1.06
+                if self.unit > 1e100:
+                    active[:] = [x * 1e-100 for x in active]
+                    self.unit *= 1e-100
+                self.since += 1
+                steps -= 1
+                continue
+            if steps <= 0:
+                return None
+            if self.since >= self.pause:
+                self.since, self.pause = 0, self.pause * 1.1
+                self.back(0)
+                if len(self.learned) > self.most:
+                    self.shorten()
+                continue
+            clock()
+            best, pick = -1, None
+            for e in self.hard:
+                if active[e] > best and value[2 * e] is None:
+                    best, pick = active[e], e
+            if pick is None:
+                return True
+            self.starts.append(len(self.trail))
+            self.put(self.wish[pick], None)
+
+
+class _Prices:
+    """The same question as _Learner's, by prices: whole numbers f(e) >= 0, one
+    for each edge. A vertex can take only a set of edges that fits below its
+    cap, and earns at most the largest sum of their prices then. If all
+    vertices together can earn less than the sum of all prices there is no
+    solution, whatever the prices are: so nothing rests on how they were found.
+    (These are the dual solutions of the configuration linear program: N. Bansal
+    and M. Sviridenko, The Santa Claus problem, STOC 2006; for graphs: T.
+    Ebenlendr, M. Krcal and J. Sgall, Graph balancing: a special case of
+    scheduling unrelated parallel machines, SODA 2008.)
+
+    Good prices are found an edge at a time: with the others as they are, an
+    end begins to want the edge at some price, and between those of the two
+    ends is the best one, of which we take the middle (coordinate ascent). The
+    same numbers show what the bound becomes if the edge leaves this end or the
+    other, so an edge can often be settled at once. If that doesn't decide, the
+    search tries both ends of an edge with a high price.
+
+    A vertex with more than widest edges is left out, as if it could take them
+    all; without is then true, and only the answer False counts.
+
+    EXAMPLES::
+
+        sage: from _sage_graph import _Clock; from _sage_graph_orientation import _Prices
+        sage: over = lambda x: x >= 0
+        sage: s = _Prices(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], [4, 4, 4], over, _Clock(None)); s.run(1000), s.tails()
+        (True, [0, 1, 2])
+        sage: s = _Prices(3, [(0, 1), (1, 2), (0, 2)], [3, 2, 2], [3, 3, 3], over, _Clock(None)); s.run(1000)
+        False
+    """
+
+    widest = 14
+
+    def __init__(self, n, ends, weights, caps, over, clock):
+        self.clock, self.over = clock, over
+        self.tail = [v for pair in ends for v in pair]
+        many = [0] * n
+        for v in self.tail:
+            many[v] += 1
+        self.open = [many[a] <= self.widest and many[b] <= self.widest for a, b in ends]
+        self.without = not all(self.open)
+        self.at, self.bit = [[] for _ in range(n)], [0] * len(self.tail)  # the literals of a vertex, the heaviest edge first
+        for e in sorted(range(len(ends)), key=lambda e: -weights[e]):
+            if self.open[e]:
+                for l in (2 * e, 2 * e + 1):
+                    row = self.at[self.tail[l]]
+                    self.bit[l] = 1 << len(row)
+                    row.append(l)
+        bits = max(weights).bit_length()
+        self.price = [(w >> bits - 30 if bits > 30 else w << 30 - bits) + 1 if o else 0 for w, o in zip(weights, self.open)]
+        # gain: the sum of the open edges' prices less what the vertices can earn
+        self.gain = self.total = sum(self.price)
+        self.usual = self.total // (sum(self.open) or 1)
+        self.value = [None] * len(self.tail)
+        # the sets of open edges that a vertex can take, only those to which none can be added,
+        # what each earns, the most of it, and which sets have an edge and which don't
+        self.sets, self.earns, self.top = [None] * n, [None] * n, [0] * n
+        self.having, self.lacking = [None] * len(self.tail), [None] * len(self.tail)
+        self.trail, self.tried = [], []
+        self.queue, self.queued, self.must, self.may = [], [False] * len(ends), [], []
+        for v, row in enumerate(self.at):
+            self.place(v, self.largest(v, [weights[l >> 1] for l in row], caps[v]))
+        for v in range(n):
+            self.touch(v)
+
+    def largest(self, v, w, cap):
+        """The sets that leave v below cap and to which no edge can be added."""
+        over, found, k = self.over, [], len(w)
+        rest = [0] * (k + 1)
+        for i in reversed(range(k)):
+            rest[i] = rest[i + 1] + w[i]
+
+        def go(i, room, chosen):
+            if not over(rest[i] - room):
+                # nothing can be added: the edge left out last, the lightest
+                # one of those, was too much together with these
+                found.append(chosen | (1 << k) - (1 << i))
+                return
+            if not over(w[i] - room):
+                go(i + 1, room - w[i], chosen | 1 << i)
+            go(i + 1, room, chosen)
+        if not over(-cap):
+            go(0, cap, 0)
+        self.clock(len(found) + 1)
+        return found
+
+    def place(self, v, sets):
+        """Give v these sets. None at all: a contradiction."""
+        self.sets[v], open, price = sets, self.open, self.price
+        earns = [0] * len(sets)
+        for l in self.at[v]:
+            if open[l >> 1]:
+                b, x, k = self.bit[l], price[l >> 1], 0
+                having, lacking = self.having[l], self.lacking[l] = [], []
+                for q in sets:
+                    if q & b:
+                        having.append(k)
+                        earns[k] += x
+                    else:
+                        lacking.append(k)
+                    k += 1
+        self.earns[v] = earns
+        top = max(earns, default=0)
+        self.gain += self.top[v] - top
+        self.top[v] = top
+
+    def touch(self, v):
+        """The edges of v are to be looked at (again). One that is in none of
+        its sets has to leave the other end; one that is in all can as well
+        leave v."""
+        for l in self.at[v]:
+            e = l >> 1
+            if self.open[e]:
+                if not self.having[l]:
+                    self.must.append(l ^ 1)
+                elif not self.lacking[l]:
+                    self.may.append(l)
+                if not self.queued[e]:
+                    self.queued[e] = True
+                    self.queue.append(e)
+
+    def put(self, l):
+        """Let the edge leave the end of l; whether both ends have sets then."""
+        e, a, b = l >> 1, self.tail[l], self.tail[l ^ 1]
+        self.trail.append((l, self.sets[a], self.sets[b]))
+        self.open[e], self.value[l], self.value[l ^ 1] = False, True, False
+        self.gain -= self.price[e]
+        self.total -= self.price[e]
+        bit, rest = self.bit[l], ~self.bit[l ^ 1]
+        self.place(a, [q ^ bit for q in self.sets[a] if q & bit])
+        sets = []
+        for q in sorted({q & rest for q in self.sets[b]}, key=int.bit_count, reverse=True):
+            for other in sets:
+                if q & other == q:
+                    break
+            else:
+                sets.append(q)
+        self.place(b, sets)
+        self.clock(len(sets))
+        if not self.sets[a] or not sets:
+            return False
+        self.touch(a)
+        self.touch(b)
+        return True
+
+    def back(self, length):
+        """Undo all but the first edges put. The prices stay as they are."""
+        changed = {}
+        while len(self.trail) > length:
+            l, changed[self.tail[l]], changed[self.tail[l ^ 1]] = self.trail.pop()
+            e = l >> 1
+            self.open[e], self.value[l], self.value[l ^ 1] = True, None, None
+            self.gain += self.price[e]
+            self.total += self.price[e]
+        for v, sets in changed.items():
+            self.place(v, sets)
+        for v in changed:
+            self.touch(v)
+
+    def four(self, e):
+        """The most that the first end can earn with e and without it (e's own
+        price not counted), and the same for the second end."""
+        found = []
+        for l in (2 * e, 2 * e + 1):
+            earns, one, none = self.earns[self.tail[l]], 0, 0
+            for k in self.having[l]:
+                x = earns[k]
+                if x > one:
+                    one = x
+            for k in self.lacking[l]:
+                x = earns[k]
+                if x > none:
+                    none = x
+            one -= self.price[e]
+            found += one, none if none > one else one
+        return found
+
+    def settle(self, looks):
+        """Better prices, and all edges that they settle; whether there is a
+        contradiction. After so many looks at an edge only what is new counts."""
+        price, tail, open, earns, top = self.price, self.tail, self.open, self.earns, self.top
+        having, lacking, at = self.having, self.lacking, self.at
+        queue, queued, must, may = self.queue, self.queued, self.must, self.may
+        small, i, work = self.total // (100 * len(price)) + 1, 0, 0
+        try:
+            while True:
+                if must:
+                    l = must.pop()
+                    if open[l >> 1]:
+                        if not self.put(l):
+                            return True
+                    elif not self.value[l]:
+                        return True
+                    continue
+                if self.gain > 0:
+                    return True
+                if may:
+                    l = may.pop()
+                    if open[l >> 1]:
+                        must.append(l)
+                    continue
+                if i >= len(queue):
+                    return False
+                e = queue[i]
+                i += 1
+                queued[e] = False
+                if not open[e]:
+                    continue
+                if i == looks:
+                    small = self.total
+                l = 2 * e
+                a, b, x = tail[l], tail[l + 1], price[e]
+                # as in four(e), which this is too often to call
+                first, second = earns[a], earns[b]
+                work += len(first) + len(second)
+                a1 = a0 = b1 = b0 = 0
+                for k in having[l]:
+                    y = first[k]
+                    if y > a1:
+                        a1 = y
+                for k in lacking[l]:
+                    y = first[k]
+                    if y > a0:
+                        a0 = y
+                for k in having[l + 1]:
+                    y = second[k]
+                    if y > b1:
+                        b1 = y
+                for k in lacking[l + 1]:
+                    y = second[k]
+                    if y > b0:
+                        b0 = y
+                a1 -= x
+                b1 -= x
+                if a1 > a0:
+                    a0 = a1
+                if b1 > b0:
+                    b0 = b1
+                # what the gain is if e leaves its first or its second end
+                rest = self.gain - x + top[a] + top[b]
+                if rest - a1 - b0 > 0:
+                    must.append(l + 1)
+                if rest - b1 - a0 > 0:
+                    must.append(l)
+                if must:
+                    continue
+                more = (a0 - a1 + b0 - b1 >> 1) - x
+                if more:
+                    x += more
+                    price[e] = x
+                    self.total += more
+                    for k in having[l]:
+                        first[k] += more
+                    for k in having[l + 1]:
+                        second[k] += more
+                    a1 += x
+                    b1 += x
+                    if a1 < a0:
+                        a1 = a0
+                    if b1 < b0:
+                        b1 = b0
+                    self.gain += more + top[a] - a1 + top[b] - b1
+                    top[a], top[b] = a1, b1
+                    if not -small <= more <= small:
+                        for v in (a, b):
+                            for f in at[v]:
+                                f >>= 1
+                                if open[f] and not queued[f]:
+                                    queued[f] = True
+                                    queue.append(f)
+        finally:
+            for e in queue[i:]:
+                queued[e] = False
+            queue.clear()
+            must.clear()
+            may.clear()
+            self.clock(i + 1)
+            self.work += work + 100
+
+    def run(self, work):
+        """As _Learner's, but by the sets looked at."""
+        self.work = 0
+        while True:
+            if not all(self.sets) or self.settle(max(300, 0 if self.tried else 20 * len(self.price))):
+                if not self.tried:
+                    return False
+                length, l = self.tried.pop()
+                self.back(length)
+                self.must.append(l ^ 1)
+                continue
+            left = [e for e, o in enumerate(self.open) if o]
+            if not left:
+                return True
+            if 0 < self.total < self.usual * len(left) >> 3:  # (small prices would be too coarse)
+                more = self.usual * len(left) // self.total + 1
+                self.price = [x * more for x in self.price]
+                self.earns = [[x * more for x in row] for row in self.earns]
+                self.top = [x * more for x in self.top]
+                self.gain *= more
+                self.total *= more
+            best = None
+            for e in left:
+                a1, a0, b1, b0 = self.four(e)
+                x, a, b = self.price[e], self.tail[2 * e], self.tail[2 * e + 1]
+                p, q = self.top[a] + self.top[b] - x - a1 - b0, self.top[a] + self.top[b] - x - b1 - a0
+                worth = x - max(p, q)
+                if best is None or worth > best:
+                    best, l = worth, 2 * e + (p > q)
+            self.tried.append((len(self.trail), l))
+            self.must.append(l)
+            if self.work > work:  # (each call gets at least one step on)
+                return None
+
+    def tails(self):
+        """As _Learner's; not if some edges were left out."""
+        return [self.tail[2 * e + (not x)] for e, x in enumerate(self.value[::2])]
+
+
 class _Loads:
-    """The search for an orientation of weighted edges, one component of a
-    graph at a time, in which the largest load, the sum of the weights that
-    leave a vertex, is less than a bound. less compares two weights.
+    """The search in one component: ends, and weights of any sign, the
+    heaviest (without sign) first. less compares two sums, whole says whether
+    the weights are whole numbers, near is _Learner's.
+
+    An edge of negative weight w that leaves a is the same as w at both ends
+    for certain, and an edge of weight -w that leaves b. So the search has
+    only weights that are not negative, and base[v] is what v has anyway.
 
     EXAMPLES::
 
         sage: from _sage_graph import _Clock; from _sage_graph_orientation import _Loads
-        sage: search = _Loads(3, [(0, 1), (1, 2)], [3, 2], lambda x, y: x < y, True, _Clock(None))
+        sage: search = _Loads(3, [(0, 1), (1, 2)], [3, 2], lambda x, y: x < y, True, 0, _Clock(None))
         sage: search.loads(search.below(4)), search.below(3) is None
-        ([3, 2, 0], True)
+        ([3, 0, 2], True)
     """
 
-    def __init__(self, n, ends, weights, less, whole, clock):
-        self.n, self.ends, self.weights, self.less = n, ends, weights, less
-        self.whole, self.clock = whole, clock
-        self.at = [[] for _ in range(n)]
-        for e, (a, b) in enumerate(ends):
-            self.at[a].append(e)
-            self.at[b].append(e)
+    def __init__(self, n, ends, weights, less, whole, near, clock):
+        self.n, self.ends, self.weights, self.less, self.whole, self.clock = n, ends, weights, less, whole, clock
+        self.base, self.turned = [0] * n, [bool(less(w, 0)) for w in weights]
+        for (a, b), w, turned in zip(ends, weights, self.turned):
+            if turned:
+                self.base[a] += w
+                self.base[b] += w
+        self.size = [-w if turned else w for w, turned in zip(weights, self.turned)]
+        self.random = 1  # (its own numbers: the same answer each time)
+        self.learner = _Learner(n, ends, self.size, None if whole else less, near, clock)
 
     def largest(self, values):
         values = iter(values)
@@ -292,9 +900,13 @@ class _Loads:
 
     def loads(self, tails):
         load = [0] * self.n
-        for e, v in enumerate(tails):
-            load[v] = load[v] + self.weights[e]
+        for v, w in zip(tails, self.weights):
+            load[v] = load[v] + w
         return load
+
+    def other(self, tails):
+        """From the edges as they are to those with positive weights, or back."""
+        return [a + b - v if turned else v for (a, b), v, turned in zip(self.ends, tails, self.turned)]
 
     def first(self):
         """A good orientation: each edge, the heaviest first, leaves the end
@@ -315,127 +927,127 @@ class _Loads:
                     tails[e], load[v], load[w], changed = w, x, y, True
             if not changed:
                 break
-        return tails
+        return self.keep(self.other(tails))
 
-    def below(self, bound):
+    def keep(self, tails):
+        """This orientation for the edges as they are; the next search starts
+        from it."""
+        self.learner.back(0)  # (which sets wishes too)
+        self.learner.wish = [2 * e + (v == b) for e, ((_, b), v) in enumerate(zip(self.ends, tails))]
+        return self.other(tails)
+
+    def walk(self, caps, steps):
+        """Look for an orientation that keeps to the caps by turning single
+        edges away from vertices that have too much, each time the one that
+        leaves the least too much in all, but not one turned shortly before
+        (tabu search: F. Glover, ORSA J. Computing 1, 1989). It may find none
+        though there is one. For whole numbers only, and caps from 0 on."""
+        ends, size = self.ends, self.size
+        load, rows = [-c for c in caps], [set() for _ in caps]
+        tails = [self.learner.tail[l] for l in self.learner.wish]
+        for e, v in enumerate(tails):
+            load[v] += size[e]
+            rows[v].add(e)
+        over = [v for v, x in enumerate(load) if x > 0]
+        spot, rest, random = {v: i for i, v in enumerate(over)}, [0] * len(ends), self.random
+        for now in range(steps):
+            if not over:
+                return tails
+            if not now & 255:
+                self.clock(256)
+            random = random * 1103515245 + 12345 & 0x7fffffff
+            v = over[(random >> 8) % len(over)]
+            much, best, late = load[v], None, None
+            for e in rows[v]:
+                a, b = ends[e]
+                u, x = b if v == a else a, size[e]
+                y = load[u]
+                more = x if y > 0 else y + x if y + x > 0 else 0
+                more -= x if x < much else much
+                if rest[e] <= now:
+                    if best is None or more < best:
+                        best, pick, to = more, e, u
+                elif best is None and (late is None or rest[e] < late):
+                    late, pick, to = rest[e], e, u
+            x = size[pick]
+            rows[v].discard(pick)
+            rows[to].add(pick)
+            tails[pick] = to
+            load[v] -= x
+            load[to] += x
+            rest[pick] = now + 4 + (random >> 16) % 8
+            if load[v] <= 0:
+                i, u = spot.pop(v), over.pop()
+                if u != v:
+                    over[i], spot[u] = u, i
+            if load[to] > 0 and to not in spot:
+                spot[to] = len(over)
+                over.append(to)
+        self.random = random
+        return None
+
+    def parts(self):
+        """The parts into which the edges fall that _Learner has not settled at
+        once: the edges, the vertices, and _Prices for each."""
+        s = self.learner
+        s.back(0)
+        head = list(range(self.n))
+
+        def find(v):
+            while head[v] != v:
+                head[v] = v = head[head[v]]
+            return v
+        hard = [e for e in s.hard if s.value[2 * e] is None]
+        for e in hard:
+            a, b = self.ends[e]
+            head[find(a)] = find(b)
+        rows, parts = {}, []
+        for e in hard:
+            rows.setdefault(find(self.ends[e][0]), []).append(e)
+        for row in rows.values():
+            number = {}
+            for e in row:
+                for v in self.ends[e]:
+                    number.setdefault(v, len(number))
+            ends = [(number[a], number[b]) for a, b in (self.ends[e] for e in row)]
+            parts.append((row, list(number), _Prices(
+                len(number), ends, [self.size[e] for e in row], [s.room[v] for v in number], s.over, self.clock)))
+        return parts
+
+    def below(self, bound, short=False):
         """An orientation with every load less than bound, or None if there is
-        none.
-
-        low[v] is the load that v has at least: the weights already sure to
-        leave it, and all negative ones of its open edges. It never falls
-        along a branch of the search, so a vertex that reaches the bound ends
-        the branch, and an edge that would take it there leaves its other end.
-        """
-        less, weights, ends = self.less, self.weights, self.ends
-        m = len(ends)
-        tails, low, positive = [None] * m, [0] * self.n, [0] * self.n
-        for e, (a, b) in enumerate(ends):
-            into = low if less(weights[e], 0) else positive
-            into[a] = into[a] + weights[e]
-            into[b] = into[b] + weights[e]
-        if any(not less(x, bound) for x in low):
-            return None
-        done = []  # (edge, its first choice?, what low, positive and spare were before)
-
-        def share(v):
-            """Twice what v can take of its open edges, less their sum."""
-            gap = bound - low[v]
+        none; False if a short search doesn't find out."""
+        s, caps = self.learner, [bound - x for x in self.base]
+        s.start(caps)
+        answer = s.run(10)
+        if answer is None:
+            parts, steps, tails = self.parts(), 25, s.tails()
+        while answer is None:
             if self.whole:
-                gap -= 1
-            return 2 * gap - positive[v] if less(gap, positive[v]) else positive[v]
-
-        # The open edges fit only if the sum of what the vertices can take is
-        # not less than theirs, that is, if spare, the sum of the shares, is
-        # not negative (each open weight is in positive twice).
-        spare = 0
-        for v in range(self.n):
-            spare = spare + share(v)
-
-        def settle(e, v, free):
-            """Let e leave v, and then every edge that has no choice left."""
-            nonlocal spare
-            todo = [(e, v, free)]
-            while todo:
-                e, v, free = todo.pop()
-                if tails[e] is not None:
-                    if tails[e] != v:
-                        return False
-                    continue
-                self.clock()
-                (a, b), w = ends[e], weights[e]
-                done.append((e, free, low[a], low[b], positive[a], positive[b], spare))
-                tails[e] = v
-                spare = spare - share(a) - share(b)
-                if less(w, 0):
-                    # the other end cannot count on it any longer
-                    x = b if v == a else a
-                    low[x] = low[x] - w
-                else:
-                    x = v
-                    low[v] = low[v] + w
-                    positive[a], positive[b] = positive[a] - w, positive[b] - w
-                spare = spare + share(a) + share(b)
-                if not less(low[x], bound):
-                    return False
-                for f in self.at[x]:
-                    if tails[f] is None:
-                        a, b = ends[f]
-                        other, w = b if a == x else a, weights[f]
-                        if less(w, 0):
-                            if not less(low[x] - w, bound):
-                                todo.append((f, x, False))
-                        elif not less(low[x] + w, bound):
-                            todo.append((f, other, False))
-            return True
-
-        def back():
-            """Undo down to the last free choice, and take the other end."""
-            nonlocal spare
-            while done:
-                e, free, x, y, p, q, spare = done.pop()
-                (a, b), v = ends[e], tails[e]
-                tails[e], low[a], low[b], positive[a], positive[b] = None, x, y, p, q
-                if free:
-                    return e, (b if v == a else a), False
-            return None
-
-        # what is forced from the start
-        step = None
-        for e, (a, b) in enumerate(ends):
-            w = weights[e]
-            for x, other in ((a, b), (b, a)):
-                if tails[e] is None:  # (the first end may have settled it)
-                    if less(w, 0):
-                        if not less(low[x] - w, bound) and not settle(e, x, False):
-                            return None
-                    elif not less(low[x] + w, bound) and not settle(e, other, False):
-                        return None
-        e = 0  # (the edges before the last free choice are settled)
-        while True:
-            self.clock()
-            if step is None:
-                if less(spare, 0):
-                    step = back()
-                    if step is None:
-                        return None
-                    e = step[0]
-                else:
-                    while e < m and tails[e] is not None:
-                        e += 1
-                    if e == m:
-                        return tails
-                    a, b = ends[e]
-                    v = b if less(low[b], low[a]) else a
-                    if less(weights[e], 0):
-                        v = a if v == b else b
-                    step = (e, v, True)
-            if settle(*step):
-                step = None
-            else:
-                step = back()
-                if step is None:
+                found = self.walk([x - 1 for x in caps], 40 * steps)
+                if found:
+                    return self.keep(found)
+            left = []
+            for part in parts:
+                row, vertices, prices = part
+                found = None if prices is None else prices.run(8000 * steps)
+                if found is False:
                     return None
-                e = step[0]
+                if not found:
+                    left.append(part)
+                elif prices.without:  # (not a solution: only _Learner can tell)
+                    left.append((row, vertices, None))
+                else:
+                    for e, v in zip(row, prices.tails()):
+                        tails[e] = vertices[v]
+            parts = left
+            if not parts:
+                return self.keep(tails)
+            if short:
+                return False
+            steps *= 2
+            answer = s.run(2 * steps)
+        return self.keep(s.tails()) if answer else None
 
 
 def _least_load(n, ends, weights, tick=None):
@@ -464,10 +1076,11 @@ def _least_load(n, ends, weights, tick=None):
         common = math.lcm(*(q for _, q in ratios))
         weights = [p * (common // q) for p, q in ratios]
         unit = math.gcd(*weights) or 1
-        weights, less, whole = [w // unit for w in weights], operator.lt, True
+        weights, less, near = [w // unit for w in weights], operator.lt, 0
+        whole = True
     except TypeError:
         whole = False
-        weights, less = _sums_as_ints(weights)
+        weights, less, near = _sums_as_ints(weights)
     same = all(not less(w, weights[0]) and not less(weights[0], w) for w in weights)
     if same and less(0, weights[0]):
         return _least_outdegree(n, ends, tick)
@@ -495,7 +1108,7 @@ def _least_load(n, ends, weights, tick=None):
             for v in ends[e]:
                 number.setdefault(v, len(number))
         search = _Loads(len(number), [(number[a], number[b]) for a, b in (ends[e] for e in part)],
-                        [weights[e] for e in part], less, whole, clock)
+                        [weights[e] for e in part], less, whole, near, clock)
         found = search.first()
         tasks.append((search.largest(search.loads(found)), len(tasks), part, list(number), search, found))
     # the worst component first: the others need not be better than it is
@@ -506,15 +1119,25 @@ def _least_load(n, ends, weights, tick=None):
         for w in weight:
             total = total + w
         plain = not any(less(w, 0) for w in weight)
-        while True:
-            # no orientation is better than the mean load, the heaviest edge
-            # or what another component needs
-            if needed is not None and not less(needed, value):
-                break
-            if plain and not less(weight[0], value):
-                break
-            if less((value - 1) * search.n, total) if whole else not less(total, value * search.n):
-                break
+        # no orientation is better than the mean load, the heaviest edge or what
+        # another component needs
+        least = [x for x in (needed, weight[0] if plain else None) if x is not None]
+        if whole:
+            least = max(least + [-(-total // search.n)])
+            # first the bounds that are settled at once, by halves
+            low = least
+            for _ in range(20):
+                if value - low < 2:
+                    break
+                middle = (low + value) // 2
+                better = search.below(middle + 1, True)
+                if better:
+                    found, value = better, max(search.loads(better))
+                else:
+                    low = middle + 1
+                    if better is None:
+                        least = low
+        while (least < value) if whole else less(total, value * search.n) and all(less(x, value) for x in least):
             better = search.below(value)
             if better is None:
                 break

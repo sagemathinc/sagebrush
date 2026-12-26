@@ -1,4 +1,34 @@
 {
+ "lib/_sage_graph_orientation.py :: _Learner.over :: \"\"\"Whether what exceeds a cap by x is too much.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices :: cap, and earns at most the largest sum of their prices then. If all #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: \"\"\"The sets that leave v below cap and to which no edge can be added.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: def largest(self, v, w, cap): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: go(0, cap, 0) #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
+ "lib/_sage_graph_orientation.py :: _Prices.largest :: if not over(-cap): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "the load a vertex may have in the search for the least one; no limit on a computation"
+ },
  "lib/_sage_graph_orientation.py :: _finite_weights :: raise NotImplementedError(\"weights that are too large for our real numbers cannot be compared\") #0": {
   "class": "coverage",
   "owner": "Sage graphs",
