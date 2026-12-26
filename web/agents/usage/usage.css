@@ -1,0 +1,46 @@
+.win .use-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; }
+.win .use-ranges { display: flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card); }
+.win .use-ranges button { border: 0; background: none; padding: 5px 11px; font-size: 13px; }
+.win .use-ranges button + button { border-left: 1px solid var(--line); }
+.win .use-ranges button:hover { background: var(--side); }
+.win .use-ranges button[aria-pressed="true"] { background: #e2ded2; font-weight: 600; }
+.win .use-ranges button:focus-visible { outline-offset: -2px; }
+.win .use-place { margin-left: auto; font: inherit; font-size: 13px; max-width: 220px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+.win .use-head { margin-top: 14px; }
+.win .use-big { font-size: 30px; line-height: 1.2; font-weight: 650; }
+/* (its lines are kept from the start: what's under them stays where it is as they fill) */
+.win .use-sub { color: var(--muted); font-size: 13.5px; min-height: 2.9em; }
+.win .use-not { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13px; }
+.win .use-line { font-size: 13.5px; min-height: 1.45em; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.win .use-plot { position: relative; height: 132px; padding-left: 52px; border-radius: 2px; touch-action: pan-y; }
+.win .use-plot:focus-visible { outline: 2px solid var(--accent2); outline-offset: 6px; }
+.win .use-grid { position: absolute; left: 52px; right: 0; border-top: 1px solid var(--line); }
+.win .use-grid span { position: absolute; right: 100%; padding-right: 8px; transform: translateY(-50%); font-size: 11.5px; line-height: 1; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.win .use-cols { position: relative; display: flex; height: 100%; gap: 2px; }
+.win .use-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.win .use-bar { display: block; width: 100%; max-width: 24px; background: #2a78d6; border-radius: 4px 4px 0 0; }
+.win .use-col.on { background: linear-gradient(#0000000d, #0000000d); } .win .use-col.on .use-bar { background: #1c5cab; }
+.win .use-days { display: flex; gap: 2px; padding-left: 52px; margin-top: 5px; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--muted); }
+.win .use-days span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.win .use-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.win .use-table :is(th, td) { text-align: right; padding: 5px 0 5px 14px; font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); }
+.win .use-table tr > :first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
+.win .use-table th { color: var(--muted); font-size: 12.5px; }
+.win .use-table tbody tr:last-child td { border-bottom: 0; }
+.win .use-table small { color: var(--muted); font-size: 12.5px; }
+.win .use-table.chats { table-layout: fixed; } .win .use-table.chats :is(th, td) { width: 96px; overflow: hidden; text-overflow: ellipsis; } .win .use-table.chats tr > :first-child { width: auto; white-space: nowrap; }
+.win .use-chat { border: 0; background: none; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.win .use-chat:hover { text-decoration-color: currentColor; }
+.win .use-gone { color: var(--muted); }
+.win section > .btn { margin-top: 8px; }
+.win .use-foot { display: flex; align-items: flex-end; gap: 16px; margin-top: 16px; }
+.win .use-foot .btn { flex: none; }
+.win .use-note { margin: 0; flex: 1; color: var(--muted); font-size: 12.5px; }
+.win .use-note a { color: inherit; }
+@media (max-width: 600px) {
+  .win .use-ranges { flex: 1 1 100%; } .win .use-ranges button { flex: 1 1 auto; min-height: 40px; padding: 5px 6px; }
+  .win .use-place { flex: 1; max-width: none; min-height: 40px; margin: 0; }
+  .win .use-table :is(th, td) { padding-left: 8px; font-size: 13px; } .win .use-table.chats :is(th, td) { width: 72px; }
+  .win .use-foot { flex-direction: column; align-items: stretch; }
+}
+@media (forced-colors: active) { .win .use-bar { background: CanvasText; } }

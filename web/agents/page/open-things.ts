@@ -1,22 +1,26 @@
 // What the person has open or running besides their agents' turns, for the Activity window (page/activity.ts): the
-// notebooks with a kernel started, here, in this browser's other tabs and on each host; and the whiteboards open beside a
-// chat or in Files, and those of other tabs whose code runs or has. Each is shown where it is with Open, and stopped
-// there: what another tab has can be stopped, not shown. Asked while the window is open; nothing of it is kept.
+// notebooks with a kernel started, here, in this browser's other tabs and on each host; the terminals of each host; and
+// the whiteboards open beside a chat or in Files, and those of other tabs whose code runs or has. Each is shown where it
+// is with Open, and ended there: a terminal another of the person's browsers opened can be ended here, never looked into,
+// and what another tab has can be stopped, not shown. Asked while the window is open; nothing of it is kept.
 import { answerPresence, endPresence, gatherPresence, type KernelEnd, type Proc } from "../../shell/presence";
-import { hostRecords } from "../../workspace/hostlink/hosts";
 import { locations } from "../../workspace/locations";
 import type { Thing } from "../activity/view";
 import type { Answer } from "../window/computers";
 import { leaveBoard } from "./board";
 import { toast } from "./dom";
 import { FILES, fileMode, goHome, showChat } from "./home";
+import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
+import { ourHosts } from "./host-live";
 import { openLocationFile } from "./location-file";
 import { closedOf, hostKey, renderArtifacts, runningNotebooks } from "./pane";
 import { session, state } from "./session";
 import { hostAgents, hosts, setOpenArtifact } from "./state";
 
 type Call = <T>(host: string, method: string, params?: unknown) => Promise<Answer<T>>;
+type Term = { id: string; run?: string; kind: string; since: number; attached: number; mine: boolean; device: string; folder?: string };
+const isTerm = (t: Term) => [t?.id, t?.kind, t?.device].every((x) => typeof x === "string") && [t.since, t.attached].every(Number.isFinite);
 type Kernel = { id: string; path: string; running: boolean };
 const isKernel = (k: Kernel) => typeof k?.id === "string" && typeof k.path === "string";
 const last = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "/";
@@ -26,15 +30,18 @@ const ENDS: Record<KernelEnd, string> = { Stop: "Stops the running cell. Variabl
 const CHANGED = "It has changed since. Look again.";
 
 export function openThings(o: { call: Call; changed: () => void }) {
-  const kernels = new Map<string, Kernel[]>(), homes = new Map<string, string>();
+  const kernels = new Map<string, Kernel[]>(), terms = new Map<string, (Term & { at: number })[]>(), homes = new Map<string, string>();
   let looks = 0, tabs: Proc[] = [];
   /** The hosts asked anew. One that can't be asked now, or is too old to say: nothing of it is listed. */
   async function look() {
     const n = ++looks;
-    await Promise.all([gatherPresence(() => []).then((r) => { if (n === looks) tabs = r.procs.filter((p) => (p.kind === "notebook" || p.kind === "board") && typeof p.kernel?.key === "string"); }), ...hostRecords().map(async (r) => {
-      const k = await o.call<{ kernels?: unknown }>(r.id, "kernel.list");
+    await Promise.all([gatherPresence(() => []).then((r) => { if (n === looks) tabs = r.procs.filter((p) => (p.kind === "notebook" || p.kind === "board") && typeof p.kernel?.key === "string"); }), ...(ourHosts() ?? []).map(async (r) => {
+      const [k, t] = await Promise.all([o.call<{ kernels?: unknown }>(r.id, "kernel.list"), o.call<{ now?: number; terminals?: unknown }>(r.id, "term.list")]);
       if (n !== looks) return;
       kernels.set(r.id, "ok" in k && Array.isArray(k.ok.kernels) ? (k.ok.kernels as Kernel[]).filter(isKernel).slice(0, MOST) : []);
+      // (by this browser's clock, and as it was said first: an answer a little slower doesn't move it)
+      const had = terms.get(r.id) ?? [], late = "ok" in t && Number.isFinite(t.ok.now) ? Date.now() - t.ok.now! : 0;
+      terms.set(r.id, "ok" in t && Array.isArray(t.ok.terminals) ? (t.ok.terminals as Term[]).filter(isTerm).slice(0, MOST).map((x) => ({ ...x, at: had.find((y) => y.id === x.id && y.device === x.device && y.since === x.since)?.at ?? x.since + late })) : []);
     })]);
     if (n === looks) o.changed();
   }
@@ -73,7 +80,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
       })),
       // (those no page has open here: their browser was closed, or it's another browser of the person's. They can only be
       //  ended, whichever browser started them)
-      ...hostRecords().flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id)).map((k) => thing(`${r.id}/${k.id}`, last(k.path), k.running, r.name, {
+      ...(ourHosts() ?? []).flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id)).map((k) => thing(`${r.id}/${k.id}`, last(k.path), k.running, r.name, {
         async show() {
           const loc = locations().find((l) => l.id === `machine:${r.id}`), path = loc ? inHome(await homeOf(r.id), k.path) : null;
           if (!loc || !path) return toast("That notebook can't be opened now: its host isn't connected.", 5000);
@@ -84,6 +91,22 @@ export function openThings(o: { call: Call; changed: () => void }) {
       }))),
       ...elsewhere("notebook"),
     ];
+  }
+  function terminals(): Entry[] {
+    return (ourHosts() ?? []).flatMap((r) => (terms.get(r.id) ?? []).map((t): Entry => {
+      const shell = t.id === "main", signIn = t.kind === "sign-in", folder = t.mine ? t.folder : undefined;
+      return {
+        key: `terminal ${r.id}/${t.device}/${t.id}`, kind: "Terminals", title: shell ? "Shell" : signIn ? "Sign-in" : folder ? `Shell in ${last(folder)}` : "Shell in a folder",
+        words: `on ${r.name}${shell || t.mine ? "" : ", in another browser"}`, at: t.at,
+        stop: { label: "End", title: signIn ? "Stops the sign-in." : "Ends the shell, and what runs in it.", sure: signIn ? "Stop this sign-in?" : `End ${folder ? `the shell in ${last(folder)}` : "this shell"} on ${r.name}? What runs in it stops.` },
+        // (another browser's own is its alone: it can only be ended)
+        ...(shell ? { open: true, show: () => openHostShell(r) } : folder ? { open: true, async show() {
+          const at = inHome(await homeOf(r.id), folder);
+          if (at) openHostTerminal(r, t.id, at); else toast(`That terminal can't be opened now: ${r.name} isn't connected.`, 5000);
+        } } : {}),
+        async end() { const a = await o.call<{ ended: boolean }>(r.id, "term.end", { id: t.id, device: t.device, ...(t.run ? { run: t.run } : {}) }); return "no" in a ? a.no : a.ok.ended ? null : "It had ended already."; },
+      };
+    }));
   }
   /** What another tab of this browser runs, or has run: a notebook, or a whiteboard's code. */
   const elsewhere = (kind: Proc["kind"]): Entry[] => {
@@ -120,7 +143,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
     if (m && how === "Shut down" && !m.running) { m.h.nb!.stopKernel(); return true; }
     return false;
   });
-  const all = (): Entry[] => [...notebooks(), ...boards()];
+  const all = (): Entry[] => [...notebooks(), ...terminals(), ...boards()];
   return {
     look,
     list: (): Thing[] => all().map(({ show: _, end: __, here: ___, ...t }) => t),
@@ -128,12 +151,12 @@ export function openThings(o: { call: Call; changed: () => void }) {
     running: () => notebooks().filter((x) => x.on && !x.key.startsWith("notebook tab ")).length,
     any: () => all().length > 0,
     open: (key: string) => void all().find((x) => x.key === key)?.show?.(),
-    /** what went wrong, if anything did */
+    /** what went wrong, if anything did. `label`: the button's, as it was pressed: one that says something else by now (the
+     *  cell ended as Stop was pressed: it would shut its kernel down) does nothing */
     async stop(key: string, label: string): Promise<string | null> {
       const x = all().find((y) => y.key === key);
       if (!x?.end) return "It isn't there any more.";
-      // (a cell that has just ended: Stop isn't Shut down)
-      if (x.stop?.label !== label) return CHANGED;
+      if (x.stop?.label !== label) return label === "Stop" ? "It had stopped already." : label === "Shut down" ? "It runs a cell now, so it wasn't shut down." : CHANGED;
       const no = await x.end();
       // (its button waits for what a host or another tab says it has now)
       const looked = look();

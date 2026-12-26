@@ -221,6 +221,9 @@ export function mountSideToggle() {
   };
   new MutationObserver(back).observe(document.body, { attributeFilter: ["class"] });
   small.addEventListener("change", back);
+  // (open over the page, a press beside it closes it, and does nothing else there)
+  const side = document.querySelector<HTMLElement>("nav.side");
+  side?.addEventListener("click", (ev) => { if (ev.target === side && ev.clientX >= side.getBoundingClientRect().right) document.body.classList.remove("nav-open"); });
   addEventListener("keydown", (ev) => {
     if (ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "b") return;
     if ((ev.target as HTMLElement | null)?.closest?.("[contenteditable=''],[contenteditable='true']")) return;

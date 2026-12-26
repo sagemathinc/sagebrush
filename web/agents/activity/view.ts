@@ -13,30 +13,30 @@ import type { Answer } from "../window/computers";
 import type { Activity, Budget, Host, Item, Proposal, Spec } from "./data";
 import { asleep, awaits, ended, resting } from "./data";
 import { folded, lineDiff } from "./diff";
-import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
+import { ago, cut, el, type Kid, makeWindow, plural, type Props, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string; /** the turn there, as that computer lists it */ turn?: string };
-/** Something the person has open, or that runs: a notebook or a whiteboard. */
+/** Something the person has open, or that runs: a notebook, a terminal, a whiteboard. */
 export type Thing = {
-  key: string; kind: "Notebooks" | "Whiteboards"; title: string;
-  /** what it does and where, in words; the chat it's beside */
-  words: string; chat?: string;
+  key: string; kind: "Notebooks" | "Terminals" | "Whiteboards"; title: string;
+  /** what it does and where, in words; the chat it's beside; since when */
+  words: string; chat?: string; at?: number;
   /** a dot: it runs now, or doesn't (none: it isn't said) */
   on?: boolean;
   open?: true;
-  /** ends what runs in it */
-  stop?: { label: string; title: string };
+  /** ends it, or what runs in it; `sure`: asked first */
+  stop?: { label: string; title: string; sure?: string };
 };
-const KINDS: Thing["kind"][] = ["Notebooks", "Whiteboards"];
+const KINDS: Thing["kind"][] = ["Notebooks", "Terminals", "Whiteboards"];
 /** how many of one kind are shown before "more" */
 const FEW = 5;
 export type ViewOptions = {
   activity: Activity;
-  /** the notebooks and whiteboards there are */
+  /** the notebooks, terminals and whiteboards there are */
   things: () => Thing[];
   openThing: (key: string) => void;
-  /** what went wrong, if anything did */
+  /** what went wrong, if anything did; `label`: its button's words as they were pressed */
   stopThing: (key: string, label: string) => Promise<string | null>;
   /** the hosts asked anew which of them there are */
   look: () => void;
@@ -51,14 +51,16 @@ export type ViewOptions = {
   tokens: (code: string, language: string) => [string, string][];
 };
 /** A run of a sensor's, as its computer keeps it. */
-type Run = { at: number; ms: number; woke: boolean; summary?: string; error?: string; by?: "person" };
+type Run = { at: number; ms: number; woke: boolean; summary?: string; error?: string; by?: "person"; fresh?: true };
 type Approved = { sha: string; at: number; spec: Spec };
 export type Where = { host: string; conversation: string };
 export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
-/** When a run comes, in this browser's time, on the clock that schedules are written in. */
-const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** When a run comes, in this browser's time, on the clock that schedules are written in; its year, if that isn't this one. */
+const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** What wakes an agent, in words: a time of a wake at one, which its computer says in UTC, in this browser's. */
+const whatOf = (i: Item) => i.what.replace(/^at (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC\b/, (_, d, t) => `at ${runAt(Date.parse(`${d}T${t}Z`))}`);
 /** Whether a schedule's words are of another time zone than this browser's. */
 const elsewhere = (words: string) => { const z = /\(([\w+\-/:]+)\)$/.exec(words)?.[1]; return !!z && z !== Intl.DateTimeFormat().resolvedOptions().timeZone; };
 
@@ -137,11 +139,13 @@ export function mountActivity(o: ViewOptions): View {
     pre.append(...whole(parts.map((x) => x[1]).join("") === text ? parts : [["", text]]));
     return pre;
   }
+  /** What each of its new sessions is told to do. */
+  const told = (id: string, s: Spec): Node[] => (s.fresh ? [el("div", "act-cap", {}, "What each new session is told"), el("pre", "win-code", { tabIndex: 0, "data-scroll": `told ${id}`, "aria-label": "The whole instructions" }, ...whole([["", s.fresh.instructions]]))] : []);
   /** What a new version changes in the one approved: its fields, then its lines, those that stay counted. */
   function changes(before: Approved, p: Proposal): Kid[] {
     const a = before.spec, b = p.spec, dl = el("dl", ""), f = (k: string, x: string, y: string) => { if (x !== y) dl.append(el("dt", "", {}, k), el("dd", "", {}, ...whole([["", x || "nothing"]]), " → ", ...whole([["", y || "nothing"]]))); };
     const said = (s: Spec) => { try { return describeSchedule(s.schedule); } catch { return JSON.stringify(s.schedule); } };
-    f("Title", a.title, b.title); f("Kind", a.kind, b.kind);
+    f("Title", a.title, b.title); f("Kind", a.kind, b.kind); f("In a new session", a.fresh?.instructions ?? "", b.fresh?.instructions ?? "");
     // (a prompt has none of these: they go with the script, or come with it)
     const own = (s: Spec) => (s.kind === "script" ? [s.purpose, s.language, `${s.timeout_seconds} s`] : ["", "", ""]), [x, y] = [own(a), own(b)];
     ["What for", "Language", "Time limit"].forEach((k, i) => f(k, x[i], y[i]));
@@ -171,13 +175,13 @@ export function mountActivity(o: ViewOptions): View {
     const lines = text.replace(/\n$/, "").split("\n").length, hidden = p.invisible.n, seen = written(text).filter((x) => x.hidden).length;
     card.append(
       el("p", "act-warn", {}, s.kind === "script"
-        ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can wake ${agent}. What it starts in the background can go on after its time limit.`
-        : `If you approve it, this prompt is sent to ${agent} on ${h.name} by itself. Each time starts a turn on your account.`),
+        ? `If you approve it, this ${s.language} script runs by itself on ${h.name}, as you, with your files there, and it can ${s.fresh ? `start a new session of ${agent}, on your account` : `wake ${agent}`}. What it starts in the background can go on after its time limit.`
+        : `If you approve it, this prompt is sent to ${s.fresh ? `a new session of ${agent}` : agent} on ${h.name} by itself. Each time starts a turn on your account.`),
       ...(p.replaces ? [el("p", "act-note", {}, old ? `This is a new version of one you approved, which is paused: ${old}. Approving this one starts it again, on the schedule below; if you decline, the old one stays, paused.` : "This is a new version of one you approved. The old one stays as it is until you approve this one, and if you decline.")] : []),
       facts,
       ...(seen || hidden ? [el("p", "act-warn", {}, `${plural(Math.max(seen, hidden), "character")} in it ${Math.max(seen, hidden) === 1 ? "doesn't" : "don't"} show. ${seen >= hidden ? "They're written out below, like U+202E." : `${h.name} found them at ${p.invisible.marks.map((m) => `line ${m.line} (${m.code})`).join(", ")}.`}`)] : []),
       ...(held?.approved ? changes(held.approved, p) : held?.no ? [!held.old && el("p", "act-note", {}, `What changes can't be shown: ${held.no}`)] : []).filter((x): x is Node | string => !!x),
-      el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p.id, s),
+      el("div", "act-cap", {}, `The whole ${s.kind}, ${plural(lines, "line")}`), codeOf(p.id, s), ...told(p.id, s),
       el("div", "act-acts", {},
         button(p.replaces ? "Approve the new version" : "Approve", `yes ${key}`, (e) => { if (e.isTrusted) return ask(h.id, `yes ${key}`, "sensor.approve", { id: p.id, sha: p.sha }, () => { reading = null; return `Approved “${s.title}”.`; }, `yes ${key} ${p.sha}`); }, "btn primary", { disabled: !h.on || busy.has(`yes ${key}`) }),
         decline, button("Close", `shut ${key}`, () => { reading = null; draw(); })));
@@ -236,7 +240,7 @@ export function mountActivity(o: ViewOptions): View {
     const rows = [...per].map(([conversation, l]) => ({ conversation, l, n: wakes(l) })).sort((a, b) => b.n - a.n || b.l.length - a.l.length).map(({ conversation, l, n }) => {
       const bad = l.filter(failing).length, no = l.filter((i) => asleep(h, i)).length, can = l.length - no, title = titleOf(h.id, conversation);
       const b = button("", `chat ${h.id}/${conversation}`, () => { go({ host: h.id, conversation }); }, "act-row");
-      b.append(el("span", "act-t", {}, title), el("span", "act-when", {}, bad > 0 && el("span", "bad", {}, `${bad} failing`), bad > 0 && " · ", [no ? `${no} paused` : "", l.length === 1 ? cut(l[0].what, 50) : can ? `${can} can wake it` : "", n ? `${plural(n, "wake")} in 24 hours` : ""].filter(Boolean).join(" · ")));
+      b.append(el("span", "act-t", {}, title), el("span", "act-when", {}, bad > 0 && el("span", "bad", {}, `${bad} failing`), bad > 0 && " · ", [no ? `${no} paused` : "", l.length === 1 ? cut(whatOf(l[0]), 50) : can ? `${can} can wake it` : "", n ? `${plural(n, "wake")} in 24 hours` : ""].filter(Boolean).join(" · ")));
       return b;
     });
     return el("section", `act-host${h.on ? "" : " off"}`, { "data-host": h.id },
@@ -253,8 +257,8 @@ export function mountActivity(o: ViewOptions): View {
     // (it ran again since: its runs read again)
     if (r.what === "runs" && h.on && r.of !== (i.last?.at ?? 0)) queueMicrotask(() => { if (read === r) void look(h.id, i.id, "runs", i.last?.at ?? 0); });
     if (r.runs) return [r.runs.length ? el("ol", "act-runs", { tabIndex: 0, "data-scroll": `runs ${i.id}`, "aria-label": "Its last runs" }, ...r.runs.map((x) => el("li", "", {},
-      el("span", "act-when", {}, when(x.at)), el("span", x.error ? "bad" : "", {}, ...whole([["", x.error ?? (x.woke ? `woke its agent${x.summary ? `: ${x.summary}` : ""}` : "nothing to say")]]), x.by === "person" && el("span", "act-sub", {}, " (you ran it)"))))) : el("p", "act-none", {}, "It hasn't run yet.")];
-    if (r.approved) return [el("div", "act-cap", {}, `As you approved it ${ago(r.approved.at)}, version ${r.approved.sha.slice(0, 12)}`), codeOf(i.id, r.approved.spec)];
+      el("span", "act-when", {}, runAt(x.at)), el("span", x.error ? "bad" : "", {}, ...whole([["", x.error ?? (x.woke ? `${x.fresh ? "started a new session" : "woke its agent"}${x.summary ? `: ${x.summary}` : ""}` : "nothing to say")]]), x.by === "person" && el("span", "act-sub", {}, " (you ran it)"))))) : el("p", "act-none", {}, "It hasn't run yet.")];
+    if (r.approved) return [el("div", "act-cap", {}, `As you approved it ${ago(r.approved.at)}, version ${r.approved.sha.slice(0, 12)}`), codeOf(i.id, r.approved.spec), ...told(i.id, r.approved.spec)];
     return [el("p", "act-none", {}, `Asking ${h.name}…`)];
   }
   function row(h: Host, i: Item): HTMLElement {
@@ -263,7 +267,7 @@ export function mountActivity(o: ViewOptions): View {
     const itsOwn = resting(h, i), next = i.next ? `${runAt(i.next)}${elsewhere(i.what) ? " your time" : ""}` : "";
     const right = itsOwn ? "paused" : bad ? "failing" : awaits(i) ? "waiting for the file" : next && !h.paused ? `next ${next}` : i.last ? ago(i.last.at) : "";
     const head = button("", `row ${key}`, () => { opened = open ? "" : key; sure = ""; read = null; draw(); }, "act-row", { "aria-expanded": String(open) });
-    head.append(el("span", "act-kind", {}, i.kind), el("span", "act-t", {}, i.what), el("span", `act-when${bad && !itsOwn ? " bad" : ""}`, {}, right));
+    head.append(el("span", "act-kind", {}, i.kind), el("span", "act-t", {}, whatOf(i)), el("span", `act-when${bad && !itsOwn ? " bad" : ""}`, {}, right));
     if (!open) return head;
     const facts = el("dl", ""), add = (k: string, v: string) => facts.append(el("dt", "", {}, k), el("dd", "", {}, v));
     if (itsOwn) add("State", i.state.replace(/^paused: by the person$/, "paused by you"));
@@ -271,7 +275,7 @@ export function mountActivity(o: ViewOptions): View {
     add("Last", i.last ? `${i.last.what}, ${ago(i.last.at)}` : "nothing yet");
     if (i.checked) add("Checked", `${ago(i.checked.at)}${i.checked.ok ? "" : `: ${i.checked.error ?? "it failed"}`}`);
     add("Wakes", `${i.wakes24h.toLocaleString("en")} in the last 24 hours`);
-    if (i.until) add("Ends", when(i.until));
+    if (i.until) add("Ends", runAt(i.until));
     const on = (k: string) => ({ disabled: !h.on || busy.has(k) });
     const seen = read?.key === key ? read.what : "";
     const more = (label: string, what: "runs" | "spec") => button(label, `${what} ${key}`, () => { if (seen === what) read = null; else { read = null; void look(h.id, i.id, what, what === "runs" ? i.last?.at ?? 0 : h.items); } draw(); }, "act-more-of", { "aria-expanded": String(seen === what), disabled: !h.on });
@@ -287,29 +291,36 @@ export function mountActivity(o: ViewOptions): View {
   }
   function chatList(h: Host): Kid[] {
     const its = live(h).filter((i) => i.conversation === where!.conversation).sort((a, b) => Number(off(a)) - Number(off(b)) || b.wakes24h - a.wakes24h || b.created - a.created);
-    const q = filter.trim().toLowerCase(), l = q ? its.filter((i) => `${i.kind} ${i.what}`.toLowerCase().includes(q)) : its;
+    const q = filter.trim().toLowerCase(), l = q ? its.filter((i) => `${i.kind} ${whatOf(i)}`.toLowerCase().includes(q)) : its;
     const search = its.length > FILTER_OVER || q ? el("input", "act-find", { type: "search", placeholder: "Find one", value: filter, "aria-label": "Find one of them", "data-key": "find" }) : null;
     if (search) search.oninput = () => { filter = search.value; draw(); };
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
+  /** the last pressed, and when */
+  let last = { key: "", label: "", at: 0 };
   async function stopThing(t: Thing) {
     const key = `end ${t.key}`;
-    if (busy.has(key)) return;
-    busy.add(key); said = ""; draw();
+    const { label } = t.stop!;
+    // (the second click of a double one, on what the button has become: "Stop", now "Shut down")
+    if (busy.has(key) || (last.key === key && last.label !== label && performance.now() - last.at < 500)) return;
+    last = { key, label, at: performance.now() };
+    busy.add(key); said = sure = ""; draw();
     let no: string | null;
-    try { no = await o.stopThing(t.key, t.stop!.label); } finally { busy.delete(key); }
+    try { no = await o.stopThing(t.key, label); } finally { busy.delete(key); }
     said = no ?? "";
     draw();
   }
   function thing(t: Thing): HTMLElement {
     const s = t.stop, name = `${t.title}, ${t.words}`;
+    if (s?.sure && sure === t.key) return el("div", "act-run act-sure", { role: "alertdialog", "aria-label": s.sure }, el("span", "", {}, s.sure),
+      button(s.label, `end ${t.key}`, () => stopThing(t), "btn danger"), button("Keep", `keep ${t.key}`, () => { sure = ""; draw(); }));
     return el("div", "act-run", { "data-thing": t.key },
       t.on !== undefined && el("span", `act-dot${t.on ? " on" : ""}`, { "aria-hidden": "true" }),
       el("span", "act-t", { title: t.title }, t.title),
-      el("span", "act-sub", {}, [t.words, t.chat ? `beside “${cut(t.chat, 40)}”` : ""].filter(Boolean).join(", ")),
+      el("span", "act-sub", {}, [t.words, t.chat ? `beside “${cut(t.chat, 40)}”` : "", t.at ? `opened ${ago(t.at)}` : ""].filter(Boolean).join(", ")),
       t.open && button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
-      s && button(s.label, `end ${t.key}`, () => stopThing(t), "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
+      s && button(s.label, s.sure ? `ask ${t.key}` : `end ${t.key}`, () => { if (!s.sure) return stopThing(t); sure = t.key; draw(); win.find(`[data-key="keep ${CSS.escape(t.key)}"]`)?.focus(); }, "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
   }
   /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is always shown. */
   function group(kind: Thing["kind"], all: Thing[]): Kid {
@@ -373,6 +384,7 @@ export function mountActivity(o: ViewOptions): View {
     clearInterval(timer); clearInterval(clock);
     let n = 0;
     timer = setInterval(() => activity.refresh(), 60_000);
+    // (the terminals too, every 5 s)
     clock = setInterval(() => { tick(); if (!where && ++n % 5 === 0) o.look(); }, 1000);
     o.look();
     activity.refresh(true);

@@ -41,6 +41,8 @@ export type NotebookHost = {
   el: HTMLElement;
   /** Settles when the notebook is shown, or its mount stopped (disposed, or refused: said in its bar). */
   ready: Promise<void>;
+  /** …and shown: it can have the focus */
+  drawn: Promise<void>;
   /** Saves made and kept (or an error). */
   flush(): Promise<void>;
   /** Whether everything shown is in the store (or was kept as a copy), its pending save made first. The notebook stays
@@ -289,6 +291,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   const host: NotebookHost = {
     el,
     ready: Promise.resolve(),
+    drawn: Promise.resolve(),
     async flush() {
       if (!nb || !bound || !attached) return;
       nb.flush(); // (its pending save goes out now, the notebook still attached)
@@ -666,9 +669,25 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     });
   }
 
+  // (its toolbar and cells are shown together, once they're all there: index.html .nb-opening; a slow one after a moment)
+  box.classList.add("nb-opening");
   host.ready = mount().catch((e) => {
     if (alive) ui.bar({ kind: "refused", text: `Couldn't open this notebook: ${(e as Error).message}` });
   });
+  // (which cells are stale is known a moment after they're there: until nothing of it changes for a few frames, half a second at most)
+  host.drawn = host.ready.then(() => new Promise<void>((done) => {
+    const t0 = performance.now();
+    let calm = 0;
+    const seen = new MutationObserver(() => { calm = 0; });
+    const timer = setInterval(() => {
+      const t = performance.now() - t0;
+      if (alive && t < 500 && (++calm < 4 || t < 60)) return;
+      clearInterval(timer); seen.disconnect();
+      box.classList.remove("nb-opening");
+      done();
+    }, 16);
+    seen.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
+  }));
   return host;
 
   // Closing (NotebookHost.release): frozen, then saved, or kept as a copy, or (false) neither, and then it stays.

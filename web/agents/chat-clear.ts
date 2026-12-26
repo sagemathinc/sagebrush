@@ -4,11 +4,12 @@
 // browser, the agent in browser's own clear, or an open model's context cut at the line. The chat's log stays, with a
 // "Context cleared" line. What stays: the agent's configuration (kind, model, folder, handle, tags, memory scopes) and
 // its sensors and watches, unless the person asks its sensors deleted too. Never while a turn runs: "Stop and clear".
+import { focusBack } from "../workspace/focus-back";
 import { dialogStyle } from "./chat-clone";
 type Opts = {
   /** what answers here, in words */
   agent: string;
-  /** a host's chat: its name, and how many sensors it has there (null: not known) */
+  /** a host's chat: its name, and how many sensors and watches it has there (null: not known, so none can be deleted) */
   host: string | null;
   sensors: number | null;
   running: boolean;
@@ -21,17 +22,18 @@ export function clearDialog(o: Opts): Promise<{ stop: boolean; sensors: boolean 
   return new Promise((done) => {
     const dlg = el("div", { className: "cl-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Clear context");
-    const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); done(v); };
+    const from = document.activeElement as HTMLElement | null;
+    const close = (v: { stop: boolean; sensors: boolean } | null) => { dlg.remove(); focusBack(() => from, { preventScroll: true }); done(v); };
     const del = el("input", { type: "checkbox", className: "cc-del-sensors" });
-    const keeps = [o.host ? "its handle, tags and settings" : "its settings", o.host ? (o.sensors ? `its ${o.sensors} sensor${o.sensors === 1 ? "" : "s"} keep running` : "its sensors and watches keep running") : ""].filter(Boolean).join("; ");
+    const keeps = ["its settings", o.sensors ? "its sensors and watches" : ""].filter(Boolean).join(", ");
     const go = el("button", { type: "button", className: "primary cl-clear-go", textContent: o.running ? "Stop and clear" : "Clear" }), cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     go.onclick = () => close({ stop: o.running, sensors: del.checked });
     const box = el("div", { className: "cl-box" },
       el("h2", { textContent: "Start this agent fresh?" }),
       el("p", { textContent: `${o.agent} forgets this conversation; the log stays here for you. Kept: ${keeps}.` }),
-      o.running ? el("p", { className: "cl-err", textContent: "It's working now: Stop and clear stops its turn first." }) : null,
-      o.host && o.sensors !== 0 ? el("label", { className: "cl-opt" }, del, el("span", { textContent: `Also delete its sensors${o.sensors ? ` (${o.sensors})` : ""}` })) : null,
+      o.running ? el("p", { className: "cl-err", textContent: `It's working now: Stop and clear stops its turn first.${o.host ? " Messages that wait aren't sent." : ""}` }) : null,
+      o.sensors ? el("label", { className: "cl-opt" }, del, el("span", { textContent: `Also delete its sensors and watches (${o.sensors})` })) : null,
       el("div", { className: "cl-foot" }, cancel, go));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };

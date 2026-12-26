@@ -12,6 +12,7 @@
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
 import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
@@ -44,7 +45,7 @@ function style() {
   .om-box p.om-sub { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
   .om-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 10px; }
   .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
-  .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent, #2a6df4); font-weight: 600; }
+  .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent2, #4a6b49); font-weight: 600; }
   .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
   .om-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .om-row input[type=text], .om-row input[type=url] { flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; background: var(--bg, #fff); color: inherit; }
@@ -74,7 +75,7 @@ function style() {
   .om-more { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line, #eee); background: none; color: var(--muted, #666); font: inherit; font-size: 12px; padding: 3px 10px 3px 26px; cursor: pointer; }
   .om-more:hover { color: inherit; }
   .om-item:hover { background: var(--side, #f4f6f8); }
-  .om-item[aria-selected=true] { background: color-mix(in srgb, var(--accent, #2a6df4) 9%, transparent); }
+  .om-item[aria-selected=true] { background: color-mix(in srgb, var(--accent2, #4a6b49) 9%, transparent); }
   .om-item b { font-weight: 600; }
   .om-item .om-id { color: var(--muted, #666); font-size: 12px; font-family: ui-monospace, monospace; }
   .om-item .om-facts { grid-column: 1 / -1; font-size: 12px; color: var(--muted, #666); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -88,7 +89,7 @@ function style() {
   .om-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; }
   .om-foot .om-chosen { margin-right: auto; font-size: 13px; color: var(--muted, #666); }
   .om-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
-  .om-foot button.primary { background: var(--accent, #2a6df4); border-color: var(--accent, #2a6df4); color: #fff; }
+  .om-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
   .om-foot button:disabled { opacity: .5; cursor: default; }
   .om-err { color: #a33; font-size: 13px; }
   .om-keyinfo { color: var(--muted, #666); font-size: 12px; }
@@ -97,7 +98,7 @@ function style() {
   .om-train-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
   .om-train-btns button { white-space: nowrap; }
   .om-train button { padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
-  .om-train button.primary { background: var(--accent, #2a6df4); color: #fff; border-color: var(--accent, #2a6df4); }
+  .om-train button.primary { background: var(--accent2, #4a6b49); color: #fff; border-color: var(--accent2, #4a6b49); }
   .om-train button.om-train-no { border: 0; background: none; padding: 2px 6px; font-size: 16px; line-height: 1; color: var(--muted, #666); }
   .om-keyinfo.om-warn, .om-warn { color: #a3530f; }
   .lp-opt.om-open-opt .lp-logo { color: #5b6656; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; }
@@ -157,9 +158,9 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Open model");
-    // (closed: nothing holds on to it, or to a key typed in it)
-    const gone = () => close(null);
-    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; done(v); };
+    // (closed: nothing holds on to it, or to a key typed in it; the keyboard is where it was before)
+    const from = document.activeElement as HTMLElement | null, gone = () => close(null);
+    const close = (v: OpenModel | null) => { to?.gone.removeEventListener("abort", gone); dlg.remove(); if (to) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     to?.gone.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
     const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
