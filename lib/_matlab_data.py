@@ -589,7 +589,13 @@ def corrcoef_(nargout, x, *args):
             return _math.nan
         a, b = _vec(x)[0], _vec(y)[0]
         return 1.0 if a != b and a == a and b == b else _math.nan
-    C = _cov(_variables(x, y), 0)
+    X = _variables(x, y)
+    k = _col_shifts(X)
+    if np.any(k):
+        # (a coefficient doesn't change with a variable's unit: the squares of very large or very small data would
+        # leave the range)
+        X = _shifted(X, k)
+    C = _cov(X, 0)
     # (as MATLAB documents: R(i, j) = C(i, j) / (sigma_i sigma_j), the
     # coefficients between -1 and 1, and the diagonal 1 by convention, also
     # for a constant variable; NaN for a variable with NaN, as Octave's)
@@ -1404,6 +1410,18 @@ def _moving(A, kb, kf, stat, w, omit, ends):
     return res
 
 
+def _moving_std(A, kb, kf, stat, w, omit, ends):
+    """_moving's standard deviations, also where the squares of the values leave the range: there from the columns times
+    a power of 2"""
+    r = _moving(A, kb, kf, stat, w, omit, ends)
+    k = _col_shifts(A)
+    if not np.any(k) or not (isinstance(ends, str) or np.isnan(ends)):
+        return r
+    # (large data: only where the squares overflowed, as the power of 2 can make a column's small values too small)
+    use = np.where(k > 0, True, np.isinf(r))
+    return np.where(use, _shifted(_moving(_shifted(A, k), kb, kf, stat, w, omit, ends), -k), r) if np.any(use) else r
+
+
 def _moving_prod(A, kb, kf, omit, v):
     """_moving's product for real data and a complex v with an infinite part outside it: each window's product of the data, real (a complex
     one would make Inf + NaNi of an infinite element), times v's power, a zero part staying zero"""
@@ -1469,7 +1487,7 @@ def _mov(stat, fname, takes_w=False):
         if stat in ("max", "min") and np.iscomplexobj(M):
             raise _err("%s: complex values are not supported in Sagebrush." % fname)
         F, how = _to_front(M, axis)
-        res = _out(_from_front(_moving(F, kb, kf, stat, w, omit, ends), how), _cls(x))
+        res = _out(_from_front((_moving_std if stat == "std" else _moving)(F, kb, kf, stat, w, omit, ends), how), _cls(x))
         if isinstance(ends, complex) and _cls(x) == "single" and np.iscomplexobj(res) and not np.any(np.imag(res)):
             res = _out(_md(res).real, "single")  # (an imaginary part below single's smallest value)
         if nargout >= 2 and stat in ("var", "std"):
@@ -1519,6 +1537,9 @@ def zscore_(nargout, X, flag=None, dim=None):
         M = M.reshape(M.shape + (1,))
     ax = tuple(axes)
     n = _m._prod([M.shape[a] for a in axes])
+    # (very large or very small data times a power of 2, which leaves Z as it is: their squares would leave the range)
+    k = _col_shifts(M, ax)
+    M = _shifted(M, k) if np.any(k) else M
     with np.errstate(invalid="ignore", divide="ignore"):
         mu = np.mean(M, axis=ax, keepdims=True) if n else np.full([1 if a in ax else s for a, s in enumerate(M.shape)], np.nan)
         dev = M - mu
@@ -1528,6 +1549,8 @@ def zscore_(nargout, X, flag=None, dim=None):
     cls = _cls(X)
     if nargout <= 1:
         return _out(Z, cls)
+    if np.any(k):
+        mu, sigma = _shifted(mu, -k), _shifted(sigma, -k)
     return [_out(Z, cls), _out(mu, cls), _out(sigma, cls)]
 
 
@@ -1589,13 +1612,44 @@ def _col_median(S, n):
     return np.where(n == 0, _math.nan, med)
 
 
+def _col_shifts(F, axis=0):
+    """for each column of F (or each part along axis, which stays with length 1) the power of 2 that keeps the squares
+    and the sums of its values within the class's range: 0 for all but very large and very small data. A column with an
+    infinity, or of zeros, has 0"""
+    e = 40 if F.real.dtype == np.float32 else 400
+    keep = {} if axis == 0 else {"keepdims": True}
+    if not F.size:
+        return np.zeros(F.sum(axis=axis, **keep).shape, dtype=np.int64)
+    top = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F)
+    top = np.where(np.isnan(top), 0, top).max(axis=axis, **keep).astype(np.float64)
+    k = [-_math.frexp(t)[1] if 0 < t < _math.inf else 0 for t in top.reshape(-1).tolist()]
+    return np.array([t if abs(t) > e else 0 for t in k], dtype=np.int64).reshape(top.shape)
+
+
+def _shifted(F, k):
+    """the columns of F times 2^k, for whole numbers k, in F's class (in two factors: 2^k alone may overflow)"""
+    h = k // 2
+    two = lambda e: np.array([_math.ldexp(1.0, t) for t in e.reshape(-1).tolist()], dtype=F.real.dtype).reshape(e.shape)
+    with np.errstate(over="ignore", under="ignore"):
+        return F * two(h) * two(k - h)
+
+
 def _col_mean(F, ok, n):
-    with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(ok, F, 0).sum(axis=0) / n.astype(F.real.dtype)
+    with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+        m = np.where(ok, F, 0).sum(axis=0) / n.astype(F.real.dtype)
+        k = _col_shifts(F) if np.any(np.isinf(m)) else None
+        if k is not None and np.any(k):
+            # (the sum of finite values overflowed)
+            m = np.where(np.isinf(m), _shifted(np.where(ok, _shifted(F, k), 0).sum(axis=0) / n.astype(F.real.dtype), -k), m)
+        return m
 
 
 def _col_std(F, ok, n, mean):
     """the standard deviation normalized by n - 1 (0 for one value), NaN omitted"""
+    k = _col_shifts(F)
+    if np.any(k):
+        # (the squares of very large or very small values leave the range: those columns times a power of 2)
+        return _shifted(_col_std(_shifted(F, k), ok, n, _shifted(mean, k)), -k)
     d = np.where(ok, F - mean, 0)
     ss = (d * np.conj(d)).real.sum(axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -1805,8 +1859,17 @@ def normalize_(nargout, A, *args):
             if p == _math.inf:
                 Sc = np.where(n > 0, np.where(ok, np.abs(F), -_math.inf).max(axis=0) if L else zero, 0.0)
             else:
-                Sc = np.where(ok, Aab, 0) ** p
-                Sc = Sc.sum(axis=0) ** (1 / p)
+                Aab = np.where(ok, Aab, 0)
+                Sc = (Aab ** p).sum(axis=0) ** (1 / p)
+                # (the powers of finite values can overflow, or be so small that they lose digits: those columns over
+                # their largest magnitude)
+                top = Aab.max(axis=0) if L else zero
+                far = np.isfinite(top) & (top > 0)
+                q = np.where(far, top, one) ** p * L
+                far &= ~((q < np.finfo(q.dtype).max) & (q > np.finfo(q.dtype).tiny * 2.0 ** 60))
+                if np.any(far):
+                    u = np.where(far, top, one)
+                    Sc = np.where(far, u * ((Aab / u) ** p).sum(axis=0) ** (1 / p), Sc)
         C = zero
     elif method == "scale":
         t = _m.Char("std") if scale is None else scale
@@ -1866,6 +1929,10 @@ def normalize_(nargout, A, *args):
                 N.imag = D.imag / Sc
             else:
                 N = D / Sc
+                # (a difference of finite values that overflows: halves)
+                over = np.isinf(D) & np.isfinite(F) & np.isfinite(C)
+                if np.any(over):
+                    N = np.where(over, (F / 2 - C / 2) / Sc * 2, N)
     cls = _cls(A)
     Nout = _out(_from_front(N, how), cls)
     if nargout <= 1:

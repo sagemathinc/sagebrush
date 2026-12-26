@@ -19,6 +19,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
  },
+ "lib/_matlab_data.py :: _col_shifts :: top = np.maximum(np.abs(F.real), np.abs(F.imag)) if np.iscomplexobj(F) else np.abs(F) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.maximum, the larger part of a complex value; not a limit"
+ },
  "lib/_matlab_data.py :: _col_std :: v = ss / np.maximum(n - 1, 1).astype(ss.dtype) #0": {
   "class": "none",
   "owner": "matlab",
@@ -268,6 +273,11 @@
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "The string and missing-value functions check their inputs and options as the pages give them; the memory needed for padding is admitted before it is made"
+ },
+ "lib/_matlab_data.py :: normalize_ :: far &= ~((q < np.finfo(q.dtype).max) & (q > np.finfo(q.dtype).tiny * 2.0 ** 60)) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'maximum' or '.max' in np.finfo(...).max, the largest number of a class: past it the norm is computed from scaled values; not a limit"
  },
  "lib/_matlab_data.py :: normalize_ :: np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N) #0": {
   "class": "none",

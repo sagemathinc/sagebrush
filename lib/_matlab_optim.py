@@ -1000,6 +1000,18 @@ def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit):
     zs = np.zeros(N)
     for r, k in enumerate(basis2):
         zs[k] = tab2[r, -1]
+    if status == 0 and len(basis2) == m and m:
+        off = lambda z: np.abs(M @ z - rhs) / np.maximum(np.abs(M) @ np.abs(z) + np.abs(rhs), 1e-300)
+        if np.any(off(zs) > 1e-12):
+            # (the pivots' rounding, from a large number in one row, has reached a row of small ones: the basic variables
+            # from the constraints as given)
+            zr = np.zeros(N)
+            try:
+                zr[_ix(basis2)] = np.linalg.solve(M[:, _ix(basis2)], rhs)
+            except np.linalg.LinAlgError:
+                zr[0] = np.nan
+            if np.all(np.isfinite(zr)) and np.max(off(np.maximum(zr, 0.0))) < np.max(off(zs)):
+                zs = np.maximum(zr, 0.0)
     x = base + T @ zs[:nz]
     if status == 2:
         # (the direction: the entering variable grows, the basic ones follow it)

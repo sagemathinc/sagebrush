@@ -360,6 +360,8 @@ def polyint_(p, k=0.0):
     c = _poly_row(p)
     n = c.size
     # (the constant may be complex, as the page says, also when p is real)
+    if _m._isnumlike(k) and _m._numel(k) > 1:
+        raise _err("polyint: the constant of integration must be a scalar, not %d values." % _m._numel(k))
     kv = _arr(k).reshape(-1)[0] if _m._isnumlike(k) and _arr(k).dtype.kind == "c" and _m._numel(k) else _scalar(k)
     r = np.zeros(n + 1, dtype=np.complex128 if isinstance(kv, (complex, np.complexfloating)) else c.dtype)
     r[:n] = c / np.arange(n, 0, -1)
@@ -571,7 +573,11 @@ def _spline_pp(x, y):
             order = 3
             f12 = (yv[1] - yv[0]) / (X[1] - X[0])
             f23 = (yv[2] - yv[1]) / (X[2] - X[1])
-            f123 = (f23 - f12) / (X[2] - X[0]) if abs(f23 - f12) > 2.0 ** -49 * abs(f12) else 0.0
+            # (a second difference within the rounding of the first is a straight line's: the two parts of a complex
+            # one apart, as either may be far smaller than the other)
+            bend = lambda a, b: b - a if abs(b - a) > 2.0 ** -49 * abs(a) else 0.0
+            f123 = (complex(bend(f12.real, f23.real), bend(f12.imag, f23.imag)) if np.iscomplexobj(yv) else bend(f12, f23)) \
+                / (X[2] - X[0])
             rows.append(np.array([[f123, f12 - f123 * (X[1] - X[0]), yv[0]]]))
         else:
             d = _m._spline_slopes(list(X), [float(t) for t in yv], dense) if not np.iscomplexobj(yv) else \
@@ -641,6 +647,19 @@ def _pchip_pp(x, y, name="pchip"):
     return X, C, dim, vec
 
 
+def _near_one(X, qs):
+    """the sample points, a sorted list, and the queries, both times one power of 2 when the points are very large or very
+    small: the cubic through the samples stays the same, and its slopes and their products stay in range"""
+    a = np.array(X, dtype=np.float64)
+    s = -_math.frexp(max(abs(X[0]), abs(X[-1])))[1] if X and np.all(np.isfinite(a)) else 0
+    if abs(s) <= 200:
+        return X, qs
+    b = _m._scale2(a, s)
+    r = _m._scale2(qs, s)
+    # (not when it rounds a point, the smallest ones leaving the range at the other end, or when a far query overflows)
+    return (b.tolist(), r) if np.array_equal(_m._scale2(b, -s), a) and np.array_equal(np.isfinite(r), np.isfinite(qs)) else (X, qs)
+
+
 def _pp_or_values(builder, x, y, xq):
     # (single data give a single result, computed in double and rounded)
     # (the samples with a NaN value left out, for all the values at that site: the pages say that only generated code
@@ -658,10 +677,21 @@ def _pp_or_values(builder, x, y, xq):
             if S.size < 2:
                 raise _err("There must be at least two data sites whose values are not NaN.")
             sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
+    qs = None
+    if xq is not None:
+        qs = _arr(xq).astype(np.float64).reshape(-1)
+        near, qs = _near_one(S.tolist(), qs)
+        if near[0] != S[0] or near[-1] != S[-1]:
+            if ends:
+                # (the end slopes are in the points' unit)
+                near = S.tolist()
+                qs = _arr(xq).astype(np.float64).reshape(-1)
+            else:
+                S = np.array(near)
+                sites = (_box(np.array(S.reshape((-1, 1)))), _unmat(Y))
     X, C, dim, _ = builder(*sites)
     if xq is None:
         return _pp(X, C, X.size - 1, C.shape[1], dims if len(dims) > 1 else dim, _m._float_class(x), _m._float_class(x, y))
-    qs = _arr(xq).astype(np.float64).reshape(-1)
     vals = _ppval(X, C, dim, qs)
     # (at a data site its value, which the piece that ends there only rounds to)
     k = np.minimum(np.searchsorted(S, qs), S.size - 1)

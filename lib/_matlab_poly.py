@@ -938,6 +938,9 @@ def interp1_n(*args):
         if len(X) ** 3 * cols > _INTERP1_SPLINE_WORK:
             raise _err("interp1's 'spline' method with %d sample points for %d column%s of values is not "
                        "supported in Sagebrush: its dense solve would be too much work." % (len(X), V.shape[1], "s" * (V.shape[1] != 1)))
+    if cubic:
+        from _matlab_numeric import _near_one
+        X, qs = _near_one(X, qs)
     out = np.zeros((qs.size, V.shape[1]), dtype=V.dtype if V.dtype.kind == "c" else np.float64)
     lo, hi = X[0], X[-1]
     Xa = np.array(X)
@@ -961,9 +964,13 @@ def interp1_n(*args):
             sl = R(R(y1 - y0, v_single) / R(xk1 - xk, x_single), v_single or x_single)
             dq = R(qs - xk, q_single or x_single)
             return np.where(qs == xk, y0, np.where(qs == xk1, y1, R(R(sl * dq, True) + y0, True)))
-        t = (qs - xk) / (xk1 - xk)
+        w = xk1 - xk
+        t = np.where(np.isinf(w), (qs / 2 - xk / 2) / (xk1 / 2 - xk / 2), (qs - xk) / w)
+        dy = y1 - y0
+        # (finite values so far apart that their difference overflows: each times its own weight)
+        far = np.isinf(dy) & np.isfinite(y0) & np.isfinite(y1) & (t >= 0) & (t <= 1)
         # (at a sample point, the sample, whatever its neighbour: y0 + (y1 - y0) may round, or be NaN)
-        return np.where(qs == xk, y0, np.where(qs == xk1, y1, y0 + t * (y1 - y0)))
+        return np.where(qs == xk, y0, np.where(qs == xk1, y1, np.where(far, y0 * (1 - t) + y1 * t, y0 + t * dy)))
 
     # (every query is computed, and the filled ones replaced afterwards)
     with np.errstate(all="ignore"):

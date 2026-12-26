@@ -1205,4 +1205,7 @@ The rest:
   method (the estimate ||S x|| for a unit x) with MATLAB's documented
   stopping rule, and MATLAB documents neither its own estimate formula
   nor its starting vector, so the iterations, and an estimate stopped
-  early by a loose tolerance, can differ from MATLAB's.
+  early by a loose tolerance, can differ from MATLAB's. The method stays
+  at a smaller singular value when the starting vector is in its space, as
+  ones is for [1 -.999;-.999 1], so a second start without a pattern is
+  tried and the larger estimate returned.

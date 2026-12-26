@@ -169,7 +169,11 @@ def rref_(nargout, a, tol=None):
     m, n = A.shape
     # (values near the ends of the range: over a power of two, which leaves the reduced form as it is)
     s = _m._extreme(A, -900, 900)
-    A = _m._scale2(A, s) if s else A
+    B = _m._scale2(A, s) if s else A
+    if s and not np.array_equal(_m._scale2(B, -s), A, equal_nan=True):
+        # (a value so much smaller than the largest that it would be rounded, or become 0: as they are)
+        s, B = 0, A
+    A = B
     if tol is None:
         eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
         tol = max(m, n) * eps * (float(np.max(np.sum(np.where(np.isnan(A), 0, np.abs(A)), axis=1))) if A.size else 0.0)
