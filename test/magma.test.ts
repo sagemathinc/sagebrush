@@ -316,8 +316,7 @@ test("E where x is V: its scope, one evaluation, and what is refused in words (m
   assert.equal(run(`x${" where x is x + 1".repeat(30)} where x is 0;\n`), "30\n");
   assert.match(run("m where m is 2;\nm;\n"), /^2\n\n>> m;\n {3}\^\nUser error: Identifier 'm' has not been declared or assigned\n$/);
   // a function ... end function reading the name; one that doesn't is a value as any other
-  assert.match(run("f(1) where f is function(a) return a + x; end function where x is 2;\n5;\n"),
-    /User error: where x is \.\.\. around a function \.\.\. end function that reads it is \nnot supported yet\n5\n$/);
+  assert.equal(run("f(1) where f is function(a) return a + x; end function where x is 2;\n5;\n"), "3\n5\n");
   assert.equal(run("f(1) where f is function(x) return x + 1; end function;\n"), "2\n");
 });
 
