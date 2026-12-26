@@ -92,6 +92,7 @@ import { bootCloudFromAddress, locationsUnsaved } from "./page/location-file";
 import { loadAfresh, loading, onCalledOff, say, setHold } from "./page/afresh";
 import { over, setOver, started } from "./page/left";
 import { mountPlus } from "./page/plus-menu";
+import { startPageSync } from "../workspace/page-sync";
 import { workspaceOpened } from "./page/my-files";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
@@ -510,6 +511,9 @@ async function openWorkspace(again = false): Promise<boolean> {
     const w = workspace!, loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
     loss();
     w.onDurability(loss);
+    // (this browser's account sync, as the notebook page starts it: a client only while sync is on here for the account
+    //  signed in; changes made from this page go up while it's the only tab, and wait offline in its outbox)
+    if (workspace) startPageSync(workspace);
     mountSideFiles();
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();
