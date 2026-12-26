@@ -376,15 +376,10 @@ export function mountPlaceNotebook(o: {
       return execute(code, opts, sink);
     };
     const there = () => (k.worker instanceof HostKernelWorker && !k.worker.dead && !k.worker.asleep ? k.worker : null);
-    stopsThere(k, there, host?.label ?? "", (t) => o.toast(t, 5000));
+    // (what runs there is the page before's, and its cell here only waits for it: that alone is stopped)
+    stopsThere(k, there, () => !!resumed && resumed.w === k.worker && !k.pending.size, host?.label ?? "", (t) => o.toast(t, 5000));
     const interrupt = k.interrupt.bind(k);
-    k.interrupt = (message?: string) => {
-      early?.clear();
-      // (what runs there is the page before's, and its cell here only waits for it: that alone is stopped)
-      const w = there();
-      if (w?.reachable && resumed?.w === w && !k.pending.size) { w.interrupt(0); return; }
-      interrupt(message);
-    };
+    k.interrupt = (message?: string) => { early?.clear(); interrupt(message); };
     const store = {
       load: async () => ({ ...structuredClone(d), rev }),
       save: async (sd: any) => {
