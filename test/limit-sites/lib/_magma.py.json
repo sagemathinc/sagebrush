@@ -4,6 +4,11 @@
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
+ "lib/_magma.py ::  :: \"Modinv InverseMod Max Maximum Min Minimum Quotrem Resultant\".split()) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Maximum is an intrinsic's name, not a cap"
+ },
  "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -160,6 +165,11 @@
   "owner": "Magma compatibility",
   "reason": "Admit the sequence length before materializing a range as separate return values"
  },
+ "lib/_magma.py :: Factorial :: raise _arg_error(\"Factorial\", \"Argument 1 (%d) is too large\" % n) #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Magma 2.18-5's own error for n >= 2^30, in its words"
+ },
  "lib/_magma.py :: FourDescent :: except NotImplementedError as e: #0": {
   "class": "coverage",
   "owner": "elliptic curves/descent"
@@ -194,15 +204,15 @@
   "owner": "Magma compatibility",
   "reason": "Max is an intrinsic's name, not a cap"
  },
- "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
-  "class": "none",
-  "owner": "Magma compatibility",
-  "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
- },
  "lib/_magma.py :: Max :: _no_matrices(\"Max\", args) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "Max is an intrinsic's name, in its refusal of matrices, not a cap"
+ },
+ "lib/_magma.py :: Max :: _require_order(args, \"Max\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "the name of the Magma intrinsic Max or Maximum: it is no cap"
  },
  "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
   "class": "none",
@@ -641,6 +651,28 @@
   "owner": "Magma compatibility",
   "reason": "the existing ff.work budget, taken from _sage_ffsub when a collection first has a finite field coordinate; not a new cap"
  },
+ "lib/_magma.py :: _ff_nest_scan :: if nodes > _COLLECT_MAX: #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "the walk over nested collections counts the entries of their matrices too, against the same count of values as every collection"
+ },
+ "lib/_magma.py :: _ff_nest_scan :: if nodes > _COLLECT_MAX: #2": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility",
+  "reason": "the same walk counts the entries of vectors as it does those of matrices"
+  },
  "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
   "class": "none",
   "owner": "Magma compatibility",

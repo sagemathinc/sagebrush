@@ -77,75 +77,10 @@ methods. The output is checked line by line against Sage itself: Sage's
 own preparser turns Sagebrush's Sage test files into plain Python, and
 their output under `sagebrush.sage` must equal Sage's.
 
-## Run a notebook on your computer: `sagebrush remote`
+## Run a notebook on your computer
 
-On https://sagebrush.space, choose **Your computer** where you pick the
-kernel, then run the command it shows, on your computer:
-
-```
-uvx sagebrush@latest remote --loopback
-```
-
-It prints a link: open it in the same browser, or paste it into the page.
-The notebook's code then runs on your computer, in its own Python, with your
-files and permissions, until you press Ctrl-C there, which ends the page's
-access. It needs [uv](https://docs.astral.sh/uv/). Safari can't connect to
-your computer: use Chrome, Edge or Firefox. On Windows, run it in WSL.
-
-### Your own Python's packages, or a real Jupyter kernel
-
-`uvx` runs sagebrush in a Python of its own, which has none of your packages.
-To run notebooks with the packages you already have (a lab machine, a CoCalc
-project, a conda environment), install sagebrush into that Python and run it
-from there:
-
-```
-python3 -m pip install --user sagebrush
-python3 -m sagebrush remote
-```
-
-With `--jupyter`, each notebook runs on a real Jupyter kernel of that computer
-instead: `python3 -m sagebrush remote --jupyter` uses the `python3` kernel, and
-`--jupyter sagemath` (or any name `jupyter kernelspec list` shows) another
-one. You get that kernel's packages, magics (`%matplotlib`, `!ls`) and
-display, as in Jupyter; widgets, JavaScript output and `input()` are not
-available. This Python needs `jupyter_client`. Sage cells on a Python kernel
-need sagebrush installed in that kernel's Python; a sagemath kernel takes them
-as written.
-
-### Keep it running (Linux, systemd)
-
-`sagebrush remote` without `--loopback` connects this computer to your account
-through sagebrush.space, once you have approved it (`sagebrush remote login`
-shows a code to approve, signed in). Not every account can use it yet:
-[Connect a computer](https://sagebrush.space/remote/connect) says whether
-yours can. To keep it running across restarts,
-install sagebrush in the Python environment your notebooks should use (with
-your GPU packages, for example), approve the computer once, then add a unit
-such as `/etc/systemd/system/sagebrush-remote.service`:
-
-```
-[Unit]
-Description=sagebrush remote
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-User=you
-WorkingDirectory=/home/you/work
-ExecStart=/home/you/venv/bin/sagebrush remote
-Restart=on-failure
-RestartSec=5
-# 3: the computer's enrollment was revoked (or isn't known there); 4: another
-# `sagebrush remote` with the same key took over.  Restarting can't help either.
-RestartPreventExitStatus=3 4
-
-[Install]
-WantedBy=multi-user.target
-```
-
-and run `systemctl enable --now sagebrush-remote`. Notebooks then run in the
-`WorkingDirectory`, as `User`, in that environment's Python.
+Your own computers are hosts of https://sagebrush.space: add one, and open its
+notebooks, on the [Agents page](https://sagebrush.space/agents/).
 
 ## For AI agents: `sagebrush-mcp`
 

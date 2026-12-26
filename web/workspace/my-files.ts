@@ -720,25 +720,26 @@ export class MyFiles {
   }
 
   // ---- the sync, this tab's or another's
-  private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy } {
+  private volume(vid: string, repo: Repo | null): { sync: VolumeSync; files: Copy; read: ReadBack } {
     const { ws } = this.h;
     const files = myFilesFiles(ws, { scope: vid, owned: (entries) => this.owned(entries), adopt: (e) => this.adopt(e), away: (at) => awayFrom(this.me, at), disown: (e) => this.disown(e), ...(this.store ? { store: this.store } : {}) });
-    // (what a pull wrote here was read from Cloud)
+    // (what a pull wrote here was read from Cloud; told to this sync's own record, also as the page has let go of it)
     const write = files.write;
     files.write = async (path, bytes, ...how) => {
       const r = await write(path, bytes, ...how);
-      if (r === true) await this.read?.pulled(path, bytes);
+      if (r === true) await read.pulled(path, bytes);
       return r;
     };
     // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
     const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
-    return { sync, files };
+    const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
+    return { sync, files, read };
   }
   private attach(vid: string, repo: Repo | null) {
-    const { ws } = this.h, { sync, files } = this.volume(vid, repo);
+    const { ws } = this.h, { sync, files, read } = this.volume(vid, repo);
     this.sync = sync;
     this.copy = files;
-    this.read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
+    this.read = read;
     this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
@@ -936,6 +937,8 @@ export class MyFiles {
 
   // ---- the view
   private onSyncState(s: SyncState | null) {
+    // (what a pull brought counts as read back once it's done, whatever comes of what is sent after it)
+    if (s && s.state !== "pulling") this.read?.keep();
     if (!this.sync || this.clearing) return;
     if (!this.view.holder) {
       // (another tab syncs: its state, this tab's own count)
@@ -969,7 +972,6 @@ export class MyFiles {
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
-        this.read?.keep(s.generation);
         this.readSoon();
         this.recount();
         break;
@@ -1098,7 +1100,9 @@ export class MyFiles {
     // (another tab syncs only once no sync of this one's runs)
     const release = this.releaseLock;
     this.releaseLock = null;
-    if (release) void (this.sync?.ended() ?? Promise.resolve()).then(release);
+    // (…and once what it brought until then is kept as read back: that tab may be about to delete these files' copies)
+    const read = this.read, over = this.sync?.ended() ?? Promise.resolve();
+    if (release) void over.then(() => { try { read?.keep(); } catch (e) { console.warn("my files: read back", e); } }).then(release);
     try { this.ch?.close(); } catch {}
     this.ch = null;
     this.sync?.stop();

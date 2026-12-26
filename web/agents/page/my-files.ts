@@ -10,7 +10,7 @@ import { SyncOwner } from "../../workspace/sync-owner";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { filesBound, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
+import { filesBound, filesLocked, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { endSignInAgain } from "../../workspace/sign-in-again";
 import { accountHash } from "../../sync-protocol/protocol";
 
@@ -34,6 +34,10 @@ const subs = new Set<() => void>();
 export const myFilesView = (): MyFilesView | null => view;
 /** What Files calls this browser's files now. */
 export const hereName = () => (view ? "My files" : "This browser");
+/** Why this browser's file `name` can't be shown while its files are closed here. */
+export const whyClosed = (name: string): string => !filesLocked() ? `This browser's storage couldn't be opened, so ${name} can't be shown.`
+  : signedInHere() ? `${name} is in another account's My files. Sign in as that account to open it here. Nothing of it is lost.`
+    : `You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`;
 /** My files itself, once started (the notice's actions). */
 export const myFiles = (): MyFiles | null => mf;
 /** What My files' keys wait for, said at the top of Files (null: nothing). */
@@ -65,6 +69,7 @@ async function opened(): Promise<boolean> {
   // (…once it can be: My files still opening, and this browser's files its copy)
   opening: () => { const b = filesBound(); return mf?.sync || !uiNext() || b === null || lockedFor(b) ? null : opened(); },
   signOut: (unsent: number | null, leave?: () => Promise<boolean>) => (mf?.sync && ui ? ui.signOut(unsent, leave) : null),
+  begun: async () => (await ui?.begun()) ?? false,
   close: () => { mf?.stop(); workspace?.close(); },
   unsaved: () => [...hosts.values()].filter((h) => { try { return !!h.unsaved?.(); } catch { return false; } }).length,
 };

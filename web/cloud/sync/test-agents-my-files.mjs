@@ -4,7 +4,7 @@
 // startCloud), each device's origin serving the built site and forwarding the rest (cloud-devices.mjs deviceOrigin):
 //   - signed in, the page makes My files (the account has none yet) and shows its recovery sheet; the Files tree's
 //     place for this browser's files is "☁ My files", its line "saved";
-//   - a file that was in this browser before: the notice "1 file is stored only in this browser." with Move them to
+//   - a file that was in this browser before: the notice "2 files are stored only in this browser." with Move them to
 //     Cloud; moved, it goes up;
 //   - offline (the browser's own, through CDP), a new file: the line says "offline · 1 change waiting to sync"; back
 //     online it goes up by itself and the line says "saved";
@@ -96,9 +96,21 @@ try {
     return P.ev(`document.querySelector(".place-head .place-where").textContent.trim()`);
   };
   const w0 = await where(a, "before.txt");
+  await a.ev(`${W}.create("/early.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "6 * 7", outputs: [] }] } }).then(() => true)`);
+  // (a notebook opened, and an address shown, before My files is on: the account can't be read at first)
+  let refused = 0;
   origins[0].session(session);
+  origins[0].rewrite((url) => (url.startsWith("/api/share/me") ? (refused++, 503) : null));
   await a.send("Page.reload");
-  await asks(a, "Your recovery sheet");
+  for (let i = 0; i < 100 && refused === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
+  const early = await where(a, "early.ipynb");
+  await a.ev(`(document.body.insertAdjacentHTML("beforeend", '<span class="sb-chip" id="chip80" data-addr="browser:/early.ipynb"><span class="chip-place">This browser</span></span>'), true)`);
+  origins[0].rewrite(null);
+  await offline(a, true);
+  await a.until(`navigator.onLine === false`);
+  await offline(a, false);
+  await asks(a, "Your recovery sheet", 40000);
   await press(a, "I saved it");
   ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
   await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 30000);
@@ -106,20 +118,45 @@ try {
   ok(p1.label === "My files" && p1.icon && p1.line === "saved", "a: the Files tree's place is ☁ My files, its line \"saved\"", p1);
   await a.until(`!!document.querySelector("#side-files-body .ft-notice")`);
   const notice = await a.ev(`document.querySelector("#side-files-body .ft-notice").textContent`);
-  ok(/^1 file is stored only in this browser\./.test(notice) && notice.includes("Move them to Cloud") && notice.includes("Not now"), "a: the file from before: the notice, Move them to Cloud or Not now", notice);
+  ok(/^2 files are stored only in this browser\./.test(notice) && notice.includes("Move them to Cloud") && notice.includes("Not now"), "a: the files from before: the notice, Move them to Cloud or Not now", notice);
   await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Move them to Cloud").click()`);
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
-  ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 1 file into My files"), "a: moved: the notice gone, said, the line back to saved");
+  ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 2 files into My files"), "a: moved: the notice gone, said, the line back to saved");
 
   const w1 = await where(a, "before.txt");
   ok(w0 === "· This browser · /" && w1 === "· My files · /", "a: a file open beside the chat is where Files says it is: This browser, and My files once it's on", { w0, w1 });
+
+  {
+    const HEAD = `[...document.querySelectorAll("#artifacts .place-head")].find((h) => h.offsetParent !== null)`, NAME = (n) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${J(n)})`;
+    const shown = async (n) => { await a.ev(`(${NAME(n)}.click(), true)`); await a.until(`${HEAD}?.querySelector(".place-name").textContent === ${J(n)}`, 20000); return a.ev(`${HEAD}.querySelector(".place-where").textContent.trim()`); };
+    const on = await shown("early.ipynb"), chip = await a.ev(`document.querySelector("#chip80 .chip-place").textContent`);
+    // (run, so that it's the same one that goes on under its new name)
+    await a.ev(`(() => { const t = [...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7"); t.focus(); return true; })()`);
+    for (const type of ["keyDown", "keyUp"]) await a.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    await a.until(`[...document.querySelectorAll("#artifacts .cell")].some((c) => /\\b42\\b/.test(c.innerText))`, 60000);
+    await a.ev(`(() => { const r = ${NAME("early.ipynb")}; r.focus(); r.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })); return true; })()`);
+    await a.until(`!!document.querySelector("#side-files-body input")`, 10000);
+    await a.ev(`(() => { const i = document.querySelector("#side-files-body input"); i.value = "late.ipynb"; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true; })()`);
+    await a.until(`${HEAD}?.querySelector(".place-name").textContent === "late.ipynb"`, 20000);
+    const renamed = await a.ev(`({ where: ${HEAD}.querySelector(".place-where").textContent.trim(), ran: /\\b42\\b/.test([...document.querySelectorAll("#artifacts .cell")].map((c) => c.innerText).join()) })`);
+    ok(early === "· This browser · /" && on === "· My files · /" && chip === "My files" && renamed.where === on && renamed.ran, "a: so is a notebook opened before it was on, also renamed as it runs, and an address in a message", { early, on, chip, renamed });
+    await a.ev(`(document.querySelector("#chip80").remove(), true)`);
+    // (a file that has no editor of its own here)
+    await put(a, "/table.csv", "x,y\n1,2\n");
+    await a.until(`!!${NAME("table.csv")}`, 10000);
+    const csv = await shown("table.csv");
+    ok(csv === on, "a: …and a CSV file", csv);
+    await new Promise((r) => setTimeout(r, 2500)); // (the run's own save counted too)
+    await a.until(`(${PLACE}).line === "saved"`, 30000);
+  }
 
   // ---- offline, a new file; back online it goes up by itself
   await offline(a, true);
   await a.until(`navigator.onLine === false`);
   await put(a, "/offline.txt", "made offline on the Agents page");
-  await a.until(`(${PLACE}).line === "offline · 1 change waiting to sync"`, 20000);
-  ok(true, "a: offline, a new file: the line says \"offline · 1 change waiting to sync\"");
+  await a.until(`(${PLACE}).line === "offline · 1 change waiting to sync"`, 20000).catch(() => {});
+  const waits = (await line(a)).line;
+  ok(waits === "offline · 1 change waiting to sync", "a: offline, a new file: the line says \"offline · 1 change waiting to sync\"", waits);
   await offline(a, false);
   await a.until(`(${PLACE}).line === "saved"`, 30000);
   ok(true, "a: back online: it goes up by itself, the line \"saved\"");
@@ -287,6 +324,12 @@ try {
     await a.until(`!!${ROW("shut.ipynb")}`, 10000);
     await a.ev(`(${ROW("shut.ipynb")}.click(), true)`);
     await a.until(`[...document.querySelectorAll('#artifacts .pane-host')].some((x) => x.offsetParent !== null && /6 \\* 7/.test(x.textContent))`, 20000);
+    await a.ev(`(${ROW("table.csv")}.click(), true)`);
+    await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("table.csv"))`, 20000);
+    // (its tab a preview's, which the next file would take: kept)
+    await a.ev(`([...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /table\\.csv/.test(x.textContent)).dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), true)`);
+    await a.ev(`(${ROW("shut.ipynb")}.click(), true)`);
+    await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("shut.ipynb"))`, 20000);
     const loads0 = a.loads;
     await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
     await asks(a, "Sign out?");
@@ -302,8 +345,17 @@ try {
     const nb = await says("shut.ipynb");
     await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /stale\\.txt/.test(x.textContent))?.click(); return true; })()`);
     const file = await says("stale.txt");
+    await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /table\\.csv/.test(x.textContent))?.click(); return true; })()`);
+    const csv = await says("table.csv");
     const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
-    ok(nb === true && file === true && places.length === 2 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, and the file, say that they open again once signed in, and are in My files", { nb, file, places });
+    ok(nb === true && file === true && csv === true && places.length === 3 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, the file and the CSV say that they open again once signed in, and are in My files", { nb, file, csv, places });
+    // (signed in again: this browser is one of the account's still, or is approved once more; the files come back by themselves)
+    origins[0].session(await h.signIn(A));
+    await a.send("Page.reload");
+    const back = async (name, has) => { await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => x.textContent.includes(${J(name)}))?.click(); return true; })()`); return (await quiet(a.until(`(() => { const p = [...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null); return !!p && (p.innerText + [...p.querySelectorAll("textarea")].map((t) => t.value).join()).includes(${J(has)}) && !/isn't in this browser/.test(document.querySelector("#artifacts").innerText); })()`, 40000))) !== null ? true : await a.ev(`document.querySelector("#artifacts").innerText.slice(0, 400)`); };
+    await quiet(a.until(`(${PLACE})?.line === "saved"`, 40000));
+    const again = [await back("shut.ipynb", "6 * 7"), await back("table.csv", "2"), await back("stale.txt", "changed elsewhere")];
+    ok(J(again) === J([true, true, true]), "a: signed in again: each of them is shown again by itself", { again, line: await line(a) });
   }
 } catch (e) {
   console.error(e);

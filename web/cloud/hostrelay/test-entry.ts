@@ -90,7 +90,9 @@ export default {
       HOST_RELAY_REG: { limit: async ({ key }) => ({ success: !["deny", key].includes(req.headers.get("x-test-reg") ?? "") }) },
     };
     // (x-test-workos: the site's sign-in as deployed, whose "sign out everywhere" this is; /auth/dev's sessions count too)
-    if (req.headers.get("x-test-workos")) e = { ...e, AUTH_PROVIDER: "workos" };
+    // ("keys": with its settings, and keys that open no refresh token here, so a session due for a check is refused; else
+    // WorkOS can't be asked)
+    if (req.headers.get("x-test-workos")) e = { ...e, AUTH_PROVIDER: "workos", ...(req.headers.get("x-test-workos") === "keys" ? { AUTH_ENV: "test", AUTH_ORIGIN: "https://site.test", WORKOS_CLIENT_ID: "client", WORKOS_ISSUER: "https://issuer.test", WORKOS_API_KEY: "key", WORKOS_API: "https://workos.test", REFRESH_KEYS: `v1:${btoa("k".repeat(32))}` } : {}) };
     if (req.headers.get("x-test-unbound")) e = { ...e, HOST_RELAY: undefined };
     // (x-test-purge-before-insert: ACCOUNT: the account's deletion completes (its sessions gone, its relay rows purged)
     // just before a relay token's insert runs, as a create overlapping a purge would see it)

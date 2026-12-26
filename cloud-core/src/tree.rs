@@ -523,7 +523,7 @@ impl Repo {
         let mut wrote_before: BTreeSet<String> = BTreeSet::new();
         for (i, c) in changes.iter().enumerate() {
             check(&c.path)?;
-            if c.mode.is_some_and(|m| m > 0o7777) || (c.bytes.is_some() && c.from.is_some()) {
+            if c.mode.is_some_and(|m| m > 0o7777) {
                 return Err(Unsupported);
             }
             if let Some(&j) = last.get(&c.path) {
@@ -546,8 +546,14 @@ impl Repo {
         for (_, c) in &changes {
             let Some(from) = &c.from else { continue };
             check(from)?;
+            if c.bytes.is_some() {
+                return Err(Unsupported);
+            }
             let (dir, name) = from.rsplit_once('/').unwrap_or(("", from));
             let id = c.of.as_deref().or(base).ok_or(Unsupported)?;
+            if c.of.is_some() && !valid_id(id) {
+                return Err(MissingBlob);
+            }
             let at = (id.to_owned(), dir.to_owned());
             if !sources.contains_key(&at) {
                 let tree = self.dir(id, dir, fetch, &mut cache).await?;
@@ -557,6 +563,11 @@ impl Repo {
                 Some(n) if n.kind == "file" => n.clone(),
                 _ => return Err(Unsupported),
             };
+            // (an earlier snapshot's file may be in packs that only its own index names: without that one loaded, the new
+            // snapshot would have a file nobody can read)
+            for id in node.content.iter().flatten() {
+                self.index.plain_len(Kind::Data, id)?;
+            }
             node.name = escape(c.path.rsplit('/').next().unwrap());
             moved.insert(c.path.clone(), node);
         }

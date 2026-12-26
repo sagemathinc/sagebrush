@@ -97,9 +97,24 @@ for (const core of BOTH ? [mockCore, wasmCore] : [mockCore]) {
       b.put(back);
       await repo.loadIndex(back.index, b.fetch);
       ok(dec.decode(await repo.read(await repo.snapshot(back.snapshot, b.fetch), "back", b.fetch)) === "xxx", "a file of an earlier snapshot, gone since");
-      ok(await kindOf(edit([{ ...to("z", "a"), of: "0".repeat(64) }])) === "MissingBlob", "of a snapshot that isn't there: MissingBlob");
+      ok((await kindOf(edit([{ ...to("z", "a"), of: "0".repeat(64) }]))) === "MissingBlob" && (await kindOf(edit([{ ...to("z", "a"), of: "missing" }]))) === "MissingBlob", "of a snapshot that isn't there: MissingBlob");
+      // (one whose packs only its own index names, which isn't loaded: the file would be one nobody can read)
+      await repo.loadIndex(back.index.filter((i) => !one.index.includes(i)), b.fetch);
+      const old = [{ ...to("again", "old/x"), of: one.snapshot }];
+      ok((await kindOf(edit(old, { id: back.snapshot }))) === "MissingBlob", "a file of an earlier snapshot whose index isn't loaded: refused");
+      await repo.loadIndex(back.index, b.fetch);
+      const again = await edit(old, { id: back.snapshot });
+      b.put(again);
+      const fresh = await core.openWithKey(made.config, made.key);
+      await fresh.loadIndex(again.index, b.fetch);
+      ok(dec.decode(await fresh.read(await fresh.snapshot(again.snapshot, b.fetch), "again", b.fetch)) === "xxx", "…with it loaded: taken, and a fresh reader reads it");
+      // (what else an object of the caller's has isn't sent)
+      const more = await edit([{ ...to("moved", "a"), write: false }, del("a")], { id: one.snapshot });
+      b.put(more);
+      await repo.loadIndex(more.index, b.fetch);
+      ok(dec.decode(await repo.read(await repo.snapshot(more.snapshot, b.fetch), "moved", b.fetch)) === "A", "a change with a field of another's: only the known ones count");
       const bad = [];
-      for (const c of [[to("z", "none")], [to("z", "old")], [to("z", "a/b")], [to("z", "../a")], [{ ...to("z", "a"), bytes: enc.encode("z") }]]) bad.push(await kindOf(edit(c)));
+      for (const c of [[to("z", "none")], [to("z", "old")], [to("z", "a/b")], [to("z", "../a")], [{ ...to("z", "a/"), of: "0".repeat(64) }], [{ ...to("z", "a"), of: "0".repeat(64), bytes: enc.encode("z") }], [{ ...to("z", "a"), bytes: enc.encode("z") }]]) bad.push(await kindOf(edit(c)));
       bad.push(await kindOf(edit([to("z", "a")], null)));
       ok(bad.every((k) => k === "Unsupported"), `what isn't a file of the base is refused: ${bad}`);
     }

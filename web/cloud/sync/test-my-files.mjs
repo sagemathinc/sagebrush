@@ -1273,14 +1273,45 @@ try {
     ok(J([all, some]) === J([["l55/doc.ipynb", "l55/mine.txt", "l55/same.txt", "l55/theirs.txt"], ["l55/same.txt"]]), "55: read back from Cloud: not one that has other bytes there by now, a document neither, nor one changed here since", { all, some });
     await p.ev(`(delete mf.sync.sync, true)`); await trySend(p); await trySend(a);
     // (a sync in the middle of writing what it pulled)
-    await p.ev(`mf.read.check()`); await a.ev(`put("/l55/slow.txt", "slow")`); await trySend(a);
-    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/slow.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; void mf.sync.sync(); return true; })()`);
+    // (held from before it's there: p hears of it by itself)
+    await p.ev(`mf.read.check()`);
+    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/slow.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; return true; })()`);
+    await a.ev(`put("/l55/slow.txt", "slow")`); await trySend(a);
+    await p.ev(`(void mf.sync.sync(), true)`);
     await p.until(`window.writing === true`, 20000);
     const midway = await p.ev(`(window.cl = mf.clear({ hold: true }).then((r) => (window.ended = r)), sleep(2500).then(async () => [!!window.ended, await get("/l55/same.txt")]))`);
     await p.ev(`(goOn(), true)`);
     const after = await p.ev(`cl.then(async (r) => [r.done, await get("/l55/same.txt"), await get("/l55/slow.txt")])`);
     ok(J([midway, after]) === J([[false, "same one"], [true, null, null]]), "55: while a sync runs nothing is deleted yet; once it has ended, what it brought is too", { midway, after });
     await p.send("Page.close").catch(() => {});
+    // (what a pull brought, and then nothing could be sent: known after a reload all the same)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    await offline(p, true); await p.until(`navigator.onLine === false`);
+    await p.ev(`put("/l55/outgoing.txt", "not sent")`);
+    await a.ev(`put("/l55/incoming.txt", "came")`); await trySend(a);
+    origins[1].rewrite((url) => (/\/commit$/.test(url) ? 503 : null));
+    await offline(p, false);
+    await quiet(p.until(`get("/l55/incoming.txt").then((t) => t === "came" && view().state === "error")`, 20000));
+    const refused = await p.ev(`view().state`);
+    await p.send("Page.close").catch(() => {});
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start);
+    const kept55 = await p.ev(`mf.clear({ hold: true }).then(async (r) => [r.done, await get("/l55/incoming.txt"), await get("/l55/outgoing.txt")])`);
+    ok(refused === "error" && J(kept55) === J([true, null, "not sent"]), "55: a pull, then an upload that's refused, and a reload: what the pull brought is deleted, what wasn't sent stays", { refused, kept55 });
+    origins[1].rewrite(null);
+    await p.send("Page.close").catch(() => {});
+    // (another tab deletes while this one writes the last file of a pull)
+    p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
+    const o55 = await devices[1].tab(); await open(o55, origins[1].origin + "/"); await o55.ev(start);
+    await p.ev(`(() => { const f = mf.sync.files, w = f.write; f.write = async function (...x) { if (x[0] === "l55/last.txt") { window.writing = true; await new Promise((r) => (window.goOn = r)); } return w.apply(this, x); }; return true; })()`);
+    await a.ev(`put("/l55/last.txt", "the last one")`); await trySend(a);
+    await p.ev(`(void mf.sync.sync(), true)`);
+    await p.until(`window.writing === true`, 20000);
+    await o55.ev(`(m.MY_FILES.aloneMs = 15000, window.cl = mf.clear({ hold: true }), true)`);
+    await new Promise((r) => setTimeout(r, 1500));
+    await p.ev(`(goOn(), true)`);
+    const last = await o55.ev(`cl.then(async (r) => [r.done, await get("/l55/last.txt"), await get("/l55/same.txt")])`);
+    ok(J(last) === J([true, null, null]), "55: another tab deletes while this one writes the last file it pulled: once that's written it goes too", last);
+    for (const t of [p, o55]) await t.send("Page.close").catch(() => {});
     // (a tab that lets go of its files, but goes on syncing)
     p = await devices[1].tab(); await open(p, origins[1].origin + "/"); await p.ev(start); await trySend(p); await p.ev(`mf.read.check()`);
     const q = await devices[1].tab(); await open(q, origins[1].origin + "/"); await q.ev(start);

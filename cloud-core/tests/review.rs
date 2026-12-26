@@ -975,14 +975,41 @@ fn from_moves_without_the_contents() {
     save(root, &third);
     run(core.load_index(third.index.clone(), &mut fetch));
     assert!(run(core.read(&third.snapshot, "back", &mut fetch)) == pattern(3 << 20, 5));
-    let nowhere = Change {
-        of: Some("0".repeat(64)),
-        ..moved("c", "a")
+    // (no such snapshot; and one whose packs only its own index names, which isn't loaded: refused before anything is
+    // staged, and taken once that one is loaded too)
+    let old = || Change {
+        of: Some(first.snapshot.clone()),
+        ..moved("c", "old/big")
     };
-    let refused =
-        std::pin::pin!(core.edit(Some(&third.snapshot), vec![nowhere], "", 3, &mut fetch))
-            .poll(&mut Context::from_waker(Waker::noop()));
-    assert!(matches!(refused, Poll::Ready(Err(Error::MissingBlob))));
+    let own: Vec<String> = third
+        .index
+        .iter()
+        .filter(|i| !first.index.contains(i))
+        .cloned()
+        .collect();
+    assert!(own.len() < third.index.len());
+    run(core.load_index(own, &mut fetch));
+    for nowhere in [
+        Change {
+            of: Some("0".repeat(64)),
+            ..moved("c", "a")
+        },
+        Change {
+            of: Some("missing".into()),
+            ..moved("c", "a")
+        },
+        old(),
+    ] {
+        let refused =
+            std::pin::pin!(core.edit(Some(&third.snapshot), vec![nowhere], "", 3, &mut fetch))
+                .poll(&mut Context::from_waker(Waker::noop()));
+        assert!(matches!(refused, Poll::Ready(Err(Error::MissingBlob))));
+    }
+    run(core.load_index(third.index.clone(), &mut fetch));
+    let fourth = run(core.edit(Some(&third.snapshot), vec![old()], "", 3, &mut fetch));
+    save(root, &fourth);
+    run(core.load_index(fourth.index.clone(), &mut fetch));
+    assert!(run(core.read(&fourth.snapshot, "c", &mut fetch)) == pattern(3 << 20, 5));
     let both = Change {
         bytes: Some(vec![]),
         ..moved("c", "a")
@@ -1191,7 +1218,11 @@ fn ranges_of_a_large_pack() {
         assert!(got.len() <= 3, "{path}: {got:?}");
     }
     // (nor is one of its parts that comes again asked for again)
-    let (a, b, c) = (pattern(1 << 20, 31), pattern(1 << 20, 32), pattern(1 << 20, 33));
+    let (a, b, c) = (
+        pattern(1 << 20, 31),
+        pattern(1 << 20, 32),
+        pattern(1 << 20, 33),
+    );
     let turns = [&a[..], &c, &a, &c, &a, &c, &a, &c].concat();
     let staged = run(core.edit(
         Some(head),
@@ -1208,7 +1239,10 @@ fn ranges_of_a_large_pack() {
     data(&log);
     assert!(run(core.read(&staged.snapshot, "turns", &mut fetch)) == turns);
     let got = data(&log);
-    assert!(got.iter().filter(|(_, n)| *n >= 1 << 20).count() == 2, "{got:?}");
+    assert!(
+        got.iter().filter(|(_, n)| *n >= 1 << 20).count() == 2,
+        "{got:?}"
+    );
     // (a list read whole doesn't ask for each folder's by itself)
     assert_eq!(run(core.diff(None, head, &mut fetch)).len(), files.len());
     let got = data(&log);
