@@ -2020,7 +2020,8 @@ rows, DSYEVD's path there (DSYTD2, DSTEQR, DLAEV2 and DORMTR). Its license:
 
 `lib/_matlab_fn/files_fits.py` (MATLAB's FITS functions): the comments of the header records, the number formats, the
 splitting of long strings, the column type codes and the Rice coder, rewritten in Python from CFITSIO's `putkey.c`,
-`fitscore.c`, `editcol.c`, `checksum.c`, `imcompress.c` and `ricecomp.c`. Its license:
+`fitscore.c`, `editcol.c`, `checksum.c`, `imcompress.c` and `ricecomp.c` (the Rice coder, written by Richard White at
+STScI and given to CFITSIO in 1999). Its license:
 
     Copyright (Unpublished--all rights reserved under the copyright laws of the United States), U.S. Government as
     represented by the Administrator of the National Aeronautics and Space Administration.  No copyright is claimed in
