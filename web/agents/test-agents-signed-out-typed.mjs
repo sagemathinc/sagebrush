@@ -47,7 +47,7 @@ const asks = []; // (each question the page asked: answered yes)
 const tab = async () => {
   const P = await B.tab();
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
-  P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
+  P.go = (q = "") => P.load(() => P.send("Page.navigate", { url: `${origin}/agents/?ui=next&speed=20${q}` }));
   // (looked at again: the page asks the site, not more than once in five seconds)
   P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
   P.type = async (t) => {
@@ -125,10 +125,9 @@ try {
   const T = await tab();
   await T.go("&home");
   const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => /^machine:/.test(r.dataset.place) && /(^|\\/)plan\\.txt$/.test(r.dataset.path ?? ""))`;
-  ok(await seen(T, `(() => { const r = window.__row = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
+  ok(await seen(T, `(() => { const r = ${row}; r?.click(); return !!r; })()`, 15_000), "(a file of the host's, opened in Home)", said);
   const EDIT = `[...document.querySelectorAll(".mode-toggle:not(.place-copy):not(.place-reload)")].find((b) => !b.hidden && b.offsetParent !== null)`;
-  // (one click opens it. Only where the list was built anew since, and the row clicked is no longer in the page, once more)
-  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; const e = ${EDIT}, r = ${row}; if (e) e.click(); else if (r && !window.__row.isConnected) (window.__row = r).click(); return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
+  if (!(await seen(T, `(() => { if (document.querySelector("textarea.lf-edit")) return true; ${EDIT}?.click(); return false; })()`, 15_000))) throw new Error(`the file's text can't be edited: ${said}`);
   await T.ev(`(() => { const t = document.querySelector("textarea.lf-edit"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return true; })()`);
   await T.send("Input.insertText", { text: "mine" });
   writeFileSync(join(home, "plan.txt"), "theirs\n");

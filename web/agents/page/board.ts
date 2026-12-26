@@ -118,8 +118,7 @@ export function mountBoardPlace() {
   onOurs.add(sync);
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
-  // (nothing of it was drawn yet: it stays at its address, for whoever is here next)
-  window.addEventListener(HOSTS_FORGOTTEN, () => { if (!boardPlace.on || view) return gone(); boards.sync(); void show(at, false); });
+  window.addEventListener(HOSTS_FORGOTTEN, gone);
   onShut.add(() => { if (!boardPlace.on || view) return gone(); boards.sync(); waitsHere(); drawRow(); });
   onBack.add(() => { if (boardPlace.on && !view) void show(at, false); });
   sync();

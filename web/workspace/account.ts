@@ -377,18 +377,19 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
   // (whichever read, one that fails outright is "none", hidden, as any other error is: never an uncaught rejection)
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
+  let late = false;
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
-    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
-    //  An answer that is out of date is neither written nor shown: asked again)
-    const id = a.state === "in" ? a.id : null;
-    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
-    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
+    late = a.state !== "none" && (await outdated(a.state === "in" ? a.id : null, asked).catch(() => false));
+    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
+    if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
+    else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;
   });
-  void askOwner(askSite, ready);
+  // (whose the hosts are goes by no answer that is out of date: askSite)
+  void askOwner(askSite, ready.then((a) => (late ? askSite() : a)));
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },

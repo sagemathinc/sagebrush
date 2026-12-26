@@ -60,7 +60,7 @@ const MODES: { id: string; title: string; prefix: string; exact?: string; needs?
   // R: notebooks, boards and the Terminal)
   { id: "rill", title: "R", prefix: "rill", needs: ["python", "modules"] },
   // (every Sprig group is named sprig-*, so this item owns them all: design/sprig-mvp.md §6.1.  Hidden until the page
-  // can run Sprig, S7's worker; none in the built inventory now, as web/build.ts's ONLINE_ONLY names its one group)
+  // can run Sprig, S7's worker)
   { id: "sprig", title: "Sprig", prefix: "sprig", needs: ["python", "sage", "modules"], hidden: true },
 ];
 

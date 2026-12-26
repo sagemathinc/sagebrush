@@ -305,13 +305,11 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
 // (online only, neither kept nor in the offline catalog, one group a line, sorted: networkx 3.6.1's chunks, which take
 // LAZY over its 64 MiB stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and
 // LAZY.  The Python side of the clustering and minimization kernels too: their module, sagebrush-algos.wasm, isn't kept.
-// A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection.  Sprig, which
-// no page can run yet (src/modes.ts has no such mode): out of this list when a page does)
+// A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection)
 const ONLINE_ONLY = new Set([
   "mod-scipy-cluster",
   "mod-scipy-diffevol",
   "pkg-pypi-networkx",
-  "sprig",
 ]);
 for (const g of ONLINE_ONLY) if (!Object.hasOwn(libManifest.chunks, g)) throw new Error(`web/build.ts: ONLINE_ONLY names ${g}, which is no group`);
 // (each group's offline item, so an import that fails offline can name what to download: web/offline-inventory.mts,

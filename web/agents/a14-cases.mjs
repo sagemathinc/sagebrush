@@ -234,7 +234,7 @@ export async function browser({ args = [], plain = false } = {}) {
     const B = { inputs: 0, handlers, plain };
     B.send = (method, params = {}, sessionId, ms = WAIT_MS) => {
       const id = ++n;
-      return deadline("A14.send", `${method} ${params.expression ?? params.url?.split("#")[0] ?? ""}`, () => new Promise((r) => {
+      return deadline("A14.send", `${method} ${params.expression ?? params.url ?? ""}`, () => new Promise((r) => {
         waiting.set(id, r); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       }), ms).finally(() => waiting.delete(id));
     };
@@ -276,7 +276,7 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400));
     return r?.result?.value;
   };
-  P.state = () => P.ev(`(async () => ({ href: location.href.split("#")[0], readyState: document.readyState, bar: [document.querySelector('#conn-alert')?.textContent, document.querySelector('#conn-status')?.textContent, document.querySelector('#conn-act')?.hidden ? '' : document.querySelector('#conn-act')?.textContent].join(' | '), record: (() => { try { return sessionStorage.getItem(${JSON.stringify(KEY)}) !== null; } catch { return 'unreadable'; } })(), connect: document.querySelector('#connect')?.textContent ?? null, connectHidden: document.querySelector('#connect')?.hidden ?? null, wsError: document.querySelector('#ws-error')?.hidden === false ? document.querySelector('#ws-error-text')?.textContent : null, dialogs: [...document.querySelectorAll('.sbag-dlg h2')].map((h) => h.textContent), sinceLoad: Math.round(performance.now()), locks: await navigator.locks?.query?.().then((q) => ({ held: (q.held ?? []).map((l) => l.name + ':' + l.mode), pending: (q.pending ?? []).map((l) => l.name + ':' + l.mode) })).catch((e) => String(e)), dbs: await indexedDB.databases?.().then((d) => d.map((x) => x.name)).catch((e) => String(e)), stages: (window.__a14stages || []).slice(-40), idbProbe: await Promise.race([new Promise((res) => { try { const r = indexedDB.open('__a14probe_' + Date.now()); r.onsuccess = () => { r.result.close(); res('ok'); }; r.onerror = () => res('error: ' + (r.error?.name ?? '') + ' ' + (r.error?.message ?? '')); r.onblocked = () => res('blocked'); } catch (e) { res('threw: ' + e); } }), new Promise((res) => setTimeout(() => res('no answer in 5 s'), 5000))]), errors: undefined }))()`).then((s) => ({ ...s, errors: P.errors.slice(-3) }), (e) => ({ unreadable: String(e).slice(0, 200) }));
+  P.state = () => P.ev(`(async () => ({ href: location.href, readyState: document.readyState, bar: [document.querySelector('#conn-alert')?.textContent, document.querySelector('#conn-status')?.textContent, document.querySelector('#conn-act')?.hidden ? '' : document.querySelector('#conn-act')?.textContent].join(' | '), record: (() => { try { return sessionStorage.getItem(${JSON.stringify(KEY)}) !== null; } catch { return 'unreadable'; } })(), connect: document.querySelector('#connect')?.textContent ?? null, connectHidden: document.querySelector('#connect')?.hidden ?? null, wsError: document.querySelector('#ws-error')?.hidden === false ? document.querySelector('#ws-error-text')?.textContent : null, dialogs: [...document.querySelectorAll('.sbag-dlg h2')].map((h) => h.textContent), sinceLoad: Math.round(performance.now()), locks: await navigator.locks?.query?.().then((q) => ({ held: (q.held ?? []).map((l) => l.name + ':' + l.mode), pending: (q.pending ?? []).map((l) => l.name + ':' + l.mode) })).catch((e) => String(e)), dbs: await indexedDB.databases?.().then((d) => d.map((x) => x.name)).catch((e) => String(e)), stages: (window.__a14stages || []).slice(-40), idbProbe: await Promise.race([new Promise((res) => { try { const r = indexedDB.open('__a14probe_' + Date.now()); r.onsuccess = () => { r.result.close(); res('ok'); }; r.onerror = () => res('error: ' + (r.error?.name ?? '') + ' ' + (r.error?.message ?? '')); r.onblocked = () => res('blocked'); } catch (e) { res('threw: ' + e); } }), new Promise((res) => setTimeout(() => res('no answer in 5 s'), 5000))]), errors: undefined }))()`).then((s) => ({ ...s, errors: P.errors.slice(-3) }), (e) => ({ unreadable: String(e).slice(0, 200) }));
   P.until = async (expr, ms = WAIT_MS) => {
     const t = Date.now();
     await waitFor("A14.until", expr, (remaining) => P.ev(expr, {}, remaining), ms);
@@ -287,25 +287,6 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     await go();
     await waitFor("A14.load", "page load event", () => P.loads !== before);
     await P.until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
-  };
-  /** To `url`. A page may load itself again in the moment this is sent (who is signed in changed): its own load then takes
-   *  this one's place, and Chrome never answers this call. Then it is sent again, once that load is there, for a minute in all.
-   *  (No text here has the address: a pairing link has its code in it.) */
-  P.open = async (url) => {
-    for (const end = Date.now() + 60_000, left = () => Math.min(WAIT_MS, end - Date.now()); ; ) {
-      if (left() <= 0) throw new Error(`A14.open: the page went on loading itself for a minute, and never went where it was sent`);
-      let hear = () => {}, answered = false;
-      const own = new Promise((r) => { hear = (m) => { if (m.sessionId === sessionId && m.method === "Page.frameRequestedNavigation") r(P.loads); }; B.handlers.add(hear); });
-      const asked = P.send("Page.navigate", { url }, left()).then(() => { answered = true; });
-      try {
-        const loads = await Promise.race([asked, own]);
-        if (answered) return;
-        asked.catch(() => {});
-        await waitFor("A14.open", "the page's own load", () => answered || P.loads !== loads, left());
-        await Promise.race([asked, new Promise((r) => setTimeout(r, 1000))]);
-        if (answered) return;
-      } finally { B.handlers.delete(hear); }
-    }
   };
   P.navigate = (url) => P.load(() => P.send("Page.navigate", { url }));
   P.reload = () => P.load(() => P.send("Page.reload", {}));
@@ -2980,7 +2961,7 @@ export async function runA14({ site, ok, want = () => true }) {
     if (!info) throw new Error("no Files tab opened");
     const Q = await B.attach(info.targetId);
     await Q.until(`location.pathname === '/' && document.readyState === 'complete'`, 30000);
-    await Q.until(`!!document.querySelector('.sb-mode [data-mode="agents"]')`, 90000).catch(async (e) => { throw new Error(e.message + " the Files tab: " + JSON.stringify(await Q.ev(`(async () => ({ href: location.href.split('#')[0], side: document.getElementById('wssidebar')?.hidden, pref: localStorage.getItem('sagebrush-files-sidebar'), modes: document.querySelectorAll('.sb-mode').length, status: document.getElementById('status')?.textContent?.slice(0, 200), ws: !!window.sagebrush?.workspace, body: document.body.innerText.slice(0, 300), locks: await navigator.locks.query().then((q) => JSON.stringify(q).slice(0, 400)) }))()`))); });
+    await Q.until(`!!document.querySelector('.sb-mode [data-mode="agents"]')`, 90000).catch(async (e) => { throw new Error(e.message + " the Files tab: " + JSON.stringify(await Q.ev(`(async () => ({ href: location.href, side: document.getElementById('wssidebar')?.hidden, pref: localStorage.getItem('sagebrush-files-sidebar'), modes: document.querySelectorAll('.sb-mode').length, status: document.getElementById('status')?.textContent?.slice(0, 200), ws: !!window.sagebrush?.workspace, body: document.body.innerText.slice(0, 300), locks: await navigator.locks.query().then((q) => JSON.stringify(q).slice(0, 400)) }))()`))); });
     const name = await Q.ev(`window.name`);
     await Q.ev(`(document.querySelector('.sb-mode [data-mode="agents"]').click(), true)`, { userGesture: true }).catch(() => null);
     let gone = false;
