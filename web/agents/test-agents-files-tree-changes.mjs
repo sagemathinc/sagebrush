@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,7 +35,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -44,9 +45,9 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const key = async (k, { code = k, vk = 0, modifiers = 0 } = {}) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
   await send("Runtime.enable");
   await send("Page.enable");
@@ -56,9 +57,11 @@ try {
   const fresh = async (query) => {
     // (&chat: the chat view, where the next UI opens on Home (N1); harmless where it doesn't)
     const url = `${origin}/agents/?speed=20&chat${query}`;
-    await send("Page.navigate", { url });
-    await until(`location.origin === ${JSON.stringify(origin)} && document.readyState === 'complete'`);
-    await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); })()`);
+    // (cleared from a page of the site that has no database open)
+    await send("Page.navigate", { url: `${origin}/agents/connect/` });
+    await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+    await clearDatabases(send, origin);
+    await ev(`localStorage.clear()`);
     exceptions = [];
     await send("Page.navigate", { url });
     await sleep(300);
@@ -70,7 +73,7 @@ try {
   const there = (p, loc = REG) => ev(`${loc}.versions([${JSON.stringify(p)}]).then((v) => !('missing' in v[0]))`);
   const state = (...ps) => ev(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs))`);
   /** Until the files at `ps` are as `want` (each its text, "folder", or null: not there): true, or false after 10 s. */
-  const settled = (want, ...ps) => until(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs) === ${JSON.stringify(JSON.stringify(want))})`, 10000).catch(() => false);
+  const settled = (want, ...ps) => until(`Promise.all(${JSON.stringify(ps)}.map((p) => ${REG}.list(p.slice(0, p.lastIndexOf('/')) || '/').then((es) => es.find((e) => e.path === p)).then((e) => !e ? null : e.kind === 'folder' ? 'folder' : ${REG}.read(p).then((r) => new TextDecoder().decode(r.bytes))))).then((xs) => JSON.stringify(xs) === ${JSON.stringify(JSON.stringify(want))})`, 10000).catch(notYet);
   const make = (p, t) => ev(`${REG}.create(${JSON.stringify(p)}, new TextEncoder().encode(${JSON.stringify(t)})).then(() => true)`);
   // (a row: by its place (the location's id) and path, as the tree says them on each row)
   const row = (path, place = "browser") => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === ${JSON.stringify(place)} && r.dataset.path === ${JSON.stringify(path)} && !r.classList.contains('ft-place') && !r.classList.contains('ft-trashrow') && !r.classList.contains('ft-note'))`;
@@ -98,7 +101,7 @@ try {
   const press = (k, o) => key(k, o);
   const COPY = ["c", { code: "KeyC", vk: 67, modifiers: 2 }], CUT = ["x", { code: "KeyX", vk: 88, modifiers: 2 }], PASTE = ["v", { code: "KeyV", vk: 86, modifiers: 2 }], DEL = ["Delete", { vk: 46 }];
   /** Whether `expr` comes true within `ms`: a check's answer, never a stop of the suite. */
-  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, () => false);
+  const soon = (expr, ms = 6000) => until(expr, ms).then(() => true, notYet);
   const ctrlClick = (sel) => ev(`(${sel}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
   const said = (re, ms = 6000) => soon(`${re}.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, ms);
   /** Paste into this browser's place once the move before is over: its toast comes a moment before that (the folder is
@@ -601,7 +604,7 @@ try {
     const told = await said("/already there/");
     await sleep(200);
     const again = await ev(`document.querySelector('#side-files-body input.ft-input')?.value ?? null`);
-    await typeOnly("free.txt").catch(() => {}); await key("Enter", { vk: 13 });
+    await typeOnly("free.txt").catch(notYet); await key("Enter", { vk: 13 });
     ok("SF-new-taken", told && again === "taken.txt" && (await settled(["mine", ""], "/taken.txt", "/free.txt")), "New with a name that's taken: said, the name asked for again, and the next one made", [again, await state("/taken.txt", "/free.txt")]);
   });
 

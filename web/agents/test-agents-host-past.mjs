@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { VerbTable } from "../../host/src/verbs.ts";
 import { chatId, filler, synthChat, turnEvents } from "../../host/test/synth-chats.mjs";
@@ -67,7 +68,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), exceptions = [];
   cdp.onmessage = (e) => {
@@ -76,10 +77,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -238,7 +239,7 @@ try {
   for (const k of [0, 1]) { await pressHit("walrus", k); await until(`!!window.__sbFind.state().current && window.__sbFind.state().query === "walrus"`, 8000); await sleep(300); keys.push((await find()).current.key); }
   ok("HP-two-tools", [...keys].sort().join() === "c1000_0,c1000_1", "two tool calls of a turn with the same words: each result opens its own", keys);
   const parts = [];
-  for (const k of [0, 1]) { await pressHit("numbat", k); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && /^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 8000).catch(() => {}); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
+  for (const k of [0, 1]) { await pressHit("numbat", k); await until(`window.__sbFind.state().current?.entry === "t1300" && window.__sbFind.state().query === "numbat" && /^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 8000).catch(notYet); await sleep(300); const f = await find(); parts.push([f.current?.part, f.label, f.marked.join()]); }
   parts.sort((a, b) => a[0] - b[0]);
   ok("HP-steered", parts[0][0] < parts[1][0] && parts[0][1] === "1 of 2" && parts[1][1] === "2 of 2" && parts.every((p) => p[2] === "numbat"), "a message the person steered into, with the word on both sides: each result opens its own side", parts);
   at["chat.search"] = async (raw) => { delete at["chat.search"]; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.filter((h) => h.entry === "t300").map((h) => ({ ...h, key: "gone" })) } }; };
@@ -282,7 +283,7 @@ try {
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   await openHit("pangolin");
   await until(`window.__sbFind.past()?.chat === "${OFF}" && window.__sbFind.state().current?.entry`, 10000);
-  await until(`/^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 5000).catch(() => {});
+  await until(`/^\\d of 2$/.test(document.querySelector(".sb-find-count").textContent)`, 5000).catch(notYet);
   const f8 = await find();
   ok("HP-find-count", /^[12] of 2$/.test(f8.label) && f8.count === 1, "find in a chat only partly loaded counts the whole chat's matches", f8);
   await click(`.sb-find button[aria-label="Next match"]`);
