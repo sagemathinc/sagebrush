@@ -117,15 +117,17 @@ try {
     set("sb-home-tabs-v1", { tabs: [{ id, kind: "code", title: "secret-plan.txt", path: "/secret-plan.txt", location: "machine:${H.id}" }], open: ${open ? "id" : "null"} });
     set("sb-files-v1", { lists: { ["machine:${H.id}\\u0000/"]: { at: 1, entries: [{ name: "secret-plan.txt", kind: "file", size: 1 }] } } });
     set("sb-files-open-v1", ["machine:${H.id}\\u0000/", "browser\\u0000/"]); set("sb-files-recent-v1", ["lab-box:/secret-plan.txt", "browser:/mine.txt"]); set("sb-files-seen-v1", ["machine:${H.id}", "browser"]);
+    localStorage.setItem('sb-host-file-kept:["machine:${H.id}","/secret-plan.txt","closed"]', JSON.stringify({ text: "a secret line", base: null, at: Date.now() }));
     sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ id: "${NEW}", host: "${H.id}", key: "k1", choice: { agent: "claude" }, artifacts: [], title: "A new one" }]));
     set("sb-host-new-v1", [{ id: "${NEW}x", host: "${H.id}", page: "closed", at: Date.now(), key: "k2", choice: { agent: "claude" }, artifacts: [], title: "A new one" }]);
     set("sagebrush-agents-drafts-v1", { ...JSON.parse(localStorage.getItem("sagebrush-agents-drafts-v1")), "${NEW}x": "more for the lab box" });
     sessionStorage.setItem("sb-host-board-drafts-v1", JSON.stringify({ "${H.id}/t0123456789": "a secret reply", "new/host": "${H.id}", "new/text": "a secret order" }));
     sessionStorage.setItem("sb-host-note-drafts-v1", JSON.stringify({ "${H.id}/abcdef-01234567": { body: "a secret change", v: 1 }, "new ${H.id}": { description: "a secret wish", body: "" } }));
+    sessionStorage.setItem("sb-read-places-v1", JSON.stringify([["${CHAT}", { entry: "e1", off: -20 }], ["mine1", { entry: "e2", off: -5 }]]));
     await new Promise((ok) => { const r = indexedDB.open("sagebrush-host-chats-v1", 1); r.onupgradeneeded = () => { for (const s of ["chats", "seen"]) r.result.createObjectStore(s, { keyPath: ["host", "chat"] }); }; r.onsuccess = () => { r.result.close(); ok(); }; });
     return true;
   })()`); };
-  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: (sessionStorage.getItem("sb-host-draft-v1") ?? "") + (localStorage.getItem("sb-host-new-v1") ?? ""), board: (sessionStorage.getItem("sb-host-board-drafts-v1") ?? "") + (sessionStorage.getItem("sb-host-note-drafts-v1") ?? ""), dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
+  const left = () => P.ev(`(async () => ({ answers: localStorage.getItem("sb-host-answers-v1") ?? "", lists: localStorage.getItem("sb-host-chat-lists-v1") ?? "", pins: localStorage.getItem("sb-host-chat-pins-v1") ?? "", drafts: localStorage.getItem("sagebrush-agents-drafts-v1") ?? "", tabs: localStorage.getItem("sb-home-tabs-v1") ?? "", tree: ["sb-files-v1", "sb-files-open-v1", "sb-files-seen-v1", "sb-files-recent-v1"].map((k) => localStorage.getItem(k)).join(), fresh: (sessionStorage.getItem("sb-host-draft-v1") ?? "") + (localStorage.getItem("sb-host-new-v1") ?? ""), board: (sessionStorage.getItem("sb-host-board-drafts-v1") ?? "") + (sessionStorage.getItem("sb-host-note-drafts-v1") ?? "") + Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:")).map((k) => k + localStorage.getItem(k)).join(), read: sessionStorage.getItem("sb-read-places-v1") ?? "", dbs: (await indexedDB.databases()).map((d) => d.name).join() }))()`);
   // (what a person can see: words in elements that are shown)
   const words = () => P.ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let s = ""; for (let n; (n = w.nextNode()); ) if (n.parentElement.checkVisibility({ visibilityProperty: true })) s += n.data + "\\n"; return s + (document.querySelector("#editor")?.innerText ?? ""); })()`);
   const hold0 = () => { let answer; held = new Promise((r) => { answer = r; }); return () => { held = null; answer(); }; };
@@ -151,7 +153,7 @@ try {
     await new Promise((r) => setTimeout(r, 300));
     const l = await left(), x = await words();
     ok(!HERS.test(x) && dials === 0, `…${what}: nor after it`, { dials, w: HERS.exec(x)?.[0] });
-    ok(!l.answers.includes(CHAT) && !l.lists.includes(CHAT) && !l.pins.includes(CHAT) && !l.drafts.includes("lab box") && !l.tabs.includes("secret-plan") && !/secret|abcdefghijklmnopqrstuvwxyz/.test(l.tree) && l.tree.includes("browser:/mine.txt") && !l.fresh.includes(NEW) && !/secret/.test(l.board) && !l.dbs.includes("sagebrush-host-chats-v1"), `…${what}: and what this browser kept of its chats and files is gone`, l);
+    ok(!l.answers.includes(CHAT) && !l.lists.includes(CHAT) && !l.pins.includes(CHAT) && !l.drafts.includes("lab box") && !l.tabs.includes("secret-plan") && !/secret|abcdefghijklmnopqrstuvwxyz/.test(l.tree) && l.tree.includes("browser:/mine.txt") && !l.fresh.includes(NEW) && !/secret/.test(l.board) && !l.read.includes(CHAT) && l.read.includes("mine1") && !l.dbs.includes("sagebrush-host-chats-v1"), `…${what}: and what this browser kept of its chats and files is gone`, l);
   }
   // (one of the host's files beside a chat of this browser's own, with text that isn't saved: the list of the chat's files,
   //  open as the answer comes, and the line about that text)

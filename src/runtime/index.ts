@@ -1,7 +1,8 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeCtrlC, takeFlush } from "./interrupt";
+import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
 import * as F from "./format";
@@ -1480,6 +1481,11 @@ export interface ScriptInfo {
   globals?: WeakRef<any>;
   // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
   module?: boolean;
+  /** Its functions know that they are from it ($src): it is not searched for one that does not. */
+  stamped?: boolean;
+  /** what compile() was given: what optimize leaves out of the code (an assert) is no part of its functions */
+  optimize?: number;
+  future?: boolean;
 }
 // (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
 // fakeScript)
@@ -2105,7 +2111,7 @@ function interrupted(): void {
     B.stdout.flush();
     B.stderr.flush();
   }
-  if (takeCtrlC()) raise(T.KeyboardInterrupt);
+  raiseCtrlC();
 }
 
 export const R: any = {

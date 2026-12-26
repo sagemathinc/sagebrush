@@ -5,7 +5,7 @@
 // what doesn't show written out, counted as the host counts it.
 // And what a new version changes, line by line.
 //   bun web/agents/test-agents-activity-data.mjs
-import { ended, inChat, openActivity } from "./activity/data.ts";
+import { ended, inChat, openActivity, wakesLine } from "./activity/data.ts";
 import { folded, lineDiff } from "./activity/diff.ts";
 import { HIDDEN_SRC, written } from "./window/window.ts";
 import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
@@ -48,6 +48,13 @@ ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(
   ok(resting({ paused: false }, by) && resting({ paused: true }, by) && resting({ paused: false }, all) && !resting({ paused: true }, all) && !resting({ paused: false }, { state: "active" }), "paused itself, or with all the computer's");
   ok(asleep({ paused: false }, by) && asleep({ paused: true }, all) && asleep({ paused: true }, { state: "active" }) && !asleep({ paused: false }, { state: "active" }), "either way it wakes no one now");
   ok(awaits(gone) && !awaits({ ...gone, source: "sensor" }) && !awaits({ ...gone, checked: { at: 1, ok: false, error: "EACCES" } }) && !awaits({ source: "watch", checked: null }), "a watched file that isn't there yet is waited for: nothing failed");
+}
+{
+  const h = (x = {}) => ({ on: true, paused: false, proposals: [], held: [], items: [item("w1", "c1", { source: "watch", what: "new lines in log", state: "armed" }), item("s1", "c1", { what: "Nightly", next: 9 }), item("s2", "c1", { what: "Hourly", next: 5 }), item("s3", "c2", { what: "Other" })], ...x }), was = [{ conversation: "c1", n: 2, oldest: 0, why: "the budget is used" }];
+  ok(wakesLine(h(), "c1") === "Can start by itself: Hourly, and 2 more" && wakesLine(h(), "c2") === "Can start by itself: Other" && wakesLine(h(), "c3") === "" && wakesLine(undefined, "c1") === "", "what can start an idle agent, in one line: the next to run first, its own chat's only", wakesLine(h(), "c1"));
+  ok(wakesLine(h({ paused: true }), "c1") === "" && wakesLine(h({ on: false }), "c1") === "", "nothing while its computer's wake-ups are paused, or it isn't connected");
+  ok(wakesLine(h({ items: ["paused: by the person", "waiting for the person's approval", "ended: expired"].map((state) => item("s1", "c1", { state })) }), "c1") === "", "nothing that is paused, not approved, or ended");
+  ok(wakesLine(h({ held: was, items: [] }), "c1", 90_000) === "Can start by itself: 2 wakes kept for it (the budget is used)" && wakesLine(h({ held: [{ ...was[0], why: "waiting to be sent" }], items: [] }), "c1", 30_000) === "", "wakes kept for it are said, and why; not one about to be sent");
 }
 a.said.length = 0; for (let i = 0; i < 9; i++) a.tell(); a.tell("board.changed"); await sleep(20);
 ok(a.said.length === 2, "several changes at once: asked for once", a.said);

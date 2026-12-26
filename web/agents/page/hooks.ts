@@ -13,6 +13,10 @@ export type SideMenuItem = { label: string; host?: boolean; shows?: (t: Thread) 
  *  fills `h.el`, and sets on `h` what it can do (copy, flush, release, dispose, download), as mountHost's own do. */
 export type PaneHost = { claims: (a: Artifact) => boolean; mount: (threadId: string, a: Artifact, h: Host) => void };
 
+/** A line of "What it may use" (the message box's +, page/plus-menu.ts) that is on or off for a chat: kept, and acted on,
+ *  by whoever adds it. */
+export type MayUseRow = { label: string; shows?: (chat: string) => boolean; on: (chat: string) => boolean; set: (chat: string, on: boolean) => void };
+
 /** The page's places for an addition's controls, given once as the page starts. `headerTools`: in the chat's header,
  *  among its actions, before ☰ Artifacts (n) and the chat's ✕ (find in this chat, the Turns | Chat toggle); a header
  *  redrawn keeps it, moved where its tools go. */
@@ -30,6 +34,9 @@ export const hooks = {
   /** What the chat's log shows of the chat shown, asked as it's drawn: the first answer that isn't null wins (the Turns
    *  view: one turn's entries, or none while its list shows); none, every entry. */
   threadEntries: [] as ((thread: Thread) => (UserEntry | Turn)[] | null)[],
+  /** A thread drawn in place of the chat shown, of the same id: the part of a host's chat the person looks at far back
+   *  (host-past.ts). The first answer that isn't null. */
+  threadInstead: [] as ((thread: Thread) => Thread | null)[],
   /** After the person sent a message or a note from the composer, before the chat is drawn, with its chat. */
   sent: [] as ((thread: Thread) => void)[],
   /** After the composer's draft changes. */
@@ -47,6 +54,8 @@ export const hooks = {
   hostPanel: [] as HostButton[],
   /** Whenever the chat list may have changed (renderSidebar), before it's drawn. */
   sideRender: [] as (() => void)[],
+  /** "What it may use": its lines after the places, in this order ("Memory and board", say). */
+  mayUse: [] as MayUseRow[],
   /** The ids of this browser's chats (page.ts). */
   chats: (() => []) as () => string[],
   /** A chat's ⋯ menu's items. */

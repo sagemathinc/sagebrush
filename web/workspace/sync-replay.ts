@@ -28,7 +28,7 @@ import { noteToken, chainOf, historyActive, indexGeneration } from "../history/t
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
 import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
 import { VIEW_STORES, applyView, viewer, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
-import { capNow } from "./sync-pins";
+import { ReplayHalted, capNow, changedPast, changedSince, notOver, type Lease } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
 
@@ -68,6 +68,8 @@ export type Marker = {
   vi?: number;
   /** the sender's intent revision when the pass began */
   rev0?: number;
+  /** how often it was planned again, that revision having changed */
+  again?: number;
   /** the tops a plan put beside an occupant that stays, at a free `name (k)`, or left where they are carried (their
    * view's folder not a folder, no-folder): [identity, path, its view's path] (at publication) */
   settled?: [string, string, string?][];
@@ -99,7 +101,7 @@ export type Marker = {
 /** Namespaces whose sender is paused (N1): sync-client.ts's drain sends, scans and drains nothing while set. */
 export const SENDER_HOLD = new Set<string>();
 /** A replay stopped, stable: its message is the person's. */
-export class ReplayHalted extends Error {}
+export { ReplayHalted };
 /** (tests) called at a named point of each replay transaction ("pass", "validate", "publish", "sweep1", "sweep2",
  * "place"); throwing there aborts it whole */
 export const REPLAY = {
@@ -200,6 +202,10 @@ async function marker(tx: IDBTransaction, ns: string, rid: string, phase: Phase)
 // ---- the plan (r5 §2, r6, r7, r8 N1/N3/N8)
 
 class Cap extends Error {}
+/** What the plan was made from changed before it was published: a look at this device's changes, begun before the plan's
+ * pause, may end after its pass.  Planned again, this often at most. */
+class Changed extends Cap {}
+const PLAN_AGAIN = 5;
 type PlanCtx = { V: Viewer; st: IDBObjectStore; maps: Mapping[]; added: Mapping[]; planned: Set<string>; now: number };
 
 const srcOwner = (maps: Mapping[], p: string): Mapping | undefined => {
@@ -281,8 +287,8 @@ type Claimant = { map: number } | { row: Entry; at: string };
 // than are left (one that could is made for what is left, then counted: more is over).  Writes are counted.
 
 /** (LIMIT-D11-IMPL-3) A closure or validation transaction's own state, read before its work, at most: the marker (3
- * requests), the record and the closure's control row, every mapping row (one request), the intent revision at
- * publication; its rows bounded by the plan's size (D11.large + D11.small mappings), not by its work's budget.  Its
+ * requests), the record and the closure's control row, every mapping row (one request), the lease and the intent
+ * revision at publication; its rows bounded by the plan's size (D11.large + D11.small mappings), not by its work's budget.  Its
  * writes, after its work: each mapping row at most once, the control row, the record and the marker. */
 export const PLAN_STATE = {
   /** (LIMIT-D11-IMPL-4) a transaction's reads before it knows what is left of the plan's: the marker, and (the
@@ -669,7 +675,18 @@ async function drive(w: Workspace, ns: string): Promise<void> {
       if (beforePublication(m.phase)) SENDER_HOLD.add(ns);
       r = await step(w, ns, m, cap);
     } catch (e) {
-      if (e instanceof ReplayHalted) throw e;
+      if (e instanceof ReplayHalted) {
+        // (an unpublished plan goes with it: nothing of it was visible)
+        if (beforePublication(m.phase)) await setMarker(w, ns, m.rid, (x) => x, true);
+        throw e;
+      }
+      if (e instanceof Changed && (m.again ?? 0) < PLAN_AGAIN) {
+        // (nothing of it was visible: the plan dropped, and from its pass again, under the same deadline and pause, which this
+        // step's time counts towards; the sender still held; what the dropped plan read isn't the new one's)
+        const dt = Date.now() - t0;
+        await setMarker(w, ns, m.rid, (x) => ({ ...x, phase: "pass", pos: undefined, vi: undefined, rev0: undefined, settled: [], closure: undefined, validation: undefined, again: (x.again ?? 0) + 1, times: { ...x.times, [m!.phase]: (x.times?.[m!.phase] ?? 0) + dt, pause: (x.times?.pause ?? 0) + dt } }), true, true);
+        continue;
+      }
       const failed = e instanceof Cap ? e.message : undefined;
       const fails = (m.fails ?? 0) + 1;
       const msg = failed ?? (fails >= D11.fails ? `the view of a large move couldn't be applied here: ${String((e as Error)?.message ?? e).slice(0, 200)} (reload to try again, or Delete my synced data)` : undefined);
@@ -688,8 +705,9 @@ async function drive(w: Workspace, ns: string): Promise<void> {
   }
 }
 
-/** The marker changed (if still `rid`'s); `dropPlan`: an unpublished plan dropped with it (nothing visible changes). */
-async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) => Marker, dropPlan: boolean) {
+/** The marker changed (if still `rid`'s); `dropPlan`: an unpublished plan dropped with it (nothing visible changes), and the
+ * sender goes on, unless another plan comes at once (`held`). */
+async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) => Marker, dropPlan: boolean, held = false) {
   await inTx(w.ws, ["entries", META], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), m = (await req(meta.get(markerKey(ns)))) as Marker | undefined;
     if (!m || m.rid !== rid) return;
@@ -703,7 +721,7 @@ async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) =
         st.delete(queueKey(rid));
         st.put({ path: RW, rid, kind: "reserved", published: false, rev: rec.rev + 1, n: 0, fails: 0, at: rec.at } satisfies ERecord);
       }
-      SENDER_HOLD.delete(ns);
+      if (!held) SENDER_HOLD.delete(ns);
     }
   });
 }
@@ -712,7 +730,7 @@ async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) =
 async function restart(w: Workspace, ns: string, m: Marker): Promise<Marker> {
   const now = Date.now();
   const pre = beforePublication(m.phase);
-  const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, failed: undefined, fails: 0, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
+  const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, ...(pre ? { closure: undefined, validation: undefined } : {}), failed: undefined, fails: 0, again: undefined, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
   await inTx(w.ws, META, "readwrite", async (tx) => { tx.objectStore(META).put(n, markerKey(ns)); });
   return n;
 }
@@ -722,6 +740,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
   const rid = m0.rid;
   if (m0.phase === "pass") {
     return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+      await notOver(tx, ns);
       const m = await marker(tx, ns, rid, "pass");
       if (!m) return "next";
       const meta = tx.objectStore(META), st = tx.objectStore("entries");
@@ -922,6 +941,9 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const last = vi + checked.length >= maps.length;
       // (the publication (r6 §2): the sender's intent revision unchanged since the pass began, else a fault: stable)
       M.state = true;
+      // (what `notOver` asks, as the plan is published: before that nothing of it is seen.  With sync on, one read, counted)
+      const cur = last ? ((await metered(() => req(meta.get("sync:current")))) as Partial<Lease> | undefined) : undefined;
+      if (cur && (cur.ns !== ns || cur.off) && (await changedPast(tx0, ns))) throw changedSince();
       const rev = last ? (((await metered(() => req(meta.get(intentRevKey(ns))))) as number | undefined) ?? 0) : undefined;
       // (the ledger: every read of this transaction, and its writes next: its checked mappings, the marker (and the
       // record, at publication))
@@ -937,7 +959,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
         REPLAY.reads?.("end", "validate", tx0);
         return "more";
       }
-      if (rev !== m.rev0) throw new Cap("sync's plan for a large move saw its inputs change: reload to try again");
+      if (rev !== m.rev0) throw new Changed("sync's plan for a large move saw its inputs change: reload to try again");
       REPLAY.cut?.("publish", m);
       st.put({ ...rec, published: true, sweep: 1, rev: rec.rev + 1 } satisfies ERecord);
       dropView(tx0);
@@ -970,6 +992,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
   if (m0.phase === "sweep") {
     const ops: Op[] = [];
     const r = await inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+      // (not asked whether something was changed since sync was turned off: files on their way are always brought there)
       const m = await marker(tx, ns, rid, "sweep");
       if (!m) return "next" as const;
       const meta = tx.objectStore(META), st = tx.objectStore("entries");
@@ -1086,6 +1109,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
     // (marker() checks the confirmed record is gone))
     const told: Op[] = [], gone: Entry[] = [];
     const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+      await notOver(tx, ns);
       const m = await marker(tx, ns, rid, m0.phase);
       if (!m) return "next" as const;
       const meta = tx.objectStore(META), ix = tx.objectStore("syncIndex");
@@ -1122,6 +1146,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
   const told: Op[] = [], gone: Entry[] = [];
   const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const t0 = Date.now();
+    await notOver(tx, ns);
     const m = await marker(tx, ns, rid, "place");
     if (!m) return "next" as const;
     const meta = tx.objectStore(META);

@@ -4,6 +4,16 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics._panel :: a, b = axis + \"min\", axis + \"max\" #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: Graphics._panel :: bounds = self.get_minmax_data() #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
  "lib/sage_plot.py :: Graphics._panel :: for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)) #0": {
   "class": "none",
   "owner": "Sage graphics",
@@ -28,6 +38,16 @@
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: boxes = [b for b in (getattr(q, \"_minmax\", q.bbox)() for q in self._primitives) if b] #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "Select the data bounds reported by a primitive."
+ },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: if any(hasattr(q, \"_minmax\") for q in self._primitives): #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "Select the data bounds reported by a primitive."
  },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: return {\"xmin\": -1, \"xmax\": 1, \"ymin\": -1, \"ymax\": 1} #0": {
   "class": "none",
@@ -69,6 +89,31 @@
   "owner": "Sage graphics",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: _Arc :: bbox = _minmax #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The arc view follows its reported geometric extent."
+ },
+ "lib/sage_plot.py :: _BarChart :: bbox = _minmax #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: _SageBounds.get_minmax_data :: def get_minmax_data(self): #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: _SageBounds.get_minmax_data :: return dict(zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), self.bbox())) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "These are data bounds and plot axes. They refuse no computation."
+ },
+ "lib/sage_plot.py :: _ScatterPlot.svg :: raise NotImplementedError(\"scatter_plot does not support marker %r\" % (marker,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Scatter rejects marker specifications without a renderer."
+ },
  "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -103,6 +148,26 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "The coordinate options set the frame bounds."
+ },
+ "lib/sage_plot.py :: arc :: raise NotImplementedError #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
+ },
+ "lib/sage_plot.py :: ellipse :: raise NotImplementedError(\"plotting ellipse in 3D is not implemented\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "Sage 10.10 rejects a 3D center for this 2D primitive."
+ },
+ "lib/sage_plot.py :: histogram :: raise NotImplementedError(\"histogram does not support %s=%r\" % (key, value)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphics",
+  "reason": "The histogram renderer names options it cannot draw, including stacking, step outlines and automatic bin selection."
+ },
+ "lib/sage_plot.py :: histogram :: raise ValueError(\"max must be larger than min in range parameter.\") #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "The histogram range endpoints must be in increasing order."
  },
  "lib/sage_plot.py :: line :: sage: line([(0, 1), (2, float('nan'))]).get_minmax_data() #0": {
   "class": "none",

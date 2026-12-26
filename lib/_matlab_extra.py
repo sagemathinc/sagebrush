@@ -221,6 +221,9 @@ def _map_items(arg):
         return [Str(x) for x in arg.a]
     if _isnumlike(arg):
         A = _arr(arg)
+        if A.size == 1 and A.dtype.kind == "c":
+            # (one value, as given: complex(1, 0) stays complex, though an element of a larger array would be real)
+            return [arg]
         return [_box1(x, A) if A.dtype.kind != "f" else float(x) for x in A.reshape(-1)] if A.ndim else [arg]
     raise _err("containers.Map: the keys and values must be cell arrays, text or numeric arrays.")
 
@@ -247,7 +250,8 @@ def _map_new(nargout, *args):
     if len(ks) != len(vs):
         raise _err("The number of keys and values must be the same.", "MATLAB:Containers:Map:KeyValueMismatch")
     if kt is None:
-        kt = "char" if all(_istext(k) for k in ks) else (class_(ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
+        # (a numeric array's keys have its class)
+        kt = "char" if all(_istext(k) for k in ks) else (class_(args[0] if type(args[0]) is not Cell else ks[0]) if ks and class_(ks[0]) in _MAP_KEYTYPES else "double")
     if vt is None:
         uniform = "uniformvalues" not in opts or bool(_scalar(opts["uniformvalues"]))
         if type(args[1]) is not Cell and _isnumlike(args[1]) and not _istext(args[1]):
@@ -807,3 +811,6 @@ def readmatrix_(filename, *args):
                 M[i, j] = x
     # (an integer type has no NaN: those fields are 0, as converting NaN to an integer gives)
     return _out(M if otype in ("double", "single") else np.where(np.isnan(M), 0, M), otype)
+
+
+_m._lazy_loaded(__name__)

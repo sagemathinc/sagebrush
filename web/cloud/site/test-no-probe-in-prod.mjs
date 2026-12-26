@@ -112,11 +112,21 @@ for (const name of ["REMOTE_CHAL_DERIVE", "session-hkdf-v1", "5e5e5e5e-00d5-4e5e
   const at = [...cfg.matchAll(new RegExp(name, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside the dev env branch (${at.length} mention(s))`);
 }
-// agents (release n19): on, DEV only.  Their switch, their failed-authentication limit and the grant tag key are named
-// only inside the dev env branch, so production binds none of them and agentOn() stays false there
-for (const name of ["SYNC_AGENT", "SYNC_AGENT_FAIL", "GRANT_TAG_KEY"]) {
+// (a secret nothing reads any more, still declared on DEV: never in production)
+{
+  const at = [...cfg.matchAll(/\bGRANT_TAG_KEY\b/g)].map((m) => m.index);
+  ok(at.length === 1 && at[0] > envDev && at[0] < envEnd, `the config names GRANT_TAG_KEY only inside a dev branch (${at.length} mention(s))`);
+}
+// ("Sign out everywhere…", and encrypted sync with its command-line devices: on DEV only, until production's yes)
+for (const name of ["SIGN_OUT_EVERYWHERE", "SYNC_E2E", "CLOUD_CLI", "CLOUD_CLI_JOIN", "CLOUD_DEVICE_IP", "CLOUD_DEVICE_FAIL"]) {
   const at = [...cfg.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
   ok(at.length > 0 && at.every((i) => i > envDev && i < envEnd), `the config names ${name} only inside a dev branch (${at.length} mention(s))`);
+}
+// (and web/site/cloudflare.config.ts, the older copy of the site, names the same DEV Worker: its sync server hasn't the
+// refusal for accounts without keys, so encrypted sync is never switched on from there)
+{
+  const older = readFileSync(join(root, "web/site/cloudflare.config.ts"), "utf8");
+  ok(older.includes('"sagebrush-site-dev"') && !/\b(SYNC_E2E|CLOUD_CLI\w*)\b/.test(older), "the older site config never names encrypted sync's switch or the command-line devices'");
 }
 // the challenge key: DEV derives its own (above); production's is a secret of its own, bound once, in its branch only
 const keyAt = [...cfg.matchAll(/\bREMOTE_CHAL_KEY\b/g)].map((m) => m.index);

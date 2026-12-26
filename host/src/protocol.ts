@@ -21,6 +21,13 @@
 /** The protocol versions this host speaks. 1: the prototype's (Dec 2026). */
 export const PROTOCOL = { min: 1, max: 1 } as const;
 
+/** How a host is deployed, which is what its agents can reach. "account": the host program and its agents run as the
+ *  person's own user on that machine, and can do what that user can. It's the only way there is; another gets a name of
+ *  its own here. The host says it in its answer to hello, so that a page can tell the person: it's the host's word, and
+ *  nobody is given a right by it. */
+export type Deployment = "account";
+export const DEPLOYMENT: Deployment = "account";
+
 export type VersionRange = { min: number; max: number };
 
 /** A client's `hello.protocol`: a range, or one version as a bare number (the prototype's form). */
@@ -74,6 +81,7 @@ export const FAMILIES = {
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
   "board.": "P6",
+  "global.": "P6", // the records of global notes and board threads, carried by the person's page
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",

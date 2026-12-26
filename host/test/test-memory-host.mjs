@@ -4,6 +4,7 @@
 // Codex's next message when they change), with a note's checks shown from the one checker.
 //   bun host/test/test-memory-host.mjs
 // ci: checks.1 order=60 runner=bun
+import "../../web/own-home.mjs";
 import { chmodSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
@@ -45,6 +46,15 @@ try {
   const grp = (await client.call("memory.write", { kind: "fact", description: "Only for the lab group", scope: "group:lab" })).result.note.id;
   ok((await H.tools.call(c2, "memory_read", { id: grp })).isError && !(await H.tools.call(c2, "memory_search", { query: "lab group" })).text.includes(grp), "a note in a scope the conversation isn't in: memory_read refuses it, search doesn't show it");
   await client.call("memory.change", { id: grp, archived: true });
+  {
+    // (memory masks a known key as notes' bodies do: on the wire)
+    const K = "quagga-key-9", q = (await client.call("memory.write", { kind: "brief", name: `run-${K}`, description: "Run it", scope: `group:${K}` })).result.note, told = () => client.notes.filter((n) => n.method === "memory.note" && n.params.note.id === q.id).map((n) => n.params.note);
+    await until(() => told().length === 1);
+    const m = (await client.call("models.add", { provider: "endpoint", model: "small", base: "http://127.0.0.1:9/v1", key: K })).result;
+    const off = (await client.call("memory.change", { id: q.id, archived: true })).result?.note;
+    await until(() => told().length === 2);
+    ok(m && told()[0].name === `run-${K}` && [told()[1], off].every((n) => n?.archived && n.name === "run-[key]" && n.scope === "group:[key]"), "memory masks a known key as notes' bodies do: on the wire", [told(), off]);
+  }
 
   // ---- the person's verbs and notifications
   const dw = await client.call("memory.write", { kind: "decision", description: "Releases use two keys: active and recovery", body: "decided Dec 20" });

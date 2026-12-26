@@ -11,7 +11,7 @@ import type { FrameCall, ToolResult } from "../../workspace/agent-frame-host";
 import { linuxOrigin } from "../../workspace/linux-origin";
 import { messagePictures, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture } from "../../workspace/model-picture";
-import { fileTools, FILE_TOOLS, type FileToolsDeps } from "../om/file-tools";
+import { fileTools, FILE_TOOLS, missedNotice, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
 import { ask, mayUse, MINE, mountOf, onMayUse, openMounts, placesFor } from "./may-use";
@@ -20,13 +20,16 @@ import { agentRuns } from "./agent-pane";
 import { personName } from "./account";
 import { toast } from "./dom";
 import { renderHeader } from "./header";
+import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalTools, isGlobalTool, setChatMemory } from "./global";
+import { hooks } from "./hooks";
 import { linuxAgents } from "./linux-frame";
+import { linuxBegun, linuxOff } from "./linux-may";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
 import { submit } from "./send";
 import { current, state } from "./session";
 import { addMarker } from "./sidebar";
-import { editor, linuxClaude, linuxOf, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
+import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
 import { chooseOpenModel, hasOpenModel, runCellsHere, stopOpenModel } from "./open-models";
 import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
@@ -47,8 +50,12 @@ import type { OMThread } from "../om/label";
 //     written); where they are only read, the notebook is run on a copy, and code changes no file;
 //   - the pictures of the person's message, sent with it (message-pictures.ts): this browser's attachments that message
 //     names, and no others, drawn again by this page;
+//   - the memory and the board all the person's agents share (page/global.ts), unless turned off for the chat: read, and
+//     written as an agent's, never as the person's;
 //   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
 const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
+// (what the message box's + has of it, for the agents given it)
+hooks.mayUse.push({ label: "Memory and board in this chat", shows: (chat) => uiNext() && !!linuxOf(chat), on: chatMemory, set: setChatMemory });
 // (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
 const seenBy = new Map<string, Set<string>>();
 const seenOf = (key: string) => { let s = seenBy.get(key); if (!s) { s = new Set(); seenBy.set(key, s); } return s; };
@@ -63,6 +70,8 @@ function filesFor(c: FrameCall): FileToolsDeps {
     katex,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),
+    // (told to the person themselves, on the turn, as with an open model: the agent may not pass it on)
+    missed: (shown) => { const t = missedNotice(shown); if (!linuxClaude?.tell(c.chat, t)) toast(t, 12000); },
     // (Claude and Codex see pictures: read gives them one as an image)
     sees: true,
     // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
@@ -88,6 +97,7 @@ export async function frameCall(c: FrameCall, signal: AbortSignal): Promise<Tool
     const t = JSON.stringify(r?.result ?? null);
     return text(t.length > RUN_OUT ? JSON.stringify({ cut: true, result: t.slice(0, RUN_OUT) }) : t);
   }
+  if (isGlobalTool(c.name)) return globalCall(c);
   if (!FILE_TOOLS.some((t) => t.name === c.name)) return text(`no tool ${c.name}`, true);
   const out = await fileTools(filesFor(c)).call(c.name, c.args, signal);
   const imgs = (out.images ?? []).flatMap((u) => { const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+=*)$/.exec(u); return m ? [{ type: "image" as const, data: m[2], mimeType: m[1] as "image/png" | "image/jpeg" }] : []; });
@@ -113,7 +123,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: linuxGrant, call: frameCall, pictures: picturesOf, say: (t) => toast(t, 8000) }));
+    setLinuxClaude(linuxAgents({ origin, grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {
@@ -189,6 +199,8 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
     const now = linuxOf(chat)?.short ?? null;
     if (now && thread.entries.some((e) => e.kind === "turn")) addMarker(thread, "agent-switched", `Switched from ${was} to ${now}`);
   }
+  // (a chat the demo was still answering: the person's own choice, for what waits there too)
+  if (got) demoStill.delete(chat);
   const after = linuxOf(chat)?.short ?? null;
   if (got && carry !== null && before && after && before !== after) {
     if (carry) linuxClaude.setPreamble?.(chat, handoffMarkdown(thread, { agent: before }));

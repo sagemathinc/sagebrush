@@ -13,15 +13,17 @@
 // context clear kept across reloads until the frame has it; >_ shows the panel; the reload guard.
 // Pictures: read on a PNG, JPEG, GIF, WebP (drawn for real: scaled, its first frame, a photo's place dropped) and on what
 // can't be one; a message's pictures sent with its turn and its steer to a frame that takes them, and to an older one said.
-// The page's CSP admits only https://linux-dev.sagebrush.space in frame-src (test-agent-frame-host.mjs checks that), so
-// this test bypasses CSP to frame its loopback stand-in.
+// The page's CSP admits only the two deployments' Linux origins in frame-src (test-agent-frame-host.mjs checks that), so
+// this test bypasses CSP to frame its loopback stand-in. Who is offered any of it: test-agents-linux-offer.mjs.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,6 +40,7 @@ addEventListener("message", (e) => {
   __f.connects++;
   __f.port = e.ports[0];
   __f.port.onmessage = (m) => __f.seen.push(m.data);
+  __f.port.postMessage({ tells: { steers: true } });
   __f.port.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
 });
 __f.send = (m) => __f.port.postMessage(m);
@@ -62,7 +65,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map(), sessions = new Map();
   let exceptions = [], dialogs = 0;
@@ -73,10 +76,10 @@ try {
     else if (m.method === "Runtime.exceptionThrown" && !m.sessionId) exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
-  const send = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const send = (method, params = {}, sessionId) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); return () => waiting.delete(id); });
   const evalIn = async (sessionId, expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
   const ev = (expression) => evalIn(undefined, expression);
-  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const until = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   /** The stand-in frame's own session (another site: its own process, an attached target). */
   const frameSession = async (part = "/linux/frame") => {
     for (let i = 0; i < 200; i++) {
@@ -88,7 +91,7 @@ try {
   };
   let F = null;
   const fe = (expr) => evalIn(F, expr);
-  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
+  const fUntil = async (expr, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fe(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout (frame): " + expr); };
   const say = async (text) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -99,7 +102,7 @@ try {
     await send("Input.insertText", { text });
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
   };
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Runtime.enable");
   await send("Page.setBypassCSP", { enabled: true });
   await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
@@ -107,7 +110,7 @@ try {
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
   await send("Page.navigate", { url });
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-proto", "1"); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
+  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
   await send("Page.navigate", { url });
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
@@ -142,7 +145,7 @@ try {
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
   ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && first.slice(1, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
-  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools and the three run verbs, and their instructions", names);
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
   ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
   const chat = T.chat, tid = T.id;
@@ -256,6 +259,18 @@ try {
   // (the change is the agent's in the file's history (S6))
   const by = await ev(`${REG}.history ? ${REG}.history("/notes.md").then((h) => JSON.stringify(h.slice(-1)[0]?.author ?? h.slice(-1)[0]?.by ?? null), () => null) : null`);
   if (by !== null) ok("LF-author", /claude-in-browser|Claude in your browser/.test(by), "the edit is credited to Claude in your browser in the file's history", by);
+  // (a notebook changed, and TimeTravel's version of the result refused as it is stored: the person is told in this turn)
+  const NB = { cells: [{ cell_type: "code", id: "m1", execution_count: null, metadata: {}, outputs: [], source: "m = 1" }], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  await ev(`${REG}.create("/late.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(NB))})).then(() => true)`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "read", args: { path: "browser:/late.ipynb" } });
+  await ev(`(() => { const P = IDBObjectStore.prototype; window.__put = [P.put, P.add]; window.__no = 0;
+    for (const k of ["put", "add"]) { const was = P[k]; P[k] = function (v, ...a) { if (/"step":"after"/.test(JSON.stringify(v) ?? "")) { window.__no++; const q = was.call(this, v, ...a); this.transaction.abort(); return q; } return was.call(this, v, ...a); }; } return true; })()`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "edit", args: { path: "browser:/late.ipynb", old_string: "m = 1", new_string: "m = 2", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(r.content?.[0]?.text ?? "")?.[1] } });
+  const refused = await ev(`(() => { const P = IDBObjectStore.prototype; [P.put, P.add] = window.__put; return window.__no; })()`);
+  const TOLD = `document.querySelector("#log").innerText.split("TimeTravel didn't keep a version of its result").length - 1`;
+  await until(`${TOLD} > 0`, 5000).catch(notYet);
+  const told = await ev(TOLD);
+  ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
   // ---- a message while the turn can't take a steer: queued, sent as the next turn; once it can, a steer
   await say("queued one");
@@ -265,7 +280,14 @@ try {
   await sleep(200);
   await say("steer this");
   await fUntil(`__f.seen.some((m) => m.steer?.turn === ${tid} && m.steer.text === "steer this")`);
-  ok("LF-steer", true, "once steerable: the message steers the running turn");
+  const tagOf = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`), steered = (words, on) => fe(`(__f.send({ steered: { turn: ${tid}, n: __f.seen.find((m) => m.steer?.text === ${JSON.stringify(words)}).steer.n, ok: ${on} } }), true)`);
+  const onWay = await tagOf("steer this");
+  await steered("steer this", true); await sleep(300);
+  ok("LF-steer", /^Steering/.test(onWay) && (await tagOf("steer this")) === "Delivered to the running turn", "once steerable: the message steers the running turn, and is said to be delivered as the frame says so, not before", { onWay, now: await tagOf("steer this") });
+  await say("steer that");
+  await fUntil(`__f.seen.some((m) => m.steer?.text === "steer that")`);
+  await steered("steer that", false); await sleep(300);
+  ok("LF-steer-not", /^Not sent: the turn ended before the agent had it/.test(await tagOf("steer that")), "...one its agent wasn't given: said not to be sent", await tagOf("steer that"));
   // (a steer with a picture; the stand-in is an older frame till it says it takes them)
   await ev(`(async () => { for (const n of ["one", "two", "three"]) await ${REG}.create("/Attachments/c1/" + n + ".png", await __draw("image/png", 60, 30)); return true; })()`);
   await say('older <img src="/Attachments/c1/one.png">');
@@ -395,16 +417,30 @@ try {
   await sleep(500);
 
   // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
-  const reload = async () => { await send("Page.reload"); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  // (the page before it is marked: on a slow machine it's still there a while after the reload is asked for. And the chat's
+  //  own agent is known once its menus are there)
+  const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("/clear");
   await until(`!!document.querySelector('.cl-dlg')`, 5000);
   await press(".cl-dlg .cl-clear-go");
   await until(`[...document.querySelectorAll('#log .marker')].some((m) => /^Context cleared/.test(m.textContent))`, 5000);
   ok("LF-clear-noframe", await ev(`!document.querySelector('.lp-panel')`), "/clear confirmed before Linux is needed: no frame made for it");
+  // (typed while the page starts: its files not open yet, so the chat's menus aren't there. A write of this page's own
+  //  holds them, until it's let go)
+  const early = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window === top) { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => { const db = q.result, st = db.transaction("meta", "readwrite").objectStore("meta"); const on = () => { if (window.__go) db.close(); else st.get("device").onsuccess = on; }; window.__held = true; on(); }; }` })).identifier;
+  await ev(`(window.__old = true)`);
+  await send("Page.reload");
+  await until(`!window.__old && window.__held && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${chatB}"].on')`, 30000);
+  await say("/clear");
+  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(notYet), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
+  ok("LF-clear-early", asked && shown.workspace && /forgets this conversation/.test(shown.said), "/clear typed before the page's files are open: the same question, not that there's nothing to clear", shown);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: early });
+  await ev(`(window.__go = true)`);
+  if (asked) await ev(`([...document.querySelectorAll('.cl-dlg button')].find((b) => b.textContent === 'Cancel').click(), true)`);
   await reload();
-  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
+  await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch((e) => notYet(e) || showChat(chatB));
   await say("after the clear");
   await until(`!!document.querySelector('.lp-panel iframe')`);
   F = await frameSession();
@@ -421,9 +457,9 @@ try {
   await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
   await fUntil(`__f.seen.some((m) => m.interrupt)`);
   dialogs = 0;
-  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(() => {});
+  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(notYet);
   let again = false;
-  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(() => false); }
+  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(notYet); }
   ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
   // ---- the classic page: no + menu there, so what else the chat may read is a checkbox by its menus
   ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");

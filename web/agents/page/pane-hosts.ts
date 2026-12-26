@@ -8,10 +8,11 @@ import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { mountPlaceTexFrame, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
-import { $, esc, toast } from "./dom";
+import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
+import { offerLeft } from "./location-file";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
@@ -24,7 +25,7 @@ function browserHead(path: string) {
   const loc = locations().find((l) => l.id === "browser");
   return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
 }
-import { agentCellsByPath, hosts, workspace } from "./state";
+import { agentCellsByPath, hosts, pairing, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -48,6 +49,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     keepFocus();
     return;
   }
+  // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
+  if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.kind === "notebook" && a.path && workspace) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
@@ -58,7 +61,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: "Runs in this browser", whereTitle: o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -71,7 +74,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toast(text, 8000),
+      notice: (text) => toastKept(text),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
     const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
@@ -82,6 +85,17 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
+    if (bh) {
+      h.settle = nb.settle;
+      h.stay = nb.stay;
+      h.moved = (path) => {
+        if (!nb.moved(path)) return false;
+        const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
+        bh.moved(path, address);
+        chrome?.renamed(path, address, null);
+        return true;
+      };
+    }
     nb.hidden(shownHost() !== h);
     void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
     return;
@@ -195,8 +209,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     // (the next UI: as a place's .tex, as the prototype has its own files: the source and the PDF side by side, beside a
     //  chat as in Home, the place mode's File menu, no Terminal button. The classic UI: the workspace's page, the source
     //  and the PDF side by side in Home, at full width)
-    const loc = uiNext() ? locations().find((l) => l.id === "browser") : undefined;
-    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id);
+    // (…but one the connected agent made (created, or built) in this chat: the workspace's page there too, side by side,
+    //  as only that one asks the pairing whether it may run once by itself: workspace/agent-made-tex.ts)
+    const p = pairing, agents = !!a.turn_id && p?.state === "granted" && [p.created, p.built].some((c) => c?.kind === "file" && c.path === a.path);
+    const loc = uiNext() && !agents ? locations().find((l) => l.id === "browser") : undefined;
+    const f = loc ? mountPlaceTexFrame(body, { loc, path: a.path, address: placeAddress(loc, a.path) ?? a.path, edited: () => pinHost(h, a) }) : mountTexFrame(a.path, body, threadId === FILES.id || uiNext());
     h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;

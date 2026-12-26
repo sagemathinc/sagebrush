@@ -1,16 +1,20 @@
-// The Agents page (web/agents/page.ts): the message board of the person's computers (the next UI only), a place of its own
+// The Agents page (web/agents/page.ts): the message board of all the person's agents, on their computers and here (the next UI
+// only), a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
 import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
-import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
+import { heldHere, threadHere, withGlobal } from "./global";
+import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
+import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
 import { state } from "./session";
+import { sayTitle } from "./sidebar";
 import { delegateUi, openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -18,13 +22,14 @@ type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: ourHosts, link: linkOf, open: (r, quiet) => openLink(r, undefined, quiet), changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
 
-/** The sidebar's row: there once one of the computers has a board. */
+/** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
   b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed)) && !boardWaits(all.some((x) => x.has === undefined));
   b.classList.toggle("on", boardPlace.on);
+  sayTitle();
   if (boardPlace.on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";
   if (c.textContent !== text) c.textContent = text;
@@ -55,7 +60,8 @@ function address(push: boolean) {
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
   const was = boardPlace.on;
-  boardPlace.on = true; at = thread; under = openArtifact;
+  boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
+  keepPlace();
   document.body.classList.add("board-on");
   document.body.classList.remove("nav-open");
   drawRow();

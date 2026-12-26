@@ -39,21 +39,29 @@ const mic = (P) => P.ev(`(() => { const b = document.querySelector('#mic'); cons
 const draftOf = (P) => P.ev(`document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor')?.textContent ?? ''`);
 const toast = (P) => P.ev(`document.querySelector('#toast')?.textContent ?? ''`);
 const heardNow = (P) => P.ev(`document.querySelector('#mic-status:not([hidden]) .mic-heard')?.textContent ?? null`);
-const setDraft = async (P, v) => { await P.draft(""); await P.ev(`(() => { const t = document.querySelector('#editor textarea'); t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); };
+// (in the box the page has: the plain one's textarea, or the Markdown editor, where all is selected and typed over)
+const setDraft = async (P, v) => {
+  await P.draft("");
+  if (await P.ev(`(() => { const t = document.querySelector('#editor textarea'); if (!t) return false; t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`)) return;
+  await P.key("a", { modifiers: 2, commands: ["selectAll"] });
+  await P.key("Backspace", { windowsVirtualKeyCode: 8 });
+  if (v) await P.send("Input.insertText", { text: v });
+  if (v) await P.until(`document.querySelector('#editor').textContent.trim() === ${JSON.stringify(v.trim())}`);
+};
 const clickMic = (P) => P.ev(`(document.querySelector('#mic').click(), true)`);
 const statusBtn = (P, name) => P.ev(`([...document.querySelectorAll('#mic-status button')].find((b) => b.textContent === ${JSON.stringify(name)}).click(), true)`);
 try {
   // ---- D1: no recognition in the browser: no mic
   const P0 = await B.tab();
   await P0.send("Page.addScriptToEvaluateOnNewDocument", { source: NONE });
-  await P0.navigate(`${site}/agents/?speed=20`);
+  await P0.navigate(`${site}/agents/?chat&speed=20`);
   ok(!(await P0.ev(`!!document.querySelector('#mic')`)), "D1: where the browser can't turn speech into text, there is no mic");
 
   const P = await B.tab();
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: FAKE });
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await P.ev(`(localStorage.removeItem('sb-dictation-on-v1'), true)`);
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   // (the page settled: its first render puts the keyboard in the composer, after load)
   await sleep(1500);
 
@@ -129,7 +137,7 @@ try {
   }
 
   // ---- D7: turned on is kept: after a reload, a click listens at once
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await sleep(1000);
   await clickMic(P);
   const m7 = await mic(P);
