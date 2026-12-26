@@ -127,7 +127,9 @@ export class Emitter {
     /** Functions with loops may be compiled without a marker (src/jit/auto.ts). */
     private auto = false,
     /** Its functions know the script they are from: the compiler reads their source there (src/jit/compiler.ts). */
-    private stamped = false
+    private stamped = false,
+    /** A module of the library or of a package: its sites' functions are shared (src/runtime/object.ts siteMaker). */
+    private library = false
   ) {}
 
   // ------------------------------------------------------------ output
@@ -161,7 +163,7 @@ export class Emitter {
   }
 
   site(kind: string, name: string, n?: number): string {
-    return this.hoist(`R.${kind}(${q(name)}${n === undefined ? "" : ", " + n})`);
+    return this.hoist(`R.${kind}(${q(name)}${n === undefined ? "" : ", " + n}${this.library ? ", 1" : ""})`);
   }
   fail(msg: string, line = this.line): never {
     throw new SyntaxErr(msg, line);
