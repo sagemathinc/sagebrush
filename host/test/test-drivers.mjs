@@ -6,8 +6,8 @@
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
+import { basename, dirname, join } from "node:path";
+import { ClaudeDriver, findTranscript, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -545,6 +545,22 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const L2 = mkL(), cl = collect();
   ok((await within(L2.turn("l25", "b", "on a new account", cl.emit, { id: "second", configDir: join(home, "r2-cfgB") }).done)) === "completed" && own(cl, "stub reply to: on a new account"), "Claude Code: a long working folder resumed under a new account: the kept transcript is put back, and it resumes", cl.ev.find((e) => e.type === "turn_error"));
   L2.stopAll();
+  // (an account that has other long folders' transcripts, whose names begin alike and differ only in Claude Code's hash:
+  //  the conversation goes to its own, whichever is listed first)
+  {
+    const name = basename(dirname(findTranscript(sess.id, join(home, "r2-cfgA")))), cfg = join(home, "r2-cfgC"), kept = readFileSync(keptL, "utf8");
+    writeFileSync(`${keptL}.project`, name);
+    for (const h of ["0", "m", "zzzzzzzz"]) mkdirSync(join(cfg, "projects", `${name.slice(0, 200)}-${h}`), { recursive: true });
+    const L3 = mkL(), c = collect(), how = await within(L3.turn("l25", "c", "beside others", c.emit, { id: "third", configDir: cfg }).done), f = join(cfg, "projects", name, `${sess.id}.jsonl`);
+    L3.stopAll();
+    ok(how === "completed" && own(c, "stub reply to: beside others") && readFileSync(f, "utf8").startsWith(kept), "Claude Code: …also where that account has other long folders whose names begin alike", c.ev.find((e) => e.type === "turn_error"));
+    // (and once more there after a turn on another account: what was said meanwhile isn't left out)
+    const L4 = mkL(), d = collect(), e = collect();
+    await within(L4.turn("l25", "d", "meanwhile", d.emit, { id: "second", configDir: join(home, "r2-cfgB") }).done);
+    const longer = readFileSync(keptL, "utf8"), back = await within(L4.turn("l25", "e", "back again", e.emit, { id: "third", configDir: cfg }).done);
+    L4.stopAll();
+    ok(own(d, "stub reply to: meanwhile") && back === "completed" && own(e, "stub reply to: back again") && longer.length > kept.length && readFileSync(f, "utf8").startsWith(longer), "…and back on it after a turn on another account, it goes on with that turn too", [longer.length, kept.length, readFileSync(f, "utf8").length]);
+  }
 
   // (a working folder reached through a link: Claude Code names its transcripts' folder by the real one)
   {
@@ -565,6 +581,16 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
       const c = collect(), how = await within(G.turn("l26", n, "carried before", c.emit, { id: n, configDir: join(home, `r2-link-${n}`) }).done);
       G.stopAll(); chmodSync(projects, 0o700);
       ok(how === "completed" && own(c, "stub reply to: carried before"), `Claude Code: a linked working folder, the conversation carried under its path as given (${mode === 0o700 ? "listed" : "not listed"}): it goes on`, c.ev.find((e) => e.type === "turn_error"));
+    }
+    // (the same, by a host that was ended before it noted that the conversation had started)
+    {
+      const cfg = join(home, "r2-link-five"), of = (path) => join(cfg, "projects", path.replace(/[^A-Za-z0-9]/g, "-"), `${sk.id}.jsonl`), at = of(join(linked, "proj")), said = '{"type":"user","message":{"role":"user","content":"apple"}}\n';
+      mkdirSync(join(at, ".."), { recursive: true }); writeFileSync(at, said);
+      const G = new ClaudeDriver({ cwd: join(linked, "proj"), bin: () => join(STUBS, "claude"), privateDir: join(home, "r2-priv"), mcp: () => "{}", system: "stub", session: () => ({ id: sk.id, started: false }), started() {}, kept: () => undefined });
+      const c = collect(), how = await within(G.turn("l26", "five", "not noted", c.emit, { id: "five", configDir: cfg }).done);
+      G.stopAll();
+      const now = of(realpathSync(join(linked, "proj")));
+      ok(how === "completed" && own(c, "stub reply to: not noted") && now !== at && existsSync(now) && readFileSync(now, "utf8").startsWith(said), "Claude Code: a linked working folder, its conversation under the path as given and its start not noted: it goes on with what was said", c.ev.find((e) => e.type === "turn_error"));
     }
   }
 
