@@ -1399,6 +1399,9 @@ that is not below the exact value. Sage's answer is an upper bound too, but it c
 | `CC(1) + RIF(1)` | `TypeError` | `2.00000000000000` |
 | `RIF(None)`, `RIF(GF(7)(3))`, `RIF('1.5?')` | `0`, `3`, `2.?` | `TypeError` |
 | `RIF(int(0), int(0)).upper()` | `-0.000000000000000` | `0.000000000000000` |
+| `bool(RIF(1, 2) == SR(1))` | `TypeError` | `False`, as for `RIF(1, 2) == 1` |
+| `bool(RIF(3, 4) != log(8)/log(2))` | `True` | `TypeError`: 3 is in the interval |
+| `RIF(log(8)/log(2)).endpoints()` | `(3.00000000000000, 3.00000000000000)` | `(2.99999999999999, 3.00000000000001)` |
 
 Whether an interval that is no point equals a symbolic constant it contains (`bool(RIF(3, 4) == pi)`) is a `TypeError` in both.
 `bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.

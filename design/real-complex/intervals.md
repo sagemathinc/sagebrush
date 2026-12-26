@@ -220,3 +220,16 @@ bool: the source is the printed answer. Note `bool(RIF(0,1))` is True while `RIF
 Errors: ValueError for p < 1 and reversed ends; TypeError for what is no number. Python floats are refused: the caller gives the
 exact (m, e). The case (int, int) for an upper zero means Sage's Integer; for `RIF(int(0), int(0))` Sage prints -0, so a caller with
 Python ints passes (0, 0) as the number instead of 0.
+
+## 12. Signs of zero ends in arithmetic
+
+lib/_sage_real.py keeps the signs of both zero ends of an interval, from printed answers of Sage 10.10 alone
+(sage-tests/test_interval_ends, 240 sums, differences, products and powers; every one agrees):
+
+- **Sum.** Beside the point 0 the other interval stays as it is, signs of its zeros too; of two points 0 the first stays.
+  Any other sum has the lower zero +0 and the upper zero -0. A difference is the sum with the opposite.
+- **Opposite.** The ends change places, and each zero its sign: `-RIF(0,0)` is [-0, -0].
+- **Product.** A factor that is the point 0 is the product (the first of two). Otherwise a zero end is the product of the
+  two factors' ends next to 0, with the sign rule for products.
+- **Odd power.** The signs stay. An even power, a quotient: +0 below, -0 above.
+- **Text.** Each end keeps the sign it is written with, and `'[1,NaN]'` keeps its end 1.

@@ -5787,6 +5787,8 @@ def RealIntervalField(prec=53):
         (3.141592653589794?, 1.414213562373095048801688724210?)
     """
     prec = int(prec)
+    if prec < 1:
+        raise ValueError("the precision of a real interval field must be at least 1 bit, not %d" % prec)
     if prec not in _IFIELDS:
         _IFIELDS[prec] = RealIntervalField_(prec)
     return _IFIELDS[prec]
@@ -6034,6 +6036,9 @@ class RealIntervalField_:
         if isinstance(x, _F) or type(x).__name__ == "Rational":
             return _F(x)
         if isinstance(x, (float, RealNumberMP)):
+            m = x if isinstance(x, RealNumberMP) else _rr_big_mp(x)
+            if m is not None and not m._special:
+                return m._m, m._e
             return _end(_exact_real(x))
         return (x if isinstance(x, RealIntervalElement) else self(x))._ends()
 
@@ -6041,7 +6046,8 @@ class RealIntervalField_:
         """The smallest interval of this field that contains x and y (numbers or intervals, in either order)."""
         from _sage_interval import interval
         lo, hi = interval(self._of(x), self._of(y), self._prec)
-        return RealIntervalElement(self, _end_value(lo), _end_value(hi), hi == (0, 0))
+        minus = lo == (0, 0) and any(isinstance(e, RealIntervalElement) and e._ends()[0] == "-0" for e in (x, y))
+        return RealIntervalElement(self, _end_value(lo), _end_value(hi), 2 * minus + (hi == (0, 0)))
 
     def _text(self, x):
         """An interval from a string: a decimal number, infinity, NaN, or two of them in brackets.
@@ -6060,7 +6066,10 @@ class RealIntervalField_:
             raise TypeError("unable to convert %r to real interval" % x)
         if v[0] > v[1]:
             raise ValueError("the lower end of the interval %s is greater than its upper end" % x)
-        return self._join(*v)
+        # (each end as it is written: a NaN beside a number, the sign of a zero)
+        a, b = self._join(v[0], v[0]), self._join(v[1], v[1])
+        minus = [e.strip()[:1] == "-" for e in ends]
+        return RealIntervalElement(self, a._lo, b._hi, 2 * minus[0] + (not minus[1]))
 
     def _mk(self, lo, hi):
         if type(lo) is float or type(hi) is float:
@@ -6081,10 +6090,12 @@ class RealIntervalField_:
             sage: RIF(pi, 3).endpoints(), RIF((2, 1)).endpoints(), RIF(0, infinity)
             ((3.00000000000000, 3.14159265358980), (1.00000000000000, 2.00000000000000), [0.0000000000000000 .. +infinity])
         """
+        if x is None:
+            raise TypeError("unable to convert None to real interval")
         if y is None and isinstance(x, (tuple, list)):
             if len(x) != 2:
                 raise TypeError("list defining an interval must have length 2")
-            x, y = x
+            return self._join(*x)
         if y is not None:
             return self._join(x, y)
         if isinstance(x, RealIntervalElement):
@@ -6204,7 +6215,7 @@ def _exact_real(x):
     """A float or an element of a real field as an exact Fraction, or as a float if it is infinite or NaN."""
     m = x if isinstance(x, RealNumberMP) else _rr_big_mp(x)
     if m is not None:
-        return float(m._special) if m._special else m._q()
+        return float(m._special) if m._special else _end_value((m._m, m._e))
     x = float.__float__(x)
     return _F(x) if math.isfinite(x) else x
 
@@ -6216,6 +6227,15 @@ def _end(q):
     return q.numerator, 1 - q.denominator.bit_length()
 
 
+def _end_in(R, q):
+    """The end q in the real field R of its interval's precision."""
+    if type(q) is not _F or max(abs(q.numerator).bit_length(), q.denominator.bit_length()) <= 1000:
+        return R(q)
+    m, e = _end(q)
+    t = (m & -m).bit_length() - 1
+    return R(m >> t) * R(2) ** (e + t)
+
+
 def _end_value(e):
     """The inverse of _end."""
     if type(e) is str:
@@ -6223,7 +6243,7 @@ def _end_value(e):
     return _F(e[0] << e[1]) if e[1] >= 0 else _F(e[0], 1 << -e[1])
 
 
-_TEXT_NUMBER = _re.compile(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?")
+_TEXT_NUMBER = _re.compile(r"[+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?")
 
 
 def _text_number(t):
@@ -6281,17 +6301,23 @@ class RealIntervalElement:
         sage: sage.rings.real_mpfi.printing_style = 'question'
     """
 
-    # The ends are Fractions, or floats if they are infinite or NaN (then both are NaN); _z: whether an upper end 0
-    # is +0 (it is -0 otherwise, as Sage prints RIF(0).endpoints()).
+    # The ends are Fractions, or floats if they are infinite or NaN.  _z: the signs of ends 0, as Sage prints them:
+    # + 1: an upper end 0 is +0, not -0; + 2: a lower end 0 is -0, not +0.
     __slots__ = ("_F_", "_lo", "_hi", "_z")
 
-    def __init__(self, Fld, lo, hi, z=False):
-        self._F_, self._lo, self._hi, self._z = Fld, lo, hi, z
+    def __init__(self, Fld, lo, hi, z=0):
+        self._F_, self._lo, self._hi, self._z = Fld, lo, hi, int(z)
 
     def _ends(self):
         """The ends as _sage_interval takes them."""
-        hi = self._hi
-        return _end(self._lo), _end(hi) if hi or self._z else "-0"
+        lo, hi, z = self._lo, self._hi, self._z
+        return "-0" if not lo and z & 2 else _end(lo), _end(hi) if hi or z & 1 else "-0"
+
+    def _inner(self):
+        """Whether the end next to 0 of an interval that doesn't go across 0 has a minus sign."""
+        if self._lo >= 0:
+            return not self._lo and self._z & 2 != 0
+        return self._hi < 0 or not self._z & 1
 
     def _finite(self):
         """The interval itself if both ends are finite; else the refusal."""
@@ -6388,7 +6414,7 @@ class RealIntervalElement:
             import sys
             m = sys.modules.get("sage.rings.real_mpfi")
             style = "brackets" if m is not None and m.__dict__.get("printing_style") == "brackets" else "question"
-        if self._lo != self._lo:
+        if self._lo != self._lo or self._hi != self._hi:
             return "[.. NaN ..]"
         if style == "brackets" or type(self._lo) is float or type(self._hi) is float:
             D = 1 + int(math.ceil(self._F_._prec * _LOG10_2 - 1e-12))
@@ -6397,7 +6423,7 @@ class RealIntervalElement:
                 # (a zero endpoint has D digits in all, as Sage prints it)
                 if type(q) is float:
                     return "+infinity" if q > 0 else "-infinity"
-                return ("-0." if rnd == "U" and not self._z else "0.") + "0" * (D - 1) if q == 0 else _format(q, D, rnd=rnd)
+                return ("-0." if (not self._z & 1 if rnd == "U" else self._z & 2) else "0.") + "0" * (D - 1) if q == 0 else _format(q, D, rnd=rnd)
             return "[%s .. %s]" % (end(self._lo, "D"), end(self._hi, "U"))
         from _sage_qqbar import _str_interval
         return _str_interval(self._lo, self._hi, self._F_._prec)
@@ -6410,7 +6436,7 @@ class RealIntervalElement:
             sage: RIF(1, 2).lower()
             1.00000000000000
         """
-        return RealField_(self._F_._prec, "RNDD")(self._lo)
+        return _end_in(RealField_(self._F_._prec, "RNDD"), "-0" if not self._lo and self._z & 2 else self._lo)
 
     def upper(self):
         """The upper endpoint (in a field rounding up).
@@ -6421,7 +6447,7 @@ class RealIntervalElement:
             2.00000000000000
         """
         hi = self._hi
-        return RealField_(self._F_._prec, "RNDU")(hi if hi or self._z else "-0")
+        return _end_in(RealField_(self._F_._prec, "RNDU"), hi if hi or self._z & 1 else "-0")
 
     def endpoints(self):
         """(lower, upper).
@@ -6448,7 +6474,7 @@ class RealIntervalElement:
         import _sage_interval
         d = getattr(_sage_interval, kind)(*self._ends(), self._F_._prec)
         # (the ends' exponents are far inside the range of a real field, so its limits play no part)
-        return RealField(self._F_._prec)("-0" if d == "-0" else _end_value(d))
+        return _end_in(RealField(self._F_._prec), "-0" if d == "-0" else _end_value(d))
 
     def absolute_diameter(self):
         """hi - lo, rounded up.
@@ -6498,10 +6524,16 @@ class RealIntervalElement:
             return False
         if not isinstance(x, (int, _F, float, RealNumberMP, RealIntervalElement)):
             # (anything else by its interval in this field: AA(1) in RIF(0, 2), pi in RIF(3, 4), (1, 2) in RIF(0, 2))
+            y, s = x, getattr(x, "_s", None)
             try:
                 x = self._F_(x)
             except (TypeError, ValueError):
                 return False
+            if s is not None and x._lo < x._hi:
+                # (log(8)/log(2) is in RIF(3): its enclosure goes past an end that it is proved to equal)
+                for q in {self._lo, self._hi}:
+                    if type(q) is not float and x._lo <= q <= x._hi and bool(y == _sa().QQ(q)):
+                        return True
         from _sage_interval import contains
         return contains(*self._ends(), x._ends() if isinstance(x, RealIntervalElement) else self._F_._of(x))
 
@@ -6517,16 +6549,24 @@ class RealIntervalElement:
 
     def __add__(self, o):
         o = self._o(o)
-        return self._F_._mk(self._lo + o._lo, self._hi + o._hi)
+        r = self._F_._mk(self._lo + o._lo, self._hi + o._hi)
+        # (beside the point 0 the other one stays as it is, the signs of its zeros too; the first of two points 0)
+        if o._lo == o._hi == 0:
+            r._z = self._z
+        elif self._lo == self._hi == 0:
+            r._z = o._z
+        return r
 
-    __radd__ = __add__
+    def __radd__(self, o):
+        # (sum() starts at the int 0, which changes nothing)
+        return self if type(o) is int and not o else self._o(o) + self
 
     def __neg__(self):
-        return RealIntervalElement(self._F_, -self._hi, -self._lo)
+        # (an upper end +0 becomes a lower end -0, a lower end -0 an upper end +0)
+        return RealIntervalElement(self._F_, -self._hi, -self._lo, 2 * (self._z & 1) + (self._z >> 1))
 
     def __sub__(self, o):
-        o = self._o(o)
-        return self._F_._mk(self._lo - o._hi, self._hi - o._lo)
+        return self + -self._o(o)
 
     def __rsub__(self, o):
         return self._o(o) - self
@@ -6535,11 +6575,18 @@ class RealIntervalElement:
         o = self._o(o)
         p = [self._lo * o._lo, self._lo * o._hi, self._hi * o._lo, self._hi * o._hi]
         r = self._F_._mk(min(p), max(p))
-        if not r._hi:
-            r._z = any(x._z for x in (self, o) if not x._hi)
+        for x in (self, o):
+            if x._lo == x._hi == 0:
+                r._z = x._z
+                return r
+        if not r._lo or not r._hi:
+            # (an end 0 is the product of the two ends next to 0)
+            minus = self._inner() != o._inner()
+            r._z = 2 * minus if not r._lo else int(not minus)
         return r
 
-    __rmul__ = __mul__
+    def __rmul__(self, o):
+        return self._o(o) * self
 
     def __truediv__(self, o):
         o = self._o(o)
@@ -6576,7 +6623,9 @@ class RealIntervalElement:
         if n * bits > 1 << 20:
             raise NotImplementedError("an interval power of more than 2^20 bits is not available in sagebrush yet")
         if n % 2:
-            return self._F_._mk(lo ** n, hi ** n)
+            r = self._F_._mk(lo ** n, hi ** n)
+            r._z = self._z
+            return r
         if lo >= 0:
             return self._F_._mk(lo ** n, hi ** n)
         if hi <= 0:
@@ -6622,6 +6671,8 @@ class RealIntervalElement:
             # (Sage's signed infinities: an interval with an infinite end is that infinity)
             d = differ(a, b[0])
             return not d, d
+        if any(type(e) is float and e != e for e in (self._lo, self._hi, y._lo, y._hi)):
+            return False, bool(self._hi < y._lo or y._hi < self._lo)
         p, q = self._F_._prec, y._F_._prec
         if p != q:
             a, b = interval(a, p=min(p, q)), interval(b, p=min(p, q))
@@ -6630,9 +6681,15 @@ class RealIntervalElement:
             return same, not same
         d = differ(a, b)
         if s is not None and not d:
-            if self._lo == self._hi and bool(o == _sa().QQ(self._lo)):
-                # (log(8)/log(2) is the point 3)
-                return True, False
+            if self._lo == self._hi:
+                if bool(o == _sa().QQ(self._lo)):
+                    # (log(8)/log(2) is the point 3)
+                    return True, False
+                for k in (2, 8, 32):
+                    # (a point next to pi: finer enclosures tell them apart)
+                    z = RealIntervalField(k * max(p, q, 32))(o)
+                    if not z._lo <= self._lo <= z._hi:
+                        return False, True
             raise TypeError("whether the interval %s equals %s is not decided" % (self, o))
         return same, d
 
@@ -6667,6 +6724,17 @@ class RealIntervalElement:
         except (TypeError, ValueError):
             return None
 
+    def _sides(self, o):
+        """(lower and upper end of self, of o) to order the two by, or None.  Beside a signed infinity an interval with an
+        infinite end is that infinity, the upper one first, as in ==; any other is a number."""
+        y = self._beside(o)
+        if y is None:
+            return None
+        if getattr(o, "_s", None) is not None and y._lo == y._hi and type(y._lo) is float:
+            v = math.inf if self._hi == math.inf else -math.inf if self._lo == -math.inf else 0
+            return v, v, y._lo, y._hi
+        return self._lo, self._hi, y._lo, y._hi
+
     def __lt__(self, o):
         """Certainly less, for every pair of numbers of the two intervals, as Sage's; likewise <=, > and >=.
 
@@ -6675,20 +6743,20 @@ class RealIntervalElement:
             sage: RIF(0, 1) < RIF(2, 3), RIF(0, 2) < RIF(1, 3), RIF(0, 1) <= 1, 2 > RIF(0, 1), RIF(1) >= 1
             (True, False, True, True, True)
         """
-        o = self._beside(o)
-        return NotImplemented if o is None else self._hi < o._lo
+        e = self._sides(o)
+        return NotImplemented if e is None else e[1] < e[2]
 
     def __le__(self, o):
-        o = self._beside(o)
-        return NotImplemented if o is None else self._hi <= o._lo
+        e = self._sides(o)
+        return NotImplemented if e is None else e[1] <= e[2]
 
     def __gt__(self, o):
-        o = self._beside(o)
-        return NotImplemented if o is None else self._lo > o._hi
+        e = self._sides(o)
+        return NotImplemented if e is None else e[0] > e[3]
 
     def __ge__(self, o):
-        o = self._beside(o)
-        return NotImplemented if o is None else self._lo >= o._hi
+        e = self._sides(o)
+        return NotImplemented if e is None else e[0] >= e[3]
 
     def __bool__(self):
         """False for the point 0 only.
