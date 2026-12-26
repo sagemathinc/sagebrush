@@ -10,6 +10,9 @@ and gives the results Sage's methods and printing.
 
 import math as _m
 import re as _re
+import struct as _struct
+import weakref as _weakref
+from itertools import count as _count
 import types as _types
 from fractions import Fraction as _Fraction
 import sys as _sys
@@ -82,7 +85,7 @@ class _AlgebraicWire(str):
         return obj
 
     def __reduce__(self):
-        return _AlgebraicWire, (str(self), self.atoms)
+        return _named_again, (str(self), self.atoms)
 
     def image(self, partly=False):
         """With radicals for the coefficients; partly: a number that has none stays."""
@@ -99,10 +102,59 @@ class _AlgebraicWire(str):
         return _atoms()._with_atoms(s, kept) if kept else s
 
 
+def _named_again(s, atoms):
+    """The wire s of another session, or a copy: its numbers under the names they have here."""
+    rules = [t for key, value in atoms.items() for t in (key, _atom_s(value))]
+    return _atoms()._combine("subs", _AlgebraicWire(s, atoms), *rules)
+
+
+class _AtomName:
+    """The private name of an algebraic number: equal numbers of one parent have the same, however they were made.
+
+    It begins with 32 hexadecimal digits, from the nearest doubles, that put a larger real part first, then a larger
+    imaginary part: the engine orders terms by the names in them, and this is Sage's order of cos(a) + cos(b)."""
+    __slots__ = ("key", "number", "__weakref__")
+
+    def __init__(self, place, value):
+        self.key = "@aa:%s%x:" % (place, next(_ATOM_COUNT))
+        self.key = "F%d:%s1{n1/1;}" % (len(self.key), self.key)
+        self.number = type(value)(value._gen, value._c, gauss=value._gauss)  # (not value, which holds its name)
+
+    def __reduce__(self):
+        return _atom_name, (self.number,)  # (the name it has in the session that reads it)
+
+
+_ATOM_COUNT = _count(1)
+_ATOM_NAMES = {}   # (type, 32 digits) -> weak references to the names of the numbers with these doubles
+
+
+def _atom_name(value):
+    place = ""
+    z = value._complex()
+    for d in (z.real, z.imag):
+        bits = _struct.unpack(">Q", _struct.pack(">d", d or 0.0))[0]
+        place += "%016x" % (bits if bits >> 63 else (1 << 63) - 1 - bits)
+    at = type(value), place
+    alive = [w for w in _ATOM_NAMES.get(at, ()) if w() is not None]
+    for w in alive:
+        name = w()
+        if name is not None and name.number._equal_value(value):
+            return name
+    name = _AtomName(place, value)
+    if at not in _ATOM_NAMES and len(_ATOM_NAMES) >= 1000 and not len(_ATOM_NAMES) & len(_ATOM_NAMES) - 1:
+        # (each time the table has doubled: without the names no expression has any more)
+        for k in [k for k, ws in _ATOM_NAMES.items() if all(w() is None for w in ws)]:
+            del _ATOM_NAMES[k]
+    _ATOM_NAMES[at] = alive + [_weakref.ref(name)]
+    return name
+
+
 def _atom_s(value):
-    name = "@aa:%x:" % id(value)
-    key = "F%d:%s1{n1/1;}" % (len(name), name)
-    return _AlgebraicWire(key, {key: value})
+    try:
+        name = value._sr_name
+    except AttributeError:
+        name = value._sr_name = _atom_name(value)
+    return _AlgebraicWire(name.key, {name.key: value})
 
 
 def _atom(s):
@@ -435,6 +487,12 @@ def _sum_with_i(e):
     terms = e.operands()
     return (any(t._s.startswith("z") for t in terms)
             and all(t._s.startswith("z") or _finite_real(t) for t in terms))
+
+
+def _operand(v):
+    """v as an argument of a symbolic function: _expr(v), and an element of QQbar or AA as itself (exp(QQbar(2).sqrt())
+    is e^1.414213562373095?)."""
+    return SR_parent(v) if _algebraic(v) else _expr(v)
 
 
 def _nonreal_algebraic(e):
@@ -1738,8 +1796,10 @@ class Expression:
                         raise TypeError("Cannot compare a real algebraic number with this complex sum.")
                 if a.is_numeric() and b.is_numeric() and not (a._s.startswith("z") or b._s.startswith("z")):
                     return self.operator()(a.pyobject(), b.pyobject())
-                if a._s == b._s:
+                if a._s == b._s or _atoms()._signs_out((a - b)._s, True) == "n0/1;":
                     return self.operator()(0, 0)
+            elif _atoms()._signs_out(self._s, True) == "n0/1;":
+                return False
             try:
                 return bool(Expression(self._s.image()))
             except NotImplementedError:
@@ -2390,6 +2450,8 @@ class Expression:
         result = _one("subs", self._s, *(pairs + extra))
         if self._keeps_operand and result._s == self._s:
             return self
+        if isinstance(result._s, _AlgebraicWire):
+            result = Expression(_atoms()._signs_out(result._s))
         if "sage:" in result._s:
             result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
         if "F4:@max" in result._s:
@@ -6684,10 +6746,14 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None) if args else None
             if h is not None:
                 return h()
-            raise
+            if name in ("sgn", "heaviside", "dirac_delta") and _algebraic(args[0]):
+                return _atoms()._sign_function(name, args[0])
+            ss = [_operand(a)._s for a in args]
+        if kw.get("hold") and any(isinstance(s, _AlgebraicWire) for s in ss):
+            return Expression(_atoms()._held(name, ss))
         r = Expression(_call("fun", name, *ss)[0])
         if _ASSUMPTIONS and name in ("sin", "cos", "tan") and len(args) == 1 and r._op()[0] == "fun:" + name:
-            k = _integer_multiple_of_pi(_expr(args[0]))
+            k = _integer_multiple_of_pi(_operand(args[0]))
             if k is not None:
                 return _expr(0) if name != "cos" else (-1) ** k
         if name in ("sgn", "heaviside") and len(args) == 1 and not r.is_numeric() and not r._names():
@@ -6787,7 +6853,7 @@ def _special_function(name, nargs=(1,)):
                     return ComplexNumber(v.real, v.imag)
                 from _sage_lang import RealNumber
                 return RealNumber(v)
-        r = Expression(_call("fun", name, *[_expr(a)._s for a in args])[0])
+        r = Expression(_call("fun", name, *[_operand(a)._s for a in args])[0])
         if all(not isinstance(a, Expression) and not _is_poly(a) for a in args):
             v = _py_number(r._s)
             if v is not None:
@@ -8080,7 +8146,7 @@ def _argument(v):
     """An argument of a formal function as an Expression: no text and no containers, as in Sage."""
     if not isinstance(v, (str, bytes)):
         try:
-            return _expr(v)
+            return _operand(v)
         except TypeError:
             pass
     of = getattr(v, "parent", None)
@@ -8108,8 +8174,12 @@ class FDerivativeOperator:
             raise TypeError("Symbolic function %s takes exactly %d arguments (%d given)" % (self._f, nargs, len(args)))
         name = self._f._key if isinstance(self._f, NewSymbolicFunction) else self._f.name()
         idx = "".join(["%d," % i for i in self._parameter_set])
-        return Expression("D%d:%s%d,%s%d%s" % (len(name.encode()), name, len(self._parameter_set), idx, len(args),
-                                               "".join(["{%s}" % _argument(a)._s for a in args])))
+        ss = [_argument(a)._s for a in args]
+        made = any(isinstance(s, _AlgebraicWire) for s in ss)
+        if made:
+            ss = [_atoms()._function_argument(s) for s in ss]
+        text = "D%d:%s%d,%s%d%s" % (len(name.encode()), name, len(self._parameter_set), idx, len(args), "".join(["{%s}" % s for s in ss]))
+        return Expression(_atoms()._with_atoms(text, _atoms()._atoms_in(ss)) if made else text)
 
     def __repr__(self):
         return "D[%s](%s)" % (", ".join(map(str, self._parameter_set)), self._f)
@@ -10900,10 +10970,10 @@ def max_symbolic(*args):
             if isinstance(args[0], Expression):
                 raise TypeError("'sage.symbolic.expression.Expression' object is not iterable")
             return args[0]
-        return _symbolic_max([_expr(v) for v in args])
+        return _symbolic_max([_operand(v) for v in args])
     if all(isinstance(v, (int, _Fraction)) for v in args):
         return max(args)
-    return _symbolic_max([_expr(v) for v in args])
+    return _symbolic_max([_operand(v) for v in args])
 
 
 def _symbolic_max(terms):
@@ -10914,7 +10984,7 @@ def _symbolic_max(terms):
     best = key = None
     for t in terms:
         v = _py_number(t._s)
-        if t._op()[0] == "complex":
+        if t._op()[0] == "complex" or _algebraic(v) and not v._is_real():
             k = tuple(_py_number(_real_imag(t, i)._s) for i in (0, 1))
         elif v is not None:
             k = (v, 0)
