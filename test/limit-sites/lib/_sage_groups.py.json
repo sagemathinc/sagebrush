@@ -24,10 +24,6 @@
   "owner": "Sage groups",
   "reason": "An infinite group has no list or length: Sage's error too, no size is limited."
  },
- "lib/_sage_groups.py :: MatrixGroup.conjugacy_classes_representatives :: raise NotImplementedError(\"MatrixGroup.conjugacy_classes_representatives for these generators\") #0": {
-  "class": "coverage",
-  "owner": "Sage groups"
- },
  "lib/_sage_groups.py :: _AbelianSubgroup.subgroups :: raise NotImplementedError(\"subgroups of a finite subgroup of an infinite group\") #0": {
   "class": "coverage",
   "owner": "Sage groups",
