@@ -969,6 +969,31 @@ try {
       await ev(`(document.querySelector('.tmenu')?.remove(), true)`);
     }
   }
+  // ---- the browser's zoom, which leaves the page fewer px or more, with more files open than there's room for: in Home,
+  //      where the file fills the page, its pane is as wide as the page and never as all its tabs, the tab shown is in sight
+  //      with its ✕ as is the pane's own, and the window's size changed afterwards changes none of that
+  {
+    await fresh(1440, { query: "&ui=next&home" });
+    for (let i = 0; i < 9; i++) {
+      await ev(`(document.querySelector("#brand").click(), true)`);
+      await until(`document.body.classList.contains("home-empty")`, 10000);
+      await ev(`(document.querySelector('#home [data-home="notebook"]').click(), true)`);
+      await until(`document.querySelectorAll("#artifacts [data-tab]").length === ${i + 1} && document.body.classList.contains("has-artifact")`, 20000);
+    }
+    const strip = () => ev(`(() => { const r = (q) => { const b = document.querySelector("#artifacts " + q).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; }; return { vw: innerWidth, page: Math.max(document.documentElement.scrollWidth, document.querySelector(".app").scrollWidth), tabs: r(".tabs"), close: r("#close"), shown: r(".tab-wrap.on") }; })()`);
+    const right = (s) => s.page <= s.vw && s.close[1] <= s.vw && s.tabs[1] <= s.close[0] && s.shown[0] >= s.tabs[0] - 1 && s.shown[1] <= s.tabs[1] + 1;
+    const wrong = [];
+    for (const side of [true, false]) {
+      if (!side) await ev(`(document.querySelector("#sidetoggle").click(), true)`);
+      for (const [w, z] of [[1440, 0.5], [1440, 0.67], [1440, 0.8], [1440, 0.9], [1440, 1], [1440, 1.1], [1440, 1.25], [1440, 1.5], [1440, 2], [1000, 2], [1000, 3], [1000, 1]]) {
+        await send("Emulation.setDeviceMetricsOverride", { width: Math.round(w / z), height: Math.round(900 / z), deviceScaleFactor: z, mobile: false });
+        await sleep(200);
+        const s = await strip();
+        if (!right(s)) wrong.push([side, w, z, s]);
+      }
+    }
+    ok("Z-tabs", !wrong.length, "nine files open in Home, the page zoomed from 50 to 300 percent and the window made smaller, with the side panel and without: tabs, their ✕ and the pane's are in the window", wrong);
+  }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } finally {
