@@ -15,7 +15,7 @@ import { openDb, within } from "../board/idb-open";
 import { dropBy, writerOf } from "./hostlink/chat-cache";
 import { copyHidden, deleteDb, HOST_FILES_DB, linkEpoch } from "./hostlink/sign-out";
 
-export type Kept = { bytes: Uint8Array; version: string; sha256: string };
+export type Kept = { bytes: Uint8Array; version: string; sha256: string; /** when it was read or written there */ seen?: number };
 export interface FileCache {
   get(place: string, path: string): Promise<Kept | null>;
   /** the file as the place has it, as read or written just now */
@@ -113,13 +113,13 @@ export function fileCache(rows: Rows = idbRows(), now: () => number = Date.now, 
       const asked = next(async () => (may(place) && !hidden() ? await rows.get(place, path, now()) : undefined)).then((r) => r ?? null, () => null);
       const r = await within<Row | null | "late">(asked, READ_WAIT_MS, "late");
       if (r === "late") { slow = true; return null; }
-      return r && !hidden() && may(place) && r.bytes instanceof Uint8Array && typeof r.version === "string" ? { bytes: r.bytes, version: r.version, sha256: r.sha256 } : null;
+      return r && !hidden() && may(place) && r.bytes instanceof Uint8Array && typeof r.version === "string" ? { bytes: r.bytes, version: r.version, sha256: r.sha256, seen: r.seen } : null;
     },
     put(place, path, k) {
       const size = k.bytes.length;
       if (size > FILE_MAX || held > TOTAL_MAX) { this.drop(place, path); return; }
       // (a sign-out meanwhile, in this tab or another, forgot these copies (sign-out.ts): none is written after it)
-      const epoch = linkEpoch(), r: Row = { place, path, bytes: k.bytes.slice(), version: k.version, sha256: k.sha256 };
+      const epoch = linkEpoch(), r: Row = { place, path, bytes: k.bytes.slice(), version: k.version, sha256: k.sha256, seen: now() };
       held += size;
       quiet(next(async () => { if (may(place) && linkEpoch() === epoch) { await rows.put(r, now(), () => (linkEpoch() === epoch && may(place) ? writer(rows, epoch) : null)); await trim(); } }).finally(() => { held -= size; }));
     },

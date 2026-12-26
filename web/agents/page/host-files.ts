@@ -10,6 +10,7 @@ import { hostFiles } from "../../workspace/file-cache";
 import { hostLocation } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, linkOf, onOurs, ourHosts } from "./host-live";
+import { copyOf, followDrive, keepCopies } from "./host-drive";
 import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 import { keepTexReady } from "./place-views";
@@ -28,7 +29,8 @@ function forgetFilesOf(id: string) { const of = (p: string) => p === `machine:${
 export function syncHostFiles() {
   // (signed out, or not known yet whose they are: away, and their files' tabs stay for when they're back)
   const ours = ourHosts(), now = new Map((ours ?? []).map((r) => [r.id, r]));
-  if (ours) void cache.keepOnly(new Set(now.keys()));
+  // (…and nothing kept of their files, or of a copy in Cloud, is forgotten for that)
+  if (ours) { void keepCopies(new Set(now.keys())); void cache.keepOnly(new Set(now.keys())); }
   for (const [id, m] of mounted) {
     const r = now.get(id);
     if (r && keyOf(r) === m.key) continue;
@@ -38,13 +40,14 @@ export function syncHostFiles() {
   }
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;
-    const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name), cache });
+    const loc = hostLocation(hostConn(r), { id, label: r.name, place: placeOf(r.name), cache, copy: copyOf(id) });
     let off: () => void;
     try { off = registerLocation(loc); } catch (e) { console.warn("host files:", e); loc.close(); continue; }
     // (it let this browser go: its files' names go too, those opened last among them; what's open beside a chat stays with it)
     const link = linkOf(r), gone = () => { forgetFilesOf(id); changeRecent((t) => (t.startsWith(`${placeOf(r.name)}:`) ? null : t)); };
     link.letGo.add(gone);
-    mounted.set(id, { key: keyOf(r), off, close: () => { link.letGo.delete(gone); loc.close(); } });
+    const unfollow = followDrive(r);
+    mounted.set(id, { key: keyOf(r), off, close: () => { link.letGo.delete(gone); unfollow(); loc.close(); } });
   }
   if (mounted.size) keepTexReady();
 }

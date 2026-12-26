@@ -445,6 +445,21 @@ try {
     ok(await seen(P, again, 15_000) && await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && !(await stays()), "…it's the first one after all: all of it is back, the chat that was open and what was typed in it too", said);
     ok(await P.ev("window.__same === true"), "…with no load of the page");
   }
+  // (the names of a computer's files, offered after an @ in the message box)
+  {
+    const MENU = `(document.querySelector(".at-menu")?.innerText ?? "")`;
+    await P.type(" @stub"); const offered = await seen(P, `/stub\\.log/.test(${MENU})`, 8000);
+    let go; const held = new Promise((r) => { go = r; });
+    next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: "acct-1", held });
+    await P.look();
+    const hides = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(300);
+    const after = await P.ev(MENU);
+    await P.type("@stub"); await sleep(1500);
+    const typed = await P.ev(MENU);
+    ok(offered && hides && !after && !/stub\.log|lab box/.test(typed), "the names after an @ in the message box go with it, and aren't offered again meanwhile", { offered, hides, after, typed, said });
+    await P.ev(`(() => { const e = document.querySelector("#editor textarea"); e.setSelectionRange(0, e.value.length); return true; })()`); for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    go(); ok(await seen(P, again, 15_000), "…till it's the first one after all", said);
+  }
   next.push({ tab: "P", who: "acct-2" }); who = "?";
   await P.look();
   const noWord = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(1500);
@@ -549,6 +564,11 @@ try {
   who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
   who = "acct-2"; await N.go("&home"); await memory(N); await sleep(2000);
   ok(!(await N.ev(WORDS)) && await count(N) === 0, "another account signs in: never shown to it, and deleted", [await count(N)]);
+  // (which hosts work together is kept with them, and is no note or post)
+  const plant = (kind) => N.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); t.objectStore("records").put({ id: "planted", rec: { id: "planted", kind: ${JSON.stringify(kind)}, data: { linked: false } } }); t.oncomplete = () => { d.close(); r(true); }; t.onabort = () => { d.close(); r(false); }; }; q.onerror = () => r(false); })`);
+  who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
+  const saw = []; for (const kind of ["host", "note"]) { const put = await plant(kind); await N.go("&home"); saw.push([put, await seen(N, TOLD, kind === "note" ? 5000 : 2000)]); }
+  ok(saw.join("|") === "true,false|true,true", "signed out, and only the word that a host works with the others is kept: nothing is said of notes; with a note it is", saw);
   // (a page that stays, and another tab in which somebody else signs in, whose turn to delete what was the last one's comes
   //  seconds after it has said so: another page has the turn)
   who = "acct-1"; await note();

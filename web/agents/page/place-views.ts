@@ -5,6 +5,7 @@
 // origin: its code runs there, never as this site), and what isn't text (a picture, a PDF, anything binary) shown as it
 // is, read only, with Download.
 import { type FileLocation, isGone } from "../../workspace/locations";
+import { readOnlyWords } from "../../workspace/copied";
 import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
@@ -14,6 +15,8 @@ import { askFrame, filesTree, type Released } from "./files";
 declare const __SB_LATEX__: boolean | undefined;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+/** What a file on the screen says while its place, which it was read from, is away: it stays as it was read. */
+const awayWords = (loc: FileLocation) => `Read only · ${loc.label} isn't connected`;
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 
 /** Copy a file's address, said. */
@@ -88,10 +91,10 @@ const isLarge = (e: unknown) => (e as { code?: string } | null)?.code === "too_l
 /** A file read to be shown: what this browser keeps of it first (locations.ts recent), then the place's if that's
  *  another. `give` is called once or twice; rejects if neither could be had, or the place says it can't be read (unless
  *  the place is only out of reach, and there's a kept one). `kept` false: the place's alone (what's kept is known to be older). */
-async function readToShow(loc: FileLocation, path: string, kept: boolean, give: (r: { bytes: Uint8Array; version: string }) => void): Promise<void> {
+async function readToShow(loc: FileLocation, path: string, kept: boolean, give: (r: { bytes: Uint8Array; version: string; copied?: true }, kept?: boolean) => void): Promise<void> {
   const k = kept ? (await loc.recent?.(path).catch(() => null)) ?? null : null;
   if (k) {
-    give(k);
+    give(k, true);
     try {
       const v = (await loc.versions([path]))[0];
       if (v && !("missing" in v) && v.version === k.version) return;
@@ -341,7 +344,8 @@ const PDF_MAX = 50 * 2 ** 20;
 // What isn't text (a picture, a PDF, anything binary), or a file shown to read as it is: read from its place, shown,
 // read only, with Download; drawn again when the place says its bytes changed.
 export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: string; head: ReturnType<typeof placeHead> }): FileHost {
-  let alive = true, bytes: Uint8Array | null = null, drawing = 0, large = false;
+  // (`live`: what's shown is the file as the place itself has it, which its saved copy, an older one, never replaces)
+  let alive = true, bytes: Uint8Array | null = null, drawing = 0, live = false, large = false;
   const name = o.path.split("/").pop() || o.path;
   const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] ?? "").toLowerCase();
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -377,10 +381,20 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
   const letGo = () => { for (const img of box.querySelectorAll<HTMLImageElement>("img[src^='blob:']")) URL.revokeObjectURL(img.src); };
   const draw = async () => {
     const n = ++drawing;
-    try { await readToShow(o.loc, o.path, !large, (r) => { if (n === drawing) { large = false; show(r); } }); } catch (e) { if (alive && n === drawing) { bytes = null; noPages(); o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if ((large = isLarge(e))) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } }
+    // (`live` stays till the place itself says otherwise: out of reach, what it gave last isn't replaced by an older copy)
+    const stays = () => o.head.say(awayWords(o.loc));
+    if (live && o.loc.copied?.()) return stays();
+    try { await readToShow(o.loc, o.path, !large && !(live && o.loc.status() !== "online"), (r, kept) => { if (n === drawing) { large = false; show(r, kept); } }); } catch (e) { if (alive && n === drawing) { if (live && o.loc.status() !== "online") return stays(); live = false; bytes = null; noPages(); o.head.say(""); /* (the head's Download has the bytes it had) */ o.head.head.querySelector(".host-dl")?.remove(); if ((large = isLarge(e))) drawTooLarge(box, o.loc, o.path, (e as Error).message); else box.replaceChildren(el("p", "muted place-offline", `Couldn't read it: ${String((e as Error)?.message ?? e).slice(0, 200)}`)); } }
   };
-  const show = (r: { bytes: Uint8Array }) => {
-    if (!alive || (bytes && same(bytes, r.bytes))) return;
+  const show = (r: { bytes: Uint8Array; copied?: true }, kept = false) => {
+    if (!alive) return;
+    if (live && r.copied) return o.head.say(awayWords(o.loc));
+    const as = !!bytes && same(bytes, r.bytes);
+    // (one kept here is as the place had it: if it's what's shown, nothing is known anew)
+    if (!kept || !as) live = !kept && !r.copied;
+    // (also where the bytes are the same: where they're from may not be)
+    o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · ${readOnlyWords(o.loc, o.path).replace(/^R/, "r")}`);
+    if (as) return;
     bytes = r.bytes;
     const f: ShownFile = { path: o.path, name, bytes: r.bytes, mime: MIME[ext] ?? "application/octet-stream", size: r.bytes.length, mtime: 0 };
     const plain = () => {
@@ -393,7 +407,6 @@ export function mountShownFile(box: HTMLElement, o: { loc: FileLocation; path: s
     if (ext === "pdf" && f.size <= PDF_MAX) void drawPages(f, plain); else plain();
     o.head.head.querySelector(".host-dl")?.remove();
     o.head.head.append(" ", downloadButton(f));
-    o.head.say(`${(r.bytes.length / 1024).toFixed(1)} KB · read only`);
   };
   o.head.say("Reading…");
   const unwatch = o.loc.onChange(() => void draw(), o.path);

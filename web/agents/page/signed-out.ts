@@ -19,7 +19,7 @@ import { accountHash } from "../../sync-protocol/protocol";
 import { askOwner, copyHidden, copyKept, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, inDoubt, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
-import { hushToasts } from "./dom";
+import { CLOSE_MENUS, hushToasts } from "./dom";
 import { copyText } from "./render";
 import { flushDrafts } from "./drafts";
 import { hasGlobal, reopenGlobal, shutGlobal } from "./global";
@@ -101,7 +101,8 @@ async function ask(ms: number, behind = false) {
  *  just opened, which is for whoever is here, signed in or not. */
 function closeAll(link = false) {
   for (const d of document.querySelectorAll("dialog")) { if (link && d.querySelector("#sb-pair-t")) continue; if (d.open) d.close(); if (!d.id) d.remove(); }
-  for (const m of document.querySelectorAll(".tmenu, .new-menu")) m.remove();
+  for (const m of document.querySelectorAll(".tmenu, .ft-menu, .ht-menu, .new-menu")) m.remove();
+  dispatchEvent(new Event(CLOSE_MENUS));
   hushToasts(HUSH_MS);
 }
 

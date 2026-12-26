@@ -13,6 +13,7 @@ import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import type { LocationEntry, FileLocation } from "../../workspace/locations";
 import { locations, onLocations } from "../../workspace/locations";
 import { copyPath } from "../../workspace/copy-name";
+import { readOnlyWords } from "../../workspace/copied";
 import { LocationDoc, type DocState, type Sent } from "../../workspace/location-doc";
 import { mergeText, resolveText } from "../../workspace/review/merge3";
 import { placesIn } from "../../workspace/text-place";
@@ -697,6 +698,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     // (by lines, as an agent's proposal is; the same or touching lines changed on both sides: asked)
     merge: (base, mine, theirs) => { if (bd) return mergeBoards(base, mine, theirs); const m = mergeText(base, mine, theirs); return m.conflicts ? null : resolveText(m, {}); },
     composing: () => composing && box.contains(document.activeElement),
+    ...(isBoard ? { live: true as const } : {}),
     state: () => { if (gone) return; paintState(); keep(); },
   });
   // (what an input method is still composing, "ni" on its way to 你, is the browser's: a text put in the box then would keep
@@ -780,7 +782,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() ? "Not connected" : "Read only") : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
     if (st.kind === "clean") old = false;
     docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old });
   }

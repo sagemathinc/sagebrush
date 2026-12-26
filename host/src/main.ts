@@ -79,9 +79,11 @@ import { bridgeMemory } from "./global/memory.ts";
 import { openFolder } from "./state-file.ts";
 import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
 import { registerGlobalVerbs } from "./verbs/global.ts";
+import { openPeers } from "./peers/peers.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
+import { registerPeerVerbs } from "./verbs/peer.ts";
 import { keptNote } from "./board/kept.ts";
 import { type Board, openBoard } from "./board/store.ts";
 import { openPerson } from "./board/person.ts";
@@ -143,6 +145,8 @@ export type HostOptions = {
   kernels?: Pick<KernelsOptions, "command" | "limits" | "program">;
   /** the folder saved to the person's cloud (drive/): for tests, shorter times and a stand-in saving process */
   drive?: Pick<DriveOptions, "times" | "saver">;
+  /** the person's other hosts (peers/): for tests, shorter times */
+  peers?: Parameters<typeof openPeers>[0]["times"];
   /** watches (watches/): for tests, shorter times */
   watches?: Pick<WatchesOptions, "every">;
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
@@ -252,8 +256,10 @@ export function startHost(o: HostOptions) {
   const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
-  const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], known: knownSecrets, log });
+  const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], ever: () => transport?.sessions.signersEver() ?? [], known: knownSecrets, log });
   placed = global.place;
+  // (the person's other hosts that work with this one: dialed once the transport is up)
+  const peers = openPeers({ keys: globalKeys, relay: o.relay, global, signers: () => transport?.sessions.signers() ?? [], left: () => transport?.sessions.signersLeft() ?? [], ever: () => transport?.sessions.signersEver() ?? [], device: (key) => !!transport?.sessions.knows(key), changed: () => { if (!transport) return; transport.hostsChanged(); transport.notify("peer.changed", {}); messages?.hostsChanged(); }, connected: (id) => void messages?.met(id), times: o.peers, log });
   // (what a conversation's agent sees of memory: global, this host's, and the groups its tags name (messages.ts))
   const scopesOf = (chat: string) => memory.scopesFor(messages?.tagsOf(chat) ?? []);
   // (the message board: what the person's agents tell all the others now; a conversation sees this host's threads and its
@@ -359,12 +365,13 @@ export function startHost(o: HostOptions) {
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
       onClear: (chat) => { for (const f of ["claude-transcript.jsonl", "codex-rollout.jsonl", "codex-rollout.rel"]) rmSync(join(keptDir(chat), f), { force: true }); clones?.cleared(chat); compacted(chat); },
+      onRemoving: (chat, had) => messages?.keepHad(chat, had),
       onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
     registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
-    registerAccountVerbs(verbs, accounts, log, (ctx) => ({ devices: transport ? devicesFor(transport.sessions, ctx) : [] }));
+    registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : { devices: [] }));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
@@ -389,13 +396,14 @@ export function startHost(o: HostOptions) {
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, log, known: knownSecrets, alert: (conv, text) => { try { ch.notice(conv, text); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
     shared = globalNotes.shared;
     registerMemoryVerbs(verbs, memory, globalNotes.has, globalNotes.trouble);
-    registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }) });
+    registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }), signer: peers.look });
+    registerPeerVerbs(verbs, { peers, messages });
     registerMessageTools(tools, messages);
     registerMessageVerbs(verbs, messages);
     registerBoardTools(tools, board, (chat) => messages!.handleOf(chat), boardScopes);
@@ -417,7 +425,9 @@ export function startHost(o: HostOptions) {
     registerXchatTools(tools, xchat, (chat) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); });
     registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
-    global.onChange((came) => transport?.notify("global.new", { ids: came.length > 200 ? [] : came.map((k) => k.id) }));
+    // (at once, then what comes within a moment together: a page's thousands aren't as many messages)
+    const news = gathered((ids) => transport?.notify("global.new", { ids: ids.length > 200 ? [] : ids }), 100);
+    global.onChange((came) => news(came.map((k) => k.id)));
     // (watches (P7): what can wake an agent, read through the one checker; a file watch's path only under the agents'
     //  folder, never the host's own; wakes are the host's messages, held by the person's pause and the wake budget)
     const wdir = join(o.dir, "watches");
@@ -470,15 +480,15 @@ export function startHost(o: HostOptions) {
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
-        browsers: () => transport?.sessions.list().devices ?? null,
+        browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };
-          const it = transport.sessions.list().devices.find((x) => x.fingerprint === code);
+          const l = transport.sessions.list(), it = [...l.devices, ...l.left].find((x) => x.fingerprint === code);
           if (!it) return { ok: false, error: `no browser paired with this host has the code ${code}` };
           transport.sessions.removeHere(it.key);
           return { ok: true };
         },
-        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
+        onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });
       verbs.register({ name: "host.check", params: () => ({}), handler: () => admin!.check() });
       verbs.register({
@@ -493,9 +503,10 @@ export function startHost(o: HostOptions) {
         handler: (p) => admin!.upgrade(p),
       });
     }
-    // (each on its own: one that fails doesn't keep the other running)
-    const removed = (key: string) => { for (const its of [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
-    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, direct: o.direct && { mode: o.direct, program: o.directProgram }, log, sessions: { beforeRemove: o.release?.trialOver }, onDeviceRemoved: removed });
+    // (each on its own: one that fails doesn't keep the other running. One that signed out: its terminals only, which nobody
+    //  can come back to; what a notebook runs may still write its files)
+    const removed = (key: string, left: boolean) => { peers.look(); for (const its of left ? [terms] : [terms, kernels]) try { its?.deviceRemoved(key); } catch (e) { log(`what a removed device ran here didn't all end: ${(e as Error)?.message ?? e}`); } };
+    transport = startTransport({ stateDir: o.dir, verbs, host: { name: o.name }, relay: o.relay, loopback: o.port === undefined ? undefined : { port: o.port, origins: o.origins }, direct: o.direct && { mode: o.direct, program: o.directProgram }, log, sessions: { beforeRemove: o.release?.trialOver }, onDeviceRemoved: removed, hosts: { linked: peers.linked, came: peers.came, relayUp: peers.up } });
   } catch (e) {
     try { terms?.stop(); } catch {}
     try { checks?.stop(); } catch {}
@@ -504,6 +515,7 @@ export function startHost(o: HostOptions) {
     try { watches?.stop(); } catch {}
     try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
+    try { peers.stop(); } catch {}
     try { transport?.stop(); } catch {}
     try { files?.stop(); } catch {}
     try { kernels?.stopAll(); } catch {}
@@ -514,6 +526,7 @@ export function startHost(o: HostOptions) {
     throw e;
   }
   const t = transport!, c = chats!;
+  peers.look();
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
   // (which programs are here: asked now, so the first message needn't wait for it)
@@ -522,15 +535,21 @@ export function startHost(o: HostOptions) {
   garden.start();
   updater?.start(o.release?.checkAfterMs ?? 60_000);
   return {
-    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
+    transport: t, chats: c, tools, endpoint, programs, accounts, admin, updater, memory, global, peers, board, checker, messages: messages!, xchat: xchat!, watches: watches!, sensors: sensors!, clones, garden, models, place: place!, files: files!, terms: terms!, kernels: kernels!, drive: drive!,
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 
 /** How often a host that waits for its port tries again, and says again that it waits. */
+/** Say some ids at once, and those that come within `ms` after that together (of more than 200, not all). */
+function gathered(say: (ids: string[]) => void, ms: number) {
+  let next: string[] | null = null;
+  const go = (ids: string[]) => { next = []; say(ids); setTimeout(() => { const l = next!; next = null; if (l.length) go(l); }, ms).unref?.(); };
+  return (ids: string[]) => { if (!next) go(ids); else if (next.length <= 200) next.push(...ids); };
+}
 const RETRY_MS = 3000, SAY_MS = 3_600_000;
 /** How long a pairing link waits for the relay to take this host, or refuse it, so that what's said with it is so. */
 const RELAY_SAYS_MS = 5000;
