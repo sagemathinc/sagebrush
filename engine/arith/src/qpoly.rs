@@ -29,7 +29,7 @@ use crate::counted;
 use crate::zmul::{self, hex, mul_words_schoolbook, schoolbook_work, unpack_digits, SCHOOLBOOK_WORDS};
 use crate::zseries::{bl, preview, INTERNAL_PREFIX};
 use crate::zpoly::{self, compose_charge, ZPoly, COMPOSE_WORK};
-use num_traits::{One, Zero};
+use num_traits::{One, Signed, Zero};
 use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak, mul_words_local_work};
 use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt, Sign};
 
@@ -971,24 +971,36 @@ fn compose_coeffs(f: &Factor, len: usize, d: &[u64], m: &mut Meter) -> Result<ZP
     Ok(coeffs)
 }
 
+/// G = b's numerators scaled to the denominator lcm db, and the scratch of
+/// clearing them, by b's tokens: reserved before G is made.
+fn inner_memory(b: &Factor, nb: u64, db: &[u64]) -> Option<u64> {
+    let scratch = 8 * (b.n_max + b.d_max + db.len() as u64);
+    nb.checked_mul(64 + 8 * (b.num_bits + bits(db)).div_ceil(64))?.checked_add(4 * scratch)
+}
+
 // Each coefficient of a partial composition is bounded by the outer
 // coefficient bound times the number of terms times max(||G||_1, E)^deg f,
 // where G/E is the inner polynomial. The same bound covers the powers of G.
+// G is cleared first, on its own reservation, so ||G||_1 is exact (a bound
+// from the tokens' digit counts made x + 1 grow 5 bits per degree, not 1).
 // The powers' total degrees are at most twice the result degree. The
 // recursive sibling results and their merges also occupy geometric sums:
 // with f, g, the result and the product being formed, six result-sized
 // vectors cover them. The largest packed product multiplies two operands
 // whose coefficient bits add up to at most the result's (num), so its slot
 // is num plus the carry bits, not twice num. (tests/compose_alloc.rs
-// measures the live heap against this bound: 2.1 to 4.5 times on its
-// shapes.)
+// measures the live heap against this bound: 2.0 to 3.8 times on its
+// shapes, sparse, affine and constant ones included.)
 fn compose_memory(
-    a: &Factor, b: &Factor, na: u64, nb: u64, da: &[u64], db: &[u64],
+    a: &Factor, na: u64, g: &[BigInt], da: &[u64], db: &[u64],
 ) -> Option<(u64, usize)> {
+    let nb = g.len() as u64;
     let (n, k) = (na - 1, nb.saturating_sub(1));
     let (da_bits, db_bits) = (bits(da), bits(db));
-    let (a_bits, b_bits) = (a.num_bits + da_bits, b.num_bits + db_bits);
-    let grow = if nb == 0 { 0 } else { (b_bits + bl(k)).max(db_bits) };
+    let a_bits = a.num_bits + da_bits;
+    // ceil(log2 ||G||_1)
+    let norm = g.iter().fold(BigInt::zero(), |s, c| s + c.abs());
+    let grow = if nb == 0 { 0 } else { (norm - BigInt::one()).bits().max(db_bits) };
     let num = a_bits.checked_add(n.checked_mul(grow)?)?.checked_add(bl(na))?;
     let den = da_bits.checked_add(n.checked_mul(if db == [1] { 0 } else { db_bits })?)?;
     let terms = n.checked_mul(k)?.checked_add(1)?;
@@ -998,10 +1010,9 @@ fn compose_memory(
     // E^n, not the result's growth, so a sparse or constant case is not
     // charged the result's bound once per outer coefficient)
     let f_bits = a_bits.checked_add(n.checked_mul(if db == [1] { 0 } else { db_bits })?)?;
-    let inputs = na.checked_mul(64 + 8 * f_bits.div_ceil(64))?.checked_add(nb.checked_mul(64 + 8 * b_bits.div_ceil(64))?)?;
-    let outer_scratch = a.n_max + a.d_max + da.len() as u64;
-    let inner_scratch = if nb == 0 { 0 } else { b.n_max + b.d_max + db.len() as u64 };
-    let scratch = 8 * (outer_scratch + inner_scratch);
+    // (G and its clearing scratch are on their own reservation, inner_memory)
+    let inputs = na.checked_mul(64 + 8 * f_bits.div_ceil(64))?;
+    let scratch = 8 * (a.n_max + a.d_max + da.len() as u64);
     let mut peak = inputs.checked_add(4 * scratch)?.checked_add(6u64.checked_mul(terms)?.checked_mul(coeff_size)?)?;
     peak = peak.checked_add(64 * num.max(den).div_ceil(64))?.checked_add(5 * reply)?;
     if n > 1 && k > 0 {
@@ -1050,11 +1061,15 @@ pub fn compose_reply<R>(
         _ => vec![1],
     };
     let mut meter = Meter::accounting(u64::MAX);
-    let (peak, reply) = compose_memory(a, b, na, nb, &da, &db)
-        .ok_or_else(|| "the composition's memory bound overflows".to_string())?;
+    // G is cleared on its own reservation first, so the composition's
+    // bound can use its exact norm.
+    let overflow = || "the composition's memory bound overflows".to_string();
+    let _inner = if nb == 0 { None } else { Some(reserve(inner_memory(b, nb, &db).ok_or_else(overflow)?)?) };
+    let g = if nb == 0 { vec![] } else { compose_coeffs(b, nb as usize, &db, &mut meter)? };
+    compose_charge(&mut meter, g.iter().map(|c| c.bits().div_ceil(64) + 1).sum())?;
+    let (peak, reply) = compose_memory(a, na, &g, &da, &db).ok_or_else(overflow)?;
     let _compose = reserve(peak)?;
     let mut f = compose_coeffs(a, na as usize, &da, &mut meter)?;
-    let g = if nb == 0 { vec![] } else { compose_coeffs(b, nb as usize, &db, &mut meter)? };
     let mut den = from_limbs(false, &da);
     if db != [1] {
         let inner_den = from_limbs(false, &db);
