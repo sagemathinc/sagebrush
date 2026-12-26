@@ -265,7 +265,8 @@ export const LATEX_LAZY_CAPS = {
   //  77,331 / 29,962: Dec 25, every arrow tip drawn from pdflatex's measurements, the approximate shapes gone (77,267 / 29,898
   //  measured + 64)
   //  91,600 / 35,476: Dec 25, both together (91,536 / 35,412 measured + 64)
-  FIGURES: { label: "the LaTeX figures chunk", raw: 91600, gzip: 35476 },
+  //  91,820 / 35,574: Dec 25, with natbib's aliases in a picture (91,756 / 35,510 measured + 64)
+  FIGURES: { label: "the LaTeX figures chunk", raw: 91820, gzip: 35574 },
   // Framed and tcolorbox, fetched on first use. Measured 4,856 / 2,220 bytes, plus 64.
   // Dec 20, brackets inside declared values (braced values kept as they are) and \tcbox in math (5,131 / 2,333 measured,
   //  + 64 each)
@@ -349,9 +350,9 @@ export const LATEX_LAZY_CAPS = {
   //  verbatim characters; moved out of the main group Dec 25 2026: 7,843 / 3,004 measured + 64)
   INTERNALS: { label: "the LaTeX programming commands chunk", raw: 7907, gzip: 3068 },
   // (natbib's citations: engine/natbib.mjs, the worker's, fetched when a document loads natbib (#22269, its numeric ones
-  //  moved out of the main group). Dec 24 2026: 12,616 B / 5,478 B (Node v26's zlib,
+  //  moved out of the main group). Dec 25 2026: 14,099 B / 6,044 B (Node v26's zlib,
   //  level 9) measured + 64)
-  NATBIB: { label: "the LaTeX natbib chunk", raw: 12680, gzip: 5542 },
+  NATBIB: { label: "the LaTeX natbib chunk", raw: 14163, gzip: 6108 },
   // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs, moved out of the
   //  main group; TikZ's node text and the picture environment moved to the figures' chunk. Dec 22 2026: measured + 64)
   // (reference names: Dec 25 2026: 4,655 / 2,209 measured + 64, with footnotes' own formats and formulas kept in a title \nameref copies)
@@ -393,9 +394,9 @@ export const LATEX_LAZY_CAPS = {
   //  14,749 / 5,987 measured (bun 1.4.4, Node v24's zlib), + 64)
   // (21,861 / 9,063: Dec 24 2026, the list as cited for the styles that do so, REVTeX's and ACM's labels: 21,797 / 8,999
   //  measured, + 64)
-  // (22,635 / 9,348: Dec 25 2026, the labels' commas, years and letters as each style writes them: 22,571 / 9,284
+  // (22,643 / 9,352: Dec 25 2026, the labels' commas, years and letters as each style writes them: 22,579 / 9,288
   //  measured, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 22635, gzip: 9348 },
+  BIB: { label: "the LaTeX .bib chunk", raw: 22643, gzip: 9352 },
   // (TeX Live's package and class names and LaTeX's documented command names, web/latex/tex-names.ts: the worker's,
   //  fetched when a document loads a package the preview doesn't list or uses a command it doesn't know; names only,
   //  with engine/classify.mjs. 96,791 / 36,027: Dec 7 2026, 96,727 / 35,963 measured, + 64)
