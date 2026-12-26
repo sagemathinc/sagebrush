@@ -76,23 +76,6 @@ print("search_doc" in dir(__main__), "graphs" in dir(__main__))
 ns = {}
 exec("from __main__ import *", ns)
 print([n for n in names if n not in ns], ns["slider"] is slider, ns["graphs"] is graphs)`]), "True [] []\n[]\nFalse True\n['search_doc'] True True\n");
-  // (code run in a copy of the session's namespace: the name is loaded in the copy)
-  assert.equal(run(["--sage", "-c", `
-del text_control
-for c in (globals().copy(), dict(globals()), dict(globals(), x=1), {**globals()}, globals() | {}, {} | globals(), __import__("copy").copy(globals())):
-    print(eval("callable(search_doc) and callable(graphs.PetersenGraph)", c), "search_doc" in c, end=" ")
-    exec("del slider", c)
-    for n in ("slider", "text_control"):
-        try:
-            eval(n, c)
-        except NameError:
-            print(n, end=" ")
-    print()
-print("search_doc" in globals(), callable(slider))
-try:
-    eval("search_doc", {"x": 1} | {})
-except NameError as e:
-    print(e)`]), "True True slider text_control \n".repeat(7) + "False True\nname 'search_doc' is not defined\n");
   assert.equal(run(["--sage", "-c", `
 @interact
 def f(n=slider(1, 5, 1, 3), c=checkbox(True)): print(n, c)

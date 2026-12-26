@@ -200,10 +200,6 @@ class _Session:
         # (dir() at the session's top level lists these too: a use would load them)
         return [n for n in self._names if n not in self._ns and n not in self._dead]
 
-    def _copy(self, ns):
-        # (a copy of the namespace, globals().copy(): a session of its own, with the same names)
-        return _Session(ns, self._names, self._dead)
-
     def _delete(self, name):
         # (`del name`: deleted for good, a later use a NameError, not loaded again; True when the name is one of
         # sage_all's the session hasn't used yet, which deletes as a bound one does)
