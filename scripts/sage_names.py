@@ -48,7 +48,7 @@ SHARED = ("_interact", "_pyjs_docsearch")
 
 
 def is_sage_module(m):
-    return m in SHARED or m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names")
+    return m in SHARED or m.startswith(("_sage_", "sage_")) and m not in ("sage_all", "_sage_names", "_sage_complex", "_sage_cc53", "_sage_log53")
 
 
 def parse(m):

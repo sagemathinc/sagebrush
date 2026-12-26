@@ -653,6 +653,15 @@ def _gaussian(start, end, step, beside):
     return (c * u + d * v) / n
 
 
+def _parallel(start, end, d, step, prec):
+    """Whether d = end - start and step have one direction but for rounding, as 0.3 + 6*I and 0.1 + 2*I: the cross product
+    is no larger than what half a unit in the last place of each part of the operands and of each result makes of a 0.  (In
+    a field of few bits that is much: the caller takes a hundredth of a step at most.)"""
+    (a, b), (u, v), (x, y), (c, e) = ((z.real(), z.imag()) if "Complex" in type(z).__name__ else (z, 0) for z in (start, end, d, step))
+    p, q = y * c, x * e
+    return abs(p - q) * 2**prec < (abs(a) + abs(u)) * abs(e) + (abs(b) + abs(v)) * abs(c) + 3 * (abs(p) + abs(q))
+
+
 def _part(start, end, step, tolerance, beside=()):
     """(n, hit) for one part, as _place gives it."""
     quick = _part_at_once(start, end, step, tolerance)
@@ -685,6 +694,9 @@ def _part(start, end, step, tolerance, beside=()):
             if _poly(d) and _same(d, step):
                 return _place_polynomial(d, step)
         q = d if type(d).__name__ == "AlgebraicReal" and step == 1 else _quotient(d, step)
+        if type(q).__name__ in ("ComplexNumber", "ComplexNumberMP", "_WideComplex") and 0 < abs(q.imag()) < 0.01 \
+                and _parallel(start, end, d, step, q.parent().precision()):
+            q = q.real()
     except NotImplementedError:
         if _not_written((start, end, step)):
             raise

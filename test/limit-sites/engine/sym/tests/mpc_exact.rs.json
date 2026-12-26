@@ -1,0 +1,17 @@
+{
+ "engine/sym/tests/mpc_exact.rs ::  :: use sagebrush_sym::mpnum::{Mp, Sp, MAX_EXP}; #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a test of the numbers' range; refuses nothing"
+ },
+ "engine/sym/tests/mpc_exact.rs :: nearest :: x.m.bits() == x.prec as u64 && x.top().abs() <= MAX_EXP && (c.is_lt() || c.is_eq() && !x.m.bit(0)) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a test of the numbers' range; refuses nothing"
+ },
+ "engine/sym/tests/mpc_exact.rs :: outside :: (m.bits() as i64 + e).abs() > MAX_EXP #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a test of the numbers' range; refuses nothing"
+ }
+}

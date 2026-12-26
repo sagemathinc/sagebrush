@@ -1,5 +1,5 @@
 # Elements of ComplexField(p), p != 53, in symbolic expressions, as Sage
-# keeps them: ComplexNumber's arithmetic (each step rounded), the coercions
+# keeps them: ComplexNumber's arithmetic, the coercions
 # against other fields, printing, and the functions as Sage's symbolic ring
 # evaluates them.
 x = var('x')
@@ -27,7 +27,7 @@ print(latex(SR(z)), latex(SR(C(1, -2))*x), latex(SR(C20(1e-10, 3e20))))
 print(SR(z)*x, SR(C(0, 2))*x, SR(C(0, -2))*x, SR(C(-2, 0))*x, SR(C(2, 0))*x, SR(z)*x + 1, x^SR(z))
 print(expand((x + SR(z))^2), (x^2 + SR(z)*x).subs(x=SR(C(0, 1))))
 
-# arithmetic: Sage's ComplexNumber, each step rounded
+# arithmetic
 vals = [(C20, QQ(1)/3, QQ(-2)/7), (C20, QQ(5)/11, QQ(13)/17), (ComplexField(64), QQ(-7)/3, QQ(1)/9),
         (C, QQ(1)/3, QQ(2)/7), (C, QQ(-17)/13, QQ(19)/23), (C200, QQ(1)/7, QQ(-3)/11), (C200, QQ(22)/7, QQ(355)/113)]
 for F, a, b in vals:

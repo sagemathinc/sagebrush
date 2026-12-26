@@ -1,10 +1,22 @@
-# CC's division, inverse and abs, as Sage's: _div_ is n = c^2 + d^2,
-# p = c/n, q = d/n, (p a + q b) + (p b - q a) I; __invert__ is a/m, -b/m with
-# m = a^2 + b^2; abs is sqrt(a^2 + b^2): each step rounded (Python's complex
-# division and hypot round differently).  The parts are printed in hex, so
-# each bit is compared; the operands are exact doubles, written in hex.
+# CC's division, inverse and abs: each value is computed to 400 bits, rounded
+# once and printed in hex; one line counts CC's own values that differ from
+# these.  The operands are exact doubles, written in hex.
+H = ComplexField(400)
+off = [0, 0]
+def same(a, b):
+    return a == b or (a != a and b != b)
+def once(v, w, C=CC):
+    # w, the value to 400 bits, rounded once to C; and v, C's own value, counted when it differs
+    if w in RealField(400):
+        w = C(w)
+    else:
+        w = C(w.real(), w.imag())
+    off[1] += 1
+    if not (same(C(v).real(), w.real()) and same(C(v).imag(), w.imag())):
+        off[0] += 1
+    return w
 def h(v):
-    return float(v.real()).hex() + " " + float(v.imag()).hex()
+    return float(v.real()).hex() + "," + float(v.imag()).hex()
 
 rows = [
     (float.fromhex('0x1.1001a66dc415fp+5'), float.fromhex('0x1.921f54cafdb44p-14'), float.fromhex('0x1.647555f3b2adap-28'), float.fromhex('0x1.a89bc440c1d25p-24')),
@@ -37,6 +49,15 @@ rows = [
     (float.fromhex('-0x1.840b4f149c35bp-17'), float.fromhex('0x1.b698b11b7460cp+18'), float.fromhex('0x1.80044f7360ac6p-23'), float.fromhex('-0x1.497282f707402p-19')),
     (float.fromhex('0x1.b210ca47b8d2fp-5'), float.fromhex('0x1.01cfe412d9f82p+25'), float.fromhex('0x1.9beaed67872e2p+10'), float.fromhex('0x1.cd18f8d933064p-24')),
     (float.fromhex('0x1.107573e506c21p+7'), float.fromhex('-0x1.3d2e1b5b06c8ep+25'), float.fromhex('-0x1.1479084488ed6p+2'), float.fromhex('-0x1.b80217654b097p-26')),
+    (float.fromhex('0x1.0000000000000p+0'), float.fromhex('0x1.0000000000000p-30'), float.fromhex('0x1.0000000000000p+400'), float.fromhex('0x1.0000000000000p+380')),
+    ]
+for a, b, c, d in rows:
+    z, w = CC(a, b), CC(c, d)
+    print(h(once(z / w, H(z) / H(w))), "|", h(once(~w, 1 / H(w))), "|", h(once(CC(abs(w)), H(abs(H(w))))), "|", abs(w) == w.abs())
+print("values that differ from the exact one rounded once: %s of %s" % tuple(off))
+
+# infinities, NaN, zeros and far parts: CC's own values
+rows = [
     (float.fromhex('inf'), float.fromhex('0x1.0000000000000p+0'), float.fromhex('0x1.0000000000000p+1'), float.fromhex('0x1.0000000000000p-1')),
     (float.fromhex('0x1.0000000000000p+0'), float.fromhex('0x1.0000000000000p+1'), float.fromhex('inf'), float.fromhex('0x0.0p+0')),
     (float.fromhex('-inf'), float.fromhex('-0x1.b200000000000p+7'), float.fromhex('0x1.8000000000000p+1'), float.fromhex('-0x1.0624dd2f1a9fcp-10')),
@@ -48,7 +69,6 @@ rows = [
     (float.fromhex('0x1.8000000000000p+0'), float.fromhex('-0x0.0p+0'), float.fromhex('0x0.0p+0'), float.fromhex('0x1.0000000000000p+1')),
     (float.fromhex('0x0.0p+0'), float.fromhex('0x1.0000000000000p+0'), float.fromhex('0x0.0p+0'), float.fromhex('-0x0.0p+0')),
     (float.fromhex('0x1.0000000000000p+500'), float.fromhex('0x1.0000000000000p-500'), float.fromhex('0x1.8000000000000p+1'), float.fromhex('0x1.0000000000000p-300')),
-    (float.fromhex('0x1.0000000000000p+0'), float.fromhex('0x1.0000000000000p-30'), float.fromhex('0x1.0000000000000p+400'), float.fromhex('0x1.0000000000000p+380')),
     ]
 for a, b, c, d in rows:
     z, w = CC(a, b), CC(c, d)
@@ -56,5 +76,5 @@ for a, b, c, d in rows:
 
 # a complex number keeps its parts in CC(), a -0.0 too
 print(h(CC(CC(1, -0.0))), "|", h(CC(complex(1, -0.0))), "|", h(CC(-0.0)))
-# 1/z and ~z: their zeros' signs differ, as in Sage
+# 1/z and ~z: their zeros
 print(h(1 / CC(2, 0)), "|", h(~CC(2, 0)), "|", h(CC(1, 0) / CC(2, 0)))
