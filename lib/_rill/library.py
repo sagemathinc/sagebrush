@@ -55,6 +55,21 @@ def _text(sess, part):
     return (part(sess) if callable(part) else part) or ""
 
 
+class _Key(str):
+    """The name of a package's function among the session's builtins, "pkg::name": equal to no text a program has, so
+    that exists("dplyr::mutate") and the like find what R does, nothing."""
+    __slots__ = ()
+
+    def __eq__(self, other):
+        return type(other) is _Key and str.__eq__(self, other)
+
+    def __ne__(self, other):
+        return not self == other
+
+    def __hash__(self):
+        return ~str.__hash__(self)
+
+
 def attach(sess, name, quietly=False, warn_conflicts=True):
     """Attach registered package `name`, its depends first: the text library() writes to stderr ("" if it was
     attached already, or has nothing to say).  A dependency R wouldn't find is R's error; a failure while attaching
@@ -80,7 +95,7 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
     try:
         ns = namespace(sess, name)
         sess.attached.insert(0, name)
-        key = {n: name + "::" + n for n in ns.entries}
+        key = {n: _Key(name + "::" + n) for n in ns.entries}
         sess.builtins = _push(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
         sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
         sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})

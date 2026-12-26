@@ -1,6 +1,6 @@
 """wide: the code of a second part, small functions that use what the form gives and say what they got."""
 from ...adapt import (EMPTY, GLOBAL_ENV, NULL, Call, Eval, Force, Name, Promise, RError, Run, RVector, assign, chr_, deparse,
-                      dbl, find_function, frame, int_, invisible, is_env, lgl, make_call, method_for, names_in, to_strings)
+                      dbl, find_function, frame, int_, invisible, is_env, lgl, make_call, match_function, method_for, names_in, to_strings)
 
 
 def said(name, value):
@@ -72,6 +72,10 @@ def exprs(sess, call, args):
 
 def where(sess, call, args, env):
     return chr_(["global" if env is GLOBAL_ENV else " ".join(names_in(env))])
+
+
+def finds(sess, call, args, env):
+    return chr_([match_function(sess, args[0][1], env).name])
 
 
 def lazily(sess, call, args):
@@ -166,6 +170,26 @@ def hands(sess, call, args):
     return method_for(sess, "opens", value)(sess, make_call("opens", Name("u"), Name("v")), args)
 
 
+def trio(sess, call, args):
+    """A generic whose arguments aren't evaluated, but for x: its method gets them as they came."""
+    value = yield Force(dict(args)["x"])
+    return method_for(sess, "trio", value)(sess, call, args)
+
+
+def sends(sess, call, args):
+    """The same, whose method gets the values."""
+    values = []
+    for name, p in args:
+        values.append((name, (yield Force(p))))
+    return method_for(sess, "trio", dict(values)["x"])(sess, call, values)
+
+
+def trio_both(sess, call, args):
+    """Hands on to the next method, trio.money."""
+    value = yield Force(dict(args)["x"])
+    return method_for(sess, "trio", RVector(value.type, value.data, {"class": chr_(["money"])}))(sess, call, args)
+
+
 def closes(sess, call, args):
     """Asks for what the evaluator refuses, and says when it is closed."""
     try:
@@ -186,12 +210,14 @@ def of_class(name):
     return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
 
 
-FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
+FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_class("both"), "rest": of_class("rest"), "trio": trio, "sends": sends, "pair": says("pair own"),
+             "trio<-": says("trio<- own"), "trio.money": says("money"), "trio.coin": says("coin"), "trio.both": trio_both, "trio.rest": says("rest"),
+             "pair.money": says("money"), "pair.coin": says("coin"), "trio<-.money": says("money"), "trio<-.coin": says("coin"), "plain": of_class(None), "gen": gen, "gen.money": gen_method, "gen<-": set_gen, "gen<-.money": set_gen,
              "$.money": called("$"), "[.money": called("["), "[[.money": called("[["), "@.money": called("@"),
              "[<-.money": set_part, "mean.money": called("mean"), "Ops.money": called("Ops"), "+.coin": called("+"),
              "length.money": called("length"), "abs.money": called("abs"), "summary.coin": says("summary"),
              "needs.money": says("needs"), "needs": says("needs own"), "@": says("@ own"), "total": total,
-             "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where,
+             "total<-": lambda sess, call, args: args[-1][1], "loose": says("loose"), "order3": says("order3"), "exprs": exprs, "where": where, "finds": finds,
              "$<-.money": set_field, "max.money": called("max"), "is.na.money": called("is.na"), "+.both": called("+"),
              "Ops.both": called("Ops"), "opens": opens, "opens.coin": says("opens"), "opens.money": says("opens"), "gen<-.coin": says("gen<-"),
              "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "asked": lambda sess, call, args: args[0][1].value(), "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,

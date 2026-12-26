@@ -61,7 +61,7 @@ const CASES: [string, string][] = [
   ["clamp(cat('no'), 2, 3, 4)", "Error in clamp(cat(\"no\"), 2, 3, 4) : unused argument (4)\n"],
   ["clamp('a')", "Error in clamp(\"a\") : 'x' must be numeric\n"],
   ["clamp(factor('a'))", "Error: Sagebrush's R doesn't support clamp() of a factor yet\n"],
-  ["clamp(1, , 3); settings(a = 1, 2, b = 3); settings(1, )", "[1] 1\n[1] \"a\" \"\"  \"b\"\nError: Sagebrush's R doesn't support an empty argument yet\n"],
+  ["clamp(1, , 3); settings(a = 1, 2, b = 3); settings(1, )", "[1] 1\n[1] \"a\" \"\"  \"b\"\nError in settings(1, ) : argument is missing, with no default\n"],
   ["cell(1, , 2, ); cell(1)", "[1] 2\n[1] 0\n"],
   // (one whose arguments aren't evaluated: when it says so, as often as it says so, where the call stands)
   ["f <- function(n) written(n + 1, times = 2); f(3)", "evaluated n + 1\n[1] 4\n"],
@@ -177,10 +177,120 @@ const WIDE: [string, string][] = [
   ["quiet(1 + 1); (quiet(1 + 1)); loud(invisible(3)); loud(v <- 4); f <- function() quiet(1 + 1); f(); shows(quiet(1 + 1), 1 + 1)", "[1] 2\n[1] 3\n[1] 4\n[1] FALSE  TRUE  TRUE  TRUE\n"],
 ];
 
+// An empty argument with a name takes no place: its formal goes to the next value without a name.  One without a name keeps
+// its place.  (what R 4.5.3 gives for functions of a program with the formals of clamp(), order3() and holes())
+const EMPTY: [string, string][] = [
+  ["clamp(1:5, lo = , 3); clamp(1:5, lo = , 3, 4); clamp(1:5, lo = , , 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 4\n[1] 1 2 3 3 3\n"],
+  ["clamp(1:5, l = , 3); clamp(1:5, lo = , hi = , 3); clamp(lo = , 1:5, 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  // (the first, a required one; an error only where no value comes)
+  ["clamp(x = , 1:3); clamp(x = , lo = , 1:3, 2)", "[1] 1 2 3\n[1] 2 2 3\n"],
+  ["clamp(x = )", "Error in clamp(x = ) : argument \"x\" is missing, with no default\n"],
+  ["clamp(x = , lo = 3)", "Error in clamp(x = , lo = 3) : argument \"x\" is missing, with no default\n"],
+  // (the last, also after the values that fill all formals)
+  ["clamp(1:5, 3, hi = ); clamp(1:5, 2, 3, lo = )", "[1] 3 3 3 4 5\n[1] 2 2 3 3 3\n"],
+  // (after `...`: a formal there, which no value without a name reaches; and in a call that passes `...` on)
+  ["order3(1, b = , 2); order3(a = , 1, 2)", "[1] \"order3\" \"a=1\"    \"=2\"    \n[1] \"order3\" \"a=1\"    \"=2\"    \n"],
+  ["f <- function(...) clamp(..., lo = , 3); f(1:5); f <- function(...) clamp(lo = , ...); f(1:5, 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  // (through `...`)
+  ["f <- function(...) clamp(...); f(1:5, lo = , 3); f(1:5, , 3); f(x = , 1:3); f(1:5, 3, hi = )", "[1] 3 3 3 4 5\n[1] 1 2 3 3 3\n[1] 1 2 3\n[1] 3 3 3 4 5\n"],
+  ["f <- function(...) clamp(...); g <- function(...) f(...); g(1:5, lo = , 3); f <- function(x, ...) clamp(x, ...); f(1:5, lo = , 3)", "[1] 3 3 3 4 5\n[1] 3 3 3 4 5\n"],
+  ["f <- function(...) order3(...); tryCatch(f(1, , 2), error = function(e) conditionMessage(e))", "[1] \"argument is missing, with no default\"\n"],
+  // (inside do.call())
+  ["do.call(clamp, list(clamp(1:5, lo = , 3), 4)); do.call(function(...) clamp(..., lo = , 3), list(1:5))", "[1] 4 4 4 4 5\n[1] 3 3 3 4 5\n"],
+  // (its name counts where names are matched)
+  ["clamp(1, lo = , lo = 2)", "Error in clamp(1, lo = , lo = 2) : \n  formal argument \"lo\" matched by multiple actual arguments\n"],
+  ["clamp(1, lo = , l = 2)", "Error in clamp(1, lo = , l = 2) : unused argument (l = 2)\n"],
+  ["clamp(cat(\"no\"), lo = , 2, 3, 4, 5)", "Error in clamp(cat(\"no\"), lo = , 2, 3, 4, 5) : unused arguments (4, 5)\n"],
+  // (a function that is given its empty arguments gets no second one for the same formal)
+  ["holes(x = , 1 + 1, 2); holes(1, , 3); holes(x = )", "[1] \"holes\"           \"x=promise 1 + 1\" \"=promise 2\"     \n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"   \"x=empty\"\n"],
+];
+
+test("an empty argument with a name leaves its place to the next value without one", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EMPTY.map(([src]) => src));
+    for (const [i, [src, want]] of EMPTY.entries()) assert.equal(got[i], want, src);
+  });
+});
+
 test("a part's generators as methods and replacement functions, and every kind of signature, argument and result", { timeout: 240000 }, () => {
   beside((run) => {
     const got = outputs(run, WIDE.map(([src]) => src));
     for (const [i, [src, want]] of WIDE.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// A method matches the arguments anew, in the order and with the names its generic's call has them, whatever the order of the
+// generic's formals: trio() and sends() ask for the method themselves, by promises and by values, pair() is dispatched by the
+// evaluator, trio.both hands on to the next one.  (R 4.5.3, the same functions written in R)
+const TAGS: [string, string][] = [
+  ["opens(q = 2, x = money(1)); opens(2, x = money(1)); opens(q = 2, x = coin(1)); opens(q = 2, r = 1 + 2, x = coin(1))", "[1] \"opens\" \"x=1\"   \"q=2\"  \n[1] \"opens\" \"x=1\"   \"=2\"   \n[1] \"opens\"             \"x=promise coin(1)\" \"q=promise 2\"      \n[1] \"opens\"             \"x=promise coin(1)\" \"q=promise 2\"      \n[4] \"r=promise 1 + 2\"  \n"],
+  ["trio(al = 2, be = 1 + 2, x = money(1)); trio(be = 2, 1 + 2, x = money(1)); trio(2, x = coin(1), 1 + 2); trio(q = 2, be = 3, x = coin(1))", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n[1] \"coin\"                \"beta=promise 2\"      \"x=promise coin(1)\"  \n[4] \"alpha=promise 1 + 2\"\n[1] \"coin\"              \"beta=promise 3\"    \"x=promise coin(1)\"\n[4] \"q=promise 2\"      \n"],
+  ["sends(al = 2, be = 1 + 2, x = money(1)); sends(q = 2, x = money(1)); sends(2, x = money(1), r = 3)", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\" \"x=1\"   \"q=2\"  \n[1] \"money\"  \"beta=2\" \"x=1\"    \"r=3\"   \n"],
+  ["pair(al = 2, be = 1 + 2, x = money(1)); pair(2, x = money(1)); pair(q = 2, x = coin(1), 1 + 2)", "[1] \"money\"   \"beta=3\"  \"x=1\"     \"alpha=2\"\n[1] \"money\"  \"beta=2\" \"x=1\"   \n[1] \"coin\"               \"beta=promise 1 + 2\" \"x=promise coin(1)\" \n[4] \"q=promise 2\"       \n"],
+  ["f <- function(...) trio(...); f(be = 2, x = money(1)); f <- function(...) sends(be = 2, ...); f(q = 3, x = money(1)); f <- function(...) trio(..., x = coin(1)); f(2, q = 3)", "[1] \"money\"  \"beta=2\" \"x=1\"   \n[1] \"money\"  \"beta=2\" \"x=1\"    \"q=3\"   \n[1] \"coin\"              \"beta=promise 2\"    \"x=promise coin(1)\"\n[4] \"q=promise 3\"      \n"],
+  ["trio(5, x = rest(1), q = 6); trio(beta = 5, q = 7, x = rest(1), alpha = 6)", "[1] \"rest\" \"=5\"   \"x=1\"  \"q=6\" \n[1] \"rest\"    \"beta=5\"  \"q=7\"     \"x=1\"     \"alpha=6\"\n"],
+  ["trio(q = 2, x = both(1)); trio(2, x = both(1), al = 3)", "[1] \"money\" \"x=1\"   \"q=2\"  \n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n"],
+  ["do.call(trio, list(be = 2, x = money(1), 3)); do.call(pair, list(be = 2, x = money(1), 3))", "[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n[1] \"money\"   \"beta=2\"  \"x=1\"     \"alpha=3\"\n"],
+  ["x <- money(1); trio(x, be = 2, 3) <- 9; x; x <- money(1); trio(x, 3, be = 2) <- 9; x; `trio<-`(value = 9, al = 2, x = money(1)); f <- function(...) { x <- money(1); trio(x, ...) <- 9; x }; f(al = 2, 3)", "[1] \"money\"   \"x=1\"     \"beta=2\"  \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"beta=2\"  \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"alpha=2\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"beta=3\"  \"alpha=2\" \"value=9\"\n"],
+  ["`+`(e2 = money(1), e1 = 2); `-`(e1 = money(1), e2 = 2); mean(tr = 2, x = money(1)); summary(a = 1 + 1, object = coin(1)); `[`(i = money(1), 2); `[<-`(i = money(1), 2, value = 3) -> v; plain(v)", "[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"Ops\"  \"e1=1\" \"e2=2\"\n[1] \"mean\"   \"x=1\"    \"trim=2\"\n[1] \"summary\"                \"object=promise coin(1)\" \"a=promise 1 + 1\"       \n[1] \"[\"   \"x=1\" \"i=2\"\n[1] \"set\"     \"i=2\"     \"value=3\"\n"],
+  ["x <- 1:4; f <- function(...) { x[...] <- 9L; x }; f(2); f(-1); f()", "[1] 1 9 3 4\n[1] 1 9 9 9\n[1] 9 9 9 9\n"],
+];
+
+test("a method gets its arguments in the order and under the names the call has them", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, TAGS.map(([src]) => src));
+    for (const [i, [src, want]] of TAGS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// A next, break or return() that leaves the program's functions through an argument runs what on.exit() left in each, once,
+// from the innermost out, whether the part asks by value(), by a generator or by both.  (R 4.5.3)
+const EXITS: [string, string][] = [
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) asked(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) loud(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) prim(g(next)); n", "[1] 3\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; for (i in 1:3) asked(g(break)); c(i, n)", "[1] 1 1\n"],
+  ["n <- 0; g <- function(x) { on.exit(n <<- n + 1); x }; f <- function() for (i in 1:3) asked(g(return(\"out\"))); f(); n", "[1] \"out\"\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { on.exit(cat(\"f\\n\")); for (i in 1:2) asked(k(next)); i }; f()", "g\nk1\nk2\nk3\ng\nk1\nk2\nk3\nf\n[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { on.exit(cat(\"f\\n\")); asked(k(return(7))); 8 }; f()", "g\nk1\nk2\nk3\nf\n[1] 7\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; f <- function() { for (i in 1:2) loud(k(asked(g(break)))); i }; f()", "g\ng\nk1\nk2\nk3\n[1] 1\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; f <- function(x) applied(function() g(x)); for (i in 1:2) f(next); i", "g\ng\n[1] 2\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; k <- function(x) { on.exit({ cat(\"k1\\n\"); cat(\"k2\\n\") }); on.exit(cat(\"k3\\n\"), add = TRUE); g(x) }; tryCatch(asked(k(stop(\"no\"))), error = function(e) \"caught\"); tryCatch(loud(k(stop(\"no\"))), error = function(e) \"caught\")", "g\nk1\nk2\nk3\n[1] \"caught\"\ng\nk1\nk2\nk3\n[1] \"caught\"\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); tryCatch(asked(x), error = function(e) cat(\"inner\\n\")); 5 }; asked(g(stop(\"no\")))", "inner\ng\n[1] 5\n"],
+  ["g <- function(x) { on.exit(return(\"R\")); x }; f <- function() { for (i in 1:2) { v <- asked(g(next)); print(v) }; \"end\" }; f()", "[1] \"R\"\n[1] \"R\"\n[1] \"end\"\n"],
+  ["g <- function(x) { on.exit(stop(\"late\")); x }; f <- function() for (i in 1:2) asked(g(next)); tryCatch(f(), error = function(e) cat(\"caught\", conditionMessage(e), \"\\n\"))", "caught late \n"],
+  ["g <- function(x) { on.exit(for (j in 1:3) { if (j == 2) break; cat(\"j\", j, \"\\n\") }); x }; for (i in 1:2) asked(g(next)); i", "j 1 \nj 1 \n[1] 2\n"],
+  ["g <- function(k) { on.exit(cat(\"g\", k, \"\\n\")); if (k > 0) asked(return(g(k - 1))); \"deep\" }; g(2)", "g 0 \ng 1 \ng 2 \n[1] \"deep\"\n"],
+  ["g <- function(x) { on.exit(cat(\"g\\n\")); x }; for (i in 1:2) rep(g(next), 2); f <- function() { mean(g(return(3))); 4 }; f()", "g\ng\ng\n[1] 3\n"],
+];
+
+test("on.exit() runs when a jump leaves through an argument of a part", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EXITS.map(([src]) => src));
+    for (const [i, [src, want]] of EXITS.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// An empty argument stays one on its way through `...` and to a method, where it keeps its place; one that `...` of the
+// function takes is an error only when it is evaluated.  (R 4.5.3; cell() counts the empty ones, holes() names them)
+const EMPTIES: [string, string][] = [
+  ["f <- function(...) cell(...); f(2, , 3); f(2, 3, ); g <- function(...) f(...); g(2, , 3, ); f <- function(x, ...) cell(x, ..., 5); f(2, , 3)", "[1] 1\n[1] 1\n[1] 2\n[1] 1\n"],
+  ["f <- function(...) holes(...); f(2, , 3); f(, 2); g <- function(...) f(..., 4); g(1, , 3)", "[1] \"holes\"       \"x=promise 2\" \"=empty\"      \"=promise 3\" \n[1] \"holes\"      \"x=empty\"    \"=promise 2\"\n[1] \"holes\"       \"x=promise 1\" \"=empty\"      \"=promise 3\"  \"=promise 4\" \n"],
+  ["trio(money(1), , 3); trio(money(1), 5, , 6); pair(money(1), , 3); trio(coin(1), , 3); f <- function(...) trio(...); g <- function(...) f(...); g(coin(1), , 3)", "[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"money\"  \"beta=1\" \"x=5\"    \"=6\"    \n[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"coin\"                 \"beta=promise coin(1)\" \"alpha=promise 3\"     \n[1] \"coin\"                 \"beta=promise coin(1)\" \"alpha=promise 3\"     \n"],
+  ["sends(money(1), alpha = , 3); trio(both(1), , 3); `trio<-`(money(1), , 3, value = 9); x <- money(1); trio(x, , 3) <- 9; x", "[1] \"money\"  \"beta=1\" \"x=3\"   \n[1] \"money\"   \"beta=1\"  \"alpha=3\"\n[1] \"money\"   \"x=1\"     \"alpha=3\" \"value=9\"\n[1] \"money\"   \"x=1\"     \"alpha=3\" \"value=9\"\n"],
+  ["f <- function(...) missing(..2); f(1, , 3); f <- function(...) clamp(..., hi = 3); f(1:5, ); g <- function(a, b) c(missing(a), missing(b)); f <- function(...) g(...); f(, 2)", "[1] TRUE\n[1] 1 2 3 3 3\n[1]  TRUE FALSE\n"],
+  ["settings(1, )", "Error in settings(1, ) : argument is missing, with no default\n"],
+  ["settings(cat(\"one\\n\"), , cat(\"two\\n\"))", "one\nError in settings(cat(\"one\\n\"), , cat(\"two\\n\")) : \n  argument is missing, with no default\n"],
+  ["f <- function(...) settings(...); f(1, , 2)", "Error in settings(<object>, <object>, <object>) : \n  argument is missing, with no default\nCalls: f -> settings\n"],
+  ["f <- function(...) settings(..., ); f(1)", "Error in settings(<object>, ) : argument is missing, with no default\nCalls: f -> settings\n"],
+  ["tryCatch(settings(a = , 1), error = function(e) conditionMessage(e))", "[1] \"argument is missing, with no default\"\n"],
+  ["f <- function(...) { d <- data.frame(a = 1:3, b = 4:6); d[...] }; f(2, ); f(, 2)", "  a b\n2 2 5\n[1] 4 5 6\n"],
+];
+
+test("an empty argument keeps its mark through `...` and to a method", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, EMPTIES.map(([src]) => src));
+    for (const [i, [src, want]] of EMPTIES.entries()) assert.equal(got[i], want, src);
   });
 });
 
@@ -300,6 +410,18 @@ const NESTED: [string, string][] = [
   ["f <- function() opens(money(1), stop(\"no\")); f()", "Error in opens.money(money(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.money\n"],
   ["f <- function() hands(money(1), stop(\"no\")); f()", "Error in opens.money(u, v) : no\nCalls: f -> hands -> opens -> opens.money\n"],
   ["f <- function() opens(both(1), stop(\"no\")); f()", "Error in opens.both(both(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.both\n"],
+  // (options(scipen) is that of the moment the error was raised, handed on by what calls a function with "..."; the
+  // spelling of a call, a name that needs backticks and a range that isn't one near its end; a variable asked for by name)
+  ["options(scipen = 100); ifelse(TRUE, 1, 2, 1e10)", "Error in ifelse(TRUE, 1, 2, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = 100); tryCatch(aggregate(x ~ g, data.frame(x = 1:4, g = c(1, 1, 2, 2)), rev, 1e10), error = function(e) conditionMessage(e))", "[1] \"unused argument (10000000000)\"\n"],
+  ["options(scipen = 100); outer(1:2, 1:2, 'nlevels', 1e10)", "Error in FUN(X, Y, ...) : unused arguments (Y, 10000000000)\nCalls: outer\n"],
+  ["options(scipen = 100); f <- function(x) x; f(1, g(1e10, 2))", "Error in f(1, g(10000000000, 2)) : unused argument (g(10000000000, 2))\n"],
+  ["f <- function(x) x; f(1, `a b` = 2)", "Error in f(1, `a b` = 2) : unused argument (`a b` = 2)\n"],
+  ["f <- function(x) x; f(1, c(1, 2.5, 3, 4, 5, 6))", "Error in f(1, c(1, 2.5, 3, 4, 5, 6)) : \n  unused argument (c(1, 2.5, 3, 4, 5, 6))\n"],
+  ["f <- function(x) x; f(1, `a b`)", "Error in f(1, `a b`) : unused argument (`a b`)\n"],
+  ["h <- function(z) asked(z); h(mget(\"nope\"))", "Error: value for ‘nope’ not found\n"],
+  ["o <- function(x) { options(scipen = 20); on.exit(options(scipen = 0)); stop('in o') }; asked(o(100000))", "Error in o(100000) : in o\nCalls: asked -> o\n"],
+  ["f <- function(x) x; x <- 1:5000; x[4999] <- 7L; tryCatch(do.call(f, list(1, x)), error = function(e) substr(conditionMessage(e), 1, 40))", "[1] \"unused argument (c(1, 2, 3, 4, 5, 6, 7, \"\n"],
 ];
 // a method that takes its arguments unevaluated gets what the caller wrote (Rill's own functions evaluate it first), as
 // substitute() shows it in R; opens() is a generic that doesn't evaluate it
@@ -708,6 +830,37 @@ test("whatever takes a function takes a part's, by name and by value", { timeout
   beside((run) => {
     const got = outputs(run, TAKEN.map(([src]) => src));
     for (const [i, [src, want]] of TAKEN.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// (functions of a part that yield, given to the callers of Rill's own; the last isn't a function that yields)
+const CALLED: [string, string][] = [
+  ["outer(1:2, 3:4, \"prim\")", "     [,1] [,2]\n[1,]    3    4\n[2,]    3    4\n"],
+  ["aggregate(1:2, list(1:2), loud)", "  Group.1 x\n1       1 1\n2       2 2\n"],
+  ["sapply(1:3, \"loud\"); lapply(1:2, quiet); vapply(1:2, \"prim\", 1); Map(\"prim\", 1:2, 3:4)", "[1] 1 2 3\n[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[1] 1 2\n[[1]]\n[1] 3\n\n[[2]]\n[1] 4\n\n"],
+  ["mapply(\"prim\", 1:2, 3:4); Reduce(\"prim\", 1:3); Filter(\"loud\", c(TRUE, FALSE)); do.call(\"prim\", list(1, 2)); apply(matrix(1:4, 2), 1, \"loud\")", "[1] 3 4\n[1] 3\n[1] TRUE\n[1] 2\n     [,1] [,2]\n[1,]    1    2\n[2,]    3    4\n"],
+  ["outer(1:2, 1:2, \"nope1\")", "Error in get(as.character(FUN), mode = \"function\", envir = envir) : \n  object 'nope1' of mode 'function' was not found\nCalls: outer -> match.fun -> get\n"],
+];
+
+test("a part's function that asks for its arguments as it goes works wherever a function is called", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, CALLED.map(([src]) => src));
+    for (const [i, [src, want]] of CALLED.entries()) assert.equal(got[i], want, src);
+  });
+});
+
+// (finds() looks for a function from the environment it was given: at top level, in functions, closures and calls)
+const FOUND: [string, string][] = [
+  ["finds(\"sum\"); f <- function() finds(\"sum\"); f()", "[1] \"sum\"\n[1] \"sum\"\n"],
+  ["f <- function(sum) finds(\"sum\"); f(1); g <- function() { h <- function() finds(\"clamp\"); h() }; g(); local(finds(\"max\"))", "[1] \"sum\"\n[1] \"clamp\"\n[1] \"max\"\n"],
+  ["sapply(\"sum\", function(n) finds(n)); (function() lapply(\"sum\", finds))()", "  sum \n\"sum\" \n[[1]]\n[1] \"sum\"\n\n"],
+  ["f <- function() { nosuch <- 1; finds(\"nosuch\") }; f()", "Error in match.fun(FUN) : could not find function \"nosuch\"\nCalls: f\n"],
+];
+
+test("match_function() works in the environment a part was given", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, FOUND.map(([src]) => src));
+    for (const [i, [src, want]] of FOUND.entries()) assert.equal(got[i], want, src);
   });
 });
 
