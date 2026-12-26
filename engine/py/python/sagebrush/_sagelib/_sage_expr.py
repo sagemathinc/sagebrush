@@ -87,6 +87,22 @@ def _double_s(v):
     return "h%s,%s;" % (_bits(z.real), _bits(z.imag))
 
 
+def _value_hash(v):
+    """hash(v), but for an exact rational number, of whatever parent, the
+    hash of the float of its value: 1/2, SR(1/2), AA(1/2) and 0.5 alike; for
+    a + b*I with rational a and b, that of the complex number."""
+    h = v._value_hash() if type(v).__name__ in ("RealNumberMP", "_RealLiteralMP", "ComplexNumberMP") else hash(v)
+    if isinstance(v, Expression):
+        v = v._h[2]
+    if _algebraic(v):
+        if v._gen is None:
+            v = v._q()
+        elif (ab := v._gaussian_coords()) is not None:
+            from _sage_real import _complex_hash
+            return _complex_hash(hash(_Fraction(ab[0])), hash(_Fraction(ab[1])))
+    return hash(_Fraction(v)) if isinstance(v, _Fraction) else h
+
+
 def _hash_form(s):
     """The serialization s with each float as its value only, for hashing: the
     parent (f RR, d RDF, g CC, h CDF) is not part of the value, so sin(x + RR(1.5))
@@ -1474,7 +1490,7 @@ class Expression:
             try:
                 num, den = s[1:-1].split("/")
                 value = _Fraction(int(num), int(den))
-                h = hash(value)
+                h = hash(value) if value._denominator == 1 else hash((value._numerator, value._denominator))
             except ValueError:
                 pass
         if h is None:
@@ -1515,7 +1531,7 @@ class Expression:
         # hashes, also for non-SR numbers. A collision never proves equality.
         left, right = getattr(self, "_sides", (a, b))
         try:
-            same = hash(left) == hash(right)
+            same = _value_hash(left) == _value_hash(right)
         except TypeError:
             return None
         if all(not isinstance(v, Expression) or v._h[1] for v in (left, right)):

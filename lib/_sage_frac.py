@@ -113,10 +113,15 @@ class _FractionField(_ParentMethods):
             f = self._quotient(num._num, R(1)), self._quotient(num._den, R(1))
             if not f[1]:
                 raise ZeroDivisionError("the denominator of %r is zero in %r" % (num, self))
+            if type(f[1]._num).__name__ == "PolynomialInexact":
+                # (numerator and denominator are rounded and nothing is divided, as Sage's: a monic denominator
+                # rounds again, and RR(x)'s 1/(3*x - 5) then had a number at its pole)
+                return FractionFieldElement(f[0]._num, f[1]._num)
             return f[0] / f[1]
         if den is None and hasattr(num, "_num") and hasattr(num, "_den"):
             # (a fraction in several variables, of which it has this one)
-            return self(num._num) / self(num._den)
+            n, d = self(num._num), self(num._den)
+            return FractionFieldElement(n._num, d._num) if d and type(d._num).__name__ == "PolynomialInexact" else n / d
         if den is None and type(num).__name__ == "MPolynomial":
             from _sage_poly import _mpoly_coeffs
             # (over ZZ by QQ[x], whose denominators are cleared: x/2)
@@ -599,8 +604,9 @@ def _over_zz(R):
 
 
 def _atomic_num(s):
-    # (a leading minus sign is fine: -1/x^2)
-    return "+" not in s[1:] and "-" not in s[1:]
+    # (a leading minus sign is fine: -1/x^2; an exponent's sign too: 1.00000000000000e-10/x)
+    s = s[1:].replace("e-", "e").replace("e+", "e") if "e-" in s or "e+" in s else s[1:]
+    return "+" not in s and "-" not in s
 
 
 def _atomic_den(s):
@@ -1117,7 +1123,7 @@ class FractionFieldElement:
                 n, d = f._num, f._den
                 if not n:
                     return f
-                f = FractionFieldElement(n.derivative(*v) * d - n * d.derivative(*v), d * d)
+                f = FractionFieldElement._made(n.derivative(*v) * d - n * d.derivative(*v), d * d)
         return f
 
     diff = derivative

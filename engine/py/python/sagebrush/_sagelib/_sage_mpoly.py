@@ -2901,6 +2901,14 @@ class MPolynomial:
             # (a Python float or complex is in no ring with these polynomials: only the zeros are equal, as in Sage)
             return o == 0 and not self
         else:
+            t = type(o)
+            if self._ring._engine == "q" and t is not MPolynomial and t is not int:
+                # (a real or complex number, or one of GF(p): over its parent)
+                import _sage_rpoly
+                if self._ring._base is _sa().ZZ or not _sage_rpoly._known(t, _sage_rpoly._FINITE):
+                    r = _sage_rpoly.equals_number(self._constant_first(), o, univariate=False)
+                    if r is not None:
+                        return r
             t = self._pair(o, "==")
             if not t:
                 return NotImplemented if t is None else False
@@ -2912,6 +2920,13 @@ class MPolynomial:
             if r is not None:
                 return r
         return self._d == o2._d
+
+    def _constant_first(self):
+        zero = (0,)*self._ring._n
+        yield self._d.get(zero, 0)
+        for e, c in self._d.items():
+            if e != zero:
+                yield c
 
     def __ne__(self, o):
         r = self.__eq__(o)
@@ -8870,14 +8885,27 @@ class MPolynomialIdeal:
 
 
 class _VarietyPoint(dict):
-    """A point indexed by polynomial generators or their names."""
+    """A point indexed by polynomial generators or their names. A key is
+    converted to the points' ring first, as in Sage, whose hashes differ
+    between QQ[x] and AA[x]."""
     _latex_container = True
 
+    def __init__(self, *args):
+        dict.__init__(self, *args)
+        self._ring = next(iter(self)).parent() if self else None
+
     def _key(self, key):
-        if isinstance(key, str):
-            for g in self:
-                if str(g) == key:
-                    return g
+        R = self._ring
+        if R is None:
+            return key
+        if not isinstance(key, str):
+            try:
+                return R(key)
+            except (TypeError, ValueError, AttributeError, RuntimeError):
+                pass
+        for g in R.gens():
+            if str(g) == key if isinstance(key, str) else g == key:
+                return g
         return key
 
     def __getitem__(self, key):
@@ -8885,6 +8913,24 @@ class _VarietyPoint(dict):
 
     def __contains__(self, key):
         return dict.__contains__(self, self._key(key))
+
+    def __setitem__(self, key, value):
+        if self._ring is None and not isinstance(key, str):
+            self._ring = key.parent()
+        dict.__setitem__(self, self._key(key), value)
+
+    def __delitem__(self, key):
+        dict.__delitem__(self, self._key(key))
+
+    def pop(self, key, *default):
+        return dict.pop(self, self._key(key), *default)
+
+    def setdefault(self, key, default=None):
+        return dict.setdefault(self, self._key(key), default)
+
+    def update(self, *args, **kwds):
+        for k, v in dict(*args, **kwds).items():
+            self[k] = v
 
 
 def _order_branches(G, gens, points):

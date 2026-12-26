@@ -20,6 +20,7 @@ raises: the check then decides nothing.
 
 import itertools
 import math
+import sys
 from fractions import Fraction
 
 __all__ = ["Verdict", "CannotDecide", "close", "same_set", "same_multiset", "same_sequence",
@@ -777,6 +778,203 @@ def _sci(v):
 
 
 # ------------------------------------------------------------ collections
+def _key(v):
+    """What v is matched by in a set or multiset: a number with rational
+    parts by its exact value, whatever its type, so that an answer 0.5 or
+    "1/2" is the expected 1/2 (Sage's hashes differ there, and a set of them
+    has two elements), and RR(1/3) isn't 1/3; a tuple, set, polynomial,
+    series, matrix or vector by its entries' keys; else v itself. (A text is
+    never a number.)"""
+    if type(v) is int or isinstance(v, (str, bool)):
+        return v
+    if isinstance(v, tuple):
+        return tuple([_key(x) for x in v]) if type(v).__eq__ is tuple.__eq__ else v
+    if isinstance(v, frozenset):
+        return frozenset([_key(x) for x in v])
+    t = type(v).__name__
+    try:
+        if t.startswith("Set_object"):
+            return frozenset([_key(x) for x in v])
+        if t.startswith(("Polynomial", "MPolynomial")) and callable(getattr(v, "list" if t[0] == "P" else "dict", None)):
+            return _polynomial_key(v)
+        if t == "Expression" and (v.operands() or v.is_symbol()):
+            k = _expression_key(v)
+            if k is not None:
+                return k
+            if v._names():
+                return v
+        if t in ("Matrix", "FFMatrix"):
+            return (_key, "matrix", int(v.nrows()), int(v.ncols()), tuple([_key(x) for x in v.list()]))
+        if t in ("Vector", "FFVector"):
+            return (_key, "vector", tuple([_key(x) for x in v]))
+        if t == "Series":
+            cs, n, o = tuple([_key(x) for x in v.list()]), v.valuation(), str(v.prec())
+            if o == "+Infinity" and (not cs or n == 0 and len(cs) == 1):
+                return cs[0] if cs else 0
+            return (_key, "series", str(v.parent().gen()), o, str(n), cs)
+        if t in ("FractionFieldElement", "MFraction"):
+            a, b = _reduced(_key(v.numerator()), _key(v.denominator()))
+            return a if type(b) is not tuple and b == 1 else (_key, "fraction", a, b)
+    except (AttributeError, RuntimeError):  # (an entry not available)
+        return v
+    return _number_key(v)
+
+
+def _expression_key(v):
+    """The key of a symbolic expression that is, expanded, a polynomial with
+    rational coefficients: that polynomial's (they hash alike too: x + 1 is
+    x + 1 in QQ[x]); else None."""
+    todo = [v]
+    while todo:
+        u = todo.pop()
+        if u.operands():
+            if getattr(u.operator(), "__name__", None) not in ("add", "mul", "pow"):
+                return None  # (a function or a relation: nothing to expand)
+            todo.extend(u.operands())
+    terms = sys.modules["_sage_expr"]._sr_poly_terms(v, sorted(v._names()))
+    if terms is None:
+        return None
+    return _terms_key([(frozenset(m), _key(c)) for m, c in terms.items() if c != 0])
+
+
+def _reduced(a, b):
+    """The keys of a numerator and denominator over QQ or a finite field,
+    both divided by one coefficient of the denominator: 2*u/(2*v) is u/v."""
+    terms = [list(k[2]) if type(k) is tuple and k[:2] == (_key, "polynomial") else [(frozenset(), k)] for k in (a, b)]
+    qs = []
+    for t in terms:
+        cs = [c if type(c).__name__.startswith(("IntegerMod", "FiniteField")) else _rational(c) for _, c in t]
+        if any(q is None or type(c) is float for q, (_, c) in zip(cs, t)):
+            return a, b
+        qs.append([(m, c) for (m, _), c in zip(t, cs)])
+    lead = max(qs[1], key=lambda t: sorted(t[0]))[1]
+    S = sys.modules.get("sage_all")
+    try:
+        return tuple([_terms_key([(m, _plain(S, c / lead) if type(c / lead) is Fraction else c / lead) for m, c in q if c != 0])
+                      for q in qs])
+    except (TypeError, ZeroDivisionError):  # (no field)
+        return a, b
+
+
+def _polynomial_key(f):
+    names = f.parent().variable_names()
+    d = f.dict() if callable(getattr(f, "dict", None)) else dict(enumerate(f.list()))
+    terms = []
+    for e, c in d.items():
+        if c == 0:
+            continue
+        e = e if isinstance(e, tuple) else (e,)
+        terms.append((frozenset([(x, int(n)) for x, n in zip(names, e) if n]), _key(c)))
+    return _terms_key(terms)
+
+
+def _terms_key(terms):
+    if not terms:
+        return 0
+    if len(terms) == 1 and not terms[0][0]:
+        return terms[0][1]
+    return (_key, "polynomial", frozenset(terms))
+
+
+def _number_key(v):
+    S = sys.modules.get("sage_all")
+    t = type(v).__name__
+    w = v
+    try:
+        if t == "Expression":
+            # (I, 1 + I and (-1 + sqrt(3)*I)/2 as the numbers of QQbar they equal; a real one hashes as its own already)
+            w = S.QQbar(v) if _has_i(v, S) else v.pyobject()
+        u = type(w).__name__
+        if u.startswith("Algebraic"):
+            q = (S.QQ(w.real()), S.QQ(w.imag()))
+            w = q
+        elif u == "NumberFieldElement":
+            w = S.QQ(w)
+        elif u in ("RealDoubleElement", "ComplexDoubleElement"):
+            w = complex(w)
+        elif u == "Decimal":
+            w = Fraction(w)
+        elif u == "mpf":
+            sign, man, ex, _ = w._mpf_
+            if man:
+                w = (-1) ** sign * int(man) * Fraction(2) ** int(ex)
+    except Exception:
+        # (not a constant, or its parts aren't rational)
+        return w if t == "Expression" and type(w).__name__.startswith("Algebraic") else v
+    q = tuple([_rational(x) for x in w]) if type(w) is tuple else _exact_complex(w)
+    if q is None:
+        return v
+    if q[1] != 0:
+        return (_key, "complex", _plain(S, q[0]), _plain(S, q[1]))
+    if q[0].denominator == 1:
+        # (an inexact one as a float, where that is exact: GF(5)(1) == 1, but not 1.0)
+        n = q[0].numerator
+        return float(n) if (isinstance(v, (float, complex)) or t.startswith(("Real", "Complex"))) and -2**53 <= n <= 2**53 else n
+    return _plain(S, q[0])
+
+
+def _has_i(v, S):
+    """Whether the imaginary unit occurs in a symbolic expression."""
+    todo = [v]
+    while todo:
+        u = todo.pop()
+        ops = u.operands()
+        if not ops and not u.is_symbol() and bool(u.imag() != 0):
+            return True
+        todo.extend(ops)
+    return False
+
+
+def _plain(S, q):
+    return q.numerator if q.denominator == 1 else q if S is None else _qq(S, (q, 0))
+
+
+def _settled(k):
+    """Whether a key holds only exact numbers and texts, so that it says by
+    itself whether two values are equal."""
+    if isinstance(k, (tuple, frozenset)):
+        return all(_settled(x) for x in k)
+    return k is _key or isinstance(k, (int, str, bool, float)) and k == k or type(k).__name__ in ("Fraction", "Rational") or _exact_complex(k) is not None
+
+
+def _counted(xs):
+    """The items by _key, each as [how often, the first one as given]."""
+    out = {}
+    for x in xs:
+        if type(x) is not int and not isinstance(x, str):
+            {x}  # (its TypeError, if it has no hash)
+        out.setdefault(_key(x), [0, x])[0] += 1
+    return out
+
+
+def _scalar(k):
+    """The key of c where k is that of a square matrix c*identity, 0 where
+    it is that of a zero matrix of any size, else None."""
+    if type(k) is tuple and k[:2] == (_key, "matrix") and k[4]:
+        c = k[4][0]
+        if (k[2] == k[3] or c == 0) and all(x == (c if i % (k[3] + 1) == 0 else 0) for i, x in enumerate(k[4])):
+            return c
+    return None
+
+
+def _paired(a, b):
+    """Two results of _counted, with a scalar matrix counted as its scalar
+    where that number is an item too (identity_matrix(2) == 1, as in Sage),
+    unless scalar matrices of two sizes would then be one item."""
+    sizes = {}
+    for k in {**a, **b}:
+        c = _scalar(k)
+        if c is not None:
+            sizes.setdefault(c, []).append(k)
+    for c, ks in sizes.items():
+        if len(ks) == 1 and (c in a or c in b):
+            for d in (a, b):
+                if ks[0] in d:
+                    n, x = d.pop(ks[0])
+                    d.setdefault(c, [0, x])[0] += n
+    return a, b
+
+
 def same_set(answer, expected):
     """Right when they are equal as sets (order and repeats aside).
 
@@ -785,18 +983,20 @@ def same_set(answer, expected):
         sage: from board_checks import *
         sage: same_set({3, 1, 2}, [1, 2, 3, 3]).ok
         True
+        sage: same_set([0.5, 2.0], [1/2, 2]).ok, same_set('1/2, 2', [1/2, 2]).ok
+        (True, True)
         sage: same_set([1, 5], [1, 2]).verdict()
         'it is missing $2$; $5$ is not in it'
     """
     a = _items(answer, "same_set: the answer")
     e = _items(expected, "same_set: the expected set")
     try:
-        sa, se = set(a), set(e)
+        sa, se = _paired(_counted(a), _counted(e))
     except TypeError as err:
         raise TypeError("same_set: items must be hashable (%s)" % err)
-    if sa == se:
+    if sa.keys() == se.keys():
         return _right()
-    return _wrong(_diff(se - sa, sa - se))
+    return _wrong(_diff([se[k][1] for k in se if k not in sa], [sa[k][1] for k in sa if k not in se]))
 
 
 def _diff(missing, extra):
@@ -809,9 +1009,12 @@ def _diff(missing, extra):
 
 
 def _sorted(vs):
+    # (Sage's sets are compared by inclusion, no order to sort by, and ZZ would be listed for it)
+    if any(type(v).__name__.startswith("Set_object") for v in vs):
+        return sorted(vs, key=repr)
     try:
         return sorted(vs)
-    except TypeError:
+    except Exception:  # (no order, or one that fails between two rings)
         return sorted(vs, key=repr)
 
 
@@ -828,17 +1031,18 @@ def same_multiset(answer, expected):
     """
     a = _items(answer, "same_multiset: the answer")
     e = _items(expected, "same_multiset: the expected multiset")
-    from collections import Counter
     try:
-        ca, ce = Counter(a), Counter(e)
+        ca, ce = _paired(_counted(a), _counted(e))
     except TypeError as err:
         raise TypeError("same_multiset: items must be hashable (%s)" % err)
-    if ca == ce:
+    count = lambda c, k: c[k][0] if k in c else 0
+    bad = [(k, (ca.get(k) or ce[k])[1]) for k in {**ca, **ce} if count(ca, k) != count(ce, k)]
+    if not bad:
         return _right()
-    bad = [v for v in _sorted(set(ca) | set(ce)) if ca[v] != ce[v]]
-    v = bad[0]
+    v = _sorted([x for _, x in bad])[0]
+    k = next(k for k, x in bad if x is v)
     times = lambda n: "%d time%s" % (n, "" if n == 1 else "s")
-    reason = "%s appears %s, not %d" % (_tex(v), times(ca[v]), ce[v])
+    reason = "%s appears %s, not %d" % (_tex(v), times(count(ca, k)), count(ce, k))
     if len(bad) > 1:
         reason += " (and %d more differ%s)" % (len(bad) - 1, "s" if len(bad) == 2 else "")
     return _wrong(reason)
@@ -870,7 +1074,37 @@ def same_sequence(answer, expected, ordered=True):
 
 
 def _eq(x, y):
-    r = x == y
+    # (numbers of equal value are equal, a text only to a text, a list, set or dict by what it holds: its own == looks
+    # its items up by hash, and Sage's hashes of equal numbers differ)
+    if isinstance(x, str) != isinstance(y, str):
+        return False
+    if type(x) is type(y) and type(x) in (list, tuple):
+        return len(x) == len(y) and all(_eq(v, w) for v, w in zip(x, y))
+    if isinstance(x, (set, frozenset)) and isinstance(y, (set, frozenset)):
+        return _counted(x).keys() == _counted(y).keys()
+    if isinstance(x, dict) and isinstance(y, dict):
+        a, b = {}, {}
+        for d, out in ((x, a), (y, b)):
+            for k, v in d.items():
+                out.setdefault(_key(k), []).append(v)
+        # (1/2 and 0.5 are one item here: with two values they equal no single one)
+        return a.keys() == b.keys() and all(_eq(v, w) for k in a for v in a[k] for w in b[k])
+    try:
+        a, b = _key(x), _key(y)
+        exact = _settled(a) and _settled(b)
+    except Exception:
+        exact = False
+    if (exact or type(a).__name__.startswith("Algebraic") and type(a) is type(b)) and a == b:
+        return True
+    if exact and (_scalar(a) is not None and _scalar(a) == b or _scalar(b) is not None and _scalar(b) == a):
+        return True
+    # (else Sage's ==: 0.1 == 1/10, rounded to the decimal's precision)
+    try:
+        r = x == y
+    except Exception:
+        if exact:
+            return False
+        raise
     if r is True or r is False:
         return r
     # (a Sage relation, an array: decided, or refused)

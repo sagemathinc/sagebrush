@@ -29,6 +29,12 @@ def partial_fraction_decomposition(self):
         for p in parts:
             q = q - p
         return q.numerator(), parts
+    if type(d).__name__ == "PolynomialInexact":
+        if d.degree() > 1:
+            raise NotImplementedError("partial fractions over %r with a denominator of degree above 1 are not available in sagebrush yet" % R.base_ring())
+        f = -(-self)  # (with a monic denominator)
+        q, r = f._num._quo_rem(f._den)
+        return q, [FractionFieldElement(r, f._den)] if r else []
     q, r = n.quo_rem(d)
     P = d.parent()
     parts = []

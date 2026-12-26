@@ -39,7 +39,7 @@ c = AA(2).nth_root(3)
 n = ZZ(2*10^300).nth_root(3, truncate_mode=1)[0]
 print(6, n^3 < 2*10^300, float(1 + 2^-53 + c - n/10^100).hex(), float(1 + 2^-53 - c + n/10^100).hex())
 
-# == compares exact values, so it is an equivalence relation that hash follows
+# == compares exact values, so it is an equivalence relation (in a set QQbar's I and the complex I are two, as in Sage)
 a = [AA(1/3), RR(1/3), RDF(1/3), RealField(3)(3/8)]
 print(7, [AA(x.exact_rational()) == x for x in a[1:2]], [a[0] == x for x in a[1:]], AA(2).sqrt() == RR(2).sqrt(), AA(1/2) == RR(1/2))
 print(8, AA(2^-1075) == RDF(0), RDF(0) == AA(2^-1075), QQbar(2^1024) == CDF(RDF("inf"), 0), len({QQbar(I), CC(0,1), CDF(0,1), complex(0,1), ComplexField(100)(0,1)}))

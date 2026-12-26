@@ -111,8 +111,8 @@ w = var("w"); show(symbolic_equal("2w", 2*w))
 try: same_permutation("(1 2)", "()")
 except TypeError as e: print("TypeError:", e)
 show(same_permutation("( 1 , 2 ) (3,4)", "(1,2)(3,4)"))
-# (B1320: a complex number with no imaginary part is its real part in a set, so hash follows ==; Sage keeps C(1/2) and 1/2
-# apart only because its hashes differ across parents, a known difference)
+# (B1320: a complex number with no imaginary part is its real part in these sets, which match by value; Sage's own sets
+# keep C(1/2) and 1/2 apart, as their hashes differ)
 C54 = ComplexField(54)
 print(same_set([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_multiset([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_set([C54(ZZ(2)^1024)], [ZZ(2)^1024]).ok, same_set([C54(2^60)], [2^60]).ok)
 # (a finite real past a float's range keeps its exact verdict)
@@ -161,11 +161,44 @@ C54 = ComplexField(54)
 print(same_sequence(["1"], [C54(1)]).ok, same_set(["1"], [C54(1)]).ok, same_multiset(["1"], [C54(1)]).ok, C54(1) == "1", "1" == C54(1))
 print(same_sequence("(1,)", [1]).ok, parse_list("(1,)"), parse_list("[1,]"), parse_list("1,"), parse_list("(1,2,)"), parse_list("1,,2"))
 print(same_sequence([AA(1)/2], [float(0.5)]).ok, same_set([AA(1)/2], [float(0.5)]).ok, same_multiset([AA(1)/2], [float(0.5)]).ok, AA(1)/3 == float(1/3), AA(2).sqrt() == float(sqrt(2.0)), AA(1)/10 == 0.1, QQbar(I) == complex(0, 1), AA(1)/2 == float("nan"))
-# (equal values hash alike: every pair now equal dedups in a set and finds the other in a dict; the decimal literal 0.1
+# (every pair equal is one item of same_set and same_multiset, though Sage's hashes keep the two apart in a set and here
+# too; inside a tuple as well; the decimal literal 0.1
 # and a nonreal Python complex stay unequal to the algebraic numbers, as their hashes differ)
 pairs = [(AA(1)/2, 0.5), (AA(1)/2, float(0.5)), (QQbar(1)/2, complex(0.5, 0)), (AA(-3), RR(-3)), (AA(1)/4, RealField(100)(0.25)), (AA(1)/2, CDF(0.5, 0))]
-print(all(a == b and b == a and hash(a) == hash(b) and len({a, b}) == 1 and {a: 1}.get(b) == 1 and {b: 1}.get(a) == 1 for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
+print(all(a == b and b == a and hash(a) != hash(b) and len({a, b}) == 2 and same_set([a], [b]).ok and same_set([a, b], [b]).ok and same_multiset([a, 7], [7, b]).ok and same_set([(a, 1)], [(b, 1)]).ok for a, b in pairs), AA(1)/10 == 0.1, QQbar(1+2*I) == complex(1, 2), complex(1, 2) == QQbar(1+2*I))
 # (a real past the double range hashes as the float's overflow, so it stays unequal; an algebraic number and CDF agree
 # in both orders; text never equals a complex double)
 big, tiny = RR(2)**1024, RR(2)**-1075
 print(AA(big.exact_rational()) == big, big == AA(big.exact_rational()), AA(tiny.exact_rational()) == tiny, (AA(1)/10 == CDF(QQ(1)/10)) == (CDF(QQ(1)/10) == AA(1)/10), (AA(1)/3 == CDF(QQ(1)/3)) == (CDF(QQ(1)/3) == AA(1)/3), "1" == CDF(1), CDF(1) == "1", same_sequence(["1"], [CDF(1)]).ok)
+# (a rational as text, a float, an element of RR, CC, AA, SR or a plain Fraction is the expected rational; one that only
+# rounds to it isn't)
+print([same_set([v, 3], [3, 1/2]).ok and same_multiset([3, 1/2], [v, 3]).ok for v in (0.5, float(0.5), RR(1/2), CC(1/2), RealField(100)(1/2), AA(1/2), SR(1/2), RDF(1/2), CDF(1/2), QQ(1/2), Fraction(int(1), int(2)), complex(0.5, 0))])
+print(same_set("1/2, 3/4", [1/2, 3/4]).ok, same_multiset("0.5, 1/2", [1/2, 1/2]).ok, same_set("0.5, 1/2", [1/2]).ok, same_set([RR(1/3)], [1/3]).ok, same_set([1/2, 5], [0.5, 2]).verdict(), same_multiset([0.5, 1/2], [1/2]).verdict())
+# (so are equal polynomials, matrices, sets, named tuples, Decimals over different rings; items of a sequence too)
+from collections import namedtuple
+from decimal import Decimal
+Pt = namedtuple("Pt", "x y"); R1.<x1> = QQ[]; R2.<u2, v2> = QQ[]; nan1 = SR(float("nan"))
+m1, m2 = matrix(RDF, [[1/2, 1]]), matrix(QQ, [[1/2, 1]]); m3 = 2*m2; m1.set_immutable(); m2.set_immutable(); m3.set_immutable()
+P1 = [(AA['x1'].gen() + 1, x1 + 1), (0.5*x1 + 1, x1/2 + 1), (m1, m2), (Set([0.5, 2]), Set([1/2, 2])), (Set([AA(2)]), Set([2])), (Decimal("0.5"), 1/2), (Pt(0.5, 2), (1/2, 2)), (RR['x1'](0.5), 1/2), (AA['u2,v2'].gen(0), u2), ((AA['x1'].gen(), 1), (x1, 1)), (nan1, nan1)]
+print([same_set([a], [b]).ok and same_set([b, a], [a]).ok and same_multiset([a, 7], [7, b]).ok and same_multiset([b, a], [a, a]).ok for a, b in P1])
+print([same_set([a], [b]).ok or same_multiset([a, 7], [7, b]).ok for a, b in [(AA['x1'].gen() + 1, x1 + 2), (m1, m3), (Set([0.5]), Set([1/2, 2])), (Decimal("0.1"), 0.1), (Pt(0.5, 2), (2, 1/2)), (AA['u2,v2'].gen(0), v2), ("1", 1)]])
+print([same_sequence([a], [b]).ok for a, b in [({0.5}, {1/2}), ({0.5: 1}, {1/2: 1}), ({AA(1)}, {1}), ([{0.5}], [{1/2}]), (Set([0.5]), Set([1/2])), ({0.5}, {1/3}), ({0.5: 1}, {1/2: 2})]])
+print(same_multiset([QuadraticField(-1)(1/2), 7], [7, R2(1/2)]).ok, same_set([RR['u2,v2'].gen(0)], [AA['u2,v2'].gen(0)]).ok)
+# (a value that only rounds to the other isn't in its set, alone or inside a tuple, a polynomial or a matrix, and a text
+# is never a number; equal polynomials over two rings count together, inside a Set too; a dict with two values for equal
+# keys equals none with one)
+q1, a1 = x1 + 1, AA['x1'].gen() + 1
+m4, m5 = matrix(RDF, [[1/3, 0]]), matrix(QQ, [[1/3, 0]]); m4.set_immutable(); m5.set_immutable()
+for f in (same_set, same_multiset):
+    print([f([a], [b]).ok for a, b in [(RR(1/3), 1/3), ((RR(1/3), 0.0), (1/3, 0)), (RealField(10)(1), 10001/10000), ("1", RealField(100)(1)), (("1", 2), (RealField(100)(1), 2)), (RR(1/3)*RR['x1'].gen(), x1/3), (m4, m5), (QQ(2^60 + 1), RR(2^60)), (GF(5)(1), CC(1))]])
+print(same_multiset([q1, q1, a1], [q1, a1, a1]).ok, same_multiset([q1, a1], [q1]).ok, same_set([Set([q1])], [Set([a1])]).ok, same_sequence([Set([q1])], [Set([a1])]).ok, same_sequence([{1/2: 2, 0.5: 3}], [{1/2: 3}]).ok, same_sequence([{1/2: 2, 0.5: 2}], [{1/2: 2}]).ok, same_sequence(["1", RR(1/3)], [RealField(100)(1), 1/3]).ok, same_sequence([RR(1/3)], [1/3]).ok)
+# (a fraction that is a polynomial is that polynomial, and a symbolic complex number is the one of QQbar it equals)
+Q2 = lambda f: f.roots(QQbar, multiplicities=False)
+w3 = (-1 + sqrt(3)*I)/2; x0 = SR.var("x1"); i2 = identity_matrix(2); i3 = 3*i2; i2.set_immutable(); i3.set_immutable(); z2 = matrix(QQ, 2); z2.set_immutable(); z3 = matrix(QQ, 3); z12 = matrix(QQ, 1, 2); z12.set_immutable(); z3.set_immutable(); j3 = identity_matrix(3); j3.set_immutable(); e3 = matrix(QQ, [[0, 1], [-1, 0]]).eigenvalues()
+x5 = GF(5)["x1"].gen(); u5, v5 = GF(5)["u2, v2"].gens()
+P2 = [([x1^2/x1], [x1]), ([(x1^2 - 1)/(x1 - 1)], [x1 + 1]), ([x1^3/x1], [x1^2]), ([x1/(2*x1)], [1/2]), ([I, -I], Q2(x1^2 + 1)), ([2*I, -2*I], Q2(x1^2 + 4)), ([1 + I, 1 - I], Q2(x1^2 - 2*x1 + 2)), ([I, -I], e3), ([w3, -1 - w3], Q2(x1^2 + x1 + 1)), ([sqrt(-2), -sqrt(-2)], Q2(x1^2 + 2)), ([sqrt(2), -sqrt(2)], Q2(x1^2 - 2)), ([SR.var("x1")], [x1]), ([SR.var("x1")], [(x1^2)/x1]), ([(u2^2 - v2^2)/(u2 - v2)], [u2 + v2]), ([(2*u2)/(2*v2)], [u2/v2]), ([u2/(-v2)], [-u2/v2]), ([u2/(3*v2)], [(u2/3)/v2]), ([2*u5/(3*v5)], [4*u5/v5]), ([(u5^2 - v5^2)/(u5 - v5)], [u5 + v5]), ([(x5^2 - 1)/(x5 - 1)], [x5 + 1]), ([ZZ["x1"].gen()/(-ZZ["x1"].gen() - 1)], [-ZZ["x1"].gen()/(ZZ["x1"].gen() + 1)]), ([x0^2/2 - 3*x0 + 1], [x1^2/2 - 3*x1 + 1]), ([SR.var("u2")*SR.var("v2")^3], [u2*v2^3]), ([(x0 + 1)^2], [x1^2 + 2*x1 + 1]), ([x0^2 - 1], [(x1 - 1)*(x1 + 1)]), ([i2], [1]), ([i3], [3]), ([z2], [0]), ([z12], [0])]
+s2 = lambda a, b: same_sequence(a, b, ordered=False)
+print([all(f(a, b).ok and f(b, a).ok for f in (same_set, same_multiset, s2)) and all(same_sequence([p], [q]).ok == same_set([p], [q]).ok == same_sequence([q], [p]).ok for p in a for q in b) for a, b in P2])
+print([same_set(a, b).ok for a, b in [([I], [-I]), ([1 + I], Q2(x1^2 - 2*x1 + 2)), ([(x1^2 - 1)/(x1 - 1)], [x1 - 1]), ([x1/(x1 + 1)], [x1]), ([w3], Q2(x1^2 + 2)), ([x0*I], [I]), ([x0 + 1], [x1]), ([i2], [j3]), ([z2], [z3]), ([i2, 1], [j3, 1]), ([u2/(2*v2)], [u2/v2]), ([u2/v2], [-u2/v2]), ([i2], [2]), ([i3], [1])]])
+print(same_multiset([i2, i2], [i2, 1]).ok, same_multiset([i2, 1], [1]).ok, same_set([i2, j3], [j3, i2]).ok, same_set([QQ(1)], [GF(5)(1)]).ok)
+print(same_multiset([Set([1, 2])], [ZZ]).ok, same_multiset([QQ, 7], [7, Set([1, 2])]).ok)

@@ -6,6 +6,7 @@ from fractions import Fraction as _F
 import sys as _sys
 
 from _sage_frac import QuotientRing_, QuotientElement
+from _sage_poly import hash_key
 from _sage_nf import (_NumberFieldMap, NumberField_absolute, NumberFieldElement, _ParentMethods, _RationalValue, _inexact_number, _is_algebraic,
                       _is_expression,
                       _is_nf_polynomial, _more, _sa)
@@ -567,7 +568,7 @@ class _TowerElement(_RelativeElement):
         # of a nonrational base element in the tower as a relative element.
         if self._p.degree() <= 0:
             try:
-                return hash(self._p[0]._rational_())
+                return hash(hash_key(self._p[0]._rational_()))
             except TypeError:
                 pass
         return hash((self._S, tuple(self.list())))

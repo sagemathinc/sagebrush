@@ -979,6 +979,23 @@ def _q_double(q):
         return float("inf") if q > 0 else float("-inf")
 
 
+def _past_doubles(q, a):
+    """Whether the double q nearest the rational a may not be a's value in RR
+    or CC, whose exponents have no such bounds: an infinity, 0, a subnormal or
+    the least normal double (which a double below it can round up to)."""
+    return q in (float("inf"), float("-inf")) or -2.0**-1022 <= q <= 2.0**-1022 and a != 0
+
+
+def _round53(a):
+    """The nonzero rational a rounded to 53 bits (ties to even), as in RR."""
+    n, d = abs(a.numerator), a.denominator
+    s = 53 - n.bit_length() + d.bit_length()
+    if n * _Fraction(2)**s >= d * 2**53:
+        s -= 1
+    r = round(_Fraction(n, d) * _Fraction(2)**s) / _Fraction(2)**s
+    return -r if a < 0 else r
+
+
 def _rational_cmp(name):
     # Rational's comparisons: exact with an integer or a rational; with a
     # float in RDF, the pushout of QQ and float (QQ(1/3) == float(1/3) is
@@ -1012,7 +1029,12 @@ def _rational_cmp(name):
         if issubclass(t, complex):
             if t is not complex and cmp not in (_operator.eq, _operator.ne):
                 return NotImplemented  # (an element of CC has an order, by its parts; a Python complex has none)
-            return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
+            q = _q_double(a)
+            if t.__name__ == "ComplexNumber" and (q in (float("inf"), float("-inf")) or q == 0 and a != 0):
+                # (CC has no such bounds: a is neither an infinity nor 0 there. A subnormal double is a's value in
+                # CC here, whose elements are two doubles, so a == CC(a))
+                return negate if negate or cmp is _operator.eq else NotImplemented
+            return cmp(complex(q), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
             return not r if negate else r
@@ -1303,7 +1325,12 @@ class Rational(_Fraction):
     __le__ = _rational_cmp("__le__")
     __gt__ = _rational_cmp("__gt__")
     __ge__ = _rational_cmp("__ge__")
-    __hash__ = _Fraction.__hash__
+
+    def __hash__(self):
+        # (as Sage, only an integral rational hashes as the float it equals: 1/2 and 0.5 are equal, and two keys of a
+        # dictionary. _sage_poly.hash_key gives a plain Fraction the same hash)
+        d = self._denominator
+        return hash(self._numerator) if d == 1 else hash((self._numerator, d))
 
     _pow = _lift("__pow__")
     _rpow = _lift("__rpow__")

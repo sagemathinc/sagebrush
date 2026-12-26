@@ -16,7 +16,7 @@ object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and th
 | `x, y = float("nan"), float("nan"); x is y` | `False` | `True` |
 | `[float("nan")] == [float("nan")]` | `False` | `True` |
 | `len({float("nan"), float("nan")})` | `2` | `1` |
-| `hash(float("nan"))` | the object's identity hash | `0` |
+| `hash(float("nan"))` | the object's identity hash | `2146959360`, one constant that is not 0's hash |
 | `d = {float("nan"): 1, float("nan"): 2}; len(d), d.get(float("nan"))` | `2`, `None` | `1`, `2` |
 
 Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
