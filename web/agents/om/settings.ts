@@ -4,6 +4,7 @@
 // to adjust each parameter"). The line warns, in one short amber word each, only when it matters: a key that has
 // expired or expires within a day, less than a fifth of its credit left, providers that may train on the prompts.
 // Used for a chat's model in this browser (open-model.ts drawOptions) and on a host (page.ts drawHostOpenOptions).
+import { focusBack } from "../../workspace/focus-back";
 import type { KeyInfo } from "./core-backends";
 
 const DAY = 86_400_000;
@@ -109,7 +110,7 @@ export const lineOf = (box: HTMLElement, chat: string) => { const b = box.queryS
 
 export type Section = { title: string; body: (Node | string)[]; cls?: string };
 /** The "Model settings" dialog: its sections, each a title and its controls (which apply at once); closed by Esc, a
- *  click outside it, × or Done, focus then back on the line. */
+ *  click outside it, × or Done, focus then back on the line, unless it's somewhere by then. */
 export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null): HTMLDialogElement {
   style();
   document.querySelector("dialog.om-set-dlg")?.remove();
@@ -133,7 +134,7 @@ export function settingsDialog(sections: Section[], returnTo: () => HTMLElement 
   // (a click on the backdrop: outside the dialog's box)
   d.addEventListener("click", (e) => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); });
   d.addEventListener("keydown", (e) => e.stopPropagation());
-  d.addEventListener("close", () => { d.remove(); returnTo()?.focus(); });
+  d.addEventListener("close", () => { d.remove(); focusBack(returnTo); });
   document.body.append(d);
   d.showModal();
   return d;
