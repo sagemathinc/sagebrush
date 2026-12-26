@@ -8,9 +8,10 @@ const run = (...args: string[]) => execFileSync(process.execPath, [cli, ...args]
 
 test("eigs of a real nonsymmetric matrix returns eigenpairs", () => {
   const lines = run(file, "sagebrush").trimEnd().split("\n");
-  assert.equal(lines.length, 14);
-  for (const line of lines.slice(0, 12)) assert.match(line, / ok$/);
-  for (const line of lines.slice(12)) assert.match(line, / True True$/);
+  assert.equal(lines.length, 24);
+  for (const line of lines.slice(0, 22)) assert.match(line, / ok$/);
+  for (const line of lines.slice(22)) assert.match(line, / True True$/);
+  assert.equal(lines.filter(line => line === "no convergence 2 ok").length, 2);
 });
 
 test("minimum_spanning_tree takes NaN weights last, as SciPy", () => {

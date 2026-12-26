@@ -140,7 +140,7 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
             raise ValueError(f"could not broadcast input array from shape ({n},) into shape {v0.shape}")
         if not v0.any():
             raise ArpackError(-9)
-    from ._arpack import iterate, _scores, _sort
+    from ._arpack import iterate, _scores, _sort, _start_vector
     _admit_work(16 * (4 * n * ncv + 8 * ncv * ncv + 6 * n), "Arnoldi iteration")
     dtype = np.dtype(A.dtype)
     if dtype.kind not in "fc":
@@ -180,14 +180,20 @@ def _eigen(A, k, M, sigma, which, v0, ncv, maxiter, tol, vectors, Minv, OPinv, m
         else:
             op = solve
 
-    start = v0
-    for again in (False, True):
-        Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, start,
-                                       symmetric, rng, vectors, eps, metric)
-        if done and len(z) >= k or dtype == result or again:
-            break
+    if dtype != result:
+        if v0 is None:
+            rng = np.random.default_rng(rng)
+            v0 = _start_vector(rng, n, dtype)
+        # An eigenvector that the start is exactly orthogonal to (a graph's, by its symmetry) is found through the
+        # rounding of single precision only: so the start gets an error of that size.
+        v0 = np.asarray(v0, dtype=dtype).reshape(n)
+        v0 = v0 + eps * abs(v0).max() * np.random.default_rng(0).uniform(-1., 1., n)
+    Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, v0,
+                                   symmetric, rng, vectors, eps, metric)
+    if dtype != result and not (done and len(z) >= k):
         # Without the noise of single precision some restarts go round in a circle: again, one product further on.
-        start = None if v0 is None else op(np.asarray(v0, dtype=dtype))
+        Q, z, v, r, it, done = iterate(op, n, dtype, k, which, ncv, int(maxiter), tol, op(v0),
+                                       symmetric, rng, vectors, eps, metric)
     # (a conjugate pair at the cut makes k+1 wanted: k of them alone are not enough, as in ARPACK)
     count = len(z)
     done = done and count >= k

@@ -408,24 +408,36 @@ def _start(rng, n, dtype):
     return rng.uniform(-1., 1., n).astype(dtype)
 
 
+def _start_vector(rng, n, dtype):
+    # The Python wrapper initializes resid, then IDO=4 requests
+    # another draw for GETV0. The first application uses this draw.
+    generator = np.random.default_rng(rng)
+    generator.uniform(-1., 1., n)
+    return _start(generator, n, dtype)
+
+
 def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors, eps, metric=None):
     """SAUP2 / NAUP2. Return the basis, converged Ritz pairs, the residual,
     the iterations and whether all wanted pairs converged.
 
     eps is the rounding unit of the problem's own dtype, for convergence.
-    A single precision problem may be iterated in double precision.
+    A single precision problem may be iterated in double precision. Then a pair
+    that has converged to eps can hide a wanted one that is not in sight yet
+    (in single precision, noise brings that one in). So it goes on to the
+    accuracy of double precision, for about as many restarts again at most
+    (a single precision LinearOperator may never get there), and returns the
+    last pairs that had converged to eps.
     """
     real = dtype.kind != "c"
     Q = np.empty((n, ncv), dtype=dtype)
     H = np.zeros((ncv, ncv), dtype=dtype)
     small = np.finfo(H.real.dtype).eps
     threshold = tol if tol > 0 else eps
+    further = tol if tol > 0 else small
+    found, last = None, limit + 1
     generator = np.random.default_rng(rng)
     if v0 is None:
-        # The Python wrapper initializes resid, then IDO=4 requests
-        # another draw for GETV0. The first application uses this draw.
-        generator.uniform(-1., 1., n)
-        v0 = _start(generator, n, dtype)
+        v0 = _start_vector(generator, n, dtype)
     r = op(np.asarray(v0, dtype=dtype).reshape(n))
     norm = np.linalg.norm if metric is None else lambda x: math.sqrt(abs(x @ metric(x)))
     if real and not symmetric:
@@ -488,20 +500,29 @@ def iterate(op, n, dtype, k, which, ncv, limit, tol, v0, symmetric, rng, vectors
             z, v = linalg.eig(H)
         bounds = beta * abs(v[-1])
         shifts, wanted = _select(z, bounds, k, which, real, symmetric)
-        good = bounds <= threshold * np.maximum(abs(z), eps ** (2. / 3))
+        scale = np.maximum(abs(z), eps ** (2. / 3))
+        good = bounds <= threshold * scale
         idx = [i for i in wanted if good[i]]
         count = len(idx)
-        if count == len(wanted) or it > limit:
+        if count == len(wanted) or it > limit and found is None:
             if real and not symmetric and count > 1:
                 if vectors or count < len(wanted):
-                    idx = _extract_order(H, z, idx, small)
+                    if small == eps:
+                        idx = _extract_order(H, z, idx, small)
+                    else:
+                        idx = [i for i in _schur_order(H, z, small) if i in idx]
                 else:
                     order = _schur_order(H, z, small)
-                    shifts, wanted = _select(z, bounds, k, which, real, symmetric, order)
-                    idx = _values_only(shifts, wanted, z, bounds, which, eps)
+                    idx = _values_only(*_select(z, bounds, k, which, real, symmetric, order), z, bounds, which, eps)
             else:
                 idx.sort()
-            return Q, z[idx], v[:, idx], r, it, count == len(wanted)
+            found = Q, z[idx], v[:, idx], r, it, count == len(wanted)
+            if it >= last or (bounds <= further * scale)[wanted].all():
+                return found
+            last = min(last, 2 * it + 10)
+            found = Q.copy(), *found[1:]
+        if it >= last:
+            return found
 
         # Locked blocks cannot provide shifts. Retain additional Ritz
         # vectors as convergence proceeds to prevent stagnation.
