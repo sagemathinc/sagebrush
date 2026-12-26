@@ -2800,7 +2800,33 @@ class Parser {
     return "None";
   }
 
+  /** The parenthesized expression apart from the other primaries: a parenthesis nested in parentheses then takes this
+   * small frame at each level, not the one of all the cases (at 250 KB of stack, 100 levels must be refused in words). */
   primary(): string {
+    if (!this.at("(")) return this.otherPrimary();
+    const lp = this.next();
+    const rest: string[] = [], list = this.listStart(rest);
+    const e = this.expr(list);
+    if (this.eat(",")) {
+      // (a, b): a cycle, made only in a permutation group's context (G!(1, 2), _m._coerce_ctx), as Magma's;
+      // elsewhere Magma's error, said at the "("
+      rest.push(e);
+      do rest.push(this.expr(list));
+      while (this.eat(","));
+      this.expect(")");
+      return `_m._cycle([${rest.join(", ")}], (${lp.line}, ${lp.col}))`;
+    }
+    this.expect(")");
+    // ((f(2)); is all of f(2)'s values, as f(2); is)
+    const inner = this.calls.get(e);
+    if (inner !== undefined) {
+      this.calls.set(`(${e})`, `(${inner})`);
+      if (this.direct.has(inner)) this.direct.set(`(${inner})`, this.direct.get(inner)!);
+    }
+    return `(${e})`;
+  }
+
+  private otherPrimary(): string {
     const t = this.peek();
     if (t.t === "previous") {
       this.next();
@@ -2849,28 +2875,6 @@ class Parser {
       const fn = this.fns[this.fns.length - 1];
       if (!fn) this.reject(this.toks[this.i - 1], "Illegal use of $$");
       return fn ? fn.name : "None";
-    }
-    if (this.at("(")) {
-      const lp = this.next();
-      const rest: string[] = [], list = this.listStart(rest);
-      const e = this.expr(list);
-      if (this.eat(",")) {
-        // (a, b): a cycle, made only in a permutation group's context (G!(1, 2), _m._coerce_ctx), as Magma's;
-        // elsewhere Magma's error, said at the "("
-        rest.push(e);
-        do rest.push(this.expr(list));
-        while (this.eat(","));
-        this.expect(")");
-        return `_m._cycle([${rest.join(", ")}], (${lp.line}, ${lp.col}))`;
-      }
-      this.expect(")");
-      // ((f(2)); is all of f(2)'s values, as f(2); is)
-      const inner = this.calls.get(e);
-      if (inner !== undefined) {
-        this.calls.set(`(${e})`, `(${inner})`);
-        if (this.direct.has(inner)) this.direct.set(`(${inner})`, this.direct.get(inner)!);
-      }
-      return `(${e})`;
     }
     if (this.at("[")) return this.collection("[", "]", "_m._seq");
     if (this.at("{")) return this.collection("{", "}", "_m._set");
