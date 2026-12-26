@@ -915,9 +915,25 @@ function callEnded(trapped: boolean) {
   P.endFrames(trapped);
 }
 
+/** The addon's error for a call the computer didn't give its memory (engine/node/src/spare.rs). */
+const NO_MEMORY = /^no_memory: /;
+
+/** The characters from which a native text request goes as bytes. */
+const NATIVE_BYTES_MIN = 1 << 20;
+
+/** A text request for the addon.  A large one is its UTF-8 bytes, in memory JavaScript makes: when the computer can't
+ *  give it, that is a RangeError (engineError's MemoryError), where the addon's own copy of a string can't be refused
+ *  and ends the process. */
+function nativeText(request: string): string | Uint8Array {
+  return request.length < NATIVE_BYTES_MIN ? request : new TextEncoder().encode(request);
+}
+
 export function engineCall(request: string): string {
   const addon = native();
-  if (addon) return nativeCall(addon, () => addon.engineCall(request));
+  if (addon) {
+    const req = nativeText(request);
+    return nativeCall(addon, () => addon.engineCall(req));
+  }
   const e = engine();
   pushShare(e);
   // an ASCII request (every engine request so far) is written straight
@@ -958,9 +974,12 @@ export function engineCall(request: string): string {
 export function symCall(request: string): string {
   const n = native();
   if (n) {
+    // (outside the try: a request that can't be made is no call, and has no error of the engine's to read)
+    const req = nativeText(request);
     try {
-      return nativeCall(n, () => n.symCall(request));
-    } catch (err) {
+      return nativeCall(n, () => n.symCall(req));
+    } catch (err: any) {
+      if (NO_MEMORY.test(String(err?.message ?? ""))) throw err;
       // (as the wasm path: an aborted call's error, when it left one)
       let msg = "";
       try {
@@ -1395,6 +1414,7 @@ function engineError(err: any): any {
     const exc = Obj.toPyExc(err);
     if (Obj.isinstance(exc, Obj.T.MemoryError)) throw Obj.raiseExc(exc);
   }
+  if (NO_MEMORY.test(String(err?.message ?? ""))) return Obj.raise(Obj.T.MemoryError, String(err.message).replace(NO_MEMORY, ""));
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
