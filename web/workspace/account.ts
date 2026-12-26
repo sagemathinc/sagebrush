@@ -5,8 +5,8 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
-import { accountAsked, filesLocked, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
+import { accountAsked, filesLocked, olderThanKnown, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -34,7 +34,13 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
  *  every time (a sign-in can end, and another begin, while a page stays open). */
 export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
-const askSite = () => readAccount(AbortSignal.timeout(10_000));
+/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written as the account control
+ *  writes it, but for one older than what is known, or while a sign-out is under way (which says it itself). */
+const askSite = async (): Promise<AccountState> => {
+  const asked = Date.now(), a = await readAccount(AbortSignal.timeout(10_000));
+  if (a.state !== "none" && !signingOut() && !olderThanKnown(asked)) await setSignedInHere(a.state === "in" ? a.id : null, asked).catch(() => {});
+  return a;
+};
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";

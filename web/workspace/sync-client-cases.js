@@ -3722,6 +3722,41 @@ async function overtakenAtRandom(from, count) {
 async function overtakenModel() {
   await overtakenAtRandom(4, 4);
 }
+async function overtakenThenTrash() {
+  // (a file edited where it is, that another device deleted for good without having read that; and its folder put in Trash by
+  // one that had read neither: the edit is made again, in its folder, on every device, for it is newer than all they had read.
+  // Each connects by itself, in turn)
+  const start = [["mkdir", "/c"], ["create", "/c/f.txt", "f"], ["create", "/b.txt", "b"], ["mkdir", "/k"], ["create", "/x.txt", "x"]];
+  const moved = [[0, ["remove", "/b.txt"]], [2, ["rename", "/b.txt", "/c/d.txt"], ["write", "/c/d.txt", "EDITED"]], [0, ["emptyTrash"]]];
+  const inPlace = [[0, ["remove", "/c/f.txt"]], [2, ["write", "/c/f.txt", "EDITED"]], [0, ["emptyTrash"]]];
+  for (const [how, turns, want] of [
+    ["the folder in Trash", [...moved, [1, ["remove", "/c"]]], { "/c/d.txt": "EDITED", "/c/f.txt": "f", "/x.txt": "x" }],
+    ["by the device that deleted it", [...inPlace, [0, ["remove", "/c"]]], { "/b.txt": "b", "/c/f.txt": "EDITED", "/x.txt": "x" }],
+    ["the folder in another that goes to Trash", [...moved, [1, ["rename", "/c", "/k/c"], ["remove", "/k"]]], { "/k/c/d.txt": "EDITED", "/k/c/f.txt": "f", "/x.txt": "x" }],
+    ["something else removed meanwhile", [...moved, [1, ["remove", "/c"]], [2, ["remove", "/x.txt"]]], { "/Trash/x.txt": "x", "/c/d.txt": "EDITED", "/c/f.txt": "f" }],
+    ["the folder deleted for good too", [...inPlace, [1, ["remove", "/c"], ["emptyTrash"]]], { "/b.txt": "b", "/c/f.txt": "EDITED", "/x.txt": "x" }],
+  ]) {
+    await account();
+    await ctl("set", { set: { serverNotices: true } });
+    const ws = [await fresh(), await fresh(), await fresh()], t = `an edit deleted for good, then ${how}`;
+    const up = async (w) => { const c = viewClient(w), e = (await ctl("probe")).index.at(-1)?.seq ?? 0, ok = await until(async () => (await settled(w, c)) && (c.debug().cursor ?? 0) >= e, 15_000); await stop(c); return ok; };
+    try {
+      let ok = true;
+      for (const [d, ...acts] of [[0, ...start], [1], [2], ...turns]) {
+        for (const [f, ...a] of acts) await ws[d][f](...(f === "create" ? [a[0], { content: a[1] }] : a));
+        ok = (await up(ws[d])) && ok;
+      }
+      for (const w of [...ws, ...ws]) ok = (await up(w)) && ok;
+      const on = ws.map((w) => viewClient(w));
+      let got;
+      const same = await until(async () => { got = await Promise.all(ws.map((w) => filesOf(w))); return got.every((o) => J(Object.entries(o).sort()) === J(Object.entries(want).sort())); }, 15_000);
+      for (const c of on) await stop(c);
+      check(ok && same, `${t}: all three have it: ` + J([ok, got]));
+    } finally { for (const w of ws) w.close(); }
+  }
+  await ctl("set", { set: { serverNotices: false } });
+}
+
 async function overtakenThree() {
   // (#22856, a third device C: B empties its Trash without having read that A brought /d back.  Each connects by itself, so
   // the deletion and what came of it are read together by the one that comes last)
@@ -3856,8 +3891,8 @@ async function overtakenThree() {
     } finally { W.D11.chunk = chunk; await d.end(); }
   }
   {
-    // (C makes the folder again without the file only A has the bytes of, then deletes it for good.  A's stays in Trash with
-    // it; brought back, it is on all, in one folder)
+    // (C makes the folder again without the file only A has the bytes of, then deletes it for good.  A's is on
+    // all by itself, in one folder)
     const d = await start();
     try {
       await emptied(d, () => d.a.create("/d/new.txt", { content: "only A's" }), true);
@@ -3867,9 +3902,6 @@ async function overtakenThree() {
       await d.c.emptyTrash();
       await until(async () => (await serverOps(d.c)).mine.some((o) => o.op === "forget"), 10_000);
       await d.up(d.a);
-      await d.down(d.a);
-      await d.up(d.a);
-      await d.a.restore("/Trash/d");
       const last = [];
       const ok = await until(async () => {
         for (const w of [d.a, d.b, d.c]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq });
@@ -3877,7 +3909,7 @@ async function overtakenThree() {
         for (const [i, w] of [d.a, d.b, d.c].entries()) last[i] = await treeOf(w);
         return last.every((o) => J(o) === J({ "/d": "/", "/d/new.txt": "only A's" }));
       }, 15_000);
-      check(ok, `${what("deleted again, but for one file")}: brought back in one folder, on all: ` + J([last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
+      check(ok, `${what("deleted again, but for one file")}: on all, in one folder: ` + J([last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
     } finally { await d.end(); }
   }
   for (const again of ["at the root", "in a folder of that name, made again"]) {
@@ -9583,10 +9615,11 @@ async function sealedRebuild() {
     await stop(a);
     await wb.create("/from-b.txt", { content: "B's own bytes" });
     check(await until(() => settled(wb, b)), "sealed rebuild: (the other device's file up)");
+    // (read before anything is changed: a send run the stopped client was in may still number the first of them)
+    const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
     await wa.mkdir("/r1");
     await wa.create("/r2.txt", { content: "refused once" });
     await wa.mkdir("/r3");
-    const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
     await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
     await ctl("log", { reset: true });
     // (its download asked for before the rebuild, and put off until after it)
@@ -10218,11 +10251,12 @@ async function sealedRebuildVersions() {
   check(await until(() => settled(wa, a)), "sealed rebuild, old versions: synced");
   const adds = await threeAdds(id, wa, a, "/h.txt"), ns = nsOf(a);
   await stop(a);
+  // (read before anything is changed: a send run the stopped client was in may still number the first of them)
+  const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
   // (one accepted before the refusal: with none, the rebuild leaves what was logged since to the scan)
   await wa.mkdir("/accepted");
   await wa.mkdir("/refused");
   await wa.dropVersions("/h.txt");
-  const next = await metaGet(wa.ws, `sync:${ns}:dseq`);
   await ctl("refuseSealed", { dseq: next + 1, code: "invalid" });
   let kept;
   W.REBUILD.before = async (phase) => { if (phase === "done") kept ??= (await metaGet(wa.ws, `sync:${ns}:pass:releases`))?.length ?? 0; };
@@ -11933,12 +11967,12 @@ async function rebuildOldDriver() {
     // each step by hand, for a phase that is over or another pass: nothing written, nothing done
     await stop(c);
     for (const [phase, g] of [["announce", 7], ["capture", 8], ["done", 8], ["view", 8], ["retire", 8]]) {
-      const p = { phase, gen: g, n0: 1, serverNext: 1, pages: {} };
+      const p = { phase, format: 2, gen: g, n0: 1, serverNext: 1, pages: {} };
       await rawTx(b.ws, ["meta"], (tx) => tx.objectStore("meta").put(p, passAt));
       const said = [await W.captureStep(b, ns, 7), await W.rebuildDone(b, ns, 7), (await W.viewStep(b, ns, 7)).done, await W.retireStep(b, ns, 7)];
       check(J(said) === J([true, "passed", true, true]) && J(await metaGet(b.ws, passAt)) === J(p) && W.genPrefix(ns, await metaGet(b.ws, `sync:${ns}:indexGen`)) === gen, `${tag}: pass 7's steps leave pass ${g} in ${phase} alone: ` + J(said));
     }
-    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
+    const put = (p) => rawTx(b.ws, ["meta"], (tx) => { tx.objectStore("meta").put({ format: 2, gen: 8, n0: 1, serverNext: 1, pages: {}, ...p }, passAt); tx.objectStore("meta").put(why, key); });
     await put({ phase: "announce" });
     const acked = await W.rebuiltAcked(b, ns, 7, 0);
     check(acked === "again" && (await metaGet(b.ws, passAt))?.gen === 8 && !!(await metaGet(b.ws, key)), `${tag}: pass 7's announce answered late leaves pass 8 and what it is for: ` + acked);
@@ -12227,6 +12261,224 @@ async function editInRemovedFolder() {
   }
 }
 
+// (a folder deleted for good while another device rebuilds: gone there too)
+async function goneWhileRebuilding() {
+  await account();
+  await ctl("set", { set: { serverNotices: true } });
+  const a = await fresh(), b = await fresh(), ca = viewClient(a), cb = viewClient(b), ns = () => cb.debug().ns ?? cb.status.ns;
+  const both = async () => (await settled(a, ca)) && (await settled(b, cb)) && ca.debug().cursor === cb.debug().cursor;
+  const paths = async (w) => J((await w.list("/", { recursive: true })).map((e) => e.path).sort());
+  const left = [];
+  for (let i = 0; i < 10; i++) {
+    await a.mkdir(`/m${i}`);
+    await a.create(`/m${i}/i.txt`, { content: "i" + i });
+    await until(both, 6000);
+    await sleep(100);
+    await obligeRebuild(b, ns());
+    cb.kick();
+    await sleep(i * 6);
+    await a.remove(`/m${i}`);
+    await a.emptyTrash();
+    if (!(await until(async () => (await both()) && !(await paths(b)).includes(`/m${i}"`), 4000))) left.push(i);
+  }
+  check(!left.length, `a folder deleted for good while another device rebuilds: gone there too: still there in tries ${J(left)}: ` + J([await paths(a), await paths(b), await metaGet(b.ws, `sync:${ns()}:listed`)]));
+  await stop(ca);
+  await stop(cb);
+}
+// (two folders moved into each other, one offline: the server has one of the moves; both devices have all that is in them)
+async function foldersCrossed() {
+  await account();
+  await ctl("set", { set: { serverNotices: true } });
+  const a = await fresh(), b = await fresh(), cb = viewClient(b);
+  let ca = viewClient(a);
+  const both = async () => (await settled(a, ca)) && (await settled(b, cb)) && ca.debug().cursor === cb.debug().cursor;
+  await b.mkdir("/g");
+  await b.mkdir("/x");
+  await b.create("/x/b.txt", { content: "first" });
+  await until(both, 6000);
+  await sleep(300);
+  await stop(ca);
+  await a.rename("/g", "/x/g");
+  await b.rename("/x", "/g/x");
+  await until(() => settled(b, cb), 6000);
+  ca = viewClient(a);
+  await until(both, 6000);
+  await sleep(500);
+  const p = Object.keys(await filesOf(b)).find((q) => q.endsWith("/b.txt"));
+  await b.write(p, "newest");
+  await b.create(p.replace("b.txt", "new.txt"), { content: "new" });
+  const same = async () => (await both()) && J(Object.entries(await filesOf(a)).sort()) === J(Object.entries(await filesOf(b)).sort());
+  check(await until(same, 6000), "two folders moved into each other: both devices have every file, with its newest text: " + J([await filesOf(a), await filesOf(b), await metaGet(a.ws, `sync:${ca.debug().ns ?? ca.status.ns}:listed`)]));
+  await stop(ca);
+  await stop(cb);
+}
+
+async function rebuildDeletes() {
+  // (what a rebuild finds deleted for good there goes here too, but for what isn't up yet, and what was in place there as it was
+  // deleted (#22856: made again))
+  const nsAt = (c) => c.debug().ns ?? c.status.ns;
+  const pair = async (t) => {
+    await account();
+    await ctl("set", { set: { serverNotices: true } });
+    const a = await fresh(), b = await fresh(), ca = viewClient(a), cb = viewClient(b);
+    await a.mkdir("/m");
+    await a.mkdir("/m/n");
+    for (const [p, content] of [["/m/i.txt", "i"], ["/m/n/e.txt", "e"], ["/o.txt", "o"]]) await a.create(p, { content });
+    const both = async (cb2 = cb) => (await settled(a, ca)) && (await settled(b, cb2)) && ca.debug().cursor === cb2.debug().cursor;
+    check(await until(async () => (await both()) && J(await filesOf(b)) === J(await filesOf(a)) && Object.keys(await filesOf(b)).length === 3, 10_000), `${t}: (there on both)`);
+    return { a, b, ca, cb, both };
+  };
+  const tree = async (w) => J(await Promise.all((await w.list("/", { recursive: true })).map(async (e) => [e.path, e.kind === "file" ? await contentOf(w, e.path) : 0])));
+  const alike = async (x, cb, t, want) => {
+    check(await until(async () => (await x.both(cb)) && (await tree(x.a)) === (await tree(x.b)) && want(await tree(x.b)), 15_000), `${t}: the same on both: ` + J([cb.status, await tree(x.a), await tree(x.b)]));
+  };
+  {
+    const t = "a rebuild, a folder deleted for good meanwhile, an edit in it not up yet", x = await pair(t);
+    await stop(x.cb);
+    await x.b.write("/m/n/e.txt", "e, edited here");
+    await x.a.remove("/m");
+    await x.a.emptyTrash();
+    check(await until(() => settled(x.a, x.ca), 6000), `${t}: (deleted there)`);
+    await obligeRebuild(x.b, nsAt(x.cb));
+    const cb = viewClient(x.b);
+    await alike(x, cb, t, (s) => s.includes("e, edited here") && !s.includes("i.txt"));
+    check(cb.stats.rebuildPasses === 1, `${t}: (rebuilt)`);
+    await stop(x.ca); await stop(cb);
+  }
+  {
+    const t = "a rebuild, a folder deleted for good meanwhile though it was in place again", x = await pair(t);
+    await x.b.remove("/m");
+    check(await until(async () => (await x.both()) && !(await x.a.stat("/m")), 6000), `${t}: (in Trash on both)`);
+    await stop(x.ca);
+    await x.a.emptyTrash();
+    await x.b.restore("/Trash/m");
+    check(await until(() => settled(x.b, x.cb), 6000), `${t}: (taken back by one)`);
+    await stop(x.cb);
+    const ca = viewClient(x.a);
+    check(await until(() => settled(x.a, ca), 6000), `${t}: (deleted by the other, which hadn't read that)`);
+    await obligeRebuild(x.b, nsAt(x.cb));
+    const cb = viewClient(x.b), y = { ...x, both: async () => (await settled(x.a, ca)) && (await settled(x.b, cb)) && ca.debug().cursor === cb.debug().cursor };
+    await alike(y, cb, t, (s) => ["/m/i.txt", "/m/n/e.txt"].every((p) => s.includes(J([p, p.at(-5)]))));
+    check(cb.stats.rebuildPasses === 1, `${t}: (rebuilt)`);
+    await stop(ca); await stop(cb);
+  }
+  const rows = (w, f) => new Promise((ok, no) => { const tx = w.ws.transaction(["entries", "meta"], "readwrite"); f(tx.objectStore("entries"), tx.objectStore("meta")); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  {
+    const t = "a file whose folder isn't here yet", x = await pair(t), ns = nsAt(x.cb), e = await x.b.stat("/m/n/e.txt");
+    await stop(x.cb);
+    await rows(x.b, (st, meta) => { for (const p of ["/m", "/m/i.txt", "/m/n", "/m/n/e.txt"]) st.delete(p); meta.put(1, `sync:${ns}:unplaced:${e.fid}`); });
+    const cb = viewClient(x.b), said = [];
+    cb.onStatus((s) => said.push(s.state));
+    check(await until(async () => cb.debug().cursor === x.ca.debug().cursor && (await outbox(x.b)) === 0, 6000), `${t}: (the log read to its end)`);
+    await sleep(800);
+    check(cb.status.state !== "synced" && !said.includes("synced"), `${t}: not "synced" while it has no place: ` + J([cb.status, said]));
+    await x.a.rename("/m", "/q");
+    check(await until(async () => cb.status.state === "synced" && (await contentOf(x.b, "/q/n/e.txt")) === "e", 10_000), `${t}: at its place once that is there, then synced: ` + J([cb.status, await tree(x.b)]));
+    await stop(x.ca); await stop(cb);
+  }
+  // One device rebuilds while `there` happens elsewhere, then `here` on it: so its rebuild is the first to read that.
+  const during = (ns, f, late) => {
+    let ran = false, last = !late;
+    W.REBUILD.before = async (phase, at) => {
+      if (at !== ns) return;
+      if (!ran) { ran = true; await f(); }
+      if (!last && phase === "capture") { last = true; await late(); }
+    };
+  };
+  const away = async (t, there, here, want, opts = {}) => {
+    const x = await pair(t), was = { ...W.REBUILD }, chunk = W.D11.chunk;
+    if (opts.before) await opts.before(x);
+    check(await until(() => x.both(), 6000), `${t}: (synced before)`);
+    await stop(x.cb);
+    if (opts.first) await opts.first(x);
+    await obligeRebuild(x.b, nsAt(x.cb));
+    during(nsAt(x.cb), async () => {
+      await there(x);
+      check(await until(() => settled(x.a, x.ca), 10_000), `${t}: (done there)`);
+      await here?.(x);
+    }, opts.late && (() => opts.late(x)));
+    if (opts.small) Object.assign(W.REBUILD, { gonePage: 3, goneLook: 7 });
+    if (opts.chunk) W.D11.chunk = opts.chunk;
+    const cb = viewClient(x.b);
+    try {
+      await alike(x, cb, t, want);
+      check(cb.stats.rebuildPasses === 1, `${t}: (rebuilt) ` + cb.stats.rebuildPasses);
+      await opts.after?.(x, cb, t);
+    } finally {
+      Object.assign(W.REBUILD, was);
+      W.D11.chunk = chunk;
+      await stop(x.ca); await stop(cb);
+    }
+  };
+  const names2 = (s) => JSON.parse(s).map(([p]) => p);
+  // (by then: its record waits; or it is in the rebuild's journal, the log being read to its end)
+  for (const when of ["before it", "as it starts", "once it has read the log"]) await away(`a rebuild, a folder in Trash taken back here ${when}, deleted for good there`,
+    ({ a }) => a.emptyTrash(), when === "as it starts" ? ({ b }) => b.restore("/Trash/m") : null,
+    (s) => ["/m/i.txt", "/m/n/e.txt"].every((p) => s.includes(J([p, p.at(-5)]))) && !s.includes("(2)"),
+    { first: when === "before it" && (({ b }) => b.restore("/Trash/m")), late: when.startsWith("once") && (({ b }) => b.restore("/Trash/m")), before: async (x) => { await x.b.remove("/m"); await until(async () => (await x.both()) && !(await x.a.stat("/m")), 6000); } });
+  // (a move brings nothing back, as in an ordinary page: it goes, once the server has answered the move)
+  for (const when of ["before it", "as it starts", "once it has read the log"]) await away(`a rebuild, a folder renamed here ${when}, deleted for good there`,
+    async ({ a }) => { await a.remove("/m"); await a.emptyTrash(); }, when === "as it starts" ? ({ b }) => b.rename("/m", "/q") : null,
+    (s) => J(names2(s)) === J(["/o.txt"]),
+    { first: when === "before it" && (({ b }) => b.rename("/m", "/q")), late: when.startsWith("once") && (({ b }) => b.rename("/m", "/q")) });
+  await away("a rebuild, a file deleted for good there and a new one of its name",
+    async ({ a }) => { await a.remove("/o.txt"); await a.emptyTrash(); await a.create("/o.txt", { content: "another" }); }, null,
+    (s) => s.includes(J(["/o.txt", "another"])) && !s.includes("o (2)"),
+    { after: async ({ b }, cb, t) => {
+      const renames = (await all(b.ws, "ops")).filter((o) => o.op === "rename" && o.path === "/o.txt");
+      check(!renames.length, `${t}: never beside it under another name: ` + J(renames.map((o) => [o.path, o.to])));
+    } });
+  await away("a rebuild, many files and folders deleted for good there, a few at a time",
+    async ({ a }) => { for (const d of ["/p", "/m"]) await a.remove(d); await a.emptyTrash(); }, null,
+    (s) => J(names2(s)) === J(["/o.txt"]),
+    { small: true, before: async ({ a }) => { await a.mkdir("/p"); for (let i = 0; i < 20; i++) { if (i % 5 === 0) await a.mkdir(`/p/d${i}`); await a.create(`/p/d${i - (i % 5)}/${i}.txt`, { content: "p" + i }); } } });
+  {
+    // (a third device holds an older text of a file that was in place there as it was deleted: that isn't made again)
+    const t = "a rebuild, an older text of what was deleted for good though in place", x = await pair(t), c = await fresh(), cc = viewClient(c);
+    check(await until(async () => (await settled(c, cc)) && (await contentOf(c, "/m/i.txt")) === "i", 10_000), `${t}: (on a third device)`);
+    await stop(cc);
+    await obligeRebuild(c, nsAt(cc));
+    let ca;
+    during(nsAt(cc), async () => {
+      await x.a.remove("/m");
+      check(await until(async () => (await x.both()) && !(await x.b.stat("/m")), 6000), `${t}: (in Trash on both)`);
+      await stop(x.ca);
+      await x.a.emptyTrash();
+      await x.b.restore("/Trash/m");
+      await x.b.write("/m/i.txt", "newer");
+      check(await until(() => settled(x.b, x.cb), 6000), `${t}: (taken back and changed)`);
+      await stop(x.cb);
+      ca = viewClient(x.a);
+      check(await until(() => settled(x.a, ca), 6000), `${t}: (deleted by one that hadn't read that)`);
+    });
+    const cc2 = viewClient(c);
+    check(await until(() => ca, 20_000), `${t}: (it rebuilds)`);
+    check(await until(async () => (await settled(c, cc2)) && cc2.debug().cursor === ca.debug().cursor, 10_000), `${t}: (the third rebuilt)`);
+    const cb = viewClient(x.b);
+    const done = async () => (await settled(x.a, ca)) && (await settled(x.b, cb)) && (await settled(c, cc2)) && ca.debug().cursor === cb.debug().cursor && cc2.debug().cursor === cb.debug().cursor
+      && (await tree(x.a)) === (await tree(x.b)) && (await tree(c)) === (await tree(x.b));
+    check(await until(done, 15_000), `${t}: the same on all three: ` + J([await tree(x.a), await tree(x.b), await tree(c)]));
+    const got = await tree(x.b);
+    check(got.includes(J(["/m/i.txt", "newer"])) && got.includes(J(["/m/n/e.txt", "e"])) && !got.includes(J("i")) && !/\(/.test(got), `${t}: the newer text, once: ` + got);
+    W.REBUILD.before = null;
+    await stop(ca); await stop(cb); await stop(cc2);
+  }
+  {
+    // (what waits for its place is listed once, however many pulls look at it again)
+    const t = "a file waiting for its folder, many pulls", x = await pair(t), ns = nsAt(x.cb), e = await x.b.stat("/m/n/e.txt");
+    await stop(x.cb);
+    await rows(x.b, (st, meta) => { for (const p of ["/m", "/m/i.txt", "/m/n", "/m/n/e.txt"]) st.delete(p); meta.put(1, `sync:${ns}:unplaced:${e.fid}`); });
+    const cb = viewClient(x.b), listed = async () => (await metaGet(x.b.ws, `sync:${ns}:listed`))?.count ?? 0;
+    const level = () => until(async () => cb.debug().cursor === x.ca.debug().cursor && x.ca.status.state === "synced", 6000);
+    await level();
+    const was = await listed();
+    for (let i = 0; i < 25; i++) { await x.a.write("/o.txt", "o" + i); await until(() => settled(x.a, x.ca), 6000); await level(); }
+    check((await contentOf(x.b, "/o.txt")) === "o24" && (await listed()) === was, `${t}: listed no more often: ` + J([was, await listed()]));
+    await stop(x.ca); await stop(cb);
+  }
+  await ctl("set", { set: { serverNotices: false } });
+}
+
 async function editInReusedFolder(kitOf) {
   // (the same, where the folder's path was used by others too: the save goes with its own folder, never with another that was at
   // that path, and costs the same whatever Trash holds)
@@ -12441,13 +12693,14 @@ async function editInReusedFolder(kitOf) {
         proto[m] = function (...y) { if ((this.transaction ?? this.objectStore.transaction).db === x.wb.ws) n++; return f.apply(this, y); };
       }
       const of = [];
-      for (const text of ["s1", "s2", "s3"]) { n = 0; await x.wb.write("/b/c/e.txt", text); of.push(n); }
-      return of;
+      for (let i = 0; i < 12; i++) { n = 0; await x.wb.write("/b/c/e.txt", "s" + i); of.push(n); await sleep(20); }
+      // (what goes on beside a save is counted too, and only adds: the least is the save's own.  The first may still do
+      // what was left from before)
+      return [Math.min(...of.slice(1)), of];
     } finally { for (const f of kept) f(); await ctl("set", { set: { serverNotices: false, fakeHttp: [] } }); await stop(x.a); await stop(x.b); }
   };
   const few = await cost(0), many = await cost(30);
-  // (the first may still do what was left from before)
-  check(few[2] > 0 && J(few.slice(1)) === J(many.slice(1)), `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
+  check(few[0] > 0 && few[0] === many[0], `${t0}: a save costs the same whatever Trash holds: ` + J([few, many]));
 }
 // (its queue sealed again: a record sealed before the start over names the text before it, too)
 async function sealedInReusedFolder() { await editInReusedFolder(sealedFixture); }
@@ -12455,6 +12708,9 @@ async function sealedInReusedFolder() { await editInReusedFolder(sealedFixture);
 const CASES = {
   requestsAtTheirCap, sealedRequestsAtTheirCap,
   editInReusedFolder, sealedInReusedFolder,
+  goneWhileRebuilding,
+  rebuildDeletes,
+  foldersCrossed,
   editInRemovedFolder,
   sealedNewer,
   t14Figures,
@@ -12552,6 +12808,7 @@ const CASES = {
   overtakenAway,
   overtakenOffline,
   overtakenModel,
+  overtakenThenTrash,
   overtakenThree,
   overtakenOwnLater,
   downloadStale2,
