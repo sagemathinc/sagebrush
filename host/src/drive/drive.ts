@@ -4,6 +4,7 @@
 //     LONGEST after the first of them; and once every EVERY in any case. A failure waits longer each time.
 //   - A copy put back into a folder (restore.ts) is such a process too, one at a time, beside the saving. While this
 //     host's own copy isn't whole yet in the folder that's saved, nothing is saved from there: what isn't back isn't gone.
+//     That begins as it's asked for, and ends only when all of it is there, or the person says the rest isn't wanted.
 //   - The grant (which gets write credentials from the site) and the volume's password are in drive.json, 0600, in the
 //     host's own folder. No log line, status or error has either, or a credential.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -70,6 +71,8 @@ export type DriveOptions = {
   log: (s: string) => void;
   changed?: (s: Status) => void;
   times?: Partial<Times>;
+  /** the most a copy is put back at, bytes a second (default RESTORE_RATE) */
+  restoreRate?: number;
   /** the saving process's command (default: this program's own) */
   saver?: { command: string; args: string[] };
 };
@@ -263,23 +266,25 @@ export class Drive {
     const homes = this.homes();
     if (settings(real, homes)) throw new FsError("nothing is restored into a home folder's settings: choose another folder", "denied");
     try { if (!statSync(abs).isDirectory()) throw new FsError("not a folder", "not_a_folder"); } catch (e) { if (e instanceof FsError) throw e; if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw new FsError("that folder can't be used", "denied"); }
-    // (this host's own copy: until it's whole there, that folder isn't saved. Kept, so also after a restart)
-    const k = this.kept, own = !!k && k.volume === o.volume && k.site === o.site, before = !!k?.back?.includes(abs);
-    if (own && !before) this.write({ ...k, back: [...(k.back ?? []), abs] });
+    // (this host's own copy, by whatever address its site is reached: until it's whole there, that folder isn't saved.
+    //  Kept, so also after a restart)
+    const k = this.kept, own = !!k && k.volume === o.volume;
+    if (own && !k.back?.includes(abs)) this.write({ ...k, back: [...(k.back ?? []), abs] });
     if (this.held) this.endSave();
     this.putting = { folder: abs, state: "running" };
-    let mine: ChildProcess | null = null, begun = false;
-    const job = { folder: abs, password: o.password, never: this.never(), homes, generation: o.generation, at: o.at };
-    void this.run({ restore: job, volume: o.volume, rate: o.rate }, {
+    let mine: ChildProcess | null = null;
+    // (…and this host knows itself which version it saved last)
+    const last = own ? k.saved : null, at = Math.max(o.at ?? -Infinity, last?.at ?? -Infinity), most = this.o.restoreRate ?? RESTORE_RATE;
+    const job = { folder: abs, password: o.password, never: this.never(), homes, generation: Math.max(o.generation, last?.generation ?? 0), ...(at === -Infinity ? {} : { at }) };
+    void this.run({ restore: job, volume: o.volume, rate: o.rate > 0 ? Math.min(o.rate, most) : most }, {
       started: (c) => { mine = this.putter = c; }, creds: () => this.credsFrom(o.site, o.grant),
-      // (the first is said before anything is written)
-      progress: (p) => { begun = true; if (this.putter === mine && this.putting) { this.putting = { ...this.putting, progress: p }; this.tell(); } },
+      progress: (p) => { if (this.putter === mine && this.putting) { this.putting = { ...this.putting, progress: p }; this.tell(); } },
     }).then((r) => {
       if (this.closed) return;
       const last = this.putter === mine;
       if (last) this.putter = null;
-      // (one that was stopped before, and one that never began, leave the folder as it was)
-      const whole = "done" in r ? !(r.done as Restored).missing : !begun && !before;
+      // (nothing else ends the wait, however it ended: also one that never began, for what's missing is why it was asked for)
+      const whole = "done" in r && !(r.done as Restored).missing;
       if (own && whole && (last || !this.putter || this.putting?.folder !== abs)) this.isBack(abs);
       if (!last) return;
       if ("done" in r) this.putting = { folder: abs, state: "done", done: r.done as Restored };

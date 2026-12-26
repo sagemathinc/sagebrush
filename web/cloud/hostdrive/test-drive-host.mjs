@@ -17,7 +17,7 @@ import { startSite, startStore, workshop } from "./drive-kit.mjs";
 
 const { ok, done } = check("drive-host");
 const root = mkdtempSync(join(tmpdir(), "sbdriveh-"));
-const { store, put, copyOf, same, saveIn, PASS } = await workshop(root);
+const { store, put, copyOf, same, saveIn, PASS, volumeStore } = await workshop(root);
 {
   const home = join(root, "home"), dir = join(home, ".sagebrush-host"), W = join(home, "work"), logs = [];
   mkdirSync(home); put(W, "one.txt", "one\n");
@@ -142,6 +142,10 @@ const { store, put, copyOf, same, saveIn, PASS } = await workshop(root);
   await B.call("drive.restore", { ...order, folder: join(home, "older"), at: last.at + 1 });
   const r0 = await until(async () => { const x = (await bs())?.restore; return x?.folder === join(home, "older") && x.state !== "running" ? x : null; }, 20_000);
   ok(r0?.state === "stopped" && r0.why === "broken" && !existsSync(join(home, "older")), "a version older than the browser knows of isn't put back", r0);
+  // (the most it's put back at is a limit, whatever is asked for)
+  const rates = [];
+  for (const rate of [0, 10_000_000, 5_000_001, 1000, -1, 1.5, "fast"]) rates.push((await refusedR({ rate, folder: join(home, "fast") }))?.code);
+  ok(rates.every((c) => c === ERR.BAD_PARAMS) && !existsSync(join(home, "fast")), "no limit, or a higher one than 5 MB a second, asked for: refused", rates);
   site.grants.delete(rg);
   await B.call("drive.restore", { ...order, folder: join(home, "again") });
   const r2 = await until(async () => { const x = (await bs())?.restore; return x && x.state !== "running" ? x : null; }, 20_000);
@@ -200,9 +204,47 @@ const { store, put, copyOf, same, saveIn, PASS } = await workshop(root);
   const over = () => until(() => d.status().restore?.state !== "running" && d.status().restore, 20_000);
   const lost = () => { for (const n of names) rmSync(join(W, n), { force: true }); };
   const some = () => { const n = names.filter((x) => existsSync(join(W, x))).length; return n > 0 && n < 4 ? n : 0; };
+  // (asked for, as the folder isn't whole: from then on nothing is saved, also when it never began)
   back({ grant: "hr_" + "x".repeat(43) });
-  const r0 = await over();
-  ok(was === "a,b,c,d" && r0.why === "ended" && (await until(() => d.status().state === "saved", 5000)), "a copy that never began to come back: saving goes on as before", [was, r0, d.status()]);
+  const r0 = await over(); await Bun.sleep(500);
+  ok(was === "a,b,c,d" && r0.why === "ended" && d.status().state === "stopped" && d.status().why === "restore", "a copy that never began to come back: nothing is saved from the folder till it's back", [was, r0, d.status()]);
+  back(); await over();
+  ok(await until(() => d.status().state === "saved", 5000), "…and it is once it's all there", d.status());
+  // (files gone, a restore asked for and stopped in the same breath; and the host stopped before it began)
+  const copied = async () => Object.keys((await copyOf(vol, password)).files).sort().join();
+  rmSync(join(W, "a")); rmSync(join(W, "b")); back(); d.restoreStop();
+  await Bun.sleep(1200);
+  const stopped = [d.status().why, await copied()];
+  d.saveNow(true); await until(async () => (await copied()) === "c,d", 10_000);
+  put(W, "a", text); put(W, "b", randomBytes(100_000)); await until(async () => (await copied()) === was && d.status().state === "saved", 10_000);
+  rmSync(join(W, "a")); back(); d.close(); d = open();
+  await Bun.sleep(1200);
+  const again = [d.status().why, await copied()];
+  ok([stopped, again].every(([w, c]) => w === "restore" && c === was), "stopped, or the host itself, before the first file came: the copy keeps every file", [stopped, again]);
+  back(); await over(); await until(() => d.status().state === "saved", 5000);
+  {
+    // (a file where a saved folder was: that folder's files aren't back)
+    put(W, "in/x", "x\n"); await until(async () => (await copied()) === "a,b,c,d,in/x" && d.status().state === "saved", 10_000);
+    d.set({ paused: true }); rmSync(join(W, "in"), { recursive: true }); writeFileSync(join(W, "in"), "a file\n"); back(); d.set({ paused: false });
+    const r = await over(); await Bun.sleep(800);
+    const held = [r?.done?.missing, d.status().why, await copied()];
+    rmSync(join(W, "in")); back(); await over();
+    ok(held.join("|") === "1|restore|a,b,c,d,in/x" && (await until(() => d.status().state === "saved", 10_000)) && readFileSync(join(W, "in/x"), "utf8") === "x\n", "a file where a folder of the copy was: the copy keeps what was in it, till it's back", [held, d.status()]);
+    rmSync(join(W, "in"), { recursive: true }); await until(async () => (await copied()) === was && d.status().state === "saved", 10_000);
+  }
+  {
+    // (the site gives an older version than the one this host saved last, and the browser knows of no other)
+    const st = await volumeStore(vol), top = await st.get("HEAD"), first = JSON.parse(new TextDecoder().decode(top.body));
+    put(W, "newest", "n\n"); await until(async () => (await copied()).includes("newest") && d.status().state === "saved", 10_000);
+    const at = await st.get("HEAD"), swap = (h, etag) => st.swap("HEAD", new TextEncoder().encode(JSON.stringify(h)), etag), real = JSON.parse(new TextDecoder().decode(at.body));
+    d.set({ paused: true }); rmSync(join(W, "newest"));
+    await swap({ ...real, generation: real.generation - 1 }, at.etag); back(); const o1 = await over();
+    await swap({ ...first, generation: real.generation }, (await st.get("HEAD")).etag); back(); const o2 = await over();
+    await swap(real, (await st.get("HEAD")).etag); back(); const o3 = await over();
+    d.set({ paused: false });
+    ok(o1.why === "broken" && o2.why === "broken" && o3.state === "done" && existsSync(join(W, "newest")), "an older version than this host saved last, by its number or by its time: not put back as its own copy, though the browser knows of none later", [o1, o2, o3]);
+    rmSync(join(W, "newest")); await until(async () => (await copied()) === was && d.status().state === "saved", 10_000);
+  }
   lost(); back({ rate: 50_000 });
   const during = await until(() => some() && d.status(), 20_000);
   d.restoreStop();
@@ -259,7 +301,7 @@ const { store, put, copyOf, same, saveIn, PASS } = await workshop(root);
   // as when the machine loses its power: its name has nothing, never half of it, and another time brings it whole
   const site = startSite(store), vol = await store.volume(), src = join(root, "cut-src"), bytes = randomBytes(60 << 20);
   put(src, "large", bytes); await saveIn(vol, src);
-  const d = new Drive({ dir: join(root, "cut-host"), host: "hostC", home: root, log: () => {}, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
+  const d = new Drive({ dir: join(root, "cut-host"), host: "hostC", home: root, log: () => {}, restoreRate: 1e9, times: { quiet: 50, gap: 50, start: 100, retry: 100, retryMost: 200 } });
   for (const how of ["stopped", "killed"]) {
     const T = join(root, `cut-${how}`), name = join(T, "large"), half = () => readdirSync(T).find((n) => /^\.sb-[0-9a-f]{12}\.restoring$/.test(n));
     mkdirSync(T);

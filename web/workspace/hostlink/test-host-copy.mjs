@@ -69,6 +69,24 @@ between = () => { between = null; access.row = { volume: "vol2", password: "pw2"
 await C.look();
 ok(access.row.volume === "vol2" && access.row.password === "pw2" && access.row.generation === 1, "what the host said meanwhile stays", access.row);
 
+// ---- the site says "the same as before", and this browser knows of a later one by now (kept by another tab, or the host's word)
+{
+  access.row = { volume: "vol4", password: "pw", folder: "/home/me/proj", home: "/home/me", generation: 1 }; inside = 7000;
+  head = { ...head, snapshot: HEX("a"), generation: 30 };
+  const K = hostCopy(HOST, access, load, ask);
+  await K.look(); const first = (await K.list("/home/me/proj")).length;
+  asked = [];
+  access.row = { ...access.row, generation: 31 };
+  ok(first === 2 && (await K.look()) === null && asked[0][1] && (await K.list("/home/me/proj")) === null, "the same version as before, and a later one is known of by now: none", asked);
+  asked = [];
+  ok((await K.look()) === null && asked.length === 1, "…and the same asked once more", asked);
+  head = { ...head, generation: 31 };
+  ok((await K.look()) !== null && (await K.list("/home/me/proj")).length === 2, "…till the site has that one");
+  access.row = { ...access.row, at: 8000 };
+  const kept = await K.look().then(() => K.list("/home/me/proj")).catch((x) => x);
+  ok(kept instanceof Error && /older/.test(kept.message), "a later time is known of by now, under the same number: said, and nothing of it shown", kept);
+}
+
 // ---- a file as it was before
 {
   // (the folder's versions, the newest first: v1 has no a.txt, v3 is v4's a.txt still, and v2's went back to the older one)
@@ -79,7 +97,10 @@ ok(access.row.volume === "vol2" && access.row.password === "pw2" && access.row.g
   let fail = null, seen = [];
   const missing = () => Object.assign(new Error("MissingBlob: cloud volume"), { kind: "MissingBlob" });
   const reader = { async at() { return 9000; }, async past(of) { seen.push(of[0]); if (fail?.(of)) throw fail(of); return V[of]; },
-    async list(p, of) { return p === "" ? V[of ?? HEX("6")].files : FILES[p]; }, async read(p, of) { if (fail?.(of)) throw fail(of); return new TextEncoder().encode(`${p} in ${of?.[0]}`); } };
+    async list(p, of) { return p === "" ? V[of ?? HEX("6")].files : FILES[p]; }, async read(p, of) { if (fail?.(of)) throw fail(of); return new TextEncoder().encode(`${p} in ${of?.[0]}`); },
+    async same(p, a, b) { compared.push(a[0] + b[0]); return bytes(a) === bytes(b); } };
+  // (what's in the file, by the folder's version: nothing here says so but same())
+  let compared = [], bytes = (v) => JSON.stringify(V[v].files);
   access.row = { volume: "vol3", password: "pw", folder: "/home/me/proj", home: "/home/me", generation: 1 };
   head = { ...head, snapshot: HEX("6"), generation: 20 };
   const P = hostCopy(HOST, access, async () => ({ openCopy: async () => reader }), ask), f = "/home/me/proj/a.txt";
@@ -94,6 +115,12 @@ ok(access.row.volume === "vol2" && access.row.password === "pw2" && access.row.g
   back = await go({ from: back, most: 1 });
   ok(told.join() === "300:5:6" && back !== null, "gone on from there: a version found on both sides is one, and no more are told than asked for", told);
   ok((await go({ from: back })) === null && told.join() === "200:2:2,100:3:1", "…to the end, none told twice", told);
+  // (the same size and time, and other bytes: another version)
+  bytes = (v) => (v === HEX("6") ? "new" : "old"); compared = [];
+  ok((await go()) === null && told.join() === "600:5:6,300:5:5,200:2:2,100:3:1" && compared.join() === "56,35", "changed, with its size and its time as they were: a version of its own, compared by its bytes", [told, compared]);
+  back = await go({ steps: 1 });
+  ok((await go({ from: back })) === null && told.join() === "600:5:6,300:5:5,200:2:2,100:3:1", "…also where it goes on from there", told);
+  bytes = (v) => JSON.stringify(V[v].files);
   // (the site stops answering on the way)
   fail = (of) => of === HEX("2") && new Error("503"); back = null; told = []; seen = [];
   const e = await P.earlier(f, say, { looked: (_t, b) => { back = b; } }).catch((x) => x), had = told.slice();

@@ -84,8 +84,9 @@ export interface FileLocation {
   onChange(cb: () => void, path?: string): () => void;
 
   list(dir: string): Promise<LocationEntry[]>;
-  /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read. */
-  read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string }>;
+  /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
+   *  `copied`: the bytes are its saved copy's, not the place's own. */
+  read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;
   /** caps.range: bytes [start, end) of a file, without reading the rest */
   readRange?(path: string, start: number, end: number): Promise<Uint8Array>;
   /** a file of any size for a download: its bytes in order, a part at a time, with the size of the whole; rejects if it

@@ -14,7 +14,7 @@ part: `web/agents/page/host-drive.ts` and `web/workspace/hostlink/{copy-access,h
    reaches that site (`drive.reach`): an address such as `http://localhost:8080` is the browser's own machine, and may
    be nothing, or something else, to the host. If it doesn't, the page says so and nothing more happens. Then the host
    measures the folder (`drive.look`) and the page says how many files and how much; nothing is sent before they press
-   "Save in Cloud".
+   "Save in Cloud"; what's sent then is the folder that was measured, as it was measured (with `.git` or without).
 2. The browser asks the site for a place for this host (`POST /api/drive/v1/hosts`, by the session). The site makes one
    volume per account and host, with a storage limit, and answers its name and a **grant**: a random secret that lets
    its holder ask for short-lived write access to that one volume. The site keeps the grant's SHA-256 only.
@@ -41,8 +41,9 @@ That this account has a host with this id, when it saves, from which address, ho
 objects a browser reads. Not the folder's name, any file's name, size or bytes: everything stored is encrypted and
 authenticated (the restic v2 format) with keys made on the host. A server that lies can withhold the newest version or
 show an older one; it can't change a file. Each version has its time inside it, later than that of the one before, so an
-older one under a newer number is known for what it is. The browser refuses a version older than one it has seen, and a
-host doesn't put one back that's older than the browser or the host that saved it knows of.
+older one under a newer number is known for what it is. The browser refuses a version older than one it has seen, in any of
+its tabs, also where the site says that nothing changed since. A host doesn't put one back that's older than the browser
+knows of; the host that saved it goes by its own last save, too.
 
 ## When something is lost
 
@@ -51,6 +52,8 @@ host doesn't put one back that's older than the browser or the host that saved i
   its place at the site, and opens only in another browser paired with that host.
 - **The host and every paired browser** (or a sign-out in each): the password was only there, so nobody can open the
   copy, the site's owner included.
+- **A sign-out everywhere** ends what was given for putting a copy back, too. A host that saves its folder goes on: "Turn
+  off" ends that.
 - **A signed-out browser** has no session, so it reads nothing from the site, and the kept password is gone from it.
 - **A removed device** (unpaired at the host): to be sure it can't open the copy, turn off, delete the saved copy, and
   turn on again (a new volume, a new password).
@@ -66,14 +69,17 @@ its place below the home folder, its files open read only and can be downloaded.
 
 - A file in the saved folder has "Earlier versions…" in its menu, whether the host is on or off: how it was at each save
   that changed it, the newest first, to look at or download. Each version of the copy names the one before, and the
-  browser goes back from one to the next, a part at a time (`hostlink/host-copy.ts` `earlier`). Nothing on the host is
-  changed. A file that isn't in the folder any more isn't listed, so what it was can't be looked for this way yet.
-- A file read from the host itself is never replaced by the copy's, which may be older. What the person typed and
+  browser goes back from one to the next, a part at a time (`hostlink/host-copy.ts` `earlier`). Two are told apart by
+  their bytes, not only by size and time, which a program can leave as they were. Nothing on the host is changed. A file that isn't in the folder any more isn't listed, so what it was can't be looked for this way yet.
+- A file read from the host itself is never replaced by the copy's, which may be older, whatever shows it (a text, a
+  picture, a board): it stays, and says that the host isn't connected. What the person typed and
   isn't saved is never compared with the copy: it waits for the host.
 - The host back, everything shown is the host's again, an open file included.
 - A file is fetched in the store's own objects, up to 16 MB each, even when the file is small; what was fetched is kept
   in memory (48 MB at most) while the page is open.
 - When the copy was saved, as the host's line says it before the copy is opened, is the site's word.
+- Where the site has no place for hosts' folders, or not for this account, nothing of all this is shown, also when a host
+  has a folder saved.
 
 ## What is saved
 
@@ -115,20 +121,27 @@ A folder that is gone or empty, when it had files, isn't taken as "everything wa
 ## Putting it back
 
 A copy can be put into a folder of a host: the one that saved it, or another. The browser asks the site for a grant that
-only reads this one volume, for a limited time (`POST /api/drive/v1/hosts/restore`; turning off, deleting and the next
-one end it), and gives it, with the password, to the host the person chose, over their paired channel (`drive.restore`).
-That host keeps neither. The saving process does the work, at 5 MB/s at most.
+only reads this one volume, for a limited time (`POST /api/drive/v1/hosts/restore`; turning off, deleting, a sign-out
+everywhere and the next one end it), and gives it, with the password, to the host the person chose, over their paired
+channel (`drive.restore`). What the site gives out for that grant never lasts longer than the grant. That host keeps
+neither. The saving process does the work, at 5 MB/s at most.
 
-- Nothing there is ever replaced. A file of the same size and time is taken as put back already, so one that was stopped
-  goes on where it was; any other file of the name stays, and is counted and named.
+- Nothing there is ever replaced. A file of the same size, time and bytes is taken as put back already, so one that was
+  stopped goes on where it was (it's read there and compared; none of it is fetched for that); any other file of the name
+  stays, and is counted and named.
+- What can't be put back is counted as missing, and named: a file in a folder that can't be written, or whose folder is a
+  file or a link by now, or in whose place there's a folder or a link. Nothing is written through a link, wherever it
+  leads: a save doesn't look behind it either.
 - Bytes, times and permission bits come back; what wasn't saved (links, big files, `node_modules`) doesn't.
 - Nothing is written among a home folder's settings, whether the folder chosen is the home folder, one above it, or a
   link to either. They're counted and named; a folder among them can't be chosen. In any other folder they come back.
-- A name in the copy that isn't one, a folder that's a link to elsewhere, an older version than the last one known of:
-  refused.
-- This host's own copy, put back into the folder it saves: nothing is saved from there until the copy is whole again, also
-  after a restart, since what isn't back yet would be taken for deleted. The status says `restore` as the reason. It ends
-  when the rest is put back, or when the person says that what isn't there isn't wanted (`drive.save {emptied: true}`).
+- A name in the copy that isn't one, an older version than the last one known of: refused.
+- This host's own copy, put back into the folder it saves: from the moment that's asked for, nothing is saved from there
+  until the copy is whole again, since what isn't back yet would be taken for deleted. So also when it was stopped, never
+  began, couldn't write a file, or the host was stopped or started again, at any moment. The status says `restore` as the
+  reason. It ends in two ways: all of it is there, or the person says that what isn't there isn't wanted
+  (`drive.save {emptied: true}`).
+- 5 MB/s is the most, not only what's usual: a higher rate, or none (0), is refused.
 - The host it's put back on doesn't go on saving there: only the host that made a copy writes to it. A host that takes
   another's place is turned on by itself, with a copy of its own.
 - It takes a browser that has the password: one that was paired with the host that saved it, and hasn't signed out or

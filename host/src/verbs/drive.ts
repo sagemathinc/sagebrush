@@ -21,6 +21,9 @@ const bool = (p: P, k: string) => { if (p[k] !== undefined && typeof p[k] !== "b
 const skip = (p: P) => { if (p.skip === undefined) return undefined; const s = Drive.skipList(p.skip); if (!s) throw bad("skip: at most 100 names, patterns of names or paths"); return s; };
 const rate = (p: P) => { const r = p.rate; if (r === undefined) return undefined; if (!Number.isSafeInteger(r) || (r !== 0 && ((r as number) < RATE_MIN || (r as number) > RATE_MAX))) throw bad(`rate: bytes a second, from ${RATE_MIN}, or 0 for no limit`); return r as number; };
 
+// (a copy put back has a ceiling, and "no limit" isn't under it)
+const backRate = (p: P) => { const r = p.rate; if (r === undefined) return RESTORE_RATE; if (!Number.isSafeInteger(r) || (r as number) < RATE_MIN || (r as number) > RESTORE_RATE) throw bad(`rate: bytes a second, from ${RATE_MIN} to ${RESTORE_RATE}`); return r as number; };
+
 export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
   const reg = <T>(name: string, params: (p: P) => T, run: (p: T) => unknown) =>
     verbs.register({ name, params: (raw) => params(obj(raw)), handler: async (p) => { try { return await run(p); } catch (e) { if (e instanceof VerbError) throw e; const f = fsError(e); throw new VerbError(ERR.FILE, f.message, { reason: f.reason }); } } });
@@ -45,7 +48,7 @@ export function registerDriveVerbs(verbs: VerbTable, drive: Drive) {
     if (typeof p.password !== "string" || !/^[\w-]{40,100}$/.test(p.password)) throw bad("password: as the host that saved it gave it");
     if (p.generation !== undefined && !Number.isSafeInteger(p.generation)) throw bad("generation: a number");
     if (p.at !== undefined && !Number.isSafeInteger(p.at)) throw bad("at: a time");
-    return { folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: rate(p) ?? RESTORE_RATE };
+    return { folder: folder(p), site, volume: p.volume, grant: p.grant, password: p.password, generation: (p.generation as number | undefined) ?? 0, at: p.at as number | undefined, rate: backRate(p) };
   }, (p) => drive.restore(p));
   reg("drive.restoreStop", () => ({}), () => drive.restoreStop());
   reg("drive.off", () => ({}), () => drive.off());

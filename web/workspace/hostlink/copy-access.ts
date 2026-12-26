@@ -67,14 +67,16 @@ export function accessStore(name = HOST_COPIES_DB): AccessStore {
   return {
     get: async (host) => (await read(host))?.a ?? null,
     async put(host, a) {
-      // (signed out meanwhile, in this tab or another: nothing is kept after it)
-      const epoch = linkEpoch();
+      // (signed out meanwhile, in this tab or another, or before this began: nothing is kept after it)
+      const epoch = linkEpoch(), listed = paired();
+      if (listed && !listed.has(host)) return;
       const row = await seal(host, a, await makeKey());
       if (linkEpoch() !== epoch) { if (paired()?.size === 0) await deleteDb(name); return; }
       await run("readwrite", (r) => r.put(row));
       const mine = () => { const now = paired(); return now ? this.keepOnly(now) : Promise.resolve(); };
-      if (linkEpoch() !== epoch) return void (await mine());
       undoOnForget(() => void mine());
+      // (whatever the count says: only a host still in the list keeps its row)
+      await mine();
     },
     async saw(host, a) {
       // (written only over the row that was read: another tab, or the host's own word, may come between)

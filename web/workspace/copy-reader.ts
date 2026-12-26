@@ -16,6 +16,8 @@ export type CopyReader = {
   /** what a version says of itself: its time, and the one it was made from. HEAD's index files list what the older ones
    *  need too: nothing that's stored is taken out of them */
   past(of: string): Promise<{ time_ms: number; parent?: string }>;
+  /** whether a file is the same, by its bytes, in two versions that past() gave: its size and time don't say so */
+  same(path: string, a: string, b: string): Promise<boolean>;
 };
 
 export async function openCopy(o: { password: string; keys(): Promise<string[]>; object(key: string): Promise<Uint8Array> }): Promise<CopyReader> {
@@ -44,6 +46,12 @@ export async function openCopy(o: { password: string; keys(): Promise<string[]>;
     async at(v) { await repo.loadIndex(v.index, fetch); snap = await repo.snapshot(v.snapshot, fetch); return snap.time_ms; },
     list: (path, of) => repo.list(at(of), path, fetch),
     read: (path, of) => repo.read(at(of), path, fetch),
+    async same(path, a, b) {
+      const [x, y] = await Promise.all([a, b].map((v) => past.get(v) ?? repo.snapshot(v, fetch)));
+      if (!(await repo.diff(x, y, fetch)).some((d) => d.path === path)) return true;
+      // (it differs in something: perhaps only in its permissions)
+      return repo.holds(x, path, await repo.read(y, path, fetch), fetch);
+    },
     async past(of) { const s = past.get(of) ?? (await repo.snapshot(of, fetch)); past.set(of, s); return s; },
   };
 }

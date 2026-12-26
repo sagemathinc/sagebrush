@@ -29,6 +29,7 @@ import { liveSession, SESSION, sessionEnd, sha256Hex } from "./auth/store";
 import { DiskGate, gate, setGate, type GateTestHooks } from "./disk-gate";
 import { listenFiles } from "./files-listener";
 import { hadHostDrives, startHostDrives, STORE_PATH, type HostDrives } from "./host-drives";
+import { endReading, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 
 export interface SyncServerOptions {
   dataDir: string;
@@ -265,7 +266,12 @@ export async function startSyncServer(opts: SyncServerOptions) {
     const ns = workerEnv.SYNC_ACCOUNT as unknown as { idFromName(n: string): unknown; get(id: unknown): { revoke(a: { session: string; expires: number }): Promise<unknown> } };
     await ns.get(ns.idFromName("acct:" + hash)).revoke({ session, expires: expiresMs });
   };
-  revoke.account = async (account, all) => void (await relay?.end(all ? { account } : { sessionsOf: account }, all ? "this account was disabled" : "this account's sessions were ended"));
+  revoke.account = async (account, all) => {
+    await relay?.end(all ? { account } : { sessionsOf: account }, all ? "this account was disabled" : "this account's sessions were ended");
+    // (the grants to read its hosts' copies, as core's sign-out everywhere ends them; the account is locked meanwhile)
+    const drives = portableEnv as unknown as HostDriveEnv, reading = endReading(drives, account);
+    if (reading) await readingEnded(drives, (await reading.all<{ volume: string }>()).results);
+  };
   const background = new Set<Promise<unknown>>();
   const ctx = {
     waitUntil(p: Promise<unknown>) {

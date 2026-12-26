@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { devtoolsPort } from "../../test-port.mjs";
 import { startHost } from "../../../host/src/main.ts";
 import { check } from "../../../host/test/kit.mjs";
@@ -120,8 +121,10 @@ try {
   ok(await seen(`/^3 files, \\d+ B\\. Sending it takes under a minute/.test(${dlg}?.querySelector('.sb-drive-size')?.textContent ?? "")`), "the dialog counts first: the files, their size and how long", await ev(`${dlg}?.textContent`));
   ok((await ev(`${dlg}.querySelector('select').value`)) === "/proj" && (await drives()) === 0 && H.drive.status().on === false, "for the folder it was opened on; nothing is made or sent till it's pressed");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-choose.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
-  await press(inDlg("Save in Cloud"));
+  // (once it's pressed, what was counted is what is saved: nothing else can be chosen till it's over)
+  const chosen = await ev(`(() => { const p = ${dlg}.querySelector('select'), g = ${dlg}.querySelector('input[type=checkbox]'); ${inDlg("Save in Cloud")}.click(); const off = [p.disabled, g.disabled]; p.value = "/"; p.dispatchEvent(new Event("change")); g.checked = true; g.dispatchEvent(new Event("change")); return off; })()`);
   ok(await seen(`/~\\/proj: saved in Cloud just now/.test(${dlg}?.textContent ?? "")`, 20_000), "pressed: saved, and the dialog says so", await ev(`${dlg}?.textContent`));
+  ok(chosen.join() === "true,true" && H.drive.status().folder.endsWith("/proj") && H.drive.status().git === false, "while it's asked for, folder and .git are what was counted, whatever is chosen meanwhile", [chosen, H.drive.status().folder, H.drive.status().git]);
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-saved.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
   await press(inDlg("Close"));
   ok(await seen(`/saved in Cloud just now/.test((${place})?.textContent ?? "")`), "the host's line in Files: saved in Cloud", await line());
@@ -366,6 +369,59 @@ try {
   await press(inDlg("Delete the copy"));
   ok((await drives()) === 1 && (await ev(`!!${inDlg("Delete it for good")}`)), "Delete the copy asks again before it does");
   await press(`${dlg}.querySelector('.row button:last-child')`);
+
+  // ---- a picture open from the host, whose saved copy is an older one
+  {
+    const png = (w) => { const part = (t, b) => { const x = Buffer.concat([Buffer.from(t), b]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(b.length); c.writeUInt32BE(crc32(x) >>> 0); return Buffer.concat([n, x, c]); }, h = Buffer.alloc(13); h.writeUInt32BE(w, 0); h.writeUInt32BE(8, 4); h[8] = 8; return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", h), part("IDAT", deflateSync(Buffer.from(Array.from({ length: (w + 1) * 8 }, (_, i) => (i % (w + 1) ? 90 : 0))))), part("IEND", Buffer.alloc(0))]); };
+    const width = `document.querySelector('#artifacts .host-file img')?.naturalWidth`, says = `(document.querySelector('#artifacts .place-head .saved')?.textContent ?? "")`;
+    start();
+    writeFileSync(join(home, "proj", "pic.png"), png(10)); writeFileSync(join(home, "proj", "still.png"), png(30));
+    const board = (name) => writeFileSync(join(home, "proj", "plan.board.json"), JSON.stringify({ format: "sagebrush-board", version: 1, title: name, nodes: [{ id: "a", title: name, text: name }] }));
+    board("as saved");
+    await seen(`!/offline/.test((${place})?.textContent ?? "")`, 40_000);
+    await unfold(place); await seen(`!!${row("proj")}`);
+    const t0 = Date.now();
+    await menu(row("proj")); await pick("Saved in Cloud…"); await seen(`!!${inDlg("Save in Cloud")} && !${inDlg("Save in Cloud")}.disabled`);
+    await press(inDlg("Save in Cloud")); await seen(`/saved in Cloud just now/.test(${dlg}?.textContent ?? "")`, 40_000); await press(inDlg("Close"));
+    await until(() => { const x = H.drive.status(); return x.state === "saved" && x.saved.time > t0; }, 40_000);
+    H.drive.set({ paused: true });
+    writeFileSync(join(home, "proj", "pic.png"), png(20)); board("newer on the host");
+    await unfold(row("proj"));
+    await seen(`!!${row("pic.png")}`); await press(row("pic.png"));
+    ok(await seen(`${width} === 20 && /read only/.test(${says})`), "(a picture open from the host, newer than its copy)", [await ev(width), await ev(says)]);
+    stop();
+    await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`);
+    ok(await seen(`/Read only · lab box isn't connected/.test(${says})`) && (await sleep(1500), (await ev(width)) === 20), "the host off: it stays the host's, never the copy's older one, and says that the host isn't connected", [await ev(width), await ev(says)]);
+    if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-picture-off.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    await press(row("still.png"));
+    ok(await seen(`${width} === 30 && /read only · saved copy/.test(${says})`), "one opened now: from the copy, and said to be", [await ev(width), await ev(says)]);
+    start();
+    ok(await seen(`${width} === 30 && /read only/.test(${says}) && !/copy|connected/.test(${says})`, 40_000), "the host back, the same picture there: not said to be the copy any more", await ev(says));
+    // (a board: the same)
+    await press(row("plan.board.json"));
+    const first = await seen(`!!document.querySelector('#artifacts iframe.board-frame') && /Shown live from the file/.test(${says})`);
+    stop();
+    ok(first && await seen(`/Read only · lab box isn't connected/.test(${says})`) && (await sleep(1000), /isn't connected/.test(await ev(says))), "a board open from the host: it stays the host's while that's off", await ev(says));
+    start();
+    ok(await seen(`/Shown live from the file/.test(${says})`, 40_000), "…and is live again after", await ev(says));
+    // (the site has no place for hosts' folders any more, while this host's is saved)
+    H.drive.set({ paused: false });
+    ok(await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000), "(its line, and a file's versions, while the site has a place for it)", await line());
+    const no = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => (String(u?.url ?? u).includes("/api/drive/v1/") ? Promise.resolve(new Response('{"error":"not found"}', { status: 404, headers: { "content-type": "application/json" } })) : f(u, o)); }` })).identifier;
+    await go(`${origin}/agents/?speed=20`);
+    await seen(`!!(${place}) && !/offline|connecting/i.test((${place}).textContent)`, 40_000);
+    await unfold(place); await seen(`!!${row("proj")}`); await unfold(row("proj")); await seen(`!!${row("notes.txt")}`); await sleep(1500);
+    const said = [await line(), ...(await menu(row("notes.txt"))), ...(await menu(row("proj")))];
+    ok(said.length > 5 && H.drive.status().on && said.every((x) => !/Cloud|Earlier versions/.test(x)), "a site without this: nothing of it is shown, also while the host has a saved folder", said);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: no });
+    await go(`${origin}/agents/?speed=20`);
+    await seen(`/saved in Cloud/.test((${place})?.textContent ?? "")`, 40_000);
+    await ev(`fetch("/api/drive/v1/hosts/off", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ host: ${JSON.stringify(id)} }) }).then((r) => r.status)`);
+    H.drive.off();
+    rmSync(join(home, "proj", "pic.png")); rmSync(join(home, "proj", "still.png")); rmSync(join(home, "proj", "plan.board.json"));
+    stop();
+    await seen(`/offline · read only copy/.test((${place})?.textContent ?? "")`);
+  }
 
   // (the list of hosts can't be read: that isn't a list with none)
   await ev(`(() => { const k = "sb-hosts-v1", v = localStorage.getItem(k); localStorage.setItem(k, "{"); window.dispatchEvent(new Event("sb-hosts-changed")); return new Promise((r) => setTimeout(() => { localStorage.setItem(k, v); window.dispatchEvent(new Event("sb-hosts-changed")); r(true); }, 700)); })()`);

@@ -12,7 +12,7 @@ import { PortableAssets } from "../assets";
 import { buildAssetManifest } from "../asset-manifest";
 import { insertAccount, issueSession, SESSION } from "../auth/store";
 import { handleHostDrive, hostDriveScheduled, purgeHostDrives, READABLE, type HostDriveEnv } from "../../hostdrive/server.ts";
-import { bindPurge, scheduled } from "../../share/server.ts";
+import { bindPurge, disableAccount, handleShare, scheduled } from "../../share/server.ts";
 import { drivesProblem } from "../cli";
 import { startHostDrives } from "../host-drives";
 import { Drive } from "../../../../host/src/drive/drive.ts";
@@ -207,13 +207,52 @@ type Row = { volume: string; account_id: string; host: string; deleting: number 
 const rowOf = (volume: string) => s.d1.db.query("SELECT * FROM host_drives WHERE volume = ?").get(volume) as Row | null;
 const kept = (v: string) => files(join(dir, "data/host-drives/buckets/sb/vols", v)).length;
 const makes = async (host: string, cookie: string) => (await (await post("hosts", { host }, cookie)).json()) as { volume: string; grant: string };
-/** The site's routes with a store that answers everything but what ends access. */
-const cut = async (p: string, body: unknown) => {
+/** The site with a store that answers everything but what ends access. */
+const cutOff = () => {
   const real = (portableEnv as unknown as HostDriveEnv).DRIVE_STORE!;
-  const env = { ...portableEnv, DRIVE_STORE: { fetch: async (r: Request) => { if (r.url.endsWith("/v1/epoch")) throw new Error("down"); return real.fetch(r); } } } as unknown as HostDriveEnv;
+  return { ...portableEnv, DRIVE_STORE: { fetch: async (r: Request) => { if (r.url.endsWith("/v1/epoch")) throw new Error("down"); return real.fetch(r); } } } as unknown as HostDriveEnv;
+};
+const cut = async (p: string, body: unknown) => {
+  const env = cutOff();
   return (await handleHostDrive(new Request(origin + "/api/drive/v1/" + p, { method: "POST", headers: { cookie: annC, origin }, body: JSON.stringify(body) }), env, { waitUntil() {} } as never))!.status;
 };
 const writes = async (c: Creds, volume: string) => (await refused(storeOf(c, volume).create(`repo/${crypto.randomUUID()}`, new Uint8Array(1)))) ?? "written";
+{
+  // (every session of the account ended: what was given to read a copy ends with them, a host's own grant doesn't)
+  const H = "k".repeat(26), none = { waitUntil() {} } as never, reads = async (grant: string) => (await asHost(grant)).status;
+  const everywhere = async (env: object) => {
+    const cookie = cat.signIn();
+    s.d1.db.query("UPDATE sessions SET kind = 'workos' WHERE account_id = ?").run(cat.id);
+    const r = await handleShare(new Request(origin + "/auth/logout-everywhere", { method: "POST", headers: { cookie, origin } }), { ...env, AUTH_PROVIDER: "workos" } as never, none);
+    if (r?.status !== 200) throw new Error(`signed out everywhere: ${r?.status}`);
+  };
+  const ends: [string, (env: object) => Promise<unknown>][] = [["signed out everywhere", everywhere], ["disabled", (env) => disableAccount(env as never, cat.id)], ["all its sessions ended on this site", () => s.revoke.account!(cat.id, false)]];
+  const ann1 = (await (await post("hosts/restore", { host: HOST }, annC)).json()) as { grant: string };
+  let g = { volume: "", grant: "" };
+  for (const [what, end] of ends) {
+    const c = cat.signIn(); g = await makes(H, c);
+    await storeOf(await creds(g.grant), g.volume).create("HEAD", new Uint8Array(1));
+    const r = (await (await post("hosts/restore", { host: H }, c)).json()) as { grant: string }, rc = await creds(r.grant), before = await reads(r.grant), got = await refused(storeOf(rc, g.volume).get("HEAD"));
+    await end(portableEnv);
+    s.d1.db.query("UPDATE accounts SET disabled = NULL WHERE account_id = ?").run(cat.id);
+    const after = [await reads(r.grant), await reads(g.grant)], w = await writes(await creds(g.grant), g.volume), over = await until(async () => (await refused(storeOf(rc, g.volume).get("HEAD"))) === "AccessDenied", 7000);
+    ok(before === 200 && got === null && after.join() === "401,200" && w === "written" && over && !rowOf(g.volume)!.fence_owed, `${what}: what was given to read a copy is over, the host saves on`, [before, got, after, w, over, rowOf(g.volume)!.fence_owed]);
+  }
+  ok((await reads(ann1.grant)) === 200, "…and nothing of another account's");
+  for (const [what, end] of ends.slice(0, 2)) {
+    const c = cat.signIn(), r = (await (await post("hosts/restore", { host: H }, c)).json()) as { grant: string }, rc = await creds(r.grant);
+    await end(cutOff());
+    s.d1.db.query("UPDATE accounts SET disabled = NULL WHERE account_id = ?").run(cat.id);
+    const owed = rowOf(g.volume)!.fence_owed, left = s.d1.db.query("SELECT 1 FROM sessions WHERE account_id = ?").get(cat.id);
+    await hostDriveScheduled(portableEnv as never);
+    ok(owed && !left && !rowOf(g.volume)!.fence_owed && (await reads(r.grant)) === 401 && (await until(async () => (await refused(storeOf(rc, g.volume).get("HEAD"))) === "AccessDenied", 7000)), `${what} while the store can't be told: done all the same, and the daily job tells it`, [owed, left, rowOf(g.volume)!.fence_owed]);
+  }
+  // (what's given out for it never lasts longer than it does)
+  const r = (await (await post("hosts/restore", { host: H }, cat.signIn())).json()) as { grant: string }, now = () => Math.floor(Date.now() / 1000), lasts = async (left: number) => { s.d1.db.query("UPDATE host_drives SET restore_until = ? WHERE volume = ?").run(now() + left, g.volume); const a = await asHost(r.grant); return a.ok ? ((await a.json()) as Creds).expires - now() : a.status; };
+  const [long, short, last] = [await lasts(50_000), await lasts(600), await lasts(30)];
+  ok(long > 3000 && long <= 3600 && short > 500 && short <= 600 && last === 401, "access to read lasts no longer than the grant it's given for", [long, short, last]);
+  await post("hosts/delete", { host: H }, cat.signIn());
+}
 {
   const H = "h".repeat(26);
   for (const [what, p] of [["turned off", "hosts/off"], ["deleted", "hosts/delete"]]) {

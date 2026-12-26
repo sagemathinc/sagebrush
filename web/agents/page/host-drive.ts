@@ -131,8 +131,10 @@ function words(s: Status): string {
   if (s.state === "saving" && (s.progress?.ofBytes ?? 0) > 20_000_000) return `saving in Cloud…${percent(s.progress)}`;
   return `saved in Cloud ${agoWords(s.saved.time)}`;
 }
-/** The host's line in Files, while it's connected and its folder is saved; null: nothing to say. */
+/** The host's line in Files, while it's connected and its folder is saved; null: nothing to say (also of a folder that is
+ *  saved, where the site has no place for it). */
 export function driveLine(host: string): string | null {
+  if (!has) return null;
   const s = states.get(host)?.status;
   if (s?.restore?.state === "running") return `restoring…${percent(s.restore.progress)}`;
   return s?.on ? words(s) : null;
@@ -140,7 +142,7 @@ export function driveLine(host: string): string | null {
 /** Whether the folder's saving can be seen to from here: the site has a place for it, and the host can, or has one. */
 export const driveHere = (host: string): boolean => !!has && (states.has(host) || has.hosts.some((h) => h.host === host));
 /** Whether there's a copy, or its folder is being saved. */
-export const driveKept = (host: string): boolean => driveOn(host) || !!has?.hosts.some((h) => h.host === host);
+export const driveKept = (host: string): boolean => !!has && (driveOn(host) || has.hosts.some((h) => h.host === host));
 /** A path of the host's Files as an absolute one, if its saved folder has it in it and there's a copy; else null. */
 export function driveHas(host: string, path: string): string | null {
   const f = folders.get(host), abs = f && long("~" + path, f.home);
@@ -197,13 +199,15 @@ export function openDriveDialog(record: HostRecord, path?: string) {
     if (path && path !== "/") add(path);
     add("/");
     let left = leftNode(undefined), asked = 0, reached = false;
-    const save = button("Save in Cloud", doing(async () => {
-      const there = await askSite(true), folder = abs(pick.value);
+    /** what was counted, and may be saved: that, and nothing chosen since */
+    let counted: { folder: string; git: boolean } | null = null;
+    const submit = async (what: { folder: string; git: boolean }) => {
+      const { folder, git } = what, there = await askSite(true);
       if (!there) throw new Error(there === null ? "This site has no place for it now." : SILENT);
       const g = await post("hosts", id) as { volume: string; grant: string; made?: boolean };
       let s: Status;
       // (longer than the host takes to ask the site for its first access)
-      try { s = await call<Status>(L, "drive.on", { folder, site: location.origin, volume: g.volume, grant: g.grant, git: git.checked }, 45_000); }
+      try { s = await call<Status>(L, "drive.on", { folder, site: location.origin, volume: g.volume, grant: g.grant, git }, 45_000); }
       catch (e) {
         if (!(e as { unsure?: boolean }).unsure) {
           // (the host said no: this grant isn't left on here, and a place made for it just now, with nothing in it, goes)
@@ -219,21 +223,32 @@ export function openDriveDialog(record: HostRecord, path?: string) {
       await heard(L, s).catch((e) => console.warn("saved in Cloud:", e));
       void askSite(true);
       choosing = false; draw();
-    }), true);
+    };
+    const save = button("Save in Cloud", async (b) => {
+      const what = counted;
+      if (!what) return;
+      // (nothing else is chosen while it's asked for)
+      pick.disabled = git.disabled = true;
+      await doing(() => submit(what))(b);
+      pick.disabled = git.disabled = false;
+      b.disabled = !counted;
+    }, true);
     const measure = async () => {
       const n = ++asked;
-      save.disabled = true; size.textContent = "Counting…";
+      const what = { folder: abs(pick.value), git: git.checked };
+      counted = null; save.disabled = true; size.textContent = "Counting…";
       try {
         if (!reached && !(await reaches(L))) { if (n === asked && !closed) noWay(); return; }
         reached = true;
         if (n !== asked || closed) return;
-        const r = await call<{ files: number; bytes: number; left: Left; stopped: string | null }>(L, "drive.look", { folder: abs(pick.value), git: git.checked }, 60_000);
+        const r = await call<{ files: number; bytes: number; left: Left; stopped: string | null }>(L, "drive.look", what, 60_000);
         if (n !== asked || closed) return;
         const over = !!has && r.bytes > has.limit;
         size.textContent = r.stopped === "files" ? "Too many files to save: choose a smaller folder."
           : `${r.stopped ? "More than " : ""}${many(r.files, "file")}, ${sizeText(r.bytes)}. ${over ? `There's room for ${sizeText(has!.limit)}.` : `Sending it takes ${r.stopped ? "more than " : ""}${took(r.bytes)}, at 1 MB/s at most.`}`;
         const l = leftNode(r.left); left.replaceWith(l); left = l;
-        save.disabled = over || r.stopped === "files";
+        counted = over || r.stopped === "files" ? null : what;
+        save.disabled = !counted;
       } catch (e) { if (n === asked && !closed) size.textContent = String((e as Error).message ?? e).slice(0, 200); }
     };
     pick.onchange = git.onchange = () => void measure();

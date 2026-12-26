@@ -94,6 +94,17 @@ opened = async () => { if (++n === 4) await forgetHosts(); };
 await S.put("a", ONE);
 opened = null; await tick();
 ok(n === 4 && log.puts === 1 && !dbs.has(HOST_COPIES_DB), "…as it's written: gone again", [n, [...dbs.keys()]]);
+// (the host's answer came before the hosts were forgotten, and keeping it begins after: whatever this tab counts)
+paired("a"); await S.put("a", ONE); await forgetHosts(); log.puts = 0;
+const whole = !dbs.has(HOST_COPIES_DB);
+await S.put("a", ONE); await tick();
+ok(whole && log.puts === 0 && !rows().size, "forgotten long after it was kept: gone; kept again after that: not written", [whole, log.puts, [...dbs.keys()]]);
+// (forgotten by another tab, which this one hasn't heard of, just as the row is written)
+paired("a", "b"); await S.put("b", TWO); n = 0;
+opened = () => { if (++n === 2) paired("b"); };
+await S.put("a", ONE);
+opened = null; await tick();
+ok((await S.get("a")) === null && (await S.get("b")) !== null && n >= 3, "a host gone from the list as its row is written: that row goes again, the others stay", [n, [...rows().keys()]]);
 // (another tab's sign-out, heard here later than it was)
 paired("a", "b"); await S.put("a", ONE); await S.put("b", TWO);
 const tab = new BroadcastChannel(FORGET_CHANNEL);

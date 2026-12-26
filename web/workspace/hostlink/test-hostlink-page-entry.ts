@@ -58,7 +58,9 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
   },
   /** what opens a host's saved copy, after each of these in turn, and with both of the last at once */
   async copies(first: CopyAccess, seen: CopyAccess[], both: [CopyAccess, CopyAccess]) {
-    const S = accessStore("test-copies"), out: (CopyAccess | null)[] = [];
+    const S = accessStore("test-copies"), out: (CopyAccess | null)[] = [], list = localStorage.getItem("sb-hosts-v1");
+    // (only a host in the list keeps what opens its copy)
+    localStorage.setItem("sb-hosts-v1", '[{"id":"x"}]');
     await S.put("x", first);
     for (const a of seen) { await S.saw("x", a); out.push(await S.get("x")); }
     let kept = 0;
@@ -69,6 +71,7 @@ const links: { client: HostClient; ended: { code: number; reason: string } | nul
     }
     await S.drop("x"); await S.saw("x", first); out.push(await S.get("x"));
     indexedDB.deleteDatabase("test-copies");
+    if (list === null) localStorage.removeItem("sb-hosts-v1"); else localStorage.setItem("sb-hosts-v1", list);
     return { out, kept };
   },
   /** hold the device key's database open here (another tab's use of it), and let it go */

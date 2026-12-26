@@ -41,6 +41,8 @@ export interface HostDriveEnv extends ShareEnv {
 /** hosts an account may have a copy of, and copies in all, those still being deleted too */
 export const MAX_HOSTS = 20, MAX_COPIES = 40;
 export const DEFAULT_BYTES = 20 * 10 ** 9, TOKEN_S = 3600, RESTORE_S = 86400;
+/** the store gives nothing out for less than this (web/cloud/store/handler.ts) */
+const MINT_MIN_S = 60;
 const GRANT_RE = /^hd_[A-Za-z0-9_-]{43}$/, READ_GRANT_RE = /^hr_[A-Za-z0-9_-]{43}$/;
 /** What a browser may read of a volume: what a repository's reader needs, nothing else that's there. */
 export const READABLE = /^(HEAD|repo\/config|repo\/(keys|index|snapshots)\/[0-9a-f]{64}|repo\/data\/([0-9a-f]{2})\/\3[0-9a-f]{62})$/;
@@ -91,7 +93,7 @@ async function settle(env: HostDriveEnv, volume: string): Promise<void> {
   // (each end writes a mark of its own: one that came while the store was asked is still owed)
   await env.SHARE_DB!.prepare("UPDATE host_drives SET fence_owed = NULL WHERE volume = ?1 AND fence_owed = ?2").bind(volume, owed).run();
 }
-const mint = (env: HostDriveEnv, volume: string, mode: "ro" | "rw" | "cleanup", more: { host?: string; role: string }) =>
+const mint = (env: HostDriveEnv, volume: string, mode: "ro" | "rw" | "cleanup", more: { host?: string; role: string; ttlSec?: number }) =>
   admin(env, "/v1/tokens", { volume, mode, ttlSec: TOKEN_S, ...more }, (t, text) => `sb-admin\n${t}\n${text}`) as unknown as Promise<Creds>;
 
 /** One signed request to the store's S3 side. */
@@ -193,8 +195,8 @@ async function list(env: HostDriveEnv, account: string): Promise<Response> {
   return json({ hosts: rows.results.map(({ on_, ...r }) => ({ ...r, on: !!on_ })), limit: limitOf(env) });
 }
 
-/** the session the request came with, still good, and its account not being deleted (?2 the account, ?3 the session) */
-const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?3 AND s.account_id = ?2 AND a.deleting IS NULL)";
+/** the session the request came with, still good, and its account neither disabled nor being deleted (?2 the account, ?3 the session) */
+const LIVE = "EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ?3 AND s.account_id = ?2 AND a.deleting IS NULL AND a.disabled IS NULL)";
 async function grant(env: HostDriveEnv, account: string, session: string, host: string): Promise<Response> {
   const db = env.SHARE_DB!, value = "hd_" + b64uEncode(crypto.getRandomValues(new Uint8Array(32))), hash = await sha256hex(value), now = seconds(), limit = limitOf(env);
   /** why there's no room for one more, or null */
@@ -244,13 +246,23 @@ async function restoring(env: HostDriveEnv, account: string, session: string, ho
   return (await isLive(env.SHARE_DB!, { id: account, session })) ? err(404, "no copy of that host") : err(401, "not signed in");
 }
 
+/** Every session of an account ends (a sign-out everywhere, a disable): so do its grants to read its copies, and what was
+ *  given out for them. In one batch with the end of the sessions (share/server.ts), so none is made in between; a host's
+ *  own grant stays. Null: nothing of this here. */
+export const endReading = (env: HostDriveEnv, account: string) =>
+  reaches(env) ? env.SHARE_DB!.prepare("UPDATE host_drives SET restore_hash = NULL, restore_until = NULL, fence_owed = ?2 WHERE account_id = ?1 AND restore_hash IS NOT NULL RETURNING volume").bind(account, mark()) : null;
+/** …and the store told of it, for a few seconds at most: the daily job, or whatever comes next for the volume, does the rest. */
+export async function readingEnded(env: HostDriveEnv, rows: { volume: string }[]): Promise<void> {
+  await Promise.all(rows.map((r) => within(5000, settle(env, r.volume)).catch(() => {})));
+}
+
 /** A host's: its grant for short-lived access, to write its copy or to read the one it's putting back. */
 async function token(req: Request, env: HostDriveEnv): Promise<Response> {
   const given = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
   const read = READ_GRANT_RE.test(given);
   if (!read && !GRANT_RE.test(given)) return err(401, "no such grant");
   const hash = await sha256hex(given), limit = limitOf(env);
-  const row = () => env.SHARE_DB!.prepare(`SELECT d.volume, d.account_id, d.host, d.budget, a.deleting IS NOT NULL AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE ${read ? "d.restore_hash = ?1 AND d.restore_until > ?2" : "d.grant_hash = ?1"} AND d.deleting IS NULL AND a.disabled IS NULL`).bind(...(read ? [hash, seconds()] : [hash])).first<{ volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
+  const row = () => env.SHARE_DB!.prepare(`SELECT d.volume, d.account_id, d.host, d.budget, ${read ? "d.restore_until" : "NULL"} AS until, a.deleting IS NOT NULL AS busy FROM host_drives d JOIN accounts a ON a.account_id = d.account_id WHERE ${read ? "d.restore_hash = ?1 AND d.restore_until > ?2" : "d.grant_hash = ?1"} AND d.deleting IS NULL AND a.disabled IS NULL`).bind(...(read ? [hash, seconds() + MINT_MIN_S] : [hash])).first<{ until: number | null; volume: string; account_id: string; host: string; budget: number | null; busy: number }>();
   // (its account's shares are being deleted, which the account and this copy outlive: a host told "no such grant" would
   //  stop for good. An account that goes itself takes the grant with it)
   const busy = () => err(503, "not right now; try again soon");
@@ -263,7 +275,8 @@ async function token(req: Request, env: HostDriveEnv): Promise<Response> {
     await budget(env, d.volume, limit);
     await env.SHARE_DB!.prepare("UPDATE host_drives SET budget = ?2 WHERE volume = ?1").bind(d.volume, limit).run();
   }
-  const c = await mint(env, d.volume, read ? "ro" : "rw", { host: d.host, role: read ? "restore" : "host" });
+  // (to read: for no longer than the grant itself has left)
+  const c = await mint(env, d.volume, read ? "ro" : "rw", { host: d.host, role: read ? "restore" : "host", ...(d.until === null ? {} : { ttlSec: Math.min(TOKEN_S, d.until - seconds()) }) });
   // (ended while this was minted: it may have been minted after the volume's access was ended, so it isn't given)
   const now = await row();
   if (now?.busy) return busy();

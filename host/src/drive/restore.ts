@@ -1,13 +1,14 @@
 // A saved copy put back into a folder (host/docs/drive.md, "Putting it back"), in the saving process (saver.ts): on the
-// host that saved it, or another the person gives it to. Nothing that's there is ever replaced: a file of the same size
-// and time is taken as put back already, so one that was stopped goes on where it was; any other is left as it is and
-// counted. Each file is written beside its place under a private name and moved there whole.
-//   What the copy says is a path is checked as any stranger's is: names only, in real folders under the one chosen. And
+// host that saved it, or another the person gives it to. Nothing that's there is ever replaced: a file of the same size,
+// time and bytes is taken as put back already, so one that was stopped goes on where it was; any other is left as it is
+// and counted. Each file is written beside its place under a private name and moved there whole.
+//   What the copy says is a path is checked as any stranger's is: names only, in real folders under the one chosen,
+// through no link (a save goes through none either, so what was put behind one would count as gone from the folder). And
 // nothing is written among a home folder's own settings (settings.ts), which programs start from and trust: they
 // aren't saved from a home folder either (walk.ts).
 import { randomBytes } from "node:crypto";
-import { closeSync, fchmodSync, fsyncSync, futimesSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, statfsSync, writeSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { closeSync, constants, fchmodSync, fsyncSync, futimesSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statfsSync, writeSync } from "node:fs";
+import { join } from "node:path";
 import type { Core } from "../../../web/workspace/cloud-core.ts";
 import { FsError, moveNoReplace, realish, under } from "../files/place.ts";
 import type { VolumeStore } from "./s3.ts";
@@ -29,11 +30,14 @@ export type RestoreJob = {
    *  older one isn't put back as the last */
   generation: number; at?: number;
 };
-export type Restored = { files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones that aren't there at all */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** when the copy was saved, ms */ saved: number };
+export type Restored = { files: number; bytes: number; /** there already, as saved */ had: number; /** left as they were: another file of the name is there, or it couldn't be written */ kept: number; names: string[]; /** of those, the ones of which there's no file at all under their name: nothing, or a folder or a link */ missing: number; /** left out: a home folder's settings, and the first of them */ settings: number; setting?: string; /** when the copy was saved, ms */ saved: number };
 export type RestoreOptions = { store: VolumeStore; core: Core; progress?: (p: { files: number; bytes: number; ofFiles: number; ofBytes: number }) => void };
 
 /** Whether a name in the copy may be one in a folder here. */
 export const plainName = (n: unknown): n is string => typeof n === "string" && n !== "" && n !== "." && n !== ".." && !/[/\u0000]/.test(n) && !(process.platform === "win32" && /[\\:]/.test(n)) && Buffer.byteLength(n) <= 255;
+
+/** the folder a path of the copy is in ("" its top) */
+const up = (rel: string) => (rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "");
 
 export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Restored> {
   const { store } = o;
@@ -83,35 +87,68 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   if (own(realish(job.folder))) throw new SaveError("gone", "that's among a home folder's settings");
   mkdirSync(job.folder, { recursive: true });
   const root = realpathSync(job.folder);
-  const refused = (real: string) => !under(real, root) || own(real) || job.never.some((n) => under(real, n));
+  const refused = (real: string) => !under(real, root) || job.never.some((n) => under(real, n));
   if (refused(root)) throw new SaveError("gone", "that's the host's own folder");
   const out: Restored = { files: 0, bytes: 0, had: 0, kept: 0, names: [], missing: 0, settings: 0, saved: snap.time_ms };
   const left = (p: string) => { out.kept++; if (out.names.length < NAMED) out.names.push(p); };
   // (by where it would be: a folder on the way that's a link is looked at below, by where it leads)
   const wanted = files.filter((f) => { const no = own(join(root, f.path)); if (no) { out.settings++; out.setting ??= f.path; } return !no; });
-  const there = (f: File): "same" | "other" | null => {
-    try { const s = lstatSync(join(root, f.path)); return s.isFile() && s.size === f.size && Math.floor(s.mtimeMs) === f.mtime ? "same" : "other"; }
-    catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? null : "other"; }
+  /** whether a folder of the copy is a real one here, and no file or link in its place */
+  let ways = new Map<string, boolean>();
+  const way = (rel: string): boolean => {
+    if (!rel) return true;
+    let is = ways.get(rel);
+    if (is === undefined) {
+      try { is = way(up(rel)) && lstatSync(join(root, rel)).isDirectory(); } catch { is = false; }
+      ways.set(rel, is);
+    }
+    return is;
   };
-  const todo = wanted.filter((f) => { const t = there(f); if (t === "same") out.had++; else if (t) left(f.path); return !t; });
+  /** What's there under a file's name: nothing (null), a file of the same size and time, another, or no file at all but
+   *  something else, which no save takes for one. */
+  const there = (f: File): "like" | "other" | "no file" | null => {
+    if (!way(up(f.path))) return null;
+    try { const s = lstatSync(join(root, f.path)); return !s.isFile() ? "no file" : s.size === f.size && Math.floor(s.mtimeMs) === f.mtime ? "like" : "other"; } catch { return null; }
+  };
+  /** left as it is; missing, unless there's a file of the name by now */
+  const leave = (f: File) => {
+    left(f.path);
+    ways = new Map();
+    if (!["like", "other"].includes(there(f) ?? "")) out.missing++;
+  };
+  const like: File[] = [], todo: File[] = [];
+  for (const f of wanted) { const t = there(f); if (t === null) todo.push(f); else if (t === "like") like.push(f); else leave(f); }
   const need = todo.reduce((n, f) => n + f.size, 0);
   try { const s = statfsSync(root); if (s.bavail * s.bsize < need) throw new SaveError("room", "there isn't enough room on the disk"); } catch (e) { if (e instanceof SaveError) throw e; }
 
-  let doneFiles = files.length - todo.length, doneBytes = ofBytes - need;
+  const looks = like.reduce((n, f) => n + f.size, 0);
+  let doneFiles = files.length - todo.length - like.length, doneBytes = ofBytes - need - looks;
   const tell = () => o.progress?.({ files: doneFiles, bytes: doneBytes, ofFiles: files.length, ofBytes });
   tell();
-  /** a folder of the copy, made if it isn't there: its real path, or null where it's a link that leads elsewhere, or a file */
+  // (the same size and time says little: its bytes are compared, by what the copy says of them, with none of it fetched)
+  for (const f of like) {
+    let b: Uint8Array | null = null;
+    if (f.size <= FILE_MAX) try {
+      const fd = openSync(join(root, f.path), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+      try { b = readFileSync(fd); } finally { closeSync(fd); }
+    } catch {}
+    if (b && (await repo.holds(snap, f.path, b, fetch))) out.had++; else leave(f);
+    doneFiles++; doneBytes += f.size;
+    tell();
+  }
+  /** a folder of the copy, made if it isn't there: its real path, or null where a link or a file is in the way */
   const known = new Map<string, string | null>();
   const folder = (rel: string): string | null => {
     if (known.has(rel)) return known.get(rel)!;
     let real: string | null = root;
     if (rel) {
-      const up = rel.includes("/") ? folder(rel.slice(0, rel.lastIndexOf("/"))) : root;
+      const at = folder(up(rel));
       real = null;
-      if (up) {
-        const p = join(up, rel.slice(rel.lastIndexOf("/") + 1));
+      if (at) {
+        const p = join(at, rel.slice(rel.lastIndexOf("/") + 1));
+        // (a link isn't gone through, wherever it leads)
         if (!own(p)) try { mkdirSync(p); } catch {}
-        try { const r = realpathSync(p); if (!refused(r) && lstatSync(r).isDirectory()) real = r; } catch {}
+        try { if (!own(p) && lstatSync(p).isDirectory()) { const r = realpathSync(p); if (!refused(r) && !own(r)) real = r; } } catch {}
       }
     }
     known.set(rel, real);
@@ -119,13 +156,14 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
   };
   for (const d of folders) folder(d);
   for (const f of todo) {
-    const dir = folder(f.path.includes("/") ? dirname(f.path) : "");
+    const dir = folder(up(f.path));
     // (bigger than any that's saved: nothing a host wrote)
     const bytes = f.size > FILE_MAX ? null : await repo.read(snap, f.path, fetch);
     const tmp = dir && join(dir, `.sb-${randomBytes(6).toString("hex")}.restoring`);
     let fd = -1;
     try {
-      if (!bytes || !tmp || !dir || refused(realpathSync(dir)) || own(join(dir, f.path.slice(f.path.lastIndexOf("/") + 1)))) throw new FsError("not a folder here");
+      // (still the very folder it was: no link in its place, or in that of one on the way)
+      if (!bytes || !tmp || !dir || realpathSync(dir) !== dir || own(join(dir, f.path.slice(f.path.lastIndexOf("/") + 1)))) throw new FsError("not a folder here");
       fd = openSync(tmp, "wx", 0o600);
       for (let n = 0; n < bytes.length; ) n += writeSync(fd, bytes, n);
       // (setuid and the like aren't put back. Half a millisecond more: a time that isn't a whole number in binary would
@@ -138,8 +176,7 @@ export async function restore(job: RestoreJob, o: RestoreOptions): Promise<Resto
       if (fd >= 0) closeSync(fd);
       if (tmp) rmSync(tmp, { force: true });
       if ((e as NodeJS.ErrnoException).code === "ENOSPC") throw new SaveError("room", "there isn't enough room on the disk");
-      left(f.path);
-      if (there(f) === null) out.missing++;
+      leave(f);
     }
     doneFiles++; doneBytes += f.size;
     tell();

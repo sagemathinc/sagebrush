@@ -384,7 +384,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       if (!r) throw notSaved(p);
       if (r.bytes.length > (x.max ?? READ_MAX)) throw tooLarge(r.bytes.length);
       fromCopy.set(pathOf(p)!, r.version);
-      return { bytes: r.bytes, version: r.version, sha256: r.version };
+      return { bytes: r.bytes, version: r.version, sha256: r.version, copied: true as const };
     }),
 
     // (the host out of reach: from the saved copy, whole. What's shown from where isn't changed by it. A folder's files are

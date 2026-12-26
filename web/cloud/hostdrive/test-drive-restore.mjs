@@ -3,7 +3,7 @@
 //   bun web/cloud/hostdrive/test-drive-restore.mjs
 // ci: checks.3 order=60 runner=bun
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { plainName, restore } from "../../../host/src/drive/restore.ts";
@@ -37,13 +37,52 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
   if (process.getuid?.() !== 0) {
     const shut = join(root, "back-shut"); mkdirSync(join(shut, "sub"), { recursive: true }); chmodSync(join(shut, "sub"), 0o555);
     const r4 = await back(shut); chmodSync(join(shut, "sub"), 0o755);
-    ok(r4.missing === 2 && r4.kept === 2 && r4.files === 6 && r3.missing === 2, "what couldn't be put back is told apart from what's there under its name", [r4, r3]);
+    ok(r4.missing === 2 && r4.kept === 2 && r4.files === 6 && r3.missing === 3, "what couldn't be put back is told apart from what's there under its name", [r4, r3]);
   }
   {
     // (a list that says a file is bigger than any that's saved: never read into memory)
     const vast = { ...core, open: async (...a) => { const r = await core.open(...a), list = r.list.bind(r); return Object.assign(Object.create(r), { loadIndex: r.loadIndex.bind(r), snapshot: r.snapshot.bind(r), read: (s, p, f) => { if (p === "a.txt") throw new Error("read"); return r.read(s, p, f); }, list: async (...b) => (await list(...b)).map((n) => (n.name === "a.txt" ? { ...n, size: (64 << 20) + 1 } : n)) }); } };
     const r5 = await restore({ folder: join(root, "back-vast"), password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(v, "ro"), core: vast }).catch((e) => ({ error: e }));
     ok(r5.files === 7 && r5.missing === 1 && r5.names[0] === "a.txt", "a file said to be bigger than any that's saved: left out and named, the rest comes back", r5.error?.message ?? r5);
+  }
+  {
+    // what's in a file's way, whatever it is: nothing is made there, and the file is said to be missing
+    const vw = await store.volume(), S = join(root, "way-src"), names = ["sub/a.txt", "sub/in/b.txt", "deep/x/c.txt", "file.txt", "gone.txt", "to/d.txt", "to/in/e.txt", "to/same.txt", "ok.txt"];
+    for (const n of names) put(S, n, `${n}\n`);
+    await saveIn(vw, S);
+    const D = join(root, "way"), inside = join(D, "other");
+    mkdirSync(join(D, "deep"), { recursive: true }); mkdirSync(join(D, "file.txt")); mkdirSync(inside);
+    writeFileSync(join(D, "sub"), "a file now\n"); writeFileSync(join(D, "deep/x"), "a file now\n"); symlinkSync(join(D, "nowhere"), join(D, "gone.txt")); symlinkSync(inside, join(D, "to"));
+    // (behind that link, one just as it was saved: a save doesn't look there, so it isn't back)
+    { const t = statSync(join(S, "to/same.txt")); writeFileSync(join(inside, "same.txt"), "to/same.txt\n"); utimesSync(join(inside, "same.txt"), t.atime, new Date(Math.floor(t.mtimeMs))); }
+    const w = await restore({ folder: D, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(vw, "ro"), core }).catch((e) => ({ error: e }));
+    ok(w.files === 1 && w.had === 0 && w.missing === 8 && w.kept === 8 && readFileSync(join(D, "ok.txt"), "utf8") === "ok.txt\n", "a file where a folder was, a folder or a link where a file was: none of what was there is taken as put back", w.error?.message ?? w);
+    ok(readdirSync(inside).join() === "same.txt" && !existsSync(join(D, "nowhere")) && readFileSync(join(D, "sub"), "utf8") === "a file now\n", "nothing is written through a link, also one that leads to another folder in there", readdirSync(inside));
+  }
+  {
+    // the same file is the same bytes: its size and its time alone don't say so
+    const ve = await store.volume(), S = join(root, "same-src"), D = join(root, "same"), text = "0123456789\n", large = randomBytes(5 << 20);
+    for (const n of ["same", "bytes", "time", "size"]) put(S, n, text);
+    put(S, "large", large); put(S, "large2", large);
+    await saveIn(ve, S);
+    const again = async () => restore({ folder: D, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(ve, "ro"), core }).catch((e) => ({ error: e }));
+    await again();
+    const change = (n, bytes, more = 0) => { const p = join(D, n), t = statSync(p); writeFileSync(p, bytes); utimesSync(p, t.atime, new Date(Math.floor(t.mtimeMs) + 0.5 + more)); };
+    const other = Buffer.from(large); other[4 << 20] ^= 1;
+    change("bytes", "9876543210\n"); change("time", text, 7000); change("size", text + "more"); change("large2", other);
+    const e = await again();
+    ok(e.had === 2 && e.kept === 4 && e.missing === 0 && e.files === 0 && ["bytes", "large2", "size", "time"].every((n) => e.names.includes(n)) && readFileSync(join(D, "bytes"), "utf8") === "9876543210\n" && readFileSync(join(D, "large2")).equals(other), "a file with the same size and time and other bytes, with another time, with another size: each stays, and is named", e.error?.message ?? e);
+  }
+  {
+    // (a time in whole milliseconds, as it's saved: kept to that, whatever a file system makes of the fraction)
+    const vt = await store.volume(), S = join(root, "ms-src"), D = join(root, "ms"), t0 = Math.floor(Date.now() / 1000) * 1000 - 90_000;
+    for (let i = 0; i < 64; i++) { const p = put(S, `f${i}`, `${i}\n`); utimesSync(p, (t0 + i * 37 + 0.5) / 1000, (t0 + i * 37 + 0.5) / 1000); }
+    await saveIn(vt, S);
+    await restore({ folder: D, password: PASS, never: [], homes: [], generation: 0 }, { store: await volumeStore(vt, "ro"), core });
+    const off = Array.from({ length: 64 }, (_, i) => [Math.floor(statSync(join(S, `f${i}`)).mtimeMs), Math.floor(statSync(join(D, `f${i}`)).mtimeMs)]).filter(([a, b]) => a !== b);
+    // (and in the middle of it, so no rounding on the way, by a runtime or a file system, makes it the one before)
+    const edge = Array.from({ length: 64 }, (_, i) => Number(statSync(join(D, `f${i}`), { bigint: true }).mtimeNs % 1_000_000n)).filter((n) => n < 400_000 || n > 600_000);
+    ok(off.length === 0 && edge.length === 0, "64 files' times, each of another millisecond: all of them as they were saved, far from the next", [off.slice(0, 5), edge.slice(0, 5)]);
   }
   ok((await back(join(root, "b2"), { generation: g + 1 })).error?.code === "broken" && (await back(join(root, "b3"), { password: "q".repeat(43) })).error?.code === "password" && !existsSync(join(root, "b2")) && !existsSync(join(root, "b3")), "an older copy than the last known, another's password: refused, nothing made");
   {
@@ -85,6 +124,13 @@ const { store, core, put, PASS, volumeStore, saveIn, copyOf } = await workshop(r
     rmSync(join(H, "way"), { recursive: true }); symlinkSync(join(H, ".old"), join(H, "way"));
     const h5 = await inHome(H), h6 = await inHome(above);
     ok(h5.kept === 1 && h5.names[0] === "way/authorized_keys" && h6.kept === 1 && readdirSync(join(H, ".old")).length === 0, "a link in the home folder to one of them: nothing is written through it", [h5, h6]);
+    {
+      // (a link in some other folder that leads into the home folder, where the settings are)
+      const E = join(root, "led"), H2 = join(root, "homes2", "eve"); mkdirSync(E); mkdirSync(join(H2, ".ssh"), { recursive: true });
+      symlinkSync(H2, join(E, "ann")); symlinkSync(join(H2, ".ssh"), join(E, "way"));
+      const l1 = await inHome(E, { homes: [H2] });
+      ok(readdirSync(join(H2, ".ssh")).length === 0 && readdirSync(H2).join() === ".ssh" && !l1.error && l1.missing === l1.kept + l1.settings && l1.kept >= 5, "a link in the folder that leads into a home folder: none of its settings, nor anything else, is written there", l1.error?.message ?? [l1, readdirSync(H2)]);
+    }
     const h7 = await inHome(join(H, ".new")), h8 = await inHome(join(H, "way", "in"));
     ok(h7.error?.code === "gone" && h8.error?.code === "gone" && !existsSync(join(H, ".new")) && readdirSync(join(H, ".old")).length === 0, "one of them as the folder chosen: refused, nothing made", [h7, h8]);
     const h9 = await inHome(join(root, "plain"));

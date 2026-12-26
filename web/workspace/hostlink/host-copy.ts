@@ -8,8 +8,9 @@ import type { CopyReader, openCopy } from "../copy-reader";
 export type CopyEntry = { name: string; dir: boolean; link?: true; size: number; mtime: number; version: string };
 /** A file as it was: the first save it was like that in (`time`, ms), and a version of the folder that has it (`of`). */
 export type PastFile = { version: string; size: number; time: number; of: string };
-/** where looking back got to: the next version of the folder, and the file's version that may go on in it */
-export type Back = { of: string; run: PastFile | null };
+/** where looking back got to: the next version of the folder, the file's version that may go on in it, and the last one
+ *  of the folder that was seen to have that */
+export type Back = { of: string; run: PastFile | null; last?: string };
 export interface HostCopy {
   /** when the copy was saved, if there's one this browser opens; throws when the site can't be asked */
   look(): Promise<{ time: number } | null>;
@@ -37,7 +38,8 @@ export const DRIVE_API = "/api/drive/v1/";
 
 export function hostCopy(host: string, access: AccessStore, load: () => Promise<{ openCopy: typeof openCopy }>, ask: (url: string, init?: RequestInit) => Promise<Response> = (u, init) => fetch(u, init)): HostCopy {
   let a: CopyAccess | null = null, head: Head | null = null, etag = "";
-  let reader: Promise<CopyReader> | null = null, readerOf = "", at: { head: Head; ready: Promise<void> } | null = null;
+  const OLDER = "the site has an older copy than the last one saved";
+  let reader: Promise<CopyReader> | null = null, readerOf = "", at: { head: Head; ready: Promise<number> } | null = null;
   const url = (what: string, key?: string) => `${DRIVE_API}${what}?host=${encodeURIComponent(host)}${key === undefined ? "" : `&key=${encodeURIComponent(key)}`}`;
   const object = async (key: string): Promise<Uint8Array> => {
     const r = await ask(url("object", key), { credentials: "same-origin" });
@@ -61,16 +63,18 @@ export function hostCopy(host: string, access: AccessStore, load: () => Promise<
     const r = await reader;
     if (at?.head !== h) {
       // (each version is opened once what reads the one before is done: the reader is one)
-      const before = at?.ready.catch(() => {}) ?? Promise.resolve(), now = (at = { head: h, ready: before.then(() => r.at(h)).then((t) => newest(of, t)) });
+      const before = at?.ready.catch(() => {}) ?? Promise.resolve(), now = (at = { head: h, ready: before.then(() => r.at(h)).then((t) => { newest(of, t); return t; }) });
       now.ready.catch(() => { if (at === now) at = null; });
     }
-    await at!.ready;
+    const t = await at!.ready;
+    // (another tab, or the host, may know of a later one since it was opened)
+    if (a?.volume === of.volume && a.at !== undefined && t < a.at) throw new Error(OLDER);
     return r;
   }
   /** (HEAD's number is only what the site says; the version's own time is inside it) */
   function newest(of: CopyAccess, t: number) {
     const known = a?.volume === of.volume ? a : of;
-    if (known.at !== undefined && t < known.at) throw new Error("the site has an older copy than the last one saved");
+    if (known.at !== undefined && t < known.at) throw new Error(OLDER);
     if (t === known.at) return;
     const now = { ...known, at: t };
     if (a === known) a = now;
@@ -101,7 +105,8 @@ export function hostCopy(host: string, access: AccessStore, load: () => Promise<
       if (a?.volume !== now.volume) { head = null; etag = ""; }
       a = now;
       const r = await ask(url("object", "HEAD"), { credentials: "same-origin", ...(head && etag ? { headers: { "if-none-match": etag } } : {}) });
-      if (r.status === 304 && head) return { time: head.time * 1000 };
+      // (the same as before: which may be older than what this browser, in another tab, or the host knows of by now)
+      if (r.status === 304 && head) { if (head.generation < a.generation) { head = null; return null; } return { time: head.time * 1000 }; }
       // (no session, another person's, no such copy: none to show)
       if ([400, 401, 403, 404].includes(r.status)) { void r.body?.cancel(); head = null; return null; }
       if (!r.ok) { void r.body?.cancel(); throw new Error(`the saved copy can't be read now (${r.status})`); }
@@ -132,23 +137,25 @@ export function hostCopy(host: string, access: AccessStore, load: () => Promise<
       const path = head && inside(abs);
       if (!path) return null;
       const first = head!.snapshot, r = await open();
-      let of = from?.of ?? first, run = from?.run ?? null;
+      let of = from?.of ?? first, run = from?.run ?? null, last = from?.last ?? run?.of ?? "";
       for (let told = 0, n = 0; ; n++) {
         signal?.throwIfAborted();
-        if (told >= most || n >= steps) return { of, run };
+        if (told >= most || n >= steps) return { of, run, last };
         // (an older one that isn't there any more: what's kept begins after it)
         const s = await r.past(of).catch((e) => { if (of !== first && e?.kind === "MissingBlob") return null; throw e; });
         if (!s) { if (run) found(run); return null; }
         const x = await nodeAt(r, path, of);
-        // (not there in one, and as it was before in an older one: the same version)
+        // (not there in one, and as it was before in an older one: the same version. By its bytes: a program can change
+        //  them and leave the size and the time)
         if (x?.type === "file") {
           const v = version(x);
-          if (run && run.version !== v) { found(run); told++; run = null; }
+          if (run && (run.version !== v || !(await r.same(path, of, last).catch((e) => { if (e?.kind === "MissingBlob") return false; throw e; })))) { found(run); told++; run = null; }
           run = run ? { ...run, time: s.time_ms } : { version: v, size: x.size, time: s.time_ms, of };
+          last = of;
         }
         if (!s.parent) { if (run) found(run); return null; }
         of = s.parent;
-        looked?.(s.time_ms, { of, run });
+        looked?.(s.time_ms, { of, run, last });
       }
     },
     async readPast(abs, f) {

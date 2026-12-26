@@ -15,12 +15,25 @@ import { mergeIndexes, poly1305, RepoKey } from "../../../host/src/drive/repo-ke
 import { Pace, sign } from "../../../host/src/drive/s3.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
 import { skipRule, walk } from "../../../host/src/drive/walk.ts";
+import { openCopy } from "../../workspace/copy-reader.ts";
 import { startStore, workshop } from "./drive-kit.mjs";
 import { check, spawnTracked } from "../../../host/test/kit.mjs";
 
 const { ok, done } = check("drive");
 const root = mkdtempSync(join(tmpdir(), "sbdrive-"));
 const { store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } = await workshop(root);
+
+// ---- as a browser reads it: whether a file is the same in two versions
+{
+  const v = await store.volume(), D = join(root, "past-work"), state = join(root, "past-state"), t = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000), s = await volumeStore(v, "ro");
+  const as = async (text, mode = 0o644) => { const p = put(D, "in/a.txt", text); chmodSync(p, mode); utimesSync(p, t, t); put(D, "b.txt", randomBytes(8)); await saveIn(v, D, { state }); return JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body)); };
+  const v1 = (await as("0123456789")).snapshot, v2 = (await as("0123456789")).snapshot, v3 = (await as("0123456789", 0o600)).snapshot, last = await as("9876543210", 0o600), v4 = last.snapshot;
+  const r = await openCopy({ password: PASS, object: async (k) => (await s.get(k)).body, keys: () => s.names("repo/keys/") });
+  await r.at(last);
+  for (const x of [v4, v3, v2]) await r.past(x);
+  const n = async (of) => (await r.list("in", of)).map((e) => `${e.size}:${e.mtime_ms}`).join();
+  ok((await n(v4)) === (await n(v3)) && (await r.same("in/a.txt", v3, v4)) === false && (await r.same("in/a.txt", v2, v3)) === true && (await r.same("in/a.txt", v1, v2)) === true, "a file in two versions: the same by its bytes, whatever its size, time and permissions say", [await n(v4), await n(v3)]);
+}
 
 // ---- the pieces
 {
