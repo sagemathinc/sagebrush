@@ -6,11 +6,13 @@ import { runVerbsFor } from "../../workspace/run-holder";
 import * as gitBranches from "../../workspace/git-branch";
 import type { Workspace } from "../../workspace/api";
 import { WS_DB } from "../../workspace/db";
+import { pairedAuthor } from "../../workspace/author";
 import type { LegEnd } from "../../workspace/agent-relay";
 import { agentsTabLive, agentsTabRemembered, releaseAgentsTab } from "../../workspace/mode-switch";
 import { dropClaimedChoices } from "../delegate";
 import { grantField } from "../delegate-ui";
-import { agentMade, agentRuns, editNotebook, madeAt } from "./agent-pane";
+import { agentMade, agentRuns, editNotebook, madeAt, notKept } from "./agent-pane";
+import { personName } from "./account";
 import { $, setText } from "./dom";
 import { renderHeader } from "./header";
 import { pairPasted } from "./hosts";
@@ -300,7 +302,10 @@ export function mountPairing(ws: Workspace) {
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),
     button: $("#connect"),
-    notebookEdit: editNotebook,
+    notebookEdit: (e, may, hold, turnId, by) => editNotebook(e, may, hold, turnId, by && pairedAuthor(by.actor, by.name, personName())),
+    // (its changes to a notebook, in TimeTravel: by the name the person allowed)
+    author: (actor, name) => pairedAuthor(actor, name, personName()),
+    missed: notKept,
     // (the chat's web cards offer "for this turn" here, where they're drawn: egress.turn)
     egressTurn: true,
     onCreated: (c, p) => { if (c.kind === "notebook" && c.ref) void agentMade(c, p, madeAt(c, p)); },

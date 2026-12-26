@@ -13,6 +13,14 @@ import {
   record, refOf, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
 } from "./test-artifacts-kit.mjs";
 
+const AGENT = "Claude"; // (the stand-in's name, test-artifacts-kit.mjs)
+/** The versions a notebook's TimeTravel has, as stored: each one's step, author, first cell and number of cells. */
+const timeTravel = (ref) => ev(`(async () => {
+  const [H, N] = await Promise.all([import("/sagebrush-history.js"), import("/sagebrush-notebook.js")]);
+  const db = await N.openHistoryDb(), h = await new H.NotebookHistory(new N.IdbPatchStore(db, ${JSON.stringify(ref)})).init();
+  const vs = h.versions().map((v) => { const m = h.metaOf(v.time), d = h.docAt(v.time); return { step: m?.step ?? null, author: m?.author ?? null, code: d.cells[0]?.code ?? null, cells: d.cells.length }; });
+  h.close(); db.close(); return vs; })()`);
+
 await suite(async () => {
   await pair();
   await call("workspace.mkdir", { path: "/notes" });
@@ -491,6 +499,29 @@ await suite(async () => {
       call("notebook.edit", { conversation: S.conv, path, ref: r.ref, base: r.base, was: r.was, turn_id: turn, ...e }).then((x) => ({ ok: true, x }), (err) => ({ ok: false, code: err.code, msg: err.message })),
       sleep(15000).then(() => ({ ok: false, code: "timeout", msg: "no answer in 15 s" })),
     ]);
+    // (E-kept: an edit is kept in the notebook's TimeTravel, by the agent's name, with the state before it; a second one
+    //  alone adds its result only; one that changes nothing, or is refused, keeps nothing)
+    {
+      const n = await mk(), step = async (code, stop) => { const r = await readOf(n.path); return edit(n.path, r, { set: [{ id: n.ids[0], source: code }], ...stop }); };
+      await open(n.path);
+      const a = await step("x = 7"), v1 = await timeTravel(refs.get(n.path)), b = await step("x = 8"), v2 = await timeTravel(refs.get(n.path));
+      ok(a.ok && JSON.stringify(v1.map((v) => [v.step, v.code])) === '[["before","x = 1"],["after","x = 7"]]' && v1.every((v) => v.author?.place === "paired" && v.author.label === AGENT) && v1[1].cells === 3,
+        "E-kept: an edit is kept in TimeTravel by the agent's name, with the state before it", { a, v1 });
+      ok(b.ok && JSON.stringify(v2.slice(2).map((v) => [v.step, v.code])) === '[["after","x = 8"]]', "E-kept: the next edit, nobody else's between: its result alone", { b, v2 });
+      const same = await step("x = 8");
+      ok(same.ok && (await timeTravel(refs.get(n.path))).length === v2.length, "E-kept: an edit that changes nothing keeps nothing", same);
+      const c = await edit(n.path, { ...(await readOf(n.path)), was: { [n.ids[0]]: "0".repeat(64) } }, { set: [{ id: n.ids[0], source: "x = 9" }] });
+      ok(!c.ok && (await timeTravel(refs.get(n.path))).length === v2.length, "E-kept: a refused edit keeps nothing", c);
+      // (the history's store refuses the result, once: the edit is made and saved, the person told on the turn; the next
+      //  edit's own keeping takes that version in first, still the agent's)
+      await ev(`(() => { const put = window.__put = { add: IDBObjectStore.prototype.add, put: IDBObjectStore.prototype.put }; for (const k of ["add", "put"]) IDBObjectStore.prototype[k] = function (v, ...x) { if (this.name === "history" && v?.env?.meta?.step === "after") throw new DOMException("refused for the test", "QuotaExceededError"); return put[k].call(this, v, ...x); }; return true; })()`);
+      const d = await step("x = 10");
+      const said = await until(`/The change to .{0,3}${n.path.replaceAll("/", "\\/")}.{0,3} was made, but TimeTravel didn't keep a version of its result/.test(document.querySelector("#log").textContent)`, 5000);
+      await ev(`(Object.assign(IDBObjectStore.prototype, window.__put), true)`);
+      const missing = (await timeTravel(refs.get(n.path))).length, g = await step("x = 11"), v3 = (await timeTravel(refs.get(n.path))).slice(v2.length);
+      ok(d.ok && said && missing === v2.length, "E-kept: its result not taken into TimeTravel: the edit stands, and the person is told on the turn", { d, said, missing, n: v2.length, log: await ev(`document.querySelector("#log").textContent.slice(-400)`) });
+      ok(g.ok && JSON.stringify(v3.map((v) => [v.step, v.author?.label, v.code])) === JSON.stringify([["after", AGENT, "x = 10"], ["after", AGENT, "x = 11"]]), "E-kept: ...and it's taken in later, still the agent's", { g, v3 });
+    }
     // (E-turn, edit.turn: an edit says the turn it came from; a late edit of a turn that has ended, landing after the
     //  chat's next turn began, changes nothing, and the one of the running turn is applied)
     {
@@ -995,6 +1026,8 @@ await suite(async () => {
         const r = await readOf(path);
         const res = await edit(path, r, { set: [{ id: r.cells[0].id, source: "a = 2  # agent" }] });
         const rec = await record(ref);
+        const vs = await timeTravel(ref);
+        ok(vs.at(-1)?.step === "after" && vs.at(-1).author?.label === AGENT && vs.at(-1).code === "a = 2  # agent" && vs.at(-2)?.code === "a = 1" && !vs.at(-2).author, "J2-kept: ...and its version is the agent's, by name, the state before it there", vs);
         ok(res.ok, "J2: under sync's journal an agent's edit of the pane's notebook is applied", { res, saved: await ev(`document.querySelector('${PANE} .saved')?.textContent`), rec: rec && { rev: rec.rev, j: rec.j, hash: !!rec.hash, unjournaled: rec.unjournaled, cells: rec.cells?.map((c) => c.code) }, logs: logs.slice(-5) });
         // (the notebook page in another tab, through the journal's store: what the journal has)
         const B = await tab(`${site}/?nb=${ref}`);

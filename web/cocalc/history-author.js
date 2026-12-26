@@ -19,7 +19,7 @@ export function authorProblem(a) {
   if (!plain(o.label, LABEL_MAX)) return `an author's label is plain text of at most ${LABEL_MAX} characters`;
   if (o.person !== null && !plain(o.person, PERSON_MAX)) return `an author's person is plain text of at most ${PERSON_MAX} characters, or null`;
   const p = o.place;
-  if (p !== "this browser") {
+  if (p !== "this browser" && p !== "paired") {
     if (!p || typeof p !== "object" || Array.isArray(p) || Object.keys(p).sort().join(",") !== "fingerprint,host") return 'an author\'s place is "this browser" or {host, fingerprint}';
     const h = p;
     if (!plain(h.host, HOST_MAX) || typeof h.fingerprint !== "string" || !/^[0-9a-f]{8,64}$/.test(h.fingerprint)) return "an author's host is a short name and a hex fingerprint";
@@ -31,13 +31,13 @@ export function authorProblem(a) {
 export function authorOf(a) {
   if (authorProblem(a)) return null;
   const o = a;
-  return { kind: "agent", actor: o.actor, label: o.label, place: o.place === "this browser" ? "this browser" : { host: o.place.host, fingerprint: o.place.fingerprint }, person: o.person };
+  return { kind: "agent", actor: o.actor, label: o.label, place: typeof o.place === "string" ? o.place : { host: o.place.host, fingerprint: o.place.fingerprint }, person: o.person };
 }
 
 /** How the views say it: "<label>, an agent in this browser, for <person>", or "<label>, an agent on host <host>
- * (<fingerprint>), for <person>"; no "for" when the person isn't named. The label is the page's or host's name for the agent: never said to be verified. */
+ * (<fingerprint>), for <person>", or "<label>, connected by a pairing code, for <person>"; no "for" when the person isn't named. The label is the page's or host's name for the agent: never said to be verified. */
 export function authorText(a) {
-  const where = a.place === "this browser" ? "an agent in this browser" : `an agent on host ${a.place.host} (${a.place.fingerprint.slice(0, 12)})`;
+  const where = a.place === "this browser" ? "an agent in this browser" : a.place === "paired" ? "connected by a pairing code" : `an agent on host ${a.place.host} (${a.place.fingerprint.slice(0, 12)})`;
   // (the label in quotes, any quotation mark of its own made a plain apostrophe: what follows the closing quote is
   // always the place and the person, never text a label wrote to look like them)
   return `“${a.label.replace(/["“”„‟«»‹›❝❞〝〞〟＂]/g, "'")}”, ${where}${a.person === null ? "" : `, for ${a.person}`}`;

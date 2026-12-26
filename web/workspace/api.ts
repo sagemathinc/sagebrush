@@ -3107,8 +3107,11 @@ export class Workspace {
     return as;
   }
   /** `author` (S6), the host's: who this agent is, as history shows it (author.ts), its actor `actor`: every write of
-   * this view then keeps the version before it and its result, with it.  Never the agent's to give. */
-  forAgent(actor: string, host: { owner?: () => string | null; author?: () => Author | null } = {}) {
+   * this view then keeps the version before it and its result, with it.  Never the agent's to give.  `notebookAuthor`:
+   * the same for its writes of notebooks alone, anything else written as without one (a connected agent's: a board
+   * takes no author's write, a data file keeps its versions by `actor`); `missed`: told of a notebook whose change was
+   * written, its result's version not kept. */
+  forAgent(actor: string, host: { owner?: () => string | null; author?: () => Author | null; notebookAuthor?: () => Author | null; missed?: (path: string) => void } = {}) {
     if (!/^agent:[\w.-]{1,64}$/.test(actor)) throw new WorkspaceError("invalid", "an agent is agent:<name>");
     const as: Workspace = Object.create(this);
     as.actor = actor;
@@ -3141,7 +3144,10 @@ export class Workspace {
     };
     bound.write = async (p: string, content: unknown, opts: { base?: number } = {}) => {
       const c = owned(content, as.limits.maxFileBytes), base = opts?.base; // (as given at the call)
-      return gaveAt(await as.write(p, c, { ...(base !== undefined ? await asGiven(p, base) : {}), admit, ...authored() }));
+      const mine = host.notebookAuthor && (await as.stat(p))?.kind === "notebook" ? host.notebookAuthor() : null;
+      const w = await as.write(p, c, { ...(base !== undefined ? await asGiven(p, base) : {}), admit, ...authored(), ...(mine ? { author: mine } : {}) });
+      if (mine && w.late) host.missed?.(w.entry.path);
+      return gaveAt(w);
     };
     // (a call's collector is the host's (task #14): never an agent's)
     // (nor its admit, the host's check at use: plan-bash-shell r3 §2.3; nor a new file's identity, the page's sync's)
