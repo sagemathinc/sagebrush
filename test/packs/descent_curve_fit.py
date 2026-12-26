@@ -59,6 +59,23 @@ for loss in "soft_l1", "huber", "cauchy":
     show(loss, decay, x, far, method="trf", loss=loss, f_scale=0.1, digits=3)
 show("huber in a box", decay, x, far, bounds=(0, [2.3, 5, 5]), loss="huber", f_scale=0.1, digits=3)
 
+
+def saturation(x, v, k):
+    return v * x / (k + x)
+
+
+def hill(x, v, k, n):
+    return v * x**n / (k**n + x**n)
+
+
+# from the start 1, 1: a long first step ends behind a pole, at k < 0 between two of the x; in a box, on k = 0, where n has no effect
+xs = np.linspace(0.5, 10, 12)
+for i in range(10):
+    noise = 0.72 * np.sin(37 * (np.arange(12.0) + 12 * i) ** 2)
+    show(f"saturation {i}", saturation, xs, saturation(xs, 50, 10) + noise, digits=3)
+    show(f"saturation in a box {i}", saturation, xs, saturation(xs, 50, 10) + noise, bounds=(0, np.inf), digits=3)
+    show(f"hill in a box {i}", hill, xs, hill(xs, 10, 4, 2.5) + 0.3 * noise, bounds=(0, np.inf), digits=3)
+
 gap = y.copy()
 gap[3] = np.nan
 show("omit", decay, x, gap, sigma=sd, nan_policy="omit")

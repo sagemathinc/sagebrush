@@ -58,7 +58,7 @@ if (CONTROL && !CONTROLS[CONTROL]) throw new Error(`no control ${CONTROL}`);
 const site = mkdtempSync(join(tmpdir(), "sb-nd-")), src = mkdtempSync(join(tmpdir(), "sb-nd-src-"));
 writeFileSync(join(src, "entry.js"), [
   ["W", "api.ts"], ["W2", "index.ts"], ["R", "../journal/rows.js"], ["N", "../notebook/journal.js"], ["H", "../notebook/history.js"], ["DS", "doc-sync.ts"], ["P", "../sync-protocol/protocol.ts"],
-  ["NB", "../notebook/notebook.js"], ["ST", "../notebook/stores.js"], ["E", "e2e/index.ts"], ["DK", "doc-keys.ts"],
+  ["NB", "../notebook/notebook.js"], ["ST", "../notebook/stores.js"], ["E", "e2e/index.ts"], ["DK", "doc-keys.ts"], ["MO", "my-files-other.ts"],
 ].map(([as, f]) => (as === "W2" || as === "R" ? `import * as ${as}_ from ${J(join(here, f))};` : as === "W" ? `import * as W_ from ${J(join(here, f))};` : `export * as ${as} from ${J(join(here, f))};`)).join("\n") + "\nexport const W = { ...W_, ...W2_, unackedDocs: R_.unackedDocs };\n");
 let cut = 0;
 const b = await Bun.build({ entrypoints: [join(src, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm", plugins: CONTROL ? [{ name: "control", setup(build) {

@@ -52,7 +52,8 @@ function follow(link: HostLink) {
     const c = link.client;
     if (!c) return false;
     const r = await c.call("host.status", {}, ms);
-    if (link.client !== c) return false;
+    // (the link went over to another way meanwhile: asked there)
+    if (link.client !== c) return link.client ? ask(tries, ms) : false;
     if (r.result !== undefined) { took(r.result); return !!status; }
     if (r.timeout && tries > 1) return ask(tries - 1, ms);
     // (one that doesn't know the question; an update that came back as such a host is over too, as is one whose host is
@@ -124,7 +125,10 @@ function follow(link: HostLink) {
     if (!c) return;
     // (its program is checked once more before it says yes)
     const r = await c.call("host.upgrade", params, 60_000), a = (r.result ?? {}) as Record<string, unknown>;
-    if (r.closed || link.client !== c) return;
+    // (closed: onState has seen to it. The link may be on another way by now: the answer counts all the same, and if it
+    //  went with the way it was asked on, the host is asked how it is)
+    if (!link.client) return;
+    if (r.closed) return unsure(params.version);
     if (a.ok === true) return a;
     if (going?.step === "asked") going = null;
     // (another turn began there since it was last asked how it is: nothing was stopped, and the person decides again, on
@@ -143,6 +147,14 @@ function follow(link: HostLink) {
     await ask(1);
     if (params.version && a.ok === false && status && !going && status.ready !== params.version) { said = `Not updated: ${params.version} is no longer the version ready there.`; tell(); }
   }
+  async function unsure(version?: string) {
+    const from = going?.step === "asked" ? going.from : null;
+    await ask();
+    if (from === null || !link.client || (going && going.step !== "asked")) return;
+    going = null;
+    said = status && status.version === version && version !== from ? `Updated from ${from}.` : `It isn't known whether the update to ${version} began.`;
+    tell();
+  }
   return {
     get status() { return status; },
     get kind() { return kind; },
@@ -159,7 +171,7 @@ function follow(link: HostLink) {
       const c = link.client;
       said = "";
       if (await ask(1, SURE_MS)) return true;
-      if (c && link.client === c && !kind) { said = "The host didn't answer just now, so nothing was started."; tell(); }
+      if (c && link.client && !kind) { said = "The host didn't answer just now, so nothing was started."; tell(); }
       return false;
     },
     /** an update holds this host's messages back: it takes none till it's over */
@@ -174,7 +186,7 @@ function follow(link: HostLink) {
       said = "";
       const r = await c.call("host.check", {});
       if (r.result !== undefined) return took(r.result);
-      said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed ? "" : "The host didn't answer.";
+      said = r.error?.code === UNKNOWN_METHOD ? "This version looks for updates by itself, every hour." : r.closed && !link.client ? "" : "The host didn't answer.";
       tell();
     },
     /** `to`: the version the person was shown, and `turns` how many running ones "now" was said to stop: the host takes no

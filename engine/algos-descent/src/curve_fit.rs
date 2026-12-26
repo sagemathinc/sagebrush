@@ -38,7 +38,8 @@ impl Model for Callers {
 
 /// Least squares with weights, in a box.  Arrays: y, its standard deviations or None, the start, the lower and the upper
 /// bounds or None.  Numbers: 1 if the second function is there, 1 if the standard deviations are absolute, the
-/// loss (0 squares, 1 soft L1, 2 Huber, 3 Cauchy) and the residual where it begins to count.  Functions, given b in
+/// loss (0 squares, 1 soft L1, 2 Huber, 3 Cauchy), the residual where it begins to count, and how
+/// long the first step may be, as a part of the start.  Functions, given b in
 /// one row: the model at all rows; its derivative there, by columns (all of df/db_0 first).
 /// Results: b, its covariance (NaN where there is none), [status (0 converged, 1 no more rows than parameters, 2 stalled,
 /// 3 too many iterations), rank, parameters not at a bound, sum of squares, evaluations, derivatives, iterations, relative offset].
@@ -62,7 +63,7 @@ pub const FIT: Kernel = Kernel {
         }
     },
     run: |call| {
-        let [derivative, absolute, loss, scale] = call.numbers()?;
+        let [derivative, absolute, loss, scale, radius] = call.numbers()?;
         let (y, sy, start) = (call.f64s(0)?, call.f64s_or_none(1)?, call.f64s(2)?);
         let bounds = match (call.f64s_or_none(3)?, call.f64s_or_none(4)?) {
             (Some(lo), Some(hi)) if lo.len() == start.len() && hi.len() == start.len() => Some(lo.into_iter().zip(hi).collect()),
@@ -73,7 +74,7 @@ pub const FIT: Kernel = Kernel {
         let mut problem = Problem::new(&model, Data { x: &[], k: 0, y: &y, sy: sy.as_deref() });
         let errors = if absolute != 0.0 { Errors::Absolute } else { Errors::Relative };
         let loss = *[Loss::Squared, Loss::SoftL1, Loss::Huber, Loss::Cauchy].get(loss as usize).ok_or(HOST)?;
-        problem.options = FitOptions { errors, loss, scale: Scale::Fixed(scale), bounds, stop: &stop, ..FitOptions::default() };
+        problem.options = FitOptions { errors, loss, scale: Scale::Fixed(scale), bounds, stop: &stop, radius, ..FitOptions::default() };
         let fit = problem.fit(&start).map_err(code)?;
         let status = match fit.status {
             Status::Converged => 0.0,

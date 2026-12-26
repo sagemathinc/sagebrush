@@ -897,3 +897,23 @@ fn smoothing_splines_that_doubles_cannot_hold() {
     let s = ask(&[1.0, 1e15, 1e20, 1e10, 1e6], &[3.0; 6], Lambda::Value(1.0)).unwrap();
     s.coefficients().iter().for_each(|c| near(*c, 3.0, 1e-13));
 }
+
+/// The left end of a long piece: its value has the rounding of its own coefficient, not that of the far end.
+#[test]
+fn left_end_of_a_long_piece() {
+    for k in [3usize, 5] {
+        for h in [1e3, 1e6, 1e9] {
+            // (x - 1) (x - 2) (x - 3), times (x^2 + 1) for k = 5
+            let c = if k == 3 { vec![1.0, -6.0, 11.0, -6.0] } else { vec![1.0, -6.0, 12.0, -12.0, 11.0, -6.0] };
+            let p = PPoly::new(&c, &[0.0, h], k, 1).unwrap();
+            let near = |r: &[f64], want: &[f64]| r.len() == want.len() && r.iter().zip(want).all(|(r, w)| (r - w).abs() < 1e-7 * h.max(1e3) * 1e-3);
+            let r = &p.roots(true, false, &mut never()).unwrap()[0];
+            assert!(near(r, &[1.0, 2.0, 3.0]), "{k} {h} {r:?}");
+            // the value there itself, and one a rounding error of it away
+            for y in [-6.0, -6.0 * (1.0 - f64::EPSILON)] {
+                let r = p.solve(y, true, false, &mut never()).unwrap();
+                assert_eq!(r[0].first(), Some(&0.0), "{k} {h} {r:?}");
+            }
+        }
+    }
+}

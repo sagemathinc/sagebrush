@@ -183,11 +183,11 @@ constants | [(False, False, False, False, True), (False, False, False, False, Tr
 elements | [(False, False, False, False), (False, False, False, False), (False, False, False, False)]
 linear | (False, False, False)
 I | (True, True, True, True, True, False)
-sqrt(2) | (False, False)
+sqrt(2) | (True, True)
 I | (True, True, True, True, True, False)
-sqrt(2) | (False, False)
+sqrt(2) | (True, True)
 I | (True, True, True, True, True, False)
-sqrt(2) | (False, False)
+sqrt(2) | (True, True)
 zero base | ERR ZeroDivisionError
 zero base, 2 | ERR ZeroDivisionError
 zero base | ERR ZeroDivisionError
