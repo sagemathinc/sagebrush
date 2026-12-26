@@ -26,6 +26,8 @@ export type ChatMeta = {
   thread?: string;
   /** the person's choices for it: a model, a thinking level */
   model?: string; effort?: string;
+  /** …and for its open model, how much its answers vary, and the most steps a turn takes (0: no limit); none: the host's */
+  temperature?: number; maxSteps?: number;
   /** what its agent may do without asking (agents/modes.ts); none: everything, as its program's default here */
   mode?: string;
   /** the folder the person chose for it to work in while it's on such a mode (agents/folder.ts); none: the host's */
@@ -53,6 +55,9 @@ const OPT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,63}$/;
 // (a chunk closes at a turn's end, and every CHUNK_EVENTS events in a long turn)
 const CHUNK_EVENTS = 500;
 
+export const validTemperature = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= 2;
+export const validSteps = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+
 const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && CHAT_ID_RE.test(m.id) && typeof m.title === "string" && m.title.length <= 200 && CHAT_AGENTS.includes(m.agent)
   && Number.isSafeInteger(m.created) && Number.isSafeInteger(m.updated) && Number.isSafeInteger(m.log) && m.log >= 1
@@ -60,6 +65,7 @@ const isMeta = (m: any): m is ChatMeta => !!m && typeof m === "object"
   && (m.thread === undefined || (typeof m.thread === "string" && THREAD_RE.test(m.thread)))
   && (m.model === undefined || (typeof m.model === "string" && OPT_RE.test(m.model)))
   && (m.effort === undefined || (typeof m.effort === "string" && OPT_RE.test(m.effort)))
+  && (m.temperature === undefined || validTemperature(m.temperature)) && (m.maxSteps === undefined || validSteps(m.maxSteps))
   && (m.mode === undefined || (typeof m.mode === "string" && OPT_RE.test(m.mode)))
   && (m.others === undefined || (typeof m.others === "object" && m.others !== null && Object.entries(m.others).every(([a, c]: [string, any]) => (CHAT_AGENTS as readonly string[]).includes(a) && !!c && typeof c === "object"
     && [c.model, c.effort, c.mode].every((v) => v === undefined || (typeof v === "string" && OPT_RE.test(v))))))

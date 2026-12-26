@@ -56,7 +56,7 @@ import type { ModelUse } from "../../../web/workspace/agent-chat/usage.ts";
 import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driver.ts";
 import { NOT_SIGNED_IN, type Account, type Emit, type Ended, type Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
-import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, validSteps, validTemperature, type ChatMeta, type LogEvent } from "./log.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { titleFrom } from "../../../web/workspace/agent-chat/title.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
@@ -220,7 +220,7 @@ export class Chats {
    *  for and kept only here, so a message that goes takes its words with it */
   private names = new Map<string, Naming | null>();
   /** the choices a running turn started with (a change applies from the next turn, never to one under way) */
-  private turnOpts = new Map<string, { model?: string; effort?: string; mode?: string; folder?: string }>();
+  private turnOpts = new Map<string, Pick<ChatMeta, "model" | "effort" | "mode" | "folder" | "temperature" | "maxSteps">>();
   /** each conversation's fresh run, while its turn does: what it's for, and its session, which is new and kept nowhere */
   private freshRuns = new Map<string, Fresh & { session: string }>();
   /** what fresh runs left for each conversation's agent, for its next turn (as its log says: chat.note) */
@@ -527,7 +527,7 @@ export class Chats {
     const o = this.turnOpts.get(chat);
     if (o) return { ...o };
     const m = this.logs.get(chat)?.meta;
-    return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode, folder: m?.folder };
+    return { model: m ? modelOf(m) : undefined, effort: m?.effort, mode: m?.mode, folder: m?.folder, temperature: m?.temperature, maxSteps: m?.maxSteps };
   }
   /** A conversation as its agent works now: the running turn's mode and folder, as it began with them (one chosen since
    *  is for the next turn); between turns, as it's set. */
@@ -648,8 +648,9 @@ export class Chats {
    *  next turn (the agent's process restarts on the same session for a new model). A Claude conversation's model is
    *  kept as its exact ID: its line's current one (an alias or an older ID chosen counts as its line's); one naming no
    *  Claude line is refused. `from`: the mode the person was shown as they chose another: if it's no longer that one
-   *  (changed in another browser), nothing is changed. `folder`: where it works on such a mode, checked now and at each start. */
-  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: ChatAgent; /** (a clone: held back as that one is, on each program) */ like?: ChatMeta }) {
+   *  (changed in another browser), nothing is changed. `folder`: where it works on such a mode, checked now and at each start.
+   *  `temperature`, `maxSteps`: an open model's, kept whichever agent it's on. */
+  set(id: string, c: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; temperature?: number; maxSteps?: number; agent?: ChatAgent; /** (a clone: held back as that one is, on each program) */ like?: ChatMeta }) {
     if (c.agent === "open" && !this.openModels) throw new Error("this host has no open models");
     const l = this.logs.get(id);
     if (!l) return false;
@@ -663,6 +664,8 @@ export class Chats {
       if (k === "model" && claudeName) continue;
       if (c[k] !== undefined && c[k] !== "" && !validOption(c[k]!)) throw new Error(`${k}: a letter or digit first, then letters, digits and . _ : / - only, at most 64`);
     }
+    if (c.temperature !== undefined && !validTemperature(c.temperature)) throw new Error("temperature: a number from 0 to 2");
+    if (c.maxSteps !== undefined && !validSteps(c.maxSteps)) throw new Error("maxSteps: a whole number, 0 for no limit");
     if (claude && c.model && !claudeName) throw new Error(`model: one of ${CLAUDE_MODELS.map((m) => m.id).join(", ")}`);
     const mode = c.mode === undefined ? undefined : modeOf(c.agent ?? was, c.mode);
     if (c.mode !== undefined && c.from !== undefined && ![c.from, mode ?? ""].includes(l.meta.mode ?? "")) throw new Error("it was changed in another browser meanwhile");
@@ -698,6 +701,7 @@ export class Chats {
       if (c[k] === "") delete next[k];
       else next[k] = k === "model" && claude ? claudeModel(c[k]) : c[k];
     }
+    for (const k of ["temperature", "maxSteps"] as const) { const v = c[k] ?? c.like?.[k]; if (v !== undefined) next[k] = v; }
     if (c.mode !== undefined) { if (mode) next.mode = mode; else delete next.mode; }
     if (c.folder !== undefined) { if (folder) next.folder = folder; else delete next.folder; }
     if (c.like) {
@@ -1059,7 +1063,7 @@ export class Chats {
       this.ungiven.set(chat, { turn: turnId, program: agent === "open" ? "" : agentName(agent), msgs, failed: false, opts });
       try { this.keepWaits(l); } catch (e) { if (msgs.some((x) => x.context !== undefined)) { this.ungiven.delete(chat); throw e; } }
     }
-    this.turnOpts.set(chat, { ...opts, mode: l.meta.mode, folder: l.meta.folder });
+    this.turnOpts.set(chat, { ...opts, mode: l.meta.mode, folder: l.meta.folder, temperature: l.meta.temperature, maxSteps: l.meta.maxSteps });
     // (each message with what was open beside the chat when it was sent: its own note after it; memory; and the
     //  questions closed without an answer. Made again if the agent turns out to have lost its conversation)
     // (a fresh run's are its own: its instructions and what woke it, and none of what the conversation's agent is owed)

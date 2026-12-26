@@ -93,7 +93,7 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const user = (t) => ({ role: "user", content: [{ type: "text", text: t }] });
   const tr = trimSession([user("first " + "y".repeat(400)), { role: "assistant", content: [{ type: "text", text: "a" }] }, user("second"), { role: "assistant", content: [{ type: "text", text: "b" }] }], 300);
   const one = trimSession([user("only"), { role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "z".repeat(5000) }] }, { role: "assistant", content: [{ type: "text", text: "done" }] }], 1000);
-  ok(tr.length === 2 && JSON.stringify(tr).includes("second") && one.length === 3 && /\[… cut\]/.test(JSON.stringify(one)), "trimSession: a person's message kept as parts is a cut point; one exchange too long keeps its messages, its tool results cut short", { tr: tr.length, one: one.length });
+  ok(tr.length === 2 && JSON.stringify(tr).includes("second") && one.length === 3 && /\[… cut here, to make room\]/.test(JSON.stringify(one)), "trimSession: a person's message kept as parts is a cut point; one exchange too long keeps its messages, its tool results cut short", { tr: tr.length, one: one.length });
 }
 
 // ================= the tools
@@ -718,6 +718,95 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   client.close?.();
 }
 H.stop();
+});
+
+// ================= a conversation's own temperature and step limit (chat.set)
+await part("temperature and steps", async () => {
+  const opts = { name: "steps", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+  let S = startHost({ ...opts, dir: join(home, "steps"), openModels: { openRouterBase: OR } });
+  const sm = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
+  const p = S.pairingLink(), { client } = await pairedClient({ url: `ws://127.0.0.1:${S.transport.loopbackPort}/sagebrush`, hostId: S.transport.keys.id, hostKey: S.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const a = S.chats.create("open", "a"), b = S.chats.create("open", "b"); for (const c of [a, b]) S.chats.set(c.id, { model: sm.id });
+  // (a model that lists a folder of its own each time, and never answers)
+  let n = 0; const more = () => ({ call: { name: "ls", args: { path: "./".repeat(1 + (++n % 5)) } } });
+  const turn = async (c, text) => { const L = S.chats.get(c.id), was = finished(L).length, n0 = seen.length; S.chats.send(c.id, { id: `s${++n}`, text }); await until(() => finished(L).length > was, 60_000); return seen.slice(n0); };
+  const words = (c) => events(S.chats.get(c.id)).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
+  script = more;
+  const list = (await client.call("models.list", {})).result;
+  S.chats.set(a.id, { maxSteps: 200 });
+  const first = await turn(a, "count the primes");
+  ok(first.length === 200 && list.maxSteps === 0 && first.every((r) => r.body.temperature === 0) && words(a).endsWith('_Stopped after 200 steps. Say "go on" to let it continue, or raise the limit in [Model settings](settings:model)._'), "a limit of 200 steps chosen (the host has none, which models.list says): at it, what to do is said", { n: first.length, list: list.maxSteps, words: words(a).slice(-200) });
+  const set = await client.call("chat.set", { conversation: a.id, temperature: 0.7, maxSteps: 3 });
+  const goOn = await turn(a, "go on"), had = goOn[0].body.messages;
+  ok(set.result?.conversation?.maxSteps === 3 && set.result.conversation.temperature === 0.7 && goOn.length === 3 && goOn.every((r) => r.body.temperature === 0.7) && words(a).includes("_Stopped after 3 steps. Say"), "chosen for a conversation: from its next turn", { set, n: goOn.length });
+  ok(had.some((x) => x.role === "user" && textOf(x.content).includes("count the primes")) && had.filter((x) => x.role === "tool").length > 40 && lastUser(goOn[0].body).endsWith("go on") && !JSON.stringify(had).includes("one reply left"), "told to go on, it has what it was asked and what it did, and not that one reply was left", { n: had.length });
+  // (one that answers with its last step, as it's told to)
+  script = (b) => (lastUser(b).includes("one reply left") ? { text: "Three so far." } : more());
+  await turn(a, "go on");
+  ok(/Three so far\._Stopped after 3 steps\. Say "go on"/.test(words(a)), "…so said also when it gave an answer with the last one", words(a).slice(-200));
+  script = () => ({ text: "ok" });
+  const other = await turn(b, "hi");
+  ok(other[0].body.temperature === 0 && S.chats.get(b.id).meta.maxSteps === undefined, "another conversation has the host's own");
+  for (const bad of [{ temperature: "1" }, { temperature: 3 }, { temperature: -1 }, { maxSteps: 1.5 }, { maxSteps: -1 }, { maxSteps: "50" }]) {
+    const r = await client.call("chat.set", { conversation: b.id, title: "changed", ...bad });
+    ok(/temperature: a number|maxSteps: a (whole )?number/.test(r.error?.message ?? "") && S.chats.get(b.id).meta.title === "b", `chat.set ${JSON.stringify(bad)}: refused, nothing changed`, r);
+  }
+  // (on another agent and back, and after a restart)
+  S.chats.set(a.id, { agent: "claude" }); S.chats.set(a.id, { agent: "open" });
+  S.stop(); S = startHost({ ...opts, dir: join(home, "steps"), openModels: { openRouterBase: OR } });
+  script = more;
+  const later = await turn(a, "go on");
+  ok(later.length === 3 && later[0].body.temperature === 0.7, "kept with the conversation, whatever agent it was on between, and over a restart", later.length);
+  // (no limit: more than the host's own, until it answers; what guards against going in circles stays)
+  // (no limit unless one is chosen: 1,000 steps of long results, until it answers. What's sent and what's kept stay within
+  //  bounds, what was asked first and what the person adds on the way are in every request, and so little of the start
+  //  changes that a provider has most of it in its cache)
+  S.chats.set(b.id, { maxSteps: 0 }); mkdirSync(work, { recursive: true });
+  for (let i = 0; i < 7; i++) writeFileSync(join(work, `long${i}.txt`), `part ${i} ${"lorem ipsum ".repeat(700)}`);
+  let left = 1000, said = 0; script = () => { if (left === 700 && !said++) S.chats.send(b.id, { id: "added1", text: "Use centimeters.", steer: true }); return left-- > 0 ? { call: { name: "read", args: { path: `long${left % 7}.txt` } } } : { text: "All read." }; };
+  global.gc?.(); Bun.gc(true); const rss = process.memoryUsage().rss, began = Date.now(), n1 = seen.length;
+  // (each request looked at as it comes, and let go of)
+  const sizes = [], lacks = []; let same = 0, before = "";
+  const watch = script; script = (b) => { const t = JSON.stringify(b.messages); sizes.push(t.length); if (!t.includes("read all of it") || (left < 690 && !t.includes("Use centimeters."))) lacks.push(sizes.length); if (t.startsWith(before.slice(0, 60_000)) && before.length > 60_000) same++; before = t; seen.at(-1).body = {}; return watch(b); };
+  await turn(b, "read all of it"); seen.splice(n1);
+  Bun.gc(true); const grown = (process.memoryUsage().rss - rss) / 1e6, file = statSync(join(home, "steps", "chats", b.id, "agent", "openmodel-session.json")).size;
+  ok(sizes.length === 1001 && words(b).endsWith("All read.") && Math.max(...sizes) < 280_000, "no limit: 1,000 steps in one turn, each request within what's sent at most", { n: sizes.length, max: Math.max(...sizes), words: words(b).slice(-200) });
+  ok(!lacks.length && same > 850, "…with what was asked and what the person added, and mostly the same start as the one before", { lacks: lacks.slice(0, 5), same });
+  ok(file < 130_000 && grown < 400, "…its kept session small, and the host's memory", { file, grown, ms: Date.now() - began });
+  // (what was read in a turn is known in the next one; where that's too much, the model is told)
+  const c0 = S.chats.create("open", "c"); S.chats.set(c0.id, { model: sm.id, maxSteps: 12 }); writeFileSync(join(work, "RULES.md"), `# Rules\n\n${"Keep it short. ".repeat(500)}\nThe last rule: count from zero.\n`);
+  let at = 0; script = () => ({ call: { name: "read", args: { path: at++ ? `long${at % 7}.txt` : "RULES.md" } } });
+  await turn(c0, "follow RULES.md");
+  script = () => ({ text: "Going on." });
+  const next = (await turn(c0, "go on"))[0].body.messages, afterLong = JSON.stringify((await turn(b, "go on"))[0].body.messages);
+  ok(next.some((x) => x.role === "tool" && textOf(x.content).includes("The last rule: count from zero.")) && next.filter((x) => x.role === "tool").length === 12 && !/to make room/.test(JSON.stringify(next)), "a file read in a turn that ended at its limit: \"go on\" has all of it, and every step since", next.length);
+  ok(/\[Earlier steps of this work were left out here, to make room\./.test(afterLong) && afterLong.includes("read all of it") && /lorem ipsum/.test(afterLong) && afterLong.length < 150_000, "after a turn longer than that: its latest steps, and the model is told that earlier ones were left out", afterLong.length);
+  // (a model with less room than that: it says so, and goes on with less)
+  let refused = 0, asks = 0; left = 60; script = (b) => (JSON.stringify(b.messages).length > 90_000 ? (refused++, { status: 400, error: { error: { message: "This endpoint's maximum context length is 32768 tokens. However, you requested about 60000 tokens." } } }) : (asks++, left-- > 0 ? { call: { name: "read", args: { path: `long${left % 7}.txt` } } } : { text: "Read with less." }));
+  await turn(b, "once more");
+  ok(refused > 0 && refused < 6 && asks === 61 && words(b).endsWith("Read with less.") && !events(S.chats.get(b.id)).some((e) => e.type === "turn_error"), "a model with less room says so: it's sent less, and goes on", { refused, asks, words: words(b).slice(-200) });
+  // (the other brake: the key's own limit, wherever it's reached)
+  let paid = 40; script = () => (paid-- > 0 ? more() : { status: 402, error: { error: { message: "This key's credit limit was reached", metadata: { limit_source: "openrouter_key_limit" } } } });
+  const over = await turn(b, "and again");
+  ok(over.length === 41 && events(S.chats.get(b.id)).findLast((e) => e.type === "turn_error")?.code === "credit_limit", "the key's limit reached: it ends there, and says so", over.length);
+  // (two calls by turns, the same each time)
+  let k = 0; script = () => ({ call: { name: "ls", args: { path: k++ % 2 ? "." : "./" } } });
+  const two = await turn(b, "look around");
+  ok(two.length === 20 && /_I stopped: the same 2 calls 10 times over, with the same results\._/.test(words(b)), "two calls by turns, the same results each time: stopped", { n: two.length, words: words(b).slice(-200) });
+  let left2 = 60; script = () => (left2-- > 0 ? (writeFileSync(join(work, "count.txt"), String(left2)), { call: { name: "read", args: { path: left2 % 2 ? "count.txt" : "./count.txt" } } }) : { text: "It came to 0." });
+  const waits = await turn(b, "watch it");
+  ok(waits.length === 61 && words(b).endsWith("It came to 0."), "…but not two calls whose results change", waits.length);
+  script = () => ({ call: { name: "ls", args: { path: "." } } });
+  S.chats.set(a.id, { maxSteps: 0 });
+  const round = await turn(a, "again");
+  ok(round.length <= REPEAT_STOP && /_I stopped: the same ls call/.test(words(a)), "…but one going in circles is still stopped", round.length);
+  S.stop();
+  // (work on code: long results, more than is kept. What was asked and the latest steps are)
+  const user = (t) => ({ role: "user", content: [{ type: "text", text: t }] }), step = (i, size) => [{ role: "assistant", content: [{ type: "toolCall", id: `c${i}`, name: "read", arguments: { path: `f${i}.py`, note: "n".repeat(400) } }] }, { role: "toolResult", toolCallId: `c${i}`, content: [{ type: "text", text: `file ${i} ${"z".repeat(size)}` }] }];
+  const long = [user("fix the tests"), ...Array.from({ length: 200 }, (_, i) => step(i, 3000)).flat()], kept = trimSession(long), calls = kept.flatMap((x) => (x.role === "assistant" ? x.content.map((c) => c.id) : [])), results = kept.filter((x) => x.role === "toolResult").map((x) => x.toolCallId);
+  ok(kept[0] === long[0] && JSON.stringify(kept).length <= 60_000 && calls.length > 50 && calls.at(-1) === "c199" && calls.join() === results.join(), "a turn of 200 steps with long results: what was asked and its latest steps are kept, each call with its result", { n: kept.length, size: JSON.stringify(kept).length });
+  const mid = [user("fix it"), ...Array.from({ length: 30 }, (_, i) => step(i, 3000)).flat()], some = trimSession(mid);
+  ok(some.length === mid.length && some.at(-1) === mid.at(-1) && /\[… cut here, to make room\]/.test(JSON.stringify(some[2])), "…a shorter one: every step, the oldest results cut short", some.length);
 });
 
 // ================= strict mode on a host

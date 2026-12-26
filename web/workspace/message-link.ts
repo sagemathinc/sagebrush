@@ -8,7 +8,7 @@
 //     it's written in.
 //   - <part>: a short digest of the message's id in its turn (that id is the agent's program's: long, and any text).
 //   - An address is data from a model: it's only ever these characters, or it's no address.
-// Nothing here touches the page or the disk.
+// (And the one link to a chat's own settings, below.) Nothing here touches the page or the disk.
 
 /** What stays the same of a message's id: one that goes out with a note before it is `sbp.N.id` from then on. */
 export const messageKey = (id: string): string => id.replace(/^sbp\.[1-9]\d*\./, "");
@@ -48,6 +48,10 @@ export function messageLinkHtml(href: string, text: string, page?: string): stri
   const at = parseMessageLink(href) ? href.trim() : page === undefined ? null : fromMessageUrl(href, page), said = text.trim();
   return at && `<a class="msg-link" role="link" tabindex="0" data-message="${at}">${!said || /^(message:|https?:\/\/)/.test(said) ? "message" : said}</a>`;
 }
+/** What an open model's turn says when it ended at its limit of steps, on a host or in the page (`why`: the call that kept
+ *  failing). Its link opens the chat's model settings at that limit; a page that doesn't know it shows its words. */
+export const stoppedAt = (steps: number, why = "") => `_Stopped after ${steps} step${steps === 1 ? "" : "s"}${why ? ` (${why})` : ""}. Say "go on" to let it continue, or raise the limit in [Model settings](settings:model)._`;
+export const settingsLinkHtml = (href: string, text: string) => (href.trim() === "settings:model" ? `<a class="msg-link settings-link" role="button" tabindex="0">${text.trim() || "Model settings"}</a>` : null);
 /** The first address in some text (one pasted bare, or in its Markdown link; a web address of one, too). */
 export function messageLinkIn(s: string): string | null {
   for (const m of s.slice(0, 4000).matchAll(/message:[A-Za-z0-9_/-]+|https?:\/\/[^\s<>()[\]"'`]+/g)) {
