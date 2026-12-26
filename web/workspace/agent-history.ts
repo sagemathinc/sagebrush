@@ -26,7 +26,7 @@ export function takeMissed(ref: string, key: string): { author: Author; step: "a
 }
 
 /** A notebook's TimeTravel as this needs it: history.js NotebookHistory (init, keep, close). */
-type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown, main: IDBDatabase): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; missedKey(doc: unknown): string; close(): void };
+type History = { init(): Promise<unknown>; keep(doc: unknown, meta: unknown, main: IDBDatabase): Promise<unknown>; fits(from: unknown, doc: unknown, meta: unknown): boolean; versionKey(doc: unknown): string; missedKey(doc: unknown): string; close(): void };
 export type AgentHistoryDeps = {
   /** the history's classes (the page's sagebrush-history.js) */
   load: () => Promise<{ NotebookHistory: new (store: unknown) => History; journalClasses?: (stores: { IdbStore: unknown; IdbPatchStore: unknown }) => { JournalStore: new (db: IDBDatabase, hdb: IDBDatabase, id: string, initial: unknown, mod: unknown) => unknown } }>;
@@ -55,7 +55,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
       keeping.set(ref, done);
       try { return await result; }
       finally { if (keeping.get(ref) === done) keeping.delete(ref); }
-    }, fits: (from, doc, meta) => own.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
+    }, fits: (from, doc, meta) => own.fits(from, doc, meta), same: (a, b) => own.versionKey(a) === own.versionKey(b), missed: (doc, a) => noteMissed(ref, own.missedKey(doc), a), close() {} };
     let o = open.get(ref);
     if (!o) {
       let end!: () => void;
@@ -80,7 +80,7 @@ export function installAgentHistory(d: AgentHistoryDeps): { uninstall(): void; i
     let h: History;
     try { h = await mine.h; } catch (e) { release(); throw e; }
     let closed = false;
-    return { keep: (doc, meta) => h.keep(doc, meta, main), fits: (from, doc, meta) => h.fits(from, doc, meta), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
+    return { keep: (doc, meta) => h.keep(doc, meta, main), fits: (from, doc, meta) => h.fits(from, doc, meta), same: (a, b) => h.versionKey(a) === h.versionKey(b), missed: (doc, a) => noteMissed(ref, h.missedKey(doc), a), close() { if (!closed) { closed = true; release(); } } };
   };
   // (an agent's write of a notebook under sync's journal that no tab holds: a fresh journal store for it, of the
   // page's own classes and stores (api.ts NB_JOURNAL_HOOK), never one the page shows)

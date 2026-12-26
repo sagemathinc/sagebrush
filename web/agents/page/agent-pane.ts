@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): an agent's notebook edits, runs and creations, in its chat's pane.
-import { runningTurn, turnRuns, type Artifact } from "../../workspace/agent-chat/events";
+import { runningTurn, turnRuns, type Artifact, type Thread } from "../../workspace/agent-chat/events";
 import { AgentError, type Created } from "../../workspace/agent-pair";
+import { missedNotice, type Author } from "../../workspace/author";
 import type { NotebookEdit } from "../../workspace/notebook-edit";
 import { createdRunner } from "../../workspace/agent-made";
 import { agentRunsFor } from "../../workspace/agent-runs";
@@ -8,7 +9,7 @@ import type { PageRun } from "../../workspace/run-verbs";
 import { createPermissions } from "../../notebook/permissions.js";
 import type { Workspace } from "../../workspace/api";
 import { inApp } from "../../tauri-ipc";
-import { $ } from "./dom";
+import { $, toast } from "./dom";
 import { type Host, hostKey, leavingThread, paneShell, renderArtifacts, shownHost, takeOver } from "./pane";
 import { mountHost } from "./pane-hosts";
 import { current, session, state } from "./session";
@@ -18,9 +19,25 @@ import { hosts, openArtifact, personIn, setHeadKey, setOpenArtifact, workspace }
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
 
+/** A connected agent's change to a notebook was made, its result's version not kept: said to the person, on the turn the
+ *  change came from, also once that has ended; with none known, at the page's foot. */
+let told = 0;
+const notKept = (thread?: Thread, turnId?: string) => (path: string) => {
+  const text = missedNotice(path);
+  if (!thread || !turnId || !state.threads.includes(thread) || !thread.entries.some((e) => e.kind === "turn" && e.turn_id === turnId)) return toast(text, 12000);
+  const message = `page-kept-${++told}`;
+  session.emit(thread, turnId, { type: "message_revised", message, revision: 1 });
+  session.emit(thread, turnId, { type: "text_delta", message, revision: 1, text });
+};
+/** …of a change that begins now: the connected agent's running turn. */
+export function whoseTurn(): (path: string) => void {
+  const on = (t: Thread) => runningTurn(t, "agent"), thread = on(current()) ? current() : state.threads.find(on);
+  return notKept(thread, thread && on(thread)?.turn_id);
+}
+
 // An agent's edit of a notebook by cell (A12 step 1): in its chat's pane, the notebook opened there first (as a write
 // opens it), then the open notebook's own edit (notebook-artifact.ts): checked whole, applied, saved once.
-export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, from?: string): Promise<unknown> {
+export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, from?: string, by?: Author | null): Promise<unknown> {
   const thread = state.threads.find((t) => t.id === e.conversation);
   if (!thread) throw new AgentError("invalid", "no such chat on this page");
   // (the paired agent's turn, never one the page runs itself beside it)
@@ -72,9 +89,10 @@ export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: (
   putFocusBack();
   await h.nb.ready;
   putFocusBack();
-  const r = await h.nb.edit(e, mayHere, hold);
+  const r = await h.nb.edit(e, mayHere, hold, by);
   putFocusBack();
   if (!r.ok) throw new AgentError(r.code, r.why, r.ids ? { ids: r.ids } : {});
+  if (r.late) notKept(thread, turnId)(e.path);
   if (shownHost() !== h) {
     h.changed = true;
     setHeadKey("");

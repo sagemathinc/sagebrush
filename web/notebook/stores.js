@@ -676,6 +676,8 @@ export class IdbStore {
           if (!jw && opts.autosaveId && opts.base) {
             tx.objectStore("pendingHistory").put({
               nb: this.id, rev: rec.rev, autosaveId: opts.autosaveId, base: { ...opts.base, cells: fitCells(opts.base.cells) }, doc: rec,
+              // (a save of an agent's change: whose, {author, step}, for the version made of it)
+              ...(opts.by ? { by: opts.by } : {}),
             });
           }
           st.put(rec);
