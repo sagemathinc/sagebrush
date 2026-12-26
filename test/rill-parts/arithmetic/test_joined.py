@@ -8,7 +8,7 @@ from _rill import packed
 from _rill.operators import OPERATORS
 from _rill.parts.arithmetic import vector_ops as V
 from _rill.values import Lang, PartNA, cplx_of, sym
-from rill_stub import NULL, BUILTINS, NotSupported, RError, RFunction, RList, RVector, REnvironment, Session, dbl, int_, lgl
+from rill_stub import NULL, BUILTINS, NotSupported, RError, RFunction, RList, RVector, REnvironment, Session, chr_, dbl, int_, lgl
 
 count, failed = 0, []
 rnd = random.Random(20261225)
@@ -58,8 +58,43 @@ for op, f in general.items():
         both = [(x is None or x != x) and (y is None or y != y) for x, y in ((a.data[i % len(a.data)], b.data[i % len(b.data)]) for i in range(n))]
         ok(all(z or repr(x) == repr(y) and type(x) is type(y) for x, y, z in zip(got.data, want, both)), ("loop", op, a.type, len(a.data), b.type, len(b.data)))
 
+# short vectors by the shorter way and by the general one, warnings included (row 77)
+general.update((op, V.elementwise_logic(op)) for op in "&|")
+short = [dbl([1.0, -2.5]), dbl([2.0, math.nan]), dbl([None, 1.0]), dbl([math.inf, -math.inf]), dbl([0.0, -0.0]), dbl([1, 2.5]), dbl([1.5, 2.5, 3.0, 4.0]), dbl([]),
+         int_([2147483647, 2147483647]), int_([0, 1]), int_([3, None]), int_([-2147483647, 5]), int_([]), int_([1, 2, 3]), int_([True, 2]),
+         lgl([True, False]), lgl([None, True]), lgl([]), lgl([False, True, True]), dbl(many[:6] * 43), int_(whole), dbl(hole), lgl(truth * 2), lgl(truth * 3),
+         dbl([2.0]), dbl([math.nan]), dbl([None]), dbl([1e30]), int_([2]), int_([None]), lgl([True]), dbl([2.0], {"names": chr_(["a"])})]
+for op, f in general.items():
+    for a, b in itertools.product(short, repeat=2):
+        ok(outcome(BUILTINS[op], a, b) == outcome(f, a, b), ("short", op, a, b))
+for a, b in itertools.product((chr_(["a", "b"]), chr_(["b"]), chr_(["a", None]), chr_([]), chr_(["b", "a", "c"])), repeat=2):
+    for op in V.COMPARISON:
+        ok(outcome(BUILTINS[op], a, b) == outcome(general[op], a, b), ("short texts", op, a, b))
+
+# a factor beside NULL, a data frame, a time difference (rows M79, M36, M106 of rounding); xor() of a two-way table
+labels = {"levels": chr_(["a", "b"])}
+plain, ordered = (int_([1, 2], {**labels, "class": chr_(kinds)}) for kinds in (["factor"], ["ordered", "factor"]))
+frame = RList([dbl([1.0, 2.0])], {"names": chr_(["n"]), "row.names": int_([1, 2]), "class": chr_(["data.frame"])})
+days = dbl([29.0], {"class": chr_(["difftime"]), "units": chr_(["days"])})
+for op in ("+", "-", "*", "/", "^", "%%", "%/%"):
+    for f, words in ((plain, "\u2018%s\u2019 not meaningful for factors"), (ordered, "'%s' is not meaningful for ordered factors")):
+        for turned in (False, True):
+            def beside(v):
+                args = [(None, v), (None, f)] if turned else [(None, f), (None, v)]
+                sess = Session()
+                try:
+                    return shown(OPERATORS[op](sess, Lang(sym(op), args), args)), sess.warnings
+                except (RError, NotSupported) as e:
+                    return type(e).__name__, str(e)
+            ok(beside(NULL) == (("logical", [("NoneType", "None")] * 2, []), [words % op]), ("factor and NULL", op))
+            ok(beside(frame) == ("RError", "non-numeric argument to binary operator"), ("factor and data frame", op))
+            ok(beside(days)[0] == "NotSupported", ("factor and time difference", op))
+cells = int_([1, 0, 1, 1], {"dim": int_([2, 2]), "dimnames": RList([chr_(["1", "2"]), chr_(["1", "2"])], {"names": chr_(["a", "b"])}), "class": chr_(["table"])})
+for args in ((cells, lgl([True])), (lgl([True]), cells)):
+    ok(outcome(BUILTINS["xor"], *args) == ("NotSupported", "xor() of a table"), "xor of a table")
+
 # packed operands: the values of lists, and a packed result
-for op in general:
+for op in (op for op in general if op not in "&|"):
     for a, b in ((dbl(many), dbl(hole)), (int_(whole), dbl([2.0])), (dbl(hole), int_(whole))):
         got = OPERATORS[op](Session(), None, [(None, packed.pack(a)), (None, b)])
         ok(shown(RVector(got.type, list(got.data), got.attrs)) == shown(BUILTINS[op](Session(), None, [(None, a), (None, b)])), ("packed", op))

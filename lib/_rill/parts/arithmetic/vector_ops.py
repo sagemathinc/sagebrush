@@ -24,6 +24,8 @@ OTHER_PARTS = ("factor", "ordered", "Date", "POSIXct", "POSIXlt", "POSIXt", "dif
 # ---------------------------------------------------------------- operands
 
 def refuse_other_parts(what, value):
+    if not (getattr(value, "attrs", None) or {}).get("class"):
+        return
     for name in OTHER_PARTS:                                                        # [55]
         if has_class(value, name):
             raise NotSupported("%s for objects of class %s" % (what, name))

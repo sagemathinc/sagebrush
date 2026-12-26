@@ -1,14 +1,16 @@
 """How a call of an operator, xor(), any(), all(), abs() or sign() reaches the part that computes it (parts/arithmetic/,
 parts/rounding/).  Nothing here computes a number.  base.py imports this module at the first operator called.
 
-- Two numbers or texts without attributes go straight to their operation.  Dates and factors go to Rill's own functions
+- Two numbers or texts, or two short vectors, without attributes go straight to their operation.  Dates and factors go to Rill's own functions
   for them; `/`, `^`, `%%` and `%/%` of complex numbers, data frames, time differences and series to rounding.  All others
   go to arithmetic's vector_ops.py.
 - The storage beside the result (vector_ops.py and edges.py reserve the result itself) is reserved before anything is
   built, and a packed operand's result is packed (elementwise.py).
 """
+import math
+
 from .adapt import _RUNNING, has_class, view
-from .elementwise import whole
+from .elementwise import NO_NUMBER, census, each, holds, holds_nan, whole
 from .eval import NotSupported, RError
 from .parts.arithmetic import vector_ops
 from .values import NULL, Lang, RList, RVector, sym
@@ -32,10 +34,46 @@ def _classed(args):
     return [v for _, v in args if v is not NULL and (getattr(v, "attrs", None) or {}).get("class") is not None]
 
 
+# up to this many elements two plain vectors take the shorter way
+SHORT = 256
+
+
+def short_pair(op):                                             # row 77 of arithmetic's BASIS.md
+    """x op y for two short vectors without attributes, as long as each other or one of them a single element, if
+    nothing but the operation is left to do; None if there is more to look at"""
+    loops, plain, largest = vector_ops.BY_ELEMENTS[op], vector_ops.PLAIN, vector_ops.LARGEST
+    logical = op in "&|"
+
+    def fits(x, kind):
+        if type(x) is not list or not x or census(x, plain[kind])[0] != len(x):
+            return False                                        # (packed, empty, a gap, ...)
+        return kind != "integer" or max(x) <= largest and min(x) >= -largest
+
+    def operate(a, b):
+        x, y, one, two = a.data, b.data, a.type, b.type
+        n = max(len(x), len(y))
+        if n > SHORT or not (len(x) == len(y) or len(x) == 1 or len(y) == 1) or not (fits(x, one) and fits(y, two)):
+            return None
+        if logical or op in vector_ops.COMPARISON:
+            if one == "double" and holds_nan(x) or two == "double" and holds_nan(y):
+                return None
+            return RVector("logical", each(loops, x, y, n))
+        if op in "/^" or one == "double" or two == "double":
+            if op == "^" and holds(x, -math.inf):
+                return None
+            if op in "/^":
+                x, y = list(map(float, x)), list(map(float, y))
+            return RVector("double", each(loops, x, y, n))
+        data = each(loops, x, y, n)
+        return RVector("integer", data) if max(data) <= largest and min(data) >= -largest else None
+    return operate
+
+
 def _arithmetic(op):
     rounding = op in ROUNDING
     f = None if rounding else vector_ops.arithmetic(op)
     pair = None if rounding else vector_ops.one_pair(op)
+    short = None if rounding else short_pair(op)
     kind = number_kind(op)
 
     def by_rounding(sess, call, args):
@@ -50,8 +88,10 @@ def _arithmetic(op):
                     return by_rounding(sess, call, args)
                 if len(a.data) == 1 == len(b.data):
                     result = pair(a, b)
-                    if result is not None:
-                        return result
+                else:
+                    result = short(a, b)
+                if result is not None:
+                    return result
                 return whole(f, kind, sess, call, args)
         classed = _classed(args)
         if classed:
@@ -59,10 +99,13 @@ def _arithmetic(op):
                 from .dates import arithmetic
                 return arithmetic(sess, call, args)
             if any(has_class(v, "factor") for v in classed):
-                if not all(isinstance(v, (RVector, RList)) for _, v in args):
+                if any(has_class(v, "data.frame") for v in classed):                # M106 of rounding's BASIS.md
+                    raise RError(NO_NUMBER, call)
+                if (any(has_class(v, name) for v in classed for name in ("difftime", "ts"))
+                        or not all(v is NULL or isinstance(v, (RVector, RList)) for _, v in args)):
                     raise NotSupported("the operator %s for a factor and this kind of value" % op)
                 from .base import _factor_ops
-                return _factor_ops(sess, call, op, [v for _, v in args])
+                return _factor_ops(sess, call, op, [RVector("integer", []) if v is NULL else v for _, v in args])     # M79
         if rounding or op in "/^" and len(args) == 2 and (
                 any(getattr(v, "type", None) == "complex" for _, v in args)
                 or any(has_class(v, name) for v in classed for name in ("data.frame", "difftime", "ts"))):
@@ -75,18 +118,24 @@ def _comparison(op):
     f = vector_ops.comparison(op)
     same = vector_ops.COMPARISON[op]
     ordered = op not in ("==", "!=")
+    short = short_pair(op)
 
     def run(sess, call, args):
         if len(args) == 2:
             a, b = args[0][1], args[1][1]
-            if (type(a) is RVector and type(b) is RVector and not a.attrs and not b.attrs and len(a.data) == 1 == len(b.data)
+            if (type(a) is RVector and type(b) is RVector and not a.attrs and not b.attrs
                     and (a.type in REAL and b.type in REAL or a.type == "character" == b.type)):
-                x, y = a.data[0], b.data[0]
-                if x is not None and y is not None and x == x and y == y:           # [34]
-                    if ordered and a.type == "character":                           # [35]
-                        from .collate import compare
-                        return RVector("logical", [same(compare(x, y), 0)])
-                    return RVector("logical", [same(x, y)])
+                if len(a.data) == 1 == len(b.data):
+                    x, y = a.data[0], b.data[0]
+                    if x is not None and y is not None and x == x and y == y:       # [34]
+                        if ordered and a.type == "character":                       # [35]
+                            from .collate import compare
+                            return RVector("logical", [same(compare(x, y), 0)])
+                        return RVector("logical", [same(x, y)])
+                elif not ordered or a.type != "character":
+                    result = short(a, b)
+                    if result is not None:
+                        return result
         classed = _classed(args)
         if classed and any(has_class(v, "Date") for v in classed):
             from .dates import comparison
@@ -120,6 +169,29 @@ def under(f, kind=_logical):
     return run
 
 
+def _logic(op):
+    f, short = under(vector_ops.elementwise_logic(op)), short_pair(op)
+
+    def run(sess, call, args):
+        if len(args) == 2:
+            a, b = args[0][1], args[1][1]
+            if type(a) is RVector and type(b) is RVector and not a.attrs and not b.attrs and a.type == "logical" == b.type:
+                result = short(a, b)
+                if result is not None:
+                    return result
+        return f(sess, call, args)
+    return run
+
+
+def exclusive(sess, call, args):
+    """xor(), which gives a table's result as a matrix; print() has no lines for the names of its variables yet"""
+    for _, v in args:
+        extents, labels = (vector_ops.attribute(v, name) for name in ("dim", "dimnames"))
+        if extents is not None and len(extents.data) > 1 and vector_ops.attribute(labels, "names") is not None:
+            raise NotSupported("xor() of a table")
+    return whole(vector_ops.r_xor, _logical, sess, call, args)
+
+
 def absolute(sess, call, args):
     """abs() of a time difference is that of its numbers, with its class and unit as for any other attribute [50]"""
     x = args[0][1] if len(args) == 1 else None
@@ -140,7 +212,7 @@ OPERATORS = {
     "%%": _arithmetic("%%"), "%/%": _arithmetic("%/%"),
     "==": _comparison("=="), "!=": _comparison("!="), "<": _comparison("<"), ">": _comparison(">"),
     "<=": _comparison("<="), ">=": _comparison(">="),
-    "&": under(vector_ops.elementwise_logic("&")), "|": under(vector_ops.elementwise_logic("|")),
+    "&": _logic("&"), "|": _logic("|"),
     "!": under(vector_ops.negate),
 }
 

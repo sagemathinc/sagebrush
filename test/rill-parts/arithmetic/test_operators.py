@@ -27,6 +27,8 @@ for module, part, makers, functions in ((vector_ops, "arithmetic", ("arithmetic"
         setattr(module, name, noting(part, getattr(module, name)))
 for op, f in vector_ops.COMPARISON.items():
     vector_ops.COMPARISON[op] = noting("arithmetic", f)
+for op, loops in vector_ops.BY_ELEMENTS.items():
+    vector_ops.BY_ELEMENTS[op] = tuple(noting("arithmetic", f) for f in loops)
 
 assert "_rill.operators" not in __import__("sys").modules, "base.py's start doesn't load the operators"
 assert sorted(name for name, f in base.BUILTINS.items() if f is base.operator_) == sorted(DIRECT), "the direct entries"
