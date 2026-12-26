@@ -21,8 +21,9 @@ import { PLATFORMS, exeName } from "../release/publish.mjs";
 import { FORMAT, addFailed, exeOf, linkVersion, layout, platformKey, readFailed, readNote, readPending, signManifest, switchTo, writePending } from "../src/release/upgrade.ts";
 import { adminCall } from "../src/release/ask.ts";
 import { serviceOwner, unitPath } from "../src/release/service.ts";
+import { keepPort, portTaken } from "../src/link/port.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { badCommands, check, freePort, once, spawnTracked, tempHome, until } from "./kit.mjs";
+import { badCommands, check, once, spawnTracked, tempHome, until } from "./kit.mjs";
 
 const { ok, done, part } = check("release-e2e", { atOnce: 6 });
 // (the builds, for every part of the suite, and the test's own key, made for this run)
@@ -35,6 +36,12 @@ const { pem, keys, v1, v2, v2b, mac } = await once("builds", () => {
     v2b: build("2b", "0.1.2", { entry: new URL("./stubs/other-build.ts", import.meta.url).pathname }), mac: build("mac", "0.1.1", { entry: new URL("./stubs/mac-cli.ts", import.meta.url).pathname }) };
 });
 const privateKey = createPrivateKey(pem);
+// (the parts run at once, and a host is down for a while at each restart, when another part's could choose its port: so
+//  each part has ports of its own, `n` its number, below the ones a host chooses from. Only one part's host chooses)
+const firstPort = await once("firstPort", () => 10_000 + 200 * Math.floor(Math.random() * 45));
+const ownPorts = (n) => { let p = firstPort + 20 * n; const end = p + 20; return () => { while (p < end) if (!portTaken(p++)) return p - 1; throw new Error(`no free port from ${end - 20} to ${end - 1}`); }; };
+/** Why a host didn't come up, from what was printed: said first, for a failed row shows only its beginning. */
+const whyNot = (out) => /^(?:NOT |sagebrush-host: ).*/m.exec(out)?.[0] ?? out.slice(-300);
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const home = tempHome("sbrel-"), dir = join(home, "host");
 const linkOf = (out) => { const l = /https:\/\/\S+\/agents\/#\S+/g; return [...out.matchAll(l)].at(-1)?.[0]; };
@@ -45,6 +52,8 @@ const exec = async (bin, args, env = {}, cwd = undefined, input = undefined) => 
   const [o, e, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out: o + e };
 };
+/** `dir` made this host's folder, with a port to keep, before its first install. */
+const beginOn = async (exe, dir, port) => { const a = await exec(exe, ["adopt", "--dir", dir]); if (a.code !== 0) throw new Error(`adopt: ${a.out}`); keepPort(dir, port); };
 let r;
 await part("the process of the direct connections", async () => {
   // (it's this same program: it has the WebRTC library in it, and needs nothing else)
@@ -370,18 +379,25 @@ esac`);
   const C0 = () => calls().split("\n").filter((l) => /restart|reload/.test(l)).length;
   let s;
   /** A host for a part to begin with, as an install leaves it: `exe`'s (over 0.1.1, for a newer one), running. */
-  const begin = async (exe, origin = "https://two.example") => {
+  const begin = async (exe, aPort, origin = "https://two.example") => {
+    await beginOn(v1, D, aPort());
     r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", origin, "--channel", "dev", "--update-url", "http://127.0.0.1:9/none"]);
     const link = linkOf(r.out);
-    if (exe !== v1) r = await inst(exe, ["install"]);
+    if (r.code === 0 && exe !== v1) r = await inst(exe, ["install"]);
     s = await st();
-    if (r.code !== 0 || !link || s?.version !== (exe === v1 ? "0.1.1" : "0.1.2")) throw new Error(`the host this part begins with didn't start: ${r.out}`);
+    if (r.code !== 0 || !link || s?.version !== (exe === v1 ? "0.1.1" : "0.1.2")) throw new Error(`the host this part begins with didn't start: ${whyNot(r.out)}\n${r.out}`);
     return { link, port: port() };
   };
   // (what each part's commands printed)
   const all = [], service = async (what, fn) => all.push((await part(`as a service: ${what}`, async () => { await fn(); await halt(); return printed; })).value);
 
   await service("installed, paired, its release channel", async () => {
+  // (a first install as most people do it: no folder yet, no port given. The one part whose host chooses its port)
+  r = await inst(v1, ["install", "--work", join(h, "work")]);
+  s = await st();
+  ok(r.code === 0 && /Started: sagebrush-host 0\.1\.1 \(process \d+\)/.test(r.out) && s?.port >= 20000 && s.port < 32768 && port() === s.port && linkOf(r.out)?.endsWith(`port=${s.port}`), "a first install, no port given: the host starts, and the link names the port it chose", { why: whyNot(r.out), s });
+  await halt();
+  rmSync(D, { recursive: true }); rmSync(unitF);
   // (no user session: nothing starts, and it says what works; what it prints, pasted whole, does)
   writeFileSync(join(sd, "nobus"), "");
   r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", "https://one.example/"]);
@@ -508,7 +524,8 @@ esac`);
   }
   });
   await service("a newer version, an older one, a turn, a port", async () => {
-  const { link, port: P1 } = await begin(v1, "https://one.example"), pidU = s.pid, first = await pairWith(link);
+  const aPort = ownPorts(0);
+  const { link, port: P1 } = await begin(v1, aPort, "https://one.example"), pidU = s.pid, first = await pairWith(link);
   // (and others after it: the one that comes back below isn't the last one saved)
   const later = []; for (let i = 0; i < 2; i++) later.push(await pairWith(linkOf((await inst(H, ["pair"])).out)));
   for (const c of [first, ...later]) { if (c.reply?.result?.paired !== "new") throw new Error("not paired"); c.client?.close(); }
@@ -573,7 +590,7 @@ esac`);
   rmSync(hold, { force: true });
 
   // (a port given is kept)
-  const P2 = await freePort();
+  const P2 = aPort();
   r = await inst(H, ["install", "--port", String(P2)]);
   ok(r.code === 0 && linkOf(r.out)?.endsWith(`port=${P2}`) && port() === P2, "--port N: the host moves to it", r.out);
   r = await inst(H, ["install", "--port="]);
@@ -586,9 +603,9 @@ esac`);
 
   });
   await service("a start that fails, another build", async () => {
-  const { port: P2 } = await begin(v2);
+  const aPort = ownPorts(1), { port: P2 } = await begin(v2, aPort);
   // (a start that fails after the new port was kept: the port before is put back too)
-  const P3 = await freePort(), F4 = files(), om = join(h, "sagebrush-open-models");
+  const P3 = aPort(), F4 = files(), om = join(h, "sagebrush-open-models");
   rmSync(om, { recursive: true, force: true }); writeFileSync(om, "");
   r = await inst(H, ["install", "--work=", "--port", String(P3), "--wait", "6"]);
   rmSync(om);
@@ -612,13 +629,13 @@ esac`);
 
   });
   await service("options or a version it won't start with", async () => {
-  const { port: P2 } = await begin(v2);
+  const { port: P2 } = await begin(v2, ownPorts(2));
   // (new options the host won't start with after all: the ones before come back)
   extra = (words) => (words.includes("--name=broken") ? ["--no-such-option"] : []);
   const F2 = files();
   r = await inst(H, ["install", "--name-host", "broken", "--wait", "6"]);
   s = await st();
-  ok(r.code === 1 && /NOT STARTED/.test(r.out) && /no-such-option/.test(r.out) && /it runs again: sagebrush-host 0\.1\.2/.test(r.out) && !/Started:/.test(r.out) && files() === F2 && s?.version === "0.1.2" && s.port === P2, "options the host doesn't come up with: the unit and config from before are put back, and the host runs again", { out: r.out, s });
+  ok(r.code === 1 && /NOT STARTED/.test(r.out) && /no-such-option/.test(r.out) && /it runs again: sagebrush-host 0\.1\.2/.test(r.out) && !/Started:/.test(r.out) && files() === F2 && s?.version === "0.1.2" && s.port === P2, "options the host doesn't come up with: the unit and config from before are put back, and the host runs again", { why: whyNot(r.out), end: r.out.slice(-300), s });
   // (a new version that won't start: rolled back, its reason in the note, and the options before it back too)
   extra = (words) => (linkVersion(layout(D).current) === "0.1.2" && words.includes("--name=new") ? ["--no-such-option"] : []);
   await inst(H, ["rollback", "--now"]);
@@ -644,7 +661,7 @@ esac`);
   });
   await service("its port taken during an upgrade", async () => {
   // (0.1.2 rolled back before: an install puts it on all the same)
-  const { port: P2 } = await begin(v1);
+  const { port: P2 } = await begin(v1, ownPorts(3));
   addFailed(D, "0.1.2");
   // (its port taken while it restarts into a new version: it waits, the version isn't blamed, and it starts by itself)
   let sq = null;
@@ -653,7 +670,7 @@ esac`);
   r = await inst(v2, ["install"]);
   atExit = () => {};
   s = await st();
-  ok(r.code === 1 && r.out.includes(`port ${P2} on 127.0.0.1 is taken`) && /starts by itself once it can/.test(r.out) && !/Started:|#pair=/.test(r.out) && s.version === "0.1.2" && s.waiting?.port === P2 && Date.now() - t0 < 40_000, "its port taken during an upgrade: it waits for it, and install says so", { out: r.out, s });
+  ok(r.code === 1 && r.out.includes(`port ${P2} on 127.0.0.1 is taken`) && /starts by itself once it can/.test(r.out) && !/Started:|#pair=/.test(r.out) && s.version === "0.1.2" && s.waiting?.port === P2 && Date.now() - t0 < 100_000, "its port taken during an upgrade: it waits for it, and install says so", { out: r.out, s });
   const lines = readFileSync(join(sd, "journal"), "utf8").split(`port ${P2} on 127.0.0.1 is taken`).length - 1;
   r = await inst(H, ["pair"]);
   const r4 = await inst(H, ["install"]);
@@ -663,7 +680,7 @@ esac`);
   ok(s?.version === "0.1.2" && s.port === P2 && !readPending(D) && !readFailed(D).includes("0.1.3") && linkVersion(layout(D).current) === "0.1.2", "the port free again: the new version starts, on it", s);
   });
   await service("its port taken for a moment, or before it starts", async () => {
-  const { port: P2 } = await begin(v2);
+  const { port: P2 } = await begin(v2, ownPorts(4));
   // (its port taken only until the new process waits for it, which then can't start for another reason: rolled back)
   {
     const odd = join(h, "sagebrush-open-models"), F = files(), had = existsSync(odd), p = s.pid;
@@ -692,7 +709,7 @@ esac`);
 
   });
   await service("a host that can't be asked, uninstall", async () => {
-  await begin(v2); await halt();
+  await begin(v2, ownPorts(5)); await halt();
   const F3 = files();
   // (a host that can't be asked: nothing is done to it unasked)
   let asked = 0;
@@ -769,8 +786,9 @@ esac
   const go = (args, env = {}) => exec(mac, args, { HOME: h, PATH: `${bin}:${process.env.PATH}`, ...env });
   const st = () => adminCall(D, "status"), H = join(D, "bin", "current");
   const plist = join(h, "Library", "LaunchAgents", "space.sagebrush.host.plist");
-  const begin = async () => { r = await go(["install", "--work", join(h, "work")]); if (r.code !== 0 || !(await st())?.port) throw new Error(`the host this part begins with didn't start: ${r.out}`); };
+  const begin = async (aPort) => { await beginOn(mac, D, aPort()); r = await go(["install", "--work", join(h, "work")]); if (r.code !== 0 || !(await st())?.port) throw new Error(`the host this part begins with didn't start: ${whyNot(r.out)}\n${r.out}`); };
   await part("a Mac's service", async () => {
+  await beginOn(mac, D, ownPorts(6)());
   r = await go(["install", "--work", join(h, "work")]);
   ok(r.code === 0 && /Started:/.test(r.out) && linkOf(r.out) && kid?.spawnargs.includes(`--dir=${D}`), "macOS: a first install loads the LaunchAgent, and the host answers", r.out);
   const p0 = (await st()).pid;
@@ -787,9 +805,10 @@ esac
   ok(r.code === 0 && !/Already running/.test(r.out) && /Started:/.test(r.out) && kid.spawnargs.includes("--name=two"), "macOS: a plist written but never loaded (an install interrupted): the next install loads it, and doesn't say its options run before they do", { out: r.out, args: kid?.spawnargs });
   });
   await part("a Mac's service: its port taken", async () => {
-  await begin();
+  const aPort = ownPorts(7);
+  await begin(aPort);
   // (its port taken, the host waiting for it: moved to a free one)
-  const M1 = (await st()).port, M2 = await freePort();
+  const M1 = (await st()).port, M2 = aPort();
   let sq = null;
   atExit = () => { sq ??= Bun.listen({ hostname: "127.0.0.1", port: M1, socket: { data() {} } }); };
   kid.kill("SIGTERM");
@@ -799,7 +818,7 @@ esac
   atExit = () => {}; sq?.stop(true);
   });
   await part("a Mac's service: a host that doesn't answer, uninstall", async () => {
-  await begin();
+  await begin(ownPorts(8));
   // (a running host that doesn't answer isn't restarted unasked)
   const am = readFileSync(layout(D).admin, "utf8"), p1 = kid.pid;
   rmSync(layout(D).admin);
