@@ -26,6 +26,7 @@
 | whether a matrix counts as symmetric is decided with exact numbers | a matrix within a rounding of the tolerance, `eigen(matrix(c(5, 1, 1 + d, 3), 2))` with d next to 100 * 2^-52 | exactly the tolerance is symmetric, anything above isn't; R rounds on the way and may decide otherwise (Z2i) |
 | too small a determinant without logarithm | `determinant(diag(c(-1e-200, 1e-200)), FALSE)` | modulus 0, sign -1 |
 | arguments with an effect before an error | `solve(matrix(0, 0, 0), tol = {cat("tol "); 1e-9})` and a `b` without columns: R reads `tol` first | the same error, `tol` unread |
+| the first rows of a data frame as 'a' | `d <- data.frame(a = c(1,2,3), b = c(3,5,9)); solve(d[1:2, ])`: R names the columns 1 and 2, as `d[1:2, ]` keeps its row numbers as names there; the same with `head(d, 2)` | the same numbers, columns without names, as for a new data frame (S20). `solve(d[2:3, ])` has the names on both sides |
 
 ## Cases of CASES.md that aren't given
 9 (digits, above), 12 (above), 53 (`chol2inv()` of numbers that leave the range: the order of the sums decides, C9b), 103 (size 3).
