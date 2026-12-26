@@ -62,11 +62,11 @@ campaign: try {
     const beforeAll = server.requests.length;
     const result = await b.eval(`new Promise((ok,no)=>{ const c=new MessageChannel(), messages=[], timer=setTimeout(()=>no(new Error("explicit download-all timeout")),180000); c.port1.onmessage=e=>{messages.push(e.data);if(e.data.done||e.data.failed||e.data.error){clearTimeout(timer);c.port1.close();ok({last:e.data,messages});}};navigator.serviceWorker.controller.postMessage({offline:"fetch",build:${JSON.stringify(build)},items:"all"},[c.port2]);})`,200_000);
     const completed = performance.now();
-    check(result.last?.done === true && result.last.items?.includes("plotly"),"explicit download all completes and includes Plotly",result.last);
+    check(result.last?.done === true && !result.last.items?.includes("plotly"),"explicit download all completes, without Plotly (kept once used, web/build.ts KEPT_ONCE)",result.last);
     await sleep(5000);
     await b.attachmentsReady();
     const transfers = server.requests.slice(beforeAll);
-    check(transfers.filter(r=>PLOTLY_REQUEST.test(r.path)&&r.status===200).length===1,"only explicit consent fetches the uncached Plotly entry during download all");
+    check(transfers.filter(r=>PLOTLY_REQUEST.test(r.path)&&r.status===200).length===0,"download all doesn't fetch the Plotly entry");
     const accounting = accountResponses(server.requests,b.events,new URL(server.url).origin,await b.resourceTimings(),await b.bodyBindings());
     save("plotly-explicit-download-all.json",{boundaries:boundaries(server.requests,completed,performance.now()),result,requests:transfers,cumulative_accounting:accounting});
     break campaign;
@@ -218,16 +218,10 @@ campaign: try {
   check(!reused.error && !!reused.png, "a cached renderer works after offline reload");
   check(!server.requests.slice(beforeOffline).some((r) => PLOTLY_REQUEST.test(r.path) && r.compressed_body_bytes > 0), "SW cache hit transfers zero new Plotly response BODY bytes");
   save("plotly-offline-reuse.json", { requests: server.requests.slice(beforeOffline), reused: { ...reused, png: !!reused.png }, cdp_events: b.events.slice() });
-  // A fresh realm cannot reuse the previous module object. Remove only this build's owned Plotly cache item.
+  // A fresh realm cannot reuse the previous module object. Remove the files kept once used (web/sw.js ONCE), Plotly's among them.
   server.setOffline(false);
-  const build = /^const VERSION = "([0-9a-f]+)";/m.exec(readFileSync(join(web, "dist/sw.js"), "utf8"))?.[1];
-  if (!build) throw new Error("built service worker has no pinned version");
-  const removed = await b.eval(`new Promise((ok, no) => {
-    const c = new MessageChannel(), timer = setTimeout(() => no(new Error("offline remove timeout")), 15000);
-    c.port1.onmessage = (e) => { clearTimeout(timer); c.port1.close(); ok(e.data); };
-    navigator.serviceWorker.controller.postMessage({offline:"remove",build:${JSON.stringify(build)},items:["plotly"]},[c.port2]);
-  })`);
-  check(!removed.error, "remove the cached renderer through the supported offline API", removed);
+  const removed = await b.eval('caches.delete("sb-once-v1")');
+  check(removed === true, "remove the kept renderer", removed);
   await b.send("Network.clearBrowserCache");
   server.setOffline(true);
   await b.send("Page.reload", { ignoreCache: false });
