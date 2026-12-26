@@ -1204,5 +1204,28 @@
   "tags": [
    "files"
   ]
+ },
+ {
+  "name": "H5L.move",
+  "aliases": [
+   "H5L.copy"
+  ],
+  "kind": "function",
+  "signature": "H5L.move(src_id, src_name, dst_id, dst_name, lcplID, laplID)\nH5L.copy(src_id, src_name, dst_id, dst_name, lcplID, laplID)",
+  "summary": "Functions on HDF5 links that Sagebrush doesn't have: a link moved or copied.",
+  "examples": [
+   {
+    "code": "H5L.move(1)",
+    "expected": "This HDF5 function is not available in Sagebrush: it is about a part of the library or of the format that Sagebrush doesn't have.\n"
+   }
+  ],
+  "differs": [
+   "Always an error that says so."
+  ],
+  "status": "stub-error",
+  "alternative": "h5create, h5write, h5read, h5writeatt, h5readatt and h5info for whole datasets and attributes; H5F, H5D and H5S for parts of them.",
+  "tags": [
+   "files"
+  ]
  }
 ]
