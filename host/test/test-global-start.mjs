@@ -3,7 +3,7 @@
 // handoff; and an upload with both kinds undone.
 //   bun host/test/test-global-start.mjs
 // ci: checks.1 order=63 runner=bun
-import { chmodSync, cpSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bridgeMemory } from "../src/global/memory.ts";
 import { openGlobal } from "../src/global/store.ts";
@@ -99,6 +99,23 @@ if (process.getuid?.() !== 0) {
     if (f === "global") for (const x of readdirSync(join(dir, "memory", "notes"))) if (/Later|Now/.test(readFileSync(join(dir, "memory", "notes", x), "utf8"))) rmSync(join(dir, "memory", "notes", x));
   }
   ok(made.length > 8 && !bad.length, "a host with a folder it can't make starts all the same, whichever it is, and makes it once it can", [made, bad]);
+}
+
+// ================= a folder that was there and is gone while the host runs (its disk is away)
+{
+  const d = copied(base, "away"), S = start(d), was = state(S), records = readdirSync(join(d, "global", "records")).length, bad = [], w = (x) => S.memory.write({ kind: "fact", body: "", ...x }, a), here = N.here;
+  for (const f of ["memory", "global", "memory/notes", "global/records"]) {
+    const at = join(d, f), aside = join(home, "aside");
+    renameSync(at, aside);
+    const got = f.startsWith("memory") ? [() => w({ scope: "host", description: "Nowhere" }), () => S.memory.change(here, { archived: true }, P)].map((g) => { try { return g().ok; } catch { return false; } }) : [/couldn't be saved/.test(w({ scope: "global", description: `Without ${f}` }).warn ?? "") ? false : "no word of it"];
+    if (got.some((x) => x !== false)) bad.push([f, "written", got]);
+    if (existsSync(at)) { bad.push([f, "begun anew"]); rmSync(at, { recursive: true }); }
+    renameSync(aside, at);
+  }
+  ok(!bad.length, "a folder gone while the host runs: what would be written there is refused or said, and nothing is begun anew in its place", bad);
+  w({ scope: "global", description: "Back" });
+  const after = start(d), extra = (n) => /^(Without|Back)/.test(n.description);
+  ok(JSON.stringify(JSON.parse(state(after)).filter((n) => !/^(Without|Back|Nowhere)/.test(n[1]))) === was && after.memory.all().filter(extra).length === 3 && !after.memory.all().some((n) => n.description === "Nowhere") && readdirSync(join(d, "global", "records")).length === records + 3, "…and once it's back everything is there, with what waited for it", [after.memory.all().filter(extra).map((n) => n.description), readdirSync(join(d, "global", "records")).length - records]);
 }
 
 // ================= what isn't in a record

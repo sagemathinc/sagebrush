@@ -10,7 +10,7 @@
 //   - not a state file (bad JSON, no "v"): refused the same way; never overwritten.
 // Writing one: to a temporary file beside it (mode 0600), flushed to disk, then renamed over it, then the folder flushed.
 // The prototype's files had no version; a format names its unversioned form as version 0 with a migration from it.
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -76,13 +76,21 @@ export function writeState<T>(path: string, f: StateFormat<T>, data: T): void {
   writeFileAtomic(path, JSON.stringify({ v: f.version, data }));
 }
 
+/** The folders that weren't there and couldn't be made as the host started: only these are made later. One that was there
+ *  and is gone (its disk is away) stays an error, or the host would go on in an empty one. */
+const unmade = new Set<string>();
 /** A folder the host keeps something in, made as it starts if there's none. A disk with no room for one (full, or not to be
  *  written) doesn't stop the host: there's nothing in it to read, and the first file written there makes it. */
 export function openFolder(dir: string, log: (s: string) => void = () => {}): void {
-  try { mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { if (!["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"].includes(String((e as { code?: string }).code))) throw e; log(`[host] ${dir} can't be made (${(e as Error).message}): made when there's something to write in it, if it can be by then`); }
+  try { mkdirSync(dir, { recursive: true, mode: 0o700 }); }
+  catch (e) {
+    if (!["ENOSPC", "EDQUOT", "EROFS", "EACCES", "EPERM"].includes(String((e as { code?: string }).code)) || isThere(dir)) throw e;
+    for (let d = dir; !isThere(d); d = dirname(d)) unmade.add(d);
+    log(`[host] ${dir} can't be made (${(e as Error).message}): made when there's something to write in it, if it can be by then`);
+  }
 }
 /** The files in it: none where it couldn't be made. */
-export const filesIn = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : []);
+export const filesIn = (dir: string): string[] => (unmade.has(dir) && !isThere(dir) ? [] : readdirSync(dir));
 
 /** Write a text file atomically, as a state file is written (mode 0600, every byte, flushed, renamed in, the folder
  *  flushed): a crash leaves the old file or the new one, never a part. */
@@ -90,7 +98,9 @@ export function writeFileAtomic(path: string, text: string): void {
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   let fd: number;
   // (its folder couldn't be made as the host started, for want of room: now, maybe)
-  try { fd = openSync(tmp, "wx", 0o600); } catch (e) { if ((e as { code?: string }).code !== "ENOENT") throw e; mkdirSync(dirname(path), { recursive: true, mode: 0o700 }); fd = openSync(tmp, "wx", 0o600); }
+  const dir = dirname(path);
+  try { fd = openSync(tmp, "wx", 0o600); } catch (e) { if ((e as { code?: string }).code !== "ENOENT" || !unmade.has(dir)) throw e; mkdirSync(dir, { recursive: true, mode: 0o700 }); fd = openSync(tmp, "wx", 0o600); }
+  unmade.delete(dir);
   // (every byte written before the rename: a short write (a full disk, a file-size limit) fails, never installs a part)
   const bytes = Buffer.from(text, "utf8");
   try {
