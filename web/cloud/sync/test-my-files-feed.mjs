@@ -270,6 +270,16 @@ try {
       const how = await a.ev(`nbSave("/page.ipynb", ${J(code)})`);
       ok(how.no === null && how.told === 0 && how.same && (await until(code)), "7: …saved by its page, its entry as it was: in the other browser a moment later, the timed looks off", { how, b: await b.ev(`nbCode("/page.ipynb")`), a: await a.ev(`mf.view`) });
     }
+    // (one of its reads slow, the count's say: the sync's own, meanwhile, doesn't take what was known before the save)
+    const reads = await a.ev(`(async () => {
+      const f = mf.sync.files, c = ws.contents, sha = () => f.sha("page.ipynb"), before = await sha();
+      let held = false; ws.contents = async function (e, ...x) { const r = await c.call(this, e, ...x); if (e.path === "/page.ipynb" && !held) { held = true; await new Promise((g) => (window.goOn = g)); } return r; };
+      await nbSave("/page.ipynb", "33"); await new Promise((r) => setTimeout(r, 50));
+      const one = sha(), two = await Promise.race([sha(), new Promise((r) => setTimeout(r, 1000, "waits"))]);
+      goOn(); delete ws.contents;
+      return { new: (await one) !== before, same: two === (await one) };
+    })()`);
+    ok(J(reads) === J({ new: true, same: true }) && (await until("33")), "7: …saved while it's being read for the count: the sync sends what was saved", reads);
     // (that channel not there: found by the timed look, the feed up)
     await load(a, 0, "&pull=500&deaf");
     await a.until(`saved() && up()`);
