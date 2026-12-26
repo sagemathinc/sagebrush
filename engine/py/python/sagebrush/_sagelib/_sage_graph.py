@@ -2,6 +2,8 @@
 DiGraph({0: {1: 2}}), graphs.CycleGraph(5), ...; vertices, edges with
 labels, degrees, adjacency and Laplacian matrices, distances, connected
 components, printed as Sage prints them."""
+import cmath
+import itertools
 import math
 from fractions import Fraction
 
@@ -222,7 +224,7 @@ class _Clock:
                 self.tick()
 
 
-# ---------------------------------------------------------------- input
+# ---- input
 
 def _has_iter(x):
     # looks at the type only: nothing is started, nothing consumed
@@ -289,7 +291,7 @@ def _kind_of(data, directed, is_matrix, is_graph, is_networkx, is_igraph,
     raise ValueError("This input cannot be turned into a graph")
 
 
-# ------------------------------------------------------------ Laplacian
+# ---- Laplacian
 
 def _positions(order):
     index = {v: i for i, v in enumerate(order)}
@@ -394,9 +396,10 @@ def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
     p = q = 1 for a rational entry.  ``rational`` says whether every nonzero
     D[i] is the square of a rational number.
 
-    With ``bits``: returns {(i, j): Fraction}, each the true value rounded
-    once, to nearest with ties to even, to ``bits`` binary digits; the last
-    digit is not below 2^lowest if ``lowest`` is given (-1074 for doubles).
+    With ``bits``, where no D[i] is negative: returns {(i, j): Fraction}, each
+    the true value rounded once, to nearest with ties to even, to ``bits``
+    binary digits; the last digit is not below 2^lowest if ``lowest`` is given
+    (-1074 for doubles).
     """
     clock = _Clock(tick)
     diagonal = [Fraction(*_ratio(d)) for d in diagonal]
@@ -405,9 +408,7 @@ def _normalized_entries(diagonal, entries, bits=None, lowest=None, tick=None):
         for d in diagonal:
             clock()
             if d < 0:
-                raise NotImplementedError(
-                    "normalized Laplacian over the reals: a vertex has "
-                    "negative degree")
+                raise ValueError("a negative degree needs complex numbers")
         for (i, j), m in entries.items():
             clock()
             m = Fraction(*_ratio(m))
@@ -460,15 +461,120 @@ def _round_root(square, bits, lowest):
     return Fraction(k << e) if e >= 0 else Fraction(k, 1 << -e)
 
 
-def _storage(n, m, directed):
-    """'sparse' or 'dense' for an unweighted matrix; ``m``
-    counts all edges, also loops and parallel ones."""
-    if n > 256 and (20 if directed else 40) * m <= n * (n - 1):
-        return "sparse"
-    return "dense"
+def _normalized_parts(diagonal, entries, bits, lowest=None, tick=None):
+    """S (D -+ M) S as in _normalized_entries, over the complex numbers.
+
+    A number is a pair (real part, imaginary part) of ints or Fractions; S[i]
+    has the principal root of D[i].  Both parts of the result are the true
+    values rounded once.
+    """
+    clock = _Clock(tick)
+    one = (Fraction(1), Fraction(0))
+    pairs, result = [], {}
+    for x, y in diagonal:
+        clock()
+        pairs.append((Fraction(x), Fraction(y)) if x or y else one)
+    for (i, j), (x, y) in entries.items():
+        clock()
+        if (j, i) in result and entries[j, i] == (x, y):
+            result[i, j] = result[j, i]
+            continue
+        m, a, b = (Fraction(x), Fraction(y)), pairs[i], pairs[j]
+        if a == b:
+            result[i, j] = tuple(_round(x, bits, lowest) for x in _over(m, a))
+            continue
+        # the entry e = m / (sqrt(a) sqrt(b)) is one of the two roots of
+        # m^2 / (a b), and which of them is seen from approximate numbers
+        square = _over(_times(m, m), _times(a, b))
+        x, y = _principal_root(square, bits, lowest)
+        e = _direction(m) / (cmath.sqrt(_direction(a)) * cmath.sqrt(_direction(b)))
+        if (e * cmath.sqrt(_direction(square)).conjugate()).real < 0:
+            x, y = -x, -y
+        result[i, j] = x, y
+    return result
 
 
-# -------------------------------------------------------- spanning trees
+def _times(a, b):
+    return a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]
+
+
+def _over(a, b):
+    x, y = _times(a, (b[0], -b[1]))
+    size = Fraction(b[0] * b[0] + b[1] * b[1])
+    return x / size, y / size
+
+
+def _direction(z):
+    """z divided by its larger part: a complex float, the sign of a part that
+    is too small for a float kept."""
+    size = max(abs(z[0]), abs(z[1])) or 1
+    x, y = (math.copysign(float(abs(t) / size), 1 if t >= 0 else -1) for t in z)
+    return complex(x, y)
+
+
+def _round(x, bits, lowest):
+    size = _round_root(x * x, bits, lowest)
+    return -size if x < 0 else size
+
+
+def _principal_root(z, bits, lowest):
+    """The root of z with real part > 0, or 0 and imaginary part >= 0; each
+    part rounded once.
+
+    The squares of the parts are (h + x) / 2 and (h - x) / 2, h = abs(z).  If
+    h is not rational, neither are these, so no part is halfway between two
+    numbers, and close enough bounds of h decide.
+    """
+    x, y = z
+    a, b = (x * x + y * y).as_integer_ratio()
+    p, q = math.isqrt(a), math.isqrt(b)
+    if p * p == a and q * q == b:
+        h = Fraction(p, q)
+        u, v = _round_root((h + x) / 2, bits, lowest), _round_root((h - x) / 2, bits, lowest)
+    else:
+        more = 2 * bits + 64
+        while True:
+            # low <= h < low + step, step being h / 2^more or less
+            s = max(more - (a.bit_length() - b.bit_length()) // 2 + 1, 0)
+            low, step = Fraction(math.isqrt((a << 2 * s) // b), 1 << s), Fraction(1, 1 << s)
+            bounds = [[_round_root(max((h + t) / 2, 0), bits, lowest) for h in (low, low + step)] for t in (x, -x)]
+            if all(low == high for low, high in bounds):
+                (u, _), (v, _) = bounds
+                break
+            more *= 2
+    return u, -v if y < 0 else v
+
+
+def _complex_determinant(rows, tick=None):
+    """The determinant of a square matrix of pairs (real part, imaginary
+    part) of integers, as such a pair: elimination without fractions, where
+    the division by the last pivot leaves no remainder."""
+    rows = [list(row) for row in rows]
+    n = len(rows)
+    clock = _Clock(tick)
+    sign, (p, q) = 1, (1, 0)
+    for k in range(n):
+        at = next((i for i in range(k, n) if rows[i][k] != (0, 0)), None)
+        if at is None:
+            return 0, 0
+        if at != k:
+            rows[k], rows[at] = rows[at], rows[k]
+            sign = -sign
+        top, size = rows[k], p * p + q * q
+        a, b = top[k]
+        for row in rows[k + 1:]:
+            clock(n - k)
+            c, d = row[k]
+            for j in range(k + 1, n):
+                (x, y), (u, v) = row[j], top[j]
+                s = a * x - b * y - c * u + d * v
+                t = a * y + b * x - c * v - d * u
+                row[j] = (s * p + t * q) // size, (t * p - s * q) // size
+        p, q = a, b
+    return sign * p, sign * q
+
+
+# ---- spanning trees
 
 def _ratio(x):
     """Numerator and positive denominator of an integer, fraction or float."""
@@ -679,6 +785,35 @@ def _into_real(R, x, bits):
     return R(-size.numerator if x < 0 else size.numerator) / R(size.denominator)
 
 
+def _parts(x):
+    """The two parts of an element of a field of complex numbers, exactly."""
+    return _exact(x.real()), _exact(x.imag())
+
+
+def _into_complex(C, z, bits):
+    """A pair of ints or Fractions rounded once into C, a field of complex
+    numbers whose parts have the _real_bits given."""
+    sa = _sa()
+    R = sa.RDF if C is sa.CDF else sa.RealField(bits[0])
+    return C(*(_into_real(R, x, bits) for x in z))
+
+
+def _converted(ring, w):
+    """w as an element of ring. An integer modulo n goes by its least
+    representative, if the ring has characteristic 0; so does a constant of
+    another finite field, into RealField() and ComplexField()."""
+    try:
+        return ring(w)
+    except TypeError:
+        sa, source = _sa(), _sa().parent(w)
+        if (not _characteristic(source) or _characteristic(ring) or _kind(w) in ("Polynomial", "MPolynomial")
+                or ring in (sa.SR, getattr(sa, "AA", None), getattr(sa, "QQbar", None))):
+            raise
+        if source.order() != _characteristic(source) and (_real_bits(ring) or _complex_bits(ring) or (0, 0))[1] is not None:
+            raise
+        return ring(sa.ZZ(w))
+
+
 def _weighted_edges(graph, order, weighted, base_ring=None, **given):
     """(ring, number of rows, whether they are arcs, [(i, j, weight)]), i and
     j being places in order: an undirected edge once, parallel edges together.
@@ -705,7 +840,7 @@ def _weighted_edges(graph, order, weighted, base_ring=None, **given):
         n, arcs = weights.nrows(), True
         edges = [(i, j, weights[i, j]) for i in range(n) for j in range(n) if weights[i, j]]
     if base_ring is not None:
-        edges = [(i, j, base_ring(w)) for i, j, w in edges]
+        edges = [(i, j, _converted(base_ring, w)) for i, j, w in edges]
     return ring, n, arcs, edges
 
 
@@ -729,6 +864,9 @@ def _residue_root(d, n):
     """The least r >= 0 with r^2 = d modulo n, or None: for a prime n by the
     method of Tonelli and Shanks, else by trying."""
     d %= n
+    r = math.isqrt(d)
+    if r * r == d:
+        return r  # (a lesser one would have a square less than d)
     if not _is_prime(n):
         if n > 10 ** 6:
             raise NotImplementedError("square roots modulo %d, which is no prime" % n)
@@ -753,21 +891,47 @@ def _residue_root(d, n):
     return min(r, n - r)
 
 
-def _field_root(field, d):
-    """The square root of d in a finite field that is not a prime field: of
-    the two, the one that is a lower power of the generator."""
+def _root_generator(field):
+    """A generator of the multiplicative group of a field with p^k elements:
+    z, the field's generator, if it is one, else the first of z^e + c z^j, by
+    j, e and c, and then of z^e + c z + c'. The numbers c go through the
+    powers of the least primitive root modulo p. (Found from Sage's printed
+    square roots.) None if there is none among them."""
+    p, q, z = int(field.characteristic()), int(field.order()), field.gen()
+
+    def generates(x, order):
+        return all(not x ** (order // l) == 1 for l in range(2, order + 1) if order % l == 0 and _is_prime(l))
+    if generates(z, q - 1):
+        return z
+    k = next(k for k in range(1, q) if p ** k == q)
+    c = next(c for c in range(1, p) if generates(field(c), p - 1))
+    c = [field(pow(c, i, p)) for i in range(1, p)]
+    candidates = itertools.chain(
+        (z ** e + a * z ** j for j in range(k - 1) for e in range(j + 1, k) for a in c),
+        (z ** e + a * z + b for e in range(2, k) for a in c for b in c))
+    return next((x for x in candidates if not x == 0 and generates(x, q - 1)), None)
+
+
+def _field_roots(field, numbers):
+    """The square roots of the numbers in a finite field that is not a prime
+    field: of the two, the lower power of _root_generator(field)."""
     q = int(field.order())
     if q % 2 == 0:
-        return d ** (q // 2)
-    if not d ** ((q - 1) // 2) == 1:
-        raise ValueError("%s must be a perfect square" % (d,))
-    if q < 65536:
-        a, r = field.gen(), field(1)
-        for _ in range((q - 1) // 2):
-            if r * r == d:
-                return r
-            r = r * a
-    return d.sqrt()
+        return [d ** (q // 2) for d in numbers]
+    for d in numbers:
+        if not d == 0 and not d ** ((q - 1) // 2) == 1:
+            raise ValueError("%s must be a perfect square" % (d,))
+    g = _root_generator(field) if q < 65536 else None
+    if g is None:
+        return [d.sqrt() for d in numbers]
+    roots = {d: d for d in numbers if d == 0}
+    r, square, step, missing = field(1), field(1), g * g, {d for d in numbers if not d == 0}
+    while missing:
+        if square in missing:
+            missing.remove(square)
+            roots[square] = r
+        r, square = r * g, square * step
+    return [roots[d] for d in numbers]
 
 
 def _number_root(field, d):
@@ -862,7 +1026,7 @@ def _ring_root(ring, d):
     if _characteristic(ring) and kind not in ("Polynomial", "MPolynomial"):
         n = int(_characteristic(ring))
         if ring.order() != n:
-            return _field_root(ring, d)
+            return _field_roots(ring, [d])[0]
         r = _residue_root(int(d), n)
         return None if r is None else ring(r)
     if kind == "NumberFieldElement":
@@ -953,15 +1117,70 @@ def _divided(ring, roots, entries, degrees=None):
 
 
 def _complex_bits(R):
-    """The binary digits of a field of floating-point complex numbers, else None."""
+    """The _real_bits of the parts, if R is a field of floating-point complex
+    numbers; else None."""
     sa = _sa()
     if R is getattr(sa, "CDF", _NO_DEFAULT_WEIGHT):
-        return 53
+        return 53, -1074
     try:
         bits = int(R.precision())
-        return bits if R == sa.ComplexField(bits) else None
+        return (bits, None) if R == sa.ComplexField(bits) else None
     except (AttributeError, TypeError, ValueError, OverflowError, NotImplementedError):
         return None
+
+
+def _laplacian_parts(n, edges, arcs, indegree=True, signless=False):
+    """_laplacian_entries() for weights that are _parts()."""
+    (x, a), (y, b) = (_laplacian_entries(range(n), [(i, j, w[k]) for i, j, w in edges], arcs, indegree, signless) for k in (0, 1))
+    return list(zip(x, y)), {at: (a.get(at, 0), b.get(at, 0)) for at in dict.fromkeys([*a, *b])}
+
+
+def _determinant(ring, n, entries, size):
+    """The determinant of the n x n matrix over ring with the entries
+    {(i, j): x}, or if size is true its absolute value; rounded once over
+    real and complex numbers."""
+    sa = _sa()
+    bits, parts = _real_bits(ring), _complex_bits(ring)
+    if parts is None and bits is None and ring is not sa.ZZ and ring is not sa.QQ:
+        total = _filled(ring, n, entries).determinant() if n else ring(1)
+        order = ring.order() if _characteristic(ring) and _kind(total) not in ("Polynomial", "MPolynomial") else 0
+        if n and order == _characteristic(ring) != 0 and not _is_prime(int(order)):
+            raise TypeError("spanning trees with weights in %s" % (ring,))  # (as in Sage)
+        if not size:
+            return total
+        message = "the trees of a weighted digraph are counted by an absolute value, and %s has none" % (ring,)
+        if _kind(total) in ("Polynomial", "MPolynomial") or _is_fraction(total):
+            raise TypeError(message)
+        if _characteristic(ring):
+            raise (ArithmeticError if order == _characteristic(ring) and _is_prime(int(order)) else TypeError)(message)
+        try:
+            return abs(total)
+        except AttributeError:
+            raise TypeError(message) from None
+    # (each row times a common denominator)
+    common, rows = [1] * n, [[(0, 0)] * n for _ in range(n)]
+    for (i, j), x in entries.items():
+        x = (_exact(x), 0) if parts is None else x if isinstance(x, tuple) else _parts(x)
+        rows[i][j] = x
+        common[i] = math.lcm(common[i], *(Fraction(t).denominator for t in x))
+    divisor = math.prod(common)
+    if divisor.bit_length() > 10 ** 7:
+        raise NotImplementedError("the weights' denominators are too large")
+    rows = [[(int(x * c), int(y * c)) for x, y in row] for c, row in zip(common, rows)]
+    if parts is not None and size:
+        # (the square of the absolute value is the determinant of the real
+        # matrix that acts on the two parts)
+        double = [[x for x, _ in row] + [-y for _, y in row] for row in rows] + [[y for _, y in row] + [x for x, _ in row] for row in rows]
+        square = int(sa.matrix(sa.ZZ, double).determinant()) if n else 1
+        R = sa.RDF if ring is sa.CDF else sa.RealField(parts[0])
+        return _into_real(R, _round_root(Fraction(square, divisor ** 2), *parts), parts)
+    if parts is not None:
+        return _into_complex(ring, [Fraction(x, divisor) for x in _complex_determinant(rows)], parts)
+    total = Fraction(int(sa.matrix(sa.ZZ, [[x for x, _ in row] for row in rows]).determinant()) if n else 1, divisor)
+    total = abs(total) if size else total
+    if bits is not None:
+        return _into_real(ring, total, bits)
+    return sa.Integer(int(total)) if ring is sa.ZZ else _rational(total)
 
 
 def _normalized_residues(ring, diagonal, entries):
@@ -970,6 +1189,8 @@ def _normalized_residues(ring, diagonal, entries):
     n = int(_characteristic(ring))
     degrees, roots, others = [int(d) % n for d in diagonal], [], set()
     for d in degrees:
+        if n > 10 ** 6 and math.gcd(d, n) not in (1, n) and math.isqrt(d) ** 2 != d:
+            raise ArithmeticError("%d has no inverse modulo %d" % (d, n))
         r = _residue_root(d, n) if d else 1
         if r is None:
             if math.gcd(d, n) > 1:
@@ -998,8 +1219,14 @@ def _normalized(ring, bits, diagonal, entries):
     """(ring, entries) of the normalized Laplacian matrix, from the result of
     _laplacian_entries; the ring is the one in which the square roots are."""
     sa = _sa()
+    if _complex_bits(ring):
+        entries = _normalized_parts(diagonal, entries, *bits)
+        return ring, {at: _into_complex(ring, x, bits) for at, x in entries.items()}
     some = next((d for d in diagonal if not d == 0), None)
     if bits is not None:
+        if any(d < 0 for d in diagonal):
+            ring = sa.CDF if ring is sa.RDF else sa.ComplexField(bits[0])
+            return _normalized(ring, bits, [(d, 0) for d in diagonal], {at: (x, 0) for at, x in entries.items()})
         entries = _normalized_entries(diagonal, entries, *bits)
         return ring, {at: _into_real(ring, x, bits) for at, x in entries.items()}
     if some is None:
@@ -1015,16 +1242,10 @@ def _normalized(ring, bits, diagonal, entries):
     polynomials = kind in ("Polynomial", "MPolynomial")
     if n and not polynomials and ring.order() == n:
         return _normalized_residues(ring, diagonal, entries)
-    digits = _complex_bits(ring)
-    if digits is not None:
-        # (with more digits, and rounded at the end)
-        more = sa.ComplexField(2 * digits + 64)
-        degrees = [more(d) for d in diagonal]
-        roots = [more(1) if d == 0 else d.sqrt() for d in degrees]
-        return ring, {at: ring(x) for at, x in _divided(more, roots, entries, degrees).items()}
     try:
         if n or polynomials or _is_fraction(some) or kind == "NumberFieldElement":
-            roots = [ring(1) if d == 0 else _ring_root(ring, d) for d in diagonal]
+            degrees = [ring(1) if d == 0 else d for d in diagonal]
+            roots = _field_roots(ring, degrees) if n and not polynomials else [_ring_root(ring, d) for d in degrees]
             if any(r is None for r in roots):
                 if n:
                     raise TypeError("no symbolic square roots over %s" % (ring,))
@@ -1201,9 +1422,11 @@ class GenericGraph:
                 # that leaves are the vertices; as in Sage there are no edges)
                 if loops is None:
                     self._loops = any(rule(v, v) for v in vertices)
-                    if immutable and not self._directed:
-                        vertices = ()
-                self.add_vertices(vertices)
+                if immutable and not self._directed:
+                    # (an immutable graph has its edges, and the vertices that are their ends)
+                    add_edges([(u, v) for u, v in itertools.combinations(vertices, 2) if rule(u, v)])
+                else:
+                    self.add_vertices(vertices)
             else:
                 self._from_rule(list(vertices), rule, immutable)
         elif format == "vertices_and_edges":
@@ -2481,19 +2704,24 @@ class GenericGraph:
         order = self._matrix_vertices(vertices)
         sa = _sa()
         ring, n, arcs, edges = _weighted_edges(self, order, weighted, base_ring, **given)
-        bits = _real_bits(ring)
-        if bits is not None or normalized and (ring is sa.ZZ or ring is sa.QQ):
+        bits, parts = _real_bits(ring), _complex_bits(ring)
+        if bits is not None or parts is not None or normalized and (ring is sa.ZZ or ring is sa.QQ):
             try:
-                edges = [(i, j, _exact(w)) for i, j, w in edges]
+                edges = [(i, j, _exact(w) if parts is None else _parts(w)) for i, j, w in edges]
+                bits = parts or bits
             except ValueError:
                 if normalized:
                     raise
-                bits = None  # (an infinity or NaN: summed in the ring)
-        diagonal, entries = _laplacian_entries(range(n), edges, arcs, indegree, signless)
+                bits = parts = None  # (an infinity or NaN: summed in the ring)
+        if parts is None:
+            diagonal, entries = _laplacian_entries(range(n), edges, arcs, indegree, signless)
+        else:
+            diagonal, entries = _laplacian_parts(n, edges, arcs, indegree, signless)
         if normalized:
             ring, entries = _normalized(ring, bits, diagonal, entries)
         elif bits is not None:
-            entries = {at: _into_real(ring, x, bits) for at, x in entries.items()}
+            into = _into_real if parts is None else _into_complex
+            entries = {at: into(ring, x, bits) for at, x in entries.items()}
         M = _filled(ring, n, entries)
         if immutable:
             M.set_immutable()
@@ -2536,6 +2764,22 @@ class GenericGraph:
             for label in (x for row in self._adj.values() for labels in row.values() for x in labels):
                 if type(label) in map(type, infinite) and label in infinite:
                     raise ValueError("a weight must be finite, got %r" % (label,))
+        method = self.kirchhoff_matrix
+        if getattr(method, "__func__", None) is not GenericGraph.kirchhoff_matrix:
+            # (a subclass has another matrix: the determinant without the first row and column; for a
+            # digraph that of the whole matrix with 1 more at the root, which is the same for our matrix)
+            M = method(vertices=order)
+            n, ring = M.nrows(), M.base_ring()
+            if n != M.ncols():
+                raise ValueError("the Laplacian matrix must be square")
+            entries = {(i, j): M[i, j] for i in range(n) for j in range(n)}
+            if self._directed:
+                if root >= n:
+                    raise IndexError("the Laplacian matrix has no row %d" % root)
+                entries[root, root] = entries[root, root] + 1
+            else:
+                n, entries = n - 1, {(i - 1, j - 1): x for (i, j), x in entries.items() if i and j}
+            return _determinant(ring, n, entries, self._directed)
         ring, n, arcs, edges = _weighted_edges(self, order, bool(self._weighted))
         bits = _real_bits(ring)
         if bits is not None or ring is sa.ZZ or ring is sa.QQ:
@@ -2551,26 +2795,12 @@ class GenericGraph:
             if bits is not None:
                 return _into_real(ring, total, bits)
             return sa.Integer(int(total)) if ring is sa.ZZ else _rational(total)
-        if n == 1:
-            total = ring(1)
+        if _complex_bits(ring):
+            entries = _laplacian_parts(n, [(i, j, _parts(w)) for i, j, w in edges], arcs)[1]
         else:
             entries = _laplacian_entries(range(n), [e for e in edges if e[0] != e[1]], arcs)[1]
-            entries = {(i - (i > root), j - (j > root)): x for (i, j), x in entries.items() if i != root and j != root}
-            total = _filled(ring, n - 1, entries).determinant()
-        order = ring.order() if _characteristic(ring) and _kind(total) not in ("Polynomial", "MPolynomial") else 0
-        if n > 1 and order == _characteristic(ring) != 0 and not _is_prime(int(order)):
-            raise TypeError("spanning trees with weights in %s" % (ring,))  # (as in Sage)
-        if not self._directed:
-            return total
-        message = "the trees of a weighted digraph are counted by an absolute value, and %s has none" % (ring,)
-        if _kind(total) in ("Polynomial", "MPolynomial") or _is_fraction(total):
-            raise TypeError(message)
-        if _characteristic(ring):
-            raise (ArithmeticError if order == _characteristic(ring) and _is_prime(int(order)) else TypeError)(message)
-        try:
-            return abs(total)
-        except AttributeError:
-            raise TypeError(message) from None
+        entries = {(i - (i > root), j - (j > root)): x for (i, j), x in entries.items() if i != root and j != root}
+        return _determinant(ring, n - 1, entries, self._directed)
 
     number_of_spanning_trees = spanning_trees_count
 
@@ -2736,7 +2966,19 @@ class GenericGraph:
         return data_structure == "dense" or sparse is not None and not sparse
 
     def copy(self, weighted=None, data_structure=None, sparse=None, immutable=None, hash_labels=None):
-        """(cut)"""
+        """A copy: immutable=True for one that cannot be changed (and has a
+        hash), False for one that can; by default, as the graph itself.
+        weighted=True makes the copy's labels its weights. (There is one
+        storage: of data_structure only 'static_sparse', an immutable graph,
+        changes anything.)
+
+        EXAMPLES::
+
+            sage: G = graphs.CycleGraph(4); H = G.copy(); H.add_edge(0, 2); G.size(), H.size()
+            (4, 5)
+            sage: Graph([(0, 1, 3)]).copy(weighted=True).spanning_trees_count()
+            3
+        """
         # (an immutable graph's weighted or hash_labels as it is already: no change, as in Sage)
         if self._immutable and weighted is not None and bool(weighted) == bool(self._weighted) and not self._weight_open:
             weighted = None

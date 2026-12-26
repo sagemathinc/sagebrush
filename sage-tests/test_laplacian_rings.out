@@ -80,3 +80,15 @@ digraph root ValueError
 ('input', 14) (Graph on 0 vertices, [], [], False, False, False)
 ('input', 15) IndexError
 ('input', 16) (Digraph on 2 vertices, [0, 1], [(0, 1, 2), (1, 0, 1)], False, False, True)
+1 6
+2 5
+3 11
+4 [(1, 1000000), (1000000, 1)]
+5 (1.0, 1.0)
+6 [(1.0, -1.0), (-1.0, 1.0)]
+6RR [(1.00000000000000, -1.00000000000000), (-1.00000000000000, 1.00000000000000)]
+7 [(4, -4), (-4, 4)]
+8 2.7021597764222976e+16
+9 ValueError
+10 3
+11 TypeError

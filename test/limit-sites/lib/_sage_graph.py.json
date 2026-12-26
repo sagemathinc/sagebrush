@@ -69,6 +69,10 @@
   "owner": "Sage graphs",
   "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
  },
+ "lib/_sage_graph.py :: _determinant :: raise NotImplementedError(\"the weights' denominators are too large\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
  "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
   "class": "none",
   "owner": "Sage graphs",
@@ -107,10 +111,6 @@
   "reason": "text or an except clause: a ring that isn't one of floating-point numbers or fractions is told apart, no size is limited"
  },
  "lib/_sage_graph.py :: _normalized :: raise NotImplementedError(\"the normalized Laplacian matrix over %s (%s)\" % (ring, e)) from None #0": {
-  "class": "coverage",
-  "owner": "Sage graphs"
- },
- "lib/_sage_graph.py :: _normalized_entries :: raise NotImplementedError( #0": {
   "class": "coverage",
   "owner": "Sage graphs"
  },
