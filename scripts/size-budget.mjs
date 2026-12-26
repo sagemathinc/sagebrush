@@ -30,6 +30,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packNames } from "./size-measure.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FILE = join(root, "size-budget.json");
@@ -48,10 +49,11 @@ export function measure(rootDir = root) {
   const latest = JSON.parse(readFileSync(join(dist, "engine", "latest.json"), "utf8"));
   const engine = join(dist, "engine", latest.id);
   const manifest = JSON.parse(readFileSync(join(engine, "manifest.json"), "utf8"));
+  const packs = packNames(engine, Object.keys(manifest.files));
   for (const [name, f] of Object.entries(manifest.files)) {
     // (lib/<group>.<kind>.<16 hex>.json -> lib/<group>.<kind>, summed; the zone data's files by count and bytes)
     const m = /^lib\/(.+)\.(src|pre)\.[0-9a-f]{16}\.json$/.exec(name);
-    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : `engine/${name}`;
+    const key = m ? `engine/lib/${m[1]}.${m[2]}` : name.startsWith("lib/tzdata/") ? "engine/lib/tzdata" : packs[name] ?? `engine/${name}`;
     const file = join(engine, name);
     out[key] = (out[key] ?? 0) + (existsSync(file) ? pathFreeSize(file, rootDir) : f.size);
   }

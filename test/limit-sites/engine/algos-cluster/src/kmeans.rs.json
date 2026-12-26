@@ -1,0 +1,12 @@
+{
+ "engine/algos-cluster/src/kmeans.rs :: with_points :: let [rows, columns, k, elkan, max_iter, tol] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-cluster/src/kmeans.rs :: with_points :: let options = Options { algorithm, max_iter: max_iter as u32, tol, center_columns: false, stop_on_equal_labels: true }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

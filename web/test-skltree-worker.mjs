@@ -4,10 +4,10 @@
 // first dataset fetches wasm/sagebrush-skltree.wasm by its URL and SHA-256 (__SAGEBRUSH_SKLTREE_URL__ and
 // _SHA256__), checks the copy there and gives the same answers as the built CLI in Node: the dataset's state, a
 // release, and the refusals (NaN outside the mask, a non-float32 X).  Then k-means and a
-// linkage, from wasm/sagebrush-algos.wasm.
+// linkage: the packs' index, their Python file and the module of their area (web/algos-chunk.mts), each by its SHA-256.
 //   bun web/build.ts, then node web/test-skltree-worker.mjs
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +51,10 @@ print("ward", hierarchy.ward(P).tolist())
 `;
 const want = execFileSync(process.execPath, [join(here, "..", "build", "cli", "pyjs.cjs"), "-c", PROGRAM], { encoding: "utf8" });
 
-const serve = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "inherit"] });
+// (what the server refuses: web/serve.py)
+const refused = join(tmp, "refused.json");
+writeFileSync(refused, "{}");
+const serve = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, SB_SERVE_OVERRIDES: refused } });
 const fails = [];
 const check = (ok, what) => {
   console.log((ok ? "ok   " : "FAIL ") + what);
@@ -117,6 +120,23 @@ try {
     setTimeout(() => { if (s.runs.has(id)) { s.runs.delete(id); res({ ...r.out, timeout: true }); } }, ${ms});
     s.w.postMessage({ id, code: ${JSON.stringify(code)} });
   })`, ms + 5000);
+  // (a file that can't be had is an error of the program's, which says so, and the next try works once it is there)
+  const algos = readdirSync(join(here, "dist", "lib", "algos"));
+  const roots = ["", ...readdirSync(join(here, "dist", "engine")).map((id) => `/engine/${id}`)];
+  const without = async (which, code) => {
+    const names = algos.filter((f) => f.endsWith(which)).flatMap((f) => roots.map((r) => `${r}/lib/algos/${f}`));
+    writeFileSync(refused, JSON.stringify(Object.fromEntries(names.map((f) => [f, { status: 404 }]))));
+    try {
+      return await run(code);
+    } finally {
+      writeFileSync(refused, "{}");
+    }
+  };
+  const caught = (code) => `try:\n    ${code}\nexcept Exception as e:\n    print(type(e).__name__, e)\n`;
+  const noIndex = await without(".json", caught("import _algos"));
+  check(noIndex.error === null && /^ImportError Could not fetch .*algos/.test(noIndex.stdout), `without the packs' index an ImportError (${JSON.stringify(noIndex).slice(0, 300)})`);
+  const noArea = await without(".wasm", `import numpy as np\nfrom sagebrush import kmeans\nP = np.eye(3)\n` + caught("kmeans.fit(P, P[:2])"));
+  check(noArea.error === null && /^RuntimeError Could not fetch .*algos/.test(noArea.stdout), `without an area's module a RuntimeError (${JSON.stringify(noArea).slice(0, 300)})`);
   const r = await run(PROGRAM);
   check(!r.timeout && r.error === null && r.stderr === "", `the program ran in the worker (${r.timeout ? "timed out" : r.error ?? "no error"}${r.stderr ? ": " + r.stderr.slice(-300) : ""})`);
   check(r.stdout.startsWith("imported 0\n"), "importing sagebrush.skltree made no instance");

@@ -175,13 +175,14 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
 
     def population_values(X):
         nonlocal begun
-        r = values(X)
+        r = values(X.reshape(len(X), n))  # (no rows come without their columns)
         begun = True
         return r
 
     begun = False
 
-    def violations(x):
+    def violations(X):
+        x = X.reshape(-1)
         return np.ascontiguousarray(np.concatenate([c.violation(x) for c in held]))
 
     def result(x, fun, nit, message, success, population, energies):
@@ -195,26 +196,36 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
                 r.success = False
         return r
 
-    def generation(x, fun, nit, nfev, convergence, population, energies):
+    go_on, enough = np.zeros(1), np.ones(1)
+
+    def generation(X):
+        # (one row: x, the least value, nit, nfev, the convergence, the energies and the population)
+        (fun, nit, _, convergence), nit = X[0, n:n + 4].tolist(), int(X[0, n + 1])
         if disp:
             print(f"differential_evolution step {nit}: f(x)= {np.float64(fun)}")
         if not callback:
-            return False
+            return go_on
+        x, energies, population = X[0, :n].copy(), X[0, n + 4:n + 4 + size].copy(), X[0, n + 4 + size:].reshape(size, n).copy()
         r = result(x, fun, nit, "in progress", True, population, energies)
         r.convergence = np.float64(convergence)
         try:
-            return bool(callback(r))
+            return enough if callback(r) else go_on
         except StopIteration:
-            return True
+            return enough
 
-    options = np.array([_MUTATIONS[strategy[:-3]], strategy.endswith("exp"), popsize, *factors, recombination, tol,
-                        atol, max(0, maxiter), -1, deferred, start, count], dtype=np.float64)
-    got = _algos.diffevol(np.ascontiguousarray(lo), np.ascontiguousarray(hi), options, members, size, x0,
-                          None if whole is None else whole.astype(np.uint32), gen, population_values, violations,
-                          generation if callback or disp else None)
+    # arrays: the ends of the box, a population in units of it, a start point, which variables are integers; numbers: the
+    # rows of MINIMIZE in engine/algos-optimize/src/diffevol.rs; gives x, five numbers, the population and its energies
+    got = _algos.call("optimize", "diffevol",
+                      (np.ascontiguousarray(lo), np.ascontiguousarray(hi), members, x0,
+                       None if whole is None else whole.astype(np.uint32)),
+                      (_MUTATIONS[strategy[:-3]], strategy.endswith("exp"), popsize, *factors, recombination, tol, atol,
+                       max(0, maxiter), -1, deferred, start, count, size, bool(callback or disp)),
+                      (population_values, violations, generation), gen)
     if type(got) is int:
         raise ValueError("differential_evolution: " + _ERRORS.get(got, "the kernel refused the problem"))
-    x, fun, nit, nfev, status, feasible, population, energies = got
+    x, numbers, population, energies = got
+    fun, nit, nfev, status, feasible = numbers.tolist()
+    nit = int(nit)
     message = (_status_message["success"] if status == 0 else _status_message["maxiter"] if status == 1
                else "callback function requested stop early")
     res = result(x, fun, nit, message, status == 0, population, energies)

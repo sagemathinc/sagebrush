@@ -84,80 +84,68 @@
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn alg_slot",
-   "hash": "f87f89b85b6e2d5d7ef3dda1511eea9c6f991cb9464ed971b49d57e494822986",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "fca91af1ddf7c5f48ecc63b1e432b93d2f65bc240ecedc3bb7386822bcf41043",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn alg_ptr",
-   "hash": "15ca252b3b3e0d52f18b404183a1b6c3155eb8ba2eab5b9b3e8fe53cb8bd29fd",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "78dfc267f83c818a4865c954211006b763302d3436115ac7f1577a2be5426a2f",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn alg_len",
-   "hash": "a944b83697cbcb23af14803502b0caaba586e8c2151517421b8c27071a157c9c",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "a02f439521a3ad9e46e360832d70ce94c3d11714524e75272474f5ca668a678a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/algo-host/src/lib.rs",
+   "item": "fn alg_kind",
+   "hash": "ebfe512d2c00034eef9c03aeb19797ee39f941ae2d99fa477db22eb7da8f0521",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn alg_clear",
    "hash": "8c475f3631b026b5b255f72e03c986168326a4cbb53da97a373486b7a5397913",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn algo_host",
-   "hash": "a1fb2150176bdccb1234e2b78d2e39fae2f6a8864262f27302d50cf26e896cd1",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item declares the host's callback (src/runtime/algos.ts, `algo_host`): it runs nothing itself. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "8f4cb1ecd4a0c37ee8d627fee209411c94df86e7ff8f68454714268c5a96c312",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item declares the host's callback (src/runtime/algos.ts, `algo_host`): it runs nothing itself. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn host",
-   "hash": "eb44b0292ec01bbb96516086634e5228fb381ebbd8abd52119f58fc527e39995",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. Its one unsafe operation is the call of the imported `algo_host` with the addresses of two live slices, `output` exclusively borrowed: the host reads `input` and writes `output` within the counts the caller derived from their lengths (src/runtime/algos.ts makes its views from them during the call only and keeps none), and cannot re-enter this instance, since every running call has its own. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "hash": "00e757ede919845240105c6706a8b7c673696bd33349c76ee58431f95eee77ea",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. Its one unsafe operation is the call of the imported `algo_host` with the addresses of two live slices, `output` exclusively borrowed: the host reads `input` and writes `output` within the counts the caller derived from their lengths (src/runtime/algos.ts makes its views from them around the caller's function, not across it, and keeps none). During the call it uses no export of this instance but alg_begin, which sets the heap's bound (an atomic of wasmheap) and touches neither slice; a kernel the caller's function runs has another instance. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn alg_begin",
    "hash": "f132b17f444e8fed0ee752a0e1766d86098f7f908e1d5e4fce6fbf42ad3ab295",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it sets or reads the bounded heap's bound and refusal through wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it sets or reads the bounded heap's bound and refusal through wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/algo-host/src/lib.rs",
    "item": "fn alg_last_refusal",
    "hash": "770c3bb14a0e8e47d4138af80fab32905a219c8f972ce4f57add5170aa6e8f39",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of sagebrush-algos's wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it sets or reads the bounded heap's bound and refusal through wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. algohost (deps: wasmheap, which has no workspace deps; part of the modules of the packs' areas, sagebrush-algos-*) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it sets or reads the bounded heap's bound and refusal through wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
-   "file": "engine/algos/src/learn.rs",
-   "item": "fn alg_kmeans",
-   "hash": "e2635326e0b22d9a4e4d91f1319582c3f62cfd373ba0e68b78ca33170ec94d3f",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos (deps: algohost, diffevol, kmeans and linkage, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots, and calls the safe entry points of the k-means kernel. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "file": "engine/algos-cluster/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-cluster (deps: algohost, kmeans and linkage, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
-   "file": "engine/algos/src/learn.rs",
-   "item": "fn alg_seeds",
-   "hash": "3aad4ea141e2761a9cac05c7e3f7f7d03e6b49c20d118135744060b1430e3adc",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos (deps: algohost, diffevol, kmeans and linkage, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots, and calls the safe entry points of the k-means kernel. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
-  },
-  {
-   "file": "engine/algos/src/scipy.rs",
-   "item": "fn alg_linkage",
-   "hash": "9260ed7a792b9dd261e006edaf2fb97d9a5b6ff1b4fc0a8c7b17e9611712f137",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos (deps: algohost, diffevol, kmeans and linkage, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots, and calls the safe entry points of the two kernels. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
-  },
-  {
-   "file": "engine/algos/src/scipy.rs",
-   "item": "fn alg_tree",
-   "hash": "5c657caa7f4c813a01cad297555132499e65c47f166421e4d5393dea36f844f9",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos (deps: algohost, diffevol, kmeans and linkage, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots, and calls the safe entry points of the two kernels. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
-  },
-  {
-   "file": "engine/algos/src/scipy.rs",
-   "item": "fn alg_diffevol",
-   "hash": "c9e05e5787ea254edfc1d0e376af6ffa589ae0f1ffa24197023c44ce893e2a16",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos (deps: algohost, diffevol, kmeans and linkage, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the instance's own table of slots, and calls the safe entry points of the two kernels. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "file": "engine/algos-optimize/src/lib.rs",
+   "item": "fn alg_entry",
+   "hash": "c256536eb4fead97025f8082633438642b3289388c1aad070cdd568bdc420a1c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-algos-optimize (deps: algohost, diffevol, none of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernels' wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it hands the module's constant table of kernels to algohost::entry, a safe function. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
    "file": "engine/arith/src/crt.rs",

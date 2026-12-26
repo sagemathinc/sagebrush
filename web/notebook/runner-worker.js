@@ -51,7 +51,7 @@ export function swControlled() {
 // (one reference to the define, so the build writes the list once: a `typeof` guard is a second reference, and the
 // bundler writes the whole list at each; unbuilt, as the unit test imports it, the name is undefined and throws)
 let RUNNER_FETCH;
-try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null }; }
+try { RUNNER_FETCH = __SB_RUNNER_FETCH__; } catch { RUNNER_FETCH = { files: [], tzIndex: null, algosIndex: null }; }
 
 /** The zone data's index (web/tzdata-chunks.mts), read by a closed grammar: the set of its packs' paths
  * (lib/tzdata/<sha>.tzif, each some zones' files), or null for anything else. Each bound is its own check (G-10 plan r2.3). */
@@ -84,6 +84,29 @@ export function parseTzIndex(bytes) {
     const v = o.zones[name];
     if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) return null;
     set.add(`lib/tzdata/${v}.tzif`);
+  }
+  return set;
+}
+
+/** The packs' index (web/algos-chunk.mts), read by a closed grammar: the set of the paths of the modules and of the Python
+ * files it lists (lib/algos/<sha256>.wasm and .json), or null for anything else. */
+export function parseAlgosIndex(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength > 1048576) return null;
+  let o;
+  try {
+    o = JSON.parse(new TextDecoder("utf-8").decode(bytes));
+  } catch {
+    return null;
+  }
+  const plain = (x) => x !== null && typeof x === "object" && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype;
+  if (!plain(o) || Object.keys(o).sort().join() !== "areas,code,format,python" || o.format !== "sagebrush-algos" || typeof o.code !== "string") return null;
+  const set = new Set();
+  for (const [list, name, type] of [[o.areas, /^[a-z][a-z0-9]{0,31}$/, "wasm"], [o.python, /^_packs\/[a-z_][a-z0-9_]{0,63}\.py$/, "json"]]) {
+    if (!plain(list) || Object.keys(list).length > 2000) return null;
+    for (const [k, v] of Object.entries(list)) {
+      if (!name.test(k) || typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) return null;
+      set.add(`lib/algos/${v}.${type}`);
+    }
   }
   return set;
 }
@@ -204,6 +227,7 @@ export class RunnerWorker {
     // data's, from the build, and the optional package set's the page pins; the files they list join `zones`)
     this.indexes = new Map();
     if (this.base && RUNNER_FETCH.tzIndex) this.indexes.set(new URL(RUNNER_FETCH.tzIndex.file, this.base).href, [RUNNER_FETCH.tzIndex.sha256, parseTzIndex]);
+    if (this.base && RUNNER_FETCH.algosIndex) this.indexes.set(new URL(RUNNER_FETCH.algosIndex.file, this.base).href, [RUNNER_FETCH.algosIndex.sha256, parseAlgosIndex]);
     this.zones = new Set();
     // (library files fetched before the interpreter asks for them, by URL: early)
     this.ahead = new Map();

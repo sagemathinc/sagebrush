@@ -426,7 +426,7 @@ adapts the FFT tutorial, its example plots and scipy.fft docstring examples.
 `lib/scipy/cluster/hierarchy.py` adapts SciPy 1.18.1's `scipy/cluster/hierarchy`
 (argument checks, messages, `ClusterNode` and the MATLAB conversions), and the kernel
 `engine/algo-linkage` its `_hierarchy.pyx`, `_structures.pxi` and
-`_hierarchy_distance_update.pxi`. `lib/scipy/_differentialevolution.py` and the kernel
+`_hierarchy_distance_update.pxi`. `lib/_packs/diffevol.py` and the kernel
 `engine/algo-diffevol` adapt `scipy/optimize/_differentialevolution.py`: the rules, the order
 of the random draws and of the floating-point operations. Each kernel's PROVENANCE.md names
 the functions; the licenses are in its folder.

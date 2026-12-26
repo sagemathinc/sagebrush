@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { withoutPlotlyNotice } from "./plotly-notices.mjs";
 import { withoutAgentsNotices } from "./agents-notices.mjs";
+import { algosSide } from "./algos-archive.mjs";
 import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
 import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
@@ -36,7 +37,8 @@ function denoCompile(flags, exe, launcher = false, entryText = null) {
     copyFileSync(bundle, join(dir, "pyjs.cjs"));
     copyFileSync(join(out, "sagebrush-latex.cjs"), join(dir, "sagebrush-latex.cjs"));
     copyFileSync(join(root, "packages", "sagebrush", "bin", "sagebrush.cjs"), join(dir, "sagebrush.cjs"));
-    flags = [...flags, "--include", join(dir, "pyjs.cjs"), "--include", join(dir, "sagebrush-latex.cjs")];
+    copyFileSync(join(out, packs.file), join(dir, packs.file));
+    flags = [...flags, "--include", join(dir, "pyjs.cjs"), "--include", join(dir, "sagebrush-latex.cjs"), "--include", join(dir, packs.file)];
   } else if (entryText !== null) writeFileSync(join(dir, "sagebrush.cjs"), entryText);
   else copyFileSync(bundle, join(dir, "sagebrush.cjs"));
   run("deno", ["compile", "--no-check", "--no-config", ...flags, "-o", exe, join(dir, "sagebrush.cjs")], { cwd: dir });
@@ -111,8 +113,7 @@ writeFileSync(join(out, "packages.gen.js"), packagesGenSource(packages));
 // and engine/nd's numerics
 // module, wasm/sagebrush-nd.wasm, at np.linalg.cholesky's first call:
 // src/runtime/nd.ts; and the decision-tree kernel, wasm/sagebrush-skltree.wasm, at the
-// first sagebrush.skltree.dataset, and the clustering and minimization kernels, wasm/sagebrush-algos.wasm, at their first call:
-// src/runtime/skltree.ts)
+// first sagebrush.skltree.dataset: src/runtime/skltree.ts)
 // (and nd's thread-pool helper, src/runtime/nd-helper.ts: the code each helper thread of nd.ts's pool runs, as a
 // worker_threads Worker; one copy)
 const ndHelper = execFileSync("bun", ["build", join(root, "src", "runtime", "nd-helper.ts"), "--target=node", "--format=esm", "--minify"], { cwd: root, encoding: "utf8" });
@@ -121,8 +122,14 @@ writeFileSync(join(out, "engine.gen.js"), `globalThis.__SAGEBRUSH_ENGINE__ = ${J
   `globalThis.__SAGEBRUSH_MP__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-mp.wasm")).toString("base64"))};\n` +
   `globalThis.__SAGEBRUSH_ND__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-nd.wasm")).toString("base64"))};\n` +
   `globalThis.__SAGEBRUSH_SKLTREE__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-skltree.wasm")).toString("base64"))};\n` +
-  `globalThis.__SAGEBRUSH_ALGOS__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-algos.wasm")).toString("base64"))};\n` +
   `globalThis.__SAGEBRUSH_ND_HELPER__ = ${JSON.stringify(ndHelper)};\n`);
+// The packs' modules (engine/algos-<area>), compressed, in a file beside the bundle, sagebrush-algos.bin, each read at the
+// first call of one of its kernels (src/runtime/algos-modules.ts); the bundle has only where each is and its SHA-256.  An
+// executable, which is one file, has that file's bytes in it (algosInline).
+const packs = algosSide(readFileSync(join(root, "wasm", "sagebrush-algos.wasm")));
+writeFileSync(join(out, packs.file), packs.blob);
+writeFileSync(join(out, "algos-side.gen.js"), `globalThis.__SAGEBRUSH_ALGOS_SIDE__ = ${JSON.stringify({ file: packs.file, areas: packs.areas })};\n`);
+const algosInline = `globalThis.__SAGEBRUSH_ALGOS_BIN__ = ${JSON.stringify(packs.blob.toString("base64"))};\n`;
 // The notebook page for `sagebrush notebook` (src/notebook.ts), from web/dist
 // (`bun web/build.ts`, which needs lib.gen.js: so on a fresh checkout run this
 // script, the web build, then this script again).  Python runs natively
@@ -190,7 +197,7 @@ try {
   // (no git: no links)
 }
 writeFileSync(join(out, "catalog.gen.js"), `globalThis.__SAGEBRUSH_CATALOG__ = ${JSON.stringify(JSON.stringify(catalog))};\nglobalThis.__SAGEBRUSH_COMMIT__ = ${JSON.stringify(commit)};\n`);
-writeFileSync(join(out, "entry.ts"), `import "./lib.gen.js";\nimport "./packages.gen.js";\nimport "./engine.gen.js";\nimport "./web.gen.js";\nimport "./web-side.gen.js";\nimport "./catalog.gen.js";\nimport "../../src/cli";\n`);
+writeFileSync(join(out, "entry.ts"), `import "./lib.gen.js";\nimport "./packages.gen.js";\nimport "./engine.gen.js";\nimport "./algos-side.gen.js";\nimport "./web.gen.js";\nimport "./web-side.gen.js";\nimport "./catalog.gen.js";\nimport "../../src/cli";\n`);
 
 // 2. One CommonJS file for Node 22+ and Bun.
 run("bun", ["build", join(out, "entry.ts"), "--target=node", "--format=cjs", "--minify-syntax", "--minify-whitespace",
@@ -221,21 +228,25 @@ writeFileSync(join(root, "packages", "sagebrush", "dist", "sagebrush.cjs"), read
 copyFileSync(join(out, "sagebrush-latex.cjs"), join(root, "packages", "sagebrush", "dist", "sagebrush-latex.cjs"));
 // (and the page's sidecar beside it, part of the release artifact: the npm package's files list has it)
 writeSidecar(join(root, "packages", "sagebrush", "dist", SIDE_FILE), side);
+copyFileSync(join(out, packs.file), join(root, "packages", "sagebrush", "dist", packs.file));
 // (checked on the files as they ship: whatever is added to them later must go through asciiSource too)
 for (const f of [bundle, join(out, "sagebrush-latex.cjs"), join(root, "packages", "sagebrush", "dist", "sagebrush.cjs")]) if (/[^\x00-\x7f]/.test(readFileSync(f, "utf8"))) throw new Error(`build-cli: ${f} has a character outside ASCII: each start would read all of it as two-byte text (scripts/ascii-source.mjs)`);
 console.log(`bundle: ${bundle} (${(statSync(bundle).size / 1e6).toFixed(2)} MB, ${Object.keys(lib).length} library files); sagebrush-latex.cjs ${(statSync(join(out, "sagebrush-latex.cjs")).size / 1e6).toFixed(2)} MB`);
 
 // 3a. Node single executable application (node --build-sea, Node >= 25.5).
 if (process.argv.includes("--sea")) {
-  const cfg = join(out, "sea-config.json");
-  writeFileSync(cfg, JSON.stringify({ main: bundle, output: join(out, "pyjs-node"), disableExperimentalSEAWarning: true, useCodeCache: true }));
+  const cfg = join(out, "sea-config.json"), one = join(out, "pyjs-one.cjs");
+  writeFileSync(one, algosInline + readFileSync(bundle, "utf8").replace(/^#!.*\n/, ""));
+  writeFileSync(cfg, JSON.stringify({ main: one, output: join(out, "pyjs-node"), disableExperimentalSEAWarning: true, useCodeCache: true }));
   run(process.execPath, ["--build-sea", cfg]);
   console.log(`node SEA: ${join(out, "pyjs-node")} (${(statSync(join(out, "pyjs-node")).size / 1e6).toFixed(1)} MB)`);
 }
 
 // 3b. Bun single-file executable.
 if (process.argv.includes("--bun")) {
-  run("bun", ["build", join(out, "entry.ts"), "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
+  writeFileSync(join(out, "algos-inline.gen.js"), algosInline);
+  writeFileSync(join(out, "entry-one.ts"), `import "./algos-inline.gen.js";\nimport "./entry";\n`);
+  run("bun", ["build", join(out, "entry-one.ts"), "--compile", "--no-compile-autoload-bunfig", "--no-compile-autoload-dotenv", "--minify", "--bytecode", "--outfile", join(out, "pyjs-bun")]);
   console.log(`bun executable: ${join(out, "pyjs-bun")} (${(statSync(join(out, "pyjs-bun")).size / 1e6).toFixed(1)} MB)`);
 }
 
@@ -257,7 +268,7 @@ if (process.argv.includes("--deno")) {
 // refuses reads as unset), and --no-prompt plus those grants, nothing more.
 if (process.argv.includes("--sandbox")) {
   const target = process.argv.find((a) => a.startsWith("--target="));
-  const sb = sandboxEntry({ bundleText: readFileSync(bundle, "utf8"), allow: process.env.PYJS_SANDBOX_ALLOW ?? "", target });
+  const sb = sandboxEntry({ bundleText: algosInline + readFileSync(bundle, "utf8").replace(/^#!.*\n/, ""), allow: process.env.PYJS_SANDBOX_ALLOW ?? "", target });
   const exe = denoCompile(sb.flags, join(out, "pyjs-sandbox" + (target ? "-" + target.slice(9) : "")), false, sb.entryText);
   const grants = sb.flags.slice(1, target ? -1 : undefined);
   console.log(`sandbox executable: ${exe} (${(statSync(exe).size / 1e6).toFixed(1)} MB)${grants.length ? " grants: " + grants.join(" ") : ""}`);

@@ -143,9 +143,9 @@ const luRec = libChunks({ "core.py": "", "_matlab.py": "", "_matlab_lu.py": "" }
 ok(luRec.manifest.files["_matlab_lu.py"] === "matlab", "a start that compiled _matlab_lu keeps it in its own group (the recordings first)");
 // (scipy.interpolate with _bsplines and _fitpack: mod-scipy-interpolate; root's and least_squares' solvers, _minpack
 // and _lsq: mod-scipy-minpack; sources only, fetched by no start; scipy's other files stay in mod-scipy)
-const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n", "scipy/_differentialevolution.py": "D = 1\n" },
+const spi = libChunks({ "core.py": "", "scipy/__init__.py": "", "scipy/interpolate.py": "I = 1\n", "scipy/_bsplines.py": "B = 1\n", "scipy/_fitpack.py": "F = 1\n", "scipy/_minpack.py": "M = 1\n", "scipy/_lsq.py": "L = 1\n", "scipy/_lsq_extra.py": "", "scipy/optimize.py": "", "scipy/cluster/__init__.py": "", "scipy/cluster/hierarchy.py": "H = 1\n" },
   { py: rec({ "py|core": mod("core.py") }) }, "b");
-for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]], ["mod-scipy-diffevol", ["scipy/_differentialevolution.py"]]]) {
+for (const [group, files] of [["mod-scipy-interpolate", ["scipy/_bsplines.py", "scipy/_fitpack.py", "scipy/interpolate.py"]], ["mod-scipy-minpack", ["scipy/_lsq.py", "scipy/_minpack.py"]], ["mod-scipy-cluster", ["scipy/cluster/__init__.py", "scipy/cluster/hierarchy.py"]]]) {
   const c = spi.manifest.chunks[group];
   ok(c?.src && !c.pre && Object.values(spi.manifest.modes).every((g) => !g.includes(group)), group + ": sources only, and no mode's start fetches it");
   ok(JSON.stringify(Object.keys(JSON.parse(spi.chunks.get(c.src.file).toString()).files).sort()) === JSON.stringify(files), "its chunk holds exactly " + files.join(", "));

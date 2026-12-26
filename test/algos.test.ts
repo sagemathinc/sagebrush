@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// The clustering and minimization kernels (engine/algo-* through src/runtime/algos.ts, the builtin `_algos`):
+// The packs' kernels (engine/algos-<area> through src/runtime/algos.ts, the builtin `_algos`), by the first ones:
 // scipy.cluster.hierarchy, differential_evolution and sagebrush.kmeans.  The values against SciPy (the programs of
 // scipy-tests/, pinned here for jobs without a SciPy), and in process what those can't show: the module is made only
 // at the first call, a call inside a call has its own instance, Stop, an exception in the minimized function, and
@@ -20,7 +20,9 @@ c.R.importModule("sys").path.push(c.libDir());
 // (`polled` is called at every callback of a kernel, whichever test made its instance)
 let polled = () => {};
 const S = require(DIST + "/src/runtime/skltree.js"), algoInstance = S.algoInstance;
-S.algoInstance = (of: any, who: string, host: any) => algoInstance(of, who, (...a: number[]) => (polled(), host(...a)));
+S.algoInstance = (of: any, host: any) => algoInstance(of, (...a: number[]) => (polled(), host(...a)));
+
+const CLUSTER = S.algoModule("cluster");
 
 const SETUP = [
   "import numpy as np",
@@ -79,7 +81,7 @@ assert held() == (0, 0), held()
 
 test("the decision trees' module has its own instances and bound; a bound that memory doesn't change is said to be fixed", () => {
   run(`hierarchy.linkage(np.zeros((3000, 1)) + np.arange(3000.0)[:, None], "ward")`);
-  const large = S.ALGOS.algos;
+  const large = CLUSTER.held.bytes;
   assert.ok(large > 30e6, `${large}`);
   run(`
 _skltree._test_bound(${large})
@@ -91,7 +93,8 @@ try:
 finally:
     _skltree._test_bound(None)
 `);
-  assert.ok(S.ALGOS.algos === large && S.SKLTREE.algos === 0, `${S.ALGOS.algos} ${S.SKLTREE.algos}`);
+  // (the refusal gave back what the other modules' idle instances held)
+  assert.ok(CLUSTER.held.bytes > 30e6 && CLUSTER.held.bytes <= large && S.SKLTREE.held.bytes === 0, `${CLUSTER.held.bytes} ${S.SKLTREE.held.bytes}`);
 });
 
 test("a function that itself minimizes and clusters: each call has an instance of its own, and is run in it again", () => {
@@ -148,6 +151,10 @@ for again in range(20):
     # (and what they leave is used again)
     assert run(1, []).nfev == 1
 assert held() == (0, 0), held()
+# (the arrays the outer calls hold count too: the three modules alone would fit in here)
+_skltree._test_bound(32 * MB)
+raises(MemoryError, lambda: run(3, []))
+assert run(2, []).nfev == 1
 _skltree._test_bound(64 * MB)
 assert run(4, []).nfev == 1
 print("ok")
@@ -183,6 +190,7 @@ assert differential_evolution(bowl, box, rng=1).success
   let armed = true;
   A.copyIn = (dst: any, src: any) => {
     copy(dst, src);
+    if (dst.length < 100) return; // (the call's numbers)
     if (armed) requestCtrlC();
     armed = false;
   };
@@ -312,7 +320,7 @@ for m in set(sizes):
     Z[m] = np.zeros((m - 1, 4))
     Z[m][:, 0] = np.r_[0, m + np.arange(m - 2)]; Z[m][:, 1] = 1 + np.arange(m - 1); Z[m][:, 2] = 1 + np.arange(m - 1); Z[m][:, 3] = 2 + np.arange(m - 1)
 call = lambda n: ${call}
-_skltree._test_bound(int((${S.ALGOS.start + 4 * 65536} + ${need}) / 0.9))
+_skltree._test_bound(int((${CLUSTER.start + 4 * 65536} + ${need}) / 0.9))
 got, retired = [call(m).tolist() for m in sizes], held()[1]
 _skltree._test_bound(None)
 print(got == [call(m).tolist() for m in sizes], retired)
@@ -346,22 +354,23 @@ function capped(pages: number, code: string): string {
   try {
     writeFileSync(join(dir, "cap.cjs"), `
 const { readFileSync } = require("fs");
-{
-  const key = "ALGOS", file = "sagebrush-algos.wasm";
-  const b = readFileSync(${JSON.stringify(join(root, "wasm"))} + "/" + file);
-  const leb = (i) => { let r = 0, s = 0, x; do { x = b[i++]; r += (x & 127) * 2 ** s; s += 7; } while (x & 128); return [r, i]; };
-  const enc = (n) => { const o = []; do { const x = n % 128; n = Math.floor(n / 128); o.push(n ? x | 128 : x); } while (n); return o; };
+const { algosParts, packAlgos } = require(${JSON.stringify(join(root, "scripts/algos-archive.mjs"))});
+const leb = (b, i) => { let r = 0, s = 0, x; do { x = b[i++]; r += (x & 127) * 2 ** s; s += 7; } while (x & 128); return [r, i]; };
+const enc = (n) => { const o = []; do { const x = n % 128; n = Math.floor(n / 128); o.push(n ? x | 128 : x); } while (n); return o; };
+const capped = (b) => {
   for (let i = 8; i < b.length; ) {
-    const id = b[i], [size, at] = leb(i + 1);
+    const id = b[i], [size, at] = leb(b, i + 1);
     if (id === 5) {
       if (b[at] !== 1 || b[at + 1] !== 0) throw new Error("the memory section");
-      const section = [1, 1, ...enc(leb(at + 2)[0]), ...enc(${pages})];
-      globalThis["__SAGEBRUSH_" + key + "__"] = Buffer.concat([b.subarray(0, i), Buffer.from([5, section.length, ...section]), b.subarray(at + size)]).toString("base64");
-      break;
+      const section = [1, 1, ...enc(leb(b, at + 2)[0]), ...enc(${pages})];
+      return Buffer.concat([b.subarray(0, i), Buffer.from([5, section.length, ...section]), b.subarray(at + size)]);
     }
     i = at + size;
   }
-}`);
+};
+const parts = Object.entries(algosParts(readFileSync(${JSON.stringify(join(root, "wasm/sagebrush-algos.wasm"))})));
+globalThis.__SAGEBRUSH_ALGOS__ = packAlgos(Object.fromEntries(parts.map(([area, b]) => [area, capped(b)]))).toString("base64");
+`);
     return execFileSync(process.execPath, ["--require", join(dir, "cap.cjs"), join(DIST, "src/cli.js"), "-c", SETUP + "\n" + code], { encoding: "utf8" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -481,4 +490,24 @@ assert "recombination" in raises(ValueError, lambda: differential_evolution(neve
 raises(MemoryError, lambda: differential_evolution(never, box, popsize=10**9))
 raises(MemoryError, lambda: hierarchy.linkage(np.zeros((60000, 1)), "ward"))
 `);
+});
+
+test("_algos.call: an area and a kernel that aren't there, a wrong array or function are named", () => {
+  run(`
+raises(Exception, lambda: _algos.call("nowhere", "linkage", (), ()))
+assert "has no kernel nothing" in raises(SystemError, lambda: _algos.call("cluster", "nothing", (), ()))
+assert "refused its arguments" in raises(SystemError, lambda: _algos.call("cluster", "linkage", (), (3, 0, 0)))
+assert "C-contiguous" in raises(TypeError, lambda: _algos.call("cluster", "linkage", (np.arange(3),), (3, 0, 0)))
+assert "C-contiguous" in raises(TypeError, lambda: _algos.call("cluster", "linkage", ([1.0],), (3, 0, 0)))
+assert hierarchy.linkage(np.arange(4.0)[:, None]).shape == (3, 4)
+`);
+});
+
+test("the packs' file: what is packed is read back, and anything else is refused", async () => {
+  const { algosParts, packAlgos } = await import(join(root, "scripts/algos-archive.mjs")), wasm = (...b: number[]) => Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...b]);
+  const parts = { b: wasm(), a: wasm(...Array(300).fill(0)) }, packed = packAlgos(parts);
+  assert.deepEqual(Object.entries(algosParts(packed)).map(([k, v]: any) => [k, v.length]), [["a", 308], ["b", 8]]);
+  assert.ok(algosParts(packed).a.equals(parts.a) && WebAssembly.validate(packed));
+  assert.throws(() => packAlgos({ "a/b": wasm() }), /lowercase/);
+  for (const bad of [wasm(0), wasm(1, 0), wasm(0, 9, 1, 97, 0), packed.subarray(0, 100), Buffer.concat([packed, packed.subarray(8)])]) assert.throws(() => algosParts(bad), /not the modules/);
 });

@@ -2,7 +2,7 @@
 // wasm32 and write wasm/sagebrush-engine.wasm (and engine/nd's wasm/sagebrush-nd.wasm, scripts/build-nd.mjs, the PNG module's
 // wasm/sagebrush-raster.wasm, scripts/build-raster.mjs, the multiprecision core's wasm/sagebrush-mp.wasm,
 // scripts/build-mp.mjs, the decision-tree kernel's wasm/sagebrush-skltree.wasm, scripts/build-skltree.mjs,
-// the clustering and minimization kernels' wasm/sagebrush-algos.wasm, scripts/build-algos.mjs, and the browser cloud core's wasm/sagebrush-cloud-core.wasm, scripts/build-cloud-core.mjs).  Their sha256 and length are pinned in wasm/pins.json, and the published
+// the packs' wasm/sagebrush-algos.wasm, scripts/build-algos.mjs, and the browser cloud core's wasm/sagebrush-cloud-core.wasm, scripts/build-cloud-core.mjs).  Their sha256 and length are pinned in wasm/pins.json, and the published
 // modules are fetched by those pins (scripts/wasm-fetch.mjs), so building sagebrush does not need Rust.  Run: node scripts/build-engine.mjs
 import { execFileSync } from "node:child_process";
 import { installWasm, namesLocalCargoHome, relaunchUnderTargetLock, remappedRustflags } from "./install-engine-wasm.mjs";
@@ -40,7 +40,7 @@ console.log(`raster: ${buildRaster(join(target, "raster"))} bytes`);
 console.log(`mp: ${buildMp(join(target, "mp"))} bytes`);
 // (and the decision-tree kernel, engine/skltree, likewise held to its source)
 console.log(`skltree: ${buildSkltree(join(target, "skltree"))} bytes`);
-// (and the clustering and minimization kernels, engine/algos, likewise held to their source)
+// (and the packs' kernels, engine/algos-<area>, likewise held to their source)
 console.log(`algos: ${buildAlgos(join(target, "algos"))} bytes`);
 // (and the browser cloud core, cloud-core/, its own crate with the same pinned toolchain, likewise held to its source)
 console.log(`cloud-core: ${buildCloudCore(join(target, "cloud-core"))} bytes`);
