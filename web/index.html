@@ -555,7 +555,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <div class="title">
     <h1><a id="homelink" href="/?home" title="About Sagebrush, and where to start"><span>Sagebrush</span></a><span class="sr"> · Math ecosystems, rewritten to run anywhere</span></h1>
   </div>
-  <div id="nbline"><input id="nbname" aria-label="Notebook name" value="Untitled" spellcheck="false"><span id="saved" aria-live="polite"></span><span id="tabs" aria-live="polite"></span><span id="status" role="status">loading…</span></div>
+  <div id="nbline"><input id="nbname" aria-label="Notebook name" value="Untitled" spellcheck="false" readonly><span id="saved" aria-live="polite"></span><span id="tabs" aria-live="polite"></span><span id="status" role="status">loading…</span></div>
   <!-- (the phone layout puts the function search and the language here: html.phone) -->
   <div class="tools"></div>
   <!-- (Share, at the top right where ChatGPT and claude.ai have theirs (decided Nov 12, after a person had to ask
@@ -6923,6 +6923,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => {
 // else one opened for the write)
 agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => historyDbReady.catch(() => null), IdbPatchStore, IdbStore, shown: (ref) => (current?.id === ref && nbHistory && !nbHistory.store?.journal && typeof nbHistory.keep === "function" ? nbHistory : null) });
 (async () => {
+  // (no title or cell typed in the placeholder, shown after 4 s, which the notebook opened below would replace: till that is
+  // attached (showWriter))
+  nb.setReadOnly(true);
   db = await dbReady;
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
   // notebook is loaded, so each store is bound to it: design/workspace-durability.md A.3)
@@ -6934,11 +6937,11 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   if (!ws && !LOCAL && db && !(await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined))) {
     const was = statusEl.textContent, said = "Setting up your files… If this takes long, another tab of Sagebrush may be using them: close it.";
     statusEl.textContent = said;
-    nb.setReadOnly(true); // (no title or cell typed meanwhile, which the notebook opened next would replace)
     await Promise.race([wsReady, new Promise((r) => setTimeout(r, 60000))]);
     if (statusEl.textContent === said) statusEl.textContent = was;
-    nb.setReadOnly(false);
   }
+  // (on CoCalc's page none may open: what is typed there counts as one)
+  if (ENTRY) nb.setReadOnly(false);
   // (an editor's own page, /?code= or /?tex=, shows nothing but its file, so it waits for the workspace however long
   // it takes to open, rather than taking the few seconds above as "your files can't be opened here"; wsReady settles
   // to null only when the workspace really can't be opened; it may never settle while another tab holds the
@@ -7137,17 +7140,23 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
     // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
-    // that started at the same time waits for the one making it, at most 10 s, and opens that)
+    // that started at the same time waits for the one making it, at most 10 s, and opens that.  The one that made it
+    // holds a lock naming it for a minute: localStorage can reach another tab later than this lock's release does)
+    const LOCK = "sagebrush-first-notebook", IS = LOCK + ":";
     const first = async () => {
       let made = null;
       try { made = localStorage.getItem("sagebrush-current"); } catch {}
-      if (made && made !== last && (await openId(made))) return;
+      if (!made || made === last) made = (await navigator.locks?.query().catch(() => null))?.held.find((l) => l.name.startsWith(IS))?.name.slice(IS.length);
+      if (made && (await openId(made))) return;
       await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+      if (current.kind === "browser") await new Promise((ok) => {
+        navigator.locks?.request(IS + current.id, () => (ok(), new Promise((f) => setTimeout(f, 60000)))).catch(ok) ?? ok();
+      });
     };
     let had = false;
     try {
       if (!navigator.locks) await first();
-      else await navigator.locks.request("sagebrush-first-notebook", { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
+      else await navigator.locks.request(LOCK, { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
     } catch (e) {
       if (had || !navigator.locks) throw e;
       await first();
