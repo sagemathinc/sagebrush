@@ -2,8 +2,10 @@
 # only. The channel says which way: dev builds a release; stable never builds, and takes the release dev has now, the same
 # files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job:
 #   0. for dev, commit (no environment, no secret; nothing installed): the release is built from the commit named, which
-#      may be older than master's newest. host/release/commit.mjs refuses it unless it's on master's first-parent line and
-#      master's own ci run for it succeeded. The other jobs use master's own signer and publisher, as of the start.
+#      may be older than master's newest. host/release/commit.mjs refuses it unless it's on master's first-parent line,
+#      master's own ci run for it succeeded, it has master's release keys, and it isn't older than the commit of the
+#      release dev has (its manifest names it) unless the input `older` says that's meant. The other jobs use master's
+#      own signer and publisher, as of the start.
 #   1. for dev, build (no environment, no secret), at that commit: the four sagebrush-host executables (host/build.ts, the production
 #      keys built in; it refuses while they're unset or if one is the prototype's), named by their version, the
 #      release's install.sh (the same keys filled in), and the UNSIGNED manifest (host/release/manifest.ts, which
@@ -34,6 +36,7 @@ on:
       version: { description: "the release version, 0.1.N (newer than the channel's published one; for stable, the one dev has now)", required: true }
       channel: { description: "dev: build a release; stable: the release dev has now, the same files", required: true, default: dev, type: choice, options: [dev, stable] }
       commit: { description: "dev: the commit of master to build, in full (40 characters), its ci run green; stable: leave it empty", required: false, default: "" }
+      older: { description: "dev: build it even if it's older than the commit of the release dev has (what was repaired since comes back)", required: false, default: false, type: boolean }
       valid_days: { description: "how long this signing is valid (days, at most 400)", required: true, default: "45" }
 permissions: {}
 concurrency:
@@ -56,6 +59,7 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             host/release/commit.mjs
+            host/src/release/key.ts
             .node-version
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -64,8 +68,8 @@ jobs:
           node-version-file: .node-version
       - name: the commit is one of master's own, with a green ci run
         id: commit
-        env: { COMMIT: "${{ inputs.commit }}", GH_TOKEN: "${{ github.token }}" }
-        run: node host/release/commit.mjs --commit "$COMMIT" --repo "$GITHUB_REPOSITORY"
+        env: { COMMIT: "${{ inputs.commit }}", OLDER: "${{ inputs.older && '--older' || '' }}", BASE: "${{ vars.HOST_RELEASE_BASE }}", GH_TOKEN: "${{ github.token }}" }
+        run: node host/release/commit.mjs --commit "$COMMIT" --repo "$GITHUB_REPOSITORY" --published "${BASE%/}/dev" ${OLDER:+"$OLDER"}
   build:
     # (a commit that was refused, or a job that didn't run: this one is skipped, and the ones after it)
     needs: commit
@@ -104,7 +108,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: bun host/test/test-upgrade.mjs && bun host/test/test-service.mjs && bun host/test/test-release-tools.mjs
       - name: build
-        env: { V: "${{ inputs.version }}", D: "${{ inputs.valid_days }}", BASE: "${{ vars.HOST_RELEASE_BASE }}" }
+        env: { V: "${{ inputs.version }}", D: "${{ inputs.valid_days }}", BASE: "${{ vars.HOST_RELEASE_BASE }}", SHA: "${{ needs.commit.outputs.sha }}" }
         run: |
           # (dev's published version must be readable, and older: manifest.ts --published refuses otherwise)
           [[ "$BASE" =~ ^https://[^[:space:]]+$ ]] || { echo "set the repository variable HOST_RELEASE_BASE (https://..., the folder holding the channels)"; exit 1; }
@@ -112,9 +116,11 @@ jobs:
           # (each executable named by its version: publishing a release never replaces an earlier one's)
           for p in linux-x64 linux-arm64 darwin-arm64 darwin-x64; do mv "release/sagebrush-host-$p" "release/sagebrush-host-$V-$p"; done
           bun host/release/install-sh.ts release/install.sh
-          bun host/release/manifest.ts --version "$V" --channel dev --valid-days "$D" --published "${BASE%/}/dev" --out release \
+          bun host/release/manifest.ts --version "$V" --channel dev --valid-days "$D" --published "${BASE%/}/dev" --commit "$SHA" --out release \
             linux-x64="release/sagebrush-host-$V-linux-x64" linux-arm64="release/sagebrush-host-$V-linux-arm64" \
             darwin-arm64="release/sagebrush-host-$V-darwin-arm64" darwin-x64="release/sagebrush-host-$V-darwin-x64"
+          # (manifest.ts is the commit's own: one from before it knew --commit leaves it out)
+          [ "$(jq -r .commit release/manifest.json)" = "$SHA" ] || { echo "the manifest doesn't name the commit"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: host-release-unsigned, path: release/, retention-days: 3 }
   promote:
@@ -172,7 +178,7 @@ jobs:
         with: { name: host-release-signed, path: release/, retention-days: 30 }
   publish:
     # (said in full: a job that didn't run anywhere before this one would otherwise skip it)
-    needs: sign
+    needs: [commit, sign]
     if: ${{ !cancelled() && needs.sign.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -190,11 +196,21 @@ jobs:
         with:
           name: host-release-signed
           path: ${{ runner.temp }}/release
+      - name: the install.sh of the commit dev's release was built from, to compare with (a file, never run)
+        if: inputs.channel == 'dev'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.commit.outputs.sha }}
+          path: built
+          sparse-checkout: host/install.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: publish (checked again before any write; the manifest last; read back)
         env:
           C: ${{ inputs.channel }}
           V: ${{ inputs.version }}
+          SHA: ${{ needs.commit.outputs.sha }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V"
+        run: node host/release/publish.mjs "$RUNNER_TEMP/release" "$C" "$V" ${SHA:+"$SHA" built/host/install.sh}

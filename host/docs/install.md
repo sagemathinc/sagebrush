@@ -270,8 +270,10 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 files byte for byte. The signing key, the bucket's credential and the build's dependencies are never in one job.
 A dev release is built from the commit of master that the person starting it names, in full. A job of its own
 (`release/commit.mjs`; no secret, nothing installed) refuses it first unless it's on master's first-parent line and
-master's own ci run for it succeeded, so what was tried is what is built, whatever has landed since; the run's name says
-the commit to the person who approves the signing. The signer and the publisher are always master's own. For stable no
+master's own ci run for it succeeded, and it has master's release keys, so what was tried is what is built, whatever has landed since; the run's name says
+the commit to the person who approves the signing. The signer and the publisher are always master's own. The
+manifest names the commit too, and a commit older than the one of dev's present release is refused unless the person
+starting it says that's meant (`older`): what was repaired since would come back. For stable no
 commit is named. Then three jobs:
 1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
    (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED

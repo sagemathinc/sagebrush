@@ -60,8 +60,9 @@ function checkSigned(files, { channel, accepted, now }) {
   return v.manifest;
 }
 
-/** The release in `dir`, checked: its files' bytes by name. `accepted`: the active keys it may be signed by. */
-export function readRelease(dir, { channel, version, accepted, keys = PRODUCTION, now = Date.now() }) {
+/** The release in `dir`, checked: its files' bytes by name. `accepted`: the active keys it may be signed by. For dev,
+ *  `built`: the commit it was built from and that commit's install.sh, as {commit, script} (none: this checkout's). */
+export function readRelease(dir, { channel, version, accepted, built = null, keys = PRODUCTION, now = Date.now() }) {
   if (!CHANNELS.includes(channel)) throw new Error(`not a channel: ${channel}`);
   if (!VERSION_RE.test(version) || version.includes("-")) throw new Error(`not a release version: ${version}`);
   const want = [...PLATFORMS.map((p) => exeName(version, p)), ...SMALL].sort(), names = readdirSync(dir).sort();
@@ -73,12 +74,13 @@ export function readRelease(dir, { channel, version, accepted, keys = PRODUCTION
   }
   const script = files.get("install.sh");
   if (channel === "stable") { const k = keysIn(script); if (k?.active !== keys.active || k?.recovery !== keys.recovery) throw new Error("install.sh doesn't have this commit's release keys"); }
-  else if (!same(script, Buffer.from(installScript(keys)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
+  else if (!same(script, Buffer.from(installScript(keys, built?.script)))) throw new Error("install.sh isn't this commit's, with the release keys filled in");
   if (files.get("install.sh.sha256").toString("utf8") !== `${sha(script)}  install.sh\n`) throw new Error("install.sh.sha256 isn't install.sh's");
   const m = checkSigned(files, { channel, accepted, now });
   if (m.version !== version) throw new Error(`the manifest is ${m.version}'s, not ${version}'s`);
   const said = JSON.parse(files.get("manifest.json").toString("utf8"));
   if (said.channel_by_install !== true || said.install_sh !== sha(script)) throw new Error("the manifest doesn't name this install.sh, or doesn't say that its programs follow their install's channel");
+  if (built && said.commit !== built.commit) throw new Error(`the manifest says it was built from ${said.commit}, not ${built.commit}`);
   // (nothing here would publish a `tools` entry's files)
   if (said.tools !== undefined) throw new Error("the manifest lists tools, which this doesn't publish");
   if (JSON.stringify(Object.keys(m.files).sort()) !== JSON.stringify(PLATFORMS)) throw new Error(`the manifest's platforms aren't ${PLATFORMS.join(", ")}`);
@@ -128,17 +130,18 @@ export async function devRelease(read, { version, keys = PRODUCTION, now = Date.
   if (!signedBy(script, got["install.sh.sig"], accepted)) no("install.sh's signature doesn't match an accepted release key");
   if (got["install.sh.sha256"].toString("utf8") !== `${sha(script)}  install.sh\n`) no("install.sh.sha256 isn't install.sh's");
   if (said.install_sh !== sha(script)) no("install.sh isn't the one its manifest names");
-  return { manifest: m, script };
+  return { manifest: m, script, commit: said.commit };
 }
 
 /** Refuses unless `files`, a stable release of `version`, are the release dev has now, byte for byte. */
 async function checkInDev(read, files, { version, now, keys }) {
-  const { manifest, script } = await devRelease(read, { version, keys, now });
-  if (!isDeepStrictEqual(JSON.parse(files.get("manifest.json").toString("utf8")).files, manifest.files)) throw new Error("the manifest doesn't name the files dev's does");
+  const { manifest, script, commit } = await devRelease(read, { version, keys, now }), said = JSON.parse(files.get("manifest.json").toString("utf8"));
+  if (said.commit !== commit) throw new Error("the manifest doesn't name the commit dev's does");
+  if (!isDeepStrictEqual(said.files, manifest.files)) throw new Error("the manifest doesn't name the files dev's does");
   if (!same(script, files.get("install.sh"))) throw new Error("install.sh isn't the one in host/dev/");
 }
 
-export async function publish({ dir, channel, version, s3, statement = null, keys = PRODUCTION, now = Date.now(), log = console.log }) {
+export async function publish({ dir, channel, version, s3, built = null, statement = null, keys = PRODUCTION, now = Date.now(), log = console.log }) {
   const key = (n) => `host/${channel}/${n}`;
   let given = null;
   if (statement) {
@@ -148,7 +151,7 @@ export async function publish({ dir, channel, version, s3, statement = null, key
   }
   // (signed by the built-in key or one the given statement names; which of them hosts accept is decided below, once it's
   //  known which statement they'll see)
-  const files = readRelease(dir, { channel, version, accepted: [keys.active, ...(given?.active ?? [])], keys, now });
+  const files = readRelease(dir, { channel, version, accepted: [keys.active, ...(given?.active ?? [])], built, keys, now });
 
   // the bucket, read before any write
   const readIn = (ch) => async (n) => {
@@ -233,10 +236,10 @@ export function s3FromEnv(env = process.env, fetchImpl = globalThis.fetch) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [dir, channel, version, ...rest] = process.argv.slice(2);
+  const [dir, channel, version, commit, script, ...rest] = process.argv.slice(2);
   try {
-    if (!dir || !channel || !version || rest.length) throw new Error("usage: node host/release/publish.mjs DIR CHANNEL VERSION");
-    await publish({ dir, channel, version, statement: givenStatement(fileURLToPath(new URL("./keys", import.meta.url))), s3: s3FromEnv() });
+    if (!dir || !channel || !version || rest.length || (channel === "dev" ? !/^[0-9a-f]{40}$/.test(commit ?? "") || !script : commit !== undefined)) throw new Error("usage: node host/release/publish.mjs DIR dev VERSION COMMIT ITS_INSTALL_SH, or DIR stable VERSION");
+    await publish({ dir, channel, version, built: commit ? { commit, script: readFileSync(script, "utf8") } : null, statement: givenStatement(fileURLToPath(new URL("./keys", import.meta.url))), s3: s3FromEnv() });
   } catch (err) {
     console.error(`FAILED: ${err.message}`);
     process.exit(1);

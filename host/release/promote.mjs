@@ -9,7 +9,7 @@
 //   size and sha256 against that manifest.
 // - VERSION must be newer than the one stable has (manifest.ts checkNewer: only a 404 counts as none).
 // - DIR gets the four executables, install.sh as dev has it, and manifest.json: channel stable, a new validity, dev's
-//   version, names, sizes and sha256s. The signing and publishing jobs then go on as for a build; publish.mjs compares
+//   version, commit, names, sizes and sha256s. The signing and publishing jobs then go on as for a build; publish.mjs compares
 //   it all with dev's folder once more before its first write. Refused, DIR isn't made (or stays empty).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
@@ -37,7 +37,7 @@ export async function promote({ version, base, validDays = 45, out, keys = PRODU
 
   // (into a folder with nothing else in it: all of it goes on to be signed)
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} isn't empty`);
-  const { manifest: m, script } = await devRelease(get, { version, keys, now });
+  const { manifest: m, script, commit } = await devRelease(get, { version, keys, now });
   const k = keysIn(script);
   if (k?.active !== keys.active || k?.recovery !== keys.recovery) throw new Error("dev's install.sh doesn't have this commit's release keys");
   const have = await checkNewer(version, stable, "stable", fetcher);
@@ -55,7 +55,7 @@ export async function promote({ version, base, validDays = 45, out, keys = PRODU
       log(`${e.name}: ${e.sha256}`);
     }
     writeFileSync(join(part, "install.sh"), script);
-    const made = unsignedManifest({ version, channel: "stable", validDays, files, script, now });
+    const made = unsignedManifest({ version, channel: "stable", validDays, files, script, commit, now });
     if (!isDeepStrictEqual(made.files, m.files)) throw new Error("what was written isn't what dev's manifest names");
     writeFileSync(join(part, "manifest.json"), JSON.stringify(made, null, 1) + "\n");
     if (existsSync(out)) rmdirSync(out);
