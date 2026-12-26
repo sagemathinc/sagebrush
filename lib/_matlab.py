@@ -4136,24 +4136,25 @@ def cs_list(*vals):
 
 
 def cs_one(vals, kind):
-    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
-    a list of several values is MATLAB's error, as its comma-separated-lists page words
-    it for a brace list, not the list's first value"""
-    if len(vals) == 1:
-        return vals[0]
-    if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+    """the one value of c{...} or s.f where only one is allowed"""
+    return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
+
+
+def brace_one(obj, args):
+    """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
+    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
+        a0 = args[0]
+        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+        if k == a0:
+            return obj.a[k - 1]
+    return cs_one(brace_cs(obj, args), "brace")
 
 
 def field_one(obj, name, ctx=None):
-    """obj.name where only one value is allowed (an operand of && or ||): a property of an
-    object or struct array is a comma-separated list, one value an element (cs_one), but a
-    method of an object array is called once, with the whole array, as obj.name is anywhere"""
-    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
-        return _cd().get_array(obj, name, ctx, True)
-    return cs_one(field_cs(obj, name, ctx), "dot")
+    """obj.name where only one value is allowed"""
+    if type(obj) is Struct and len(obj.a) == 1 and name in obj.a[0]:
+        return obj.a[0][name]
+    return _cd().field_one(obj, name, ctx)
 
 # ------------------------------------------------------------------ assignment
 
@@ -15051,96 +15052,6 @@ def perms_(v):
     return _box(out) if out.dtype == np.float64 else out
 
 
-# (the most multiply-adds one xcorr may do, lengths times lags, and the most lags)
-_XCORR_WORK = 20_000_000
-_XCORR_LAGS_MAX = 1_000_000
-
-
-
-@_bi("xcorr")
-def xcorr_(nargout, x, *args):
-    """xcorr as its page describes for vectors: r(m) = sum over n of x(n+m) conj(y(n)), the
-    shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
-    longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
-    'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
-    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
-    args = list(args)
-    scale = "none"
-    if args and _istext(args[-1]):
-        scale = _text(args.pop()).lower()
-        scale = {"coeff": "normalized"}.get(scale, scale)
-        if scale not in ("none", "biased", "unbiased", "normalized"):
-            raise _err("xcorr: scaleopt must be 'none', 'biased', 'unbiased' or 'normalized'.")
-    y = None
-    maxlag = None
-    if args and _numel(args[0]) > 1 or (args and len(args) == 2):
-        y = args.pop(0)
-    if args:
-        maxlag = _int_arg(args.pop(0), "maximum lag")
-        if maxlag < 0:
-            raise _err("xcorr: the maximum lag must be a nonnegative integer.")
-    if args:
-        raise _err("xcorr: too many input arguments.")
-    for v in (x, y):
-        if v is None:
-            continue
-        c = class_(v)
-        if c not in ("double", "single", "logical"):
-            raise _err("xcorr of %s input is not supported; it takes double or single vectors." % c)
-        d = _dims(v)
-        if len(d) > 2 or (d[0] > 1 and d[1] > 1):
-            raise _err("xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.")
-    X = _farr(x).reshape(-1).astype(np.complex128 if _farr(x).dtype.kind == "c" else np.float64)
-    Y = X if y is None else _farr(y).reshape(-1)
-    if Y.dtype.kind == "c" and X.dtype.kind != "c":
-        X = X.astype(np.complex128)
-    N = max(X.size, Y.size)
-    if scale != "none" and y is not None and X.size != Y.size:
-        raise _err("xcorr: with scaleopt '%s', x and y must have the same length." % scale)
-    if N == 0:
-        raise _err("xcorr of empty vectors is not supported in Sagebrush.")
-    L = N - 1 if maxlag is None else maxlag
-    if 2 * L + 1 > _XCORR_LAGS_MAX:
-        raise _err("xcorr at %d lags is not supported in Sagebrush: at most %d." % (2 * L + 1, _XCORR_LAGS_MAX))
-    if N * (2 * min(L, N) + 1) > _XCORR_WORK:
-        raise _err("xcorr of vectors of %d elements is not supported in Sagebrush: too much work." % N)
-    Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
-    Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
-    if scale == "normalized":
-        # (normalized: x and y each scaled by its largest magnitude first, so that the
-        # scale cancels exactly and the energies can't overflow or underflow)
-        sx = float(np.max(np.abs(Xp)))
-        sy = float(np.max(np.abs(Yp)))
-        if sx == 0 or sy == 0 or not (_math.isfinite(sx) and _math.isfinite(sy)):
-            raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
-        Xp = Xp / sx
-        Yp = Yp / sy
-    cplx = Xp.dtype.kind == "c" or Yp.dtype.kind == "c"
-    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
-    for j, m in enumerate(range(-L, L + 1)):
-        if abs(m) >= N:
-            continue
-        if m >= 0:
-            s_ = np.sum(Xp[m:] * np.conj(Yp[:N - m]))
-        else:
-            s_ = np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
-        out[j] = s_
-    if scale == "biased":
-        out = out / N
-    elif scale == "unbiased":
-        lags_abs = np.abs(np.arange(-L, L + 1))
-        out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
-    elif scale == "normalized":
-        out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
-    if out.dtype.kind == "c" and not np.any(out.imag):
-        out = out.real
-    cls = "single" if "single" in (class_(x), class_(y) if y is not None else "double") else "double"
-    col = _dims(x)[1] == 1 and _dims(x)[0] > 1
-    r = _finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
-    lags = _box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))
-    return [r, lags] if nargout >= 2 else r
-
-
 def _lazy_builtin(module, name):
     """a built-in that lives in a lazily loaded module: the first call imports it, which registers the real
     built-in over this stub, and is then that built-in's"""
@@ -15181,42 +15092,36 @@ for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
 
 
 # (lib/_matlab_numeric_more.py: not imported by MATLAB mode's start, so in the lazy matlab-more chunk)
-for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart",
-           "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
-           "trimdata", "resize", "allfinite"):
-    _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
+_lazy_family("_matlab_numeric_more", (
+    "rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart", "vecnorm", "dec2base", "residue",
+    "validatestring", "isoutlier", "rmoutliers", "paddata", "trimdata", "resize", "allfinite"))
 
 # (lib/_matlab_everyday.py: lazy too)
-for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
-           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
-           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
-    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
+_lazy_family("_matlab_everyday", (
+    "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
+    "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
+    "swapbytes", "rgb2hsv", "hsv2rgb"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
 
 # (lib/_matlab_json.py: jsonencode and jsondecode, lazy too)
-for _n in ("jsonencode", "jsondecode"):
-    _B[_n] = _lazy_builtin("_matlab_json", _n)
+_lazy_family("_matlab_json", ("jsonencode", "jsondecode"))
 
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
-for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
-    _B[_n] = _lazy_builtin("_matlab_extra", _n)
+_lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"))
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
-for _n in ("hamming", "hann", "freqz", "pwelch", "spectrogram"):
-    _B[_n] = _lazy_builtin("_matlab_signal", _n)
+_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram"))
 
 # (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-for _n in ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"):
-    _B[_n] = _lazy_builtin("_matlab_optim", _n)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
-for _n in ("ode15s", "ode23s"):
-    _B[_n] = _lazy_builtin("_matlab_ode_stiff", _n)
+_lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))
 
 
 def _keep_single(name, data=(0,), keep=()):
@@ -15538,7 +15443,7 @@ import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
 # (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
 # imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
 _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
-           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing",
+           "normalize", "rescale", "xcorr", "zscore", "smoothdata", "fillmissing", "rmmissing",
            "missing", "ismissing", "anymissing", "standardizeMissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))

@@ -15,9 +15,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
+import { AccountError } from "../../host/src/agents/accounts.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -48,7 +50,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -62,10 +64,10 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
     else if (sees && !m.id) sees(m);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -91,7 +93,7 @@ try {
     if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(() => {});
+      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(notYet);
     }
     await ev(`(document.querySelector("#editor textarea")?.focus(), true)`);
   };
@@ -124,6 +126,7 @@ try {
   const id = new URLSearchParams(await ev("location.search")).get("chat");
   ok("HC-address", /^[a-z2-7]{16}$/.test(id ?? ""), "the address names it by the host's id", await ev("location.href"));
   ok("HC-title", await seen(`/On lab box[^]*hello host[^]*In this browser/.test(${side})`), "the list has it under its host, by its first message", await ev(side));
+  ok("HC-title-host", H.chats.get(id).meta.title === "" && H.chats.titleOf(id) === "hello host", "…which its host calls it by: no title was given", [H.chats.get(id).meta.title, H.chats.titleOf(id)]);
   await ev(`window.__sbChatStore?.flush()`);
   ok("HC-not-here", (await ev(`(async () => (await window.__sbChatStore.read()).threads.every((t) => t.id !== ${JSON.stringify(id)}))()`)) === true, "it isn't among this browser's own chats");
 
@@ -150,6 +153,26 @@ try {
   ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
   await click(`#threads .thread[data-thread="${id}"]`);
   ok("HC-back", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 3000), "back to the host's chat, as it was", await ev(log));
+
+  // ---- a new chat's first message refused by the host: it names nothing; the one taken does
+  {
+    const tab = `document.title`, fresh = async () => { await click("#new"); await until(`!!document.querySelector(".new-menu")`, 3000); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /lab box/.test(b.textContent)).click(), true)`); await until(`${tab} === "New chat · Sagebrush"`, 5000); };
+    await fresh();
+    let refused = 0; H.chats.start = () => { refused++; throw new AccountError("its account is being signed out"); };
+    await say("Rejected words");
+    ok("HC-refused-title", await seen(`/Rejected words/.test(${log}) && ${tab} === "New chat · Sagebrush" && !/Rejected words/.test(${side})`, 8000) && refused === 1 && !H.chats.list().some((c) => /Rejected/.test(c.title)), "refused: shown as not sent, and the chat isn't called by it, here or on the host", [refused, await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
+    delete H.chats.start; await say("Accepted words");
+    ok("HC-taken-title", await seen(`${tab} === "Accepted words · Sagebrush" && /Accepted words/.test(${side})`, 8000) && H.chats.list().some((c) => c.title === "Accepted words"), "…it's called by the first one taken", [await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
+    // (a host from before they named them: the page gives it the title once the message is taken)
+    const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((c) => ({ ...c, title: this.get(c.id).meta.title })); };
+    await fresh(); await say("Words for an older host");
+    const given = async () => { for (let i = 0; i < 50 && !H.chats.list().some((c) => c.title === "Words for an older host"); i++) await sleep(100); return H.chats.list().map((c) => c.title); };
+    ok("HC-older-title", (await given()).includes("Words for an older host") && await seen(`/Words for an older host/.test(${side})`, 3000), "an older host is given the title by the page", [await given(), await ev(side)]);
+    H.chats.list = list0;
+    await click(`#threads .thread[data-thread="${id}"]`); await until(`/hello host/.test(${log})`, 5000);
+    for (const c of H.chats.list()) if (c.id !== id) H.chats.remove(c.id);
+    await until(`!/Accepted words|older host/.test(${side})`, 5000);
+  }
 
   // ---- a reload: shown from this browser's copy, then live
   await sleep(1500);
@@ -295,7 +318,7 @@ try {
   await ev(`(localStorage.removeItem("lp-codex-models"), document.querySelector("#lp-term-btn").click(), true)`);
   await until(`/GPT-X/.test(localStorage.getItem("lp-codex-models") ?? "")`, 15000);
   ok("HC-menus-back", back === "" && (await ev(row)) === "", "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
-  } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(() => {}); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
+  } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(notYet); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
   }
 
   // ---- the classic UI: none of it, with the host still paired
