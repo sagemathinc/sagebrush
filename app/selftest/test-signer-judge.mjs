@@ -2,7 +2,7 @@
 // The signer probe's verdict (app/selftest/signer-judge.mjs, N1): for each run (no control, and each control), a log
 // that shows what it must passes, and each way it can fail is caught.
 //   bun app/selftest/test-signer-judge.mjs
-import { signerVerdict, signerLog } from "./signer-judge.mjs";
+import { signerControl, signerVerdict, signerLog } from "./signer-judge.mjs";
 import { controlsMode, controlNamesIn, releaseSignerVerdict, expectation, CONTROL_NAMES } from "./release-judge.mjs";
 
 let fails = 0, checks = 0;
@@ -184,6 +184,38 @@ ok(CONTROL_NAMES.every((n) => controlNamesIn(Buffer.from(`\0${n}\0`)).join() ===
   ok(!rv([], { seen: ["frame: REACHED signer x"] }).ok, "release: the other server's page reaching a command fails");
   ok(!rv([], { out: RL.replace("signing call refused", "signing call REACHED") }).ok && !rv([], { out: "" }).ok, "release: the main page's call answered, or no report, fails");
   ok(!rv([], { code: 1 }).ok && !rv([], { signal: "SIGKILL" }).ok, "release: an unclean end fails");
+}
+
+// guard-off's second launch (signerControl): only when its page never loaded and nothing else was amiss
+{
+  const log = [d(1, "signer"), s(1, 1, "signer")], STOP = ["stop: requested", "stop: loaded", "stop: signer refused: not allowed"];
+  const never = v(log, { control: "guard-off", seen: ["stop: requested"] }), good = v(log, { control: "guard-off", seen: STOP });
+  const run = async (control, ...vs) => {
+    let n = 0;
+    const said = [], r = await signerControl(control, async (c) => (c === control ? vs[n++] : null), (m) => said.push(m));
+    return { r, n, said };
+  };
+  const twice = await run("guard-off", never, good);
+  ok(!never.ok && twice.r === good && twice.n === 2 && /didn't load in the signer window/.test(twice.said.join()), "guard-off: its page never loaded: launched once more, said why, and the second launch counts");
+  const still = await run("guard-off", never, never, good);
+  ok(!still.r.ok && still.n === 2, "guard-off: its page not loaded the second time either: fails, and no third launch");
+  // (each of these showed something, or isn't this control: the first launch is final)
+  const final = {
+    "it passed": good,
+    "the page loaded and never reported its signing call": v(log, { control: "guard-off", seen: STOP.slice(0, 2) }),
+    "the page reached a command": v(log, { control: "guard-off", seen: ["stop: REACHED signer x"] }),
+    "the page's result came without its first word": v(log, { control: "guard-off", seen: ["stop: signer refused: not allowed"] }),
+    "another call reached the command": v([...log, d(2, "main")], { control: "guard-off", seen: [] }),
+    "a second signature": v([...log, d(2, "signer"), s(2, 2, "signer")], { control: "guard-off", seen: [] }),
+    "the app didn't end cleanly": v(log, { control: "guard-off", seen: [], code: 1 }),
+    "the window's data folder was left": v(log, { control: "guard-off", seen: [], left: ["x"] }),
+    "it passed, with no control": v(log),
+    "csp-off's frame never loaded": v(log, { control: "csp-off" }),
+  };
+  for (const [what, first] of Object.entries(final)) {
+    const x = await run("guard-off", first, good);
+    ok(x.n === 1 && x.r === first, `no second launch: ${what}`);
+  }
 }
 
 // K3: a run told to expect the release build fails unless the app says its controls are compiled out
