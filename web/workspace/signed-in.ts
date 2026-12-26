@@ -86,7 +86,10 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   // (the same one's, read before the clock was set back: read now)
   else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
   if (asked <= now && asked > lastAsked(now)) put(ASKED_KEY, String(asked));
-  if (get(DOUBT_KEY) !== null) setDoubt(null);
+  // (one asked for before a doubt began, and slow to come, says nothing about it. A doubt from later than now: the clock was
+  //  set back since)
+  const d = doubt();
+  if (get(DOUBT_KEY) !== null && (!d || asked >= d.asked || d.asked > now)) setDoubt(null);
   answered(asked);
 }
 type Doubt = { id: string; asked: number };
@@ -101,9 +104,9 @@ const setDoubt = (d: Doubt | null) => { put(DOUBT_KEY, d && JSON.stringify(d)); 
 export async function doubtHere(id: string, asked: number): Promise<void> {
   if (!olderThanKnown(asked) || signedInHere() === (await accountHash(id))) setDoubt({ id, asked });
 }
-/** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer to what was asked later
- *  says anything else, or the same. */
-export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner && Math.max(lastRead(), lastAsked()) <= d.asked; };
+/** Whether what is `owner`'s here is out of sight for that: another account was read, and no answer to what was asked since
+ *  has come (which ends it: setSignedInHere, nothing else does). */
+export const doubted = (owner: string): boolean => { const d = doubt(); return !!d && d.id !== owner; };
 /** A time kept here that is later than now is from before the clock was set back: it makes no answer out of date. */
 const past = (t: number, now: number): number => (t <= now ? t : 0);
 const lastRead = (now = Date.now()): number => past(turns().at(-1)?.read ?? 0, now);

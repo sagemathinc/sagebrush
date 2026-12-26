@@ -439,6 +439,32 @@ try {
   next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: null }); who = null;
   await P.look();
   ok(await seen(P, `${HID} && /You are signed out/.test(${NOTICE}.innerText) && ${NOTICE}.querySelector("textarea")?.value.includes("a thought for later") && document.readyState === "complete"`, 8000) && !next.length && !(await stays()), "…or nobody is signed in: as signed out, with what was typed", { left: next.length, k: await stays(), words: await P.ev(`${NOTICE}?.querySelector("textarea")?.value`), kept: await P.ev(`sessionStorage.getItem("sb-signed-out-text")`), state: await P.ev("document.readyState"), said });
+  // (signed out here for a while, and the site names another account: as uncertain as ever, the words out of sight too)
+  const OUT = `${HID} && /You are signed out/.test(${NOTICE}.innerText) && ${NOTICE}.querySelector("textarea")?.value.includes("a thought for later")`;
+  {
+    next.push({ tab: "P", who: "acct-2" }); who = "?";
+    await P.look();
+    const checks = await seen(P, `${HID} && ${CHECKS} && !/a thought for later/.test(${ALL})`, 5000), k = await stays(), n = by.P;
+    ok(checks && !next.length && !k && H.transport.connections() === 0, "signed out, with words typed: the site names another account and then says nothing: the words are out of sight, and nothing is deleted", { checks, k, left: next.length, text: await P.ev(`${NOTICE}?.innerText`), said });
+    for (let i = 0; i < 80 && by.P === n; i++) await sleep(100);
+    who = null;
+    ok(by.P > n && await seen(P, OUT, 25_000) && !(await stays()), "…asked again by itself: nobody is signed in, and the words are there again", { n, now: by.P, k: await stays(), said });
+  }
+  // (an answer asked for before another tab was told of another account, and slow to come, settles nothing)
+  for (const out of [false, true]) {
+    who = "acct-1"; await P.go(`&chat=${chat}`); await seen(P, again, 15_000); await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
+    if (out) { who = null; await P.look(); await seen(P, `${OUT} && document.readyState === "complete"`, 8000); await Q.send("Page.bringToFront"); await seen(Q, HID, 5000); }
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    who = "?"; next.push({ tab: "P", who: "acct-1", held, asked: asked1 });
+    await P.look(); await Promise.race([asked, sleep(5000)]);
+    next.push({ tab: "Q", who: "acct-2" });
+    await Q.look(); const q = await seen(Q, `${HID} && ${CHECKS}`, 4000);
+    go(); await sleep(1200);
+    const q2 = await Q.ev(`${HID} && ${CHECKS}`); await P.send("Page.bringToFront"); const p = await seen(P, `${HID} && ${CHECKS}`, 3000); await sleep(500);
+    ok(q && q2 && p && await P.ev(`${HID} && ${CHECKS}`) && !next.length && H.transport.connections() === 0 && !(await stays()), `${out ? "signed out, then t" : "t"}wo tabs: another account is named in one, and an older answer comes late in the other: hidden in both, and not connected`, { q, q2, p, left: next.length, open: H.transport.connections(), k: await stays(), text: await Promise.all([P, Q].map((T) => T.ev(`${NOTICE}?.innerText`))), said });
+    who = "acct-1";
+    ok(await seen(P, again, 40_000) && !(await stays()), "…till an answer asked for since: all of it is back", said);
+  }
   who = "acct-1"; await P.go(`&chat=${chat}`); await seen(P, again, 15_000);
   await P.ev(`(window.__same = true)`); await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`); await P.send("Page.bringToFront");
   who = "acct-2"; await P.look();

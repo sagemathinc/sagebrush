@@ -639,13 +639,14 @@ try {
         await O.ev(`h.forget()`); await O.ev(`(localStorage.removeItem("sb-global-whose"), true)`); meAnswer = null;
       }
       // (asked as Pair is pressed: whose the hosts here are)
-      {
+      for (const out of [false, true]) {
         const O = await fresh(); signedIn = true; acct = "acct-1"; await reload(O); await pairIn(O);
+        if (out) { signedIn = false; await reload(O); }
         await O.ev(`location.hash = ${JSON.stringify(H2.pairing().query)}`); await seen(O, `!!${YES}`, 5000); await O.until(`!h.asking()`, 10_000);
         const text = `document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent ?? ""`;
         says("acct-2", null); await O.ev(`${YES}.click()`);
         const told = await seen(O, `/no clear answer about who is signed in/.test(${text})`, 10_000);
-        ok(told && (await O.ev(`h.records().length`)) === 1 && (await owner(O)) === "acct-1", "E-9b: Pair is pressed, and the site names another account and then nothing: it isn't paired, the page says so, and the host there stays", [await O.ev(text), await O.ev(`h.records().length`), await owner(O)]);
+        ok(told && (await O.ev(`h.records().length`)) === 1 && (await owner(O)) === "acct-1", `E-9b: ${out ? "signed out, " : ""}Pair is pressed, and the site names another account and then nothing: it isn't paired, the page says so, and the host there stays`, [await O.ev(text), await O.ev(`h.records().length`), await owner(O)]);
         says("acct-2", "acct-1"); await O.ev(`${YES}?.click()`);
         ok(await seen(O, `h.records().length === 2`, 10_000) && (await owner(O)) === "acct-1", "E-9b: …pressed again, it names another one and then that person: both are theirs", [await O.ev(text), await O.ev(`h.records().length`), await owner(O)]);
         meAnswer = null; await O.ev(`h.forget()`);

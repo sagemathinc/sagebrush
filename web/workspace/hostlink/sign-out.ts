@@ -459,9 +459,9 @@ export const hostsHidden = (): boolean => copyHidden() && !/^(\[\])?$/.test(host
 /** Whether this browser's copy of what all the person's agents share (GLOBAL_DB) is out of sight: it's an account's, and
  *  nobody is signed in here. Also with no host paired. */
 export const copyHidden = (): boolean => { const o = ownerNow(); return o !== null && (signedInHere() === "" || doubted(o)); };
-/** Whether they're out of sight only till it's certain who is signed in: the site has named another account once
- *  (../signed-in.ts). */
-export const inDoubt = (): boolean => signedInHere() !== "" && copyHidden();
+/** Whether it isn't certain who is signed in: the site has named another account once (../signed-in.ts), also where nobody
+ *  was signed in till then. */
+export const inDoubt = (): boolean => { const o = ownerNow(); return o !== null && doubted(o); };
 const hostsHere = (): string => { try { return localStorage.getItem(HOSTS_KEY) ?? ""; } catch { return ""; } };
 /** What an answer is good for: no sign-out heard, or known to be over, and the same owner and hosts here, since it was
  *  asked for. */
