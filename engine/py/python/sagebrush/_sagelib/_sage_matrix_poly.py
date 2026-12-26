@@ -570,6 +570,13 @@ def _evaluated(P, xs, args, kw):
         return _evaluated_several(P, N, xs, args, kw)
     name, B = N.variable_name(), N.base_ring()
     values = _given(args, kw)
+    if type(N).__name__ == "_SeriesPolynomialRing":
+        # (a value of the series' variable leaves the ring)
+        import _sage_series_poly
+        values = _sage_series_poly._values((name, B.variable_name()), *((args, kw) if values is None else ((), values)))
+        Q = _parent_of(P.gen()(**values)) if name in values else P
+        _ffmat()._admit_vector(Q, len(xs))
+        return Q, [Q(x(**values)) for x in xs]
     if values is None:
         # (more values go to the variables of the coefficients, as Sage's f(y, x) over QQ['x']['y'])
         names = [name] + (list(map(str, _ffmat()._numerators(B).gens())) if type(N).__name__ == "_TowerRing" and B is not _sa().SR else [])
