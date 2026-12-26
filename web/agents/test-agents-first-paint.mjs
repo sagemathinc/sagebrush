@@ -144,11 +144,12 @@ try {
     const fr = await reload(A), early = fr.filter((f) => f.first), late = fr.filter((f) => !f.first);
     ok("FP-frames", early.length >= 5 && late.length >= 5, "(frames before and after the page's script)", { early: early.map((f) => f.t), late: late.length });
     ok("FP-first-frame", fr[0].rows.map((r) => r[0]).join("|") === "Pinned|Beta chat|Recent|Formulas|Gamma chat|Alpha <b>chat</b>" && fr[0].at.side[2] === 420 && fr[0].msgs.length >= 1, "the first frame: the side panel as wide as it was, their chats, the end of their chat", { rows: fr[0].rows, side: fr[0].at.side, msgs: fr[0].msgs });
-    const bad = fr.map((f, i) => [i, f.words]).filter(([, w]) => WRONG.test(w));
-    // (no agent is there in this case, so the page's own header says "scripted demo" once it's sure of that: after a bar,
-    //  however few frames that takes, and for good. One that says it too early: FP-agent-first, where there is an agent)
-    const heads = late.map((f) => f.head).filter((h, i, l) => h !== l[i - 1]), wrong = bad.filter(([i, w]) => i < early.length || WRONG.test(w.replace("scripted demo", "")));
-    ok("FP-words", !wrong.length && !early.some((f) => /Loading/.test(f.words)) && heads.filter(Boolean).length === 1 && heads.length <= 2 && !!late.at(-1).head, "no frame says a demo, a greeting or an agent it isn't sure of", { wrong: wrong.slice(0, 2).map(([i, w]) => [i, w.match(WRONG)[0]]), heads, early: early.length });
+    // (no agent is there in this case, so the page's own header, and nothing else, says "scripted demo" once it's sure of
+    //  that: after a bar, however few frames that takes, and for good. One that says it too early: FP-agent-first, where
+    //  there is an agent)
+    const heads = late.map((f) => f.head).filter((h, i, l) => h !== l[i - 1]), DEMO = /^Claude\s+scripted demo$/;
+    const wrong = fr.map((f, i) => [i, !f.first && DEMO.test(f.head) ? f.words.replace(f.head, "") : f.words]).filter(([, w]) => WRONG.test(w));
+    ok("FP-words", !wrong.length && !early.some((f) => /Loading/.test(f.words)) && DEMO.test(late.at(-1).head) && heads.slice(0, -1).join("|") === "" && heads.length <= 2, "no frame says a demo, a greeting or an agent it isn't sure of", { wrong: wrong.slice(0, 2).map(([i, w]) => [i, w.match(WRONG)[0]]), heads, early: early.length });
     for (const k of ["side", "agents", "newChat", "board", "files", "top", "who", "composer", "send"]) { const s = still(fr, spot(k)); ok(`FP-still-${k}`, s.same, `not a pixel's move: ${k}`, s.was); }
     { const s = still(fr, (f) => f.rows); ok("FP-still-rows", s.same, "…the chat list's rows", s.was); }
     { const s = still(fr, (f) => f.msgs.map((m) => [m[0].split(" ")[0], ...m.slice(2)])); ok("FP-still-messages", s.same, "…the messages on the screen", s.was); }
