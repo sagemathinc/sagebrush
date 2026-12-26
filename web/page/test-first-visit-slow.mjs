@@ -267,7 +267,7 @@ const several = async () => {
   for (const [mark, cell] of [["by_output", { id: "o", code: "1", outputs: [{ type: "stream", name: "stdout", text: "x".repeat(5_400_000) }] }], ["by_picture", { id: "p", type: "markdown", code: "a picture", attachments: { "a.png": { "image/png": "A".repeat(5_400_000) } } }]]) {
     await t.ev(`(async () => { const { type, ...rest } = JSON.parse(${J(J(cell)).replace(/x{100,}|A{100,}/, (m) => m[0] + "@")}, (k, v) => (typeof v === "string" && /^[xA]@$/.test(v) ? v[0].repeat(5400000) : v)), db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); });
       await new Promise((ok, no) => { const x = db.transaction("notebooks", "readwrite"); x.objectStore("notebooks").put({ id: "big-${mark}", name: "${mark}", mode: "python", rev: 1, updated: Date.now(), cells: [{ id: "first", code: "a = 1" }, { ...(type ? { type } : {}), ...rest }] }); x.oncomplete = ok; x.onerror = () => no(x.error); });
-      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); })()`);
+      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); sessionStorage.removeItem("sagebrush-tab-notebook"); })()`);
     await next();
     check(await t.until(`${NB}.store?.id === "big-${mark}"`, 5000), `4. (${mark}: shown)`);
     await t.type("\n" + mark + " = 1");
@@ -277,7 +277,7 @@ const several = async () => {
   await next();
   const kept = await t.ev(`sessionStorage.getItem("sagebrush-typed")`);
   check(JSON.parse(kept ?? "[]").length === 5, "4. five pages' texts wait", JSON.parse(kept ?? "[]").map((k) => k.doc.name));
-  await t.ev(`localStorage.removeItem("sagebrush-current")`); // (a small notebook, up before the workspace)
+  await t.ev(`localStorage.removeItem("sagebrush-current"); sessionStorage.removeItem("sagebrush-tab-notebook")`); // (a small notebook, up before the workspace)
   await t.send("Page.removeScriptToEvaluateOnNewDocument", refuse);
   await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + SOON + "; setTimeout(__open, 8000)" });
   await t.go();
