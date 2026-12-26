@@ -16,11 +16,13 @@ Since round 2 `noquote()` and `I()` values work.
 
 ## Refused, rare
 - A program's own method for `[`, such as `"[.table" <- function(x, i) ...`: Rill doesn't call it yet. Where the part would read the value, it refuses. **For a factor, a date or a data frame, which Rill's own `[` reads, such a method is passed over without a word**, and Rill's own answer comes; it was so before this part.
-- A summary's part printed when it is empty or has lost its names (`summary(x)[0]`), or with `quote = TRUE` or `na.print =`.
+- A summary's part printed when it is empty or has lost its names (`summary(x)[0]`), or with `quote = TRUE`, or with `na.print =` if a value is missing.
+- `prop.table()` and `proportions()` of a part of a summary with `margin =`: an error in R.
 - The head of a quoted call written with a name, `quote(f(1))[[1]]`, in `format()`, `names()`, `sprintf()` and other functions that aren't in row 60 of BASIS.md.
 - An operator with too few or too many arguments for a value with a class, `"+"(as.Date(1), 1, 2)`: R stops too, or warns (`"&"(factor(1))`).
 - `$<-` called by its name with something other than text, `"$<-"(d, a, 1)`: R takes the name `a` as it is written.
 - A step of an assignment that reads a part of a matrix, `m[1:3][2] <- 0`, as before.
+- `round(factor(1), I(2))` and `"[[<-"(1:3, 2)`: errors in R too.
 - A subscript called `x` for a one-way table, `t[x = 1]`: R then handles the class differently (b71, d77, d78).
 - Three or more subscripts for a time series with as many extents (made up; `ts()` doesn't make them).
 - For a series, noquote and `I()`: a subscript with a name other than `x[i = 1, j = 2]`, such as `x[j = 1, 2]`: R's result depends on the name (f570, g317). Two `drop`. Two of the classes ts, table, noquote, AsIs together.
@@ -28,9 +30,17 @@ Since round 2 `noquote()` and `I()` values work.
 - `[` called without any object.
 
 ## Still printed differently
-- **The head of a quoted call written with a string**, `quote("f"(1))[[1]]`, is the text `"f"`, as before this part; in R it is the name `f` (`typeof()` "symbol"), which `startsWith()`, `do.call()` and some others don't take. An operator whose arguments hold further operators is shown as written, `quote("*"("+"(a, b), c))` as `"*"(a + b, c)`, R's `(a + b) * c`; with backticks it loses its brackets, as before.
+- **The head of a quoted call written with a string**, `quote("f"(1))[[1]]`, is the text `"f"`, as before this part; in R it is the name `f` (`typeof()` "symbol"), which `startsWith()`, `do.call()` and some others don't take. Formulas, `all.vars()`, `aggregate()`, dplyr's `select()` and labels read such a call as R does.
 - **Three subscripts on a data frame in a function**, `f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)`: "incorrect number of dimensions", where R, and Rill before, name the missing argument `k`.
 - **The header of an operator's error** when the operator is written before a bracket: `"*"(4)` is "Error in `*`(4)", R's "Error in *4".
+- **`outer()` with an extra argument** says "operator needs one or two arguments" for every operator, `outer(1:2, 1:2, "==", 3)`, where R's words differ from operator to operator, as before. `$` and `$<-` called by `sapply()` or `outer()` have another text of an error than R's.
+- **Too many arguments inside a target**, `names(x, 1)[1] <- "a"`: the error speaks of `names<-`, R's of `names`; `names(x, ) <- "a"` says there are too many, R that argument 2 is empty.
+- **A program's own `names<-` or `dim<-`** isn't called by an assignment, as before; with a further argument, `names(x, 2) <- 9`, that is an error now, no longer a wrong value.
+- **`head(n = 2)` and `tail(n = 2)`** give 2, where R says that `x` is missing. As before.
+- **Classes after `diff()` and `rev()`** of a part of a summary: `class(rev(summary(x)[1:2]))` is "numeric", R "table". `diff()` of a whole summary did so before.
+- **The header of a matrix without rows**, such as `m[0, ]`, has other spacing if a column label is empty. The printing did so before.
+- **`x |> "["(2)`** gives a value; R refuses `[` there.
+- **A long call with an assignment inside** may break its line after `<-`, where R doesn't. As before.
 - **An array without rows and columns**, `array(1:8, c(2, 2, 2))[0, 0, ]`: the value is R's, but each layer prints as `<0 x 0 matrix>`, where R prints an empty line of labels. `array(integer(0), c(0, 0, 2))` printed so before.
 - **A missing argument in other places than a read with `[`**: `x[[i]]` says that the argument is missing (R: "missing subscript"), and `x[i] <- v` stops with that error where R assigns to all of x. Both as before.
 - A class from a package that has its own way of reading and isn't in the list of refused classes: we give the general result. 274 class names were tried in round 2 (g1261 to g1534), with R's standard packages loaded; the two found by the second reader, `Surv` and `shingle`, are refused now.

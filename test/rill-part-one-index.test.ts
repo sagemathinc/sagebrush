@@ -88,7 +88,8 @@ test("refused in words: what belongs to other parts, a class with its own way of
     // (a column number may have a name, and no other attribute)
     ["mtcars[1:2, I(2)]", no("selecting columns with this index")],
     ["print(summary(c('a', 'b'))[], quote = TRUE)", no("print(quote =) of this kind of value")],
-    ["print(summary(c(1, 2))[], na.print = '-')", no("print(na.print =) of this kind of value")],
+    ["print(summary(c(1, 2))['no'], na.print = '-')", no("print(na.print =) of this kind of value")],
+    ["s <- summary(c(1, 2, 7)); prop.table(s[1:2], 1)", no("prop.table(margin =) other than NULL or the table's dims")],
     ["summary(c(1, 2))[0]", no("printing a table with attributes other than dim and dimnames")],
     ["s <- summary(c(1, 1, 1)); mtcars[1:2, s[1]]", no("selecting columns with this index")],
     // (a name is read as its text by some functions, BASIS.md row 60, and by no others)
@@ -96,18 +97,28 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["names(quote(x))", no("names() of this kind of value")],
     ["quote(f(1))[[1]] + 1", no("this operand type")],
     ["!quote(x)", no("this operand type")],
-    // (the head of a call written with a string is that string, where R has a name; an operator of further calls is shown
-    // as it was written, R's (a + b) * c)
+    // (the head of a call written with a string is that string, where R has a name)
     ["q <- quote('f'(1)); typeof(q[[1]]); q", '[1] "character"\nf(1)\n'],
     // (the header is Rill's; R's error has none)
     ["round(factor(1), cbind(d = 2)[1, 1])", "Error in Math.factor(1L, c(d = 2)) : ‘round’ not meaningful for factors\n"],
-    ["quote('*'('+'(a, b), c))", '"*"(a + b, c)\n'],
     ["'[<-'(factor(1))", no("[<- of a classed value called by name without value =")],
     ["e <- list2env(list(a = 1)); '$<-'(e, e, 4)", no("$<- with this kind of name")],
     ["'$<-'(data.frame(a = 1), 2, 1)", no("$<- with this kind of name")],
     // (an operator's own method for a class gets them in R)
     ["\"&\"(factor(1))", no("`&` with 1 argument for a value with a class")],
     ["\"+\"(as.Date(1), 1, 2)", no("`+` with 3 arguments for a value with a class")],
+    ["\"+\"(1, as.Date(1), 2)", no("`+` with 3 arguments for a value with a class")],
+    ["round(factor(1), I(2))", no("round() of a factor with these digits")],
+    ["\"$<-\"(data.frame(a = 1), character(0), 1)", no("$<- with this kind of name")],
+    ["\"[[<-\"(1:3, 2)", no("[[<- with these arguments")],
+    ["for (i in 1:2) do.call('sum', list(quote('break'())), envir = globalenv())", no("break or next in do.call()'s arguments with an envir")],
+    ["x <- factor(c('a', 'b')); '['(x, 1) <- 'z'",
+      'Warning message:\nIn `[<-.factor`(`*tmp*`, 1, value = "z") :\n  invalid factor level, NA generated\n'],
+    ["(as.Date(5) - as.Date(1))[table(1)]", no("[() of a table")],
+    // (their headers show an operator as Rill writes it, R's "(1)", *"a" and %*%4)
+    ["\"(\"(1, 2)", "Error in `(`(1, 2) : 2 arguments passed to '(' which requires 1\n"],
+    ["\"*\"(\"a\")", 'Error in `*`("a") : invalid argument to unary operator\n'],
+    ["\"%*%\"(4)", "Error in `%*%`(4) : 1 argument passed to '%*%' which requires at least 2\n"],
   ]);
 });
 
@@ -145,12 +156,18 @@ test("no call with too few or too many arguments, of any function of base, ends 
 from _rill import base
 bad = []
 for name in list(base.BUILTINS) + ["(", "&&", "||", "<-", "<<-", "=", "~", "{", "if", "for", "while", "switch", "quote", "return"]:
-    for args in ("", "4", "4, 2, 1", "NULL", "list(1)", "quote(a)", "sum"):
+    for args in ("", "4", "4, 2", "4, 2, 1", "NULL", "list(1)", "quote(a)", "sum", "summary(c(1, 2, 7))[1:2]", "as.Date(1)"):
+        if (name, args) == ("while", "4, 2"): continue  # (which never ends)
         call = "'%s'(%s)" % (name, args)
         try: _rill.run_cases([[0, call]])
         except Exception as e: bad.append((call, type(e).__name__))
 print(len(base.BUILTINS) > 280, bad)`]);
   assert.equal(text, "True []\n");
+});
+
+test("the prompt leaves at a call of q() or quit(), the name written as a string too", { timeout: 30000 }, () => {
+  assert.equal(engine(["-c", `import _rill
+print([_rill.quit_status(s) for s in ("q()", "'q'()", "'quit'('no', 7)", "'q'(status = 3)", "'f'()")])`]), "[0, 0, 7, 3, None]\n");
 });
 
 test("assignments are as they were, those that read before they write too", { timeout: 60000 }, () => {
@@ -162,6 +179,7 @@ test("assignments are as they were, those that read before they write too", { ti
     ["m <- matrix(1:6, 2); m[1, ][2] <- 0L", no("indexing a matrix by row and column")],
     ["a <- array(1:24, c(2, 3, 4)); a[1, 2, 3] <- 0L", no("<-() of an array")],
     ["t <- table(c(1, 1, 2)); t[1][1] <- 5L", no("<-() of a table")],
+    ["t <- table(c(1, 1, 2)); g <- function() { t[1][1] <<- 5L }; g()", no("<<-() of a table")],
     ["m <- matrix(1:4, 2); g <- function() { m[1:2][1] <<- 9L; m }; g()", no("`[` of a vector with attributes other than names")],
     // (R: attempt to set an attribute on NULL)
     ["x <- NULL; names(x[1, 2]) <- 'a'", "Error in names(x[1, 2]) <- \"a\" : incorrect number of dimensions\n"],
