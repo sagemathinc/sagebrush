@@ -1400,6 +1400,10 @@ the body or on the unit of a coordinate. Points that miss a common facet by roun
 an overlap larger than the rounding of the numbers typed is real. If no tolerance gives the faces of a polyhedron, the numbers
 typed count as exact.
 
+The intersection of two bodies allows more, because coordinates are often computed in a few steps: bodies with a gap or an
+overlap of up to about 1e-10 of the width of the thinner one touch, and meet in the common face. From 5e-10 of the width on, a
+gap or an overlap is real, however small the bodies are.
+
 | Input, all with `base_ring=RDF` | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
 | `Polyhedron(vertices=[(0, 0), (1e-8, 0), (0, 1e-8)]).f_vector()` | `(1, 1)` | `(1, 3, 3, 1)` |

@@ -1420,7 +1420,10 @@ class Polyhedron_:
         ie = [h.vector() for h in self.inequalities()] + [h.vector() for h in other.inequalities()]
         eq = [h.vector() for h in self.equations()] + [h.vector() for h in other.equations()]
         ring = "RDF" if "RDF" in (self._ring, other._ring) else "QQ"
-        P = _make_H([[_q(x) for x in r] for r in ie], [[_q(x) for x in r] for r in eq], self._n, ring)
+        # (over RDF, a gap or an overlap far smaller than both bodies is from rounding: they touch)
+        bodies = None if ring != "RDF" or self._empty or other._empty else [
+            [tuple(float(x) for x in v._v) + (1.0,) for v in B.vertices()] + [tuple(float(x) for x in v._v) + (0.0,) for v in B.rays()] for B in (self, other)]
+        P = _make_H([[_q(x) for x in r] for r in ie], [[_q(x) for x in r] for r in eq], self._n, ring, bodies)
         if self._ring == other._ring == "ZZ" and all(_F(x).denominator == 1 for v in P._V for x in v._v):
             P._ring = "ZZ"
         return P
@@ -1877,7 +1880,7 @@ def _cdd_order(P):
     return P
 
 
-def _make_H(ieqs, eqns, n, ring):
+def _make_H(ieqs, eqns, n, ring, bodies=None):
     if ring != "RDF":
         ieqs = [[_exact(x) for x in r] for r in ieqs]
         eqns = [[_exact(x) for x in r] for r in eqns]
@@ -1885,7 +1888,7 @@ def _make_H(ieqs, eqns, n, ring):
         ieqs = [[float(x) for x in r] for r in ieqs]
         eqns = [[float(x) for x in r] for r in eqns]
     from _sage_polyconv import h_to_v
-    r = h_to_v(ieqs, eqns, n)
+    r = h_to_v(ieqs, eqns, n, bodies)
     if r is None:
         return Polyhedron_(ring, n, [], [], [], None)
     eqs, ies, L, gens, on = r

@@ -84,6 +84,13 @@ Floats, what is decided and how.
    conditions are necessary, not sufficient: an incidence that satisfies them all, but is
    that of no polytope (there are such spheres from dimension 4 on), would be let
    through; no such result has been seen. The exact work has no such gap.
+5. The common part of two bodies (h_to_v with their generators as bodies). Corners
+   computed in a few steps miss each other by more than NOISE. So if the common part is
+   empty, or if some row is almost 0 on all of it, the work is done once more, where
+   each row may be off by TOUCH times the width of the body across that row, the thinner
+   one of the two. The result counts only if an inequality has become an equation, that
+   is, if they touch. It satisfies each row up to 8 times that allowance. A small or
+   thin body is measured by its own width, so it stays; without bodies nothing changes.
 """
 from fractions import Fraction
 from math import comb, frexp, fsum, gcd
@@ -94,6 +101,7 @@ LEVELS = (EPS, 1e-9, 1e-10, 1e-11, 1e-13, 0.0)      # what is tried, one after t
 COARSE = (1e-7, 1e-6, 1e-5, 1e-4)       # and then these, see _corners
 GAP = 8             # nothing may lie between a tolerance and this many times it
 SLACK = 3e-8        # tolerance of sign: more than what a result may miss by
+TOUCH = 5e-11       # of the size of two bodies: gaps up to 2 to 4 times this are touching
 BITS = 50           # NOISE = 2^-50 of a typed double: a few units in its last place
 SHORT = 10 ** 8     # integers up to here are exact
 FAR = 2.0 ** -24    # least unit beside the distance from 0, whose errors are 2^-50 of it
@@ -341,10 +349,14 @@ def v_to_h(points, rays, lines, dim):
     return eqs, ieqs, lines, gens, incidence(ieqs, gens, dim)
 
 
-def h_to_v(ieqs, eqns, dim):
-    """(eqs, ieqs, lines, gens, on) of {x : ieqs >= 0, eqns = 0}, or None if empty."""
+def h_to_v(ieqs, eqns, dim, bodies=None):
+    """(eqs, ieqs, lines, gens, on) of {x : ieqs >= 0, eqns = 0}, or None if empty.
+
+    bodies: for the common part of two bodies over floats, whose rows these are together,
+    their two lists gens. Then a gap or an overlap of about TOUCH times their size counts as
+    touching. Exact entries: no difference."""
     if _is_float(ieqs, eqns):
-        return _h_to_v_float(ieqs, eqns, dim)
+        return _h_to_v_float(ieqs, eqns, dim, bodies)
     unit = (0,) * dim + (1,)
     two = [_primitive(tuple(r[1:]) + (r[0],)) for r in eqns if any(r)]
     rows = {_primitive(tuple(r[1:]) + (r[0],)) for r in ieqs if any(r)}
@@ -430,9 +442,10 @@ def sign(row, gen, scale):
     return 0 if abs(v) <= limit else 1 if v > 0 else -1
 
 
-def _all_hold(rows, gens, scale, two_sided):
-    """Whether sign(row, gen, scale) >= 0 (== 0 if two_sided) for all of these."""
-    for row in rows:
+def _all_hold(rows, gens, scale, two_sided, slack=None):
+    """Whether sign(row, gen, scale) >= 0 (== 0 if two_sided) for all of these; slack:
+    by how much each row may miss that on points."""
+    for k, row in enumerate(rows):
         limit = _slack(row, scale)[0]
         for g in gens:
             v = sum(map(mul, row, g))
@@ -441,7 +454,8 @@ def _all_hold(rows, gens, scale, two_sided):
                     continue
                 s = sign(row, g, scale)
                 if s < 0 or (two_sided and s):
-                    return False
+                    if not (slack and g[-1] and abs(v) <= slack[k] * g[-1]):
+                        return False
     return True
 
 
@@ -924,12 +938,14 @@ def _whole(row):
     return [p * (m // q) for p, q in pairs]
 
 
-def _eliminate(two, rows, dim):
+def _eliminate(two, rows, dim, bits):
     """Solves the two-sided rows for one coordinate each and puts that into the others.
 
     two and rows hold pairs (row, size) of integer rows; an entry is known up to NOISE
     times its size. Returns (basis, picked, rows, solvable): basis has (column, row),
-    each 0 in the other's columns; picked are the numbers of the rows used."""
+    each 0 in the other's columns; picked are the numbers of the rows used. A two-sided
+    row of which less than 2^-bits of each size is left follows from the others but for
+    noise, and is not used; whether it holds the caller has to see at the end."""
     basis = []
     picked = []
     left = dict(enumerate(two))
@@ -946,6 +962,9 @@ def _eliminate(two, rows, dim):
                 del left[i]
                 continue
             if limit is not None and top << limit < max(size[:dim]):
+                continue
+            if bits and basis and all([abs(x) << bits <= s for x, s in zip(row[:dim], size)]):
+                del left[i]
                 continue
             c = max(range(dim), key=lambda j: abs(row[j]))
             basis = [(q, _without(b[0], b[1], (row, size), c)) for q, b in basis]
@@ -1206,15 +1225,20 @@ def _cone(rows, n, is_row, at_infinity, scout, known):
             if tol not in LEVELS or is_row and 0 in implicit or \
                     not is_row and any([order[k] not in at_infinity for k in implicit]):
                 continue
-            if all([abs(sum(map(mul, small[k], y))) <= 2 * noise[k] * RAY
+            if all([abs(sum(map(mul, small[k], y))) <= 4 * noise[k] * RAY
                     for k in implicit for y in rays]) and \
                     _only_noise([small[k] for k in implicit], [noise[k] for k in implicit], size):
                 # As many equations as the rays leave room for. The other rows are 0 on
                 # all rays but for noise; what is left of them must not cut the body.
                 rank = len(_basis([[x / RAY for x in y] + [0.0] for y in rays],
                                   range(len(rays)), size + 1, 1e-7))
-                needed = _basis([[x / (max(map(abs, r)) or 1) for x in r] for r in small],
-                                implicit, size, 1e-15)[:size - rank]
+                needed = _basis([[x / (max(map(abs, r)) or 1) for x in r] + [0.0] for r in small],
+                                implicit, size + 1,
+                                max([64.0 * noise[k] / max(map(abs, small[k])) for k in implicit]
+                                    + [1e-15]))
+                if len(needed) < size - rank:
+                    continue            # two of them alike: they leave more than the rays
+                needed = needed[:size - rank]
                 yield None, None, [order[k] for k in needed], [order[k] for k in implicit], tol
             continue
         kinds = maximal(zero)
@@ -1346,15 +1370,18 @@ def _arrange_float(rows):
     return sorted(range(len(rows)), key=keys.__getitem__)
 
 
-def _convert_float(typed, two_typed, dim, is_row):
+def _convert_float(typed, two_typed, dim, is_row, exact=False, near=None, bits=0):
     """Both conversions. typed: rows of doubles, the extra entry last; for inequalities
     (is_row) the first one is 1 >= 0. Returns the typed two-sided rows needed, the other
     typed rows needed, basis and rows of the computed side, and the incidences as pairs
-    (typed, computed); None if empty."""
+    (typed, computed); None if empty. exact: on the doubles as they are.
+    near: what _near gave, by how much each row may be off, and where to begin.
+    bits: see _eliminate."""
     points = [] if is_row else [i for i, r in enumerate(typed) if r[dim]]
     drop = dim if not is_row else dim + 1
     entries = [r[:drop] for r in typed + two_typed]
-    short = _short(entries, points)
+    short = [[Fraction(x) for x in r] for r in entries] if exact else \
+        None if near else _short(entries, points)
     two = list(range(len(typed), len(typed) + len(two_typed)))
     if short is not None:
         rows = [tuple(r) + ((r_typed[dim],) if not is_row else ())
@@ -1378,6 +1405,12 @@ def _convert_float(typed, two_typed, dim, is_row):
     pairs = [(r, list(map(abs, r))) for r in whole]
     if is_row:
         pairs[0] = (whole[0], [0] * (dim + 1))
+    if near:
+        for i, x in enumerate(near[0]):
+            whole_row, size = pairs[i]
+            j = max(range(dim + 1), key=lambda j: abs(whole_row[j]))
+            unit = whole_row[j] / Fraction((typed + two_typed)[i][j])
+            pairs[i] = whole_row, size[:dim] + [size[dim] + int(x * unit * 2 ** BITS)]
     if points:
         # Points: the error of a coordinate goes by its largest value in any of them.
         top = tuple([max([abs(typed[i][j]) for i in points]) for j in range(dim)])
@@ -1391,7 +1424,8 @@ def _convert_float(typed, two_typed, dim, is_row):
         both = two + extra
         others = [i for i in range(len(typed)) if i not in extra and i not in noise]
         basis, picked, rows, solvable = _eliminate([pairs[i] for i in both],
-                                                   [pairs[i] for i in others], dim)
+                                                   [pairs[i] for i in others], dim,
+                                                   bits)
         if not solvable:
             return None
         gone = {c for c, b in basis}
@@ -1405,6 +1439,8 @@ def _convert_float(typed, two_typed, dim, is_row):
         rows = [rows[k] for k in alive]
         at_infinity = {k for k, (r, s) in enumerate(rows) if not r[-1]}
         starts, cuts = _first_units(rows, n - 1, is_row)
+        if near:
+            starts.insert(0, tuple([[float(x[j]) for j in free[:-1]] for x in near[1:]]))
         centre, width = starts.pop(0)
         begin = [] if is_row else width
         reach = [] if is_row else _reach(rows, n - 1)
@@ -1484,6 +1520,9 @@ def _convert_float(typed, two_typed, dim, is_row):
                 for j, w in enumerate(new_width):
                     unit = float(frame.w[j])
                     goal.append(max(w or unit, reach[j] * FAR))
+                    if one_vertex and abs(new_centre[j] - centre[j]) > unit * 1e-10 \
+                            and turn < 5:
+                        fits = False    # only as near as the tolerance: once more from there
                     if not (goal[j] / 2 <= unit <= 8 * goal[j]
                             and abs(new_centre[j] - centre[j]) <= 4 * unit):
                         fits = False
@@ -1510,7 +1549,7 @@ def _convert_float(typed, two_typed, dim, is_row):
                         every[numbers[k]] = (1 << len(rays)) - 1
                 needed = [both[i] for i in picked]
                 answer = _finish(typed, two_typed, needed, result[0], result[1], every,
-                                 dim, is_row, False)
+                                 dim, is_row, False, near and near[0])
                 if answer[-1]:
                     return answer
             else:
@@ -1527,6 +1566,11 @@ def _convert_float(typed, two_typed, dim, is_row):
                 if not fits and doubtful:
                     centre, width = doubtful
         if not again:
+            if near:
+                return answer if answer and answer[-1] else None
+            if (extra or two and is_row) and answer is not None and not answer[-1]:
+                # The equations were wrong: a row given is broken.
+                return _convert_float(typed, two_typed, dim, is_row, True)
             return answer
 
 
@@ -1617,7 +1661,7 @@ def _back(rays, zero, lines, here, frame, free, basis, dim, is_row):
     return out_lines, out_rays
 
 
-def _finish(typed, two_typed, needed, lines, rays, zero, dim, is_row, exact):
+def _finish(typed, two_typed, needed, lines, rays, zero, dim, is_row, exact, slack=None):
     """The result as printed. Returns (two-sided typed, typed, basis, computed, pairs,
     whether every row holds on every generator, and with 0 where they are incident)."""
     all_typed = typed + two_typed
@@ -1660,7 +1704,10 @@ def _finish(typed, two_typed, needed, lines, rays, zero, dim, is_row, exact):
     if is_row:
         scale = scale_of(computed_two, rows, dim)
         given = [r for r in typed if any(r[:dim])]
-        good = _all_hold(given, rows, scale, False) and _all_hold(two_typed, rows, scale, True) \
+        at = [[8 * float(x) for x in s] for s in (slack[1:len(typed)], slack[len(typed):])] \
+            if slack else (None, None)
+        good = _all_hold(given, rows, scale, False, at[0]) \
+            and _all_hold(two_typed, rows, scale, True, at[1]) \
             and _all_hold(given + two_typed, computed_two, scale, True)
     else:
         scale = scale_of(typed_two, typed_kept, dim)
@@ -1669,7 +1716,9 @@ def _finish(typed, two_typed, needed, lines, rays, zero, dim, is_row, exact):
             and _all_hold(rows, two_typed, scale, True)
     # The incidences, too, have to be seen by sign.
     if is_row:
-        good = good and all([not sign(typed_kept[a], rows[b], scale) for a, b in pairs])
+        good = good and all([_all_hold([typed_kept[a]], [rows[b]], scale, True,
+                                        slack and [8 * float(slack[kept[a]])])
+                              for a, b in pairs])
     else:
         good = good and all([not sign(rows[b], typed_kept[a], scale) for a, b in pairs])
     return typed_two, typed_kept, computed_two, rows, pairs, good
@@ -1686,7 +1735,50 @@ def _v_to_h_float(points, rays, lines, dim):
     return eqs, ieqs, lines, gens, on
 
 
-def _h_to_v_float(ieqs, eqns, dim):
+def _near(typed, two_typed, bodies, dim):
+    """For the common part of two bodies, given by their generators: by how much each of
+    these rows may be off, TOUCH times the width of the body, across the row, that is
+    thinner there (a body flat in that direction doesn't count, if both are flat it is
+    the width of the box around), and centre and half the width of where they meet."""
+    points = [[list(map(Fraction, g[:dim])) for g in b if g[dim]] for b in bodies]
+    boxes = [[(min(x), max(x)) for x in zip(*p)] for p in points]
+    flat = Fraction(1, 2 ** (BITS - 4))
+    out = []
+    for r in typed + two_typed:
+        a = list(map(Fraction, r[:dim]))
+        widths = []
+        for p, box in zip(points, boxes):
+            values = [sum(map(mul, a, x)) for x in p]
+            w = max(values) - min(values)
+            around = sum([abs(x) * (v - u) for x, (u, v) in zip(a, box)])
+            size = sum([abs(x) * max(abs(u), abs(v)) for x, (u, v) in zip(a, box)])
+            widths.append((w <= flat * size, w, around))
+        solid = [w for f, w, around in widths if not f]
+        out.append(min(solid or [around for f, w, around in widths]) * Fraction(TOUCH))
+    centre, width = [], []
+    for (a, b), (c, d) in zip(*boxes):
+        centre.append((max(a, c) + min(b, d)) / 2)
+        width.append(min([x for x in (b - a, d - c) if x], default=0) / 2)
+    top = max(width, default=0) or 1
+    return out, centre, [w or top for w in width]
+
+
+def _touching(typed, two, bodies, dim, got):
+    """The common part of two bodies that touch but for a small gap or overlap; got if
+    they don't."""
+    near = _near(typed, two, bodies, dim)
+    if got is not None:
+        # Is there a row that is almost 0 on all of it?
+        there = [g for g in got[3] if g[dim]]
+        if not any([max([sum(map(mul, r, g)) for g in there]) <= 4 * x
+                    for r, x in zip(typed[1:], near[0][1:])]):
+            return got
+    other = _convert_float(typed, two, dim, True, False, near, 31)
+    # An inequality has to become an equation, or they don't touch.
+    return other if other and set(other[0]) & set(typed) else got
+
+
+def _h_to_v_float(ieqs, eqns, dim, bodies=None):
     typed = [(0.0,) * dim + (1.0,)]
     for r in ieqs:
         r = tuple(map(float, r[1:])) + (float(r[0]),)
@@ -1701,7 +1793,13 @@ def _h_to_v_float(ieqs, eqns, dim):
             two.append(r)
         elif r[dim]:
             return None
-    got = _convert_float(typed, two, dim, True)
+    got = None
+    if len(two) > 1:
+        got = _convert_float(typed, two, dim, True, False, None, BITS - 6)
+    if got is None or not got[-1]:
+        got = _convert_float(typed, two, dim, True)
+    if bodies and dim and all([any([g[dim] for g in b]) for b in bodies]):
+        got = _touching(typed, two, bodies, dim, got)
     if got is None:
         return None
     eqs, ieqs, lines, gens, pairs, good = got
