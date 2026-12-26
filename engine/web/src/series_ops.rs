@@ -399,6 +399,9 @@ impl Lender for Loan {
             return Some(self.lent.get());
         }
         self.held.borrow_mut().take();
+        // (where the memory in use can't be measured, the ledger counts the
+        // residents alone, and what this call allocated stays reserved)
+        let live = live.min(sagebrush_ledger::live_estimate().saturating_sub(sagebrush_ledger::resident_bytes()));
         // (a quarter more where there is room, so that a growing call asks a
         // few times only)
         let more = need.saturating_add(need / 4);
