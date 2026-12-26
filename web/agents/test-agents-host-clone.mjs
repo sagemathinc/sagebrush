@@ -262,8 +262,11 @@ try {
   ok("HC-freer-yes", await seen(`/Not approved: not now/.test(${text(card("c5555eeee"))})`) && decided().length === 1 && decided()[0][1].freer === true && await ev(`!document.querySelector('${yes("c5555eeee")}').disabled`), "ticked: approved, and the approval says it", decided());
   refuse = null;
   // (two folders whose names differ only in what a page doesn't show)
-  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"']].entries()) {
-    const id = `cfeed000${i}`;
+  for (const [i, [a, b, sa, sb]] of [["/w/Quarter 1", "/w/Quarter  1", "/w/Quarter 1", '"/w/Quarter  1"'], ["/w/a b", "/w/a\u00a0b", "/w/a b", '"/w/a\\u{a0}b"'], ["/w/a", "/w/a ", "/w/a", '"/w/a "'], ["/w/a", "/w/a\nb", "/w/a", '"/w/a\\u{a}b"'], ["/w/a", "/w/a\u3164", "/w/a", '"/w/a\\u{3164}"'], ["/w/a", "/w/a\u115f", "/w/a", '"/w/a\\u{115f}"'], ["/w/a", "/w/a\ufe0f", "/w/a", '"/w/a\\u{fe0f}"'], ["/w/a", "/w/a\u2800", "/w/a", '"/w/a\\u{2800}"'],
+    // (an accent, a syllable or a sign written in two ways, two marks in another order; and blanks of single scripts)
+    ["/w/\u00e9t\u00e9", "/w/e\u0301te\u0301", "/w/\u00e9t\u00e9", '"/w/e\\u{301}te\\u{301}"'], ["/w/\uac00", "/w/\u1100\u1161", "/w/\uac00", '"/w/\u1100\\u{1161}"'], ["/w/\u00c5  1", "/w/\u212b  1", '"/w/\u00c5  1"', '"/w/\\u{212b}  1"'], ["/w/q\u0323\u0307", "/w/q\u0307\u0323", "/w/q\u0323\u0307", '"/w/q\u0307\\u{323}"'],
+    ...[0x2d7f, 0x1107f, 0x13441, 0x13442, 0x16fe4, 0x1d159].map((c) => ["/w/a", `/w/a${String.fromCodePoint(c)}`, "/w/a", `"/w/a\\u{${c.toString(16)}}"`])].entries()) {
+    const id = `cfeed0${String(i).padStart(3, "0")}`;
     reqs = [reqOf(id, {}, { freer: true, requester: { ...lead, mode: "plan", folder: a }, source: { ...builder, agent: "claude", mode: "plan", model: null, effort: null, folder: b, open: null }, tags: ["proj"], summary: false, sensors: null })]; reqs[0].wider = []; changed();
     await until(`!!document.querySelector('${card(id)}')`);
     const w = await ev(`(() => { const c = document.querySelector('${card(id)}'); c.querySelector("details").open = true; return [c.querySelector(".clq-tick small").innerText, c.querySelector("dl").innerText, c.querySelector(".clq-facts").innerText]; })()`);

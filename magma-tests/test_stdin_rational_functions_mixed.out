@@ -1,0 +1,50 @@
+[1]
+[1]
+[1]
+[1]
+[1]
+[(t^2 + 1)/t]
+[t]
+false
+false
+false
+true
+false
+
+>> GF(5)!(1/g);
+        ^
+Runtime error in '!': Illegal coercion
+
+>> GF(5)!g;
+        ^
+Runtime error in '!': Illegal coercion
+LHS: FldFin
+RHS: RngUPolElt
+x
+x - 1
+2*x - 1
+-1
+1
+0
+[t^2   t]
+[  0 t^2]
+[t^2   t]
+[  0 t^2]
+[2*t   1]
+[  0 2*t]
+[0 1]
+[0 0]
+[ 0 -1]
+[ 0  0]
+[  1 1/u]
+[  0   1]
+[t 1]
+[0 t]
+[1/2*t   1/2]
+[    0 1/2*t]
+[  t^4 2*t^3]
+[    0   t^4]
+t^4
+true
+[t^2 + t   t + 1]
+[      0 t^2 + t]

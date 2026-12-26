@@ -182,10 +182,12 @@ test("pickling an int/float/str/bytes/tuple subclass instance keeps its value", 
 
 // many ranges in one ellipsis list stay linear: whether an ellipsis is the
 // first is a flag, not a rescan of the prefix (the correctness review's PERF-CF3-1 on cf3b4f2:
-// 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s)
-test("ellipsis_range with 16,000 ranges is linear", () => {
-  const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*16000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*16000, len(v), t < 1.0 or t)");
-  assert.equal(out, "True 16000 True\n");
+// 16,000 ranges took 12.9 s copying 512 million prefix entries, against 0.09 s.
+// Measured again on Dec 26, 2026 with 32,000: the quadratic code 13.0 s, the linear one 0.77 s.
+// The limit of 5 s is between the two: on loaded CI runners the linear one took 1.09 s for 16,000)
+test("ellipsis_range with 32,000 ranges is linear", () => {
+  const out = cli("--sage", "-c", "import time\na = [0, Ellipsis, -1] + [1, 2, Ellipsis, 1]*32000\nt = time.perf_counter(); v = ellipsis_range(*a); t = time.perf_counter() - t\nprint(v == [1]*32000, len(v), t < 5.0 or t)");
+  assert.equal(out, "True 32000 True\n");
 });
 
 // limits of the tutorial fixes (the hardening review's HARD-38C-1, HARD-862-1): ideal
@@ -313,24 +315,23 @@ test("an algebraic number's conversion checks its digit cap before asking the ro
   assert.ok(Date.now() - t < WALL(30000));
 });
 
-test("SR() of a rational or Gaussian rational algebraic number is that number; any other is refused clearly (#5391)", () => {
+test("SR() of a rational or Gaussian rational algebraic number is that number; an irrational one is kept (#5391)", () => {
   // (SR(AA(1/5)) and SR(QQbar(1/5)) were TypeErrors; Sage 10.10 gives 1/5, and
-  // x + AA(1/5) is x + 1/5. Sage keeps an irrational one in SR as a numeric
-  // constant printed as its interval, which sagebrush has no form for yet: SR()
-  // refuses it, and arithmetic with an expression still falls to QQbar's own)
+  // x + AA(1/5) is x + 1/5. An irrational one is a numeric constant of SR,
+  // printed as its interval: all lines as Sage 10.10 prints them, but for the
+  // last, where a relation writes a square root as a root: sage-deviations.md)
   const src = "for v in (AA(1/5), QQbar(1/5), AA(-7/3), QQbar(0), QQbar(1 + 2*I), QQbar(-4).sqrt(), 3 - QQbar(-1/4).sqrt(), QQbar(I)^2, AA(2).sqrt()^2):\n" +
     " s = SR(v)\n print(s, s.parent(), bool(s == v))\n" +
     "print(x + AA(1/5), AA(1/5)*x, x*QQbar(I), sin(AA(1/5)))\n" +
     "for v in (QQbar(2).sqrt(), AA(2).sqrt(), QQbar(2).sqrt()*QQbar(I), QQbar(2).nth_root(3)):\n" +
-    " try:\n  SR(v)\n except NotImplementedError as e:\n  print(type(e).__name__, e)\n" +
+    " print(SR(v), SR(v).parent())\n" +
     "print(sqrt(3) + QQbar(2).sqrt(), SR(2) < AA(2).sqrt())\n";
-  const refused = (v: string) => `NotImplementedError ${v}, an algebraic number that is not rational or a Gaussian rational, has no symbolic form in sagebrush yet\n`;
   assert.equal(cli("--sage", "-c", src),
     "1/5 Symbolic Ring True\n1/5 Symbolic Ring True\n-7/3 Symbolic Ring True\n0 Symbolic Ring True\n" +
     "2*I + 1 Symbolic Ring True\n2*I Symbolic Ring True\n-1/2*I + 3 Symbolic Ring True\n-1 Symbolic Ring True\n2 Symbolic Ring True\n" +
     "x + 1/5 1/5*x I*x sin(1/5)\n" +
-    refused("1.414213562373095?") + refused("1.414213562373095?") + refused("1.414213562373095?*I") + refused("1.259921049894873?") +
-    "3.146264369941973? False\n");
+    ["1.414213562373095?", "1.414213562373095?", "1.414213562373095?*I", "1.259921049894873?"].map((v) => v + " Symbolic Ring\n").join("") +
+    "sqrt(3) + 1.414213562373095? 2 < sqrt(2)\n");
 });
 
 test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {

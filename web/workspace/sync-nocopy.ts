@@ -9,9 +9,11 @@
 // transaction: so never twice, whatever is cut short, and whichever tab makes it.  Its key isn't among sync's own ("sync:"):
 // "Reset sync on this browser" leaves it, and the next connection makes it.
 import type { Entry, Version, Workspace } from "./api";
-import type { Outcome, SyncEntry, SyncOp } from "./sync-reduce";
+import type { Outcome, SyncOp } from "./sync-reduce";
+import type { Store } from "./sync-overlay";
 import { inTx, req } from "./db";
 import { entriesOf } from "./sync-rewrite";
+import { sha256Hex } from "../../src/runtime/sha256";
 import { MAX_NAME, MAX_PATH, TRASH, join, nameOf, parentOf, splitExt, within } from "./paths";
 
 type Kept = { at: string; bytes: Uint8Array };
@@ -22,28 +24,54 @@ export const noCopyFrom = (ns: string) => `sync:${ns}:nocopyFrom`;
 /** An extension longer than this is a part of the name, cut as the rest is. */
 const EXT = 20;
 
-/** This device's writes in a page that did nothing, their text not the file's: kept.  Before the page's view is applied.  (Until
+/** The copies made of this device's texts there, not known to be here yet: what is in them (a namespace's, the newest). */
+const copiesKey = (ns: string) => `sync:${ns}:copies`;
+const COPIES = 1000;
+type Copy = { id: string; fid: string; sha256: string; at: string };
+
+/** This device's writes in a page that did nothing, their text not the file's: kept.  So too one whose copy was deleted for good
+ * by a device that hadn't read of it, this one say, before it was here: it is nowhere here.  Before the page's view is applied.  (Until
  * the page with its verdict, a write is an intent here, and its bytes stay: sync-confirmed.ts comingAfter.) */
-export async function noteNoCopy(tx: IDBTransaction, ns: string, store: { byId(id: string): Promise<SyncEntry | undefined>; gone(id: string): Promise<string | undefined> }, device: string, taken: SyncOp[], outcomes: Outcome[]) {
+export async function noteNoCopy(tx: IDBTransaction, ns: string, store: Store, device: string, taken: SyncOp[], outcomes: Outcome[]) {
   const meta = tx.objectStore("meta");
   let from: number | undefined;
+  const keep = async (at: string, fid: string, sha256: string) => {
+    const bytes = await bytesOf(tx, fid, sha256);
+    if (bytes) meta.put({ at, bytes } satisfies Kept, `${KEPT}${fid}:${sha256}`);
+    else console.warn("sync: a conflict's text is no longer here:", at);
+  };
+  const copies = ((await req(meta.get(copiesKey(ns)))) as Copy[] | undefined) ?? [], left: Copy[] = [];
+  for (const c of copies) {
+    const e = (await req(tx.objectStore("entries").index("byIdent").get(c.id))) as Entry | undefined;
+    if (e && !e.remote) continue;
+    if ((await store.gone(c.id)) === undefined) left.push(c);
+    // (one listed here is kept as any other file: sync-confirmed.ts keepOvertaken)
+    else if (!e && (await store.goneUnread?.(c.id)) !== undefined) await keep(c.at, c.fid, c.sha256);
+  }
+  const made: Copy[] = [];
   for (const [i, o] of taken.entries()) {
-    if (outcomes[i]?.skipped === undefined || o.device !== device || o.op !== "write" || o.kind !== "file" || !o.fid || !o.sha256) continue;
+    if (o.device !== device || o.op !== "write" || o.kind !== "file" || !o.fid || !o.sha256) continue;
+    const copy = outcomes[i]?.holder;
+    if (outcomes[i]?.skipped === undefined && (copy === undefined || copy === o.fid)) continue;
+    if (copy !== undefined && (await store.goneUnread?.(copy)) === undefined) {
+      if ((await store.gone(copy)) === undefined) made.push({ id: copy, fid: o.fid, sha256: o.sha256, at: (await store.byId(copy))?.path ?? o.path });
+      continue;
+    }
     from ??= ((await req(meta.get(noCopyFrom(ns)))) as number | undefined) ?? 0;
     if (o.dseq < from) continue;
     const there = await store.byId(o.fid);
     if (there?.sha256 === o.sha256) continue;
-    const at = there?.path ?? (await store.gone(o.fid)) ?? o.path, bytes = await bytesOf(tx, o.fid, o.sha256);
-    if (bytes) meta.put({ at, bytes } satisfies Kept, `${KEPT}${o.fid}:${o.sha256}`);
-    else console.warn("sync: a conflict's text is no longer here:", at);
+    await keep(there?.path ?? (await store.gone(o.fid)) ?? o.path, o.fid, o.sha256);
   }
+  if (made.length || left.length !== copies.length) meta.put([...left, ...made].slice(-COPIES), copiesKey(ns));
 }
 /** The text: the file's present bytes, or one of its versions. */
 async function bytesOf(tx: IDBTransaction, fid: string, sha256: string): Promise<Uint8Array | undefined> {
   const e = (await req(tx.objectStore("entries").index("byIdent").get(fid))) as Entry | undefined;
-  if (e && !e.remote && e.sha256 === sha256) {
+  if (e && (e.remote || e.sha256 === sha256)) {
+    // (of a file listed with another text, not downloaded yet: what is here is still the one before)
     const b = (await req(tx.objectStore("fileBytes").get(fid))) as Uint8Array | undefined;
-    if (b) return b;
+    if (b && (!e.remote || sha256Hex(b) === sha256)) return b;
   }
   const vs = (await req(tx.objectStore("versions").index("byFile").getAll(IDBKeyRange.bound([fid, -Infinity], [fid, Infinity])))) as Version[];
   const v = vs.findLast((x) => x.sha256 === sha256);

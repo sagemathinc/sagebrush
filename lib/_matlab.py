@@ -2921,13 +2921,13 @@ class Function:
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
-    JSON; look(name): the function a name in it is."""
+    JSON (None: the mark before gave them, or the tree says why there is no code); look(name): the function a name in it is."""
     import _mjit
 
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit)
 
 
 def _jit_admit(need):
@@ -4136,24 +4136,25 @@ def cs_list(*vals):
 
 
 def cs_one(vals, kind):
-    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
-    a list of several values is MATLAB's error, as its comma-separated-lists page words
-    it for a brace list, not the list's first value"""
-    if len(vals) == 1:
-        return vals[0]
-    if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+    """the one value of c{...} or s.f where only one is allowed"""
+    return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
+
+
+def brace_one(obj, args):
+    """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
+    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
+        a0 = args[0]
+        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+        if k == a0:
+            return obj.a[k - 1]
+    return cs_one(brace_cs(obj, args), "brace")
 
 
 def field_one(obj, name, ctx=None):
-    """obj.name where only one value is allowed (an operand of && or ||): a property of an
-    object or struct array is a comma-separated list, one value an element (cs_one), but a
-    method of an object array is called once, with the whole array, as obj.name is anywhere"""
-    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
-        return _cd().get_array(obj, name, ctx, True)
-    return cs_one(field_cs(obj, name, ctx), "dot")
+    """obj.name where only one value is allowed"""
+    if type(obj) is Struct and len(obj.a) == 1 and name in obj.a[0]:
+        return obj.a[0][name]
+    return _cd().field_one(obj, name, ctx)
 
 # ------------------------------------------------------------------ assignment
 
@@ -6650,9 +6651,9 @@ def sagebrush_figures_(mode=None):
     default: an SVG, unless it would be over 1 MiB, then a PNG drawn at twice the size, said under it), 'svg', 'png'
     (drawn at twice the size, sharp on a high-density screen) or 'both'; 'reset', the default again.  Without an
     argument, the current one."""
-    import _graphics
+    import _figures
     # (a char vector 'png' or a string "png")
-    m = _graphics.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
+    m = _figures.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
     return Char(m)
 
 

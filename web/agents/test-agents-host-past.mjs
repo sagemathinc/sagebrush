@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=99 runner=bun chrome
+// ci: web-artifacts-hosts.1 order=99 runner=bun chrome
 // A chat on a host opened far back (page/host-past.ts, the next UI), in headless Chromium against the assembled host
 // (host/src/main.ts) with chats of thousands of messages made on its disk beforehand (host/test/synth-chats.mjs): a
 // result two thousand messages back opens with only what's around it loaded, the match marked; scrolling on loads more,
@@ -44,9 +44,11 @@ synthChat(chatsDir, { id: SEND, title: "Second long one", turns: TURNS, at: Date
 synthChat(chatsDir, { id: OFF, title: "Third long one", turns: 1200, at: Date.now() - 4 * day, say: (i) => (i === 300 ? { agent: "a pangolin was here" } : i === 900 ? { agent: "another pangolin was here" } : {}) });
 // (one whose hundredth answer came a few letters at a time, in thousands of pieces; and two the person steered into, a
 //  word on one side of it)
-const FAR = chatId(6), sides = { 120: { agent: "a kakapo came by", steer: ["go on", " and went away"] }, 140: { agent: "nobody came by", steer: ["go on", " but an okapi did"] } };
+const FAR = chatId(6), sides = { 120: { agent: "a kakapo came by", steer: ["go on", " and went away"] }, 140: { agent: "nobody came by", steer: ["go on", " but an okapi did"] }, 180: { agent: "", steer: ["and then?", " then a tapir did"] } };
+// (the last one's first side came in two hundred pieces: a result on the other begins far from the message's own start)
+const split = () => { const all = turnEvents(180, sides[180]), k = all.findIndex(([m, p]) => m === "chat.message" && p.steer); return [...all.slice(0, k), ...Array.from({ length: 200 }, (_, j) => ["turn.event", { turn_id: "t180", agent: "claude", event: { type: "text_delta", message: "m180", revision: 1, text: ` so${j}` } }]), ...all.slice(k)]; };
 const drops = () => { const all = turnEvents(100, { agent: "" }), one = (text) => ["turn.event", { turn_id: "t100", agent: "claude", event: { type: "text_delta", message: "m100", revision: 1, text } }]; return [...all.slice(0, -1), ...Array.from({ length: 4600 }, (_, k) => one(k === 4500 ? " apricot" : k % 60 ? " so" : ".\n\nThen")), all.at(-1)]; };
-synthChat(chatsDir, { id: FAR, title: "Fourth long one", turns: 300, at: Date.now() - 5 * day, events: (i) => (i === 100 ? drops() : turnEvents(i, sides[i])) });
+synthChat(chatsDir, { id: FAR, title: "Fourth long one", turns: 300, at: Date.now() - 5 * day, events: (i) => (i === 100 ? drops() : i === 180 ? split() : turnEvents(i, sides[i])) });
 // (one read here and there)
 const READ = chatId(7);
 synthChat(chatsDir, { id: READ, title: "Fifth long one", turns: 300, at: Date.now() - 6 * day, say: (i) => (i === 120 ? { agent: "a caracal came by" } : {}) });
@@ -360,6 +362,8 @@ try {
     const gone = `/That match isn't shown in this chat/.test(document.body.innerText)`, none = `window.__sbFind.state().thread === "${FAR}" && window.__sbFind.state().current === null && !CSS.highlights?.get("sb-find-cur")`;
     await openHit("okapi");
     ok("HP-side", await seen(`window.__sbFind.state().query === "okapi" && window.__sbFind.state().current?.entry === "t140" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join() === "okapi"`, 8000), "a word after the person's steer, far back: gone to", await find());
+    await openHit("tapir");
+    ok("HP-side-far", await seen(`window.__sbFind.state().query === "tapir" && window.__sbFind.state().current?.entry === "t180" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].map((r) => r.toString()).join() === "tapir"`, 8000) && !(await ev(gone)), "…and one after a first side that came in hundreds of pieces: gone to at once", [await find(), await ev(`({ at: window.__sbFind.state(), t: document.querySelector("#log .turn")?.innerText.slice(0, 300), said: ${gone} })`)]);
     // (as the host had it before the chat went on: the word on the other side)
     const other = (piece) => { at["chat.search"] = async (raw) => { if (raw.conversation) return undefined; const c = lastCall, r = await call0.call(c.table, "chat.search", raw, c.ctx); return { result: { ...r.result, hits: r.result.hits.map(({ piece: _p, ...h }) => ({ ...h, ...(piece ? { piece } : {}) })) } }; }; };
     const sides = {};

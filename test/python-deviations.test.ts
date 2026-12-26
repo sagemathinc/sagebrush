@@ -6,12 +6,73 @@ import { execFileSync } from "node:child_process";
 // change to that list.
 const run = (src: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trim();
 
-test("every NaN is one object: the shared NaN as CPython's, NaNs computed apart equal inside containers", () => {
+test("parsed NaNs have distinct identities, unboxed arithmetic NaNs still share one", () => {
   // (as CPython's: one NaN object)
   assert.equal(run("import math\nx = float('nan')\nprint([x] == [x], math.nan in [math.nan], x in {x}, sorted([(x, 1), (x, 0)]))"), "True True True [(nan, 0), (nan, 1)]");
-  // (the deviation: NaNs computed apart)
-  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "True True 1 0");
-  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "1 2");
+  // (separate conversions, still with a zero hash)
+  assert.equal(run("x, y = float('nan'), float('nan')\nprint(x is y, [x] == [y], len({x, y}), hash(x))"), "False False 2 0");
+  assert.equal(run("d = {float('nan'): 1, float('nan'): 2}\nprint(len(d), d.get(float('nan')))"), "2 None");
+  assert.equal(run("x, y = float(b'nan'), float('-nan')\nprint(len({x, x, y}), y in {x})"), "2 False");
+  assert.equal(run("x = float('inf')\nprint((x-x) is (x-x))"), "True");
+});
+
+test("NaN keys preserve identity through copies, set operations and equal-hash probes (CPython 3.14)", () => {
+  assert.equal(run(`
+x, y = float('nan'), float('nan')
+print(len({x, x}), len({x, y}), x in {x}, y in {x})
+print(len({x: 1, x: 2}), len({x: 1, y: 2}), {x: 1, x: 2}[x], y in {x: 1})
+d = {x: 1, y: 2}.copy()
+print(d.popitem()[0] is y, next(iter(d)) is x, d.pop(x), len(d))
+print(({x, y} - {x}) == {y}, ({x, y} & {y}) == {y}, len({x} | {y}))
+class Alias:
+    def __hash__(self):
+        return hash(x)
+    def __eq__(self, other):
+        return other is x
+print(Alias() in {x}, x in {Alias()}, {x: 1}.get(Alias()), Alias() in {x}.copy())
+class F(float): pass
+a, b = F(x), F(x)
+print(a is b, a in {x}, b in {a}, len({x, a, b}))
+`), `1 2 True False
+1 2 2 False
+True True 1 0
+True True 2
+True True 1 True
+False False False 3`);
+});
+
+test("100,000 parsed NaNs as set and dict keys", () => {
+  const src = `
+xs = [float("nan") for _ in range(100000)]
+s = set(xs)
+d = dict.fromkeys(xs)
+print(len(s), len(d), xs[-1] in s, xs[-1] in d, float("nan") in s, float("nan") in d)
+`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src],
+    { encoding: "utf8", timeout: 2000, killSignal: "SIGKILL" });
+  assert.equal(out.trim(), "100000 100000 True True False False");
+});
+
+test("NaN identity through float conversion and rounding (CPython 3.14)", () => {
+  assert.equal(run(`
+import math
+x = float('nan')
+class F(float):
+    pass
+class A:
+    def __float__(self):
+        return x
+for y in (float(x), float.from_number(x), float(A()), float.from_number(A()), round(x, 1), float(F(x)), float.from_number(F(x))):
+    print(x is y, x in [y], len({x, y}), {x: 42}.get(y))
+print(round(x, 1) is round(x, 1), float.from_number(math.nan) is math.nan)
+`), `True True 1 42
+True True 1 42
+True True 1 42
+False False 2 None
+False False 2 None
+False False 2 None
+False False 2 None
+False True`);
 });
 
 test("a lone surrogate is never joined into a pair: NotImplementedError; lone surrogates alone are CPython's", () => {

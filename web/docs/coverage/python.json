@@ -252,6 +252,7 @@
         "scipy-tests/test_optimize.py",
         "scipy-tests/test_optimize_assignment.py",
         "scipy-tests/test_optimize_memory.py",
+        "scipy-tests/test_differential_evolution.py",
         "scipy-tests/test_roots_linalg.py"
       ],
       "search": "scipy.optimize"
@@ -326,6 +327,19 @@
         "test/scipy_hyp2f1.py"
       ],
       "search": "scipy.special"
+    },
+    {
+      "id": "scipy-cluster",
+      "title": "Hierarchical clustering (scipy.cluster)",
+      "catalog": {
+        "files": [
+          "scipy-cluster.json"
+        ]
+      },
+      "suites": [
+        "scipy-tests/test_cluster_hierarchy.py"
+      ],
+      "search": "scipy.cluster"
     },
     {
       "id": "spatial",

@@ -108,7 +108,12 @@ export function consumeCtrlC(intr: Int32Array = INTR): boolean {
 export function takeCtrlC(intr: Int32Array = INTR): boolean {
   const again = rearmed && intr === INTR;
   if (!consumeCtrlC(intr)) return false;
-  const collected = again || fullGc();
+  let collected = again;
+  try {
+    collected ||= fullGc();
+  } catch {
+    // (no stack left for it: the Ctrl-C is taken all the same)
+  }
   if (intr === INTR) lastTakeCollected = collected;
   return true;
 }
