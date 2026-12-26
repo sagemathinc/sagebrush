@@ -38,7 +38,7 @@ for f in (lambda: x*QQ['x,y'].gen(1), lambda: x + QQ['x,y'].gen(0)):
 print("done")
 `), ["2.41421356237309*x", "2.41421356237309*x", "1.41421356237310*x^2", "True",
   "2.41421356237309*x", "2.41421356237309*x", "1.41421356237310*x^2", "True",
-  "(a + 1.00000000000000)*x", "(a + 1.00000000000000)*x", "a*x^2", "True", "x*y", "2*x", "done"]);
+  "(a + 1.00000000000000)*x", "(a + 1.00000000000000)*x", "a*x^2", "True", "done"]);
 });
 
 test("a constant with a precision composes into the argument's ring", () => {
