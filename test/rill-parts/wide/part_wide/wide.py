@@ -181,6 +181,13 @@ def set_field(sess, call, args):
     return set_part(sess, call, args)
 
 
+def later(sess, call, args):
+    """x, and by it n or k, which it evaluates itself."""
+    given = dict(args)
+    v = yield Force(given["n" if given["x"].data[0] else "k"])
+    return chr_([said("x", given["x"]), said("v", v)] + [str(isinstance(p, Promise) and p.done) for _, p in args[1:]])
+
+
 def of_class(name):
     """A function that gives a value this class, or takes it away."""
     return lambda sess, call, args: RVector(args[0][1].type, args[0][1].data, {"class": chr_([name])} if name else None)
@@ -195,5 +202,7 @@ FUNCTIONS = {"money": of_class("money"), "coin": of_class("coin"), "both": of_cl
              "$<-.money": set_field, "max.money": called("max"), "is.na.money": called("is.na"), "+.both": called("+"),
              "Ops.both": called("Ops"), "opens": opens, "opens.coin": says("opens"), "opens.money": says("opens"), "gen<-.coin": says("gen<-"),
              "opens.both": prim, "gen.both": says("gen"), "mean.both": lazily, "hands": hands, "prim": prim, "callers": callers, "closes": closes, "lazily": lazily, "applied": applied, "returns": returns, "runs": runs, "kept": kept, "breaks": breaks, "tells": breaks,
+             "cash": of_class("cash"), "note": of_class("note"), "later": later, "turn<-": says("turn<-"),
+             **{n: says(n) for n in "formal turned partly pick given checked early gen.cash opens.cash opens.note mean.cash gen<-.cash".split()},
              "quiet": quiet, "loud": loud, "asks": asks, "holes": says("holes")}
 OBJECTS = {"month.abb": chr_(["one", "two"])}
