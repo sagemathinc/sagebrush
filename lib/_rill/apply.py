@@ -5,7 +5,7 @@ import math
 from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
-from .lists import RANK, _element as _bare_element, names_of
+from .lists import RANK, _element, names_of
 from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym, taken
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
@@ -25,9 +25,9 @@ def _data(value, caller):
     return value
 
 
-def _element(x, i):
+def _own_element(x, i):
     """x's element i, of a date or a time difference with its class, as as.list() gives it (R 4.5.3)."""
-    v = _bare_element(x, i)
+    v = _element(x, i)
     if isinstance(x, RVector) and x.attrs and "class" in x.attrs:
         v.attrs = {k: x.attrs[k] for k in ("class", "units") if k in x.attrs}
     return v
@@ -191,7 +191,7 @@ def _iterate(sess, call, args, name, callback=None):
     with mem.reserve(n, "list", extra_bytes=mem.PART_BYTES * n if isinstance(x, RVector) and x.attrs and "class" in x.attrs else 0):
         data = []
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
+            data.append((yield _invoke(target, [(None, _own_element(x, i))], extra, FUN_CALL)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -223,7 +223,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)
+            v = yield _invoke(target, [(None, _own_element(x, i))], extra, FUN_CALL)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -294,7 +294,7 @@ def _multi(sess, call, args, map_only, callback=None):
         extra = _tagged(more)
         data = []
         for i in range(n):
-            arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
+            arguments = [(tag, _own_element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
         use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
         if use_names:
@@ -375,11 +375,11 @@ def _reduce(sess, call, vals):
     if not len(x):
         return vals.get("init", NULL)
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
-    total = vals["init"] if "init" in vals else _element(x, next(positions))
+    total = vals["init"] if "init" in vals else _own_element(x, next(positions))
     with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list"):
         totals = [total] if accumulate else None
         for i in positions:
-            part = _element(x, i)
+            part = _own_element(x, i)
             values = (part, total) if right else (total, part)
             total = yield _invoke(target, [(None, v) for v in values])
             if totals is not None:
@@ -422,7 +422,7 @@ def _filter(sess, call, vals):
     with mem.reserve(len(values), kind, (len(values), "character") if names is not None else (0, "list")):
         selected, kept_names = [], []
         for i in range(len(values)):
-            keep = yield _invoke(target, [(None, _element(values, i))])
+            keep = yield _invoke(target, [(None, _own_element(values, i))])
             if (isinstance(keep, RVector) and keep.type in ("logical", "integer", "double") and len(keep) == 1
                     and (keep.data[0] is None or keep.data[0] != keep.data[0])):
                 continue
@@ -471,7 +471,7 @@ def _apply(sess, call, vals, extra):
         for i in range(n):
             if len(margin) == 2:
                 j = i // cols + (i % cols) * rows if transpose else i
-                part = _element(x, j)
+                part = _own_element(x, j)
             else:
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
