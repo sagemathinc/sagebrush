@@ -22,7 +22,7 @@
 // file that isn't the volume's (Files.owned: held back, another account's) is never read for a push, written over or
 // removed: where the volume writes its path, or needs its name, it is moved aside first, still not the volume's.
 
-import { CloudClient, CloudError } from "./cloud-client.ts";
+import { CloudClient, CloudError, type Full } from "./cloud-client.ts";
 import { MAX_NAME, PathError } from "./paths.ts";
 import { CoreError, MAX_FILE_BYTES, MAX_INDEX_FILES, type Bytes, type Change, type Core, type Fetch, type Repo, type Snapshot, type Staged } from "./cloud-core.ts";
 
@@ -114,12 +114,14 @@ export type SyncState =
    *  those: each stays where it is; too_large_at: the SHA-256 each of `too_large` has; unread: files the volume has that
    *  this device can't take (Files.write, refuses): only there; too_long: those of name_taken left so because their path
    *  leaves no room for a conflict copy's name beside them */
-  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[]; too_large_at?: Record<string, string>; name_taken?: string[]; too_long?: string[]; unread?: string[] }
+  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; stored?: { used: number; max: number }; too_large?: string[]; too_large_at?: Record<string, string>; name_taken?: string[]; too_long?: string[]; unread?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
   /** quota: this device's storage refused a write (full); access: this browser isn't let at the volume (not, or no longer,
    *  one of the account's) */
-  | { state: "error"; message: string; quota?: true; access?: true }
+  /** …full: the account's limits in Cloud leave no room for what is to go up; what only deletes files went, and what others
+   *  sent came */
+  | { state: "error"; message: string; quota?: true; access?: true; full?: true }
   /** the volume has as many index files as a snapshot may name: nothing can be pushed until it's compacted; pulls
    *  still work, and no file is to blame */
   | { state: "needs-compaction"; index_files: number }
@@ -143,6 +145,14 @@ type Seen = { snapshot: string; time: number };
 const seenIn = (b: Base | null): Seen | undefined => (b?.snapshot ? (b.time === undefined ? undefined : { snapshot: b.snapshot, time: b.time }) : b?.seen);
 /** What p may be here as `b` has it. */
 const stateIn = (b: Base | null, p: string): States => [b?.files[p] ?? b?.owed?.[p] ?? null, b?.twins?.includes(p) ? null : []].flat();
+
+const size = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
+/** Why nothing more goes up, for the status line. */
+function fullWords({ what, max, again_ms }: Full): string {
+  if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. Deleting files makes no room yet, for Cloud keeps their earlier versions`;
+  const hours = Math.max(1, Math.ceil((again_ms ?? 0) / 3600_000));
+  return `this account has sent as much to Cloud as it may in a day (${what === "day" ? size(max) : `${max.toLocaleString("en-US")} times`}): the rest goes up in ${hours === 1 ? "an hour at most" : `${hours} hours`}. Nothing was lost`;
+}
 
 /** HEAD, or another tab's base, moved on past this attempt: start it again. */
 class Moved extends Error {}
@@ -723,6 +733,10 @@ export class VolumeSync {
   private unwatch: (() => void) | null = null;
   private repo: Repo | null;
   private kept = new Map<string, Bytes>();
+  /** what the account keeps in Cloud, as far as the last push of this page knows */
+  private stored: { used: number; max: number } | null = null;
+  /** the account's limits left no room for a push: this sync sends only what deletes files */
+  private full: CloudError | null = null;
   /** the files left only in the volume for being unreadable here were tried again: once by this page (a newer one may take them) */
   private retried = false;
 
@@ -959,6 +973,7 @@ export class VolumeSync {
 
   private async once(): Promise<SyncState> {
     const attempts = this.o.attempts ?? 5;
+    this.full = null;
     try {
       for (let i = 0; i < attempts; ) {
         const r = await this.attempt().catch((e) => { this.journal.flush(); this.journal.yield(this.loadBase()); if (e instanceof Moved) return "moved" as const; throw e; });
@@ -971,6 +986,7 @@ export class VolumeSync {
     } catch (e) {
       if (e instanceof CloudError && (e.status === 404 || e.status === 410) && e.code !== "gone")
         return this.tell({ state: "volume-missing", status: e.status });
+      if (e instanceof CloudError && e.full) return this.tell({ state: "error", message: fullWords(e.full), full: true });
       const quota = (e as { name?: string })?.name === "QuotaExceededError" || /quota/i.test(String((e as Error)?.message ?? ""));
       return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}), ...(e instanceof CloudError && (e.code === "device" || e.code === "removed") ? { access: true as const } : {}) });
     }
@@ -1464,7 +1480,7 @@ export class VolumeSync {
       }
     };
     const tooLarge: string[] = [], tooLargeAt: Record<string, string> = Object.create(null);
-    const idle = (generation: number, snapshot: string | null): SyncState => ({ state: "idle", generation, snapshot, conflicts: [...new Set(this.conflicts)],
+    const idle = (generation: number, snapshot: string | null): SyncState => ({ state: "idle", generation, snapshot, conflicts: [...new Set(this.conflicts)], ...(this.stored ? { stored: this.stored } : {}),
       ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}), ...(Object.keys(unread).length ? { unread: Object.keys(unread).sort() } : {}), ...(away.size + held.length ? { name_taken: [...new Set([...away, ...held])] } : {}), ...(long.size ? { too_long: [...long].sort() } : {}) });
 
     if (ours.size === 0) {
@@ -1563,6 +1579,13 @@ export class VolumeSync {
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     const time_ms = headSnap ? Math.max(this.now(), headSnap.time_ms + 1) : this.now();
     let units = inOrder(changes, (p) => agreed[p], (p) => pushed[p]), batch = changes, staged: Staged;
+    // (no room for all of it: what deletes files still goes, but for a file that only has another name now, which is to go up first)
+    if (this.full) {
+      const written = new Set(changes.map((c) => (c.bytes === null ? null : pushed[c.path])));
+      units = units.filter((u) => u.every((c) => c.bytes === null && !written.has(agreed[c.path])));
+      batch = units.flat();
+      if (batch.length === 0) throw this.full;
+    }
     for (;;) {
       try {
         staged = await repo.edit(headSnap, batch, this.fetch, { device, time_ms });
@@ -1578,7 +1601,12 @@ export class VolumeSync {
     }
     const inBatch = new Set(batch.map((c) => c.path));
     const sent: Sent = { snapshot: staged.snapshot, on: head.snapshot, files: Object.assign(Object.create(null), Object.fromEntries(Object.entries(pushed).filter(([p]) => inBatch.has(p)))) };
-    const generation = await this.push(head.generation, staged, () => journal.send(sent));
+    let generation: number | "moved";
+    try { generation = await this.push(head.generation, staged, batch.every((c) => c.bytes === null), () => journal.send(sent)); } catch (e) {
+      if (!(e instanceof CloudError && e.full) || this.full) throw e;
+      this.full = e;
+      return "more";
+    }
     if (generation === "moved") return "moved";
     const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
@@ -1628,12 +1656,13 @@ export class VolumeSync {
 
   /** Upload `staged` under a push's lease and commit it at `base` (`sending` called just before): the new generation, or "moved" on a 409. A 410
    *  (a staged object gone, or the lease ended) uploads it all again once, under a new push. */
-  private async push(base: number, staged: Staged, sending: () => void): Promise<number | "moved"> {
+  private async push(base: number, staged: Staged, deletes: boolean, sending: () => void): Promise<number | "moved"> {
     const { client } = this.o;
     for (let round = 0; ; round++) {
       let push_id: string, renew: number;
       try {
-        const lease = await client.push(this.vid, base);
+        const bytes = staged.objects.reduce((n, o) => n + o.bytes.length, 0), lease = await client.push(this.vid, base, { bytes, ...(deletes ? { deletes } : {}) });
+        this.stored = lease.stored === undefined || !lease.stored_max ? null : { used: lease.stored + bytes, max: lease.stored_max };
         push_id = lease.push_id;
         renew = this.now() + lease.lease_ms / 3;
       } catch (e) {

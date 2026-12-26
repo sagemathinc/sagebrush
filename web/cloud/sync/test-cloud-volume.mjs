@@ -1089,6 +1089,38 @@ try {
     ok(r.state === "error" && /CorruptBlob/.test(r.message) && fresh.names() === "mine.txt" && fresh.trash.length === 0, "a corrupted snapshot: error (CorruptBlob), nothing applied, nothing removed: " + JSON.stringify(r));
   }
 
+  // ---- no room in Cloud (cloud-limits.ts): what only deletes files goes up all the same, what others sent comes, the rest waits
+  {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles(), asked = [];
+    let full = null, stored = 0;
+    const client = { ...base, async push(vid, on, o = {}) {
+      asked.push(o);
+      if (full && !o.deletes) throw Object.assign(new CloudError(full.what === "stored" ? 507 : 429, "full", "no room"), { full });
+      return { ...(await base.push(vid, on)), stored, stored_max: 1000 };
+    } };
+    const open = async (files, device, c) => new VolumeSync(files, { vid: v, client: c, repo: await VolumeSync.open(c, mockCore, v, pass), device, store: memStore() });
+    const sa = await open(fa, "dev-a", client), sb = await open(fb, "dev-b", base);
+    for (const n of ["kept", "gone", "moved"]) fa.put(n, n);
+    const first = await sa.sync();
+    ok(first.state === "idle" && asked.length === 1 && asked[0].bytes > 0 && !asked[0].deletes && first.stored?.max === 1000 && first.stored.used === asked[0].bytes, "a push says how much it is, and is told what is stored: " + JSON.stringify([asked, first.stored]));
+    await sb.sync();
+    fb.put("theirs", "from b"); await sb.sync();
+    full = { what: "stored", used: 1000, max: 50e9 };
+    fa.del("gone"); fa.del("moved"); fa.put("moved-to", "moved"); fa.put("new", "new"); fa.put("kept", "changed");
+    const r = await sa.sync();
+    await sb.sync();
+    ok(r.state === "error" && r.full && /50 GB/.test(r.message) && /Nothing was lost/.test(r.message) && fa.text("theirs") === "from b", "no room: said, and what another device sent is here: " + JSON.stringify([r, fa.names()]));
+    ok(fb.names() === "kept,moved,theirs" && fb.text("kept") === "kept", "…the file deleted is deleted there; one that has another name now stays until that can go up; nothing else went: " + fb.names());
+    ok(asked.at(-1).deletes === true && (await sa.pending()).count === 4, "…the rest waits: " + JSON.stringify(await sa.pending()));
+    const again = await sa.sync();
+    ok(again.state === "error" && again.full && asked.at(-1).deletes === undefined, "…nothing to delete any more: no push but the one refused");
+    full = { what: "day", used: 1, max: 20e9, again_ms: 3 * 3600_000 - 5 };
+    ok(/20 GB/.test((await sa.sync()).message) && /in 3 hours/.test((await sa.sync()).message), "a day's limit: said, and when it goes on");
+    full = null;
+    const then = await sa.sync(); await sb.sync();
+    ok(then.state === "idle" && !then.full && fb.names() === "kept,moved-to,new,theirs" && fb.text("kept") === "changed", "…and with room again all of it goes up: " + fb.names());
+  }
+
   // ---- the page's ?cloud= hook: a new volume needs a strong passphrase; a wrong one asks again; cancel is null
   {
     ok(cloudParam("?cloud=new") === "new" && cloudParam("?cloud=" + vid) === vid && cloudParam("?cloud=../x") === null && cloudParam("") === null, "?cloud= parsed: new, a volume id, nothing else");
