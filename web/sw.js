@@ -41,23 +41,23 @@ self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
-    // the last build's) asked of the server again, kept as it was if the server doesn't answer)
+    // the last build's) asked of the server again. Without this build's bytes of each it isn't installed, and the build
+    // before stays, whole: the browser tries again at a later visit)
     try {
       await Promise.all(SHELL.map(async (p) => {
-        const r = await fetch(p);
-        if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
         const want = wanted.get(new URL(p, scope).pathname)?.sha256;
-        let keep = r;
-        if (want && hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) !== want) {
-          const again = await fetch(new Request(p, { cache: "no-cache" })).catch(() => null);
-          if (again?.ok) keep = again;
+        for (const how of ["default", "no-cache"]) {
+          const r = await fetch(p, { cache: how });
+          if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
+          if (!want || hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) === want) return void (await cache.put(p, r));
         }
-        await cache.put(p, keep);
+        throw new Error(`${p}: not this build's`);
       }));
-      // (a page kept from an older build: this build's, before it takes over, so there is never a time without one)
+      // (a page kept from an older build: this build's, before it takes over, so there is never a time without one; with
+      //  the Agents page what every Python cell needs of the library, or its notebooks wouldn't run)
       const older = (await caches.keys()).filter((k) => k.startsWith("sagebrush-") && k !== CACHE);
-      for (const p of pages.keys()) {
-        for (const k of older) if (await (await caches.open(k)).match(pageKey(p))) { await keepAll(p); break; }
+      for (const [p, files] of pages) {
+        for (const k of older) if (await (await caches.open(k)).match(pageKey(p))) { await keepAll([...files, ...pythonOf(p)], older); break; }
       }
     } catch (e) {
       await caches.delete(CACHE);
@@ -289,22 +289,35 @@ async function fromPage(req, p, ev) {
   }
 }
 const NOT_HERE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>Offline</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:30em;margin:15vh auto;padding:0 1em}</style><h1>You're offline</h1><p>This page isn't on this device yet. Open it once while you're online, and it works offline too.</p>`;
-const keepPage = (p) => offlineSerial(async () => {
-  if (navigator.connection?.saveData) return;
-  await keepAll(p);
-  // (and what every Python cell needs of the library, so that a notebook opened there runs too: each by itself, the
-  //  page is whole without them)
-  if (PAGES["agents/"] && p === new URL("agents/", scope).pathname) for (const c of lazyChunks) if (/\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) await offlineKeep(c, null).catch(() => {});
-}).catch(() => {});
-// (read whole and compared before it is put, so a good copy is never lost to a bad one, in any browser)
-async function keepAll(p) {
+// (asked for twice, by the request and by the page itself: once)
+const keeping = new Map();
+const keepPage = (p) => {
+  if (!keeping.has(p)) keeping.set(p, offlineSerial(async () => {
+    if (navigator.connection?.saveData) return;
+    await keepAll(pages.get(p));
+    // (the library's: each by itself, the page is whole without them)
+    for (const c of pythonOf(p)) await offlineKeep(c, null).catch(() => {});
+  }).catch(() => {}).finally(() => keeping.delete(p)));
+  return keeping.get(p);
+};
+// what every Python cell needs of the library, for the page that opens notebooks beside a chat
+const pythonOf = (p) => (p === new URL("agents/", scope).pathname ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
+// (read whole and compared before it is put, so a good copy is never lost to a bad one, in any browser; `older`: the
+//  caches of builds before, whose copy is as good if it is the same file)
+async function keepAll(files, older = []) {
   const cache = await caches.open(CACHE);
-  for (const f of pages.get(p)) {
+  for (const f of files) {
     if (await entryVerified(cache, pageKey(f), f)) continue;
     const w = wanted.get(f), release = await reserve(2 * w.size, false);
     try {
       let bytes = null;
-      for (const how of ["default", "reload"]) {
+      for (const k of older) {
+        const had = await (await caches.open(k)).match(pageKey(f));
+        bytes = had && (await readExact(had.body, w.size, true).catch(() => null));
+        if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) break;
+        bytes = null;
+      }
+      for (const how of bytes ? [] : ["default", "reload"]) {
         const res = await fetch(pageKey(f), { cache: how, redirect: "error", credentials: "same-origin" });
         if (res.status !== 200) throw new Error(`${f}: HTTP ${res.status}`);
         bytes = await readExact(res.body, w.size, true);
@@ -362,7 +375,10 @@ async function fetchAndKeep(req, key, p, ev) {
   const copy = res.ok && res.type === "basic" && !res.redirected && wanted.has(p) && stored(p, res.clone().body);
   if (copy) {
     ev.waitUntil((async () => {
-      const cache = await caches.open(CACHE), release = await reserve(INGEST, false);
+      const cache = await caches.open(CACHE);
+      // (a good copy stays: what came is the same, or another build's while a deploy goes round)
+      if (await entryVerified(cache, key, p)) return (offlineVerified.add(p), copy.body.cancel());
+      const release = await reserve(INGEST, false);
       try { await cache.put(key, copy); skipRead.delete(String(key?.url ?? key)); } finally { release(); }
       await offlineSerial(async () => (await entryVerified(cache, key, p)) && offlineVerified.add(p));
     })().catch(() => {}));
