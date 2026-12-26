@@ -400,12 +400,12 @@ class _Builder(object):
                     self._mark_big(text)
             elif self.big is not None:
                 self._keep_na_text(text)
-            self._list_append(float("nan") if na else self._new_str(text))
+            self._list_append(np.nan if na else self._new_str(text))
             return
         if st == "bool":
             if na:
                 self.has_na = True
-                self._list_append(float("nan"))
+                self._list_append(np.nan)
             elif _boolean(text, self.ci) is not None:
                 if text != "True" and text != "False":
                     self._keep_raw(self.n, text)
@@ -492,7 +492,7 @@ class _Builder(object):
         self.lst = []
         self.n = 0
         for _ in range(k):
-            self._list_append(float("nan"))
+            self._list_append(np.nan)
 
     def _to_float(self):
         """int -> float: a new array('d') of the values, preflighted with
@@ -538,7 +538,7 @@ class _Builder(object):
         lst = []
         for i in range(n):
             t = self._num_text(i, nums[i], int_state)
-            lst.append(float("nan") if t is None else t)
+            lst.append(np.nan if t is None else t)
         for start, joined in self.chunks or ():
             parts = joined.split("\n")
             lst[start:start + len(parts)] = parts
@@ -572,10 +572,10 @@ class _Builder(object):
         if self.lst is None:
             self.lst = []
         if d is STR or d == "object":
-            self._list_append(float("nan") if na else self._new_str(text))
+            self._list_append(np.nan if na else self._new_str(text))
         elif d == "float64":
             if na:
-                self._list_append(float("nan"))
+                self._list_append(np.nan)
             else:
                 try:
                     self._list_append(float(text))

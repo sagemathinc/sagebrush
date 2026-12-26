@@ -1,6 +1,6 @@
 # Where things are in Sagebrush
 
-A map for finding code, kept short. Every path below exists (`scripts/test-index-md.mjs` checks this). For how to build and test, see [DEVELOPMENT.md](DEVELOPMENT.md); for what Sagebrush is, [PRODUCT.md](PRODUCT.md).
+A map for finding code, kept short. Every path below exists (`scripts/test-index-md.mjs` checks this). For how to build and test, see [DEVELOPMENT.md](DEVELOPMENT.md); for what Sagebrush is, [PRODUCT.md](PRODUCT.md). Rules for AI agents working here: [AGENTS.md](AGENTS.md).
 
 ## The engine: mathematics in Rust
 

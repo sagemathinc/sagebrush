@@ -3293,8 +3293,7 @@ def _axes_style():
     css("axes.facecolor", "facecolor")
     css("axes.edgecolor", "edgecolor")
     css("axes.labelcolor", "label_color")
-    css("xtick.color", "xtick_color")
-    css("ytick.color", "ytick_color")
+    st.update(_rc_tick_colors("x"), **_rc_tick_colors("y"))
     tc = g("axes.titlecolor")
     if tc is None or tc == "auto":
         css("text.color", "title_color")  # (auto: the text's color)
@@ -3328,7 +3327,31 @@ def _axes_style():
     if rcParams.get("ytick.labelsize", "medium") != rcParams.get("xtick.labelsize", "medium"):
         st["_sizes"]["ytick_size"] = _rc_size("ytick.labelsize", "medium")
     st["_tick_weight"] = _rc_weights()
+    st["_tick_geo"] = _rc_tick_geo()
     return st
+
+
+# (a tick's length, width, direction and pad by default, as matplotlib's rcParams have them)
+_TICK_GEO = {"major": (3.5, 0.8, "out", 3.5), "minor": (2.0, 0.6, "out", 3.4)}
+
+
+def _rc_tick_colors(a):
+    """the options of axis a's tick colors, those rcParams give (labelcolor 'inherit': the marks')"""
+    given = ((k, rcParams._given(a + k)) for k in ("tick.color", "tick.labelcolor"))
+    return {a + ("tick_color" if k == "tick.color" else "tick_label_color"): to_color(v) for k, v in given
+            if v is not None and not (isinstance(v, str) and v == "inherit")}
+
+
+def _rc_tick_geo():
+    """{(axis, kind): {name: value}} of the ticks' rcParams that aren't their defaults, None for none"""
+    out = {}
+    for a in "xy":
+        for kind, usual in _TICK_GEO.items():
+            now = [rcParams["%stick.%s" % (a, k)] for k in (kind + ".size", kind + ".width", "direction", kind + ".pad")]
+            g = {n: v if n == "tickdir" else float(v) for n, v, d in zip(("size", "width", "tickdir", "pad"), now, usual) if v != d}
+            if g:
+                out[a, kind] = g
+    return out or None
 
 
 def _rc_weights():
@@ -6230,6 +6253,98 @@ class Axes:
         t = self._opts.get("_title_texts", {}).get(self._opts.get("_title_drawn"))
         return t is not None and t._bold()
 
+    def _tick_colors_set(self, axes, which, kw):
+        # (tick_params' color= (the marks), labelcolor= and colors= (both), of the major ticks, the minor ones or both:
+        # {(axis, kind, part): color as drawn}, part "mark", "label", or "kept", the label's tick_params gave, which a
+        # reset of the other kind brings back; ("x", "offset"): the offset text's, the last labelcolor's whatever the
+        # kind, as matplotlib's. reset=True: rcParams' again, but the offset text's stays)
+        from matplotlib.text import _tick_css
+        both = {} if "colors" not in kw else {"color": kw["colors"], "labelcolor": kw["colors"]}
+        mark, lab = (_tick_css(d[k]) if k in d else None for k in ("color", "labelcolor") for d in ({**both, **kw},))
+        now = dict(self._opts.get("_tick_colors") or {})
+        for a in axes:
+            for kind in ("major", "minor"):
+                mine = which in (kind, "both")
+                if kw.get("reset"):
+                    for part in ("mark", "label", "kept") if mine else ():
+                        now.pop((a, kind, part), None)
+                    now[a, kind, "label"] = now.get((a, kind, "kept"))
+                if mine and mark is not None:
+                    now[a, kind, "mark"] = mark
+                if mine and lab is not None:
+                    now[a, kind, "label"] = now[a, kind, "kept"] = lab
+            if lab is not None and not kw.get("reset"):
+                now[a, "offset"] = lab
+        self._opts["_tick_colors"] = now
+
+    def _tick_rc(self, axes):
+        # (the ticks remade (reset=True, clear()): what rcParams give them, as they are now)
+        geo = {k: v for k, v in (self._style.get("_tick_geo") or {}).items() if k[0] not in axes}
+        geo.update((k, v) for k, v in (_rc_tick_geo() or {}).items() if k[0] in axes)
+        self._style["_tick_geo"] = geo or None
+        for a in axes:
+            for k in ("tick_color", "tick_label_color"):
+                self._style.pop(a + k, None)
+            self._style.update(_rc_tick_colors(a))
+
+    def _ticks_shown(self, a):
+        # (axis a's ticks and their labels shown on its own side only, whatever tick_params set)
+        for k in ("tick_labels", "tick_marks", "minor_labels", "minor_marks"):
+            self._opts.pop(a + k, None)
+            self._opts.pop("_" + a + k + "_other", None)
+        for k in ("left", "right", "labels_left", "labels_right"):
+            self._opts.pop(a + "tick_" + k, None)
+
+    def _tick_geo_set(self, axes, which, kw):
+        # (tick_params' length= (size=), width=, direction= (tickdir=) and pad= in points, of the major ticks, the minor
+        # ones or both: {(axis, kind): {name: value}}; reset=True: rcParams' again for those of which=)
+        new = {n: kw[k] for k, n in (("length", "size"), ("size", "size"), ("width", "width"), ("direction", "tickdir"),
+                                     ("tickdir", "tickdir"), ("pad", "pad")) if k in kw}
+        if new.get("tickdir") not in (None, "in", "out", "inout"):
+            raise ValueError("%r is not a valid value for tickdir. Supported values are 'in', 'out', 'inout'" % (new["tickdir"],))
+        for n, v in new.items():
+            if n in ("size", "pad") and isinstance(v, (str, bytes)):
+                if n == "size":
+                    float(v)  # (its ValueError first, as matplotlib's)
+                raise TypeError("a tick's %s must be a real number, not %s" % ("length" if n == "size" else n, type(v).__name__))
+        # (width=None, direction=None: rcParams')
+        new = {n: v if n == "tickdir" or n == "width" and v is None else float(v) for n, v in new.items()}
+        if new or kw.get("reset") and self._opts.get("_tick_geo"):
+            now = dict(self._opts.get("_tick_geo") or {})
+            for a in axes:
+                for kind in ("major", "minor"):
+                    if which in (kind, "both"):
+                        now[a, kind] = {**({} if kw.get("reset") else now.get((a, kind), {})), **new}
+            self._opts["_tick_geo"] = now
+
+    def _tick_geometry(self, a, kind="major"):
+        """(length, width, direction, pad) of axis a's ticks of a kind, in points: tick_params', else rcParams' as the
+        Axes was made"""
+        g = dict((self._style.get("_tick_geo") or {}).get((a, kind), {}))
+        g.update((n, v) for n, v in (self._opts.get("_tick_geo") or {}).get((a, kind), {}).items() if v is not None)
+        return tuple(g.get(n, d) for n, d in zip(("size", "width", "tickdir", "pad"), _TICK_GEO[kind]))
+
+    def _ticks_nowhere(self, a, kind, geometry):
+        # (the options of ticks whose length, width or pad is nan or inf: matplotlib draws no mark, no label, no axis label
+        # at such a place), and their geometry without those
+        size, width, way, pad = geometry
+        off = {}
+        if not (math.isfinite(size) and math.isfinite(width)):
+            off[a + {"major": "tick", "minor": "minor"}[kind] + "_marks"] = False
+        if not (math.isfinite(size) and math.isfinite(pad)):
+            off[a + {"major": "tick", "minor": "minor"}[kind] + "_labels"] = False
+            if kind == "major" and not (self._opts.get(a + "ticks") is not None and len(self._opts[a + "ticks"]) == 0):
+                off[a + "label"] = None
+        return off, tuple(v if n == 2 or math.isfinite(v) else 0.0 for n, v in enumerate(geometry))
+
+    def _label_color_set(self, a, minor, kw):
+        # (the color= or c= set_xticks, set_xticklabels or pyplot's xticks give the axis's labels)
+        from matplotlib.text import _tick_css
+        given = [v for k, v in kw.items() if k in ("color", "c")]
+        if given:  # (the last, as matplotlib's Text takes them)
+            css = [_tick_css(v) for v in given][-1]
+            self._opts["_tick_colors"] = {**(self._opts.get("_tick_colors") or {}), (a, "minor" if minor else "major", "label"): css}
+
     def _set_tick_weight(self, a, minor, weight):
         # (this Axes' own, as matplotlib's tick labels; one weight for the axis's labels, one for its minor ones)
         self._opts["_%s%s_weight" % (a, "minor" if minor else "tick")] = weight
@@ -6272,6 +6387,21 @@ class Axes:
         if which not in ("major", "minor", "both"):
             raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         rot = _labelrotation(kw["labelrotation"]) if "labelrotation" in kw else None
+        if kw.get("reset"):
+            self._tick_rc("xy" if axis == "both" else axis)
+            for a in "xy" if self._opts.get("_colorbar") and which != "minor" else "":
+                side = self._opts.get(a + "axis_side")
+                if axis in (a, "both") and side:
+                    # (a bar's on the right or on top: their labels on the usual side then, marks on both sides of a
+                    # vertical one, as matplotlib's)
+                    self._ticks_shown(a)
+                    self._opts.update({"xtick_labels": True, "_xtick_labels_other": False} if a == "x" else
+                                      {"ytick_right": True} if side == "left" else
+                                      {"ytick_labels": False, "_ytick_labels_other": True, "ytick_left": True,
+                                       "ytick_labels_left": True})
+        if kw.get("reset") or any(k in kw for k in ("color", "labelcolor", "colors")):
+            self._tick_colors_set("xy" if axis == "both" else axis, which, kw)
+        self._tick_geo_set("xy" if axis == "both" else axis, which, kw)
         # (grid_color, grid_alpha, grid_linewidth, grid_linestyle...: the grid lines' style)
         gs = {k[5:]: v for k, v in kw.items() if k.startswith("grid_")}
         if gs or kw.get("reset"):
@@ -6307,14 +6437,14 @@ class Axes:
                     self._opts[key] = self._opts[kept] = rot
         # (labelbottom/labelleft: whether the tick labels are shown)
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
-        # (a twin's (twinx) y tick labels on the right: labelright)
-        twin = "_twin_host" in self.__dict__
-        # (bottom/left: whether the tick marks are drawn, as matplotlib's; a twin's on the right)
+        # (the y tick labels on the right, a twin's (twinx) or a vertical colorbar's: labelright)
+        twin = "_twin_host" in self.__dict__ or bool(self._opts.get("_colorbar")) and self._opts.get("yaxis_side") == "right"
+        # (bottom/left: whether the tick marks are drawn, as matplotlib's; those on the right: right)
         marks = {"major": ("tick_marks",), "minor": ("minor_marks",), "both": ("tick_marks", "minor_marks")}[which]
         for a, name in (("x", "bottom"), ("y", "right" if twin else "left")):
             # (reset=True: those of which= drawn again first, as matplotlib's remade ticks)
             if kw.get("reset") and axis in (a, "both"):
-                for k in marks:
+                for k in marks + (() if twin or self._opts.get(a + "axis_side") else keys):
                     self._opts.pop(a + k, None)
             if kw.get(name) is not None and axis in (a, "both"):
                 for k in marks:
@@ -6329,6 +6459,12 @@ class Axes:
             if kw.get(other) is not None and axis in (a, "both"):
                 for k in keys:
                     self._opts["_" + a + k + "_other"] = bool(kw[other])
+        if self._opts.get("_colorbar") and which != "minor" and axis != "x" and self._opts.get("yaxis_side"):
+            # (a vertical bar's ticks on its other side)
+            for k, on in (("left", kw.get("left")), ("labels_left", kw.get("labelleft"))) if twin else \
+                    (("right", kw.get("right")), ("labels_right", kw.get("labelright"))):
+                if on is not None:
+                    self._opts["ytick_" + k] = bool(on)
 
     def _draw_rect(self):
         """where the panel is drawn, (left, top, width, height) fractions of the figure, after _panel(): its rect;
@@ -6691,6 +6827,7 @@ class Axes:
             fmt = ("pos", labels)
         if given:
             self._set_tick_weight(a, minor, weight)
+        self._label_color_set(a, minor, kw)
         if minor:
             for ax in self._group(a):
                 ax._opts["_" + a + "minorfmt"] = fmt
@@ -7484,13 +7621,21 @@ class Axes:
         for a in self.__dict__.pop("_live_artists", ()):
             a._prim, a.axes = None, None  # (cleared: no longer drawn, as matplotlib's cla removes its artists)
         # (a pie's frame stays off (_frameon, which matplotlib's cla keeps); the ticks are drawn again)
+        colors, geo = self._opts.get("_tick_colors"), self._opts.get("_tick_geo")
         self._opts = {k: v for k, v in self._opts.items() if k in (
             "_adjustable", "aspect_ratio", "fit_aspect", "exact", "_xview", "_yview", "_xstale", "_ystale", "_xauto", "_yauto")}
+        if geo:
+            self._opts["_tick_geo"] = geo
+        if colors:
+            # (tick_params' colors stay, a color set_xticks gave the labels and the offset text's don't, as matplotlib's)
+            colors = {k: v for k, v in colors.items() if k[-1] in ("mark", "kept")}
+            self._opts["_tick_colors"] = {**colors, **{k[:2] + ("label",): v for k, v in colors.items() if k[-1] == "kept"}}
         self.__dict__.pop("use_sticky_edges", None)
         _rc_margins(self._opts)
         self._label_fs, self._label_fw = _label_font_now(), rcParams["axes.labelweight"]
         self._label_c, self._label_st = rcParams["axes.labelcolor"], rcParams["font.style"]
         self._style["_tick_weight"] = _rc_weights()
+        self._tick_rc("xy")
         self._reset_label_texts()
         self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: the ticks set, major and minor, cleared for all the Axes sharing
@@ -7688,6 +7833,20 @@ class Axes:
                 o[a + "minor_weight"] = "bold"
         if self._tick_weight(""):
             o["offset_weight"] = "bold"
+        colors = {k: v for k, v in (self._opts.get("_tick_colors") or {}).items() if v is not None}
+        if colors:
+            o["tick_colors"] = colors
+        if self._opts.get("_tick_geo") or self._style.get("_tick_geo"):
+            # (of an axis whose ticks aren't all as usual)
+            geo = {a: {(a, k): self._tick_geometry(a, k) for k in _TICK_GEO} for a in "xy"}
+            for by in geo.values():
+                for (a, k), g in by.items():
+                    if not all(math.isfinite(v) for v in (g[0], g[1], g[3])):
+                        off, by[a, k] = self._ticks_nowhere(a, k, g)
+                        o.update(off)
+            geo = {k: g for by in geo.values() if any(g != _TICK_GEO[k[1]] for k, g in by.items()) for k, g in by.items()}
+            if geo:
+                o["tick_geo"] = geo
         o.setdefault("tick_format", "matplotlib")
         # (labeltop: the x tick labels drawn above the panel too, as matplotlib's label2)
         if self._opts.get("_xtick_labels_other"):
@@ -7771,10 +7930,13 @@ class Axes:
             o.pop("facecolor", None)
         # (a twin (twinx): drawn in its host's plot area (Figure._panels), its y axis on the right, its label read
         # upwards, its x axis and patch not shown, as matplotlib's)
+        if self._opts.get("_colorbar"):
+            o["colorbar"] = True  # (its label placed by its measured tick labels)
         if "_twin_host" in self.__dict__:
             o["twin_host"], o["ylabel_rotation"] = True, 90
             for k in ("xlabel", "xminor", "xminor_seq"):
                 o.pop(k, None)
+        from matplotlib._panel import Panel  # (loaded by the first drawing)
         return Panel(prims, **o)
 
 
@@ -7804,9 +7966,20 @@ def _labelrotation(r):
     return float(angle if angle is not None else 0) % 360
 
 
+# (the advances of a digit, a point and a minus sign in Agg's DejaVu Sans, by size: _text_metrics' SIZES)
+_NUMBER_ADVANCES = {5.79: (5, 3, 7), 6.94: (6, 3, 8), 10.0: (9, 4, 12), 12.0: (11, 5, 14), 14.4: (13, 6, 17), 17.28: (15, 8, 20)}
+
+
 def _tick_text_extent(s, px, bold=False):
     # (width, ascent, height) in pixels of a tick label s at size px (pixels at 100 dpi), as matplotlib's Agg renderer
-    # measures DejaVu Sans (_tight_layout's measure)
+    # measures DejaVu Sans (_tight_layout's measure). A plain number's is worked out here, the same, so that a first
+    # figure doesn't load the tables for it (at 8.33 points a digit is higher than the line: left to them)
+    size = round(px / PT, 6)
+    if not bold and size != 8.33 and not s.strip("0123456789.\u2212"):
+        of = _NUMBER_ADVANCES.get(size)
+        d, p, m = of or [round(v * 64 * (px / PT) / 10.0) / 64 for v in _NUMBER_ADVANCES[10.0]]
+        points, minus = s.count("."), s.count("\u2212")
+        return (len(s) - points - minus) * d + points * p + minus * m, 1556 * px / 2048, float(px)
     from matplotlib._tight_layout import _line_extents
     w, a, below, _ = _line_extents(s, px / PT, 100, bold)
     return w, a, a + below
@@ -10070,6 +10243,11 @@ def _pyplot_ticks(a, ticks, labels, kw):
         given, weight = _weight_arg(None, kw, update=False)
         if given:
             ax._set_tick_weight(a, minor, weight)
+        # (the labels there are: none of an axis without ticks, nor hidden ones)
+        k, there = a + ("minor" if minor else "tick"), ax._opts.get("_" + a + "minor" if minor else a + "ticks")
+        if (there is not None and len(there) if minor else there is None or len(there)) and (
+                ax._opts.get(k + "_labels") is not False or ax._opts.get("_" + k + "_labels_other")):
+            ax._label_color_set(a, minor, kw)
         if kw.get("rotation") is not None:
             ax._opts["_" + a + "minor_rotation" if minor else a + "tick_rotation"] = _rotation(kw["rotation"])
     elif kw.get("fontdict") is not None:

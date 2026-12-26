@@ -627,7 +627,8 @@ for f in (made, twin, kept, glob, inner, python):
         found = r[0] in r[1:] if f is twin else s[1] in [nan] if f in (kept, glob) else s[1] in [plain] if f is python else True
         print(f.__name__, on, now[0] - was[0], now[2] - was[2], found if on or f is python else "-")
 `), ["made False 2 0 -", "made True 2 0 True", "twin False 2 0 -", "twin True 0 2 True", "kept False 2 0 -", "kept True 0 2 True",
-    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", "python False 2 0 True", "python True 0 0 True"]);
+    "glob False 2 0 -", "glob True 0 0 True", "inner False 2 0 -", "inner True 1 1 True", // (with a marker a number is a new one, as numba's: not the NaN object `plain`)
+    "python False 2 0 False", "python True 0 0 True"]);
 });
 
 test("a helper's tuple, a repeated element and a NumPy cast: nothing of one call or round stays for the next", () => {

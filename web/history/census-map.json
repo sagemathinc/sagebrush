@@ -185,11 +185,11 @@
    "class": "READ-ONLY",
    "why": "the rebuild's capture: entries READ into its journal, never written"
   },
-  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\", \"syncIndex\", \"outbox\", \"fileBytes\", \"versions\", \"versionBytes\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
-   "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row"
+   "why": "the rebuild's done: D11 control rows only (RW, MAPS, queue) in entries, no entry row; the bytes only read, for a conflict's text kept in meta (sync-nocopy.ts)"
   },
-  "workspace/sync-rebuild.ts|1|return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
@@ -197,7 +197,7 @@
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes (no entry names them) deleted"
   },
-  "workspace/sync-rebuild.ts|2|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|return inTx(w.ws, [META, \"entries\"], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "the announce's ack: the D11 RW reservation row only"
   },
@@ -276,6 +276,14 @@
   "workspace/sync-confirmed.ts|1|const step = await held(() => inTx(w.ws, stores, \"readwrite\", async (tx) => {": {
    "class": "TOKEN",
    "why": "a confirmed page applied through applyView: each change with logServer()"
+  },
+  "workspace/sync-confirmed.ts|1|const v = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, \"syncIndex\", META])], \"readwrite\", async (tx) => {": {
+   "class": "TOKEN",
+   "why": "what a view couldn't place, applied again through applyView: each change with logServer()"
+  },
+  "workspace/sync-client.ts|1|return inTx(this.w.ws, META, \"readwrite\", (tx) => unplaced(tx.objectStore(META), ns));": {
+   "class": "NOT-SOURCE",
+   "why": "meta only"
   },
   "workspace/sync-client.ts|1|await inTx(this.w.ws, META, \"readwrite\", async (tx) => {": {
    "class": "NOT-SOURCE",
@@ -420,6 +428,10 @@
   "workspace/hostlink/device-key.ts|1|try { await req(db.transaction(STORE, \"readwrite\").objectStore(STORE).delete(ID)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"
+  },
+  "workspace/hostlink/sign-key.ts|1|try { return await run(db.transaction(STORE, \"readwrite\").objectStore(STORE)); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   }
  }
 }

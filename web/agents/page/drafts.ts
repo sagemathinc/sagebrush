@@ -423,6 +423,13 @@ export function dropDraft(id: string) {
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+/** What's typed in the hosts' chats and not sent, by chat, as this browser has it: every tab's, and closed pages'. */
+export function unsentOnHosts(): Map<string, string> {
+  const all = new Map(Object.entries(readDrafts()));
+  for (const [id, t] of draftsPending) all.set(id, t);
+  for (const e of readEarly().sort((a, b) => a.at - b.at)) if (e.chat && ours(e)) { const t = all.get(e.chat) ?? ""; all.set(e.chat, t.trim() ? below(t, [e.text]) : e.text); }
+  return new Map([...all].filter(([id, t]) => ofHost(id) && !!t.trim()));
+}
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** What's there with `gone` characters taken out at `at`, or `words` put there: in the box what the person is writing goes on. */

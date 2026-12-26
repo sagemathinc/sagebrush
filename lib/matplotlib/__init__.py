@@ -208,7 +208,7 @@ def _v_color_rc(key, v):
 
 
 def _v_color_or_auto(key, v):
-    return v if v == "auto" else _v_color(key, v)
+    return v if v == "auto" else _v_color_rc(key, v)
 
 
 def _v_float(key, v):
@@ -609,6 +609,16 @@ def _v_date_epoch(key, v):
     return v
 
 
+def _v_labelcolor(key, v):
+    return v if isinstance(v, str) and v == "inherit" else _v_color_rc(key, v)
+
+
+def _v_tickdir(key, v):
+    if not (isinstance(v, str) and v in ("out", "in", "inout")):
+        raise ValueError("Key %s: %r is not a valid value for %s; supported values are ['out', 'in', 'inout']" % (key, v, key))
+    return v
+
+
 _VALIDATE = {
     "font.weight": _v_fontweight, "axes.titleweight": _v_fontweight, "axes.labelweight": _v_fontweight,
     "figure.titleweight": _v_fontweight, "figure.labelweight": _v_fontweight,
@@ -620,6 +630,8 @@ _VALIDATE = {
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
     "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
+    **{a + "tick.labelcolor": _v_labelcolor for a in "xy"}, **{a + "tick.direction": _v_tickdir for a in "xy"},
+    **{"%stick.%s.%s" % (a, k, n): _v_float for a in "xy" for k in ("major", "minor") for n in ("size", "width", "pad")},
     "patch.edgecolor": _v_color_rc, "patch.force_edgecolor": _v_bool, "patch.linewidth": _v_float,
 }
 

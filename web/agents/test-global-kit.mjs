@@ -1,0 +1,46 @@
+// ci: none (imported by the page's global memory suites, not one itself)
+// The page's part of the global memory without a browser (web/agents/global/): a browser of the person's with its store in
+// memory and a real signing key, two assembled hosts, and a page's pairing with one.
+import { webcrypto } from "node:crypto";
+import { join } from "node:path";
+import { startHost } from "../../host/src/main.ts";
+import { newDevice, pairedClient } from "../../host/test/client.mjs";
+import { openBoard } from "./global/board.ts";
+import { openCarry } from "./global/carry.ts";
+import { openCopy } from "./global/copy.ts";
+import { openNotes } from "./global/notes.ts";
+import { openServe } from "./global/serve.ts";
+import { openTools } from "./global/tools.ts";
+
+export const signer = async () => {
+  const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+  const key = Buffer.from(await webcrypto.subtle.exportKey("raw", k.publicKey)).toString("base64url");
+  return { key, sign: async (t) => Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(t))).toString("base64url") };
+};
+let ids = 0;
+const memDb = () => {
+  const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
+  let told;
+  return { rows, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
+};
+/** the page's clock: ms ahead of the real one */
+export const clock = { ahead: 0 };
+const now = () => Date.now() + clock.ahead;
+/** (db, key: those of another, for the same browser once more) */
+export const browser = async (o = {}) => {
+  const db = o.db ?? memDb(), key = o.key ?? (await signer()), copy = await openCopy({ db, signer: async () => key, now }), notes = openNotes(copy, now);
+  const carry = openCarry(copy), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told, now });
+  return { db, key, copy, notes, board, carry, tools: openTools(notes, board), call: openServe(notes, board) };
+};
+export const host = (home, name) => startHost({ dir: join(home, name), name, work: join(home, `${name}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {} });
+/** A page's connection to a host, as carry.ts has it. */
+export const pair = async (H, device = newDevice()) => {
+  const c = (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device }, { kind: "browser", code: H.pairingLink().code })).client;
+  return { id: H.transport.keys.id, client: c, call: (m, p) => c.call(m, p, 20_000) };
+};
+/** What is new goes to the hosts and comes from them. */
+export const settle = async (P, ...peers) => {
+  for (let i = 0; i < 3; i++) { for (const p of peers) P.carry.news(p.id); await new Promise((r) => setTimeout(r, 400)); await P.carry.settled(); }
+};
+/** What a host's agent wrote, as a record. */
+export const said = (kind, of, data, by = {}, n = 1) => ({ v: 1, kind, of, n, at: now(), by: { host: "hostA", name: "lite", conversation: "x", ...by }, data });

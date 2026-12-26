@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // The page's client of CoCalc's compute gateway (/api/compute/v1): the
 // remote-compute design's HTTPS API.  Every request carries a DPoP proof
 // (RFC 9449) made with this page's own P-256 key, which never leaves it

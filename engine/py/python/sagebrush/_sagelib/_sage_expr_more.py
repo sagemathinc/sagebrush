@@ -708,6 +708,10 @@ def _checked_roots(new, eq, x, mine):
             if not c.is_relational():
                 continue
             t = _tri(c)
+            if t is False and not v.variables() and len(r.variables()) > 1 and _nonreal_proved(c.lhs() - c.rhs()):
+                # (a root that isn't real, under an inequality with another variable too, 1/x >= abs(y) at x == I:
+                # kept with its condition, where Sage gives the root)
+                t = None
             if t is False:
                 gone = True
             elif t is None and str(c) not in {str(k) for k in keep}:

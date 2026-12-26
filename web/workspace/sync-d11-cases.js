@@ -239,8 +239,8 @@ function serverTree(op, n = 30, top = "/d") {
   return { d, s, files, ops };
 }
 
-/** The confirmed index's rows of generation 0, as the reducer would have them (without its prefix fields). */
-const confirmedRows = async (w, ns) => (await raw(w.ws, "syncIndex")).filter((r) => r.ns === W.genPrefix(ns, 0)).map((r) => { const { ns: _n, key: _k, parentKey: _p, ...e } = r; return J(e); }).sort();
+/** The confirmed index's rows of generation 0, as the reducer would have them (without its prefix fields, and what a deletion notes for a rebuild). */
+const confirmedRows = async (w, ns) => (await raw(w.ws, "syncIndex")).filter((r) => r.ns === W.genPrefix(ns, 0)).map((r) => { const { ns: _n, key: _k, parentKey: _p, unsure: _u, since: _s, ...e } = r; if (e.gone) delete e.by; return J(e); }).sort();
 const reducerRows = (log) => { const ix = W.reduceAll(log); return [...[...ix.byId.values()].map((e) => J(e)), ...[...ix.gone].map(([id, lastPath]) => J({ id, gone: true, lastPath }))].sort(); };
 
 async function confirmedRename() {

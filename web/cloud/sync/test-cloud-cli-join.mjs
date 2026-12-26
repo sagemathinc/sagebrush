@@ -274,6 +274,9 @@ try {
     const x = await fresh(), bad = [];
     for (let i = 0; i < 7; i++) bad.push((await join(x, "x", { ip: "10.8.0.1" })).status);
     ok(bad.join() === "403,403,403,403,403,429,429", "five wrong codes from one address in a minute, then 429", bad);
+    // (and a joining device's own requests, per address, before its token is looked at)
+    const many = (await Promise.all(Array.from({ length: 65 }, (_, i) => cloud(i % 2 ? t3 : "sbj1.x", "GET", "device/join/message/2", { ip: "10.8.0.2" })))).map((r) => r.status);
+    ok(many.filter((x) => x === 429).length === 5 && (await cloud(t3, "GET", "device/join/message/2", { ip: "10.8.0.3" })).status === 404, "a joining device's requests from one address: past its limit, 429; another address goes on", many.join());
     await cancel(c); await cancel(c3);
   }
 
