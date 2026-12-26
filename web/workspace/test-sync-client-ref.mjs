@@ -30,16 +30,17 @@ if (process.env.SYNC_REQUIRE_CLAIM !== "1") {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const J = JSON.stringify;
-// (each case signs in its own account, so none sees another's log: 97 of them, 99, 99 and 99 more, then FULL and SMALL, which
+// (each case signs in its own account, so none sees another's log: 97 of them, four times 99 more, then FULL and SMALL, which
 // end the cases' pool; an id's index stays under 100 in its family, its last group 12 hex digits)
 const accountId = (i) => `c1c1c1c1-${String(i).padStart(4, "0")}-4c1c-8c1c-c1c1c1c1c1${String(i).padStart(2, "0")}`;
 const accountId2 = (i) => `c2c2c2c2-${String(i).padStart(4, "0")}-4c2c-8c2c-c2c2c2c2c2${String(i).padStart(2, "0")}`;
 const accountId3 = (i) => `c3c3c3c3-${String(i).padStart(4, "0")}-4c3c-8c3c-c3c3c3c3c3${String(i).padStart(2, "0")}`;
 const accountId4 = (i) => `c4c4c4c4-${String(i).padStart(4, "0")}-4c4c-8c4c-c4c4c4c4c4${String(i).padStart(2, "0")}`;
+const accountId5 = (i) => `c5c5c5c5-${String(i).padStart(4, "0")}-4c5c-8c5c-c5c5c5c5c5${String(i).padStart(2, "0")}`;
 // (the cloud's fake CoCalc gives FULL a small storage and SMALL small files; the reference server has no plan limits,
 // so the two cases that use them are skipped here, by name)
 const FULL = accountId(87), SMALL = accountId(88);
-const ACCOUNTS = [...Array.from({ length: 99 }, (_, i) => accountId(i)).filter((a) => a !== FULL && a !== SMALL), ...Array.from({ length: 99 }, (_, i) => accountId2(i)), ...Array.from({ length: 99 }, (_, i) => accountId3(i)), ...Array.from({ length: 99 }, (_, i) => accountId4(i)), FULL, SMALL];
+const ACCOUNTS = [...Array.from({ length: 99 }, (_, i) => accountId(i)).filter((a) => a !== FULL && a !== SMALL), ...Array.from({ length: 99 }, (_, i) => accountId2(i)), ...Array.from({ length: 99 }, (_, i) => accountId3(i)), ...Array.from({ length: 99 }, (_, i) => accountId4(i)), ...Array.from({ length: 99 }, (_, i) => accountId5(i)), FULL, SMALL];
 // (the control pages' accounts: their own, so no case of the main run sees a control's log)
 // (each control page takes its own 3 of them, by its place in CONTROL_PAGES)
 const CTL_ACCOUNTS = Array.from({ length: 30 }, (_, i) => `d0d0d0d0-${String(i).padStart(4, "0")}-4d0d-8d0d-d0d0d0d0d0${String(i).padStart(2, "0")}`);
@@ -163,6 +164,9 @@ const ctl = {
   dropIndex: 0,
   // (e2e PR 5c: the next ack naming an envelope hash, or the next index serving a sealed op, altered on its way to the
   // page, as a server holding other bytes would answer)
+  /** the log served from the entry after this one on, as the server does for an account that synced unencrypted before its
+   * key chain: `index_head` still counts all of them */
+  plainSeq: 0,
   tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null,
   /** the next n pulled index pages (answers to pull_index) dropped */
   dropPulled: 0,
@@ -460,7 +464,7 @@ async function control(body) {
     // (a frame of the server's own, pushed to every page socket as the server would push it (no req): 2c-3's docWire)
     case "frame": { let sent = 0; for (const f of toPage) { f(JSON.stringify(body.frame)); sent++; } return { sent }; }
     case "notice": { let sent = 0; for (let i = 0; i < (body.times ?? 1); i++) for (const f of toPage) { f(JSON.stringify({ t: "index_changed", head: body.head })); sent++; } return { sent }; }
-    case "reset": Object.assign(ctl, { tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
+    case "reset": Object.assign(ctl, { plainSeq: 0, tamperAckHash: 0, tamperIndexEnv: 0, tamperIndexEnvBad: 0, tamperFor: null, tamperIndexHead: null, tamperIndexField: null, fakeOps: [], dropAcks: 0, closeAfterDrop: false, closeOnOpen: 0, rewriteWelcome: null, holdPut: false, holdGet: false, rebuilt: [], rebuiltReal: false, dropIndex: 0, dropPulled: 0, holdPulled: 0, emptyMore: 0, fakeHttp: [], fakePull: [], switchOnUpgrade: null, switchOnPut: null, delayFakePut: null, serverNotices: false }); for (const f of held.splice(0)) f(); resetLog(); return { ok: true };
     // (3b's control-only commands: a held wait released only by release/reset or the barrier (K-B, K-R1); a timer
     // (K-I, K-J); K-L2's armed late op; K-R2's reset of exactly its one untracked read)
     case "hang": await new Promise((ok) => held.push(ok)); return { ok: true };
@@ -673,7 +677,7 @@ async function serveOp(req, server, u, p) {
     const isPut = req.method === "PUT";
     const entry = { method: req.method, path: p, bytes: body?.length ?? 0, ...(p.endsWith("/blobs/check") ? { check: JSON.parse(body.toString()).blobs.length } : {}) };
     log.http.push(entry);
-    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && f.times > 0);
+    const fake = ctl.fakeHttp.find((f) => f.method === req.method && (!f.path || p.includes(f.path)) && (body?.length ?? 0) >= (f.over ?? 0) && f.times > 0);
     if (fake) {
       fake.times--;
       entry.status = fake.status;
@@ -785,6 +789,10 @@ const websocket = {
         ctl.rewriteWelcome = null;
         d.send(JSON.stringify(m));
         return;
+      }
+      if (m.t === "index" && Array.isArray(m.ops) && ctl.plainSeq && m.ops.some((o) => o.seq <= ctl.plainSeq)) {
+        m.ops = m.ops.filter((o) => o.seq > ctl.plainSeq);
+        text = JSON.stringify(m);
       }
       if (m.t === "index" && m.req !== undefined && ctl.emptyMore > 0) {
         ctl.emptyMore--;
@@ -1629,7 +1637,7 @@ try {
     // (e2e PR 5c: the sealing module and an epoch's keys, a bundle of their own that only the sealed cases load, so the
     // workspace's bundle carries none of it, as a page without end-to-end encryption doesn't)
     const kitEntry = join(site, "sealkit-entry.ts");
-    writeFileSync(kitEntry, `export * from ${J(join(here, "sync-seal.ts"))};\nexport { deriveEpochKeys } from ${J(join(here, "e2e", "keys.ts"))};\nexport { openIndexOp } from ${J(join(here, "e2e", "index-op.ts"))};\nexport { mintDocCek } from ${J(join(here, "e2e", "doc-cek.ts"))};\n`);
+    writeFileSync(kitEntry, `export * from ${J(join(here, "sync-seal.ts"))};\nexport { deriveEpochKeys } from ${J(join(here, "e2e", "keys.ts"))};\nexport { openIndexOp, signIndexOp } from ${J(join(here, "e2e", "index-op.ts"))};\nexport { mintDocCek } from ${J(join(here, "e2e", "doc-cek.ts"))};\n`);
     const kb = await bounded(Bun.build({ entrypoints: [kitEntry], outdir: site, naming: "sealkit.js", target: "browser", format: "esm" }), "the sealed cases' kit", 120_000);
     if (!kb.success) throw new Error("the sealed cases' kit: " + kb.logs.map(String).join("\n"));
     copyFileSync(join(here, "sync-client-cases.js"), join(site, "cases.js"));

@@ -230,6 +230,8 @@ export const ENV_REVIEWED = {
   SAGEBRUSH_CPUS_OVERRIDE: "ci.yml's workflow env: read by scripts/ci-cpus.sh, which ci.yml's nightly-red job doesn't run",
   NUMERIC_CORPUS_GAINS: "ci.yml's workflow env: \"report\" or empty, read by the numeric-corpus gains report (the node-tests shards' gains step and its upload); ci.yml's nightly-red job runs neither",
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: "ci.yml's workflow env: the Actions cache toolkit's download timeout; a job that can write restores no cache",
+  GIT_HTTP_LOW_SPEED_LIMIT: "ci.yml's workflow env: git's own limit, bytes a second, below which a transfer counts as stalled; it can only end a transfer, not choose what git reads or runs",
+  GIT_HTTP_LOW_SPEED_TIME: "ci.yml's workflow env: the seconds of such a stall after which git gives up",
   // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and the hosted service's deploy scripts)
   GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
   REPO: "the repository those records are in (the same scripts)",
@@ -239,7 +241,7 @@ export const ENV_REVIEWED = {
   DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
   CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step and its list of deploys)",
   CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
-  DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
+  DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the probes of DEV sign in with it",
   SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
   SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",

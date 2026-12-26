@@ -1,0 +1,421 @@
+1 TypeError
+2 TypeError
+3 TypeError
+4 TypeError
+5 ValueError
+6 ValueError
+7 TypeError
+8 TypeError
+9 ValueError
+10 ValueError
+11 ValueError
+12 ValueError
+13 ValueError
+14 TypeError
+15 TypeError
+16 TypeError
+17 TypeError
+18 TypeError
+19 TypeError
+20 50
+21 TypeError
+22 TypeError
+23 TypeError
+24 TypeError
+25 TypeError
+26 TypeError
+27 [{1, 2}, {1, 3}, {2, 3}]
+28 TypeError
+29 [{1, 2}, {1, 3}, {2, 3}]
+30 [[0, 1], [0, 2], [1, 2]]
+31 [{1, 2}, {1, 3}, {2, 3}]
+32 TypeError
+33 TypeError
+34 TypeError
+35 TypeError
+36 ValueError
+37 ValueError
+38 ValueError
+39 [[4, 1], [3, 2]]
+40 ValueError
+41 [[1]]
+42 TypeError
+43 TypeError
+44 Symmetric group of order 3! as a permutation group
+45 ValueError
+46 (1,3,2)
+47 TypeError
+48 (1,2)
+49 ()
+50 (1,2)
+51 ()
+52 TypeError
+53 (1,2)
+54 ()
+55 TypeError
+56 TypeError
+57 TypeError
+58 TypeError
+59 TypeError
+60 ValueError
+61 ValueError
+62 ValueError
+63 TypeError
+64 ValueError
+65 ValueError
+66 IndexError
+67 0
+68 0
+69 0
+70 IndexError
+71 1/3
+72 IndexError
+73 TypeError
+74 1/3
+75 TypeError
+76 1/3
+77 1/3
+78 0
+79 TypeError
+80 TypeError
+81 [1, 0, 1]
+82 TypeError
+83 TypeError
+84 [1, 0, 1]
+85 TypeError
+86 TypeError
+87 TypeError
+88 TypeError
+89 [1]
+90 [1, 0, 1]
+91 [1, 0, 1, 1]
+92 1/3
+93 IndexError
+94 [1, 0, 1, 1, 0]
+95 x^2 + 1
+96 [(3.00000000000000, Symmetric group of order 3! as a permutation group), (0, Symmetric group of order 0! as a permutation group), (1, Symmetric group of order 1! as a permutation group)]
+97 3
+98 Symmetric group of order 2! as a permutation group
+99 Symmetric group of order 3! as a permutation group
+100 Symmetric group of order 1! as a permutation group
+101 Symmetric group of order 3! as a permutation group
+102 Symmetric group of order 3! as a permutation group
+103 Symmetric group of order 0! as a permutation group
+104 Symmetric group of order 3! as a permutation group
+105 TypeError
+106 TypeError
+107 TypeError
+108 Alternating group of order 2!/2 as a permutation group
+109 Alternating group of order 4!/2 as a permutation group
+110 ValueError
+111 Alternating group of order 4!/2 as a permutation group
+112 TypeError
+113 TypeError
+114 TypeError
+115 Cyclic group of order 3 as a permutation group
+116 Cyclic group of order 3 as a permutation group
+117 Cyclic group of order 3 as a permutation group
+118 ValueError
+119 TypeError
+120 TypeError
+121 Dihedral group of order 6 as a permutation group
+122 Dihedral group of order 6 as a permutation group
+123 Dihedral group of order 6 as a permutation group
+124 ValueError
+125 ValueError
+126 TypeError
+127 TypeError
+128 TypeError
+129 TypeError
+130 ValueError
+131 TypeError
+132 TypeError
+133 Mathieu group of degree 11 and order 7920 as a permutation group
+134 False
+135 False
+136 True
+137 True
+138 False
+139 True
+140 False
+141 True
+142 False
+143 False
+144 True
+145 True
+146 ValueError
+147 ValueError
+148 [3, 2]
+149 TypeError
+150 TypeError
+151 TypeError
+152 ValueError
+153 ValueError
+154 [1, 2]
+155 ValueError
+156 ValueError
+157 TypeError
+158 5/2
+159 11/3
+160 14/3
+161 11/3
+162 IndexError
+163 IndexError
+164 TypeError
+165 ValueError
+166 3
+167 2
+168 TypeError
+169 TypeError
+170 TypeError
+171 TypeError
+172 2
+173 TypeError
+174 ValueError
+175 ValueError
+176 ValueError
+177 IndexError
+178 IndexError
+179 ValueError
+180 ValueError
+181 ValueError
+182 (2, 2)
+183 ValueError
+184 (-1, -1)
+185 (-1, 1)
+186 ValueError
+187 ValueError
+188 ValueError
+189 ValueError
+190 ValueError
+191 ValueError
+192 (-1, -1)
+193 ValueError
+194 TypeError
+195 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(1,2)
+196 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(1,2)
+197 [[]]
+198 1
+199 ValueError
+200 ValueError
+201 ValueError
+202 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(0,1)
+203 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(3,1)
+204 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(-1,1)
+205 TypeError
+206 Kirillov-Reshetikhin crystal of type ['B', 2, 1] with (r,s)=(1,0)
+207 1
+208 ValueError
+209 Kirillov-Reshetikhin crystal of type ['B', 2, 1] with (r,s)=(0,1)
+210 TypeError
+211 TypeError
+212 TypeError
+213 Kirillov-Reshetikhin crystal of type ['E', 6, 1] with (r,s)=(1,0)
+214 1
+215 TypeError
+216 NotImplementedError
+217 TypeError
+218 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(1,2)
+219 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(1,1)
+220 6
+221 Kirillov-Reshetikhin crystal of type ['A', 2, 1] with (r,s)=(1,2)
+222 6
+223 [26, 24] Hamming Code over GF(25)
+224 24
+225 ValueError
+226 4
+227 [6, 4] Hamming Code over GF(5)
+228 3
+229 3
+230 TypeError
+231 TypeError
+232 10
+233 ValueError
+234 ValueError
+235 ValueError
+236 ValueError
+237 ValueError
+238 ValueError
+239 ValueError
+240 ValueError
+241 0
+242 [0, 0] Hamming Code over GF(5)
+243 TypeError
+244 ValueError
+245 ValueError
+246 ValueError
+247 AttributeError
+248 True
+249 True
+250 True
+251 False
+252 True
+253 False
+254 True
+255 25
+256 25
+257 [[np.int64(1), np.int64(2)], [np.int64(1), np.int64(3)], [np.int64(2), np.int64(3)]]
+258 [[np.int64(5)]]
+259 3
+260 [{}, {np.int64(5)}]
+261 6
+262 [[np.int64(5)]]
+263 [[np.int64(5)], [np.int64(6)]]
+264 [[np.int64(5)]]
+265 [[]]
+266 [[]]
+267 [{}]
+268 TypeError
+269 TypeError
+270 TypeError
+271 [[1, 2], [1, 3], [2, 3]]
+272 TypeError
+273 6
+274 ValueError
+275 ValueError
+276 TypeError
+277 TypeError
+278 TypeError
+279 TypeError
+280 TypeError
+281 TypeError
+282 TypeError
+283 ValueError
+284 [[], [1/2]]
+285 [[], [-1/2]]
+286 [[1/2]]
+287 Combinations of [1/2]
+288 2
+289 [[], [2]]
+290 TypeError
+291 ValueError
+292 [[], [-3]]
+293 [{}, {1/2}]
+294 Subsets of {1/2}
+295 [{1/2}]
+296 [{}, {2}]
+297 Subsets of {2}
+298 ValueError
+299 Subsets of {-1}
+300 [{}, {-1}]
+301 TypeError
+302 TypeError
+303 ValueError
+304 TypeError
+305 TypeError
+306 TypeError
+307 TypeError
+308 TypeError
+309 TypeError
+310 TypeError
+311 TypeError
+312 TypeError
+313 TypeError
+314 TypeError
+315 TypeError
+316 TypeError
+317 TypeError
+318 TypeError
+319 [[3], [1]]
+320 [[3]]
+321 [[], [1/2]]
+322 NameError
+323 TypeError
+324 TypeError
+325 TypeError
+341 True
+348 [(0, 1), (1, 0)]
+363 True
+364 True
+365 True
+372 TypeError
+373 True
+374 True
+375 True
+376 Univariate Polynomial Ring in x over Rational Field
+377 Univariate Polynomial Ring in x over Finite Field of size 5
+378 TypeError
+379 True
+380 TypeError
+381 True
+382 False
+383 ([651, 648] Hamming Code over GF(25), 651, 648, Univariate Quotient Polynomial Ring in xbar over Finite Field of size 5 with modulus x^2 + 2, 3)
+384 TypeError
+385 TypeError
+386 True
+387 AttributeError
+388 3552713678800500929355621337890625
+389 0
+390 0
+391 5
+392 2
+393 TypeError
+394 1
+395 TypeError
+396 1
+397 5
+398 13
+399 2
+400 5675
+401 Mathieu group of degree 11 and order 7920 as a permutation group
+402 ValueError
+403 ValueError
+404 6
+405 TypeError
+406 6
+409 [a + 1, x^2 + 2*x + 2, a]
+411 TypeError
+414 a
+419 (a + 1, 2, a + 1, 2*a, a + 1)
+420 (x^2 + 2*x + 2, 1, 2, False, 8)
+421 x^2 + 2*a
+422 [    a   2*a]
+[  2*a a + 1]
+423 x^2 + (2*a + 2)*x + a + 2
+424 2*a
+425 (2, a + 1)
+426 (12, 2)
+427 [(Finite Field of size 2, Ring morphism:
+  From: Finite Field of size 2
+  To:   Finite Field in a of size 2^4
+  Defn: 1 |--> 1), (Finite Field in a2 of size 2^2, Ring morphism:
+  From: Finite Field in a2 of size 2^2
+  To:   Finite Field in a of size 2^4
+  Defn: a2 |--> a^2 + a), (Finite Field in a of size 2^4, Identity endomorphism of Finite Field in a of size 2^4)]
+428 Set of field embeddings from Finite Field in a of size 3^2 to Finite Field in a of size 3^2
+429 AttributeError
+430 TypeError
+431 [4, 3, a^4 + 2*a^3 + 2, Finite Field of size 3]
+445 [0, 1, 5000000]
+446 [1, 5000001]
+447 6944652777778
+448 1940
+449 [1, 1, 7]
+450 [1, 1000002]
+451 60376
+452 [[0, 0, 2, 14], [0, 0, 146, 35], [7, 61, 506, 42], [75, 206, 638, 42]]
+453 [[6153, 1775, 317, 39], [632, 30073, 35251, 35741, 37337]]
+454 [962594487, 602288361, 945652460, 702608248, 596728287, 306700577, 335696542]
+455 True
+456 [0, 124389226, 156648059, 55718819, 504981796, 941988121, 743800141, 774746124, 694425261, 950531896, 180956792, 367847612, 226128823, 539518086, 11925375]
+477 [[2, 1], [1, 10, 3, 4, 5, 6, 7, 8, 9, 2], [2, 1], 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError', 'ValueError']
+478 ['ValueError', 'ValueError', [1, 1] linear rank metric code over GF(8)/GF(2)]
+479 [1089885138287326800292987586, 187610712451520497198306973, 78886924651994814]
+480 [608168443, 318088831]
+481 [651003024, 863146165]
+482 624748477619370179475169176526172040868676631541156088557319107233592458655068693596197197036539240046478541880130367251305801992731793116433134463929399319082714196961652168013602803041772182448739785880587721883539643696750170168607678730423675712080858884633763266376601388
+483 Partitions of 2 having length 1
+484 Partitions of 1
+485 Partitions of 1
+486 Partitions of 1
+487 Partitions of 2 having parts equal to 2
+488 Partitions of 2 having length 2
+489 Partitions of 4
+490 Partitions of 5
+491 Partitions of 5 having length 1
+492 Partitions of 5 having length 5
+493 Partitions of 5 having length 5 and having parts equal to 1
+494 Partitions of 5 having parts equal to 5
+495 Partitions of 5 having parts equal to 1
+496 Partitions of 4 having length 3
+497 Partitions of 4 whose parts are at most 2

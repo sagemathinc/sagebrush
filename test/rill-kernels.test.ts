@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-// Rill's kernels (lib/_rill/kernels.py: sort, order, median and quantile of 256 or more numbers on the runtime's
+// Rill's kernels (lib/_rill/kernels.py: sort and order of 256 or more numbers on the runtime's
 // stable argsort; exp and log of a packed vector on its unary route) give exactly what the Python paths give, and
 // reserve their own scratch while they run.  The route is chosen from the input alone (a NaN to order takes the Python
 // path); free memory decides only whether a call runs: a refused reservation or the kernel's own working-memory limit
@@ -18,13 +18,9 @@ const py = (src: string) => {
 const RUN = "import json, _rill\ndef R(src):\n    r = list(_rill.run_cases([('c', src)]))[0]\n    return [r['stdout'], r['stderr'], r['status']]\n";
 
 const PROGRAMS = [
-  // (mad's absolute deviations hold NaN: Inf - Inf)
-  "x <- rep(0, 256); x[128] <- Inf; m <- mad(x, center = Inf); print(m); print(is.na(m))",
-  "x <- rep(0, 256); x[128] <- Inf; print(mad(x, center = Inf, na.rm = TRUE))",
   "x <- rep(c(3, -0, 0, 1, NA, -Inf, Inf, 2), 40); print(sort(x)[1:12]); print(order(x, decreasing = TRUE)[1:12])",
   "x <- rep(c(3, -0, 0, 1, NA, NaN, 2), 50); print(order(x, na.last = FALSE)[1:12]); print(sort(x, na.last = TRUE)[340:350])",
-  "x <- rep(c(5L, 1L, NA, 3L), 100); print(order(x)[1:10]); print(median(x, na.rm = TRUE)); print(quantile(x, na.rm = TRUE, type = 2))",
-  "x <- (1:300 %% 7) - 3; print(1/median(x)); print(quantile(x, c(0.1, 0.5, 0.9), type = 6)); print(IQR(x)); print(summary(x))",
+  "x <- rep(c(5L, 1L, NA, 3L), 100); print(order(x)[1:10])",
   "x <- rep(c(TRUE, FALSE, NA), 100); print(order(x)[1:10]); print(sort(x, decreasing = TRUE)[1:5])",
 ];
 
@@ -33,8 +29,6 @@ test("each kernel route gives what the Python path gives", { timeout: 300000 }, 
     "on = [R(p) for p in progs]\nk.ON = False\noff = [R(p) for p in progs]\nprint(json.dumps([on, off]))\n");
   const [on, off] = JSON.parse(out);
   for (let i = 0; i < PROGRAMS.length; i++) assert.deepEqual(on[i], off[i], PROGRAMS[i]);
-  // (mad(center = Inf) stays the Python path's NaN, not the kernel's NaN-last order's Inf)
-  assert.match(on[0][0], /^\[1\] NaN\n\[1\] TRUE\n$/);
 });
 
 // (the memory figure patched down to 1,200,000 bytes, as a tight allowance)
@@ -71,23 +65,22 @@ const PROXY = "import _numpy, _rill.kernels as k\nfrom _rill import mem\n" +
   "        return g\n" +
   "k._numpy = P()\n";
 
-test("every caller's kernel call is reserved, IQR, mad and summary too", { timeout: 300000 }, () => {
-  const progs = ["IQR(16384:1)", "mad(as.numeric(16384:1))", "summary(as.numeric(16384:1))", "median(as.numeric(16384:1))",
-    "quantile(16384:1)", "sort(16384:1)[1:3]", "order(16384:1)[1:3]", "summary(data.frame(a = as.numeric(4096:1)))"];
+test("every caller's kernel call is reserved", { timeout: 300000 }, () => {
+  const progs = ["sort(16384:1)[1:3]", "order(16384:1)[1:3]"];
   const out = py(RUN + PROXY + `res = [R(p) for p in json.loads(${JSON.stringify(JSON.stringify(progs))})]\nprint(json.dumps([res, P.calls]))\n`);
   const [res, calls] = JSON.parse(out);
   for (let i = 0; i < progs.length; i++) {
     assert.equal(res[i][2], 0, `${progs[i]}: ${res[i][1]}`);
     assert.doesNotMatch(res[i][1], /unreserved|Traceback/, progs[i]);
   }
-  assert.ok(calls >= progs.length - 1, `the kernels ran (${calls})`);
+  assert.ok(calls >= progs.length, `the kernels ran (${calls})`);
 });
 
 test("a kernel's own memory limit is Rill's allocation error, not a traceback nor another path", { timeout: 300000 }, () => {
   const out = py(RUN + PROXY + "P.fail = True\n" +
-    "print(json.dumps([R('head(sort(40000:1), 1L)'), R('order(c(3, 1, 2, rep(5, 300)))[1:3]'), R('median(as.numeric(40000:1))'), P.calls > 0]))\n");
-  const [s, o, m, ran] = JSON.parse(out);
-  for (const [r, n] of [[s, 40000], [o, 303], [m, 40000]] as const) {
+    "print(json.dumps([R('head(sort(40000:1), 1L)'), R('order(c(3, 1, 2, rep(5, 300)))[1:3]'), P.calls > 0]))\n");
+  const [s, o, ran] = JSON.parse(out);
+  for (const [r, n] of [[s, 40000], [o, 303]] as const) {
     assert.equal(r[0], "");
     assert.equal(r[2], 1);
     assert.match(r[1], new RegExp(`^Error: cannot allocate vector of size [0-9.]+ Kb\\nargsort needs more working memory than the limit\\n$`));

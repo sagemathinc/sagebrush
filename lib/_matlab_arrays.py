@@ -1,4 +1,4 @@
-"""MATLAB array predicates, bit reinterpretation and symmetric difference."""
+"""MATLAB array predicates, bit reinterpretation, symmetric difference, repelem and the grids."""
 
 import math as _math
 
@@ -154,6 +154,128 @@ def setxor_(nargout, a, b, *opts):
         if _dims(a)[1] != _dims(b)[1]:
             raise _err("setxor: 'rows' requires matrices with the same number of columns.")
     return _matlab_sets._setfn(nargout, "setxor", a, b, opts)
+
+
+@_bs("height")
+def height_(x):
+    return _m.size_(1, x, 1.0)
+
+
+@_bs("width")
+def width_(x):
+    return _m.size_(1, x, 2.0)
+
+
+@_bs("repelem")
+def repelem_(x, *args):
+    """repelem as documented: repelem(v, n) repeats each element of the
+    scalar or vector v n times, or v(k) n(k) times for a vector n as long as
+    v (the result oriented as v, a row for a scalar); repelem(A, r1, ..., rN)
+    repeats the elements of A along dimension k r_k times each, r_k a scalar
+    or one count per index of that dimension"""
+    x = _m.ObjArr(x.cls, [x], (1, 1)) if type(x) is _m.Obj else x
+    if not args:
+        raise _err("Not enough input arguments.")
+    if type(x) is Str:
+        x = StrArr([x.s], (1, 1))
+    t = type(x)
+    d = list(_dims(x))
+
+    def counts(v, size):
+        # (integer-valued numeric scalars or vectors, as documented: not
+        # char, logical or a matrix)
+        if class_(v) not in ("double", "single") and class_(v) not in _m._INTS:
+            raise _err("Replication factors must be numeric.")
+        if not (_m._numel(v) == 1 or _m._isvec(v)):
+            raise _err("Replication factors must be scalars or vectors.")
+        c = _m._farr(v).reshape(-1)
+        if c.dtype.kind == "c" or not np.all(np.isfinite(c)) or np.any(c < 0) or np.any(c != np.floor(c)):
+            raise _err("Replication factors must be nonnegative integers.")
+        c = [int(e) for e in c]
+        if len(c) == 1:
+            return c * size
+        if len(c) != size:
+            raise _err("A vector of replication factors must have one for each element along its dimension.")
+        return c
+    if len(args) == 1:
+        if not (_m._isvec(x) or _m._numel(x) <= 1):
+            raise _err("For two input arguments, the first must be a scalar or a vector.")
+        n = _m._numel(x)
+        idx = np.repeat(np.arange(n, dtype=np.int64), counts(args[0], n))
+        col = len(d) == 2 and d[1] == 1 and d[0] != 1
+        shape = (idx.size, 1) if col else (1, idx.size)
+    else:
+        nd = max(len(d), len(args))
+        d = d + [1] * (nd - len(d))
+        idx = np.arange(int(np.prod(d)), dtype=np.int64).reshape(tuple(reversed(d)))
+        for k in range(nd):
+            idx = np.repeat(idx, counts(args[k] if k < len(args) else 1, d[k]), axis=nd - 1 - k)
+        shape = tuple(reversed(idx.shape))
+    flat = idx.reshape(-1)
+    if t is _m.ObjArr:
+        _m._cd().admit_copies(x, flat)
+    if t is Cell or t is _m.Struct or t is StrArr or t is _m.ObjArr:
+        return x._like([_m.cp(x.a[int(k)]) for k in flat], shape)
+    out = _arr(x).reshape(-1)[flat].reshape(tuple(reversed(shape)))
+    out = _m._canon(_m._contig(out))
+    return Char(out) if t is Char else _box(out)
+
+
+def _grid_vector(v):
+    """a grid vector's elements, as they are stored in the classes a grid keeps, single and the integers, else as double"""
+    return (_arr(v) if class_(v) == "single" or class_(v) in _m._INTS else _m._farr(v)).reshape(-1)
+
+
+@_bi("meshgrid")
+def meshgrid_n(nargout, x, y=None, z=None):
+    # (each grid is copies of its own coordinate vector, so of that vector's class, single or
+    # an integer class, as MathWorks' meshgrid page has it: meshgrid(uint8(255)) + 1 saturates)
+    if nargout > 2 and y is not None and z is None:
+        # (the page's three-output forms are meshgrid(x) and meshgrid(x, y, z))
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+    y = y if y is not None else x
+    xv, yv = _grid_vector(x), _grid_vector(y)
+    if nargout <= 2 and z is None:
+        X = _m._unmat(np.tile(xv.reshape((1, -1)), (yv.size, 1)))
+        Y = _m._unmat(np.tile(yv.reshape((-1, 1)), (1, xv.size)))
+        return X if nargout <= 1 else [X, Y]
+    z = z if z is not None else x
+    zv = _grid_vector(z)
+    # MATLAB size: numel(y)-by-numel(x)-by-numel(z); stored with the axes reversed
+    shape = (zv.size, xv.size, yv.size)
+    X = np.broadcast_to(xv.reshape((1, -1, 1)), shape)
+    Y = np.broadcast_to(yv.reshape((1, 1, -1)), shape)
+    Z = np.broadcast_to(zv.reshape((-1, 1, 1)), shape)
+    return [_box(np.array(X)), _box(np.array(Y)), _box(np.array(Z))][:max(1, nargout)]
+
+
+@_bi("ndgrid")
+def ndgrid_(nargout, *vs):
+    """[X1,...,Xn] = ndgrid(x1,...,xn): Xk varies along dimension k (one vector: used n times)"""
+    if not vs:
+        raise _err("Not enough input arguments.")
+    # (each grid is copies of its own vector, so of that vector's class, as meshgrid's)
+    if len(vs) == 1:
+        if nargout <= 1:
+            # (one grid vector and one output: a 1-D grid, numel(x1)-by-1)
+            return _m._unmat(_grid_vector(vs[0]).reshape((-1, 1)))
+        vs = vs * nargout
+    vecs = [_grid_vector(v) for v in vs]
+    if len(vecs) == 2:
+        xv, yv = vecs
+        X = np.tile(xv.reshape((-1, 1)), (1, yv.size))
+        Y = np.tile(yv.reshape((1, -1)), (xv.size, 1))
+        return _m._unmat(X) if nargout <= 1 else [_m._unmat(X), _m._unmat(Y)]
+    dims = [v.size for v in vecs]
+    nd = len(dims)
+    shape = tuple(reversed(dims))
+    out = []
+    for k, v in enumerate(vecs):
+        # (MATLAB's dimension k is the stored array's axis nd-1-k)
+        ax = nd - 1 - k
+        a = v.reshape(tuple(dims[k] if i == ax else 1 for i in range(nd)))
+        out.append(_box(np.tile(a, tuple(1 if i == ax else shape[i] for i in range(nd)))))
+    return out[0] if nargout <= 1 else out[:nargout]
 
 
 _m._lazy_loaded("_matlab_arrays")

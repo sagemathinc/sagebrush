@@ -4,6 +4,7 @@
 // beside a chat reaches its agent as a note of facts after the message, never logged.
 //   bun host/test/test-xchat.mjs
 // ci: checks.1 order=62 runner=bun
+import "../../web/own-home.mjs";
 import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { contextNote, validateContext } from "../src/xchat/context-note.ts";
@@ -49,6 +50,11 @@ process.env.STUB_LOG = join(home, "stub.log");
   ok(/> The root cause is the stale lockfile\./.test(X.read(me, "bbbbbbbbbbbbbbbb")) && X.search(me, "root cause").includes("bbbbbbbbbbbbbbbb"), "a message streamed in pieces: read and found whole (deltas appended)");
   logs.get("bbbbbbbbbbbbbbbb").events.push(rv("m1", 2), td("m1", 2, "Final: a stale lockfile."));
   ok(/> Final: a stale lockfile\./.test(X.read(me, "bbbbbbbbbbbbbbbb")) && !/root cause/.test(X.read(me, "bbbbbbbbbbbbbbbb")), "…a new revision replaces it");
+  logs.get("bbbbbbbbbbbbbbbb").events.push(ev("chat.message", { id: "p1", author: "person", text: "keep this walrus" }), ev("chat.message", { id: "p2", author: "person", text: "oops zebracorn" }));
+  const had = X.search(me, "zebracorn").includes("oops zebracorn"), chars = X.cacheChars();
+  logs.get("bbbbbbbbbbbbbbbb").events.push(ev("chat.receipt", { id: "p2", state: "dropped", reason: "withdrawn" }));
+  const now = X.read(me, "bbbbbbbbbbbbbbbb");
+  ok(had && now.includes("walrus") && !now.includes("zebracorn") && X.search(me, "zebracorn").includes("nothing found") && X.cacheChars() === chars - "oops zebracorn".length, "a message the person took back: neither read nor found");
   const huge = X.read(me, "cccccccccccccccc");
   ok(huge.includes("THE END") && /its start is cut/.test(huge) && huge.length <= OUT_CHARS + 500, "the newest text alone longer than the limit: its end, cut, rather than nothing");
   const sr = X.search(me, "deploy token");

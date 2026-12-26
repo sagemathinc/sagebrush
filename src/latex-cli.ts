@@ -20,12 +20,15 @@ import {
   setKatex,
   installBeamer,
   installExam,
+  installBoxes,
   installFigures,
   installTables,
   installLengths,
   installFrontmatter,
   installGeometry,
   installJournals,
+  installLists,
+  installInternals,
   installDocNames,
   installMathfix,
   installNatbib,
@@ -36,6 +39,7 @@ import {
 import * as mathfixCode from "../web/latex/engine/mathfix.mjs";
 import * as beamerCode from "../web/latex/engine/beamer.mjs";
 import * as examCode from "../web/latex/engine/exam.mjs";
+import * as boxesCode from "../web/latex/engine/boxes.mjs";
 import * as figuresCode from "../web/latex/engine/figures.mjs";
 import * as tablesCode from "../web/latex/engine/tables.mjs";
 import * as lengthsCode from "../web/latex/engine/lengths.mjs";
@@ -47,6 +51,8 @@ import * as natbibCode from "../web/latex/engine/natbib.mjs";
 import * as refNamesCode from "../web/latex/engine/refnames.mjs";
 import * as sageShowCode from "../web/latex/engine/sageshow.mjs";
 import * as algorithmCode from "../web/latex/engine/algorithms.mjs";
+import * as listsCode from "../web/latex/engine/lists.mjs";
+import * as internalsCode from "../web/latex/engine/internals.mjs";
 import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
@@ -66,6 +72,7 @@ setKatex(katex.renderToString, (katex as any).__renderToHTMLTree);
 //  in the browser, here always)
 installBeamer(beamerCode);
 installExam(examCode);
+installBoxes(boxesCode);
 installFigures(figuresCode);
 installTables(tablesCode);
 installLengths(lengthsCode);
@@ -77,6 +84,8 @@ installNatbib(natbibCode);
 installRefNames(refNamesCode);
 installSageShow(sageShowCode);
 installAlgorithms(algorithmCode);
+installLists(listsCode);
+installInternals(internalsCode);
 installPythontex(pythontexCode);
 // (and the math fix-ups, engine/mathfix.mjs: the same, a chunk in the browser, here always)
 installMathfix(mathfixCode);

@@ -651,14 +651,13 @@ test("functions take the values of their free variables when they are defined", 
 test("constructors name< ... > parse; those not implemented yet raise at run time", () => {
   // Magma has no `<` operator: an identifier followed by `<` starts a constructor
   for (const src of [
-    "Q, f := quo< G | H >;",
     "G<a, b> := Group< a, b | a^2 = b^3, (a*b)^5 >;",
-    "h := hom< A -> B | <1, 2>, <2, 4> >;",
+    "R := RandomConstructor< R | x^2 - y, sub< S | 1 > >;",
   ]) {
     const out = py(src);
     assert.match(out, /_m\._unsupported\("[A-Za-z]+", \(1, \d+\)\)/, src);
   }
-  assert.match(py("I := ideal< R | x^2 - y, sub< S | 1 > >;"), /_m\._ideal\(R, \[.*_m\._group_ctor\("sub", S,/);
+  assert.match(py("I := ideal< R | x^2 - y, sub< S | 1 > >;"), /_m\._group_ctor\("ideal", R, lambda: \[.*_m\._group_ctor\("sub", S,/);
   // (sub< G | ... > and PermutationGroup< n | ... > are permutation groups now; their generators are evaluated in the
   // group's context, a lambda, so that a cycle written there is made: (1, 9) is the constructor's position)
   assert.match(py("H := sub< G | x, y >;"), /_m\._group_ctor\("sub", G, lambda: \[x, y\], \(1, 9\)\)/);
@@ -686,8 +685,8 @@ test("maps: rules, graphs, arrow pairs and preimages", () => {
   assert.match(py("f := pmap< A -> B | [ <1, 2> ] >;"), /_m\._map\("pmap", A, B, graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\)\]/);
   assert.match(py("f := map< A -> B | [ 1 -> 2, 3 -> 4 ] >;"), /graph=_m\._seq\(\[_m\.MTuple\(\[1, 2\]\), _m\.MTuple\(\[3, 4\]\)\]/);
   assert.match(py("f := map< A -> B | 1 -> 2, 3 -> 4 >;"), /pairs=\[\(1, 2\), \(3, 4\)\]/);
-  // hom< > by the images of generators depends on the domain: not yet
-  assert.match(py("h := hom< A -> B | [ 1, 2 ] >;"), /_m\._unsupported\("hom"/);
+  // hom< > by images of generators dispatches on the domain at run time.
+  assert.match(py("h := hom< A -> B | [ 1, 2 ] >;"), /_m\._hom_images\(A, B, \[_m\._seq/);
   assert.match(py("y @@ f;"), /_m\._preimage\(f, y, \(1, 3\)\)/);
   // a rule takes its free variables' values when the map is made
   assert.match(py("f := map< A -> B | x :-> x + a >;"), /rule=lambda x, a=_m\._snap\(lambda: a, "a", \(1, \d+\)\): _m\._add\(x, _m\._val\(a, "a", \(1, \d+\)\), \(1, 28\)\)/);
@@ -1326,6 +1325,14 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
   // what Sagebrush doesn't do yet: refused in words, never computed wrongly
   const own = [
     ["x lt x^2;", "ordering of polynomials and matrices is not supported yet"],
+    // (Magma sorts GF(9) as 0, 1, a, a^2, a^3, 2, ..., not in the order Sage has for its elements)
+    ["F9<a> := GF(9); Sort([a, F9!2]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Sort([[a], [F9!1]]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Max(a, F9!1);", "ordering of polynomials and matrices is not supported yet"],
+    ["Maximum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Min({a, F9!1});", "ordering of polynomials and matrices is not supported yet"],
+    ["Minimum([a, F9!1]);", "ordering of polynomials and matrices is not supported yet"],
+    ["Sort([<2, a>, <1, a>, <2, F9!1>]);", "ordering of polynomials and matrices is not supported yet"],
     ["x/(x+1);", "dividing polynomials over a finite field (rational functions) is not supported yet"],
     ["x + z;", "arithmetic of a polynomial over a finite field and a RngUPolElt is not supported yet"],
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],
@@ -1339,7 +1346,6 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["IsSquare([[[[[[[[[[x]]]]]]]]]]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
     ["RF := recformat<v>; r := rec<RF | v := x>; IsSquare(r);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
     ["Gcd([[], [x]]);", "Gcd of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["IsZero([x]);", "IsZero of a polynomial over a finite field (or its ring) is not supported yet"],
     ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
     ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
     ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
@@ -1410,7 +1416,6 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["<A, 1>;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["RF := recformat<v>; r := rec<RF | v := A>; r;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["IsSquare([[], [A]]);", "IsSquare of a matrix or vector over a finite field is not supported yet"],
-    ["IsZero([A]);", "IsZero of a matrix or vector over a finite field is not supported yet"],
   ];
   const src = "F := GF(5); A := Matrix(F, 2, 2, [1, 2, 3, 4]); B := Matrix(F, 2, 3, [1, 2, 3, 4, 5, 6]); S := Matrix(F, 2, 2, [1, 2, 2, 4]);\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nA;\n\"end\";\n";
@@ -2070,9 +2075,10 @@ test("an intrinsic of several signatures refuses in words those Magma has and Sa
   const index = JSON.parse(spawnSync(process.execPath, [cli, "-m", "_magma_docsearch", "--index"], { encoding: "utf8" }).stdout);
   const trace = index.filter((e: any) => e.name === "Trace");
   assert.deepEqual(trace.map((e: any) => e.signature),
-    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<MtrxS> a) -> RngElt"]);
-  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 6);
-  assert.match(trace[5].summary, /square matrix/);
+    ["(<RngIntElt> x) -> RngIntElt", "(<FldRatElt> x) -> FldRatElt", "(<FldFinElt> x) -> FldFinElt", "(<FldFinElt> x, <FldFin> F) -> FldFinElt", "(<FldAlgElt> x) -> RngElt", "(<RngOrdElt> x) -> RngElt", "(<MtrxS> a) -> RngElt"]);
+  assert.equal(new Set(trace.map((e: any) => e.summary)).size, 7);
+  assert.match(trace[5].summary, /number field order/);
+  assert.match(trace[6].summary, /square matrix/);
   assert.match(trace[4].doc, /The signatures of Trace:\n\n[\s\S]*Trace\(<RngUPolElt> x1\) -> RngUPolElt    \(not supported yet\)/);
   // an intrinsic prints as Magma prints one, with Sagebrush's signatures and words
   const shown = spawnSync(process.execPath, [cli, "--magma"], { input: "Trace;\nFactorial;\n#Sprint(Trace) gt 0;\n", encoding: "utf8" }).stdout as string;
@@ -2241,6 +2247,8 @@ test("BaseRing, CoefficientRing, CyclotomicField and a number field's Basis, as 
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end ") && !/Traceback|TypeError|ZeroDivision/.test(o), e + " => " + o);
   }
+  // (equal elements of two cyclotomic fields are one element of a set; Magma 2.18)
+  assert.equal(run("a := CyclotomicField(3).1; b := CyclotomicField(6).1; {a} eq {b^2};"), "true\nend\n");
   // (class number 1 by Masley and Montgomery's theorem, without a search:
   // orders 17, 19 and 60, of degree 16, 18 and 16, and the largest, 84, of degree 24)
   assert.equal(run("[ClassNumber(CyclotomicField(n)) : n in [17, 19, 60, 84]]; #ClassGroup(CyclotomicField(17));"), "[ 1, 1, 1, 1 ]\n1\nend\n");

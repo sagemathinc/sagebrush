@@ -42,12 +42,15 @@ self-hosted relay program (`host/src/relay/`, `bun host/src/relay/main.ts`), whi
   So unauthenticated sockets can't keep a host off the relay.
 - **Held messages:** a pipe may hold `heldFrames` messages as well as `heldBytes` before its host accepts, and they're
   always deleted with the pipe.
-- **Per IP:** rate limits on socket opens and on registrations.
+- **Per IP** (an IPv6 address counts by its /64): rate limits on socket opens and on registrations, and a share of the
+  sockets not yet admitted.
+- **Storage:** a socket nobody admitted leaves nothing stored but its deadline (the alarm), since anybody can name any host id. Once no socket is left, an alarm
+  deletes what the object stored.
 - **Hosts per token:** 16 (`MAX_TOKEN_HOSTS`), then 4429 with the reason.  A host among the first 16 listed is always let back in; one listed after them (a token from before the limit can have more) waits, as a new one does, for one of those to be gone.
   When the list is full, the hosts on it are asked, and those with nothing connected leave it.
 
 **Not bounded on Cloudflare: a reader that stopped reading.** (On a self-hosted site it is: the portable server's socket
-says how much waits, and past `bufferedBytes` the pipe ends with 4413.) A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
+says how much waits. A pipe ends with 4413 when a reader takes nothing for `stalledMs` with more than `stalledBytes` waiting, past `bufferedBytes`, or, as the one with the most waiting, past `bufferedBytesPerId` for the host. When one side closes by itself, the other first gets what waits for it, within the same limits.) A Worker's WebSocket has no `bufferedAmount`, so the relay can't see
 how much waits to be sent to a socket whose peer stopped reading: what's sent to it isn't bounded by the relay (the
 peer is admitted, so it's the host's own account). Durable Objects may share an isolate and its memory, so that isn't
 only that host's object's concern. A per-pipe cap needs acknowledgements in the
@@ -59,7 +62,7 @@ message in the channel if needed, are open items.
 The Agents page never sends a relay token: `hostLinkAuth.token` in `web/agents/page/hosts.ts` is declared, and the
 client sends `{"t":"connect","token"}` when it's set, but nothing sets it. So a browser is admitted only by its session,
 which `server.ts` accepts only when the socket's `Origin` is the relay's own origin. That's enough for a page on the
-same site as the relay (`dev.sagebrush.space`, its page and its relay). A page on another origin can't use a hosted
+same site as the relay (`dev.sagebrush.space` or `sagebrush.space`, its page and its relay). A page on another origin can't use a hosted
 relay: a page of a self-hosted Sagebrush site, or one served locally, that uses *this* relay gets 4403 ("not admitted: sign in") even with the relay's
 origin in its `SAGEBRUSH_RELAY_ORIGINS`. Closing it needs the page to get a client token for the relay's account (made
 on the relay's site, `POST /api/relay/v1/tokens`) and keep it, which is a sign-in design of its own.
@@ -88,32 +91,78 @@ the admin turns it on (`sagebrush-server relay on`; its RUNBOOK.md, section 14).
 - `web/cloud/portable/test/relay-suite.ts` runs this directory's `test-hostrelay.mjs`, unchanged, on that server's
   objects; `relay.ts` beside it tests what differs.
 
-## Deploying to DEV (by the coordinator, in a turn with the Cloudflare connector)
+## On the two sites: DEV and production
 
-Nothing here is bound until these are added. Until then every route answers 404.
+Bound in `web/cloud/site/cloudflare.config.ts` on both, each site with its own:
 
-1. **Apply the D1 migration** `0023_relay_tokens.sql` to `sagebrush-share-dev`, the same way as the others
-   (`web/cloud/deploy/d1-migrate.mjs`).
-2. **In `web/cloud/site/cloudflare.config.ts`, for the dev Worker `sagebrush-site-dev`:**
-   - `HOST_RELAY`: `bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "HostRelay" })`, plus the
-     export `HostRelay: exports.durableObject({ storage: "sqlite" })`. This is a new class, so a new migration tag in
-     the generated config.
-   - `HOST_RELAY_ACCOUNTS`: a text binding, for example the team's account ids.
-   - `HOST_RELAY_PREAUTH`: a rate-limit binding (a new namespace id), about 120 a minute per IP.
-   - `HOST_RELAY_REG`: a rate-limit binding (a new namespace id), about 30 a minute per IP.
-   - Update `dev-output.expected.json` and the deploy fixtures to match.
-3. **No new secrets.** The relay uses the site's existing ones (`SESSION_KEY` for sessions).
-4. **Routes:** none new. `/relay/*` and `/api/relay/v1/*` are the site Worker's own paths on `dev.sagebrush.space`.
-5. **The Agents page:** nothing to set. The page allows the relay on its own origin on the hosts named by the build's
-   `SAGEBRUSH_RELAY_SELF_HOSTS` (`web/csp-policy.mts`), which is `dev.sagebrush.space` unless set. It's a list of hosts,
-   checked against the page's location when it runs, because one build serves DEV and is then promoted to production
-   unchanged: production's page doesn't use `wss://sagebrush.space/relay` until its host is added there. The CSP needs
-   nothing either: the page's own origin as `wss:` is `'self'` in `connect-src`. (`SAGEBRUSH_RELAY_ORIGINS` is for
-   relays on other origins, which a build names exactly; their links then need a relay token, below.)
-6. **Smoke test:**
-   - make a token on the site (`POST /api/relay/v1/tokens`);
-   - start a host with the relay URL `wss://dev.sagebrush.space/relay` and the token in `SB_RELAY_TOKEN`;
-   - pair from the page;
-   - check a call, and the `relay_usage` row.
-   - Confirm on real Cloudflare what Miniflare couldn't: that a socket which never sends anything is closed at its
-     register deadline, not later.
+| | DEV | production |
+|---|---|---|
+| `HOST_RELAY` (the objects) | `sagebrush-site-dev` | `sagebrush-site` |
+| `HOST_RELAY_PREAUTH`, sockets a minute from one address | 120, namespace 4110 | 120, namespace 4210 |
+| `HOST_RELAY_REG`, registrations a minute from one address | 30, namespace 4111 | 30, namespace 4211 |
+| `HOST_RELAY_ACCOUNTS`, who may use it | the end-to-end check's account and the owner's | the owner's |
+| `SHARE_DB` (tokens and metering, migration 0023) | `sagebrush-share-dev` | `sagebrush-share` |
+
+- Rate-limit namespaces are account-wide, so each of the four has a number nothing else uses.
+- The class `HostRelay` is exported by both entries (`site/src/dev.ts`, `prod.ts`) with SQLite storage. It's a new
+  class, so the first deploy with it makes it on that site.
+- No new secrets, and no new routes: `/relay/*` and `/api/relay/v1/*` are the site Worker's own paths.
+- `web/cloud/site/test-host-relay-accounts.mjs` checks all of this, and runs the relay with each site's list.
+
+**The Agents page** allows the relay on its own origin, on the hosts named by the build's `SAGEBRUSH_RELAY_SELF_HOSTS`
+(`web/csp-policy.mts`): `dev.sagebrush.space` and `sagebrush.space` unless set. It's a list of hosts, checked against the
+page's location when it runs, because one build serves DEV and is then promoted to production unchanged. So DEV's page
+never uses production's relay, nor the other way round. The CSP needs nothing: the page's own origin as `wss:` is `'self'`
+in `connect-src`. (`SAGEBRUSH_RELAY_ORIGINS` is for relays on other origins, which a build names exactly; their links then
+need a relay token, "Known gap" above.)
+
+**The order, on each site: the migration, then the deploy.** `0023_relay_tokens.sql` only adds three tables, which no
+older code reads, so it can go first by any amount of time (`web/cloud/deploy/d1-migrate.mjs`). Were the deploy first, the
+relay would refuse and nothing else would change: tokens answer 503 "the relay isn't ready on this site yet", no host or
+client is admitted (4408, "try again"), and an account's deletion skips the missing tables. Applying the migration then is enough: no
+second deploy.
+
+**Turning it off:** set `HOST_RELAY_ACCOUNTS` to `""` and deploy: nobody makes a token or connects, and a host's
+registration ends at the next pipe asked for. Don't count on rolling back to a version from before the class existed: a
+Worker's versions can't go back past the change that made a Durable Object class.
+
+**Letting more people in:** the list is one line per site (more ids, comma-separated, or `*` for every signed-in account),
+with `dev-output.expected.json`, its fixture and the tests that pin it. Before `*`, settle the open item above ("Not
+bounded on Cloudflare").
+
+### After a deploy: the smoke test
+
+`smoke.mjs` checks the relay on the live site: a token, a host that registers with it, a pairing from the page, a call, the
+token's revoke, and that a socket which never says anything is closed at its deadline (10 s) and not later, which Miniflare
+can't show for Cloudflare. It cleans up after itself.
+
+**The metering** (`relay_usage`) is in the site's database, which the check can't read. Run this there before the check and
+again after it: `pipes` must have grown by at least the number the check prints, and both byte counts must have grown.
+
+    SELECT COALESCE(SUM(pipes), 0) AS pipes, COALESCE(SUM(bytes_up), 0) AS bytes_up, COALESCE(SUM(bytes_down), 0) AS bytes_down
+    FROM relay_usage WHERE account_id = '5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5'
+
+That's DEV's check account. For a person's own, `account_id = (SELECT account_id FROM relay_tokens WHERE id = '...')` with
+the id of the token they made. It adds up all the account's days, so a run across midnight UTC counts the same.
+
+On DEV, a person dispatches `cloud-dev.yml` with mode `dev-probe` and probe `host-relay`. It signs in as the end-to-end
+check's account for five minutes (`dev-session.mjs`, the only one that has DEV's sign-in token), runs the check with a
+headless Chrome as the person's browser, and signs out. A session longer than that, or a sign-out that isn't answered
+with 200, fails the run:
+
+    DEV_AUTH_TOKEN=... node web/cloud/hostrelay/dev-session.mjs open FILE
+    SMOKE_SESSION=FILE CHROME=google-chrome bun web/cloud/hostrelay/smoke.mjs
+    node web/cloud/hostrelay/dev-session.mjs close FILE
+
+On production, where there is no test sign-in (and on DEV without its token), with a person whose account is on the list:
+
+1. Signed in on `https://sagebrush.space`, they make a relay token (`POST /api/relay/v1/tokens` with `{"label": "smoke
+   test"}`, from the site's own page).
+2. They run it with that token in the environment, open the pairing link it prints in a private window (signed in
+   there with that account), press Pair, and close the window:
+
+       SMOKE_SITE=https://sagebrush.space SB_RELAY_TOKEN=... bun web/cloud/hostrelay/smoke.mjs --link
+
+   Paired in a usual browser instead, that browser keeps a host that no longer exists: under Hosts on the Agents page,
+   press Forget beside "relay smoke test".
+3. They revoke the token (`POST /api/relay/v1/tokens/revoke` with its `id`).

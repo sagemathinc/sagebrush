@@ -48,6 +48,17 @@ const ok = (id, cond, msg, detail) => {
   const turn = (id, answers, text) => ({ kind: "turn", turn_id: id, answers, parts: [{ kind: "message", id: "m" + id, revision: 1, text }], tools: {}, attention: {} });
   const q3 = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "b", "SAID-B"), turn("3", "c", "SAID-C")] };
   ok("CL-summary-queued", /ASK-C[^]*SAID-C/.test(clonePreamble(q3, 1)) && !/ASK-B|SAID-B|SAID-A/.test(clonePreamble(q3, 1)) && /ASK-B[^]*SAID-B[^]*ASK-C[^]*SAID-C/.test(clonePreamble(q3, 2)), "messages queued behind one another: each exchange its own message and answer", clonePreamble(q3, 1));
+  const marked = { ...q3, entries: q3.entries.map((e) => (e.answers ? { ...e, answers: "sbp.6." + e.answers } : e)) };
+  ok("CL-summary-marked", clonePreamble(marked, 1) === clonePreamble(q3, 1) && clonePreamble(marked, 2) === clonePreamble(q3, 2), "…also where a message is still under the id it had before it went out with a note", clonePreamble(marked, 1));
+  // (both sent before the clear and answered after it, the second stopped and tried again: its turns name it by either id)
+  const clear = { ...u("cl", "Context cleared", "note"), marker: "context-cleared" };
+  for (const [first, again, id] of [["sbp.6.b", "b", "sbp.6.b"], ["b", "sbp.6.b", "sbp.6.b"], ["b", "b", "b"]]) {
+    const re = { ...t, entries: [u("a", "ASK-A"), u(id, "ASK-B"), clear, turn("1", "a", "SAID-A"), turn("2", first, "PART-B"), turn("3", again, "SAID-B")] };
+    ok("CL-summary-again", /ASK-A[^]*SAID-A[^]*ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(re, 2)) && /ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(re, 1)) && !/SAID-A/.test(clonePreamble(re, 1)), `…and one stopped, then tried again (${first}, ${again}): one exchange, its message first`, clonePreamble(re, 2));
+    // (tried again only after another message's turn)
+    const late = { ...re, entries: [u("a", "ASK-A"), u(id, "ASK-B"), clear, turn("2", first, "PART-B"), turn("1", "a", "SAID-A"), turn("3", again, "SAID-B")] };
+    ok("CL-summary-again", /ASK-A[^]*SAID-A[^]*ASK-B[^]*PART-B[^]*SAID-B/.test(clonePreamble(late, 2)) && !/SAID-A/.test(clonePreamble(late, 1)), `…also after another's answer (${first}, ${again})`, clonePreamble(late, 2));
+  }
   // (C sent with Send now while B waited: answered before it)
   const now = { ...t, entries: [u("a", "ASK-A"), turn("1", "a", "SAID-A"), u("b", "ASK-B"), u("c", "ASK-C"), turn("2", "c", "SAID-C"), turn("3", "b", "SAID-B")] };
   ok("CL-summary-now", /ASK-B[^]*SAID-B/.test(clonePreamble(now, 1)) && !/ASK-C|SAID-C/.test(clonePreamble(now, 1)) && /ASK-C[^]*SAID-C[^]*ASK-B[^]*SAID-B/.test(clonePreamble(now, 2)), "…a message sent ahead of one waiting: the exchanges in the order they were answered", clonePreamble(now, 2));
@@ -57,7 +68,16 @@ const ok = (id, cond, msg, detail) => {
 // ---- a stand-in for OpenRouter: each chat request kept; a message with SLOW in it is answered after 15 s
 const asked = [];
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "GET, POST, OPTIONS" };
+// (pictures of another site: one its CORS header lets every site read, one only its Cross-Origin-Resource-Policy lets a
+//  page show, one that takes a while; what follows a picture in an answer waits for restOf())
+const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const pictures = [];
+let restOf = () => {};
 const stub = createServer((req, res) => {
+  if (/\.png$/.test(req.url)) {
+    pictures.push(req.url);
+    return void setTimeout(() => { res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store", ...(/corp/.test(req.url) ? { "cross-origin-resource-policy": "cross-origin" } : { "access-control-allow-origin": "*" }) }); res.end(DOT); }, /slow/.test(req.url) ? 1500 : 0);
+  }
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", async () => {
@@ -67,6 +87,11 @@ const stub = createServer((req, res) => {
     const say = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
     const said = JSON.parse(body).messages.at(-1).content;
     if (/SLOW/.test(JSON.stringify(said))) { say({ role: "assistant", content: "slowly" }); await sleep(15_000); }
+    if (/PICTURES/.test(JSON.stringify(said))) {
+      const at = `http://127.0.0.1:${stub.address().port}/slow.png`;
+      say({ role: "assistant", content: `First ![one](${at}) then ![two](${at}) end.\n\n` });
+      await new Promise((r) => (restOf = r));
+    }
     say({ role: "assistant", content: "STAND-IN ANSWER" });
     say({}, "stop");
     res.end("data: [DONE]\n\n");
@@ -219,6 +244,70 @@ try {
   await click(".copy-code");
   await maybe(`window.__copied !== undefined`, 3000);
   ok("CC-copied", (await ev(`window.__copied`)) === `${long}\nprint(x)` && (await ev(`document.querySelector('.copy-code').title`)) === "Copied", "a click copies the block's text, exactly", await ev(`window.__copied`));
+  // ---- a long code block in a message: its first lines, "Show all" under it; Copy copies all of it; open through a redraw
+  {
+    const lines = Array.from({ length: 60 }, (_, i) => `print(${i})  # line ${i}`).join("\n");
+    await field();
+    await send("Input.insertText", { text: "```python\n" + lines + "\n```" });
+    await key("Enter", 8, "Enter", 13);
+    const L = `[...document.querySelectorAll('#log .user pre')].at(-1)`, B = `${L}.nextElementSibling`;
+    await maybe(`${L}?.textContent.includes("line 59") && document.querySelector('#stop').hidden`, 30000);
+    const look = () => ev(`(() => { const p = ${L}, b = ${B}; return { h: p.clientHeight, all: p.scrollHeight, words: b?.matches('button.code-more') ? b.textContent : null, open: b?.getAttribute('aria-expanded') }; })()`);
+    const shut = await look();
+    ok("FC-folded", shut.words === "Show all 60 lines" && shut.open === "false" && shut.h < 260 && shut.all > shut.h * 3, "60 lines of code in a message: the first few, and \"Show all 60 lines\"", shut);
+    ok("FC-short", await ev(`!document.querySelector('#log .user pre').nextElementSibling?.matches('.code-more')`), "…a short one has no such button");
+    await ev(`(window.__copied = undefined, ${L}.scrollIntoView({ block: "center" }), true)`);
+    await sleep(100);
+    const at = await ev(`(() => { const r = ${L}.getBoundingClientRect(); return [r.x + 30, r.y + 10]; })()`);
+    await mouse(at[0], at[1], "mouseMoved", { button: "none", clickCount: 0 });
+    await maybe(`!document.querySelector('.copy-code').hidden`, 3000);
+    await click(".copy-code");
+    await maybe(`window.__copied !== undefined`, 3000);
+    ok("FC-copy", (await ev(`window.__copied?.trimEnd()`)) === lines, "Copy on a folded block: all of its lines", await ev(`window.__copied?.length`));
+    await ev(`(${B}.click(), true)`);
+    const open = await look();
+    ok("FC-open", open.words === "Show less" && open.open === "true" && open.h === open.all && open.h > 700, "Show all: the whole of it", open);
+    await ev(`(${B}.click(), true)`);
+    const again = await ev(`(() => { const r = ${B}.getBoundingClientRect(), l = document.querySelector('#log').getBoundingClientRect(); return { top: r.top - l.top, h: l.height }; })()`);
+    ok("FC-less", (await look()).words === "Show all 60 lines" && again.top >= 0 && again.top < again.h, "Show less: folded again, still in sight", again);
+    // (find in the chat, for words in the lines not shown)
+    if (await ev(`document.querySelector('.sb-find').hidden`)) await click(".sb-find-btn");
+    await ev(`(() => { const i = document.querySelector('.sb-find input'); i.value = "line 55"; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    ok("FC-find", await maybe(`${B}.textContent === "Show less"`, 5000), "find in the chat, for words further down in it: opened", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+    // (folded again with Find still open: a later message, and the search made again for it, leaves it folded)
+    await ev(`(${L}.parentElement.dataset.fc = "1", document.querySelector('[data-fc] .code-more').click(), true)`);
+    await field();
+    await send("Input.insertText", { text: "and hello again, line 55" });
+    await key("Enter", 8, "Enter", 13);
+    await maybe(`[...document.querySelectorAll('#log .user')].at(-1).textContent.includes("hello again") && /of 2/.test(document.querySelector('.sb-find').textContent) && document.querySelector('#stop').hidden`, 30000);
+    const kept = await ev(`[...document.querySelectorAll('#log .user .code-more')].at(-1)?.textContent + " / " + document.querySelector('.sb-find').textContent`);
+    ok("FC-find-less", /^Show all 60 lines .*of 2/.test(kept), "Show less with Find open: still folded after another message, though its match is the current one", kept);
+    await ESC();
+    await ev(`(document.querySelector('.copy-code').hidden = true, true)`);
+  }
+  // ---- what was opened stays open, and nothing else is, as a turn's message is drawn again in another shape (the same
+  //      code, given a turn's nodes by hand)
+  {
+    const dir = mkdtempSync(join(tmpdir(), "fold-"));
+    await Bun.write(join(dir, "e.ts"), `import { hooks } from ${JSON.stringify(join(here, "page/hooks.ts"))}; import { mountFoldCode } from ${JSON.stringify(join(here, "page/fold-code.ts"))};
+      mountFoldCode(); window.__fold = (html, e) => { const d = document.createElement("div"); d.innerHTML = html; for (const f of hooks.entryNode) f(d, { id: "t" }, e); return d; };`);
+    const b = await Bun.build({ entrypoints: [join(dir, "e.ts")], format: "iife", target: "browser" });
+    await ev(`(() => { ${await b.outputs[0].text()} })(), true`);
+    rmSync(dir, { recursive: true, force: true });
+    const r = await ev(`(() => {
+      const code = (name, n) => "<pre>" + Array.from({ length: n }, (_, i) => name + " " + i).join("\\n") + "</pre>", said = (html) => '<div class="msg" data-part="0">' + html + "</div>";
+      const steer = (html) => '<div class="inline-steer" data-steer="u2"><div class="bubble">' + html + "</div></div>", words = (d) => [...d.querySelectorAll(".code-more")].map((x) => x.textContent).join();
+      const T = { kind: "turn", turn_id: "T" }, U = { kind: "user", id: "u2" }, out = {};
+      const alone = __fold('<div class="bubble">' + code("mine", 31) + "</div>", U);
+      alone.querySelector("button").click();
+      out.opened = words(alone);
+      out.moved = words(__fold(said(code("reply", 60)) + steer(code("mine", 31)), T));
+      out.revised = words(__fold(said("prose") + steer(code("mine", 31)) + said(code("later", 32)), T));
+      out.twice = words(__fold(said(code("same", 40) + code("same", 40)), T));
+      return out; })()`);
+    ok("FC-moved", r.opened === "Show less" && r.moved === "Show all 60 lines,Show less", "a message opened while it waits: still open once it's in the running turn, and the reply's own code isn't", r);
+    ok("FC-revised", r.revised === "Show less,Show all 32 lines" && r.twice === "Show all 40 lines,Show all 40 lines", "…and after what's before it has changed; code that comes later starts folded", r);
+  }
   // (the scripted agent's tool output is a code block too)
   // (its output done and the turn waiting on the person: nothing scrolls under the pointer)
   await say("fix the failing tests", `!!document.querySelector('#log .attention.open') && [...document.querySelectorAll('#log pre.out')].some((p) => p.offsetHeight > 0)`);
@@ -505,8 +594,14 @@ try {
   await send("Page.navigate", { url: `${origin}/agents/?ui=next&chat=nb2` });
   await sleep(300);
   await until(`!!document.querySelector('#artifacts .runb')`, 60000);
+  // (the running mark is a dot on the icon: neither the tab nor the notebook under it moves as a cell starts)
+  const boxes = () => ev(`[...document.querySelectorAll("#artifacts .tab-wrap, #artifacts .tab, #artifacts .sbnb .cell")].map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width].map((n) => Math.round(n * 10) / 10).join(); }).join(" ")`);
+  const idle = await boxes();
   await click("#artifacts .runb");
   await until(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`, 120000);
+  await sleep(300);
+  const busy = await boxes(), dot = await ev(`(() => { const s = getComputedStyle(document.querySelector("#artifacts .tab.on .tab-ic.runs"), "::after"); return s.width + " " + s.position; })()`);
+  ok("RUN-same-size", idle && idle === busy && dot === "7px absolute", "a cell starts: a dot on the tab's icon says so, and nothing changes its size or place", { idle, busy, dot });
   const cloneIt = async () => {
     await click("#threads .thread.on + .thread-more");
     await until(`!!document.querySelector('.tmenu')`, 3000);
@@ -515,18 +610,14 @@ try {
     await click(".cl-dlg .cl-go");
     await until(`!document.querySelector('.cl-dlg')`, 5000);
   };
-  const busy = () => ev(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`);
   await cloneIt();
-  const asks = await maybe(`document.querySelector('#close-running').open`, 3000);
-  await ev(`(document.querySelector('#close-running').close(''), true)`);
-  await sleep(500);
-  const stayed = { chat: (await chats()).current, busy: await busy(), list: await ev(`[...document.querySelectorAll('#threads .thread')].map((x) => x.textContent)`) };
-  ok("CL-running-asks", asks && stayed.chat === "nb2" && stayed.busy && stayed.list.some((x) => /\(clone\)/.test(x)), "Clone with a cell running: asked first; kept running, this chat stays shown and the clone is in the list", { asks, stayed });
-  await cloneIt();
-  await maybe(`document.querySelector('#close-running').open`, 3000);
-  await ev(`(document.querySelector('#close-running').close('stop'), true)`);
-  await maybe(`/\\(clone\\)/.test(document.querySelector('#threads .thread.on')?.textContent ?? '')`, 10000);
-  ok("CL-running-stopped", (await chats()).current !== "nb2", "…stopped by the person: the clone shown");
+  // (its notebook goes on behind, as when any chat is left: nothing to ask)
+  const gone = await maybe(`/\\(clone\\)/.test(document.querySelector('#threads .thread.on')?.textContent ?? '')`, 10000), asks = await ev(`document.querySelector("#close-running").open`);
+  ok("CL-running", gone && !asks && (await chats()).current !== "nb2", "Clone with a cell running: the clone is shown, nothing asked", { gone, asks });
+  const RUNS = `/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`;
+  ok("CL-running-with", await maybe(RUNS, 5000), "…the clone has the same notebook open, its cell running on", await ev(`document.querySelector('#artifacts')?.innerText.slice(0, 300)`));
+  await click(`#threads .thread[data-thread="nb2"]`);
+  ok("CL-running-on", await maybe(RUNS, 5000), "…and so has the chat it was cloned from, shown again", await ev(`document.querySelector('#artifacts')?.innerText.slice(0, 300)`));
 
   // ==== the classic UI: none of it
   await fresh({ query: "&ui=classic", speed: 0.1 });
@@ -546,10 +637,52 @@ try {
   await until(`document.querySelector('#stop').hidden`, 10000);
   await sleep(300);
   ok("CL-classic-menu", cm.join() === "Rename,Pin,Delete" && (await ev(`document.querySelectorAll('#log button.retry').length`)) === 0, "classic: the menu as before; no Retry", cm);
+  // ---- an answer's picture from another site: a button, which loads it
+  {
+    const at = `http://127.0.0.1:${stub.address().port}`, srcs = [`${at}/cors.png`, `${at}/corp.png`];
+    const turn = { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: srcs.map((s) => `Here: ![a dot](${s})`).join("\n\n") }] };
+    const shown = `[...document.querySelectorAll('#log img')].map((i) => i.naturalWidth === 1 ? new URL(i.src).pathname + ' ' + i.alt : 'broken').join()`, buttons = `document.querySelectorAll('#log button.remote-picture').length`;
+    for (const ui of ["next&chat", "classic"]) {
+      const name = ui.split("&")[0];
+      await fresh({ query: `&ui=${ui}`, threads: { current: "p", threads: [{ id: "p", title: "P", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), turn] }] } });
+      const there = await maybe(`${buttons} === 2`, 10000);
+      await sleep(300);
+      const before = pictures.splice(0).length;
+      for (let i = 0; there && i < 2; i++) await click("#log button.remote-picture");
+      ok(`RP-${name}`, there && before === 0 && await maybe(`${shown} === "/cors.png a dot,/corp.png a dot"`, 5000), "pictures of another site in an answer: nothing is asked for before a button is clicked, then the picture shows, whichever way its site allows it", [there, before, pictures, await ev(shown)]);
+      if (name === "classic") continue; // (no open model answers there; both draw a turn again by the same code)
+      // (the second of two of one address, clicked while the answer is being written, and not loaded yet when more comes)
+      await fresh({ query: `&ui=${ui}`, threads: kept });
+      await say("PICTURES", `${buttons} === 2`);
+      pictures.length = 0;
+      await click(`(document.querySelectorAll('#log button.remote-picture')[1])`);
+      await sleep(100);
+      restOf();
+      const more = await maybe(`/STAND-IN ANSWER/.test(document.querySelector('#log').innerText) && document.querySelector('#stop').hidden`, 10000);
+      ok("RP-stream", more && await maybe(`${shown} === "/slow.png two" && ${buttons} === 1`, 5000) && pictures.length === 1, "…one clicked while the answer is still written stays as more comes, asked for once; the other keeps its button", [more, pictures, await ev(shown), await ev(buttons)]);
+      pictures.length = 0;
+    }
+  }
   await fresh({ query: "&ui=classic", threads: { current: "e", threads: [{ id: "e", title: "E", applied_seq: 3, artifacts: [], entries: [said("u1", "hi"), { ...ended("T1", "u1", "error"), error: { code: "no_provider", message: "No provider" } }] }] } });
   await until(`!!document.querySelector('#log .turn-error')`, 10000).catch(() => {});
   ok("CL-classic-error", (await ev(`document.querySelector('#log .turn-error')?.textContent`)) === "Error: No provider", "classic: an open model's error said as before", await ev(`document.querySelector('#log .turn-error')?.textContent`));
   ok("CL-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  // ---- a message's own lines (two spaces at a line's end are Markdown's line break: one, not two)
+  for (const ui of ["next&chat", "classic"]) {
+    const name = ui.split("&")[0], text = "one\ntwo  \nthree $a\n+b$ x\n\n- four\n  fourth\n- filler\n\nseven<br>\neight\n\nnine\nten\n===\n\n| a |\n|---|\n| b |";
+    const pairs = [["one", "two"], ["two", "three"], ["four", "fourth"], ["seven", "eight"], ["nine", "ten"]];
+    await fresh({ query: `&ui=${ui}`, threads: { current: "l", threads: [{ id: "l", title: "L", applied_seq: 3, artifacts: [], entries: [said("u1", text), { ...ended("T1", "u1", "completed"), parts: [{ kind: "message", id: "m1", revision: 1, truncated: false, text: "five\nsix" }] }] }] } });
+    // (how many lines lie between the words of each pair, by their places on the page)
+    const lines = (box, of) => ev(`(() => { const box = document.querySelector(${JSON.stringify(box)}); if (!box) return null; const at = (w) => { const t = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); while (t.nextNode()) { const i = t.currentNode.data.search(new RegExp("\\\\b" + w + "\\\\b")); if (i < 0) continue; const r = document.createRange(); r.setStart(t.currentNode, i); r.setEnd(t.currentNode, i + w.length); return [r.getBoundingClientRect().y, parseFloat(getComputedStyle(t.currentNode.parentElement).lineHeight) || 24]; } return [NaN, 1]; }; return ${JSON.stringify(of)}.map(([a, b]) => { const x = at(a), y = at(b); return Math.round((y[0] - x[0]) / y[1]); }).join(); })()`);
+    await maybe(`/five/.test(document.querySelector('#log').innerText) && !!document.querySelector('#log .user .bubble .katex')`, 10000);
+    const sent = await lines("#log .user .bubble", pairs), answer = await lines("#log .msg", [["five", "six"]]);
+    await field();
+    await send("Input.insertText", { text });
+    await ev(`(document.activeElement.blur(), true)`);
+    await maybe(`!!document.querySelector('#editor .mb-block p')`, 5000);
+    const box = await lines("#editor", pairs);
+    ok(`LB-${name}`, sent === "1,1,1,1,1" && box === "1,1,1,1,1" && answer === "0", "a message's lines are where the person broke them, in the chat and in the box; an answer's Markdown is as it was", { sent, box, answer });
+  }
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

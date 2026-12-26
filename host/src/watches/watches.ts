@@ -350,6 +350,8 @@ export function openWatches(o: WatchesOptions) {
     changed();
     return false;
   }
+  /** Whether one with this key is held, or was delivered (as far back as those are kept). */
+  const hasWake = (chat: string, key: string) => !!st.held[chat]?.some((h) => h.key === key) || !!st.taken?.some((x) => x.key === key);
   function hold(chat: string, lines: Held[]) {
     const all = [...(st.held[chat] ?? []), ...lines];
     // (past MAX_HELD the oldest go, counted, but never ones on their way: their message must stay the same)
@@ -816,7 +818,7 @@ export function openWatches(o: WatchesOptions) {
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },
-    wake, wakeSaved,
+    wake, wakeSaved, hasWake,
     isPaused: () => st.paused,
     /** The person's pause of every wake on this host: held (listed), sent on resume. Written before it applies. */
     setPaused(on: boolean) {

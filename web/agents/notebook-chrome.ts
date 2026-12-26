@@ -13,6 +13,7 @@ import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
 import { shellTerminal } from "../shell/open-shell";
 import { TAB } from "../shell/presence";
+import type { Whole } from "./notebook-whole";
 
 const SITE = new URL("../", import.meta.url);
 
@@ -42,17 +43,21 @@ export function notebookModule(): Promise<any> {
 }
 
 export type NotebookChrome = {
-  /** the toolbar, the line, the kernel's details, the warning and the panels: put above the notebook */
+  /** the toolbar, the line, the kernel's details and the panels: put above the notebook */
   top: HTMLElement;
   /** the line's "Saved" / "Saving…" / "Not saved" */
   saved(text: string): void;
-  /** a warning under the line, with its buttons; unwarn hides it */
+  /** the warning: put below the notebook, and it stays on the pane's lower edge, so no cell moves as it comes or goes */
+  warning: HTMLElement;
+  /** a warning, with its buttons; unwarn hides it */
   warn(text: string, actions?: { label: string; run: () => void }[]): void;
   unwarn(): void;
   /** the language chooser says the notebook's language now (one changed from elsewhere) */
   mode(): void;
   /** the connection's word beside where it runs ("" for none) */
   status(text: string): void;
+  /** it runs in another place now: said, and its kernel not started */
+  moved(): void;
   /** the kernel's own status ("loading…", "ready …", "error: …"), as WorkerKernel says it */
   kernelStatus(text: string): void;
   /** once the notebook is attached: the toolbar wired to it */
@@ -69,14 +74,18 @@ export type NotebookChrome = {
 /**
  * The chrome of a notebook mounted in `art` (whose component's root is `nbRoot`): its toolbar wired to `comp()`, a
  * kernel `kernel()` of this browser's (WorkerKernel: started on the first Run), `mod()` the component's module.
- * `where`: the line's words for where it runs; `whereTitle`, more of it. `name` and `path`: the file's. File's items
+ * `where`: the line's words for where it runs; `whereTitle`, more of it; `runsIn`: that place's name ("this browser"). Each
+ * may change (a notebook moved to another interpreter): moved() then says them again. `other`: the other place it can run,
+ * offered in ⋯. `name` and `path`: the file's. File's items
  * that need its place: `address` (Copy address), `saveCopy` (Save a copy…, beside it). `history`: a TimeTravel kept
  * in this browser under that key (null: none here). `pyFiles`: Python's files (the kernel is the caller's own, given
  * them at each start: pyFilesNow, pyFileMessage).
  */
 export function notebookChrome(o: {
-  art: HTMLElement; nbRoot: HTMLElement; path: string; where: string; whereTitle?: string; savedIn: string;
-  comp(): any; mod(): any; kernel(): any; text(): string; flush(): Promise<void>;
+  art: HTMLElement; nbRoot: HTMLElement; path: string; where: () => string; whereTitle?: () => string; runsIn?: () => string; other?: () => { label: string; title: string; run: () => void } | null; savedIn: string;
+  comp(): any; mod(): any; kernel(): any; flush(): Promise<void>;
+  /** the notebook as it is when asked, whole (notebook-whole.ts): for a file or a copy of it; refused before it's loaded */
+  whole(): Promise<Whole>;
   address?: string | null; saveCopy?: (name: string, bytes: Uint8Array) => Promise<string>;
   history?: string | null; pyFiles?: boolean; workspace?: () => Promise<unknown>;
   toast?: (text: string, ms?: number) => void;
@@ -91,7 +100,7 @@ export function notebookChrome(o: {
   // (under it: where it runs, the kernel's state (its details from it), and saved or not)
   const line = el("div", "hnb-line");
   const where = el("span", "hnb-where"), saved = el("span", "hnb-saved", "");
-  if (o.whereTitle) where.title = o.whereTitle;
+  const runsIn = () => o.runsIn?.() ?? "this browser";
   const kbtn = Object.assign(el("button", "hnb-kstate"), { type: "button" }) as HTMLButtonElement;
   kbtn.setAttribute("aria-haspopup", "dialog");
   kbtn.setAttribute("aria-expanded", "false");
@@ -103,46 +112,49 @@ export function notebookChrome(o: {
   const warnEl = el("div", "hnb-warn");
   warnEl.hidden = true;
   const docDlg = makeDocDialog();
-  top.append(bar, line, kpop, warnEl);
+  top.append(bar, line, kpop);
   // (the menus, fixed, and the dialogs: over whatever holds the notebook (the pane), so in the page itself while it's
   //  shown, never among what the pane holds)
   document.body.append(T.fileMenu, T.moreMenu, docDlg.dlg);
   const folder = o.path.replace(/\/[^/]*$/, "") || "/";
   let kstatus = "", alive = true, running = 0;
-  const showWhere = () => { where.textContent = `${o.where}${kstatus ? ` · ${kstatus}` : ""}`; };
+  const showWhere = () => { where.title = o.whereTitle?.() ?? ""; where.textContent = `${o.where()}${kstatus ? ` · ${kstatus}` : ""}`; };
   showWhere();
   // ---- the kernel's state: from the kernel's status (loading…, ready, error: …) and the cells running; an error keeps
   //      its whole text, shown in its details
   let kstate: KernelState = "off", kerror = "", kready = "", kwhen = 0;
   const STATE_WORD: Record<KernelState, string> = { off: "not started", starting: "starting", idle: "idle", busy: "busy", error: "error" };
-  const STATE_TITLE: Record<KernelState, string> = {
-    off: "The kernel starts in this browser at the first Run", starting: "Starting the kernel in this browser", idle: "The kernel in this browser is ready",
-    busy: "The kernel in this browser is running cells", error: "The kernel failed: its details say why",
-  };
+  const stateTitle = (s: KernelState) => ({
+    off: `The kernel starts ${at()} at the first Run`, starting: `Starting the kernel ${at()}`, idle: `The kernel ${at()} is ready`,
+    busy: `The kernel ${at()} is running cells`, error: "The kernel failed: its details say why",
+  })[s];
+  const at = () => (runsIn() === "this browser" ? "in this browser" : `on ${runsIn()}`);
   const showState = () => {
     const s: KernelState = kstate === "idle" && running > 0 ? "busy" : kstate;
     kbtn.dataset.state = s;
     kbtn.textContent = STATE_WORD[s];
-    kbtn.title = `${STATE_TITLE[s]} (details)`;
+    kbtn.title = `${stateTitle(s)} (details)`;
     if (!kpop.hidden) drawPop();
   };
   const setKernel = (s: KernelState, err = "") => { kstate = s; kwhen = Date.now(); if (s === "error") kerror = err; showState(); };
   const kernelStatus = (t: string) => {
     // ("loading…": a new interpreter (the first Run, Restart); "loading numpy…", a library, while it's ready)
     if (t === "loading…") setKernel("starting");
+    else if (t === "ended") { kready = ""; setKernel("off"); }
     else if (/^error: /.test(t)) setKernel("error", t.slice(7));
     else if (/^ready/.test(t)) { kready = t; setKernel("idle"); }
   };
   showState();
   function drawPop() {
-    const rows: [string, string][] = [["Runs in", "this browser"], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
+    const rows: [string, string][] = [[runsIn() === "this browser" ? "Runs in" : "Runs on", runsIn()], ["Notebook", o.path], ["Kernel", STATE_WORD[kbtn.dataset.state as KernelState] ?? kstate]];
     if (kready) rows.push(["Interpreter", kready.replace(/^ready \(?/, "").replace(/\)$/, "")]);
     if (kstatus) rows.push(["Connection", kstatus]);
     if (kwhen) rows.push(["Since", new Date(kwhen).toLocaleTimeString()]);
     const dl = el("dl", "hnb-kinfo");
     for (const [k, v] of rows) dl.append(el("dt", "", k), el("dd", "", v));
     const kids: Node[] = [dl];
-    if (o.whereTitle) kids.push(el("p", "muted hnb-knote", o.whereTitle));
+    const more = o.whereTitle?.();
+    if (more) kids.push(el("p", "muted hnb-knote", more));
     if (kstate === "error" && kerror) {
       kids.push(el("b", "", "Error"));
       kids.push(Object.assign(el("pre", "hnb-kerr", kerror), { tabIndex: 0 }));
@@ -167,7 +179,7 @@ export function notebookChrome(o: {
     warnEl.replaceChildren(el("span", "", text), ...actions.map((a) => { const b = btn(a.label); b.onclick = a.run; return b; }));
     warnEl.hidden = false;
   };
-  const startKernel = () => { const kernel = o.kernel(); if (kernel && !kernel.worker) { try { kernel.start(); } catch (e) { setKernel("error", String((e as Error)?.message ?? e)); } } };
+  const startKernel = () => { const kernel = o.kernel(); if (kernel && (!kernel.worker || kernel.worker.dead)) { try { kernel.start(); } catch (e) { setKernel("error", String((e as Error)?.message ?? e)); } } };
   const restartKernel = () => { const kernel = o.kernel(); if (kernel?.worker) o.comp()?.restart(); else startKernel(); };
 
   // ---- the toolbar, wired as the notebook page's (index.html), on this notebook, once it's loaded
@@ -219,17 +231,26 @@ export function notebookChrome(o: {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   };
+  // (its .ipynb, made at the click from the notebook as it is then: closed meanwhile, it's still that)
+  const file = async () => { const mod = o.mod(), w = await o.whole(); return { text: mod.toIpynb(w.doc) as string, but: w.but }; };
+  const why = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 200);
   T.fileMenu.addEventListener("click", (e) => {
     const k = (e.target as Element).closest("[data-f]")?.getAttribute("data-f");
     if (!k) return;
     toggleFile(false);
     const comp = o.comp(), mod = o.mod();
-    if (k === "ipynb") download(fileName(".ipynb"), o.text(), "application/x-ipynb+json");
-    else if (k === "py" && comp && mod) download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
+    if (k === "ipynb") void file().then((f) => { download(fileName(".ipynb"), f.text, "application/x-ipynb+json"); if (f.but) say(`Downloaded${f.but}`, 8000); }).catch((err) => say(`Not downloaded: ${why(err)}`, 5000));
+    else if (k === "py" && !(mod && comp?.cells().length)) say("Not downloaded: the notebook isn't loaded", 5000);
+    else if (k === "py") download(fileName(".py"), mod.toScript(comp.snapshot()), "text/x-python;charset=utf-8");
     else if (k === "copyaddr" && o.address) void navigator.clipboard.writeText(o.address).then(() => say(`Copied ${o.address}`, 2000), () => say("Couldn't copy"));
     else if (k === "duplicate" && o.saveCopy) {
-      void (async () => { try { await o.flush(); } catch {} return o.saveCopy!(fileName(".ipynb"), new TextEncoder().encode(o.text())); })()
-        .then((at) => say(`Saved a copy: ${at}`, 3000), (err) => say(`Not copied: ${String((err as Error)?.message ?? err).slice(0, 200)}`, 5000));
+      void (async () => {
+        const made = file();
+        made.catch(() => {}); // (said below, once what's typed is saved)
+        try { await o.flush(); } catch {}
+        const f = await made, at = await o.saveCopy!(fileName(".ipynb"), new TextEncoder().encode(f.text));
+        say(`Saved a copy: ${at}${f.but}`, f.but ? 8000 : 3000);
+      })().catch((err) => say(`Not copied: ${why(err)}`, 5000));
     }
   });
   // (⋯: the notebook page's items that apply: the search, a text cell, Restart, Figures; its tools; the kernel's
@@ -240,10 +261,16 @@ export function notebookChrome(o: {
   const addMd = item("+ Text cell", "Add a Markdown (text) cell at the end", "M");
   addMd.dataset.nb = "addtext";
   addMd.onclick = () => o.comp()?.addCell("", null, true, "markdown");
-  const restartItem = item("Restart interpreter", "A fresh interpreter in this browser; the outputs stay, marked stale");
+  const restartItem = item("Restart interpreter", "A fresh interpreter; the outputs stay, marked stale");
   restartItem.dataset.nb = "restart";
   restartItem.onclick = () => restartKernel();
   M.append(searchItem, el("hr"), addMd, restartItem);
+  // (another place it can run)
+  const otherItem = item("");
+  otherItem.dataset.nb = "runon";
+  otherItem.onclick = () => o.other?.()?.run();
+  const showOther = () => { const x = o.other?.() ?? null; otherItem.hidden = !x; if (x) { otherItem.textContent = x.label; otherItem.title = x.title; } };
+  if (o.other) M.append(otherItem);
   const figuresGroup = menuGroup(M, "Figures", "figures", () => syncFigures());
   figuresGroup.button.title = "How this notebook's figures are shown, in every language (kept in the notebook), unless its code chooses otherwise";
   const figureItems = ([["auto", "Auto", "An SVG, sharp at any zoom; for a figure whose SVG would be over 1 MiB, a sharp PNG"], ["svg", "SVG", "Always the SVG, however many points a figure has"], ["png", "PNG", "A PNG drawn at twice the size; SVG if PNG can't be drawn"]] as const).map(([f, label, title]) => {
@@ -265,8 +292,9 @@ export function notebookChrome(o: {
   const termItem = item("Terminal", "A bash shell on your workspace's files");
   termItem.dataset.nb = "terminal";
   termItem.onclick = () => void shell?.toggle();
+  let filesItem: HTMLButtonElement | null = null;
   if (o.pyFiles) {
-    const filesItem = item("Python's files", "Files in your browser, which Python's open() reads and writes");
+    filesItem = item("Python's files", "Files in your browser, which Python's open() reads and writes");
     filesItem.dataset.nb = "pyfiles";
     filesItem.setAttribute("aria-pressed", "false");
     filesItem.onclick = () => showPyFiles(pyPanel.hidden === true);
@@ -344,7 +372,7 @@ export function notebookChrome(o: {
     upIn.value = "";
     drawPyFiles();
   };
-  if (o.pyFiles) top.insertBefore(pyPanel, warnEl);
+  if (o.pyFiles) top.append(pyPanel);
   function pyFileMessage(m: any): boolean {
     if (!m || typeof m.fsChanged !== "string") return false;
     if (m.data) pyFiles.set(m.fsChanged, new Uint8Array(m.data)); else pyFiles.delete(m.fsChanged);
@@ -468,13 +496,24 @@ export function notebookChrome(o: {
   const aboutDlg = reactiveAbout();
   return {
     top,
+    warning: warnEl,
     saved: (t) => { saved.textContent = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
     mode: () => showMode(o.comp()?.mode ?? "python"),
     status: (t) => { kstatus = t; showWhere(); if (!kpop.hidden) drawPop(); },
     kernelStatus,
+    moved() {
+      const here = runsIn() === "this browser";
+      kready = kerror = "";
+      setKernel("off");
+      showWhere(); showOther();
+      if (filesItem) filesItem.hidden = !here;
+      if (!here) showPyFiles(false);
+    },
     wire() {
+      showOther();
+      if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
       showMode(comp.mode);
       comp.on("mode", (m: string) => showMode(m));

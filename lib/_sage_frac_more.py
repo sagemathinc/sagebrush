@@ -6,19 +6,29 @@ reduction), as Sage; and what the polynomial rings ask for rarely: inverses
 modulo a polynomial over Z/n, a modulus given by a constant or a list, and the
 common ring of an evaluation's values and of two lists of variables, and the
 order of polynomials in several variables; the ring where the elements of two
-quotients of R[x] meet, and the ideals of a field."""
+quotients of R[x] meet, the ideals of a field, the roots of a polynomial
+for its fractional powers, and the value of a constant polynomial or fraction."""
 
 from fractions import Fraction as _F
 
-from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod
+from _sage_frac import FractionFieldElement, PrincipalIdeal, QuotientRing_, _over_zz, _inverse_mod, _sa
+from _sage_poly import _RING_ELEMENTS
 
 
 def partial_fraction_decomposition(self):
     R = self._num.parent()
-    zz = _over_zz(R)
     n, d = self._num, self._den
-    if zz:
-        return _pfd_zz(n, d, R)
+    if _over_zz(R):
+        q, parts, monic = _pfd_zz(n, d, R)
+        if monic:
+            return q, parts
+        # (division in ZZ[x] by a factor such as 2*x + 7 keeps terms above the
+        # factor's degree in the remainders, so the quotient of n by d isn't
+        # the polynomial part: that is what the parts leave of the fraction)
+        q = self
+        for p in parts:
+            q = q - p
+        return q.numerator(), parts
     if type(d).__name__ == "PolynomialInexact":
         if d.degree() > 1:
             raise NotImplementedError("partial fractions over %r with a denominator of degree above 1 are not available in sagebrush yet" % R.base_ring())
@@ -58,7 +68,7 @@ def _pfd_zz(n, d, R):
     # (x + 1 is 2 modulo x - 1: 1/(x^2 - 1) is "element is non-invertible"),
     # a content above 1 refused the same way
     from _sage_poly import PolynomialRing, QQ
-    if d.content() != 1:
+    if abs(d.content()) != 1:
         raise ArithmeticError("element is non-invertible")
     S = PolynomialRing(QQ, R.variable_name(), _internal=True)
     q, r = n.quo_rem(d)
@@ -81,9 +91,9 @@ def _pfd_zz(n, d, R):
         inv = _inverse_mod(S(other) % S(pk), S(pk))
         if any(_F(c).denominator != 1 for c in inv._c):
             raise ArithmeticError("element is non-invertible")
-        a = (r * R(inv)) % pk
+        a = ((r % pk) * R(inv)) % pk
         parts += _by_powers(a, g, e, lambda c, den: FractionFieldElement(c, den))
-    return q, parts
+    return q, parts, all(g.leading_coefficient() == 1 for g, _ in facs)
 
 
 def mfraction_hash(self):
@@ -112,24 +122,34 @@ def mfraction_reduce(num, den):
     R = num._ring
     dom = R._dom
     zz = R._base is _sa().ZZ
-    g = _gcd_shown(num, den)
-    if (g != 1) if zz else not g.is_constant():
-        num, den = _exact_div(num, g), _exact_div(den, g)
+    sr = R._base is _sa().SR
+    if sr and not num._d:
+        return num, R.one()
     own = _nested(R._base)
-    if own and not own[1]:
-        # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
-        A, cs = R._base, list(den._d.values()) + list(num._d.values())
-        g, m = A(0), A(1)
-        for v in cs:
-            if _is_fraction(v):  # (the division above leaves c/1)
-                m = m.lcm(A(v.denominator()))
+    if own and not own[1] and any(_is_fraction(v) for f in (num, den) for v in f._d.values()):
+        # (the x of QQ[t][x] comes with the coefficient 1/1)
+        A, m = R._base, R._base(1)
+        for f in (num, den):
+            for v in f._d.values():
+                if _is_fraction(v):
+                    m = m.lcm(A(v.denominator()))
 
         def whole(v):
             v = v * m
             return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
-        for v in cs:
-            g = g.gcd(whole(v))
-        num, den = (MPolynomial(R, {e: whole(v) // g for e, v in f._d.items()}) for f in (num, den))
+        num, den = (MPolynomial(R, {e: whole(v) for e, v in f._d.items()}) for f in (num, den))
+    # (over SR nothing is cancelled, as Sage: t/t stays; the remainders of a
+    # gcd need to know which expressions are 0, and may never end)
+    g = R.one() if sr else _gcd_shown(num, den)
+    if (g != 1) if zz else not g.is_constant():
+        num, den = _exact_div(num, g), _exact_div(den, g)
+    if own and not own[1]:
+        # (over QQ[t], no field: the coefficients' common divisor too, and only a unit moves up)
+        g = R._base(0)
+        for f in (den, num):
+            for v in f._d.values():
+                g = g.gcd(v)
+        num, den = (MPolynomial(R, {e: v // g for e, v in f._d.items()}) for f in (num, den))
     if den.is_constant():
         c = den._leading()[1]
         if c == -1 or not zz and (not own or own[1] or c.degree() == 0 and own[0].base_ring().is_field()):
@@ -473,6 +493,62 @@ def _tower_meet(t, o):
     raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (R, o.parent()))
 
 
+def _symbolic_compared(m, w, reverse=False, ne=False):
+    """m == w (w == m when reverse; != when ne) for a fraction m in several variables and w in SR[x] or its fraction
+    field.  Over SR, m is in the larger ring when that has the variable x, and nowhere otherwise.  Over another ring it
+    is a constant, an element of SR; then the answer is the relation of the first coefficients, from the top, that
+    aren't known to be equal, as Sage's.
+
+    EXAMPLES::
+
+        sage: X = QQ['x,y'].gen(0); w = SR['x'].gen(); Z = SR['x,y'].gen(0)
+        sage: 1/X == 1/w, X/X == w/w, 1/X == w/(w + 1), 1/X != w/(w + 1), 1/Z == 1/w
+        (False, True, x == 1, x != 1, True)
+    """
+    from sage_all import SR
+    R, whole = m._num.parent(), type(w).__name__ == "_TowerPolynomial"
+    n, d = (w, None) if whole else (w._num, w._den)
+    if R._base is SR:
+        names = list(R.variable_names())
+        if n.parent()._name not in names:
+            return ne
+        k = names.index(n.parent()._name)
+
+        def product(f, p):
+            # (f*p by monomials: R itself takes no symbolic coefficient)
+            out = {}
+            for e, c in f.dict().items():
+                for i in range(p.degree() + 1 if p is not None else 1):
+                    t = tuple(e[:k]) + (e[k] + i,) + tuple(e[k + 1:])
+                    out[t] = out.get(t, SR(0)) + SR(c) * (p[i] if p is not None else 1)
+            return out
+        l, r = product(m._num, d), product(m._den, n)
+        return all(l.get(t, SR(0)) == r.get(t, SR(0)) for t in {**l, **r}) != ne
+    try:
+        a, b = SR(m._num), SR(m._den)
+    except (TypeError, ValueError):
+        return ne  # (over a finite field)
+    if whole:
+        if n.degree() > 0:
+            return ne
+        l, r = a / b, SR(n[0])
+        if l.is_trivial_zero() and r.is_trivial_zero():
+            return not ne
+        l, r = (r, l) if reverse else (l, r)
+        return l != r if ne else l == r
+    # (cross-multiplied: a*d == b*n; two constants give their relation even when it is known to hold)
+    l, r = ([] if c.is_trivial_zero() else [p[i] * c for i in range(p.degree() + 1)] for p, c in ((n, b), (d, a)))
+    if len(l) != len(r) and max(len(l), len(r)) > 1:
+        return ne
+    if len(l) < 2 and (l or r):
+        l, r = (l or [SR(0)])[0], (r or [SR(0)])[0]
+        return l != r if ne else l == r
+    for x, y in zip(reversed(l), reversed(r)):
+        if not x == y:
+            return x != y if ne else x == y
+    return not ne
+
+
 def _field_ideal(K, gens):
     """The ideal of the field K that the gens make: (1), or (0)."""
     return FieldIdeal(K, K(1) if any(gens) else K(0))
@@ -552,3 +628,204 @@ class FieldIdeal(PrincipalIdeal):
         """
         f = self._R(f)
         return f - f if self._g else f
+
+
+def _not_a_power(q):
+    return ValueError("not a %d%s power" % (q, "th" if q % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(q % 10, "th")))
+
+
+def _polynomial_root(f, q):
+    """The q-th root of a polynomial over ZZ or QQ (its own nth_root over
+    another ring), ValueError when it is not a q-th power.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import _polynomial_root  # sagebrush only
+        sage: R.<x> = QQ[]; _polynomial_root(4*x^2 + 8*x + 4, 2)  # sagebrush only
+        2*x + 2
+    """
+    from _sage_poly import Polynomial
+    if not isinstance(f, Polynomial) or not f:
+        return f.nth_root(q) if f else f
+    QQ = _sa().QQ
+    # (cheap refusals first: the degree and the valuation of a q-th power)
+    c = f.list()
+    low = next(i for i, x in enumerate(c) if x)
+    if (len(c) - 1) % q or low % q:
+        raise _not_a_power(q)
+    a = QQ(c[low])
+    if abs(a) != 1 and q > max(abs(a.numerator()), a.denominator()).bit_length():
+        raise _not_a_power(q)
+    try:
+        root = a.nth_root(q)
+    except ValueError:
+        raise _not_a_power(q) from None
+    P = f.parent().change_ring(QQ)
+    g = P(1)
+    if len(c) - 1 > low:
+        # (x^low apart: the decomposition of a high power of x is slow)
+        for p, e in P(c[low:]).squarefree_decomposition():
+            if e % q:
+                raise _not_a_power(q)
+            g *= p ** (e // q)
+    # (f is the unit c/g^q times g^q.  The lowest coefficient of the root is
+    # the root of f's, the positive one of two, as Sage; its q-th power has
+    # f's lowest coefficient, so it is f)
+    return f.parent()([0] * (low // q) + (g * (root / g[0])).list())
+
+
+def _constant_value(R, x, lift=False):
+    """What ZZ(x) or QQ(x) converts in place of x, an element of one of
+    _RING_ELEMENTS: the value of a constant polynomial or fraction, the lift
+    of a residue into ZZ (into QQ only when lift is true, for a coefficient:
+    QQ(GF(5)(4)) is refused by ruling), an element of GF(q) into ZZ only;
+    Sage's TypeError where there is none."""
+    name = type(x).__name__
+    if name.startswith("IntegerMod"):
+        if R._field and not lift:
+            raise TypeError("unable to convert %s to a rational" % (x,))
+        return int(x._v)
+    if name == "FiniteFieldElement":
+        if R._field:
+            raise TypeError("unable to convert %s to a rational" % (x,))
+        c = list(x._c)
+        if any(c[1:]):
+            raise TypeError("not in prime subfield")
+        return int(c[0]) if c else 0
+    if name in ("FractionFieldElement", "MFraction"):
+        n, d = x._num, x._den
+        for f in (d, n):
+            if (f.degree() if not hasattr(f, "is_constant") else 0 if f.is_constant() else 1) > 0:
+                raise TypeError("%s is not a constant polynomial" % (f,))
+        n, d = (f.constant_coefficient() if hasattr(f, "is_constant") else f[0] for f in (n, d))
+        c = n / d if type(d).__name__ in _RING_ELEMENTS else _sa().QQ(n) / _sa().QQ(d)
+        return _constant_value(R, c, lift and name == "MFraction") if type(c).__name__ in _RING_ELEMENTS else c
+    if name == "MPolynomial":
+        if not x.is_constant():
+            raise TypeError("%s is not a constant polynomial" % (x,))
+        c = x.constant_coefficient()
+    elif x.degree() > 0:
+        raise TypeError("%s is not a constant polynomial" % (x,))
+    else:
+        c = x[0]
+    return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else c
+
+
+# ------------------------------------------------------------------ powers and inverses modulo a polynomial
+
+def polynomial_power_mod(a, k, m):
+    """a^k modulo m in the common ring of a and m, one of them a polynomial in
+    one variable, for power_mod; None where that ring is another kind.
+
+    EXAMPLES::
+
+        sage: x = polygen(QQ); power_mod(x + 1, 5, x^2 + 1), power_mod(x, 0, 2*x)  # indirect doctest
+        (-4*x - 4, 1)
+        sage: u = polygen(AA, 'u'); power_mod(u, -1, QQ['u'].gen()^2 + 1/2)
+        -2*u
+    """
+    import sage_all as sa
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    R = (a + m).parent() if a is not m else a.parent()
+    one = R(1)
+    if type(one).__name__ not in sa._UNIVARIATE:
+        return None
+    trivial = m == 1  # (before it is converted: 7 is 1 over GF(9), and a^0 is 1 there)
+    a, m = R(a), R(m)
+    if not m:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if trivial:
+        return R(0)
+    if type(one).__name__ == "Polynomial_ff":
+        pow(one, 1, m)  # (a leading coefficient that is no unit: refused for every exponent)
+    k = int(sa.Integer(k))
+    if k < 0:
+        a, k = a.inverse_mod(m), -k
+    if k > 1:
+        from _sage_nt_more import _admit_power_mod
+        a = a % m
+        _admit_power_mod(a, k, m)  # (the memory the powers can take)
+    if type(one).__name__ != "Polynomial":
+        return pow(a, k, m) if k else one
+    r, a = one, a % m
+    while k:
+        if k & 1:
+            r = r * a % m
+        k >>= 1
+        if k:
+            a = a * a % m
+    return r
+
+
+def polynomial_inverse_mod(self, m):
+    """Polynomial.inverse_mod, over QQ and ZZ."""
+    from math import gcd
+    import sage_all as sa
+    R = self._ring
+    try:
+        # (a list is refused: Sage gives 0 for [1, 0, 1])
+        P = getattr(m, "_ring", R)
+        if isinstance(m, (list, tuple)) or P is not R and (type(m).__name__ not in sa._UNIVARIATE or P._name != R._name):
+            raise TypeError
+        m = R(m if P is R else [R._base(c) for c in m.list()])
+    except (TypeError, ValueError):
+        raise TypeError("Could not find a mapping of the passed element to this ring.") from None
+    refusal = ArithmeticError("element is non-invertible")
+    if not _over_zz(R):
+        if self.degree() == 0 and not m:
+            return R(1 / _F(self[0]))
+        g, s, t = self.xgcd(m)
+        if g.degree() != 0:
+            raise refusal
+        return s % m if m.degree() else R(0)
+    if len(self._c) == 1 and abs(self._c[0]) == 1:
+        return self
+    if not self or not m:
+        if len(m._c) == 1 and abs(m._c[0]) == 1:
+            return R(0)
+        raise refusal
+    from _sage_poly import PolynomialRing, QQ
+    name = R.variable_name()
+    if m.degree() == 0:
+        n = abs(m._c[0])
+        if n == 1:
+            return R(0)
+        from _sage_nt_more import _poly_inverse_mod_integer
+        try:
+            return _poly_inverse_mod_integer(self, n)
+        except ZeroDivisionError:
+            raise refusal from None  # (a constant that is no unit)
+    S = PolynomialRing(QQ, name, _internal=True)
+    g, s, t = S(self).xgcd(S(m))
+    if g.degree() != 0:
+        raise refusal
+    s = s % S(m)
+    d = 1
+    for c in s._c:
+        c = _F(c).denominator
+        d = d * c // gcd(d, c)
+    if d == 1 and not (R(s) * self - 1) % m:
+        return R(s)
+    # (modulo a prime p that doesn't divide m's leading coefficient the reduced
+    # inverse is unique: there is none if p divides the denominator of s.  For
+    # the others there is one unless self and m have a factor in common modulo p)
+    lc = abs(m._c[-1])
+    e = gcd(d, lc)
+    while e > 1:
+        d //= e
+        e = gcd(d, lc)
+    if d > 1:
+        raise refusal
+    for p, _ in sa.factor(sa.ZZ(lc)):
+        T = PolynomialRing(sa.GF(p), name)
+        if T(self).gcd(T(m)).degree() != 0:
+            raise refusal
+    if self.degree() == 0:
+        k = abs(self._c[0])
+        if all(c % k == 0 for c in m._c[1:]):
+            # (m is a unit c modulo k: 1 - m/c is a multiple of k)
+            return R([c // self._c[0] for c in (1 - m * pow(m._c[0], -1, k))._c])
+    # (another lift of the inverse over QQ, by a multiple of m, where one is found)
+    from _sage_nt_more import _poly_inverse_mod
+    return _poly_inverse_mod(self, m)

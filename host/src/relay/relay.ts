@@ -23,7 +23,8 @@
 // to its host's account (the `meter` hook).
 // Limits against denial of service (Limits below; defaults.ts): sockets at once per IP and in all; registrations per
 // IP per minute; pipes per host id, and pipe opens per host id per minute (a token bucket, as each one makes the host
-// do a handshake); frame size; time to register, to connect, to accept and idle; bytes held or buffered per pipe.
+// do a handshake); frame size; time to register, to connect, to accept and idle; bytes held or buffered per pipe,
+// and buffered per host id; a reader that takes nothing (readers.ts).
 // Close codes: 4400 a connect that isn't one, 4401 a bad signature, 4403 not admitted, 4404 the host isn't
 // connected, 4408 too slow or idle, 4409 replaced by a newer registration, 4413 too many bytes held or buffered,
 // 4429 too many pipes open, 4430 pipes opened too fast; 1009 (the WebSocket's own) a frame over maxFrame. An HTTP 429
@@ -32,6 +33,7 @@
 import { randomBytes } from "node:crypto";
 import type { Server, ServerWebSocket } from "bun";
 import { DEFAULTS } from "../defaults.ts";
+import { Readers } from "./readers.ts";
 import { acceptText, ID_RE, idOf, PIPE_RE, registerText, relayOrigin, unb64u, verifySig } from "./wire.ts";
 
 export type Limits = { -readonly [K in keyof typeof DEFAULTS.relay]: number };
@@ -57,7 +59,7 @@ export type RelayOptions = {
 };
 
 type Reg = { ws: Sock; pub: Uint8Array; account: string };
-type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean };
+type Pipe = { pipe: string; id: string; account: string; client: Sock; host?: Sock; openedAt: number; last: number; up: number; down: number; held: (string | Uint8Array)[]; heldBytes: number; timer?: ReturnType<typeof setTimeout>; done?: boolean; rest?: { code: number; reason: string } };
 type Data = { ip: string; timer?: ReturnType<typeof setTimeout> } & (
   | { kind: "host"; nonce: string; state: "new" | "checking" | "registered" | "closed"; id?: string; want?: string }
   | { kind: "accept"; pipe: string; want?: string; p?: Pipe }
@@ -88,6 +90,7 @@ export function startRelay(o: RelayOptions) {
   }
 
   const size = (m: string | Uint8Array) => (typeof m === "string" ? Buffer.byteLength(m) : m.byteLength);
+  const UNSURE = "couldn't be checked: try again";
   const json = (m: string | Uint8Array) => { if (typeof m !== "string" || m.length > 16_384) return null; try { const v = JSON.parse(m); return v && typeof v === "object" ? v : null; } catch { return null; } };
   const close = (ws: Sock | undefined, code: number, reason: string) => { try { ws?.close(code, reason); } catch {} };
 
@@ -101,24 +104,49 @@ export function startRelay(o: RelayOptions) {
     if (set && !set.size) pipesOf.delete(p.id);
     // (one side closing closes the other, with its code when it's one a client may see)
     const c = code >= 4000 && code < 5000 ? code : 1000;
-    close(p.client, c, reason); close(p.host, c, reason);
+    // (a side with much waiting is let go of at once, without the code: a close would first wait for it to read it all)
+    for (const s of [p.client, p.host]) if (s && waits(s) > L.stalledBytes) s.terminate(); else close(s, c, reason);
     try { o.meter?.({ account: p.account, id: p.id, up: p.up, down: p.down, openedAt: p.openedAt, closedAt: Date.now() }); } catch {}
   }
 
-  /** Forward one message; a reader that stopped reading closes the pipe once bufferedBytes wait for it. */
+  /** One side closed by itself: the other gets what still waits for it, then the close.  Until then the pipe stays, so it
+   *  counts in every limit, and a reader that takes nothing is given up as ever. */
+  function left(p: Pipe, by: Sock, code: number, reason: string) {
+    const to = by === p.client ? p.host : p.client;
+    if (!p.rest && to && waits(to) > L.stalledBytes) p.rest = { code, reason };
+    else endPipe(p, code, reason);
+  }
+  /** …which is when so little waits that an ordinary close can bring it */
+  const rested = (p: Pipe) => { if (p.rest && waiting(p) <= L.stalledBytes) endPipe(p, p.rest.code, p.rest.reason); };
+
+  const waits = (s: Sock) => s.getBufferedAmount();
+  const readers = new Readers<Sock>(() => L, waits);
+  const waiting = (p: Pipe) => waits(p.client) + (p.host ? waits(p.host) : 0);
+  const SLOW = "too much waiting for a reader";
+
+  /** Forward one message, unless too much waits for its reader, or for this host's readers in all: the pipe with the most
+   *  waiting is closed then. */
   function forward(p: Pipe, to: Sock, m: string | Uint8Array, up: boolean) {
     p.last = Date.now();
     if (up) p.up += size(m); else p.down += size(m);
-    const r = to.send(m);
-    if (r === 0 || to.getBufferedAmount() > L.bufferedBytes) endPipe(p, 4413, "too much waiting for a reader");
+    const n = size(m), r = to.send(m);
+    // (0: Bun dropped it; an empty message is 0 bytes too)
+    if (readers.sent(to, n) || (r === 0 && n > 0)) { endPipe(p, 4413, SLOW); return; }
+    if (!waits(to)) return;
+    const all = [...(pipesOf.get(p.id) ?? [])].map((k) => pipes.get(k)!).map((q) => ({ q, w: waiting(q) }));
+    if (all.reduce((t, x) => t + x.w, 0) > L.bufferedBytesPerId) endPipe(all.reduce((a, b) => (b.w > a.w ? b : a)).q, 4413, SLOW);
   }
 
   const sweep = setInterval(() => {
     const now = Date.now();
-    for (const p of [...pipes.values()]) if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
+    for (const p of [...pipes.values()]) {
+      rested(p);
+      if (p.host && now - p.last > L.pipeIdleMs) endPipe(p, 4408, "idle");
+      else if ([p.client, p.host].some((s) => s && (readers.due(s, now) ?? Infinity) <= now)) endPipe(p, 4413, SLOW);
+    }
     for (const [id, b] of buckets) if (b.n + ((now - b.at) * L.pipeOpensPerMinute) / 60_000 >= L.pipeOpenBurst) buckets.delete(id);
     for (const [ip, ts] of regsOf) { const keep = ts.filter((t) => now - t < 60_000); if (keep.length) regsOf.set(ip, keep); else regsOf.delete(ip); }
-  }, Math.max(50, Math.min(1000, L.pipeIdleMs / 4)));
+  }, Math.max(50, Math.min(1000, L.pipeIdleMs / 4, L.stalledMs / 4)));
 
   async function register(ws: Sock, d: Extract<Data, { kind: "host" }>, m: string | Uint8Array) {
     const r = json(m);
@@ -126,9 +154,11 @@ export function startRelay(o: RelayOptions) {
     if (r?.t !== "register" || !pub || !verifySig(pub, registerText(origin, d.nonce), r.sig)) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: bad signature"); return; }
     const id = idOf(pub);
     if (d.want && d.want !== id) { d.state = "closed"; close(ws, 4401, "bad registration"); log("refused a registration: not the id it named"); return; }
-    let who: { account: string } | null = null;
-    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { who = null; }
+    // (a check that fails says nothing about the token: not admitted now, and told to come again)
+    let who: { account: string } | null = null, unsure = false;
+    try { who = await o.admit({ role: "host", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed while admission was asked)
+    if (unsure) { d.state = "closed"; close(ws, 4408, UNSURE); log(`host ${id} not registered: whether it's admitted couldn't be checked`); return; }
     if (!who || typeof who.account !== "string") { d.state = "closed"; close(ws, 4403, "not admitted: sign in"); log(`refused host ${id}: not admitted`); return; }
     clearTimeout(d.timer);
     d.state = "registered"; d.id = id;
@@ -154,10 +184,11 @@ export function startRelay(o: RelayOptions) {
   async function connect(ws: Sock, d: Extract<Data, { kind: "connect" }>, m: string | Uint8Array) {
     const r = json(m);
     if (r?.t !== "connect") { d.state = "closed"; close(ws, 4400, "say connect first"); return; }
-    let who: { account: string } | null = null;
-    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { who = null; }
+    let who: { account: string } | null = null, unsure = false;
+    try { who = await o.admit({ role: "client", token: typeof r.token === "string" ? r.token.slice(0, 4096) : undefined, id: d.id, ip: d.ip }); } catch { unsure = true; }
     if (d.state !== "checking") return; // (the socket closed, or ran out of time, while admission was asked)
     const no = (code: number, why: string) => { d.state = "closed"; close(ws, code, why); };
+    if (unsure) return no(4408, UNSURE);
     if (!who || typeof who.account !== "string") return no(4403, "not admitted: sign in");
     const h = hosts.get(d.id);
     if (!h) return no(4404, "host not connected");
@@ -206,7 +237,7 @@ export function startRelay(o: RelayOptions) {
       idleTimeout: L.socketIdleS,
       sendPings: true,
       // (Bun's own limit stays above ours, so ours (forward) acts first and closes the pipe whole)
-      backpressureLimit: L.bufferedBytes * 4 + L.maxFrame,
+      backpressureLimit: L.bufferedBytes + 4 * L.maxFrame,
       open(ws) {
         const d = ws.data;
         if (d.kind === "host") {
@@ -228,7 +259,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         if (d.kind === "accept") {
-          if (d.p) { if (!d.p.done) forward(d.p, d.p.client, m, false); return; }
+          if (d.p) { if (!d.p.done && !d.p.rest) forward(d.p, d.p.client, m, false); return; }
           accept(ws, d, m);
           return;
         }
@@ -241,7 +272,7 @@ export function startRelay(o: RelayOptions) {
           return;
         }
         const p = d.p;
-        if (!p || p.done) return;
+        if (!p || p.done || p.rest) return;
         if (p.host) { forward(p, p.host, m, true); return; }
         // (before the host accepts: held, within heldBytes; a copy, as Bun may reuse the buffer)
         p.heldBytes += size(m);
@@ -260,8 +291,9 @@ export function startRelay(o: RelayOptions) {
           if (d.id && hosts.get(d.id)?.ws === ws) { hosts.delete(d.id); log(`host ${d.id} gone`); }
           return;
         }
-        if (d.p) endPipe(d.p, code, String(reason ?? "").slice(0, 120));
+        if (d.p) left(d.p, ws, code, String(reason ?? "").slice(0, 120));
       },
+      drain(ws) { const d = ws.data; if (d.kind !== "host" && d.p) rested(d.p); },
     },
   });
 
@@ -269,8 +301,8 @@ export function startRelay(o: RelayOptions) {
     origin,
     port: server.port as number,
     url: `ws://${o.hostname ?? "127.0.0.1"}:${server.port}`,
-    /** what the relay holds now: counts only */
-    stats: () => ({ hosts: hosts.size, pipes: pipes.size, conns }),
+    /** what the relay holds now: counts only (waiting: the bytes that wait for a reader) */
+    stats: () => ({ hosts: hosts.size, pipes: pipes.size, conns, waiting: [...pipes.values()].reduce((t, p) => t + waiting(p), 0) }),
     has: (id: string) => hosts.has(id),
     stop() { clearInterval(sweep); server.stop(true); },
   };

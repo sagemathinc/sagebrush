@@ -5,11 +5,14 @@ import { wasmCore } from "./cloud-core-wasm.ts";
 import { MAX_FILE_BYTES, type Core } from "./cloud-core.ts";
 import { cloudParam, mountCloud, PASSPHRASE_COPY, type MountHost } from "./cloud-mount.ts";
 import { CloudClient, CloudError } from "./cloud-client.ts";
+import { pageDevice } from "./cloud-device.ts";
 // (the chunk's own CloudError and CloudClient, for its tests: volumeGone compares by class)
 export { CloudError, CloudClient };
 import type { SyncState, VolumeSync } from "./cloud-volume.ts";
 import { workspaceFiles } from "./cloud-volume-ws.ts";
 import { bootMockCloud } from "../cloud-volume/mock-demo.ts";
+import { MyFiles } from "./my-files.ts";
+import { driveKeys } from "./my-files-keys.ts";
 
 export const CORE: Core = wasmCore;
 /** the stand-in core (tests only now) stores files unencrypted: the dialog would say so if it were the one in use */
@@ -205,13 +208,13 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     const mount = o.mountWith ?? mountCloud;
     // (its requests can be given up: Chrome keeps a second request for the same address waiting behind the first)
     const giveUp = new AbortController();
-    let client = new CloudClient("", { fetch: (i, n) => fetch(i, { ...n, signal: giveUp.signal }) });
+    let client = new CloudClient("", { device: pageDevice, fetch: (i, n) => fetch(i, { ...n, signal: giveUp.signal }) });
     const host: MountHost = { ...cloudHost(ws, { device: o.device ?? deviceName(), onState, ask }), client };
     const gone = o.gone ?? ((vid: string) => volumeGone(client, vid));
     const goneSoon = async (vid: string) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       // (no answer in time: that request given up, and opened with a new client, which asks for access afresh)
-      const late = () => { host.client = client = new CloudClient(""); giveUp.abort(); return false; };
+      const late = () => { host.client = client = new CloudClient("", { device: pageDevice }); giveUp.abort(); return false; };
       try { return await Promise.race([gone(vid), new Promise<boolean>((r) => { timer = setTimeout(() => r(late()), GONE_CHECK_MS); })]); }
       finally { clearTimeout(timer); }
     };
@@ -254,4 +257,18 @@ export async function bootCloud(ws: Workspace, o: { search: string; device?: str
     onState({ state: "error", message: e instanceof Error ? e.message : String(e) });
     throw e;
   }
+}
+
+/** My files for the signed-in account (my-files.ts), on the Agents page's next UI: the account's own volume, this
+ *  browser's workspace as its copy; null where nothing opens it (my-files-keys.ts). Started here, in the Cloud chunk, so
+ *  the core and the sync load only where it's used; the page shows its view (page/my-files.ts). */
+export function bootMyFiles(ws: Workspace, o: { account: string; since?: number; nudgeWorkspaceSync?: () => void; device?: string }): MyFiles | null {
+  const keys = driveKeys({ account: o.account, core: CORE });
+  if (!keys) return null;
+  const m = new MyFiles({
+    ws, account: o.account, keys, device: o.device ?? deviceName(), ...(o.since !== undefined ? { since: o.since } : {}),
+    ...(o.nudgeWorkspaceSync ? { nudgeWorkspaceSync: o.nudgeWorkspaceSync } : {}),
+  });
+  void m.start().catch((e) => console.warn("my files:", e));
+  return m;
 }

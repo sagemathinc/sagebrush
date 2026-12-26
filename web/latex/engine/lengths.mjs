@@ -12,6 +12,8 @@ const LENS = Object.assign(Object.create(null), { "\\tabcolsep": { pt: 6 }, "\\f
 // (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
 //  this, the assignment isn't read (the text after the register shows) and that is said)
 export const EXPR_DEPTH = 32;
+// (the lengths of a document looked up in its text for its headings' afterskips; a heading by any further one, as before)
+const SET_NAMES = 16;
 // (those of them that are glue, TeX's \skip registers and LaTeX's \newskip and \newlength ones, so an assignment to one
 //  reads "plus" and "minus" parts; the rest are \dimen's, and \textwidth=300pt Plus 1pt shows "Plus 1pt", as in TeX)
 const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfillskip", "abovedisplayskip", "belowdisplayskip",
@@ -34,15 +36,20 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     const sp = (k) => { while (tok(k) === " ") k++; return k; };
     const word = (k, w) => { k = sp(k); for (const c of w) if ((tok(k++) ?? "").toLowerCase() !== c) return -1; return k; };
     const signs = (k) => { let g = 1; for (k = sp(k); tok(k) === "-" || tok(k) === "+"; k = sp(k + 1)) if (tok(k) === "-") g = -g; return [k, g]; };
-    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(1e6, parseFloat(s) || 0)]; };
+    const digits = (k) => { let s = "", dot = false; for (; ; k++) { const c = tok(k); if (c && /^\d$/.test(c)) s += c; else if (!dot && (c === "." || c === ",")) { dot = true; s += "."; } else break; } return [k, s === "" ? null : Math.min(2147483647, parseFloat(s) || 0)]; };
+    // ([the index after it, its sign, the number or null]: digits, or a \numexpr, its value worked out by the machine, "-5\relax")
+    const number = (k0) => {
+      let [k, g] = signs(k0), n; const x = tok(k) === "\\numexpr"; if (x) { const [j, s] = signs(k + 1); k = j; g *= s; }
+      [k, n] = digits(k); return [x && tok(k) === "\\relax" ? k + 1 : k, g, n];
+    };
     const value = (nm) => {
       if (nm === "\\textheight") return { page: 1 };
-      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.lenOf(nm, ctx);
+      const x = LINE.test(nm) ? ctx?.boxw ?? { line: 1 } : R.paperLen?.(nm) ?? R.lenOf(nm, ctx);
       return x ?? (LENGTHS.has(nm.slice(1)) ? { bad: nm.slice(1), reg: true } : null);
     };
     // (each: [the index after it, its value], or null where there is none)
     const amount = (k0, fil, d) => {
-      let [k, g] = signs(k0), n; [k, n] = digits(k); k = n === null ? k : sp(k); g *= n ?? 1;
+      let [k, g, n] = number(k0); k = n === null ? k : sp(k); g *= n ?? 1;
       const c = tok(k) ?? "";
       if (c === "\\dimexpr" || c === "\\glueexpr") {
         const e = expr(k + 1, c === "\\glueexpr", d + 1); if (!e) return null;
@@ -66,7 +73,7 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     // (a whole number, calc's \real{0.5}, or a decimal as calc allows)
     const num = (k) => {
       k = sp(k); const real = tok(k) === "\\real"; if (real) { k = sp(k + 1); if (tok(k) !== "{") return null; k++; }
-      const [j, g] = signs(k), [e, n] = digits(j); if (n === null) return null;
+      const [e, g, n] = number(k); if (n === null) return null;
       if (real && tok(sp(e)) !== "}") return null;
       return [real ? sp(e) + 1 : e, g * n];
     };
@@ -129,7 +136,38 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
   proto.len = function (t, ctx) {
     if (t.length > 200) return null;
     const T = t.match(/\\[A-Za-z@]+|\s+|[^]/gu) ?? [], s = this.scan((k) => (/^\s/.test(T[k] ?? "") ? " " : T[k]), ctx), e = s.expr(0, true, 1);
-    return e && s.sp(e[0]) >= T.length ? e[1] : null;
+    let k = e && s.sp(e[0]); if (e && T[k] === "\\relax") k = s.sp(k + 1);
+    return e && k >= T.length ? e[1] : null;
+  };
+  // (a heading's afterskip given by a length of the document's, \gap, -\gap or .5\gap: run in where it isn't above zero.
+  //  Only where nothing can have made it another than the one read: its text names it in its declaration, in one \setlength
+  //  to a number and a unit, met by now, and in \@startsection's arguments, and nowhere else. Any other, as before)
+  proto.gapRunin = function (s, ctx, was) {
+    const [, g, f, nm, glue] = /^\s*([-+\s]*)(\d*\.?\d*)\s*(\\[A-Za-z@]+)\s*(?:\\relax\s*|((?:plus|minus)\b[^\\]*))?$/.exec(s) ?? [];
+    if (!this.lenNames.has(nm) || !(ctx.lens?.[nm] || this.lensG?.[nm]) || (glue && !f)) return was;
+    const set = this.onlySet(nm); if (!set) return was;
+    // (an amount TeX may round to nothing isn't decided here)
+    const x = +set[2].replace(",", ".") * (f ? +f : 1);
+    return x && !(x > (/^sp$/i.test(set[3]) ? 1 : 0.001)) ? was : x === 0 || (set[1] === "-") !== (g.split("-").length % 2 === 0);
+  };
+  // (a length's one \setlength in the text, its sign, number and unit; null where the text names it anywhere else, as
+  //  \gap or by a name put together, \csname gap\endcsname. The word alone, or one in a comment, is none. The text is
+  //  searched once for each length in a render, whatever the number of headings, and for the first SET_NAMES lengths only)
+  proto.onlySet = function (nm) {
+    const memo = (this.setOnce ??= new Map()); if (memo.has(nm)) return memo.get(nm);
+    if (memo.size >= SET_NAMES) return null;
+    // (a line whose % may not start a comment is kept whole)
+    const code = (this.srcCode ??= (this.opts.src?.() ?? "").replace(/^.*%.*\n?/gm, (l) => (/\\(?:url|href|path|verb|lstinline|catcode)/.test(l) ? l : l.replace(/(?<!\\)%[^]*$/, ""))));
+    // (the names the text puts together: [the name as a pattern, whether any part of it is known])
+    const made = (this.srcMade ??= [...code.matchAll(/\\csname\b(.*?)\\endcsname|\\(?:@name(?:use|def)|cs[a-z]+|letcs|ifcs[a-z]*|UseName|ExpandArgs)\b\s*(?:\{([^{}]*)\})?/g)].map((m) => {
+      const parts = (m[1] ?? m[2] ?? "#1").trim().split(/#+\d|\\[A-Za-z@]+\s*|[^A-Za-z@]+/); return [new RegExp("^" + parts.join(".*") + "$"), parts.some(Boolean)];
+    }));
+    const w = nm.slice(1), N = "(?<!\\\\)(?:\\\\\\\\)*\\\\" + w + "(?![A-Za-z@])", A = "\\s*\\{(?:[^{}]|\\{[^{}]*\\})*\\}", all = (re) => [...code.matchAll(new RegExp(re, "g"))];
+    const set = [...code.matchAll(new RegExp("\\\\setlength\\s*(?:\\{\\s*\\\\" + w + "\\s*\\}|\\\\" + w + "(?![A-Za-z@]))\\s*\\{\\s*([-+]?)\\s*(\\d+[.,]?\\d*|[.,]\\d+)\\s*(?:true\\s*)?(pt|em|ex|mm|cm|in|bp|pc|dd|cc|sp)(?![a-z])(?:\\s*(?:plus|minus)[^{}\\\\]*)?\\s*\\}", "gi"))].filter((m) => m[0].startsWith("\\setlength") && m[0].includes(nm));
+    const known = all("\\\\new(?:length|dimen|skip)\\s*\\{?\\s*\\\\" + w + "(?![A-Za-z@])").length + all("\\\\@startsection(?:" + A + "){4}\\s*\\{[^{}]*\\\\" + w + "(?![A-Za-z@])").length;
+    const built = made.some(([re, part]) => part && re.test(w)) || (made.some(([, part]) => !part) && all("[{,=]\\s*" + w + "\\s*[},=\\\\]").length > 0);
+    const r = set.length === 1 && all(N).length === known + 1 && !built ? set[0] : null;
+    memo.set(nm, r); return r;
   };
   // (an argument's text for CSS: of a named length or a sum, its parts')
   proto.dimText = function (s, ctx, abs) {
@@ -140,12 +178,13 @@ export function install(proto, { LENGTHS, SIZE_EM, PT, CAT, isCs, catOf, codeOf,
     return /^\s*[-+]?[\d.]+\s*\\(?!(?:textwidth|linewidth|columnwidth|hsize|textheight)(?![A-Za-z@]))/.test(s) ? null : cssDim(s);
   };
   // (a line's share: of the box the text is in, whose width is boxw, or pctw for a box that isn't the line (\makebox's);
-  //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt)
+  //  boxes as wide as their text (pctw "none"), where CSS has no share, and heights: against article's 345pt, or a slide's text)
   //  (a box in a column whose width isn't known, beside columns as wide as their text: its part of that column, own; the
   //   outermost line's share there is against 345pt)
   proto.css = function (x, ctx, abs) {
+    const W = this.textPt?.() ?? 345;
     let line = x.line || 0, pt = x.pt || 0, em = x.em || 0; const b = ctx?.pctw ?? ctx?.boxw ?? { line: 1 }, own = x.own && b.own && !abs, q = own ? x.own / b.own : line / b.line;
-    if (own) { pt += 345 * line; line = 0; } else if ((x.own || line) && (abs || typeof b === "string" || !b.line)) { pt += 345 * (line + (x.own || 0)); line = 0; }
+    if (own) { pt += W * line; line = 0; } else if ((x.own || line) && (abs || typeof b === "string" || !b.line)) { pt += W * (line + (x.own || 0)); line = 0; }
     if (own || line) { pt -= q * (b.pt || 0); em -= q * (b.em || 0); line = q; }
     em /= this.fontEm(ctx); if (Math.abs(em) < 5e-4) em = 0;
     const lone = Math.abs(pt) < 0.005 && !em && !x.page, at = (v, m) => Math.max(-m, Math.min(m, v));

@@ -472,14 +472,14 @@ test("format's two-word forms (format long g) are its one-word ones; an unknown 
   const dir = mkdtempSync(join(tmpdir(), "format-"));
   writeFileSync(join(dir, "t.m"), [
     "format longG", "disp(pi)", "format long g", "disp(pi)", "format short e", "disp(pi)", "format shortE", "disp(pi)", "format",
-    "try, format foo, catch e, disp(e.message), end", "try, format longEng, catch e, disp('refused'), end",
+    "try, format foo, catch e, disp(e.message), end", "format longEng", "disp(pi)",
   ].join("\n") + "\n");
   const out = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--matlab", join(dir, "t.m")], { encoding: "utf8" });
   const lines = out.split("\n");
   assert.equal(lines[0], lines[1]);
   assert.equal(lines[2], lines[3]);
   assert.notEqual(lines[0], lines[2]);
-  assert.deepEqual(lines.slice(4, 6), ["Invalid format option 'foo'.", "refused"]);
+  assert.deepEqual(lines.slice(4, 6), ["Invalid format option 'foo'.", "    3.14159265358979e+000"]);
 });
 
 test("data functions: prctile in p's orientation, mov* padding with a numeric Endpoints fill (as Octave, STAT-1016); where Octave differs: sprand's published nonzero count, corrcoef's range and conjugate", () => {
@@ -1034,7 +1034,8 @@ test("quad: its published example, the evaluation count, trace, warnings and ref
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "myfun = @(x) 1./(x.^3-2*x-5); fprintf('%.4f\\n', quad(myfun,0,2));",
-    // (Simpson's rule is exact for a cubic: the first step is accepted, after 5 values)
+    // (Simpson's rule is exact for a cubic: the first step is accepted, after its 5 values and the 2 more points
+    // quad looks at before it accepts a wide interval)
     "[q, n] = quad(@(x) x.^3 - x, 0, 2); disp(mat2str([q n]));",
     "q = quad(@(x) x.^2, 0, 1, [], 1);",
     "[q, n] = quad(@(x) exp(x), 0, 1); disp(abs(q - (exp(1) - 1)) < 1e-6 && n > 5);",
@@ -1046,8 +1047,8 @@ test("quad: its published example, the evaluation count, trace, warnings and ref
     "try, quad(@(x) x, 0, 1, -1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "-0.4605", "[2 5]",
-    "5                     0                     1      0.33333333333333",
+    "-0.4605", "[2 7]",
+    "7                     0                     1      0.33333333333333",
     "1", "0", "-0.5000", "single", "0.000000 2.000000",
     "quad: the integrand is Inf or NaN in the interval, so the result is not finite.", "1",
     "quad: the integrand must return a vector of the same length as its input (use array operators such as .* and ./).",
@@ -2240,7 +2241,7 @@ test("sum and prod 'native' of logical, sprintf's %s of character codes, strspli
     "disp(sprintf('%s', [72 105]))", "disp(sprintf('%s|', [65 66 67]))", "disp(sprintf('%s', 65.5))", "disp(sprintf('%c', 65.5))",
     "disp(sprintf('%c%c', 72, 105))", "disp(sprintf('%s:%d', [72 105], 7))", "disp(sprintf('%s-%s', 65, 66))", "disp(sprintf('[%3s|%d]', 65, 66))", "disp(sprintf('%s and %d', [72 105], 3.5))", "disp(sprintf('[%5s]', 65))", "disp(sprintf('%d %s', 1, 'x'))",
     tryIt("sprintf('%s', -1)"), tryIt("sprintf('%a', 1)"), tryIt("sprintf('%bx', 1)"), tryIt("sprintf('%y')"),
-  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "ran", "refused"]);
+  ].join("\n")), ["Hi", "ABC|", "6.550000e+01", "6.550000e+01", "Hi", "Hi:7", "A-B", "[  A|66]", "Hi and 3.500000e+00", "[    A]", "1 x", "refused", "refused", "ran", "ran"]);
   assert.deepEqual(run([
     "disp(strjoin(strsplit('a,,b', ',', 'DelimiterType', 'Simple'), '|'))",
     "disp(strjoin(strsplit('a,,b', ',', 'CollapseDelimiters', false), '|'))",
@@ -2745,7 +2746,8 @@ test("complex .^ past the floating-point range gives each part's true value (Oct
     "Inf 0", "-Inf Inf", "0 -Inf",
     "Inf Inf", "-Inf -Inf",
     "-11 -2", "0 0", "0 0", "Inf 0", "1",
-    zero, zero, zero, zero, zero, zero, zero, sign, sign, sign, sign, sign]);
+    // (2e300 1e-10, and 2e300 times the smallest double, 4.94066e-324)
+    zero, zero, zero, zero, zero, zero, zero, "Inf 2e+290", "Inf 9.88131e-24", "Inf -9.88131e-24", sign, sign]);
 });
 
 test("complex .^ recomputes at most _RESCUE_MAX out-of-range elements, counted before their indices are made: past it refused in words", () => {

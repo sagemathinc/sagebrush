@@ -5,9 +5,9 @@
 //     on exactly when the one switch is (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one
 //     source of truth for "the automation is on"; the input tick only as plan's EVENT (schedule);
 //   - every action pinned by a full commit sha; every checkout with persist-credentials: false; no cache;
-//   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev) and only in a
-//     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check and keys-dev have an
-//     environment, and it's dev;
+//   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev, DEV_AUTH_TOKEN in dev-probe too) and only in a
+//     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check, dev-probe and
+//     keys-dev have an environment, and it's dev;
 //   - deploy's and keys-dev's npm ci is --ignore-scripts; no ${{ github.event... }} or ${{ inputs... }} inside a run:
 //     script;
 //   - plan and build check out the full history (fetch-depth: 0): the release n is derived from it, and a shallow clone
@@ -20,7 +20,8 @@
 //     is GET, and it has no S3 client or R2 credential (no put, get, POST, PUT, PATCH or DELETE);
 //   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
 //     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
-//   - plan doesn't run in token-check mode;
+//   - plan doesn't run in token-check or dev-probe mode;
+//   - dev-probe is exactly DEV_PROBE_JOB's text (comments aside), and its inputs reach nothing else;
 //   - the input ack_version, declared once (type string, default ""), reaches only plan's decision step, as ACK_VERSION
 //     (gates.mjs and dev-state.mjs prior check it);
 //   - the input adopt_run reaches only plan's decision step, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
@@ -50,12 +51,87 @@ import { enabledFrom } from "../auto-dev/flag.mjs";
 // (dev-auto-deploy r3 §4: no R2 credential anywhere; the deploy publishes no engine)
 export const SECRETS = {
   "token-check": ["CF_DEV_WORKER_TOKEN", "SYNC_URL_KEY"],
+  "dev-probe": ["DEV_AUTH_TOKEN"],
   // (the keys Worker has no secret of its own: the DEV Worker token deploys and reads it back, nothing else)
   "keys-dev": ["CF_DEV_WORKER_TOKEN"],
   // (the site's list of deploys, written to DEV's D1 after the deploy)
   "site-changes": ["CF_DEV_WORKER_TOKEN"],
   deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
 };
+// The probes of DEV a person dispatches (dev-probe), their lines without comments and blank lines: three node commands
+// hold DEV_AUTH_TOKEN, never two in one run, another the read-only repository token; no other secret, no script, no
+// write permission.  The host relay's check runs the host's and the page's own code and packages from the lockfile, so
+// its step has no secret: the command before it (dev-session.mjs) leaves it a session of five minutes, the one after ends it.
+export const DEV_PROBE_JOB = [
+  "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'",
+  "    runs-on: ubuntu-24.04",
+  "    timeout-minutes: 10",
+  "    environment: dev",
+  "    permissions:",
+  "      contents: read",
+  "      deployments: read",
+  "    steps:",
+  "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+  "        with:",
+  "          ref: master",
+  "          persist-credentials: false",
+  "      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0",
+  "        with:",
+  "          node-version: \"24.21.0\"",
+  "      - name: the version DEV runs, by its last deploy's record (no Cloudflare credential)",
+  "        id: dev",
+  "        if: inputs.probe != 'delete-cleanup' && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'",
+  "        env:",
+  "          GITHUB_TOKEN: ${{ github.token }}",
+  "          REPO: ${{ github.repository }}",
+  "        run: node web/cloud/deploy/dev-version.mjs >> \"$GITHUB_OUTPUT\"",
+  "      - name: the probe",
+  "        if: inputs.probe != 'volume-check' && inputs.probe != 'host-relay'",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "          OP: ${{ inputs.probe }}",
+  "          RUN: ${{ inputs.probe_run }}",
+  "          EXPECT_VERSION: ${{ steps.dev.outputs.version }}",
+  "          OUT_DIR: ${{ runner.temp }}/probe",
+  "        run: node web/cloud/sync/dev-delete-probe.mjs",
+  "      - name: the cloud volumes' signed-in check",
+  "        if: inputs.probe == 'volume-check'",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "        run: node web/cloud/sync/dev-volume-check.mjs",
+  "      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0",
+  "        if: inputs.probe == 'host-relay'",
+  "        with:",
+  "          version: \"11.9.0\"",
+  "      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0",
+  "        if: inputs.probe == 'host-relay'",
+  "        with:",
+  "          bun-version: \"1.4.4\"",
+  "          no-cache: true",
+  "      - name: the host relay's check, its packages (no install scripts)",
+  "        if: inputs.probe == 'host-relay'",
+  "        run: pnpm install --frozen-lockfile --ignore-scripts",
+  "      - name: the host relay's check, a session of five minutes",
+  "        if: inputs.probe == 'host-relay'",
+  "        env:",
+  "          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}",
+  "        run: node web/cloud/hostrelay/dev-session.mjs open \"$RUNNER_TEMP/relay-session\"",
+  "      - name: the host relay's check",
+  "        if: inputs.probe == 'host-relay'",
+  "        env:",
+  "          CHROME: google-chrome",
+  "        run: SMOKE_SESSION=\"$RUNNER_TEMP/relay-session\" bun web/cloud/hostrelay/smoke.mjs",
+  "      - name: the host relay's check, signed out",
+  "        if: always() && inputs.probe == 'host-relay'",
+  "        run: node web/cloud/hostrelay/dev-session.mjs close \"$RUNNER_TEMP/relay-session\"",
+  "      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2",
+  "        if: always() && inputs.probe != 'volume-check' && inputs.probe != 'host-relay'",
+  "        with:",
+  "          name: dev-probe-${{ github.run_id }}",
+  "          path: ${{ runner.temp }}/probe",
+  "          retention-days: 90",
+  "          if-no-files-found: warn",
+].join("\n");
 // (the jobs that hold the DEV Worker token and install the cf CLI: never with install scripts)
 const CREDENTIALED = ["deploy", "keys-dev"];
 export const NO_SECRET_ANYWHERE = /R2_(?:ENDPOINT|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)|publish-engine\.mjs/;
@@ -89,10 +165,10 @@ export function check(text, { enabled = false } = {}) {
     if (!/^ {4}permissions:/m.test(t)) fail(`job ${name} doesn't state its permissions`);
     if (!/^ {4}timeout-minutes: \d+/m.test(t)) fail(`job ${name} has no timeout`);
     const env = /^ {4}environment: (.*)$/m.exec(t)?.[1];
-    if (["deploy", "token-check", "keys-dev", "site-changes"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+    if (["deploy", "token-check", "dev-probe", "keys-dev", "site-changes"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
     // (the release n comes from master's first-parent line: plan's and build's checkouts are the full history)
     if (["plan", "build"].includes(name)) for (const st of t.split(/\n(?= {6}- )/).filter((x) => /uses: actions\/checkout@/.test(x))) if (!/\n {10}fetch-depth: 0\n/.test(st + "\n")) fail(`job ${name} checks out without fetch-depth: 0`);
-    if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check'$/m.test(t)) fail("job plan runs in token-check mode (N-TC-1: if: inputs.mode != 'token-check')");
+    if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check' && inputs\.mode != 'dev-probe'$/m.test(t)) fail("job plan runs in token-check or dev-probe mode (N-TC-1: if: inputs.mode != 'token-check' && inputs.mode != 'dev-probe')");
     if (name === "token-check") {
       const runs = [...t.matchAll(/^ {8}run: (.*)$/gm)].map((m) => m[1]);
       if (runs.length !== 1 || runs[0] !== "node web/cloud/deploy/token-check.mjs") fail(`job token-check runs ${JSON.stringify(runs)}, not exactly node web/cloud/deploy/token-check.mjs`);
@@ -180,6 +256,13 @@ export function check(text, { enabled = false } = {}) {
   for (const x of checkD1Step(dj, { mode: "dev", token: "CF_DEV_WORKER_TOKEN", input: "migrations_applied", after: ["npm ci --ignore-scripts", "dev-state.mjs prior", "attempt.mjs start"] })) fail(x);
   if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
+  // (the probe of DEV: its whole job, to the letter; its two inputs in its own steps only)
+  if ((jobs["dev-probe"] ?? []).map(([, l]) => l).filter((l) => l.trim() && !/^ *#/.test(l)).join("\n") !== DEV_PROBE_JOB) fail("job dev-probe isn't exactly DEV_PROBE_JOB");
+  // (on the whole text, comments too: Actions substitutes an expression in a run: script's comment as well)
+  if (text.split("inputs.probe").length !== 17) fail("the inputs probe and probe_run are used outside dev-probe's steps");
+  if (text.split("'dev-probe'").length !== 3) fail("the mode dev-probe is named outside plan's and dev-probe's if:");
+  // (an input by its own name only: inputs['probe_run'], inputs.*, toJSON(inputs) or the event itself would pass the rules above)
+  if (/\binputs\s*\[|\binputs\s*\.\s*\*|\(\s*inputs\s*[,)]|\binputs\s*\}\}|\bgithub\s*(?:\[|\.\s*(?:event\b|\*))|\(\s*github\s*[,)]/.test(text)) fail("the inputs are used other than each by its name");
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
   if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
   return problems;
@@ -282,9 +365,10 @@ export function checkTick(text, { enabled = false } = {}) {
 // PROD: the step right after the record's in the approved deploy job (a second job would ask for a second approval).
 export const siteChangesStep = (mode, token) => [...(mode === "prod" ? ["        continue-on-error: true", "        timeout-minutes: 5"] : []), "        env:", `          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}`,
   "          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}", "          GITHUB_TOKEN: ${{ github.token }}", "          REPO: ${{ github.repository }}", `        run: node web/cloud/deploy/site-changes.mjs ${mode}`];
-// (what PROD's record runs, exactly: "recorded" is said only after a record that succeeded)
-const RECORD_RUN = ['echo record-success > "$RUNNER_TEMP/step"', 'node web/cloud/deploy/prod.mjs payload "$RUNNER_TEMP/release" "$DEV_RUN" "${{ github.run_id }}" > "$RUNNER_TEMP/payload.json"',
-  'node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"', 'echo recorded > "$RUNNER_TEMP/step"'].map((l) => " ".repeat(10) + l);
+// (PROD's record, exactly: nothing may skip it or let the job go on without it, and "recorded" is said only after it)
+const RECORD_STEP = ["      - name: record the deploy", "        env:", "          GITHUB_TOKEN: ${{ github.token }}", "          REPO: ${{ github.repository }}", "          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+  "          RECORD_ENV: prod-site", "          COMMIT: ${{ inputs.commit }}", "          DEV_RUN: ${{ needs.evidence.outputs.dev_run }}", "        run: |", ...['echo record-success > "$RUNNER_TEMP/step"', 'node web/cloud/deploy/prod.mjs payload "$RUNNER_TEMP/release" "$DEV_RUN" "${{ github.run_id }}" > "$RUNNER_TEMP/payload.json"',
+  'node web/cloud/deploy/record.mjs success "$COMMIT" "$RUNNER_TEMP/payload.json" "deployed to PROD by run ${{ github.run_id }}"', 'echo recorded > "$RUNNER_TEMP/step"'].map((l) => " ".repeat(10) + l)];
 // (DEV's whole job, exactly: a step before the script's own could change the script that then runs beside the token)
 export const siteChangesJob = () => ["    needs: [plan, deploy]", "    if: needs.deploy.result == 'success'", "    continue-on-error: true", "    runs-on: ubuntu-24.04", "    timeout-minutes: 5", "    environment: dev",
   "    permissions:", "      contents: read", "      deployments: read", "    steps:",
@@ -404,9 +488,9 @@ export function checkProd(text) {
   // (the record's step ends by saying that it is recorded, and the failure's does nothing once it says so: a run cancelled
   // while the list is written would otherwise record a deploy that succeeded as failed)
   const code = (st) => (st ?? []).filter((l) => l.trim() && !/^\s*#/.test(l)), failed = steps.findIndex((st) => st.some((l) => l.includes("record.mjs failure"))), run = code(steps[failed]);
-  const recorded = code(steps[rec]), at0 = recorded.indexOf("        run: |");
+  const recorded = code(steps[rec]);
   if (recorded.at(-1) !== '          echo recorded > "$RUNNER_TEMP/step"') fail("the record's step doesn't end by marking the deploy recorded");
-  if (JSON.stringify(recorded.slice(at0 + 1)) !== JSON.stringify(RECORD_RUN)) fail("the record's step doesn't run exactly the reviewed lines");
+  if (JSON.stringify(recorded) !== JSON.stringify(RECORD_STEP)) fail("the record's step isn't exactly the reviewed lines");
   if (steps.filter((st) => st.some((l) => l.includes("record.mjs failure"))).length !== 1) fail("not exactly one step records a failure");
   const g = run.indexOf('          STEP=$(cat "$RUNNER_TEMP/step" 2>/dev/null || echo setup)');
   if (g < 1 || run[g - 1] !== "        run: |" || run[g + 1] !== '          if [ "$STEP" = recorded ]; then echo "the deploy is recorded: nothing to note"; exit 0; fi') fail("the failure's step doesn't start by stopping when the deploy is recorded");

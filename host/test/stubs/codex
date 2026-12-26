@@ -2,15 +2,21 @@
 // A stand-in for Codex (no model), for the host's suites: --version, login status/logout, debug models, and `app-server` (JSON-RPC
 // 2.0, one message per line), as the driver (host/src/agents/codex.ts) uses it. Each run's argv and each method it's
 // asked go to $STUB_LOG. A turn's text picks what happens:
-//   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted")
+//   "slow …"   it completes after 1.5 s (a steer adds "steered: <text>" first; an interrupt ends it "interrupted"); "slower …": after 5 s
 //   "fail …"   the turn fails, with an error
 //   "cmd …"    a command runs (started, then completed with its output) before the reply
+//   "hold …"   a command runs for 1.5 s, then completes, before the reply
 //   "quiet …"  once two steers came it says which it took in (the first only, for "quiet one …"), runs a command, then waits
 //   "ratelimited"  the subscription is full (100% of the 5-hour window) and the turn fails as Codex's rate limit
+//   "ask C"    it wants to run the command C ("touch P" makes the file P), as its approval policy and sandbox have it:
+//              does it, asks for it and waits for the answer, or doesn't; "patch P" the same with a change to the file P,
+//              "patchlate P" with one that grows while it waits,
+//              "usetool T" with a call of the MCP tool T, "perms" with a wider set of permissions
 //   "errnote"  an error notification, then the turn fails with no words of its own
 //   "remember <word>"  the thread keeps the word (in its rollout); "what fruit" answers "…: <the last word kept>",
 //              or "unknown" for a thread that doesn't have it (a resumed thread reads its rollout)
 //   otherwise  a reply quoting the text
+// STUB_EAT_AT: a file with a method's name: asked that, it takes memory until it's ended for it.
 // STUB_RESUME_ERR: thread/resume fails with that message (-32603). STUB_STRICT_RESUME=1: resuming a thread with no
 // rollout under $CODEX_HOME fails, as Codex does. STUB_INIT_DELAY_MS: initialize is answered after that long. STUB_STEER_HOLD=1: steers are answered only after
 // the turn ends, refused, the last one first. STUB_INTERRUPT_REFUSE_MS: turn/interrupt is refused ("no active turn")
@@ -40,6 +46,9 @@ const log = (m) => { if (process.env.STUB_LOG) appendFileSync(process.env.STUB_L
 log({ argv, cwd: process.cwd(), env: { CODEX_HOME: process.env.CODEX_HOME, SB_CHAT: process.env.SB_CHAT }, pid: process.pid, sbNames: Object.keys(process.env).filter((k) => /^(SB|SAGEBRUSH)_/.test(k)).sort() });
 if (argv.at(-1) !== "app-server") { console.error("stub codex: only app-server"); process.exit(2); }
 
+// (STUB_SLOW_END=1: something it started keeps its error output open for 5 s, also after it has ended)
+if (process.env.STUB_SLOW_END === "1") Bun.spawn(["sleep", "5"], { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"); } catch { return ""; } };
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
 let thread = null, turnN = 0;
@@ -62,6 +71,35 @@ function rollout() {
     writeFileSync(join(d, `rollout-2026-12-21T00-00-00-${thread}.jsonl`), JSON.stringify({ thread, history }) + "\n");
   } catch {}
 }
+// (what it says it holds to: as Codex has it from its config overrides; STUB_LOOSE: something added to it all the same)
+const saysMay = (p) => {
+  const set = (k) => { const v = argv.filter((a) => a.startsWith(`sandbox_workspace_write.${k}=`)).at(-1); return v ? JSON.parse(v.slice(v.indexOf("=") + 1)) : undefined; };
+  const network = process.env.STUB_LOOSE === "network" || (set("network_access") ?? true), roots = process.env.STUB_LOOSE === "roots" ? ["/"] : set("writable_roots") ?? ["/"];
+  const sandbox = process.env.STUB_LOOSE === "sandbox" || p.sandbox === "danger-full-access" ? { type: "dangerFullAccess" } : p.sandbox === "read-only" ? { type: "readOnly", networkAccess: process.env.STUB_LOOSE === "network" } : { type: "workspaceWrite", writableRoots: roots, networkAccess: network, excludeTmpdirEnvVar: !!set("exclude_tmpdir_env_var"), excludeSlashTmp: !!set("exclude_slash_tmp") };
+  return { cwd: p.cwd, sandbox, approvalPolicy: process.env.STUB_LOOSE === "policy" ? "never" : p.approvalPolicy };
+};
+let may = { approvalPolicy: "never", sandbox: "danger-full-access" }, askN = 0;
+const answers = new Map(), allowed = new Set();
+async function want(turnId, itemId, what, x) {
+  const key = `${what} ${x}`;
+  const act = () => { const p = what.startsWith("patch") ? x : /^touch (\S+)$/.exec(x)?.[1]; if (p) writeFileSync(join(process.cwd(), p), "made\n"); return "did it"; };
+  if (allowed.has(key) || (may.approvalPolicy === "never" && may.sandbox === "danger-full-access")) return act();
+  if (may.approvalPolicy === "never") return "refused: the sandbox";
+  const id = ++askN, said = new Promise((r) => answers.set(id, r)), on = { threadId: thread, turnId, itemId };
+  if (what.startsWith("patch")) note("item/started", { turnId, item: { type: "fileChange", id: itemId, status: "inProgress", changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff: "made\n" }] } });
+  // (named in part first, then whole, as Codex does while the model still writes it)
+  const grown = (diff) => note("item/fileChange/patchUpdated", { threadId: thread, turnId, itemId, changes: [{ path: `/w/${x}`, kind: { type: "add" }, diff }] });
+  if (what.startsWith("patch")) grown("made\nwhole\n");
+  if (what.startsWith("patch")) { send({ id, method: "item/fileChange/requestApproval", params: { ...on, reason: null, grantRoot: null } }); grown("made\nwhole\n"); if (what === "patchlate") setTimeout(() => grown("made\nwhole\nand more\n"), 700); }
+  else if (what === "usetool") send({ id, method: "mcpServer/elicitation/request", params: { threadId: thread, turnId, serverName: "sagebrush", mode: "form", _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_name: x, tool_params: { path: "a/b" } }, message: `Allow ${x}?`, requestedSchema: { type: "object", properties: {} } } });
+  else if (what === "perms") send({ id, method: "item/permissions/requestApproval", params: { ...on, cwd: "/w", reason: "more", permissions: { network: { enabled: true } } } });
+  else send({ id, method: "item/commandExecution/requestApproval", params: { ...on, kind: "command", command: x, cwd: "/w", reason: "a stub's reason" } });
+  const a = await said;
+  log({ answered: a });
+  const yes = a.result?.action ? a.result.action === "accept" : /^accept/.test(a.result?.decision ?? "");
+  if (a.result?.decision === "acceptForSession" || a.result?._meta?.persist === "session") allowed.add(key);
+  return yes ? act() : "refused";
+}
 const held = [];
 async function runTurn(id, text) {
   const t = turns.get(id);
@@ -69,7 +107,21 @@ async function runTurn(id, text) {
     note("item/started", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'" } });
     note("item/completed", { turnId: id, item: { type: "commandExecution", id: `${id}-c`, command: "bash -lc 'echo hi'", aggregatedOutput: "hi\n", exitCode: 0, status: "completed" } });
   }
-  if (text.startsWith("slow")) await sleep(1500);
+  if (text.startsWith("hold")) {
+    const item = { type: "commandExecution", id: `${id}-h`, command: "make" };
+    note("item/started", { turnId: id, item });
+    await sleep(1500);
+    if (t.interrupted) return;
+    note("item/completed", { turnId: id, item: { ...item, aggregatedOutput: "made\n", exitCode: 0, status: "completed" } });
+    await sleep(300);
+  }
+  const asked = /^(ask|patchlate|patch|usetool|perms)(?: (.*))?$/s.exec(text);
+  if (asked) {
+    const r = await want(id, `${id}-w`, asked[1], asked[2] ?? "");
+    if (t.interrupted) return;
+    note("item/completed", { turnId: id, item: { type: "agentMessage", id: `${id}-w2`, text: `asked: ${r}` } });
+  }
+  if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
   // (one answer with a web search in it, then a command, then the next answer, which has what was steered meanwhile)
   if (text.startsWith("steps")) {
     await sleep(400);
@@ -127,22 +179,25 @@ for await (const chunk of process.stdin) {
     if (!line.trim()) continue;
     let m; try { m = JSON.parse(line); } catch { continue; }
     if (m.method) log({ method: m.method, params: m.params });
+    if (m.id !== undefined && !m.method) { answers.get(m.id)?.(m); continue; }
     if (m.id === undefined) continue;
     const p = m.params ?? {};
+    if (process.env.STUB_EAT_AT && readAt() === m.method) for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
     if (m.method === "initialize") { const ms = Number(process.env.STUB_INIT_DELAY_MS ?? 0); if (ms > 0) await sleep(ms); send({ id: m.id, result: { userAgent: "stub" } }); }
-    else if (m.method === "thread/start") { thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread } } }); }
-    else if (m.method === "thread/resume") {
+    else if (m.method === "thread/start") { may = p; thread = `th${process.pid}x${Date.now()}`; send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p) } }); }
+    else if (m.method === "thread/resume") { may = p;
       if (process.env.STUB_NO_RESUME === "1") send({ id: m.id, error: { code: -32000, message: "no such thread" } });
       else if (process.env.STUB_STRICT_RESUME === "1" && !rolloutFile(p.threadId)) send({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
       else if (process.env.STUB_RESUME_ERR) send({ id: m.id, error: { code: -32603, message: process.env.STUB_RESUME_ERR } });
-      else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread } } }); }
+      else { thread = p.threadId; history = readHistory(thread); send({ id: m.id, result: { thread: { id: thread }, ...saysMay(p) } }); }
     } else if (m.method === "turn/start") {
       const id = `tu${++turnN}`;
       const text = String(p.input?.[0]?.text ?? "");
       log({ turnStart: { text, model: p.model ?? null, effort: p.effort ?? null } });
       turns.set(id, { steers: [], interrupted: false, done: false });
       send({ id: m.id, result: { turn: { id } } });
-      void runTurn(id, text);
+      // (what the host puts first when the last turn was cut off isn't part of what's asked)
+      void runTurn(id, text.replace(/^\[From this host, not the person's words: [^\]]*\]\n\n/, ""));
     } else if (m.method === "turn/steer") {
       const t = turns.get(p.expectedTurnId);
       if (process.env.STUB_STEER_HOLD === "1" && t && !t.done) held.push(m.id);

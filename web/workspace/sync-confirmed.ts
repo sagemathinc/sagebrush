@@ -9,6 +9,7 @@
 // - Two cursors (D5): `apply_after` is the durable cursor, `sync:<ns>:cursor`; only ops past it are reduced, as one
 //   contiguous suffix, in the transaction that writes it.  Ops at or below it (a lowered request, to find this
 //   device's echoes) are for echo matching only: never reduced, never moving it.
+import { noteNoCopy } from "./sync-nocopy";
 import type { Workspace } from "./api";
 import { inTx, req, hex } from "./db";
 import { MAX_DEPTH, MAX_PATH, TRASH, parentOf, within } from "./paths";
@@ -67,6 +68,8 @@ export type CRecord = {
   at: number;
 };
 export const crecordKey = (gen: string) => `sync:${gen}:rewrite`;
+/** The view's replay pending for `ns` (sync-replay.ts): no later page is applied before it has ended. */
+export const markerKey = (ns: string) => `sync:${ns}:replay`;
 /** (N6) a forget's ledger in syncIndex: one row per identity it made gone, deeper first, until its view replays it */
 export const ledgerNs = (gen: string) => `${gen}~forget`;
 export const againNs = (gen: string) => `${gen}~forget~again`;
@@ -338,7 +341,7 @@ export async function applyOps(
   w: Workspace,
   ns: string,
   ops: SyncOp[],
-  opts: { prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
+  opts: { after?: number; still?: (meta: IDBObjectStore) => Promise<boolean>; prefix?: string; cursorAt?: string; stores?: string[]; end?: (at: number) => number; onPage?: (tx: IDBTransaction, changed: string[], prefix: string, large?: LargeApplied, taken?: SyncOp[], outcomes?: Outcome[]) => Promise<void>; locked?: <T>(f: () => Promise<T>) => Promise<T>; afterLarge?: (gen: string) => Promise<void> } = {},
 ): Promise<Applied> {
   const stores = [...new Set(["syncIndex", META, ...(opts.stores ?? [])])];
   let at = 0, pages = 0, carry = 0, cursor = 0;
@@ -354,11 +357,16 @@ export async function applyOps(
       const prefix = opts.prefix ?? genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0);
       const ck = opts.cursorAt ?? cursorKey(ns);
       cursor = ((await req(meta.get(ck))) as number | undefined) ?? 0;
+      // (what these ops go on from isn't here: a rebuild has put its own index, which ends earlier, in the place of the one
+      // they were read for.  Nothing is written: the cursor would pass over what comes between for good)
+      if (cursor < (at ? ops[at - 1].seq : opts.after ?? 0) || (opts.still && !(await opts.still(meta)))) throw new Error("this page of the log is for another index");
       // (D5: only the suffix past the durable cursor is reduced; anything at or below it is an echo's only)
       while (at < ops.length && ops[at].seq <= cursor) at++;
-      if (at >= ops.length) return "end" as const;
       const rec = (await req(meta.get(crecordKey(prefix)))) as CRecord | undefined;
       if (rec?.published) return "drain" as const;
+      // (and its view's replay ended: known from its marker, for another connection's chain may have done the rewrite)
+      if (opts.afterLarge && ((await req(meta.get(markerKey(ns)))) as { gen: string } | undefined)?.gen === prefix) return "replay" as const;
+      if (at >= ops.length) return "end" as const;
       const found = { maps: [] as Mapping[] };
       const ready = rec && rec.pre.done && rec.op.seq === ops[at].seq ? { seq: rec.op.seq, hidden: rec.cands, check: boundsCheck(rec, found) } : undefined;
       const page = await runPage(idbStore(tx, prefix), ops.slice(at, Math.min(at + 1000, opts.end?.(at) ?? ops.length)), carry, { chunk: D11.chunk, ready });
@@ -407,17 +415,18 @@ export async function applyOps(
       at += taken;
       carry = page.carry;
       pages++;
-      return at >= ops.length ? ("end" as const) : ("more" as const);
+      // (a large move last in the read: its rewrite and its replay, then the end)
+      return at >= ops.length && !large ? ("end" as const) : ("more" as const);
     }));
+    if (step === "replay") {
+      await opts.afterLarge!(gen);
+      continue;
+    }
     if (step === "preflight") {
       await preflightConfirmed(w, gen);
       continue;
     }
-    if (step === "end") {
-      // (the last page's large move rewritten before returning: the next page finds the generation whole)
-      if ((await drainConfirmed(w, gen)) === "done") await opts.afterLarge?.(gen);
-      return { applied: at, cursor, pages, changed: changedAll };
-    }
+    if (step === "end") return { applied: at, cursor, pages, changed: changedAll };
   }
 }
 
@@ -426,7 +435,7 @@ export async function applyOps(
  * rows, the cursor and the view's difference on the entries, in one transaction; then the changes told, and the
  * contents of entries forgotten dropped (after their transaction, as emptying Trash does).
  */
-export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], hooks: { onLarge?: (tx: IDBTransaction, large: LargeApplied) => Promise<void>; afterLarge?: (gen: string) => Promise<void>; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> } = {}): Promise<Applied & { listed: [string, ListedWhy][] }> {
+export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], hooks: { after?: number; onLarge?: (tx: IDBTransaction, large: LargeApplied) => Promise<void>; afterLarge?: (gen: string) => Promise<void>; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> } = {}): Promise<Applied & { listed: [string, ListedWhy][] }> {
   const cap = await capNow();
   return (async () => {
     const told: Op[] = [], gone: Entry[] = [], listed: [string, ListedWhy][] = [], renamed: SyncRenamed[] = [];
@@ -473,6 +482,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
     let r: Applied;
     try {
       r = await applyOps(w, ns, ops, {
+        after: hooks.after,
         stores: VIEW_STORES,
         // (each page holding the workspace's lock: an ordinary change's hold, refused while quarantined or after a
         // reset elsewhere, the durability witness brought up to its commit; never across a large move's own pages)
@@ -480,19 +490,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
         end: (at) => emptiedEnd(ops, at, w.device),
         onPage: async (tx, changed, prefix, large, taken, outcomes) => {
           keep();
-          // (e2e PR 5d: the index's references, from this page's sealed ops, in the transaction that moves the cursor; a
-          // release op that can't be accepted throws here, so nothing of its page is kept)
-          if (hooks.sealed && taken?.length) await ledgerPage(tx.objectStore(META), idbStore(tx, prefix), prefix, taken, outcomes ?? [], (seq) => hooks.sealed!.has(seq));
-          // (and its document key declarations, each by the verdict its row's verification found, in log order)
-          if (hooks.sealed && taken?.length) await docKeyPage(tx.objectStore(META), prefix, taken, (seq) => (hooks.sealed!.has(seq) ? hooks.docKeys?.get(seq) : undefined));
-          // (e2e PR 5c: what pull had verified as of this page's last op, kept in the transaction that moves the cursor
-          // past it, so a reload resumes verifying from exactly there)
-          if (hooks.sealed && taken?.length) {
-            const top = taken[taken.length - 1].seq;
-            let at = -1, state: unknown;
-            for (const [s, st] of hooks.sealed) if (s <= top && s > at) [at, state] = [s, st];
-            if (at >= 0) tx.objectStore(META).put(state, sealedPullKey(ns));
-          }
+          if (hooks.sealed) await sealedPage(tx, prefix, taken ?? [], outcomes ?? [], { sealed: hooks.sealed, docKeys: hooks.docKeys, stateAt: sealedPullKey(ns) });
           // (a large move's view: its tops and everything under their new places are the replay's (D11 r4 §3), the
           // rest of the page's view applied as usual)
           if (large && hooks.onLarge) await hooks.onLarge(tx, large);
@@ -500,6 +498,7 @@ export async function applyConfirmed(w: Workspace, ns: string, ops: SyncOp[], ho
           if (large?.forget && large.op) for (const [id, seq] of later) if (seq > large.op.seq) waits.add(id);
           const skip = new Set(large?.replay ?? []);
           await adoptedOver(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], outcomes ?? []);
+          await noteNoCopy(tx, ns, idbStore(tx, prefix), w.device, taken ?? [], outcomes ?? []);
           await madeAgain(tx, ns, idbStore(tx, prefix), changed);
           if (taken?.length && emptied(taken[0], w.device)) {
             await overtaken(tx, ns, idbStore(tx, prefix), w.device, taken, changed, comingAfter(ops, taken[taken.length - 1].seq, w.device));
@@ -749,14 +748,36 @@ async function noteAgain(tx: IDBTransaction, ns: string, ids: string[]) {
  * fence refuses (`busy`: a local large move is being applied under it) waits for that move, then applies. */
 /** What pull has verified (e2e PR 5c, sync-seal.ts PullState), kept with the cursor. */
 export const sealedPullKey = (ns: string) => `sync:${ns}:sealedPull`;
+/** (e2e PR 3b-2) A file's blob address and the epoch it is under, by the file's SHA-256, per index generation (`gen`: its
+ * prefix): written only from a verified op (verifyRow derives it), read by a download, which an end-to-end client makes
+ * from nothing else. */
+export const addrKey = (gen: string, sha: string) => `sync:${gen}:addr:${sha}`;
 
-export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
+/**
+ * What a page of verified ops leaves beside its rows, in the transaction that moves the cursor, for index generation
+ * `prefix` (the active one, or a rebuild's own): the index's references (e2e PR 5d; a release op that can't be accepted
+ * throws, so nothing of its page is kept), its document key declarations, each by the verdict its row's verification
+ * found, in log order, and what had been verified as of its last op (e2e PR 5c), at `stateAt`, so that a reload resumes
+ * verifying from exactly there.
+ */
+export async function sealedPage(tx: IDBTransaction, prefix: string, taken: SyncOp[], outcomes: Outcome[], p: { sealed: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict>; stateAt: string }) {
+  if (!taken.length) return;
+  const meta = tx.objectStore(META), top = taken[taken.length - 1].seq;
+  await ledgerPage(meta, idbStore(tx, prefix), prefix, taken, outcomes, (seq) => p.sealed.has(seq));
+  await docKeyPage(meta, prefix, taken, (seq) => (p.sealed.has(seq) ? p.docKeys?.get(seq) : undefined));
+  let at = -1, state: unknown;
+  for (const [s, st] of p.sealed) if (s <= top && s > at) [at, state] = [s, st];
+  if (at >= 0) meta.put(state, p.stateAt);
+}
+
+export const confirmedIndex = (w: Workspace) => async (page: { ns: string; ops: SyncOp[]; after?: number; sealed?: ReadonlyMap<number, unknown>; docKeys?: ReadonlyMap<number, DocKeyVerdict> }) => {
   const { runReplay, startReplay, startForget, comingKey } = await import("./sync-replay.ts");
   const { rewriting } = await import("./sync-rewrite.ts");
   for (let tries = 0; ; tries++) {
     try {
       await runReplay(w, page.ns);
       await applyConfirmed(w, page.ns, page.ops, {
+        after: page.after,
         sealed: page.sealed,
         docKeys: page.docKeys,
         onLarge: async (tx, large) => {

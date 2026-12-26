@@ -2,7 +2,7 @@
 // The Agents page's find in this chat, Search chats and the Turns view (the next UI: page/search-turns.ts) where they
 // meet each other and the rest of the page, over chats put in its store: a turn marked unread stays so with the find bar
 // open; a hit far down a long turn is scrolled to from the list; a search still to come stops with the bar; the same words
-// searched again as the bar opens again; a result of Search chats opens at its own place (a message a steer split; past
+// searched again as the bar opens again; one made before the chat is drawn is gone to once it is; a result of Search chats opens at its own place (a message a steer split; past
 // the 10,000 matches kept), its caps said; Search chats opens where its section is folded or its sidebar away; j then o
 // (or Enter) from the Turns button; a sign-in error in the page's words. (What's found and what's read, apart from any page:
 // agent-chat/test-search.mjs, test-reader.mjs.)
@@ -35,6 +35,7 @@ const CHATS = [
     user("u2", "fruit?"), turn("t2", [said("m2", "one kiwi")]),
     user("u3", "and then?"), turn("t3", [], { state: "error", outcome: "error", error: { code: "claude_login_expired", message: "RAW ERROR SAMPLE" } }),
   ], { reader: READ }),
+  chat("more", [user("w1", "where?"), turn("tw", [said("mw", "at the goalpost")], { started: 6000, finished: 6005 }), user("w2", "thanks"), turn("tx", [said("mx", "ok")])], { reader: { ...READ, w: 5500 } }),
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
@@ -68,7 +69,7 @@ try {
   await send("Page.enable");
 
   /** The page opened on the chat `current`, its store holding CHATS as they are above, nothing else kept. */
-  const open = async (current, width = 1400) => {
+  const open = async (current, width = 1400, early = false) => {
     await size(width);
     // (a page of the site that opens no database of its own, to write the chats from)
     await send("Page.navigate", { url: `${origin}/agents/connect/` });
@@ -84,10 +85,10 @@ try {
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&chat` });
     if (!(await until(`location.pathname === '/agents/' && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!window.__sbFind`))) throw new Error("the page didn't load");
     // (…and the chat drawn: its Turns list, or its log)
-    if (!(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
+    if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
-  const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const key = async (key, code, vk, modifiers = 0, text) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers, ...(text && type === "keyDown" ? { text } : {}) }); };
   const click = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
   const type = (sel, text) => ev(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input')); return true; })()`);
   const FIND = ".sb-find input", SEARCH = ".sb-cs input[type=search]";
@@ -146,6 +147,84 @@ try {
     await sleep(500);
     const c2 = await look();
     ok("ST-find-closed", !c1.open && c1.list && !c1.marks && before.open && !c2.open && c2.list && !c2.turn && !c2.marks, "the bar closed with a search still to come: nothing highlighted, no turn opened", { c1, c2 });
+  }
+
+  // ---- find as the page starts, before the chat is drawn (as on a slow machine: the search at once when the bar is there)
+  // (the page's first drawing, page/first-paint.ts, comes before the bar: left out here, so the chat's drawn at the end of the start)
+  const early = async (then = "") => {
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__then = () => {${then}}; if (location.pathname === '/agents/') { let v, first; Object.defineProperty(window, '__sbFirst', { configurable: true, get: () => first, set: (x) => { first = Object.assign(x, { next: false, draw() {} }); } }); Object.defineProperty(window, '__sbFind', { configurable: true, get: () => v, set: (x) => { v = x; queueMicrotask(() => {
+      document.querySelector('.sb-find-btn').click();
+      const i = document.querySelector('${FIND}'); i.value = 'goalpost'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      window.__then?.();
+      window.__early = { count: x.state().count, drawn: document.querySelectorAll('#reader-list .rl-row, #log .turn').length };
+    }); } }); }` });
+    await open("turns", 1400, true);
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    return ev("window.__early");
+  };
+  {
+    const first = await early(), l = await when((l) => l.turn === "u:u1" && l.inView);
+    ok("ST-find-early", !first.drawn && l.turn === "u:u1" && l.label === "1 of 1" && l.inView, "searched before the chat is drawn: its turn opened once it is, and the match in view", { first, l });
+    // (gone to once: back at the list, it stays there as the chat is drawn again)
+    await click("#reader-bar .rb-back");
+    await when((l) => l.list);
+    await sleep(700);
+    const back = await look();
+    ok("ST-find-early-back", back.list && !back.turn && back.open, "…then back to the list: it stays", back);
+  }
+  {
+    // (…and what the person does meanwhile wins: another chat shown, or another turn opened, as the list comes. Each act is
+    //  done in the very step that draws the list, before any timer of the page: `__acted`, what was shown right then, says
+    //  that the jump was still to come)
+    const act = (when, what) => `const mo = new MutationObserver(() => { if (${when}) { mo.disconnect(); window.__acted = { list: document.body.classList.contains('reader-list'), turn: window.__sbFind.openTurn() ?? null }; ${what}; } }); mo.observe(document, { childList: true, subtree: true, attributes: true });`;
+    const rows = "document.querySelectorAll('#reader-list .rl-row').length === 3";
+    const at = (id) => `document.querySelector('#reader-list .rl-row[data-id="u:${id}"]').click()`;
+    const pending = async (first) => { await until("window.__acted"); const at = await ev("window.__acted ?? null"); return !first.drawn && !!at?.list && !at.turn; };
+    const one = await early(act(rows, at("u2"))), p1 = await pending(one);
+    await sleep(700);
+    const other = await look();
+    ok("ST-find-early-other", p1 && other.turn === "u:u2", "searched before the chat is drawn, then another turn opened: that one stays", { one, p1, other });
+    // (the match's own turn opened, and marked unread at once)
+    const two = await early(act(rows, `${at("u1")}; document.querySelector('#reader-bar .rb-mark').click()`)), p2 = await pending(two);
+    await sleep(700);
+    const unread = await look();
+    ok("ST-find-early-unread", p2 && unread.list && !unread.turn && unread.unread === 1, "…or the match's turn opened and marked unread: the list, that turn still unread", { two, p2, unread });
+    // (another chat of the list, its own match not read, then drawn again)
+    const three = await early(act(rows, `document.querySelector('#threads .thread[data-thread="more"]').click()`)), p3 = await pending(three);
+    const shown = await until(`window.__sbFind.state().thread === 'more' && document.querySelectorAll('#reader-list .rl-row').length === 2`);
+    await sleep(300);
+    await ev(`(document.querySelector('#reader-list .rl-row[data-id="u:w2"] .rl-star').click(), true)`);
+    await sleep(700);
+    const more = await look();
+    ok("ST-find-early-chat", p3 && shown && more.list && !more.turn && more.unread === 1, "…or another chat shown: nothing opened there, its match still unread", { three, p3, shown, more });
+    // (the words changed: the match of the ones before isn't gone to, from the very moment they are)
+    const words = (w) => `{ const i = document.querySelector('${FIND}'); i.value = '${w}'; i.dispatchEvent(new Event('input')); }`;
+    const none = {};
+    for (const [w, how] of [["", "cleared"], ["goalposts", "edited"]]) {
+      const f = await early(act(rows, words(w))), p = await pending(f);
+      await sleep(700);
+      none[how] = { p, ...(await look()) };
+      const g = await early(words(w));
+      await until(rows);
+      await sleep(700);
+      none[how + " before"] = { p: !g.drawn, ...(await look()) };
+    }
+    ok("ST-find-early-words", Object.values(none).every((l) => l.p && l.list && !l.turn && !l.count), "…or the words cleared or changed, before the list comes or as it does: the list stays", none);
+    // (…nor a match that comes later for the words after them, here in a note from another tab)
+    const four = await early(`${words("newword")} document.querySelector('${FIND}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));`);
+    await until(rows);
+    await ev(`(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open("sagebrush-agents-chats"); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); });
+      await new Promise((r, no) => { const tx = db.transaction("threads", "readwrite"), s = tx.objectStore("threads"), q = s.get("turns");
+        q.onsuccess = () => { const x = q.result, t = JSON.parse(x.json); t.entries.push({ kind: "user", id: "u9", text: "a newword", mode: "note", time: 9000 }); s.put({ ...x, rev: x.rev + 1, at: Date.now(), json: JSON.stringify(t) }); };
+        tx.oncomplete = r; tx.onerror = () => no(tx.error); });
+      db.close();
+      const c = new BroadcastChannel("sagebrush-agents-chats-v1"); c.postMessage({ chats: ["turns"], from: "another tab" }); c.close();
+    })()`);
+    const note = await when((l) => l.count === 1);
+    await sleep(400);
+    const noted = await look();
+    ok("ST-find-early-later", !four.drawn && note.label === "1 of 1" && noted.list && !noted.turn && noted.unread === 1, "…nor a match that comes later for the words typed instead: counted, not opened, unread", { four, note, noted });
   }
 
   // ---- a macro's definition revised (by another tab here) in a turn not shown: the open turn's formulas drawn again
@@ -215,6 +294,35 @@ try {
     await search("mango");
     const m = await ev(`({ status: document.querySelector('.sb-cs-status').textContent, head: document.querySelector('.sb-cs-group[data-chat="notes"] .sb-cs-ghead').textContent, n: document.querySelectorAll('.sb-cs-hit').length })`);
     ok("ST-search-capped", m.n === 50 && m.status === "This browser: 50+ results" && /the first 50$/.test(m.head), "51 notes: the first 50, and says so", m);
+  }
+
+  // ---- on a laptop's screen: room for the results, and the arrows and Enter go to one
+  {
+    await size(1440, 800);
+    await open("split");
+    const at = () => ev(`(() => { const d = document.activeElement, all = [...document.querySelectorAll('.sb-cs-hit')]; return { input: d.matches('${SEARCH}'), hit: all.indexOf(d) }; })()`);
+    const side = () => ev(`[...document.querySelectorAll('nav.side #new, #side-files, #side-split')].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return [e.id, r.top, r.height]; })`);
+    const before = await side();
+    await search("mango");
+    const room = await ev(`(() => { const r = document.querySelector('.sb-cs-results').getBoundingClientRect(); return { tall: r.height, whole: [...document.querySelectorAll('.sb-cs-hit')].filter((h) => { const x = h.getBoundingClientRect(); return x.top >= r.top && x.bottom <= Math.min(r.bottom, innerHeight); }).length }; })()`);
+    ok("ST-search-room", before.length >= 3 && room.tall > 450 && room.whole >= 5, "a window 800 px high: at least five results are seen whole", { room, before });
+    const steps = [];
+    for (const k of [["ArrowDown", 40], ["ArrowDown", 40], ["ArrowUp", 38], ["ArrowUp", 38], ["ArrowDown", 40], ["ArrowDown", 40]]) { await key(k[0], k[0], k[1]); steps.push(await at()); }
+    ok("ST-search-arrows", JSON.stringify(steps.map((s) => (s.input ? "input" : s.hit))) === JSON.stringify([0, 1, 0, "input", 0, 1]), "Down goes from the words to the results, Up back", steps);
+    const want = await ev(`document.activeElement.dataset.entry`);
+    await key("Enter", "Enter", 13, 0, "\r");
+    await until(`window.__sbFind.state().thread === "notes"`);
+    const got = await when((l) => l.inView && l.entry === want);
+    ok("ST-search-enter", !!want && got.entry === want && got.inView, "…and Enter opens the one it's on", { want, got });
+    // (typed and Down at once, before the search has run)
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "kiwi"); await key("ArrowDown", "ArrowDown", 40);
+    const quick = await ev(`({ on: document.activeElement.className, chat: document.activeElement.closest('.sb-cs-group')?.dataset.chat, words: window.__sbFind.search().query })`);
+    ok("ST-search-quick", quick.on === "sb-cs-hit" && quick.chat === "split" && quick.words === "kiwi", "typed, then Down at once: the first result of those words", quick);
+    await key("Escape", "Escape", 27);
+    const after = await side();
+    ok("ST-search-closed", !(await ev(`window.__sbFind.search().open`)) && JSON.stringify(after) === JSON.stringify(before), "Escape from a result closes the search, the sidebar as it was", { before, after });
+    await size(1600);
   }
 
   // ---- Search chats from Home: a result in the chat shown before Home, and one in another chat, each show their chat

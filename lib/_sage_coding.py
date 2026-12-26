@@ -6,6 +6,7 @@ error-erasure decoding, channels, linear rank metric codes; linear feedback
 shift registers and Berlekamp-Massey; classical cryptosystems."""
 
 import itertools
+import operator as _operator
 import random as _random
 
 
@@ -630,13 +631,26 @@ class _Cartesian:
         return e
 
 
-def _number_range(x, name):
-    """(least, most) from a number or a pair of numbers."""
-    if isinstance(x, (list, tuple)):
-        return x  # (as given: rounding 9/2 down to 4 would hide that it is too many)
-    if not isinstance(x, int):
-        raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
-    return x, x
+def _count_range(number, name):
+    """(number, number) for an integer; a list or tuple (least, most) as it
+    was given, as in Sage (rounding 9/2 down to 4 would hide that it is too
+    many); ValueError for anything else (1.5 errors were 1), a residue such
+    as Mod(1, 4) too."""
+    if isinstance(number, (list, tuple)):
+        return number
+    try:
+        if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
+            _operator.index(number)
+            return (number, number)
+    except TypeError:
+        pass
+    raise ValueError("%s must be a tuple, a list, an Integer or a Python int" % name)
+
+
+def _random_number(ends):
+    """A random integer from ends[0] to ends[1]; a TypeError if one is no
+    integer (random.randint has a ValueError before Python 3.12)."""
+    return _random.randint(*map(_operator.index, ends))
 
 
 class StaticErrorRateChannel(Channel):
@@ -649,8 +663,8 @@ class StaticErrorRateChannel(Channel):
     """
 
     def __init__(self, space, number_errors):
-        number_errors = _number_range(number_errors, "number_errors")
-        if number_errors[1] > int(space.dimension()):
+        number_errors = _count_range(number_errors, "number_errors")
+        if number_errors[1] > space.dimension():
             raise ValueError("There might be more errors than the dimension of the input space")
         Channel.__init__(self, space, space)
         self._number_errors = number_errors
@@ -681,7 +695,7 @@ class StaticErrorRateChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        k = _random.randint(*self._number_errors)
+        k = _random_number(self._number_errors)
         nonzero = [x for x in _elements(F) if x != 0]
         for i in _random.sample(range(n), k):
             w[i] = w[i] + _random.choice(nonzero)
@@ -699,8 +713,8 @@ class ErrorErasureChannel(Channel):
     """
 
     def __init__(self, space, number_errors, number_erasures):
-        self._ne = _number_range(number_errors, "number_errors")
-        self._nr = _number_range(number_erasures, "number_erasures")
+        self._ne = _count_range(number_errors, "number_errors")
+        self._nr = _count_range(number_erasures, "number_erasures")
         n = int(space.dimension())
         if self._ne[1] + self._nr[1] > n:
             raise ValueError("The total number of errors and erasures cannot exceed the dimension of the input space")
@@ -711,7 +725,7 @@ class ErrorErasureChannel(Channel):
             format_interval(self._ne), format_interval(self._nr), self._input_space, self._output_space)
 
     def number_errors(self):
-        """The number of errors.
+        """The number of errors (or the range).
 
         EXAMPLES::
 
@@ -721,12 +735,14 @@ class ErrorErasureChannel(Channel):
         return self._ne
 
     def number_erasures(self):
-        """The number of erasures.
+        """The number of erasures (or the range).
 
         EXAMPLES::
 
             sage: channels.ErrorErasureChannel(GF(7)^5, 1, 2).number_erasures()
             (2, 2)
+            sage: channels.ErrorErasureChannel(GF(7)^5, 1, (0, 2)).number_erasures()
+            (0, 2)
         """
         return self._nr
 
@@ -742,13 +758,13 @@ class ErrorErasureChannel(Channel):
         F = V.base_ring()
         n = int(V.dimension())
         w = list(message)
-        ne = _random.randint(*self._ne)
-        pos = _random.sample(range(n), ne + _random.randint(*self._nr))
+        errors, erasures = _random_number(self._ne), _random_number(self._nr)
+        pos = _random.sample(range(n), errors + erasures)
         nonzero = [x for x in _elements(F) if x != 0]
-        for i in pos[:ne]:
+        for i in pos[:errors]:
             w[i] = w[i] + _random.choice(nonzero)
         er = [0] * n
-        for i in pos[ne:]:
+        for i in pos[errors:]:
             w[i] = F(0)
             er[i] = 1
         return (_vector(F, w), _vector(_sa().GF(2), er))
@@ -1450,6 +1466,10 @@ class HammingCode(AbstractLinearCode):
         F, r = self._base_field, self._order
         if not r:
             raise ValueError("n (=-1) must be nonnegative")
+        from _sage_frac import QuotientRing_
+        if isinstance(F, QuotientRing_):
+            # (GF(5)[x]/(x^2 + 2) as a quotient ring; GF(25) has them, as in Sage)
+            raise TypeError("unable to enumerate points over %s" % (F,))
         _admit_size(F, r, self._length, 2)  # columns and the transposed matrix
         q = int(F.order())
         els = _elements(F)
@@ -1479,6 +1499,14 @@ class HammingCode(AbstractLinearCode):
         if self._H is None:
             self._H = self._build_parity_check()
         return self._H
+
+    def __eq__(self, other):
+        # (known without the matrix, which a quotient ring has not)
+        if isinstance(other, HammingCode) and (self._base_field, self._order) == (other._base_field, other._order):
+            return True
+        return super().__eq__(other)
+
+    __hash__ = AbstractLinearCode.__hash__
 
     def minimum_distance(self, algorithm=None):
         """3.
@@ -2776,11 +2804,12 @@ def lfsr_sequence(key, fill, n):
         finite = False
     if not finite:
         raise TypeError("universe of sequence must be a finite field")
+    # (2.7 and 5/2 terms are a TypeError, as in Sage; SR(3) is 3)
+    n = max(int(_sa()._index_value(n)) if _sa().parent(n) is _sa().SR else _operator.index(n), 0)
     k = len(fill)
     s = list(fill)
-    # (no terms for a negative n; a term's successor is computed with it, so
-    # that a key shorter than the fill is an error for every n > 0, as in Sage)
-    n = max(int(n), 0)
+    # (a term's successor is computed with it, so that a key shorter than the
+    # fill is an error for every n > 0, as in Sage)
     for i in range(n):
         t = key[0] * s[i]
         for j in range(1, k):
@@ -2798,9 +2827,11 @@ def lfsr_autocorrelation(L, p, k):
         sage: lfsr_autocorrelation(s, 15, 7), lfsr_autocorrelation(s, 15, 0)
         (4/15, 8/15)
     """
-    p, k = int(p), int(k)
+    if p is None or k is None:
+        raise TypeError("the period and the shift must be integers, not None")
+    p, k = int(_sa()._index_value(p)), int(_sa()._index_value(k))
     if p <= 0:
-        return _sa().ZZ(0)  # (an empty sum)
+        return _sa().Integer(0)
     from fractions import Fraction
     tot = sum(int(L[i]) * int(L[(i + k) % p]) for i in range(p))
     return _sa()._q(Fraction(tot, p))

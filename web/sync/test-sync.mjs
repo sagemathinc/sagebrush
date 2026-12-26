@@ -381,6 +381,8 @@ const dev2 = "device-two-0002";
   ok(a?.t === "error" && a.code === "order" && a.detail.next_dseq === 3, "a gap in dseq is refused with next_dseq");
   a = await s.ask({ t: "ops", ops: [op(3, { op: "mkdir", path: "/x/../y" }), op(4, { op: "forget", path: "/A/n.ipynb", kind: "notebook", by: "agent:helper" }), op(5, { op: "mkdir", path: "/C" })] });
   ok(a?.ops?.[0].code === "invalid" && a.ops?.[1].code === "forbidden" && a.ops?.[2].seq === 3, "a bad path and an agent's forget are refused; the op after them applies");
+  const sealed = await s.ask({ t: "sops", ops: [{ dseq: 4, head: "A".repeat(43), chain_gen: "A".repeat(43), env: "AAAA", signer: "a".repeat(26), sig: "A".repeat(86), after: "" }] });
+  ok(sealed?.code === "invalid" && /takes no sealed changes/.test(sealed.detail?.message ?? ""), "a sealed op: refused, this server keeps no sealed log: " + JSON.stringify(sealed));
   a = await s.ask({ t: "ops", ops: [op(3, { op: "mkdir", path: "/x/../y" }), op(4, { op: "mkdir", path: "/Z" })] });
   ok(a?.ops?.[0].code === "invalid" && a.ops?.[1].code === "forbidden", "a refusal is final: the same dseq gets the same refusal, whatever is sent");
   a = await s.ask({ t: "ops", ops: [op(6, { op: "mkdir", path: "/D", extra: 1 })] });
@@ -1046,14 +1048,25 @@ const big = Buffer.alloc(6000, 7), small = Buffer.from("small file"), other = Bu
   // coalesced: 40 at once reach a peer as at most a few, the last one last
   await new Promise((res) => setTimeout(res, 200));
   d2.queue.length = 0;
+  // (at most 10 a second, for as long as the 40 take to get there: a slow box needs more than half a second for them)
+  const from = Date.now();
   for (let i = 0; i < 40; i++) d1.send({ t: "presence", state: { i } });
-  await new Promise((res) => setTimeout(res, 500));
-  const seen = d2.queue.filter((m) => m.t === "presence");
-  ok(seen.length >= 1 && seen.length <= 8 && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed)`);
+  const relayed = () => d2.queue.filter((m) => m.t === "presence");
+  await until(() => relayed().some((m) => m.state.i === 39));
+  const took = Date.now() - from;
+  await new Promise((res) => setTimeout(res, 300));
+  const seen = relayed(), most = 2 + Math.ceil(took / 100);
+  ok(seen.length >= 1 && seen.length <= Math.min(most, 39) && seen[seen.length - 1].state.i === 39, `presence is coalesced per socket, the latest kept (${seen.length} of 40 relayed in ${took} ms, at most ${most})`);
   // the batch rate holds on a document socket too (LIMIT-6D6-1)
-  const rates = [];
-  for (let i = 0; i < 30; i++) rates.push((await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]])))?.code ?? "ok");
-  ok(rates.includes("rate"), "batches over a document socket count against the account's batch rate");
+  // (20 at once, then 4 a second: how many it takes to be refused depends on how fast the box is, so until one is; and
+  // never more taken than that allows for the time it took)
+  const rates = [], ratesFrom = Date.now();
+  for (let i = 0; i < 200 && !rates.includes("rate"); i++) {
+    const r = await d1.ask(batch(docS, 1, [[3 + i, pid(100 + i, "clientDS02"), [pid(i === 0 ? 20 : 99 + i, "clientDS02")], "r"]]));
+    rates.push(r?.batch ? "ok" : (r?.code ?? "no answer"));
+  }
+  const taken = rates.length - 1, allowed = 20 + Math.ceil(((Date.now() - ratesFrom) / 1000) * 4);
+  ok(taken >= 1 && taken <= allowed && rates.at(-1) === "rate" && rates.slice(0, -1).every((x) => x === "ok"), `batches over a document socket count against the account's batch rate (${taken} taken, at most ${allowed}, then ${rates.at(-1)})`);
   // the per-message fence: a fenced session's socket that wasn't closed (a test seam) can't write
   const docNsF = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const sessA = createHash("sha256").update(decodeURIComponent(sa.split("=")[1])).digest("hex");

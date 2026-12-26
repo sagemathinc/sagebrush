@@ -28,9 +28,14 @@ curl -fsSL $B/install.sh | sh -s $B
 
 Options go at the end of that line, after `$B`: `curl -fsSL $B/install.sh | sh -s $B --port 20500`.
 
-`$B` is the release folder: the HTTPS address where `manifest.json` and the executables are published. No public release
-is published yet, so today that's a folder you or your site made (a build with its own keys: `host/build.ts --keys`, and
-"Releases" below). The release's own `install.sh` has the release keys filled in (the repository's copy has none, and
+A site's Agents page shows this line whole, with `$B` and the site's own `--relay`, `--site` and `--origin`, under "Add a
+host". Its `$B` is the site build's `SAGEBRUSH_HOST_RELEASE` (`web/workspace/hostlink/install-line.ts`): an `https:` folder,
+or a path of the site's own, such as `/agent-host`; `HOST=folder` names it for one site only, and several go with commas
+between them, as one build can serve several sites. A page whose build names none for it says hosts can't be added from it.
+
+`$B` is the release folder: the HTTPS address where `manifest.json` and the executables are published. A public
+release's is `https://get.sagebrush.space/host/stable` or `.../host/dev` ("Releases" below). None is published yet, so
+today it's a folder you or your site made (a build with its own keys: `host/build.ts --keys`). The release's own `install.sh` has the release keys filled in (the repository's copy has none, and
 installs nothing). `install.sh`:
 1. checks the release keys: a key statement (`keys.json` + `keys.sig`) served there must be signed by the recovery key,
    and then names the accepted active keys (and the revoked ones); without one, the built-in active key is the one;
@@ -39,7 +44,8 @@ installs nothing). `install.sh`:
    relies on HTTPS for this first download; `SB_REQUIRE_SIGNATURE=1` refuses instead;
 3. downloads this platform's executable, and refuses it unless its sha256 and size are the ones in the manifest's own
    entry for this platform (another entry naming the same bytes doesn't count);
-4. runs `sagebrush-host install --update-url $B` with the options given (`--dir`, `--name`, `--no-start`, `--now`,
+4. runs `sagebrush-host install --update-url $B --channel C`, C being the channel the signed manifest names (`dev` or
+   `stable`: "Releases" below), with the options given (`--dir`, `--name`, `--no-start`, `--now`,
    `--wait SECONDS`, `--allow-downgrade`, `--new-path`, and the host's own, below); a relative `--dir` or `--work` is from the folder `install.sh` was run in. That starts the
    service, waits until the host itself answers, and only then says "Started" and prints a pairing link: open it in the
    browser to pair (the pairing is in the `#fragment`, so it never reaches a server). If the host doesn't come up it says
@@ -120,6 +126,12 @@ only on the host's computer, by its user (the admin endpoint below), never from 
 run in a terminal (`sagebrush-host run`) it prints one there. Whoever gets a link, or reads the host's `state/` folder, can
 reach every conversation: think of `pair` that way when an agent on that computer asks to run it.
 
+**Ending a pairing.** A browser that shouldn't reach this host any more (a computer you no longer have, say) is removed in
+another browser: the host's page, under Details, Paired with. With no other browser left, on the host itself:
+`sagebrush-host browsers` lists them, each with a code, and `sagebrush-host browsers remove CODE` ends that one's pairing.
+Either way it's disconnected at once, the notebooks only it uses end, and it has to be paired again to come back. Agents'
+work that runs goes on.
+
 **The port.** At its first start a host picks a free port on 127.0.0.1 (from 20000 to 32767, below the ones the system
 uses for outgoing connections), and keeps it in `state/loopback-port.json`: restarts, upgrades and reboots don't change
 it, so paired browsers find the host again. `--port N` chooses it instead, and is kept too. If the port is taken when
@@ -169,7 +181,8 @@ old command can't see the new host come up, so it's run with `--no-wait`.)
 - `~/.sagebrush-host`: conversations, messages between agents, memory, paired devices, the host's keys, its relay token, the installed versions,
   and its copies of Claude Code and Codex;
 - `~/.sagebrush-host-private`: each conversation's private settings, for every host of yours on this computer;
-- `~/sagebrush-open-models`: the files open models worked on (look through it first).
+- `~/sagebrush-open-models`: the files open models worked on (look through it first);
+- `~/sagebrush-agents`: the files agents made in chats where you limited what they may do (look through it first).
 
 It prints the command that deletes the first two for good. Only the host's own entries are in it: if the host's folder
 holds anything else, they're named one by one, and the private folder is left out while another host of yours is
@@ -180,7 +193,7 @@ installed. Claude Code's and Codex's own folders (`~/.claude`, `~/.codex`) aren'
 `host/docker/` has a Dockerfile and its entrypoint. Beside this platform's release executable:
 
 ```
-cp sagebrush-host-linux-x64 sagebrush-host && docker build -t sagebrush-host .
+cp sagebrush-host-<version>-linux-x64 sagebrush-host && docker build -t sagebrush-host .
 docker run -d --name sagebrush-host --restart unless-stopped --network host -v sagebrush-host-home:/home/agent sagebrush-host
 docker exec sagebrush-host sagebrush-host pair
 ```
@@ -191,7 +204,8 @@ The last line waits for the host to come up, and prints its pairing link. (`sage
 `--network host` (Linux) is needed for a browser on the computer, or an ssh forward to it, to reach the host: it listens on
 127.0.0.1 only, and `-p` can't reach a container's own 127.0.0.1. It also lets the agents in the container reach what
 listens on the computer's 127.0.0.1. With a relay it isn't needed: leave it out, add `-e SB_RELAY_TOKEN`, and put `--relay
-wss://RELAY` after the image's name, where every host option goes. For updates, add `--update-url $B` there too.
+wss://RELAY` after the image's name, where every host option goes. For updates, add `--update-url $B` there too, and
+`--channel stable` where `$B` is stable's folder (without it a host follows dev).
 
 The host's folder is in the volume, with its port, chats and paired devices. The entrypoint adopts the image's executable
 only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`, and runs it again after exit 75.
@@ -210,15 +224,21 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
   a key statement, and just before an upgrade switches to it); one whose signer was revoked, whose manifest expired
   or that's for another channel is removed instead. The real guard is the protection of the environment that
   holds the active key (required reviewers, a signing job that runs nothing but OpenSSL).
-- **Channels and expiry:** a manifest names its channel (dev or stable) and a `valid_until`; a host refuses the other
-  channel's manifests, and expired ones. Releases are re-signed before they expire (`sign.sh manifest DIR --renew
+- **Channels:** a manifest names its channel, dev or stable, and a host refuses the other channel's. Which one a host
+  follows is its install's, not its program's: `install.sh` passes on the channel its signed manifest names, `install
+  --channel` keeps it in `config.json`, and only another install changes it, never a manifest, a page or a paired
+  browser. One with none (from before installs said it) follows dev. To change a host's channel, run the other channel's
+  install line on it. The running host needs no restart for that, and drops a version it had downloaded from the channel
+  before. From dev to stable, stable's version may be older than the one running: then the install is refused and the
+  host stays on dev. Run the same line again once stable has that version or a newer one, or add `--allow-downgrade`.
+- **Expiry:** a manifest names a `valid_until` too, and a host refuses an expired one. Releases are re-signed before they expire (`sign.sh manifest DIR --renew
   DAYS`: the same release, a new validity), so a replayed old manifest, or a host frozen on one by someone between it
   and the site, shows up as "expired" instead of "up to date".
 - **Downloading:** a minute after it starts, then hourly, the host checks the key statement, then the manifest, refuses
   anything not newer than itself (never a downgrade), and downloads its platform's executable into `versions/<v>/`,
   checking its size and sha256 while it comes and at the end. Nothing is installed by a download.
 - **Installing:** `sagebrush-host upgrade` installs the version downloaded; right after an install, or to not wait for the
-  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Restart to update", `host.upgrade`) drains: no new messages
+  hourly check, run `sagebrush-host upgrade --check` first, which looks for one and downloads it. `upgrade` (or the page's "Update", on the host's page there and in "Your hosts"; its "Check now" is `host.check`) drains: no new messages
   are taken, and the running turns end (or, with `--now`, are interrupted). Then `bin/current` switches to the new
   version (`bin/previous` keeps the old one), the pending upgrade is written (first: if it can't be, nothing is
   switched), and the host exits with 75 for its service to start the new one. Only under a service: otherwise nothing
@@ -245,16 +265,48 @@ only when it's newer than the volume's (`adopt --if-newer`), runs `bin/current`,
 
 ## Releases
 
-`host/release/workflow.yml` is the proposed release workflow, in two jobs so no build or dependency process is alive
-when the key appears:
-1. **build** (no secret): the four executables (`host/build.ts`, the production keys built in), the release's
-   `install.sh` (`release/install-sh.ts`), and the UNSIGNED manifest (`release/manifest.ts`: channel, version,
-   created, valid_until, each executable's sha256 and size), uploaded as an artifact. It refuses unless the version is
-   newer than the one published in the channel's folder (`HOST_RELEASE_BASE/<channel>`), and that version can be read:
-   only a 404 counts as "nothing published yet";
-2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` and `src/release/key.ts` alone (the key the hosts trust, read as plain text), downloads the
-   artifact, and signs with OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest
-   first. The key is written from the environment's secret into a 0600 file for that one step, and removed by a trap.
-   No Bun or npm code runs in this job.
+`.github/workflows/host-release.yml` makes a release: started by hand, on master only. The channel says which way.
+**dev** builds one. **stable** never builds: it takes the release dev has now, once people have tried it there, the same
+files byte for byte. Three jobs either way, so the signing key, the bucket's credential and the build's dependencies are
+never in one:
+1. for dev, **build** (no secret): the four executables (`host/build.ts`, the production keys built in), each named by its version
+   (`sagebrush-host-<version>-<platform>`), the release's `install.sh` (`release/install-sh.ts`), and the UNSIGNED
+   manifest (`release/manifest.ts`: channel, version, created, valid_until, each executable's sha256 and size, `install.sh`'s
+   sha256, and that these programs follow the channel their install names), uploaded
+   as an artifact. It refuses unless the version is newer than the one published in dev's folder
+   (`HOST_RELEASE_BASE/dev`; the repository variable is `https://get.sagebrush.space/host`), and that version can be
+   read: only a 404 counts as "nothing published yet";
 
-Key statements are signed offline with the recovery key (`sign.sh keys keys.json`).
+   for stable, **promote** instead (no secret, nothing installed or built): `release/promote.mjs` downloads dev's
+   release and checks it as a host does (the key statement, the manifest's signature, channel and date, every
+   executable's sha256 and size, `install.sh`'s signature and that it's the one the manifest names), and writes the UNSIGNED stable manifest, naming the same files
+   with the same sha256s. The version asked for must be the one dev has now, and newer than stable's;
+2. **sign** (the `host-release` environment, with required reviewers): checks out `release/sign.sh` and
+   `src/release/key.ts` alone (the key the hosts trust, read as plain text), downloads the artifact, and signs with
+   OpenSSL: `sign.sh` recomputes each executable's sha256 and size against the manifest first. The key is written from
+   the environment's secret into a 0600 file for that one step, and removed by a trap. No Bun or npm code runs in this
+   job;
+3. **publish** (the `wasm-publish` environment, which holds the bucket's credential): `release/publish.mjs`, with plain
+   Node and nothing installed, checks the signature and every sha256 again, for stable also that dev's folder has these
+   same files, then writes `host/<channel>/`, reading each object back. A run that stopped half way is finished by running this
+   job again: for stable too, whatever dev has by then, once the first executable is written.
+
+A release's folder, `https://get.sagebrush.space/host/<channel>/` (`dev` or `stable`), is the `$B` of "Installing":
+
+| file | what |
+|---|---|
+| `sagebrush-host-<version>-<platform>` | the executables, four for each version. They're never replaced or deleted, so an earlier version's stay |
+| `install.sh`, `install.sh.sig`, `install.sh.sha256` | the installer, its signature by the active key, and its sha256 |
+| `manifest.json`, `manifest.sig` | the current version, written after all the others |
+| `keys.json`, `keys.sig` | the key statement, once there is one |
+
+So a published manifest always has its files. `manifest.json` and `manifest.sig` are two objects: between those two
+writes the pair doesn't match, which a host refuses, and asks again at its next check. If publish stops halfway, re-run
+that job alone: it goes on with the same signed files (kept 30 days), or release a newer version instead. Building the same version again gives other bytes,
+which publish refuses once an executable of that version is there: use the next version.
+
+Key statements are signed offline with the recovery key (`sign.sh keys keys.json`), never in CI. To publish one, put
+`keys.json` and `keys.sig` in `host/release/keys/`: the next release carries them, if the statement is newer than the one
+published. Otherwise the published one is left as it is. A release signed by a new active key needs one: publish refuses a
+release that the hosts installed from that folder wouldn't accept. The recovery key can't be changed yet: hosts stop at a
+statement theirs didn't sign, so publish refuses a release with another one.

@@ -11,8 +11,10 @@
 // can, a steer; handoff to another agent carrying the conversation, and given again by Retry after a failed start;
 // notebook_check running code cells; a new chat keeping the agent it inherited when another chat switches later; a
 // context clear kept across reloads until the frame has it; >_ shows the panel; the reload guard.
-// The page's CSP admits only https://linux-dev.sagebrush.space in frame-src (test-agent-frame-host.mjs checks that), so
-// this test bypasses CSP to frame its loopback stand-in.
+// Pictures: read on a PNG, JPEG, GIF, WebP (drawn for real: scaled, its first frame, a photo's place dropped) and on what
+// can't be one; a message's pictures sent with its turn and its steer to a frame that takes them, and to an older one said.
+// The page's CSP admits only the two deployments' Linux origins in frame-src (test-agent-frame-host.mjs checks that), so
+// this test bypasses CSP to frame its loopback stand-in. Who is offered any of it: test-agents-linux-offer.mjs.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-frame.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -36,6 +38,7 @@ addEventListener("message", (e) => {
   __f.connects++;
   __f.port = e.ports[0];
   __f.port.onmessage = (m) => __f.seen.push(m.data);
+  __f.port.postMessage({ tells: { steers: true } });
   __f.port.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
 });
 __f.send = (m) => __f.port.postMessage(m);
@@ -63,11 +66,11 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), sessions = new Map();
-  let exceptions = [];
+  let exceptions = [], dialogs = 0;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); return; }
-    if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+    if (m.method === "Page.javascriptDialogOpening") dialogs++, cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
     else if (m.method === "Runtime.exceptionThrown" && !m.sessionId) exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === "Target.attachedToTarget") { const s = m.params.sessionId; sessions.set(m.params.targetInfo.targetId, s); void send("Runtime.runIfWaitingForDebugger", {}, s); }
   };
@@ -105,7 +108,7 @@ try {
   const url = `${APP}/agents/?speed=20&ui=next&chat`;
   await send("Page.navigate", { url });
   await until(`location.origin === ${JSON.stringify(APP)} && document.readyState === 'complete'`);
-  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-proto", "1"); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
+  await ev(`(async () => { localStorage.clear(); for (const d of (await indexedDB.databases?.()) ?? []) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = () => r(); }); localStorage.setItem("lp-linux-origin", ${JSON.stringify(LINUX)}); })()`);
   await send("Page.navigate", { url });
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000);
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
@@ -181,6 +184,72 @@ try {
   ok("LF-other-chat", r.isError, "a call for a chat with no turn running: refused", r);
   r = await call({ chat, actor: "agent:claude-in-browser", name: "run_file", args: { path: "cloud:/My files/x.py" } });
   ok("LF-run-browser-only", r.isError && /in this browser/.test(r.content[0].text), "run verbs take this browser's files only", r);
+  // ---- what the person lets this chat use (page/may-use.ts), asked at every call while the turn runs
+  const use = (v) => ev(`(localStorage.setItem('sb-may-use:${chat}', ${JSON.stringify(JSON.stringify(v))}), true)`);
+  const mine = (name, args, ms) => call({ chat, actor: "agent:claude-in-browser", name, args }, ms);
+  const there = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((x) => new TextDecoder().decode(x.bytes), () => null)`);
+  const ASKS = /Ask the person to allow it/;
+  await ev(`Promise.all([${REG}.create("/Cloud/v1/s.txt", new TextEncoder().encode("volume secret")), ${REG}.create("/look.py", new TextEncoder().encode("import os\\nprint('ran', os.path.exists('/Cloud/v1/s.txt'), os.path.exists('/notes.md'))\\n"))]).then(() => true)`);
+  r = await mine("read", { path: "browser:/Cloud/v1/s.txt" });
+  ok("LF-use-volume", r.isError && ASKS.test(r.content[0].text) && !/secret/.test(r.content[0].text), "a Cloud volume in this browser's files, not opened to the chat: refused", r);
+  r = await mine("run_file", { path: "/look.py" }, 90000);
+  ok("LF-use-run-without", !r.isError && /ran False True/.test(r.content[0].text), "  ...and a run of code isn't given it, though it has the rest", r);
+  await ev(`${REG}.create("/Cloud/v2/look.py", new TextEncoder().encode("import os\\nprint('ran', os.path.exists('/Cloud/v1/s.txt'), os.path.exists('/Cloud/v2/look.py'), os.path.exists('/notes.md'))\\n")).then(() => true)`);
+  await use({ at: { browser: "write", "cloud:v2": "read" } });
+  r = await mine("run_file", { path: "/Cloud/v2/look.py" }, 90000);
+  ok("LF-use-run-volume", !r.isError && /ran False True True/.test(r.content[0].text), "  ...a script in a volume that's open runs, without the one that isn't", r);
+  r = await mine("run_file", { path: "/Cloud/v1/look.py" });
+  ok("LF-use-volume-named", r.isError && /\/Cloud\/v1 is off for this chat/.test(r.content[0].text) && !/My files is off/.test(r.content[0].text) && ASKS.test(r.content[0].text), "  ...one in the other is refused by that volume's name", r);
+  // (which volumes there are can't be read: that isn't having none)
+  await ev(`(window.__ga = IDBObjectStore.prototype.getAll, IDBObjectStore.prototype.getAll = function (q, ...a) { if (typeof q?.lower === "string" && q.lower.startsWith("/Cloud")) throw new DOMException("no storage", "UnknownError"); return window.__ga.call(this, q, ...a); }, true)`);
+  r = await mine("run_file", { path: "/look.py" }, 90000);
+  ok("LF-use-run-unknown", r.isError && /couldn't be read, so nothing was run/.test(r.content[0].text), "the volumes can't be listed: nothing runs, rather than with them all", r);
+  await ev(`(IDBObjectStore.prototype.getAll = window.__ga, true)`);
+  await use({ at: { browser: "read" } });
+  r = await mine("write", { path: "browser:/no.md", content: "x" });
+  ok("LF-use-read", r.isError && /not change them/.test(r.content[0].text) && ASKS.test(r.content[0].text) && (await there("/no.md")) === null, "My files only read, from the next call on: a write refused", r);
+  r = await mine("read", { path: "browser:/notes.md" });
+  ok("LF-use-read-reads", !r.isError && /hi notes/.test(r.content[0].text), "  ...and still read", r);
+  await ev(`${REG}.create("/run.ipynb", new TextEncoder().encode(JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "a", cell_type: "code", metadata: {}, source: ["print(6*7)"], outputs: [], execution_count: null }] }))).then(() => true)`);
+  const nb0 = await there("/run.ipynb");
+  r = await mine("run_notebook", { path: "/run.ipynb" }, 90000);
+  ok("LF-use-read-run", !r.isError && /42/.test(r.content[0].text) && (await there("/run.ipynb")) === nb0, "  ...a notebook run on a copy, itself unchanged", { r, now: await there("/run.ipynb") });
+  await use({ all: "off" });
+  for (const [name, args] of [["read", { path: "browser:/notes.md" }], ["ls", { path: "browser:/" }], ["open", { path: "browser:/notes.md" }], ["notebook_check", { path: "browser:/run.ipynb" }], ["write", { path: "browser:/no.md", content: "x" }], ["run_file", { path: "/look.py" }], ["run_notebook", { path: "/run.ipynb" }], ["latex_build", { path: "/x.tex" }]]) {
+    r = await mine(name, args);
+    ok(`LF-use-off-${name}`, r.isError && ASKS.test(r.content[0].text) && !/hi notes|look\.py  /.test(r.content[0].text), `My files off: ${name} refused, the person to be asked`, r);
+  }
+  await ev(`(localStorage.removeItem('sb-may-use:${chat}'), true)`);
+  // ---- read on a picture: the image the agent sees, drawn by the page
+  await ev(`(async () => {
+    const draw = async (type, w, h) => { const c = new OffscreenCanvas(w, h), g = c.getContext("2d"); g.fillStyle = "#c00"; g.fillRect(0, 0, w, h); g.fillStyle = "#00c"; g.fillRect(0, 0, w / 2, h); return new Uint8Array(await (await c.convertToBlob({ type })).arrayBuffer()); };
+    const put = (p, u) => ${REG}.create(p, u);
+    window.__draw = draw;
+    await put("/pics/wide.png", await draw("image/png", 3000, 1000));
+    const jpg = await draw("image/jpeg", 40, 20), exif = new TextEncoder().encode("Exif\\0\\0GPS 47.6 N 122.3 W");
+    await put("/pics/photo.dat", new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, exif.length + 2, ...exif, ...jpg.slice(2)]));
+    await put("/pics/w.webp", await draw("image/webp", 30, 10));
+    await put("/pics/one.gif", Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0)));
+    const bomb = await draw("image/png", 4, 4); new DataView(bomb.buffer).setUint32(16, 60000); new DataView(bomb.buffer).setUint32(20, 60000);
+    await put("/pics/bomb.png", bomb);
+    await put("/pics/cut.png", (await draw("image/png", 300, 300)).slice(0, 60));
+    const noise = new OffscreenCanvas(1500, 1500), ng = noise.getContext("2d"), im = ng.createImageData(1500, 1500); for (let i = 0; i < im.data.length; i += 65536) crypto.getRandomValues(im.data.subarray(i, i + 65536)); ng.putImageData(im, 0, 0);
+    window.__noise = new Uint8Array(await (await noise.convertToBlob({ type: "image/jpeg", quality: 0.92 })).arrayBuffer());
+    await put("/pics/noise.jpg", window.__noise);
+    return true; })()`);
+  // (what the agent got, drawn again: its size, and the colours of its left and right)
+  const looks = (c) => ev(`(async () => { const b = await createImageBitmap(await (await fetch(${JSON.stringify(`data:${c.mimeType};base64,${c.data}`)})).blob()); const k = new OffscreenCanvas(b.width, b.height), g = k.getContext("2d"); g.drawImage(b, 0, 0); const at = (x) => [...g.getImageData(x, 0, 1, 1).data].slice(0, 3).map((v) => (v > 128 ? 1 : 0)).join(""); return b.width + "x" + b.height + " " + at(0) + " " + at(b.width - 1); })()`);
+  const see = (path) => call({ chat, actor: "agent:claude-in-browser", name: "read", args: { path } });
+  r = await see("browser:/pics/wide.png");
+  ok("LF-see-png", !r.isError && r.content.length === 2 && /\(PNG, 3000 × 1000 pixels, .*revision sha256:[0-9a-f]{16}\), shown to you, at 1568 × 523\./.test(r.content[0].text) && r.content[1].mimeType === "image/png" && (await looks(r.content[1])) === "1568x523 001 100", "read a PNG 3000 across: an image 1568 across, the same picture, and its line", r.content?.[0]);
+  r = await see("browser:/pics/photo.dat");
+  ok("LF-see-jpeg", r.content?.[1]?.mimeType === "image/jpeg" && (await looks(r.content[1])) === "40x20 001 100" && !atob(r.content[1].data).includes("GPS"), "a photo, whatever its name: a JPEG, without where it was taken", r.content?.[0]);
+  r = await see("browser:/pics/w.webp"); const gifR = await see("browser:/pics/one.gif");
+  ok("LF-see-webp-gif", r.content?.[1]?.mimeType === "image/png" && (await looks(r.content[1])).startsWith("30x10 ") && gifR.content?.[1]?.mimeType === "image/png" && /its first frame/.test(gifR.content[0].text), "a WebP and a GIF: as PNGs", [r.content?.[0], gifR.content?.[0]]);
+  r = await see("browser:/pics/bomb.png"); const cutR = await see("browser:/pics/cut.png");
+  ok("LF-see-bad", r.isError && r.content.length === 1 && /too many pixels/.test(r.content[0].text) && cutR.isError && cutR.content.length === 1, "a PNG that says 60000 × 60000, and one cut off: refused, said", [r, cutR]);
+  r = await see("browser:/pics/noise.jpg");
+  ok("LF-see-large", r.content?.[1]?.mimeType === "image/jpeg" && r.content[1].data.length <= 2 << 20, "a noisy photo: within the port's 2 MiB", [r.content?.[0], r.content?.[1]?.data?.length]);
   // (a malformed message: refused, back to the frame)
   await fe(`(__f.send({ call: { id: 1, chat: ${JSON.stringify(chat)}, actor: "agent:root", name: "read", args: {} } }), true)`);
   await fUntil(`__f.seen.some((m) => m.refused)`);
@@ -197,7 +266,26 @@ try {
   await sleep(200);
   await say("steer this");
   await fUntil(`__f.seen.some((m) => m.steer?.turn === ${tid} && m.steer.text === "steer this")`);
-  ok("LF-steer", true, "once steerable: the message steers the running turn");
+  const tagOf = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`), steered = (words, on) => fe(`(__f.send({ steered: { turn: ${tid}, n: __f.seen.find((m) => m.steer?.text === ${JSON.stringify(words)}).steer.n, ok: ${on} } }), true)`);
+  const onWay = await tagOf("steer this");
+  await steered("steer this", true); await sleep(300);
+  ok("LF-steer", /^Steering/.test(onWay) && (await tagOf("steer this")) === "Delivered to the running turn", "once steerable: the message steers the running turn, and is said to be delivered as the frame says so, not before", { onWay, now: await tagOf("steer this") });
+  await say("steer that");
+  await fUntil(`__f.seen.some((m) => m.steer?.text === "steer that")`);
+  await steered("steer that", false); await sleep(300);
+  ok("LF-steer-not", /^Not sent: the turn ended before the agent had it/.test(await tagOf("steer that")), "...one its agent wasn't given: said not to be sent", await tagOf("steer that"));
+  // (a steer with a picture; the stand-in is an older frame till it says it takes them)
+  await ev(`(async () => { for (const n of ["one", "two", "three"]) await ${REG}.create("/Attachments/c1/" + n + ".png", await __draw("image/png", 60, 30)); return true; })()`);
+  await say('older <img src="/Attachments/c1/one.png">');
+  await fUntil(`__f.seen.some((m) => /^older/.test(m.steer?.text ?? ""))`);
+  const older = JSON.parse(await fe(`JSON.stringify(__f.seen.find((m) => /^older/.test(m.steer?.text ?? "")).steer)`));
+  ok("LF-pics-older", !("pictures" in older) && /Look at each with the read tool: browser:\/Attachments\/c1\/one\.png\]$/.test(older.text), "a frame that takes no pictures: the message goes, saying where to look at them", older);
+  await fe(`(__f.send({ takes: { pictures: true } }), true)`);
+  await sleep(200);
+  await say("newer ![](/Attachments/c1/one.png)");
+  await fUntil(`__f.seen.some((m) => /^newer/.test(m.steer?.text ?? ""))`);
+  const newer = JSON.parse(await fe(`JSON.stringify(__f.seen.find((m) => /^newer/.test(m.steer?.text ?? "")).steer)`));
+  ok("LF-pics-steer", newer.pictures?.length === 1 && newer.pictures[0].name === "/Attachments/c1/one.png" && (await looks(newer.pictures[0])) === "60x30 001 100" && newer.text === "newer ![](/Attachments/c1/one.png)", "a steer with a picture: sent with it", { ...newer, pictures: newer.pictures?.map((p) => p.name) });
   // the reload guard, while it runs
   await send("Input.dispatchKeyEvent", { type: "keyDown", key: "r", code: "KeyR", modifiers: 2, windowsVirtualKeyCode: 82 });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key: "r", code: "KeyR", modifiers: 2, windowsVirtualKeyCode: 82 });
@@ -211,6 +299,19 @@ try {
   ok("LF-queued-sent", /queued one/.test(t2.prompt) && t2.chat === chat, "the queued message: sent as the chat's next turn when the first ended", t2);
   await fe(`(__f.send({ event: { turn: ${t2.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
+
+  // ---- a message with pictures: pasted as a person does; one that's gone, one on the web, one it doesn't name
+  let sent = 2;
+  const nextTurn = async () => { await fUntil(`__f.seen.filter((m) => m.turn).length > ${sent}`, 20000); const t = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[${sent}].turn)`)); sent++; await fe(`(__f.send({ event: { turn: ${t.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`); await sleep(300); return t; };
+  await ev(`(async () => { const d = new DataTransfer(); d.items.add(new File([await __draw("image/png", 80, 40)], "image.png", { type: "image/png" })); document.querySelector(".composer").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`);
+  await until(`/Attachments\\//.test(document.querySelector('#editor').innerText + (document.querySelector('#editor textarea')?.value ?? ''))`, 5000);
+  await say("");
+  let tp = await nextTurn();
+  ok("LF-pics-paste", tp.pictures?.length === 1 && tp.prompt.includes(tp.pictures[0].name) && tp.pictures[0].name.startsWith(`/Attachments/${chat}/`) && (await looks(tp.pictures[0])) === "80x40 001 100", "a picture pasted into the message: it goes with the turn, named as the message names it", { prompt: tp.prompt, names: tp.pictures?.map((p) => p.name) });
+  await say('both <img src="/Attachments/c1/two.png" width=30> ![gone](/Attachments/c1/gone.png) ![web](https://example.com/Attachments/c1/three.png) ![up](/Attachments/c1/../../pics/wide.png)');
+  tp = await nextTurn();
+  ok("LF-pics-turn", JSON.stringify(tp.pictures?.map((p) => p.name)) === JSON.stringify(["/Attachments/c1/two.png"]) && /not shown to you with this message: \/Attachments\/c1\/gone\.png \(it couldn't be read/.test(tp.prompt) && !/not shown[\s\S]*(three|wide)/.test(tp.prompt), "  ...only this browser's attachments that the message names; one that's gone is said to the agent", { prompt: tp.prompt, names: tp.pictures?.map((p) => p.name) });
+  ok("LF-pics-said", await ev(`/A picture in your message couldn't be shown to the agent/.test(document.body.innerText)`), "  ...and to the person");
 
   // ---- >_ : the panel, and the terminal asked for
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
@@ -234,8 +335,8 @@ try {
   const cx = await ev(`(() => { const box = document.getElementById('agent-opts'); const [m, e] = box.querySelectorAll('select'); return { ver: box.querySelector('.lp-ver')?.textContent, models: [...m.options].map((o) => o.text), efforts: [...e.options].map((o) => o.text) }; })()`);
   ok("LF-codex-menus", cx.ver === "Codex 0.177.4" && JSON.stringify(cx.models) === JSON.stringify(["Default (GPT-5.6 Codex)", "GPT-5.6 Codex"]) && JSON.stringify(cx.efforts) === JSON.stringify(["Default (Medium)", "Low", "Medium", "High"]), "Codex's menus: Codex 0.177.4, its own catalog, its default named", cx);
   await say("carry on");
-  await fUntil(`__f.seen.filter((m) => m.turn).length >= 3`);
-  const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[2].turn)`));
+  await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
+  const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));
   ok("LF-handoff", t3.agent === "codex" && /continuing a conversation that another coding agent had/.test(t3.prompt) && /hello frame/.test(t3.prompt) && /The person's new message:\s+carry on$/.test(t3.prompt), "Codex's first turn: the conversation so far, then the new message", t3.prompt.slice(0, 200));
   await fe(`(__f.send({ event: { turn: ${t3.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
@@ -260,12 +361,12 @@ try {
   // ---- Retry after the agent failed to start (before it took the prompt): the conversation carried at a switch goes again
   await pick("Claude");
   await say("retry me");
-  const t4 = await nthTurn(4);
+  const t4 = await nthTurn(6);
   ok("LF-retry-first", t4.agent === "claude" && /continuing a conversation that another coding agent had/.test(t4.prompt) && /The person's new message:\s+retry me$/.test(t4.prompt), "switched back to Claude, carrying the conversation: its first turn has it", t4.prompt.slice(0, 120));
   await fe(`(() => { for (const d of [{ type: "turn_started" }, { type: "thinking_delta", text: "Starting Claude Code in this tab…" }, { type: "turn_error", code: "claude", message: "Couldn't reach Claude Code: it didn't start" }, { type: "turn_finished", outcome: "error" }]) __f.send({ event: { turn: ${t4.id}, draft: d } }); return true; })()`);
   await until(`!!document.querySelector('#log .turn button.retry')`, 10000);
   await press("#log .turn button.retry");
-  const t5 = await nthTurn(5);
+  const t5 = await nthTurn(7);
   ok("LF-retry-handoff", t5.agent === "claude" && /continuing a conversation that another coding agent had/.test(t5.prompt) && /hello frame/.test(t5.prompt) && /The person's new message:\s+retry me$/.test(t5.prompt), "Retry after a failed start: the carried conversation sent again, then the message", t5.prompt.slice(0, 160));
 
   // ---- notebook_check runs the code cells, on a copy (during that turn)
@@ -288,7 +389,7 @@ try {
   await until(`!!document.querySelector('#threads [data-thread].on') && document.querySelector('#threads [data-thread].on').dataset.thread !== ${JSON.stringify(chatA)}`);
   const chatB = await ev(`document.querySelector('#threads [data-thread].on').dataset.thread`);
   await say("in B");
-  const t6 = await nthTurn(6);
+  const t6 = await nthTurn(8);
   ok("LF-inherit", t6.chat === chatB && t6.agent === "codex", "a new chat with the agent last chosen (Codex): its turn goes to Codex", t6);
   await fe(`(__f.send({ event: { turn: ${t6.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
@@ -296,13 +397,15 @@ try {
   await pick("Claude");
   await showChat(chatB);
   await say("B again");
-  const t7 = await nthTurn(7);
+  const t7 = await nthTurn(9);
   ok("LF-chat-keeps-agent", t7.chat === chatB && t7.agent === "codex", "another chat switched to Claude afterwards: this chat's next turn still goes to Codex", t7);
   await fe(`(__f.send({ event: { turn: ${t7.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(500);
 
   // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
-  const reload = async () => { await send("Page.reload"); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  // (the page before it is marked: on a slow machine it's still there a while after the reload is asked for. And the chat's
+  //  own agent is known once its menus are there)
+  const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
   await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
   await say("/clear");
@@ -310,6 +413,18 @@ try {
   await press(".cl-dlg .cl-clear-go");
   await until(`[...document.querySelectorAll('#log .marker')].some((m) => /^Context cleared/.test(m.textContent))`, 5000);
   ok("LF-clear-noframe", await ev(`!document.querySelector('.lp-panel')`), "/clear confirmed before Linux is needed: no frame made for it");
+  // (typed while the page starts: its files not open yet, so the chat's menus aren't there. A write of this page's own
+  //  holds them, until it's let go)
+  const early = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window === top) { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => { const db = q.result, st = db.transaction("meta", "readwrite").objectStore("meta"); const on = () => { if (window.__go) db.close(); else st.get("device").onsuccess = on; }; window.__held = true; on(); }; }` })).identifier;
+  await ev(`(window.__old = true)`);
+  await send("Page.reload");
+  await until(`!window.__old && window.__held && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${chatB}"].on')`, 30000);
+  await say("/clear");
+  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(() => false), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
+  ok("LF-clear-early", asked && shown.workspace && /forgets this conversation/.test(shown.said), "/clear typed before the page's files are open: the same question, not that there's nothing to clear", shown);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: early });
+  await ev(`(window.__go = true)`);
+  if (asked) await ev(`([...document.querySelectorAll('.cl-dlg button')].find((b) => b.textContent === 'Cancel').click(), true)`);
   await reload();
   await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
   await say("after the clear");
@@ -321,6 +436,37 @@ try {
   const t8 = afterClear.find((m) => m.turn).turn;
   await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
+  // ---- into the back/forward cache with an agent at work, and back: it's stopped as the page goes, and the page loads
+  //      afresh without the browser's "Leave site?", though the frame hasn't said the turn ended
+  await say("work on");
+  await fUntil(`__f.seen.filter((m) => m.turn).length >= 2`);
+  await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
+  await fUntil(`__f.seen.some((m) => m.interrupt)`);
+  dialogs = 0;
+  await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(() => {});
+  let again = false;
+  for (let i = 0; i < 40 && !again; i++) { await sleep(100); again = await ev(`!window.__same`).catch(() => false); }
+  ok("LF-back-unasked", again && dialogs === 0, "left with an agent at work, then Back: loaded afresh, unasked", { again, dialogs });
+  // ---- the classic page: no + menu there, so what else the chat may read is a checkbox by its menus
+  ok("LF-next-no-box", await ev(`!document.querySelector('.lp-wide')`), "the next UI has the + for it, no checkbox");
+  await send("Page.navigate", { url: `${APP}/agents/?speed=20&ui=classic&chat=${chatB}` });
+  await sleep(500); await until(`document.readyState === 'complete' && document.body.classList.contains('ui-classic') && !!document.querySelector('#agent-opts .lp-wide input')`, 30000);
+  ok("LF-classic-box", await ev(`document.querySelector('.lp-wide').innerText.trim() === "Also read my computers and Cloud" && !document.querySelector('.lp-wide input').checked && !!document.querySelector('.lp-wide').getClientRects().length`), "the classic page: the checkbox, off");
+  await until(`!!${REG}`, 20000);
+  await say("classic");
+  await until(`!!document.querySelector('.lp-panel iframe')`); F = await frameSession(); await fUntil(`__f.seen.some((m) => m.turn)`);
+  const tc = JSON.parse(await fe(`JSON.stringify(__f.seen)`)).find((m) => m.turn).turn, vol = () => call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "read", args: { path: "browser:/Cloud/v1/s.txt" } });
+  r = await vol();
+  ok("LF-classic-off", r.isError && /"Also read my computers and Cloud" under the message box/.test(r.content[0].text) && !/secret/.test(r.content[0].text), "  ...a volume refused, the checkbox named", r);
+  await press(".lp-wide input");
+  r = await vol();
+  ok("LF-classic-on", !r.isError && /volume secret/.test(r.content[0].text) && await ev(`document.querySelector('.lp-wide input').checked`), "  ...ticked: read, from the next call on", r);
+  r = await call({ chat: tc.chat, actor: `agent:${tc.agent}-in-browser`, name: "write", args: { path: "browser:/Cloud/v1/n.txt", content: "x" } });
+  ok("LF-classic-read-only", r.isError, "  ...never changed", r);
+  await press(".lp-wide input");
+  r = await vol();
+  ok("LF-classic-off-again", r.isError && !/secret/.test(r.content[0].text), "  ...unticked: refused again", r);
+  await fe(`(__f.send({ event: { turn: ${tc.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   ok("LF-no-exceptions", exceptions.length === 0, "no page exceptions", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

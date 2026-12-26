@@ -369,8 +369,9 @@ async function bucketFaults(root: string) {
   const cases: Array<[string, (b: PortableDiskBucket, dir: string) => Promise<unknown>]> = [
     ["delete-rm", async (b) => b.delete("k1")],
     ["rm-old", async (b) => b.put("k1", "replaced bytes")],
-    ["sweep-rm", async (b, dir) => (writeFileSync(join(dir, "bucket", "data", "stray.tmp"), "x"), b.sweep())],
+    ["sweep-rm", async (b, dir) => (writeFileSync(join(dir, "bucket", "data", `${"0".repeat(32)}.tmp`), "x"), b.sweep())],
     ["sweep-readdir", async (b) => b.sweep()],
+    ["sweep-sync", async (b) => b.sweep()],
     ["read", async (b) => { const o = (await b.get("k1")) as { body: ReadableStream } | null; return new Response(o!.body).arrayBuffer(); }],
   ];
   for (const [op, act] of cases) {
@@ -653,6 +654,9 @@ async function killedThenCompared(root: string) {
     clock -= 3_600_000;
     g1.enter("bucket", "put");
     ok((seen as { state: string; up?: number }).state === "armed" && !("up" in (seen as object)), "…the clock back again: the record on the disk says so before the write begins");
+    // (closed, as every gate here before the next one: its timer would find the errors made up below, and write its own
+    // "poisoned" over the record that a later gate keeps in this folder)
+    g1.closeAll();
     const g3 = new DiskGate(state, { now: () => clock, kill: () => {}, fault: (where) => {
       if (where === "record" && refuse) throw Object.assign(new Error("i/o error (test)"), { code: "EIO" });
       if (where === "bucket") seen = "written";

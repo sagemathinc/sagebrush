@@ -15,10 +15,31 @@ so the limits below are the whole of what it can do outside its own Linux.
   - Writes and edits are allowed in this browser's storage only, where history is kept, credited to the agent, and on a
     revision it has read.
   - Run verbs (run_notebook, run_file, latex_build) are allowed on this browser's files, during the turn.
+  - A picture (PNG, JPEG, GIF, WebP) is read as an image: the page checks its size in pixels before it decodes it, draws
+    it again at most 1568 pixels across, and sends that drawing (a PNG or JPEG), never the file's own bytes.
+- **The pictures of the person's message:** sent with it. Only this browser's attachments (`/Attachments/<folder>/<name>`)
+  that the message itself names (as the chat's own Markdown reads it; a file attached under another name if its bytes
+  are a picture's), never a web address or a picture named in a conversation carried over, at most 8 and
+  8 MiB of base64 together, drawn again as above. The page picks and checks them, and the frame checks them again
+  (`web/workspace/message-pictures.ts`).
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
-  share no storage.
+  share no storage. Each account has a disk of its own there, with its agents' sign-ins on it. The frame
+  asks the site who is signed in right before each message goes to an agent, at each opening of its terminal, and every
+  5 minutes; from a click on Sign out on, the page has it give nothing new to an agent. With somebody else signed in,
+  its Linux ends, and nothing begins in that frame again.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
-  literals or private addresses.
+  literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
+  (`deployments.ts`), and the frame refuses any other address the site gives it.
+  - Each connection takes a token of its own, asked of the site when it is made. It is sent as a WebSocket subprotocol,
+    never in an address (DEV's relay still takes it there: `RELAY_BY_QUERY`), and the guest never has it.
+  - An account the site or the relay turns off: nothing new connects, and its running turns end.
+  - In production the list is the agents' own services only. The agents are told so, and Claude Code's WebFetch, which
+    fetches from the guest itself, is off.
+
+## Deployments
+
+DEV and production each have their own Worker, origin, private bucket, asset key and relay; nothing is shared, and a pass
+or a cookie of one opens nothing on the other. Production serves the frame and the frame's files only.
 
 ## What does not bound it
 
