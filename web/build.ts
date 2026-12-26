@@ -463,7 +463,7 @@ const e2eResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "
 if (!e2eResult.success) { for (const l of e2eResult.logs) console.error(l); process.exit(1); }
 // The DEV cloud drive: loaded by ?cloud= on the site, never precached.
 const cloudResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "workspace", "cloud-boot.ts")], outdir: DIST, naming: "sagebrush-cloud.js", target: "browser", format: "esm", minify: true, define: CLOUD_CORE_DEFINE });
-// The GPU kernel's preview (web/notebook/remote-ui.js): loaded only by a page opened with ?remote=1.  Wherever
+// A notebook's kernel on a host of the older fleet page (web/notebook/remote-ui.js): loaded only with ?host=.  Wherever
 // the page goes, it goes too (the site; the CLI's embedded page, scripts/build-cli.mjs and src/notebook.ts; the
 // app, app/build-frontend.mjs), but the service worker doesn't precache it.
 const remoteResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "remote-ui.js")], outdir: DIST, naming: "sagebrush-remote.js", target: "browser", format: "esm", minify: true });

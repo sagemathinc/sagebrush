@@ -1,3 +1,4 @@
+// Only the older fleet page (/agents/fleet/) still uses this; it goes with that page once the new hosts are on in production, so build nothing on it.
 // UNREVIEWED (tech debt, tracked in #3404): shipped behind its API for the agent host's M0.5 (William, Dec 1 2026: no
 // Python on the host; unreviewed code is fine while tracked), for a SEC pass after M1.
 //

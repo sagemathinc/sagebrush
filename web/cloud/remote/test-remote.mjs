@@ -159,24 +159,16 @@ r = await site("/remote/activate", { headers: { cookie: sb } });
 t = await r.text();
 ok(r.status === 403 && t.includes("<p>Connecting a computer isn&#39;t enabled for your account yet.</p>"), "activate: an account not allowed -> 403, with the not-enabled sentence");
 
-// ---- where a person starts: /remote/connect says first, and alone, whether this account may connect a computer
-r = await site("/remote/connect");
-t = await r.text();
-ok(r.status === 200 && t.includes("<p>Sign in to connect a computer.</p>") && t.includes('href="/auth/login?return=%2Fremote%2Fconnect"') && !t.includes("uvx"), `connect: signed out -> "Sign in to connect a computer." and a sign-in link, no command (${r.status})`);
+// ---- /remote/connect, an old address: one sentence naming hosts, the same for everyone, and nothing to run
+for (const [who, headers] of [["signed out", {}], ["an account not allowed", { cookie: sb }], ["an allowed account", { cookie: sa }]]) {
+  r = await site("/remote/connect", { headers });
+  t = await r.text();
+  ok(r.status === 200 && t.includes('<p>Your own computers are hosts now: add one on the <a href="/agents/">Agents page</a>.</p>') && !/uvx|sagebrush remote|<pre>|auth\/login/.test(t), `connect: ${who} -> the sentence naming hosts, no command (${r.status})`);
+}
 ok(r.headers.get("content-security-policy")?.includes("default-src 'none'") && r.headers.get("x-frame-options") === "DENY" && r.headers.get("cache-control") === "no-store", "connect: the approval page's headers (CSP, no framing, not cached)");
-r = await site("/remote/connect", { headers: { cookie: sb } });
-t = await r.text();
-ok(r.status === 403 && t.includes("<p>Connecting a computer isn&#39;t enabled for your account yet.</p>") && !t.includes("uvx") && !t.includes("<pre>"), `connect: an account not allowed -> 403, the not-enabled sentence alone, nothing to run (${r.status})`);
-r = await site("/remote/connect", { headers: { cookie: sa } });
-t = await r.text();
-ok(r.status === 200 && t.includes(`<pre>uvx sagebrush@latest remote login --origin ${SITE}\nuvx sagebrush@latest remote</pre>`) && !t.includes("isn&#39;t enabled"), `connect: an allowed account -> the commands for this site (${r.status})`);
 r = await site("/remote/connect", { method: "POST", headers: { cookie: sa, origin: SITE } });
 ok(r.status === 405, `connect: POST -> 405 (${r.status})`);
-// (on sagebrush.space itself, the published command's own default site: the one line, with no --origin)
-r = await dispatch(mf, "https://sagebrush.space/remote/connect", { redirect: "manual", headers: { cookie: sa } });
-t = await r.text();
-ok(r.status === 200 && t.includes("<pre>uvx sagebrush@latest remote</pre>") && !t.includes("--origin"), `connect: on sagebrush.space, exactly "uvx sagebrush@latest remote", no --origin (${r.status})`);
-// (and its POST, with a valid code and the approval itself: 403, nothing approved (the test review's X20))
+// (the approval page's POST from an account not allowed, with a valid code and the approval itself: 403, nothing approved (the test review's X20))
 const dB = await start(await key(), "runner", "b-try");
 r = await form("/remote/activate", sb, { code: dB.user_code, decision: "approve" });
 const tB = await r.text();
