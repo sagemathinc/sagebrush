@@ -7,8 +7,8 @@
 //   if (mine(0)) { ... }  if (mine(1)) { ... }            (or mine(i) for the i-th case: any number, taken round)
 // It fails if a check fails, a part ends badly or says nothing, a part is still running after five minutes (it's
 // stopped then), or another number of checks ran: a case that no part took, say.
-// Whatever a part started ends with it, however it ends: by itself, killed, still running, or the suite stopped from
-// outside.
+// Whatever a part started ends with it, however it ends: by itself, killed, still running, or the suite stopped or
+// killed from outside. (Not found: what both began a session of its own and cleared its environment, its parent gone.)
 // (test-parts-red.mjs: each of these)
 //
 // PARTS=1: all of it in one process, one after another; so is a run that names its cases. PART=2: that part alone.
@@ -22,24 +22,39 @@ import { descendants } from "../test-port.mjs";
 /** How long a part may take, and how long one that's been told to stop, or has ended, may still hold its output open. */
 const LIMIT_S = Number(process.env.PART_LIMIT_S) > 0 ? Number(process.env.PART_LIMIT_S) : 300, GRACE_MS = 5000;
 
-/** The processes that carry a part's mark, which all it starts inherit: they're found so when the part itself is gone
- *  and they're no one's children any more (Linux's /proc; none elsewhere). */
-function marked(mark) {
+/** What's left of a part, dead ones not counted: all of its session, which what it starts is in and stays in when the part
+ *  is gone and it's no one's child any more, whatever became of its environment (Chrome 159 clears its own); what
+ *  carries its mark, if it began a session of its own; and what those started. (Linux's /proc; none elsewhere.) */
+function leftOf({ kid, mark }) {
   let all; try { all = readdirSync("/proc").filter((d) => /^\d+$/.test(d)); } catch { return []; }
-  return all.filter((d) => { try { return readFileSync(`/proc/${d}/environ`, "utf8").split("\0").includes(mark); } catch { return false; } }).map(Number);
+  const its = all.filter((d) => {
+    try {
+      const s = readFileSync(`/proc/${d}/stat`, "utf8"), f = s.slice(s.lastIndexOf(")") + 2).split(" "); // (state, parent, group, session, ...)
+      return f[0] !== "Z" && (+f[3] === kid.pid || readFileSync(`/proc/${d}/environ`, "utf8").split("\0").includes(mark));
+    } catch { return false; }
+  }).map(Number);
+  return [...new Set(its.flatMap((p) => [p, ...descendants(p)]))];
 }
-/** Kills all that's left of a part: `known`, and what carries its mark, with what those started (a browser's own
- *  processes have no mark to read). Again until there's none: one may be starting another. */
-function clear(mark, known = []) {
-  for (let i = 0, left = [...known, ...marked(mark)]; left.length && i < 20; i++, left = marked(mark))
-    for (const p of new Set(left.flatMap((p) => [p, ...descendants(p)]))) try { process.kill(p, "SIGKILL"); } catch {}
+/** Kills all that's left of a part. Again until there's none: one may be starting another. Once only: its number may be
+ *  another process's later. */
+function clear(part) {
+  if (!part.kid.pid || part.cleared) return;
+  part.cleared = true;
+  for (let i = 0, left = [-part.kid.pid, ...leftOf(part)]; left.length && i < 20; i++, left = leftOf(part))
+    for (const p of left) try { process.kill(p, "SIGKILL"); } catch {}
 }
 /** Stops a part: asked first, so that it can tidy up; then it, if it can't hear, and all it had started are killed. */
-async function stop({ kid, mark, ended }) {
-  const all = [kid.pid, ...descendants(kid.pid)].filter(Boolean);
-  kid.kill("SIGTERM");
-  await Promise.race([ended, new Promise((r) => setTimeout(r, GRACE_MS))]);
-  clear(mark, all);
+async function stop(part) {
+  if (part.kid.exitCode === null && part.kid.signalCode === null) {
+    part.kid.kill("SIGTERM");
+    await Promise.race([part.ended, new Promise((r) => setTimeout(r, GRACE_MS))]);
+  }
+  clear(part);
+}
+/** In a part: if the suite is killed, nothing can stop its parts any more: each ends itself, with what it started. */
+function endWithSuite() {
+  const suite = process.env.SB_TEST_SUITE;
+  if (suite) setInterval(() => { try { process.kill(+suite, 0); } catch { try { process.kill(-process.pid, "SIGKILL"); } catch { process.exit(1); } } }, 1000).unref();
 }
 
 /** In the process started: starts the parts, prints what they print, ends with their result, and never comes back. In
@@ -48,7 +63,7 @@ export async function inParts(url, n, expected) {
   const args = process.argv.slice(2), one = process.env.PART;
   if (one !== undefined && args.length) throw new Error(`PART=${one} and ${args.join(" ")}: a part, or cases by name, not both`);
   if (one !== undefined && !(one.trim() && Number.isInteger(+one) && +one >= 0 && +one < n)) throw new Error(`PART=${one}: this suite has the parts 0 to ${n - 1}`);
-  if (one !== undefined) return (k) => k % n === +one;
+  if (one !== undefined) { endWithSuite(); return (k) => k % n === +one; }
   if (process.env.PARTS === "1" || args.length) return () => true;
   const began = Date.now(), parts = [], run = randomUUID(), seconds = () => Math.round((Date.now() - began) / 1000);
   let good = 0, bad = 0, stopping = false;
@@ -62,7 +77,7 @@ export async function inParts(url, n, expected) {
   });
   const ends = await Promise.all(Array.from({ length: n }, async (_, i) => {
     const id = `${run}-${i}`, mark = `SB_TEST_PART=${id}`;
-    const kid = spawn(process.execPath, [fileURLToPath(url)], { env: { ...process.env, PART: String(i), SB_TEST_PART: id }, stdio: ["ignore", "pipe", "pipe"] });
+    const kid = spawn(process.execPath, [fileURLToPath(url)], { env: { ...process.env, PART: String(i), SB_TEST_PART: id, SB_TEST_SUITE: String(process.pid) }, stdio: ["ignore", "pipe", "pipe"], detached: true }); // (a session of its own)
     let checks = 0, last = "", hung = false, gone;
     const ended = new Promise((r) => { gone = r; }), part = { kid, mark, ended };
     parts.push(part);
@@ -81,7 +96,7 @@ export async function inParts(url, n, expected) {
       }, LIMIT_S * 1000);
     });
     if (stopping) await new Promise(() => {}); // (the signal's own end, above)
-    clear(mark);
+    clear(part);
     for (const from of readers) from.close();
     if (hung) console.log(`FAIL (parts): part ${i} was still running after ${LIMIT_S} s, and was stopped; the last it said: ${last || "nothing"}`);
     console.log(`  (part ${i} of ${n}: ${checks} checks, ${seconds()} s${code ? `, ended with ${code}` : ""})`);
