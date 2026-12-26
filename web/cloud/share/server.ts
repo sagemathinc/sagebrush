@@ -57,7 +57,7 @@
 
 import { purgeRemotes, remoteDeletes } from "../remote/server.ts";
 import { endHostRelay, purgeHostRelay } from "../hostrelay/server.ts";
-import { purgeHostDrives, type HostDriveEnv } from "../hostdrive/server.ts";
+import { endReading, purgeHostDrives, readingEnded, type HostDriveEnv } from "../hostdrive/server.ts";
 import { relaySelf, type HostRelayEnv } from "../hostrelay/tokens.ts";
 import { FREE_STORAGE_BYTES, grantTotals, handleGrantsAdmin } from "./grants.ts";
 import { CLASS_RETENTION_S, handleClassesAdmin } from "./classes.ts";
@@ -1033,17 +1033,24 @@ async function sessionsEnded(env: ShareEnv, account: string, sessions: EndedSess
 /**
  * Every session of an account ends now, its WorkOS sessions queued for revoking, in one batch with the account's
  * generation bumped (a refresh started before can't write) and, for a sign-out everywhere, the barrier set on D1's
- * clock (a sign-in started before can't make a session).  With `disable`, the account also can't sign in again.
+ * clock (a sign-in started before can't make a session); the grants to read its hosts' copies end with them
+ * (hostdrive/server.ts endReading).  With `disable`, the account also can't sign in again.
  * Returns the sessions the batch deleted.
  */
-async function endAllSessions(db: D1, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
-  const t = now();
-  const rs = await db.batch([
+async function endAllSessions(env: ShareEnv, account: string, reason: "everywhere" | "disabled" | "deleted", disable = false): Promise<EndedSession[]> {
+  const t = now(), db = env.SHARE_DB!, reading = endReading(env as HostDriveEnv, account);
+  const all = [
     db.prepare(`UPDATE accounts SET generation = generation + 1, signed_out_all_at = ${D1_NOW_MS}${disable ? ", disabled = ?2" : ""} WHERE account_id = ?1`).bind(account, ...(disable ? [t] : [])),
     db.prepare("INSERT INTO revoke_outbox (sid, account_id, reason, created, next_at) SELECT DISTINCT provider_sid, account_id, ?2, ?3, ?3 FROM sessions WHERE account_id = ?1 AND provider_sid IS NOT NULL").bind(account, reason, t),
     db.prepare("DELETE FROM admin_grants WHERE session IN (SELECT token_hash FROM sessions WHERE account_id = ?1)").bind(account),
     db.prepare("DELETE FROM sessions WHERE account_id = ?1 RETURNING token_hash, MAX(expires, COALESCE(abs_expires, 0)) AS ends").bind(account),
-  ]);
+  ];
+  const rs = await db.batch(reading ? [...all, reading] : all).catch((e) => {
+    // (a site whose migrations aren't that far has no such grants: the sessions end all the same)
+    if (reading && /no such (table|column)/i.test(String((e as Error)?.message))) return db.batch(all);
+    throw e;
+  });
+  if (rs[4]) await readingEnded(env as HostDriveEnv, (rs[4] as D1Result<{ volume: string }>).results ?? []);
   return ((rs[3] as D1Result<{ token_hash: string; ends: number }>).results ?? []).map((r) => ({ session: r.token_hash, ends: Number(r.ends) }));
 }
 
@@ -1057,7 +1064,7 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
   } catch {
     // (the hook's own failure, never a reason to leave an account enabled)
   }
-  await sessionsEnded(env, account, await endAllSessions(env.SHARE_DB!, account, "disabled", true), before);
+  await sessionsEnded(env, account, await endAllSessions(env, account, "disabled", true), before);
   // (and its hosts' own links: a disabled account's relay tokens admit nothing)
   await endHostRelay(env, account, "this account was disabled");
 }
@@ -2191,7 +2198,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     } catch {
       return err(503, "signing out didn't finish; try again");
     }
-    await sessionsEnded(env, s.id, await endAllSessions(env.SHARE_DB, s.id, "everywhere"), before);
+    await sessionsEnded(env, s.id, await endAllSessions(env, s.id, "everywhere"), before);
     ctx.waitUntil(drainRevokes(env, 25, 6000));
     return json({ ok: true }, 200, { "set-cookie": cookie(SESSION, "", 0) });
   }
