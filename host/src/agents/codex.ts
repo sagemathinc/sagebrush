@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
-import { type Commands, commandsNow, holdCommands } from "./left.ts";
+import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
@@ -202,7 +202,7 @@ export class CodexDriver {
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false, before: new Map(),
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false, before: programNow(p.pid),
       mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });

@@ -3,6 +3,7 @@
 // its own profile and session) against the real /api/cloud/v1 and key chain in Miniflare:
 //   - the first browser: set up without a question, its recovery sheet once, then "saved"; neither the code nor a secret key in
 //     this browser's storage or on a channel, and no passphrase's key made;
+//   - its second tab: what is chosen there while the first asks something says where to answer;
 //   - a second one: nothing is answered before Show code; wrong digits add nothing; the right ones, typed in the first and
 //     confirmed in the second, do, and its files are there; after a reload it opens without a question;
 //   - removed from the first, whose last step fails: said there, over a reload, and finished with Try again; the second says
@@ -67,7 +68,7 @@ try {
   };
   const title = (P, t, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(t)}`, ms).catch(async (e) => { throw new Error(`no dialog ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), await P.ev("location.href"), P.errors.slice(-3)])}: ${e.message}`); });
   const text = (P) => P.ev(`${DLG}?.innerText ?? null`);
-  const has = (P, t, ms = 30000) => P.until(`(${DLG}?.innerText ?? "").includes(${J(t)})`, ms).catch(async (e) => { throw new Error(`no ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
+  const has = (P, t, ms = 30000) => P.until(`(${DLG}?.innerText ?? "").includes(${J(t)})`, ms).catch(async (e) => { throw new Error(`the dialog doesn't say ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), P.errors.slice(-3)])}: ${e.message}`); });
   const press = (P, label) => P.ev(`(() => { const b = [...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}); if (!b) throw new Error("no button ${label} in " + ${DLG}.innerText); b.click(); return true; })()`);
   const type = async (P, value) => { await P.until(`!!${DLG}?.querySelector("input:not([type=checkbox])")`, 30000); return P.ev(`(() => { const i = ${DLG}.querySelector("input:not([type=checkbox])"); i.value = ${J(value)}; return true; })()`); };
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
@@ -149,6 +150,25 @@ try {
     ok(!all.toLowerCase().replace(/[^a-z0-9]/g, "").includes(bare) && /CryptoKey\(private, extractable false\)/.test(all) && !/extractable true\)/.test(all.replace(/CryptoKey\(public, extractable true\)/g, "")), "a: the code isn't kept here, and the private keys can't be read out", all.slice(-600));
   }
 
+  // ---- another tab of the same browser, while the first one asks
+  {
+    const a1 = await tab(0), open = async (P) => { await P.until(`!!document.querySelector("#acctslot .sbacct-btn")`); if (!(await menu(P, "Browsers and recovery…"))) throw new Error("no Browsers and recovery… in the menu"); };
+    await saved(a1);
+    await open(a);
+    await has(a, "These can open your files");
+    await open(a1);
+    await has(a1, "Answer it there first");
+    const said = await text(a1);
+    await press(a1, "Close");
+    await gone(a1);
+    await press(a, "Close");
+    await gone(a);
+    await open(a1);
+    ok(/in another Sagebrush tab/.test(said) && (await has(a1, "These can open your files").then(() => true, () => false)), "a: what is chosen in one tab while another asks something: told where to answer; after that it opens", { said, now: await text(a1) });
+    await press(a1, "Close");
+    await a1.send("Page.close");
+  }
+
   // ---- a second browser, approved from the first
   const approveFrom = async (from, to, wrongFirst = false) => {
     await title(to, "Approve this browser");
@@ -212,9 +232,11 @@ try {
   ok(await menu(a, "Browsers and recovery…"), "a: the account's menu has the list of browsers");
   await a.until(`(${DLG}?.querySelectorAll(".mfk-row").length ?? 0) === 2`, 30000);
   const rows = await a.ev(`[...${DLG}.querySelectorAll(".mfk-row")].map((r) => r.innerText.replace(/\\s+/g, " "))`);
-  ok(/this browser/.test(rows[0]) && !/Remove/.test(rows[0]) && /Remove/.test(rows[1]) && rows.every((r) => /added .*20\d\d/.test(r)), "a: both browsers, each with its date; the other can be removed", rows);
+  ok(/this browser/.test(rows[0]) && !/Remove/.test(rows[0]) && /Remove/.test(rows[1]) && rows.every((r) => /added .*20\d\d.*\d:\d\d/.test(r)), "a: both browsers, each with when it was added, to the minute; the other can be removed", rows);
   await press(a, "Remove");
   await a.until(`/^Remove “/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`);
+  const which = (await text(a)).replace(/\s+/g, " "), added = /added (.*\d:\d\d)/.exec(rows[1])?.[1];
+  ok(!!added && which.includes(`Added ${added}`), "a: …and which one it is, again, before it is removed", { which, added });
   await press(a, "Remove");
   await has(a, "Keep this page open until removing the browser is finished", 40000);
   ok(await a.ev(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`), "a: a removal whose last step fails asks to keep the page open, and the browser asks too if it's closed");
@@ -379,6 +401,7 @@ try {
     return { cloud: (await inCloud()) === before, first: await get(P, "/first.txt"), place: await P.ev(PLACE) };
   };
   const c1 = await tab(2), under = [await waits(c), await waits(c1)];
+  ok((await text(c1)) === null, "c: (its other tab, where nobody chose anything, says nothing of it)", await text(c1));
   // (the page reloaded at the sheet: the list all the same; the code, which nobody saved, is asked for after)
   // (behind its other tab first, which looks for browsers that wait meanwhile: b asks to be approved. Then behind a page that
   //  isn't Sagebrush's: asked once it's looked at)
@@ -443,6 +466,8 @@ try {
   const back = [await waits(c), await unsaid(c)];
   ok(back[0].cloud && back[0].first === null && /not syncing yet/.test(back[0].place?.text) && back[1] === 1, "c: the page reloaded before it was said, its localStorage full: asked again, nothing opened or sent", back);
   await c.ev(`(Object.keys(localStorage).filter((k) => k.startsWith("full-")).forEach((k) => localStorage.removeItem(k)), true)`);
+  const dated = await c.ev(`[...${DLG}.querySelectorAll(".mfk-tick")].map((x) => x.innerText.replace(/\\s+/g, " "))`);
+  ok(dated.length > 0 && dated.every((x) => /added .*20\d\d.*\d:\d\d/.test(x)) && /This browser stays/.test(await text(c)), "c: each of the others with when it was added, to the minute; and that this browser isn't one of them", dated);
   await c.ev(`(${DLG}.querySelectorAll("input[type=checkbox]").forEach((x) => { x.checked = true; }), true)`);
   origins[2].refuse((method, url) => method === "PUT" && url.includes("/volume-key/"));
   await press(c, "Remove the ticked ones");
