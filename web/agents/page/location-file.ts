@@ -833,7 +833,9 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   };
   h.release = async () => {
     if (shownAsIs) { await shownAsIs.dispose(); doc.dispose(); letGo(); return { ok: true }; }
-    const no = await notHere();
+    // (only a board is waited for: a text's close has begun by the time this returns, so what happens to its place in the
+    //  same moment, its host forgotten say, finds it closing)
+    const no = bd ? await notHere() : null;
     if (no) return { ok: false, why: no };
     // (no edits while it closes; the newest text written, or kept as a copy beside it; if neither, it stays, its text
     //  downloadable)
