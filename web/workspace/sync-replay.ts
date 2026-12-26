@@ -681,8 +681,10 @@ async function drive(w: Workspace, ns: string): Promise<void> {
         throw e;
       }
       if (e instanceof Changed && (m.again ?? 0) < PLAN_AGAIN) {
-        // (nothing of it was visible: the plan dropped, and from its pass again, under the same deadline and pause)
-        await setMarker(w, ns, m.rid, (x) => ({ ...x, phase: "pass", pos: undefined, vi: undefined, rev0: undefined, settled: [], again: (x.again ?? 0) + 1 }), true);
+        // (nothing of it was visible: the plan dropped, and from its pass again, under the same deadline and pause, which this
+        // step's time counts towards; the sender still held; what the dropped plan read isn't the new one's)
+        const dt = Date.now() - t0;
+        await setMarker(w, ns, m.rid, (x) => ({ ...x, phase: "pass", pos: undefined, vi: undefined, rev0: undefined, settled: [], closure: undefined, validation: undefined, again: (x.again ?? 0) + 1, times: { ...x.times, [m!.phase]: (x.times?.[m!.phase] ?? 0) + dt, pause: (x.times?.pause ?? 0) + dt } }), true, true);
         continue;
       }
       const failed = e instanceof Cap ? e.message : undefined;
@@ -703,8 +705,9 @@ async function drive(w: Workspace, ns: string): Promise<void> {
   }
 }
 
-/** The marker changed (if still `rid`'s); `dropPlan`: an unpublished plan dropped with it (nothing visible changes). */
-async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) => Marker, dropPlan: boolean) {
+/** The marker changed (if still `rid`'s); `dropPlan`: an unpublished plan dropped with it (nothing visible changes), and the
+ * sender goes on, unless another plan comes at once (`held`). */
+async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) => Marker, dropPlan: boolean, held = false) {
   await inTx(w.ws, ["entries", META], "readwrite", async (tx) => {
     const meta = tx.objectStore(META), m = (await req(meta.get(markerKey(ns)))) as Marker | undefined;
     if (!m || m.rid !== rid) return;
@@ -718,7 +721,7 @@ async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) =
         st.delete(queueKey(rid));
         st.put({ path: RW, rid, kind: "reserved", published: false, rev: rec.rev + 1, n: 0, fails: 0, at: rec.at } satisfies ERecord);
       }
-      SENDER_HOLD.delete(ns);
+      if (!held) SENDER_HOLD.delete(ns);
     }
   });
 }
@@ -727,7 +730,7 @@ async function setMarker(w: Workspace, ns: string, rid: string, f: (m: Marker) =
 async function restart(w: Workspace, ns: string, m: Marker): Promise<Marker> {
   const now = Date.now();
   const pre = beforePublication(m.phase);
-  const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, failed: undefined, fails: 0, again: undefined, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
+  const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, ...(pre ? { closure: undefined, validation: undefined } : {}), failed: undefined, fails: 0, again: undefined, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
   await inTx(w.ws, META, "readwrite", async (tx) => { tx.objectStore(META).put(n, markerKey(ns)); });
   return n;
 }

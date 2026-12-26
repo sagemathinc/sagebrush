@@ -898,13 +898,27 @@ async function frozenRevision() {
   const moved = (w, ns) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(rev++, `sync:${ns}:intentRev`); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
   {
     const { a, o } = await swap();
-    W.REPLAY.before = once("validate", () => moved(a.w, a.ns));
+    const first = once("validate", () => moved(a.w, a.ns)), second = [];
+    W.REPLAY.before = async (p, m) => { if (p === "pass" && m.again) second.push([W.SENDER_HOLD.has(a.ns), m.closure ?? null, m.validation ?? null]); await first(p, m); };
     let err;
     try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; }
     W.REPLAY.before = null;
     await oneTransactionView(o.w, o.ns, o.gp, [...new Set((await raw(o.w.ws, "syncIndex")).map((r) => r.id))]);
     check(!err && !(await W.replayOf(a.w, a.ns)) && J(await tree(a.w)) === J(await tree(o.w)), `a changed intent revision at publication, once: planned again, completed, equal to the oracle (${err?.message?.slice(0, 80) ?? "no error"})`);
+    check(second.length > 0 && J(second[0]) === J([true, null, null]), `…the sender paused from the one plan to the next, which begins with nothing read: ${J(second[0])}`);
     check(!W.SENDER_HOLD.has(a.ns), "…the sender's pause released");
+    a.w.close(); o.w.close();
+  }
+  {
+    // (the time of the plan dropped counts towards the pause)
+    const { a, o } = await swap(), pauseMs = W.D11.pauseMs, first = once("validate", () => moved(a.w, a.ns));
+    let slow = true, err;
+    W.D11.pauseMs = 1000;
+    W.REPLAY.before = first;
+    W.REPLAY.cut = (p) => { if (p !== "validate" || !slow) return; slow = false; for (const t = Date.now(); Date.now() - t < 1100; ); };
+    try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; } finally { W.REPLAY.before = null; W.REPLAY.cut = null; W.D11.pauseMs = pauseMs; }
+    const m = await W.replayOf(a.w, a.ns);
+    check(!slow && err instanceof W.ReplayHalted && /than its pause/.test(m?.failed ?? ""), `a changed intent revision after a validation as long as the pause: stopped, said (${J([slow, m?.failed?.slice(0, 70), m?.times])})`);
     a.w.close(); o.w.close();
   }
   // (…changed every time: the replay stable, said; nothing visible changed)
@@ -923,9 +937,11 @@ async function frozenRevision() {
   check(again instanceof W.ReplayHalted, "…held: the same page doesn't try again");
   // (a reload tries once more: inputs steady now, it completes)
   W.REPLAY.reload();
-  await W.runReplay(a.w, a.ns);
+  let fresh;
+  W.REPLAY.before = async (p, m) => { if (p === "pass") fresh ??= [m.closure ?? null, m.validation ?? null]; };
+  try { await W.runReplay(a.w, a.ns); } finally { W.REPLAY.before = null; }
   await oneTransactionView(o.w, o.ns, o.gp, [...new Set((await raw(o.w.ws, "syncIndex")).map((r) => r.id))]);
-  check(J(await tree(a.w)) === J(await tree(o.w)), "…a reload: tried once more, completed, equal to the oracle");
+  check(J(await tree(a.w)) === J(await tree(o.w)) && J(fresh) === J([null, null]), `…a reload: tried once more, with nothing of the plans before counted, completed, equal to the oracle (${J(fresh)})`);
   a.w.close(); o.w.close();
 }
 
