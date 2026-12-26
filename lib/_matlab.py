@@ -14175,7 +14175,7 @@ def _even_steps(h):
 
 def _spline_slopes(x, y, dense=None):
     """the not-a-knot cubic spline's first derivatives (dense(), when given, is called before a
-    dense solve, to admit its work; True for lib/_matlab_numeric._Wide numbers, which never need one)"""
+    dense solve, to admit its work; True for lib/_matlab_numeric_more._Wide numbers, which never need one)"""
     n = len(x)
     if n == 2:
         s = (y[1] - y[0]) / (x[1] - x[0])

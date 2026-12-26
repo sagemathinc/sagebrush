@@ -77,6 +77,7 @@ test("interpolation with points or values far from 1", () => {
 
 test("normest, rref and linprog", () => {
   checks([
+    ["[a, k] = normest(zeros(0, 3));", "a == 0 && k == 0 && normest(zeros(3, 0)) == 0 && normest(sparse(0, 3)) == 0"],
     // (the start vector of ones belongs to the smaller singular value)
     ["", "near(normest([1 -.999;-.999 1]), 1.999, 1e-6)"],
     ["", "near(normest(sparse([1 -.999;-.999 1])), 1.999, 1e-6)"],
@@ -141,6 +142,9 @@ test("cubic interpolation whose slopes or their products leave the range", () =>
     ["", "near(spline([0 1 2], [0 1 4], [1e150 -1e150]), [1e300 1e300], 1e-13)"],
     ["", "near(spline([0 1 2] * 1e300, [0 1 4;0 1i 4i], [5e299 3e300]), [.25 9;.25i 9i], 1e-13)"],
     ["", "interp1(single([-3e38 3e38]), single([0 4]), single(0)) == 2 && interp1(single([0 1]), single([-3e38 3e38]), single(.5)) == 0"],
+    // (each part by itself: the middle of -3e38 and 3e38 is 0, and an end beyond single's range is Inf beside the other part)
+    ["f = @(x, a, q) interp1(x, single(complex(a, [1 2])), q, 'linear', 'extrap');", "isequal(f([0 2], [-3e38 3e38], 1), single(1.5i)) && isequal(f([0 2], [-3e38 3e38], 4), complex(Inf, 3))"],
+    ["", "isequal(f([0 1e-10], [0 3e38], 5e-11), complex(single(3e38) / 2, 1.5))"],
     ["", "isequal([interp1([-1e308 0], [0 1], 1e308, 'linear', 'extrap') interp1([-1e308 -5e307 1e308], [0 1 4], 0, 'linear')], [2 2])"],
   ]);
 });

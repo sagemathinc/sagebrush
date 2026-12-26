@@ -2205,6 +2205,9 @@ def _normest_b(nargout, S, tol=None):
         r = _normest_b(2, _m._box(_m._farr(S)), tol)
         r[0] = _m._finish(np.array([[r[0]]]), "single")
         return r if nargout > 1 else r[0]
+    d = _m._dims(S)
+    if 0 in d or type(S) is Sparse and not S.pr.size:
+        return [0.0, 0.0] if nargout > 1 else 0.0
     k = _m._extreme(_fvals(S).reshape((-1, 1)) if type(S) is Sparse else _m._farr(S))
     if k:
         # (values near the ends of the range: S times a power of two, exactly, and the estimate scaled back)
@@ -2213,10 +2216,7 @@ def _normest_b(nargout, S, tol=None):
         r[0] = float(_m._scale2(np.array([r[0]]), -k)[0])
         return r if nargout > 1 else r[0]
     tol = 1e-6 if tol is None else float(_m._scalar(tol))
-    d = _m._dims(S)
     n = d[1] if len(d) == 2 else int(np.prod(d[1:]))
-    if n == 0 or (type(S) is Sparse and not S.pr.size):
-        return [0.0, 0.0] if nargout > 1 else 0.0
     St = _m.ctranspose(S)
 
     def mul(M, v):
