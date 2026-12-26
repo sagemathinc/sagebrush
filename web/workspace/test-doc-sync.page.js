@@ -200,9 +200,9 @@ T.resetDebt = () => { if (T.debtKeep) Object.assign(N.SYNC_DEBT, T.debtKeep); re
 // ---- a DocSync of its own over a deferred link (no server): each request of the notebook `only` waits until the test
 // answers it (fakeAnswer); any other notebook's is answered `busy` at once.  Lets a case answer a pull, drop the
 // connection while a request waits, or kick during a flight, deterministically
-T.fakeStart = async (account, only, retryMs = 60_000) => {
+T.fakeStart = async (account, only) => {
   const owner = await P.accountHash(account);
-  T.fake = { q: [], sent: [], only, owner, ds: new DS.DocSync({ retryMs, askMs: 60_000 }) };
+  T.fake = { q: [], sent: [], only, owner, ds: new DS.DocSync({ retryMs: 60_000, askMs: 60_000 }) };
   T.fake.link = {
     owner,
     reserve: () => ++T.req,
@@ -216,6 +216,26 @@ T.fakeStart = async (account, only, retryMs = 60_000) => {
 };
 T.fakeConnect = () => { void T.fake.ds.connected(T.fake.link); return true; };
 T.fakeKick = () => { T.fake.ds.kick(T.fake.only); return true; };
+/** From here on a hold of `ms` ends only by fakeHoldsEnd, however long the test takes: its timer isn't started. */
+T.fakeHolds = (ms) => {
+  const real = globalThis.setTimeout;
+  T.fake.timers = [];
+  T.fake.holdsBack = () => { globalThis.setTimeout = real; };
+  globalThis.setTimeout = (f, after, ...more) => (after === ms ? (T.fake.timers.push(f), 0) : real(f, after, ...more));
+  return true;
+};
+/** Every such timer runs out now; then a moment for what follows. How many there were. */
+T.fakeHoldsEnd = async () => {
+  T.fake.holdsBack();
+  for (const f of T.fake.timers) f();
+  await new Promise((r) => setTimeout(r, 300));
+  return T.fake.timers.length;
+};
+/** Whether the notebook is held, waited for up to `ms`. */
+T.fakeHeld = async (ms = 5000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) if (T.fakeState().held) return true;
+  return false;
+};
 /** The next waiting request of type `t` (its message), or null after `ms`. */
 T.fakeWait = async (t, ms = 5000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) {

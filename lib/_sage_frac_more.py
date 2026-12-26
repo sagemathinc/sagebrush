@@ -107,7 +107,7 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div, _is_fraction, _nested
+    from _sage_mpoly import MPolynomial, _sa, _gcd_shown, _exact_div, _is_fraction, _nested, _ring_kind
     # as Sage: the gcd cancelled (over ZZ with its content, over a
     # field without constants: 3*x/(6*x*y) is 3/(6*y) in
     # Frac(QQ[x, y]), 1/(2*y) in Frac(ZZ[x, y])), and a unit
@@ -133,8 +133,9 @@ def mfraction_reduce(num, den):
             return A(v.numerator()) // A(v.denominator()) if _is_fraction(v) else A(v)
         num, den = (MPolynomial(R, {e: whole(v) for e, v in f._d.items()}) for f in (num, den))
     # (over SR nothing is cancelled, as Sage: t/t stays; the remainders of a
-    # gcd need to know which expressions are 0, and may never end)
-    g = R.one() if sr else _gcd_shown(num, den)
+    # gcd need to know which expressions are 0, and may never end; nor over a
+    # real or complex field: x*y/(2.0*x) stays, rounded remainders have no gcd)
+    g = R.one() if sr or _ring_kind(R._base) in ("real", "complex") else _gcd_shown(num, den)
     if (g != 1) if zz else not g.is_constant():
         num, den = _exact_div(num, g), _exact_div(den, g)
     if own and not own[1]:

@@ -234,7 +234,7 @@
       }
     ],
     "differs": [
-      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+      "Uses sparse column elimination. Rounding can differ. Where rounding decides between equal pivots, the system is solved but L, U, perm_r and nnz are refused. Such a matrix is always reported if it is exactly singular; SciPy returns very large numbers for some. Refuses irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
@@ -318,6 +318,27 @@
     "upstream_version": "SciPy 1.18.1"
   },
   {
+    "name": "scipy.sparse.linalg.spsolve_triangular",
+    "kind": "function",
+    "signature": "(A, b, lower=True, overwrite_A=False, overwrite_b=False, unit_diagonal=False)",
+    "summary": "Solve a sparse triangular system with one or more right hand sides.",
+    "doc": "A is lower triangular, or upper triangular with lower=False, in CSR or CSC format. With unit_diagonal=True the diagonal is taken to be 1 whatever is stored there. A zero on the diagonal raises LinAlgError.",
+    "examples": [
+      {
+        "code": "from scipy.sparse import csr_array\nfrom scipy.sparse.linalg import spsolve_triangular\nspsolve_triangular(csr_array([[2., 0.], [1., 4.]]), np.array([2., 9.]))",
+        "expected": "array([1., 2.])\n"
+      }
+    ],
+    "differs": [
+      "A matrix with nonzero entries in the other triangle raises LinAlgError, as SciPy documents. SciPy 1.18.1 returns numbers that solve neither triangle. b and A are never overwritten."
+    ],
+    "status": "partial",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
     "name": "scipy.sparse.linalg.SuperLU",
     "kind": "class",
     "signature": "",
@@ -329,7 +350,7 @@
       }
     ],
     "differs": [
-      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+      "Uses sparse column elimination. Rounding can differ. Where rounding decides between equal pivots, the system is solved but L, U, perm_r and nnz are refused. Such a matrix is always reported if it is exactly singular; SciPy returns very large numbers for some. Refuses irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -346,7 +367,7 @@
       }
     ],
     "differs": [
-      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+      "Uses sparse column elimination. Rounding can differ. Where rounding decides between equal pivots, the system is solved but L, U, perm_r and nnz are refused. Such a matrix is always reported if it is exactly singular; SciPy returns very large numbers for some. Refuses irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"
@@ -363,7 +384,7 @@
       }
     ],
     "differs": [
-      "Uses sparse column elimination. Rounding can differ. Refuses sensitive pivot ties, irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
+      "Uses sparse column elimination. Rounding can differ. Where rounding decides between equal pivots, the system is solved but L, U, perm_r and nnz are refused. Such a matrix is always reported if it is exactly singular; SciPy returns very large numbers for some. Refuses irregular supernode storage counts, general multiple minimum degree graphs and some expert options."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1"

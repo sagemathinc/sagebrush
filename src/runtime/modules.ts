@@ -576,6 +576,8 @@ export function importStar(m: any, g: any) {
     const d = getattr(m, "__dict__", null);
     if (d === null) raise(T.ImportError, "from-import-* object has no __dict__ and no __all__");
     names = O.toArray(d).filter((k: any) => typeof k === "string" && !k.startsWith("_") && !k.startsWith("$"));
+    // (a session's names not loaded yet too, each loaded here; into the session itself, nothing to do)
+    if (realGlobals(g) !== m) names.push(...Ty.lazyUnloaded(m).filter((k) => !k.startsWith("_")));
   }
   for (const k of names) {
     if (typeof k !== "string") raise(T.TypeError, `Item in ${m.__name__}.__all__ must be str, not ${typeName(k)}`);
