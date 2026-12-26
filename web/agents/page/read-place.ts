@@ -2,6 +2,7 @@
 // chat shown again is where it was left. At its end when left, or never left: its end.
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat, READ_PLACES } from "../../workspace/hostlink/sign-out";
 import { $ } from "./dom";
+import { openAgain, openedIn, shutIn } from "./fold-code";
 import { drawnChat, drawnPart, renderedEntries, renderedNode, scrollToEnd } from "./render";
 import { session } from "./session";
 import { uiNext } from "./ui-flag";
@@ -91,7 +92,7 @@ export function placeCame(id: string) {
 }
 
 /** A chat is gone from this browser: its place too. */
-export function forgetPlace(id: string) { places.delete(id); if (part?.id === id) part = null; }
+export function forgetPlace(id: string) { places.delete(id); shutIn((x) => x === id); if (part?.id === id) part = null; }
 
 /** (the heights of the log and of what's drawn in it: a chat held stays at its place, one drawn while hidden goes there) */
 const sizes = typeof ResizeObserver === "undefined" || !uiNext() ? null : new ResizeObserver(() => {
@@ -106,7 +107,12 @@ export function mountReadPlaces() {
   if (!uiNext()) return;
   try {
     const l: unknown = JSON.parse(sessionStorage.getItem(READ_PLACES) ?? "[]");
-    if (Array.isArray(l)) for (const x of l.slice(-MOST)) if (typeof x?.[0] === "string" && typeof x[1]?.entry === "string" && Number.isFinite(x[1].off)) places.set(x[0], { entry: x[1].entry, off: x[1].off });
+    if (Array.isArray(l)) for (const x of l.slice(-2 * MOST)) {
+      if (typeof x?.[0] !== "string") continue;
+      if (typeof x[1]?.entry === "string" && Number.isFinite(x[1].off)) places.set(x[0], { entry: x[1].entry, off: x[1].off });
+      // (the long code blocks opened in it: the place is one with them open)
+      else if (Array.isArray(x[1]?.open)) openAgain(x[0], x[1].open);
+    }
   } catch { /* (no storage: each chat opens at its end) */ }
   const log = $("#log");
   for (const x of [log, ...log.children]) watchSize(x);
@@ -124,9 +130,9 @@ export function mountReadPlaces() {
     timer = window.setTimeout(keepPlace, 150);
   }, { passive: true });
   // (a sign-out, here or in another tab: nothing of the hosts' chats stays)
-  addEventListener(HOSTS_FORGOTTEN, () => { for (const id of [...places.keys()]) if (isHostChat(id) || isNewHostChat(id)) places.delete(id); part = null; });
+  addEventListener(HOSTS_FORGOTTEN, () => { const theirs = (id: string) => isHostChat(id) || isNewHostChat(id); for (const id of [...places.keys()]) if (theirs(id)) places.delete(id); shutIn(theirs); part = null; });
   addEventListener("pagehide", () => {
     keepPlace();
-    try { sessionStorage.setItem(READ_PLACES, JSON.stringify([...places])); } catch { /* (as above) */ }
+    try { sessionStorage.setItem(READ_PLACES, JSON.stringify([...places, ...openedIn()])); } catch { /* (as above) */ }
   });
 }
