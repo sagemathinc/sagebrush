@@ -370,7 +370,7 @@ test("whichever way a call was made, nothing that is left of it has a value its 
   const mk = "mk <- function(x, ...) { k <<- function() x; x <- 0; 1 }; big <- function() numeric(5000); ";
   const ways = {
     "do.call, a Run": "do.call(run_noted, list(mk, big()))", "do.call": "do.call(mk, list(big()))", "do.call by name": "do.call('mk', list(x = big()))",
-    "a list": "do.call('mk', list(list(1, big())))", "a function's variable": "do.call('mk', list((function(b) function() 1)(big())))",
+    "a list": "do.call('mk', list(list(1, big())))", "a function's variable": "do.call('mk', list((function(b) { b; function() 1 })(big())))",
     "`...`, a Run": "(function(...) run_named(mk, ...))(big())", "`...`": "(function(...) mk(...))(big())", "`...`, a Run in it": "(function(...) run_noted(mk, ...))(big())",
     lapply: "lapply(list(big()), mk)", "a further argument": "sapply(1, function(i, x) mk(x), x = big())", "a further argument itself": "sapply(1, function(i, x) { k <<- function() x; x <- 0; 1 }, x = big())",
     Map: "Map(mk, list(big()))", Reduce: "Reduce(function(x, y) mk(x), list(big(), 1))", "an error": "caught(do.call(run_noted, list(function(x) { k <<- function() x; x <- 0; stop('e') }, big())))",
@@ -402,6 +402,7 @@ test("a call that has ended still has its number of arguments, and shows itself 
     [mk + "f <- lapply(list(numeric(5000)), mk)[[1]]; f()", "Error in FUN(X[[i]], ...) : late\nCalls: f\n"],
     [mk + "f <- run_noted(mk, numeric(5000)); f()", "Error in run_noted(mk, numeric(5000)) : late\nCalls: f\n"],
     [mk + "f <- run_named(mk, numeric(5000)); f()", "Error in f : late\n"],
+    [mk + "f <- do.call('run_named', list(mk, c(1, 2, 3))); f()", "Error in f : late\n"],
     [mk + "f <- do.call('mk', list(numeric(5000))); f()", gone],
     [mk + "f <- do.call('mk', list(numeric(5000))); tryCatch(f(), error = function(e) conditionMessage(e))", '[1] "late"\n'],
     // (an error on its way shows the call as it was)
@@ -433,6 +434,10 @@ test("the check of a method sees what was written, however the call came to its 
     [f + g + show("lapply(list(probed()), g, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
     [f + show("do.call(f, list(x = probed(), beta = 2))"), ["x=value a b", "beta=value 2"]],
     ["h <- function(a, ...) kinds(...); " + show("do.call(h, list(1, probed(), 2))"), ["=value a b", "=value 2"]],
+    // (do.call() while an lapply() runs; the code of on.exit(); a function called back from within)
+    [f + show("lapply(list(1), function(i) do.call(f, list(probed(), 2)))[[1]]"), ["=value a b", "=value 2"]],
+    ["f <- function(...) { on.exit(cat(kinds(...), sep = '\\n')); NULL }; invisible(lapply(list(probed()), f, beta = 1 + 1))", ["=call X[[i]]", "beta=call 1 + 1"]],
+    ["f <- function(...) call_by(function() kinds(...)); " + show("lapply(list(probed()), f, beta = 1 + 1)[[1]]"), ["=call X[[i]]", "beta=call 1 + 1"]],
     // (a Run, whose own call is another: the values it gave)
     [show("run_named(kinds, probed(), 2)"), ["=value a b", "=value 2"]],
     // (a generic that evaluates its arguments itself and hands on the values)
