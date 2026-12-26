@@ -1,0 +1,82 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== groupby rows as tuples
+[10]
+== unique rows
+[('x', nan)]
+== value_counts rows
+[5]
+== rank
+[1.0, 2.0, 3.0]
+== category codes
+[0, 0]
+== category count
+1
+== groupby itself
+[2]
+== mixed: unique
+5
+== mixed: value_counts
+[2, 2, 2, 1, 1]
+== complex parts
+2
+== None and NaN apart
+2
+== frozensets
+2
+== numpy's NaN
+2
+== None, NaN and NaT
+4
+lists unique TypeError
+lists groupby column TypeError
+lists groupby Series TypeError
+lists category TypeError
+lists Categorical TypeError
+lists get_dummies TypeError
+dicts unique TypeError
+dicts groupby column TypeError
+dicts groupby Series TypeError
+dicts category TypeError
+dicts Categorical TypeError
+dicts get_dummies TypeError
+tuples with lists unique TypeError
+tuples with lists groupby column TypeError
+tuples with lists groupby Series TypeError
+tuples with lists category TypeError
+tuples with lists Categorical TypeError
+tuples with lists get_dummies TypeError
+sets unique TypeError
+sets groupby column TypeError
+sets groupby Series TypeError
+sets category TypeError
+sets Categorical TypeError
+sets get_dummies TypeError
+a list among others unique TypeError
+a list among others groupby column TypeError
+a list among others groupby Series TypeError
+a list among others category TypeError
+a list among others Categorical TypeError
+a list among others get_dummies TypeError
+NaN beside a list unique TypeError
+NaN beside a list groupby column TypeError
+NaN beside a list groupby Series TypeError
+NaN beside a list category TypeError
+NaN beside a list Categorical TypeError
+NaN beside a list get_dummies TypeError

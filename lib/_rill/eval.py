@@ -210,7 +210,8 @@ class NotSupported(Exception):
 
 
 class _LoopJump(Exception):
-    """A break or next crossing a builtin's nested evaluation of a lazy argument."""
+    """A break or next crossing a builtin's nested evaluation of a lazy argument.  at: its loop's place, if found."""
+    at = None
 
     def __init__(self, call, scope, state=None):
         self.call = call
@@ -242,16 +243,18 @@ class Session:
     """One Rill session: its global variables, options and pending warnings."""
 
     def __init__(self, write_out, write_err):
-        from . import base
+        from . import base, parts
         self.globals = {}
         self.builtins = base.BUILTINS
-        self.values = base.VALUES
+        self.values = parts.table(base.VALUES, parts.OBJECTS)
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
-        # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods)
+        # (packages.py: the packages library() attached, newest first; the loaded ones' exports; their S3 methods and
+        # the parts', parts/)
         self.attached = []
         self.namespaces = {}
-        self.s3_methods = {}
+        self.s3_methods = dict(parts.METHODS)
+        self.s3_generics = parts.generics(self.s3_methods)  # (the functions one of them may be for)
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
@@ -269,6 +272,8 @@ class Session:
         # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
         # evaluated, which with() reads for R's frames)
         self.stacks = []
+        # (the levels of `stacks` that adapt.py began)
+        self.asked = set()
         # (the evaluator depth, len(stacks), at which each closure-in-R builtin's body began, innermost last)
         self._bodies = []
         # (the SYNTAX_CALLS names ever bound outside base, in any frame, with() environment or the global one)
@@ -460,6 +465,9 @@ class Session:
                             if e.items:
                                 raise NotSupported("a function's formal arguments as a value (a pairlist)")
                             val, self.visible, mode = NULL, True, "return"
+                        elif isinstance(e, Callback):
+                            # (a part's generator, as a method of `$` or as a step of a replacement)
+                            mode, expr, val = self._resume(e, None, konts)
                         else:
                             raise NotSupported("evaluating this kind of value")
                         continue
@@ -568,6 +576,9 @@ class Session:
                         # (x$name: only x is evaluated; the name is the field's, never a variable)
                         _, e, f = k
                         val = self._apply(f, e, [(None, val)])
+                        if isinstance(val, Callback):
+                            expr, mode = val, "eval"
+                            continue
                     elif kind == "repl":
                         _, e, st = k
                         step, st = self._replace(e, st, val, konts)
@@ -613,12 +624,13 @@ class Session:
                         k = konts[i]
                         if (k[0] in ("closure", "closure_exit") and k[1] is jump.frame
                                 or k[0] == "environment" and k[4] is jump.frame):
-                            mode, expr, val = self._transfer(jump, i, None, konts)
+                            k = None
                             break
                     else:
                         if self._eval_level == 1:
                             raise RError("no function to return from, jumping to top level")
-                        raise
+                        i, k = 0, False
+                    mode, expr, val = self._transfer(jump, i, k, konts)
                 except RError as err:
                     if self.scopes:
                         err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
@@ -631,6 +643,10 @@ class Session:
                             stop, handler = i, k[1]
                             break
                     mode, expr, val = self._transfer(err, stop, handler, konts)
+                except _LoopJump as jump:
+                    level, i = jump.at or (0, 0)
+                    k = level == len(self.stacks) and konts[i]
+                    mode, expr, val = self._transfer(jump, k and i, k, konts)
         finally:
             self._discard(konts, 0)
             self.frame = frame0
@@ -720,8 +736,12 @@ class Session:
         formals = definition[0][1].items
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
+            for tag, a in actuals:
+                if a is MISSING and tag:
+                    from .adapt import match_empty
+                    match = match_empty
             try:
-                plan = match(matching_call, closure.signature, None, multiline=True)
+                plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
                 err.call = call
                 raise
@@ -915,6 +935,8 @@ class Session:
                 return "eval", expr, None
             self.frame = caller
             self.depth -= 1
+        if handler is False:
+            raise signal
         if isinstance(signal, _ReturnJump):
             self.visible = signal.visible
             return "return", None, signal.value
@@ -942,11 +964,14 @@ class Session:
         self.depth -= 1
 
     def _call_context(self, err, konts):
+        # (one from an evaluation inside this one had its call, or none, found there)
+        fresh = err.scipen is None
         err.contextualized = True
-        err.scipen = self.options["scipen"]
+        if fresh:
+            err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
-        if err.call is None and self.frame is not None:
+        if fresh and err.call is None and self.frame is not None:
             err.call = self.frame.call
         frames = []
         for k in konts:
@@ -1075,7 +1100,8 @@ class Session:
             while isinstance(t, Lang):
                 if not isinstance(t.fn, Sym) or not t.args:
                     raise NotSupported("this replacement target")
-                levels.append(t)
+                a = self._expand_dots(t.args)
+                levels.append(t if a is t.args else Lang(t.fn, a))
                 t = t.args[0][1]
             if isinstance(t, Sym):
                 var = t.name
@@ -1113,7 +1139,10 @@ class Session:
                   "steps": steps, "cur": None, "pending": [], "args": [], "at": None}
         else:
             k, j = st["at"]
-            st["args"].append((st["levels"][k].args[j][0], val))
+            if j is None:
+                self._replaced(st, val)
+            else:
+                st["args"].append((st["levels"][k].args[j][0], val))
         while True:
             nxt = self._repl_next(st)
             if nxt is not None:
@@ -1123,10 +1152,14 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    objs[k - 1] = self._apply(self.function(lv.fn.name, e), e, [(None, objs[k])] + st["args"])
+                    new = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
                 else:
-                    st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
-                st["cur"] = None
+                    new = self._replacing(st["setters"][k], lv, e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
+                if isinstance(new, Callback):
+                    st["at"] = (k, None)
+                    konts.append(("repl", e, st))
+                    return new, st
+                self._replaced(st, new)
             if not st["steps"]:
                 self._bind(st["frame"], st["var"], st["new"])
                 return None, st
@@ -1141,6 +1174,24 @@ class Session:
                 continue
             st["pending"] = list(range(1, len(st["levels"][k].args)))
             st["args"] = []
+
+    def _replaced(self, st, new):
+        """Keep what the current step of a replacement gave."""
+        what, k = st["cur"]
+        if what == "get":
+            st["objs"][k - 1] = new
+        else:
+            st["new"] = new
+        st["cur"] = None
+
+    def _replacing(self, f, target, e, args):
+        """One step of a replacement: f, the function that reads or sets target, applied to the arguments as they are
+        written."""
+        if getattr(f, "joined", False) or self.s3_generics and "class" in (getattr(args[0][1], "attrs", None) or ()) and \
+                target.fn.name + "<-" * (len(args) > len(target.args)) in self.s3_generics:
+            from .dispatch import replacing
+            return replacing(self, f, target, e, args)
+        return self._apply(f, e, args)
 
     def _repl_next(self, st):
         """The current step's next argument to evaluate (an empty one, as in x[] <- v, is taken as it is)."""
@@ -1198,7 +1249,8 @@ class Session:
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
-            if self.frame is None:
+            if self.frame is None and not any(k[0] == "environment" and k[4] is None for ks in self.stacks for k in ks):
+                # (an evaluation in the global environment that a return() ends, _InEnvironment.returns, is one)
                 raise RError("no function to return from, jumping to top level")
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
@@ -1282,11 +1334,14 @@ class Session:
         if name == "with" and self.frame is not None:
             raise NotSupported("with() called inside a user closure")
         written = e
-        args = self._expand_dots(e.args, builtin=True)
+        args = self._expand_dots(e.args, builtin=name != "[")
         if args != e.args:
             # (still named as its caller wrote it: l <- lapply; f <- function(...) l(...) is "Calls: f -> l -> FUN")
             e = _AliasCall(name, args, e.alias, e.shown) if isinstance(e, _AliasCall) else Lang(e.fn, args)
         f = self.function(name, e)
+        if getattr(f, "joined", False):
+            from .adapt import enter
+            return enter(self, name, written, e, f, konts)
         if name == "$":
             if len(args) != 2:
                 raise NotSupported("$ with these arguments")
@@ -1305,7 +1360,7 @@ class Session:
         try:
             if sig is not None:
                 from .args import match
-                plan = match(e, sig, name)
+                plan = match(e, sig, name, self.options)
             check = self.preflight.get(name)
             if check is not None:
                 check(e, plan)
@@ -1353,16 +1408,22 @@ class Session:
             konts.append(frame)
         return "eval", _control_arg(e, 0), None
 
-    def _loop_jump(self, call, konts, scope=UNFORCED, state=None):
+    def _loop_jump(self, call, konts, scope=UNFORCED, state=None, level=0, current=None):
         # Preserve the lexical loop owner while carrying the sequence/call barriers across lazy builtins.
+        # (level: an outer one of `stacks`, and the frame that ran there)
         closure, sequence, opaque, uncalled = state or (None, False, False, False)
-        current = self.frame
+        if not level:
+            level, current = len(self.stacks), self.frame
         if scope is UNFORCED:
             scope = current
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
             if frame[0] in LOOP_FRAMES and current is scope and not (sequence and opaque):
-                return self._transfer(_LoopJump(call, scope), i, frame, konts)
+                jump = _LoopJump(call, scope)
+                if level < len(self.stacks):
+                    jump.at = level, i
+                    raise jump
+                return self._transfer(jump, i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current = frame[2]
                 if frame[0] != "promise" and current is scope:
@@ -1377,6 +1438,8 @@ class Session:
                 continue
             if frame[0] == "for_sequence":
                 sequence = True
+            elif frame[0] == "callback" and frame[1].frame_call:
+                opaque, closure = True, closure or frame[1].frame_call
             elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
                 # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
                 # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
@@ -1389,8 +1452,11 @@ class Session:
                     closure = frame[1]
                 elif kind == "uncalled" and not sequence:
                     uncalled = True
-        if self._eval_level > 1:
-            raise _LoopJump(call, scope, (closure, sequence, opaque, uncalled))
+        if level > 1:
+            state = closure, sequence, opaque, uncalled
+            if level not in self.asked:
+                raise _LoopJump(call, scope, state)
+            return self._loop_jump(call, self.stacks[level - 2], scope, state, level - 1, current)
         error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
 
@@ -1468,13 +1534,15 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         name = f.name if isinstance(f, RBuiltin) else e.fn.name if isinstance(e.fn, Sym) else None
-        if self.s3_methods:
+        if name in self.s3_generics and _any_class(args):
             # (a loaded package's method for [, [[, $ or an operator on a value of its class first: dispatch.py)
             from .dispatch import apply_method
             v = apply_method(self, name, e, args)
             if v is not None:
                 return v
-        if len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
+        # (a part's function reads tables and arrays itself: base's checks don't stand before it)
+        joined = getattr(f, "joined", False)
+        if not joined and len(args) > 1 and name in _ARRAY_GUARDED and any(_is_plain_array(v) for _, v in args):
             if name in _ARRAY_OPS:
                 if any(type(v) is RVector and v.attrs and "class" in v.attrs for _, v in args) and \
                         any(_is_plain_array(v) and v.type == "complex" for _, v in args):
@@ -1485,7 +1553,7 @@ class Session:
                 # (max() and min() of a Date and an array give the day numbers, not a Date; refused.  A Date given
                 # as na.rm is its control, not a value: max(d == d, na.rm = as.Date(1)) is 1)
                 raise NotSupported("%s() of a Date and an array" % name)
-        for _, v in args:
+        for _, v in () if joined else args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)
@@ -1528,6 +1596,14 @@ class Session:
         if which == "x":
             raise RError("invalid 'x' type in 'x %s y'" % op, call)
         raise NotSupported("this type as the second operand of %s" % op)
+
+
+def _any_class(args):
+    for _, v in args:
+        attrs = getattr(v, "attrs", None)
+        if attrs and "class" in attrs:
+            return True
+    return False
 
 
 def _control_arg(call, index):
