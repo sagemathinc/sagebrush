@@ -34,14 +34,15 @@ const ymd = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 // ---- the sources a run builds, copied so a control can change them
 // (I, J: core's web/share/identity, which cloud/share/server.ts imports for WorkOS sessions and sealed refresh tokens)
 // (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
-const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts" };
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts" };
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
 // (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
 // route table they read)
 // (linux/src/ticket.ts: relay-token.ts's Linux pass tickets, #16718)
 // (cloud/hostrelay: the relay for agent hosts, which cloud/share/server.ts imports for the purge; share/source.ts: its sourceOf)
+// (cloud/hostdrive, and the two files of cloud/store it signs with: hosts' folders, imported there for the same reason)
 // (../host/src/relay/wire.ts: outside web/, so the copy has web/ and host/ side by side, as the repository does)
-const EXTRA = ["cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts"];
+const EXTRA = ["cloud/hostrelay/server.ts", "cloud/share/source.ts", "cloud/hostrelay/tokens.ts", "cloud/hostdrive/server.ts", "cloud/store/auth.ts", "cloud/store/backend.ts", "../host/src/relay/wire.ts", "cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts", "cloud/auth/fresh-grant.ts", "cloud/linux/src/ticket.ts"];
 function build(subs = []) {
   const root = mkdtempSync(join(tmpdir(), "sb-active-")), dir = join(root, "web");
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }

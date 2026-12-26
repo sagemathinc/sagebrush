@@ -2855,6 +2855,26 @@ ok((await replan(A, sync(16 << 20, 60_000)))?.storage_bytes === 16 << 20, "(A's 
   ok(me.usage_breakdown?.sync_documents === t2Documents && me.usage_breakdown.sync_files === 0 && me.usage_breakdown.sharing_files === 0 && me.usage === t2Documents, "the usage breakdown shows each part, sync's documents on their own line, and their sum: " + JSON.stringify({ usage: me.usage, parts: me.usage_breakdown }));
 }
 
+// ---- bodies past their limits: a stream that sends more than the limit and then never ends is answered 413 at once
+{
+  const stalled = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(32)); } });
+  const quick = async (path, n) => {
+    const r = await Promise.race([
+      fetchAt(SITE, path, { method: "POST", headers: { cookie: sa, origin: SITE, "content-type": "application/json" }, body: stalled(n), duplex: "half" }),
+      new Promise((res) => setTimeout(() => res(null), 4000)),
+    ]);
+    return r?.status ?? "no answer";
+  };
+  const got = [await quick("/api/sync/v1/enable", 2048), await quick("/api/sync/v1/delete", 2048), await quick("/api/sync/v1/blobs/check", (128 << 10) + 4096)];
+  ok(got.join() === "413,413,413", "enable's, delete's and blobs/check's bodies past their limits, never ending: refused 413 once the limit is passed: " + got.join());
+  // (a valid delete with a body past the limit is refused, and nothing is deleted)
+  const row = () => db.prepare("SELECT state, generation FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(A)).first();
+  const gen = (await row())?.generation;
+  const big = await fetchAt(SITE, "/api/sync/v1/delete", { method: "POST", headers: { cookie: sa, origin: SITE, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: gen, pad: " ".repeat(2000) }) });
+  const st = await row();
+  ok(big.status === 413 && Number.isInteger(gen) && st?.state === "active" && st.generation === gen, `a delete with a 2 KB body is refused 413 before it is read as a delete, and the account's sync stays: ${big.status}, ${st?.state}`);
+}
+
 // ---- after a membership ends (§6.2): read-only, then the purge at sync.retention_days, unless renewed
 {
   // (a membership's end or renewal: the account's plan changed and asked again at once, replan; where it stands, as /me says)
@@ -5287,19 +5307,31 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const docNs = await mf.getDurableObjectNamespace("SYNC_DOC", "sync");
   const doc = "c2b7d0000001", dd = docNs.get(docNs.idFromName(`doc:${hashOf(CS)}:${doc}`));
   let n = 0;
+  // (the socket itself sends a batch again that outlived the pin, at most 5 times in all: nothing around it here)
+  const nextBatch = () => (n++, s.ask(batch(doc, 1, [[n, pid(1000 + n, "clientS000"), n > 1 ? [pid(999 + n, "clientS000")] : [], "s" + n]], n === 1 ? { kind: "board" } : {})));
   const more = async (k) => {
     for (let i = 0; i < k; i++) {
-      n++;
-      const a = await s.ask(batch(doc, 1, [[n, pid(1000 + n, "clientS000"), n > 1 ? [pid(999 + n, "clientS000")] : [], "s" + n]], n === 1 ? { kind: "board" } : {}));
+      const a = await nextBatch();
       ok(a?.batch?.seq === n, `2b-7: (batch ${n})` + (a?.batch?.seq === n ? "" : ": " + JSON.stringify(a).slice(0, 300)));
     }
   };
+  // (…and one that never gets through stays a failure after those 5: none of these leaves this test)
+  {
+    const { send } = s, expired = { code: "busy", detail: { message: "this forward expired; send again" } };
+    let sent = 0;
+    s.send = (m) => { if (m.t !== "batch") return send(m); sent++; s.queue.push({ t: "error", req: m.req, ...expired }); };
+    const a = await nextBatch();
+    s.send = send;
+    n--;
+    ok(sent === 5 && a?.code === "busy", `2b-7: a batch that always outlives the pin is sent 5 times, and fails (${sent}: ${JSON.stringify(a)})`);
+  }
   const blob = async (text) => {
     const b = Buffer.from(text);
     ok([200, 201].includes((await put(st, b)).status), `2b-7: (the snapshot blob "${text}" uploaded)`);
     return { sha256: sha(b), bytes: b.length };
   };
-  const snap = (at_seq, b) => s.ask({ t: "snapshot", doc, at_seq, ...b });
+  // (sent again when it outlived the tests' 1 s pin on a slow machine: such a refusal changes nothing)
+  const snap = (at_seq, b) => resendExpired(() => s.ask({ t: "snapshot", doc, at_seq, ...b }));
   // (the cadence's residuals, exactly: each batch's body here is "s<n>", so the bytes since the latest are known; the
   // hour's is bounded by the two requests' windows: everyMs - (t3 - t0) <= retry_after_ms <= everyMs - (t2 - t1), with
   // [t0, t1] the latest registration's request and [t2, t3] the refusal's)

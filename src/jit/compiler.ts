@@ -13,7 +13,7 @@ import { emitJs, invoke, type Hold } from "./emit-js";
 import { type Def, type Binding, lower } from "./python";
 import { bail, typeOf, unboxValue } from "./rt";
 import { unfit } from "./types";
-import { always, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
+import { always, dispatchers, fast, jitOf, known, withDefaults, type Dispatcher, type Guard, type Spec } from "./state";
 import { gain, gains, LONG_COLUMN, LONG_ROW } from "./arrays";
 import { settle } from "./wide";
 
@@ -103,12 +103,19 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     (guard ? guards : dependencies).push(() => Object.is(get(), value));
     if (value === undefined) return refuse(`${text(e)} is not defined`);
     const math = mathIntrinsics.get(value);
+    // (an unmarked function is compiled or not as the person's setting is now)
+    if (typeof value === "function" && value.$pyfn && !known.has(value) && !dispatchers.has(value)) {
+      const d = jitOf(value);
+      (guard ? guards : dependencies).push(() => jitOf(value) === d);
+    }
     const kind = known.get(value) ?? (math ? "math." + math : sageKind(value) ?? (jitOf(value) ? "jit" : "unknown"));
     return { kind, value };
   }
   const recursive = active.has(d);
   let lines: string[] = [];
+  const outer = fast.on;
   try {
+    fast.on = d.fast === true;
     if (recursive) return refuse("it calls itself through another function: only a function that calls itself directly is compiled");
     active.add(d);
     // (as exec leaves them where its globals name some)
@@ -162,8 +169,9 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
         return all && all.map(x => given.has(x) ? x : none(x));
       },
       callee(f, ts) {
-        const e = jitOf(f)!, wrong = e.wrong;
-        guards.push(() => e.wrong === wrong);
+        const e = jitOf(f)!, { wrong, fast: fastmath } = e;
+        // (_njit.fastmath may be called in between)
+        guards.push(() => e.wrong === wrong && e.fast === fastmath);
         if (wrong) return refuse(`it calls ${e.py.__name__}, whose compiled form gave another result than Python`);
         const s = specialize(e, ts);
         guards.push(...s.guards);
@@ -184,6 +192,7 @@ function specialize(d: Dispatcher, types: Ty[]): Spec {
     const line = e instanceof Refusal ? e.line : undefined;
     if (line !== undefined) spec.reason = `Line ${line}: ${spec.reason}\n    ${(lines[line - 1] ?? "").trim()}`;
   } finally {
+    fast.on = outer;
     if (!recursive) active.delete(d);
   }
   if (!recursive) d.specs.set(key, spec);

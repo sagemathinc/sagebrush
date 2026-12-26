@@ -20,7 +20,8 @@ export type Spec =
  *  replaces. */
 export type Proposal = { id: string; slot?: number; conversation: string; replaces: boolean; sha: string; spec: Spec; at: number; invisible: { n: number; marks: { line: number; column: number; code: string }[] } };
 export type Held = { conversation: string; n: number; oldest: number; why: string };
-export type Budget = { limit: number; used: number; daily: number | null; formula: string };
+/** raised: how much of the limit was allowed for 24 hours (an older host doesn't say) */
+export type Budget = { limit: number; used: number; daily: number | null; raised?: number; formula: string };
 /** One computer's. */
 export type Host = {
   id: string; name: string; on: boolean;
@@ -93,6 +94,17 @@ export function openActivity(o: Computers & { changed: () => void }) {
     /** how many proposals wait for the person */
     waiting: () => list().reduce((n, h) => n + h.proposals.length, 0),
   };
+}
+/** What can start an idle agent by itself, in one line ("" for nothing): wakes kept for it, then what watches or runs on a
+ *  schedule, the next to run first. Nothing can while its computer's wake-ups are paused, and what it can't say now (it
+ *  isn't connected) isn't said. */
+export function wakesLine(h: Host | undefined, conversation: string, now = Date.now()): string {
+  if (!h?.on || h.paused) return "";
+  // (one just come, about to be sent, isn't kept)
+  const held = h.held.find((x) => x.conversation === conversation && (now - x.oldest > 60_000 || !x.why.startsWith("waiting")));
+  const live = inChat(h, conversation).items.filter((i) => !asleep(h, i) && !i.state.startsWith("waiting")).sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity));
+  const l = [...(held ? [`${held.n === 1 ? "a wake" : `${held.n} wakes`} kept for it (${held.why})`] : []), ...live.map((i) => i.what)];
+  return l.length ? `Can start by itself: ${l[0]}${l.length > 1 ? `, and ${l.length - 1} more` : ""}` : "";
 }
 export type Activity = ReturnType<typeof openActivity>;
 /** What can wake one conversation, on its computer: the proposals, and what's live. */

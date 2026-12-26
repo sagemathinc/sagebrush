@@ -308,12 +308,15 @@ class PolynomialRing_nf_:
             if x._ring is self:
                 return x
             return Polynomial_nf(self, x._c)
+        if type(x).__name__ == "Series":
+            from _sage_poly import _series_list
+            return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
             # (the coordinates of a constant, as Sage: they were the polynomial's coefficients)
             return Polynomial_nf(self, [self._base(x)])
-        if isinstance(x, (list, tuple)):
-            from _sage_poly import _numbers
-            return Polynomial_nf(self, list(_numbers(x, self._base)))
+        if isinstance(x, (list, tuple, range)):
+            from _sage_poly import _coefficients
+            return Polynomial_nf(self, _coefficients(self._base, x))
         if isinstance(x, str):
             # (integer literals are field elements, so that '1/10' is exact,
             # not a float; the ring's variable wins over the field's
@@ -328,9 +331,12 @@ class PolynomialRing_nf_:
         if type(x).__name__ == "MPolynomial":
             from _sage_poly import _dict_coeffs, _mpoly_coeffs
             return Polynomial_nf(self, _dict_coeffs(self._base, _mpoly_coeffs(x, self._name), indexed=True))
+        if type(x).__name__ == "FractionFieldElement" and (type(x._num).__name__ != "Polynomial_nf" or x._num._ring._base is self._base):
+            import _sage_frac
+            return _sage_frac._fraction_polynomial(self, x)
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
             return Polynomial_nf(self, x.list())
-        return Polynomial_nf(self, [x])
+        return self([x])
 
     def __iter__(self):
         raise NotImplementedError("object does not support iteration")
@@ -712,6 +718,17 @@ class Polynomial_nf:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: K.<i> = QuadraticField(-1); R.<x> = K[]; (-(x + i)^2).is_square(), (i*x^2).is_square()
+            (True, False)
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 
@@ -787,7 +804,8 @@ class Polynomial_nf:
     def _coerce(self, b):
         R = self._ring
         import _sage_nf
-        if _sage_nf._is_container(b):
+        from _sage_frac import _only_converts
+        if _only_converts(b, R) or _sage_nf._is_container(b):
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -999,7 +1017,8 @@ class Polynomial_nf:
         # anything else by the ring's conversion, as before: u / L['u'].gen()
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
-        if _sage_nf._is_container(b):
+        from _sage_frac import _only_converts
+        if _only_converts(b, self._ring) or _sage_nf._is_container(b):
             return NotImplemented
         from _sage_poly import Polynomial
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:
@@ -1016,34 +1035,16 @@ class Polynomial_nf:
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 
     def _order(self, b, op):
-        """self op b: by degree, then by the coefficients from the leading one down.  Two coefficients that
-        differ compare as elements of the field do.
-
-        EXAMPLES::
-
-            sage: K.<a> = QuadraticField(2); R.<t> = K[]; t < a*t, t^2 > 9*t, sorted([a*t, t, R(a)])
-            (True, True, [a, t, a*t])
-        """
-        R = self._ring
-        if type(b) is not Polynomial_nf:
-            from _sage_poly import Polynomial
-            if type(b) is Polynomial:
-                if b.variable_name() != R._name:
-                    return NotImplemented
-            elif not (_parents.is_exact_number(b) or getattr(b, "_K", None) is R._base):
-                return NotImplemented
-            b = self._coerce(b)
-        elif b._ring is not R and b._ring != R:
-            return NotImplemented
-        return NotImplemented if b is None else _parents.polynomial_order(self._c, b._c, op)
+        return _parents.polynomial_order(self, b, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, b):
+        if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
+                or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
+            return self._order(b, _parents._op.eq)
         if isinstance(b, (str, bytes)):
             return False  # (no number, though the field reads '2')
-        if _inexact_number(b):
-            return _refuse_inexact(self, b, "==")
         if not isinstance(b, Polynomial_nf):
             b = self._coerce(b)
             if b is None:
@@ -1564,8 +1565,12 @@ class Polynomial_nf:
         if len(self._c) > 1:
             r = _call("nf_factor", t=self._field_t(), f=self._engine())
             items = [(self._from_engine(g), int(e)) for g, e in r["factors"]]
-        key = _element_key(self._ring._base)
-        items.sort(key=_cmp_to_key(lambda s, t: _cmp_factor(s, t, key)))
+        from _sage_nf import _real_order
+        if _real_order(self.base_ring()):
+            items.sort(key=lambda t: (t[0].degree(), t[1], t[0]))
+        else:
+            key = _element_key(self._ring._base)
+            items.sort(key=_cmp_to_key(lambda s, t: _cmp_factor(s, t, key)))
         return NFFactorization(items, unit, self._ring)
 
     def roots(self, ring=None, multiplicities=True):
@@ -1867,6 +1872,8 @@ class NFFactorization(_FactorizationOrder, list):
             sage: R.<y> = K[]; f = a*y^2 - 5*a; f.factor().value() == f
             True
         """
+        if not self:
+            return self._unit
         r = Polynomial_nf(self._ring, [self._unit])
         for g, e in self:
             r = r * g ** e

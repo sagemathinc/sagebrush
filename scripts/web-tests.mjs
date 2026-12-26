@@ -224,7 +224,9 @@ export function check(all, workflows) {
 // web-artifacts.1 (the Agents page's suites, each with its own server on
 // port 0 and temporary profile, reading the one web/dist) runs two at a time:
 // one at a time it took 16 minutes of the job's 20.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
+// web-artifacts-hosts.1 (a host's notebooks, each suite with its own host, site and
+// temporary profile) runs two at a time for the same reason.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-hosts.1": 2, "web-artifacts.1": 2, "web-artifacts-hosts.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;

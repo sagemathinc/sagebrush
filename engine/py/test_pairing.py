@@ -1053,16 +1053,11 @@ if __name__ == "__main__":
             f()
             print("ok", name)
     print("all pairing tests passed")
-    # The remote runner's tests (design remote-v1, build step (a)) run here too, because CI's engine-cpython job
+    # The tests of the command and of the kernel on a host of the older fleet page (sagebrush/remote/) run here too, because CI's
+    # engine-cpython job
     # runs a fixed list of test files and this is the pairing's successor.  (A ci.yml line of their own is the
     # cleanup: a review evidence folder.)
     import runpy
-    for remote_test in ("test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
-                        "test_remote_gateway.py", "test_remote_pair.py", "test_remote_enroll.py", "test_remote_relay_fd.py", "test_remote_fd.py",
-                        "test_remote_relay.py", "test_remote_agent.py", "test_remote_agent_page.py", "test_remote_terminal.py",
-                        "test_remote_engine_page.py", "test_remote_admission.py", "test_remote_agent_runtime.py", "test_remote_runtime.py",
-                        # (fs-sync's planner, scan, base, moves, holding folder and apply step, design/fs-sync.md:
-                        # here for the same reason, until ci.yml lists them)
-                        "test_fs_sync_plan.py", "test_fs_sync_scan.py", "test_fs_sync_state.py",
-                        "test_fs_sync_move.py", "test_fs_sync_holding.py", "test_fs_sync_apply.py"):
+    for remote_test in ("test_cli.py", "test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
+                        "test_remote_gateway.py", "test_remote_fd.py"):
         runpy.run_path(os.path.join(HERE, remote_test), run_name="__main__")

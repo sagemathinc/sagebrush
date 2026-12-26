@@ -42,11 +42,13 @@ import { lowestWatermark, syncState as ledgerState, waitSync as ledgerWait, type
 import { entriesOf, fenceCheck, physicalOf, busyError, dropView, rewriting, under, D11, RW, FENCE_READ, STAGE, type ERecord } from "./sync-rewrite";
 import { noteToken, chainOf, HIST_STORES, type Chain } from "../history/tokens";
 import { authorOf, type Author, type Step } from "./author";
+import { noteMade, readMyFiles } from "./my-files-bind";
+import { filesBound, filesLocked, lockedFor, makerHere, setFilesBound, LOCKED_WHY } from "./signed-in";
 import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./blobs";
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
 import { FIRST_REV, newIdent } from "./ident";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, syncView, VIEW_READ, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -112,7 +114,7 @@ export type Entry = {
   had?: number;
   /** a data file whose bytes couldn't be downloaded yet (B5): why, and when; `final` when it is set apart for good
    * (sync-fetch.ts finalize), else it is tried again; gone once they are installed or the server lists new bytes */
-  fetchFailed?: { why: string; at: number; final?: boolean; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
+  fetchFailed?: { why: string; at: number; final?: boolean; /** no device has sent it: it is fetched once one does */ away?: true; /** (#23025) it waits for room to keep what this device has too: how often there was none, and when it is asked for next */ room?: { n: number; next: number } };
 };
 /** An op's identity as the op left it (design/sync-client.md §3): its identity, the folder it is in (that
  * folder's fid; null for the root, or for something put in Trash itself), its name, its kind, a data file's
@@ -131,9 +133,10 @@ export type Op = {
    * account's history it releases follows them (e2e PR 5d) */
   keep?: number; partial?: true;
   /** (dropVersions) what the person saw when asking (e2e PR 5d): the verified index's cursor then, and the files in its
-   * scope by identity (none: every file) */
+   * scope by identity (none: every file).  (emptyTrash, discard, forget) that cursor too: what came after it the person
+   * can't have meant */
   view?: number; fids?: string[];
-  /** (dropVersions) the sync namespace `view` was read in (its account and server generation): another's releases nothing */
+  /** the sync namespace `view` was read in (its account and server generation): in another it says nothing */
   viewNs?: string;
 };
 /** An entry's identity (design/sync-client.md §3): a data file's or folder's fid, a document's ref; undefined
@@ -224,7 +227,7 @@ function newestPast(pr: IDBObjectStore, fid: string, keep: number): Promise<numb
 export const PRUNE_STEP = 1;
 export const LIMITS: Limits = { maxFileBytes: 200 * 2 ** 20, maxBoardBytes: 64 * 2 ** 20, maxEntries: 100_000, maxFolderEntries: 10_000, maxVersions: 20, maxVersionAgeMs: 30 * 864e5, maxVersionBytes: 2 ** 30 };
 
-export type WorkspaceErrorCode = "invalid" | "exists" | "missing" | "conflict" | "limit" | "storage" | "quarantined" | "busy";
+export type WorkspaceErrorCode = "invalid" | "exists" | "missing" | "conflict" | "limit" | "storage" | "quarantined" | "busy" | "locked";
 /** The kinds of document whose saves go through the journal once it is active (plan-sync-slice2-client r4 §1a). */
 export const JOURNAL_KINDS = ["notebooks", "boards"] as const;
 const journalWriters = new Set<string>();
@@ -867,6 +870,9 @@ export class Workspace {
       this.channel = new BroadcastChannel(CHANNEL);
       this.channel.onmessage = (ev) => {
         if (ev.data?.from === this.tab) return;
+        // (another workspace's, by its database's name: its paths aren't this one's.  A page from before the name was
+        // sent says none, and is heard)
+        if (typeof ev.data?.db === "string" && ev.data.db !== this.ws.name) return;
         if (Array.isArray(ev.data?.ops)) this.tell({ ops: ev.data.ops, ...(typeof ev.data.installed === "string" ? { installed: ev.data.installed } : {}), ...(Array.isArray(ev.data.renamed) ? { renamed: ev.data.renamed } : {}) }, false);
         if (ev.data?.quarantine) this.adoptQuarantine(ev.data.quarantine);
         // (reset in another tab: this page's workspace is no longer the workspace; reload, as after an upgrade)
@@ -893,11 +899,29 @@ export class Workspace {
     if (this.closed) throw new WorkspaceError("storage", "your files were upgraded by a newer Sagebrush page: reload this page to use them");
   }
 
-  /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"). */
+  /** The account whose My files these are (its hash), as known here (my-files-bind.ts); null: nobody's. */
+  filesOf: string | null = null;
+  /** In the transaction that makes `e`: whose it is written with it, where these files are an account's My files and it is
+   *  the one signed in here, so a page closed right after the save leaves no file nobody owns. */
+  private noteMaker(tx: IDBTransaction, e: Entry) {
+    // (bound by another tab since this page opened: the browser's own workspace says so)
+    const who = makerHere(this.filesOf ?? (this.ws.name === WS_DB ? filesBound() : null)), id = identOf(e);
+    if (who && id) noteMade(tx.objectStore("meta"), id, who);
+  }
+
+  /** The workspace of this browser (both databases opened), or a WorkspaceError("storage"); "locked" when it is an
+   * account's copy of its My files and that account isn't the one signed in here (signed-in.ts). */
   static async open(opts: { name?: string; mainName?: string; limits?: Limits; now?: () => number } = {}): Promise<Workspace> {
     let ws: IDBDatabase, made: Workspace | undefined, early = false;
     const info: OpenInfo = { fresh: false };
     try { ws = await openWorkspaceDb(opts.name, () => (made ? made.closedElsewhere() : (early = true)), undefined, info); } catch (e) { throw new WorkspaceError("storage", `this browser's storage can't be opened: ${(e as Error)?.message ?? e}`); }
+    const bound = await readMyFiles({ ws }), owner = bound && bound !== "unreadable" ? bound.account : null;
+    if (opts.name === undefined && bound !== "unreadable") setFilesBound(owner);
+    // (a binding that can't be read: the account last known for it)
+    if (owner !== null ? lockedFor(owner) : bound === "unreadable" && opts.name === undefined && filesLocked()) {
+      ws.close();
+      throw new WorkspaceError("locked", LOCKED_WHY);
+    }
     const main = await openMainDb(opts.mainName ?? "sagebrush");
     const device = await inTx(ws, "meta", "readwrite", async (tx) => {
       const st = tx.objectStore("meta");
@@ -907,6 +931,7 @@ export class Workspace {
     });
     made = new Workspace(ws, main, device, opts.limits ?? LIMITS, opts.now);
     made.place = placeOf(opts.name ?? WS_DB);
+    made.filesOf = owner;
     if (early) made.closedElsewhere();
     await made.arrive(info);
     return made;
@@ -998,7 +1023,7 @@ export class Workspace {
       const id = identity ?? (w ? { workspace: w.workspace, generation: w.generation } : { workspace: hex(8), generation: 1 });
       await this.setIdentity(id, state);
       this.durability = state;
-      this.channel?.postMessage({ from: this.tab, quarantine: state });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, quarantine: state });
       return;
     }
     await this.setIdentity(identity ?? { workspace: hex(8), generation: best(reads).witness?.generation ?? 1 }, null);
@@ -1152,7 +1177,7 @@ export class Workspace {
       await this.writeWitnesses(after, true, { local: true });
       RESET_HOOK.afterFirstCommit?.();
       await this.writeWitnesses(after, true, { opfs: true });
-      this.channel?.postMessage({ from: this.tab, reset: id });
+      this.channel?.postMessage({ from: this.tab, db: this.ws.name, reset: id });
       this.watchHidden();
       this.durabilityChanged();
       return id;
@@ -2790,17 +2815,27 @@ export class Workspace {
    * browser after confirming: refused for an agent's workspace, and not
    * offered to agents.  The entries go first, so a failure part way leaves
    * contents without entries (listed again by reconcile), never entries
-   * without contents.  Logged.  Returns how many entries went. */
-  async emptyTrash(paths?: string[]): Promise<number> {
+   * without contents.  Logged.  Returns how many entries went.
+   * `only`: these entries of `paths`, as `remove` returned each, with its contents' revision then: one goes only if
+   * it is still there from that very time, not written since (and a folder only with nothing in it); whatever else
+   * has its name by now stays. */
+  async emptyTrash(paths?: string[], only?: (Entry & { rev?: number })[]): Promise<number> {
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only a person can empty Trash");
     const tops = paths?.map((p) => path(p)) ?? [TRASH];
     for (const t of tops) if (!within(t, TRASH) || (paths && t === TRASH)) throw new WorkspaceError("invalid", `${t} isn't in Trash`);
     // (sync on: a file's present bytes, if pinned, stay until their pin is decided, charged as its own, within the
     // cap read now (design/sync-client.md C2))
-    const cap = await capNow();
+    const cap = await capNow(), were = only && new Map(only.map((e) => [e.path, e]));
     return this.locked(async () => {
       const ops: Op[] = [];
-      const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, "entries", "ops", "fileBytes", "trash"), "readwrite", async (tx) => {
+      // (a document's revision is its record's, in the other database: read holding the lock, which every save of it waits for)
+      const revs = new Map<string, number | undefined>();
+      for (const e of only ?? []) if (e.kind !== "file" && e.kind !== "folder") { const cur = await this.stat(e.path); if (cur) revs.set(e.path, await this.revNow(cur)); }
+      const asPut = (e: Entry, under: Entry[]) => {
+        const was = were!.get(e.path);
+        return !!was && sameTrashed(e, was) && under.length === 0 && (e.kind === "folder" || (e.kind === "file" ? (e.rev ?? 0) === (was.rev ?? 0) && e.sha256 === was.sha256 : was.rev !== undefined && revs.get(e.path) === was.rev));
+      };
+      const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, ...VIEW_READ, "entries", "ops", "fileBytes", "trash"), "readwrite", async (tx) => {
         await fenceCheck(tx, tops);
         const st = tx.objectStore("entries"), out: Entry[] = [];
         const lease = await liveLease(tx.objectStore("meta"));
@@ -2808,6 +2843,7 @@ export class Workspace {
           const top: Entry | undefined = t === TRASH ? undefined : await req(st.get(t));
           if (t !== TRASH && !top) continue;
           const under: Entry[] = await req(st.getAll(subtree(t)));
+          if (were && !(top && asPut(top, under))) continue;
           for (const e of [...(top ? [top] : []), ...under]) {
             st.delete(e.path);
             // (its versions to go too, said durably with the entry's going: a reload part way through deleting them
@@ -2825,7 +2861,13 @@ export class Workspace {
           // it; what was in a folder removed goes with it, as sync's forget has it: design/sync-client.md §3.
           // So at most maxFolderEntries (10,000) ops, Trash's own entries, whatever is in them: a burst of
           // records and of watchers' notices bounded at about a kilobyte each, low tens of MiB (the hardening review))
-          for (const e of top ? [top] : under.filter((x) => parentOf(x.path) === TRASH)) await this.log(tx, ops, { op: "emptyTrash", path: e.path, kind: e.kind }, null, e);
+          const inIt = new Map<string, Entry[]>();
+          for (const x of top ? [top, ...under] : under) {
+            const at = top ? top.path : x.path.split("/", 3).join("/"), l = inIt.get(at);
+            if (l) l.push(x);
+            else inIt.set(at, [x]);
+          }
+          for (const e of top ? [top] : under.filter((x) => parentOf(x.path) === TRASH)) await this.log(tx, ops, { op: "emptyTrash", path: e.path, kind: e.kind }, null, e, undefined, false, undefined, inIt.get(e.path));
         }
         return out;
       });
@@ -3015,7 +3057,7 @@ export class Workspace {
         else if (this.main) await this.mainTx("files", "readwrite", (st) => st.delete(e.ref!));
       }
       const ops: Op[] = [];
-      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+      await inTx(this.ws, withSync(...VIEW_READ, "entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
         const st = tx.objectStore("entries"), cur: Entry | undefined = await req(st.get(q));
         if (cur && cur.fid === e.fid && cur.created === e.created) st.delete(q);
@@ -3027,13 +3069,15 @@ export class Workspace {
 
   /** An entry dropped from the index, its contents already removed by the
    * page (a notebook deleted from the Open dialog, as before Trash is in
-   * the UI).  For the pages only: not offered to agents. */
-  async forget(p: string): Promise<void> {
-    const q = path(p);
+   * the UI).  For the pages only: not offered to agents.  `still`, asked holding the lock: false, and nothing is
+   * dropped, which it resolves to. */
+  async forget(p: string, opts: { still?: () => boolean | Promise<boolean> } & Collect = {}): Promise<boolean> {
+    const q = path(p), collect = sinkOf(opts.collect);
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only the page itself forgets entries");
     return this.locked(async () => {
+      if (opts.still && !(await opts.still())) return false;
       const ops: Op[] = [];
-      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+      await inTx(this.ws, withSync(...VIEW_READ, "entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
         const st = tx.objectStore("entries"), e: Entry | undefined = await req(st.get(q));
         if (!e) return;
@@ -3042,7 +3086,8 @@ export class Workspace {
         await this.log(tx, ops, { op: "forget", path: q, kind: e.kind }, null, e);
       });
       this.tell({ ops });
-    });
+      return true;
+    }, undefined, { collect });
   }
 
   /** The grants the person gave paired agents (design/workspace-agent-protocol.md §2.2), by pairing id: kept in
@@ -4174,7 +4219,7 @@ export class Workspace {
   async make(q: string, kind: Exclude<Kind, "folder">, content: unknown, mode?: string, origin?: string, made?: Entry["made"], gate?: (tx: IDBTransaction) => Promise<() => void>, ident?: string): Promise<Entry> {
     if (await this.stat(q)) throw new WorkspaceError("exists", `${q} is there already`);
     if (ident !== undefined && (await inTx(this.ws, "entries", "readonly", (tx) => req(tx.objectStore("entries").index("byIdent").getKey(ident)))) !== undefined) throw new WorkspaceError("storage", "that identity is another file's");
-    const t = this.now();
+    const t = this.now(), synced = ident !== undefined;
     let ref: string, size: number | undefined, undo: () => Promise<unknown>, fileBytes: Uint8Array | undefined, sha256: string | undefined;
     if (kind === "notebook") {
       if (!this.main) throw new WorkspaceError("storage", "this browser has no storage for notebooks");
@@ -4239,6 +4284,7 @@ export class Workspace {
         if (ident) e.ident = ident;
         st.put(e);
         await this.log(tx, ops, { op: "create", path: q, kind }, e, undefined, undefined, kind === "file");
+        if (!synced) this.noteMaker(tx, e); // (one a sync makes is its own to say)
         // (after every wait of this transaction, nothing after it: if it throws, all of it is aborted; tests revoke just
         //  before it, after the writes and waits)
         if (last) BRANCH_HOOK.atCheck?.("copy-late");
@@ -4325,6 +4371,8 @@ export class Workspace {
         if (ident) e.ident = ident;
         st.put(e);
         await this.log(tx, ops, { op: "adopt", path: p, kind: e.kind }, e, undefined, undefined, !!move);
+        // (a new notebook of the notebook page's; what an older page left, or a first visit's, isn't)
+        if (e.kind === "notebook" && fields.created === undefined) this.noteMaker(tx, e);
         return e;
       });
       this.tell({ ops });
@@ -4400,8 +4448,8 @@ export class Workspace {
 
   /** The op recorded in `tx`, with its identity (design/sync-client.md §3): `now`, the entry as the op left it
    * (null: the op removed `gone`; undefined: it changed no entry), and, on a data file's write, `base`, the
-   * SHA-256 it replaced.  Its parent folder read in `tx`: one lookup. */
-  private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null) {
+   * SHA-256 it replaced.  Its parent folder read in `tx`: one lookup.  `taken`: what goes for good with `gone`, itself too. */
+  private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null, taken?: Entry[]) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
     // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
@@ -4424,6 +4472,7 @@ export class Workspace {
         if (after.parent !== null) id.parent = after.parent;
       }
     } else if (now === null && e && identOf(e)) id.after = null;
+    if (now === null && (op as Op).origin !== "server") Object.assign(id, await syncView(tx, taken ?? (e ? [e] : [])));
     const rec: Op = { ...op, ...id, t: this.now(), device: this.device, by: this.actor };
     rec.seq = (await req(tx.objectStore("ops").add(rec))) as number;
     ops.push(rec);
@@ -4859,7 +4908,7 @@ export class Workspace {
     if (!c.ops.length && !c.renamed?.length && !c.installed) return;
     // (this page's own commits, during a call that collects: each local op's seq, once, before the call returns)
     if (broadcast && this.sink) for (const o of c.ops) if (o.origin !== "server" && o.seq !== undefined) this.sink.push(o.seq);
-    if (broadcast) try { this.channel?.postMessage({ from: this.tab, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
+    if (broadcast) try { this.channel?.postMessage({ from: this.tab, db: this.ws.name, ops: c.ops, ...(c.installed ? { installed: c.installed } : {}), ...(c.renamed?.length ? { renamed: c.renamed } : {}) }); } catch {}
     for (const f of this.subs) try { f(c); } catch (e) { console.warn("workspace watcher:", e); }
   }
 }

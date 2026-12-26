@@ -1,0 +1,9 @@
+[package]
+name = "diffevol"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Differential evolution: global minimization over a box, following scipy.optimize.differential_evolution draw by draw"
+
+[lints]
+workspace = true

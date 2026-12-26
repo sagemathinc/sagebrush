@@ -15,8 +15,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
+import { AccountError } from "../../host/src/agents/accounts.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +50,7 @@ try {
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
   const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (cdp.onopen = r));
+  await socketOpen(cdp);
   let n = 0;
   const waiting = new Map();
   let exceptions = [];
@@ -61,12 +64,12 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
     else if (sees && !m.id) sees(m);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
-  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
-  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(notYet)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -90,7 +93,7 @@ try {
     if (!(await ev(`!!document.querySelector("#editor textarea")`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector("#editor .mb-block").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(() => {});
+      await until(`!!document.querySelector("#editor textarea")`, 5000).catch(notYet);
     }
     await ev(`(document.querySelector("#editor textarea")?.focus(), true)`);
   };
@@ -123,6 +126,7 @@ try {
   const id = new URLSearchParams(await ev("location.search")).get("chat");
   ok("HC-address", /^[a-z2-7]{16}$/.test(id ?? ""), "the address names it by the host's id", await ev("location.href"));
   ok("HC-title", await seen(`/On lab box[^]*hello host[^]*In this browser/.test(${side})`), "the list has it under its host, by its first message", await ev(side));
+  ok("HC-title-host", H.chats.get(id).meta.title === "" && H.chats.titleOf(id) === "hello host", "…which its host calls it by: no title was given", [H.chats.get(id).meta.title, H.chats.titleOf(id)]);
   await ev(`window.__sbChatStore?.flush()`);
   ok("HC-not-here", (await ev(`(async () => (await window.__sbChatStore.read()).threads.every((t) => t.id !== ${JSON.stringify(id)}))()`)) === true, "it isn't among this browser's own chats");
 
@@ -150,6 +154,26 @@ try {
   await click(`#threads .thread[data-thread="${id}"]`);
   ok("HC-back", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 3000), "back to the host's chat, as it was", await ev(log));
 
+  // ---- a new chat's first message refused by the host: it names nothing; the one taken does
+  {
+    const tab = `document.title`, fresh = async () => { await click("#new"); await until(`!!document.querySelector(".new-menu")`, 3000); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /lab box/.test(b.textContent)).click(), true)`); await until(`${tab} === "New chat · Sagebrush"`, 5000); };
+    await fresh();
+    let refused = 0; H.chats.start = () => { refused++; throw new AccountError("its account is being signed out"); };
+    await say("Rejected words");
+    ok("HC-refused-title", await seen(`/Rejected words/.test(${log}) && ${tab} === "New chat · Sagebrush" && !/Rejected words/.test(${side})`, 8000) && refused === 1 && !H.chats.list().some((c) => /Rejected/.test(c.title)), "refused: shown as not sent, and the chat isn't called by it, here or on the host", [refused, await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
+    delete H.chats.start; await say("Accepted words");
+    ok("HC-taken-title", await seen(`${tab} === "Accepted words · Sagebrush" && /Accepted words/.test(${side})`, 8000) && H.chats.list().some((c) => c.title === "Accepted words"), "…it's called by the first one taken", [await ev(tab), await ev(side), H.chats.list().map((c) => c.title)]);
+    // (a host from before they named them: the page gives it the title once the message is taken)
+    const list0 = H.chats.list; H.chats.list = function () { return list0.call(this).map((c) => ({ ...c, title: this.get(c.id).meta.title })); };
+    await fresh(); await say("Words for an older host");
+    const given = async () => { for (let i = 0; i < 50 && !H.chats.list().some((c) => c.title === "Words for an older host"); i++) await sleep(100); return H.chats.list().map((c) => c.title); };
+    ok("HC-older-title", (await given()).includes("Words for an older host") && await seen(`/Words for an older host/.test(${side})`, 3000), "an older host is given the title by the page", [await given(), await ev(side)]);
+    H.chats.list = list0;
+    await click(`#threads .thread[data-thread="${id}"]`); await until(`/hello host/.test(${log})`, 5000);
+    for (const c of H.chats.list()) if (c.id !== id) H.chats.remove(c.id);
+    await until(`!/Accepted words|older host/.test(${side})`, 5000);
+  }
+
   // ---- a reload: shown from this browser's copy, then live
   await sleep(1500);
   await go(`${origin}/agents/?speed=20&chat=${id}`);
@@ -166,7 +190,7 @@ try {
   await say("slow one");
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
-  ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+  ok("HC-stopped", await seen(`/You stopped this turn/.test(${log}) && !/Don't go on/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it, and the turn says that the person did", await ev(log));
   ok("HC-told-stopped", await seen(`${told} === "Claude Code stopped."`, 3000), "…and a screen reader is told so", await ev(told));
 
   // ---- renamed, pinned, deleted, there
@@ -179,6 +203,26 @@ try {
 
   const hint = `(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`;
   ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
+
+  // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });
+  await ev(`(document.querySelector("#log").scrollTop = 200, true)`); await sleep(400);
+  const readAt = () => ev(`(() => { const l = document.querySelector("#log"), top = l.getBoundingClientRect().top, all = [...l.querySelectorAll(".user, .turn")], i = all.findIndex((e) => e.getBoundingClientRect().bottom > top); return [i, Math.round(all[i]?.getBoundingClientRect().top - top), l.scrollHeight - l.clientHeight - l.scrollTop > 80]; })()`), readWas = await readAt();
+  const backAt = async () => { let r; for (let i = 0; i < 160; i++) { r = await readAt(); if (r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3) { await sleep(700); r = await readAt(); return r[0] === readWas[0] && Math.abs(r[1] - readWas[1]) <= 3; } await sleep(50); } return r; };
+  await go(await ev("location.href"));
+  const first = await backAt();
+  ok("HC-read-place", readWas[2] && first === true, "loaded again: the chat is where it was being read", [readWas, first]);
+  await ev(`(async () => { for (const d of await indexedDB.databases()) if (/host-chats/.test(d.name)) indexedDB.deleteDatabase(d.name); return true; })()`);
+  await go(await ev("location.href"));
+  const late = await backAt();
+  ok("HC-read-place-late", late === true, "…also when its messages come from the host", [readWas, late]);
+  const toEnd = `(() => { const l = document.querySelector("#log"); return Math.round(l.scrollHeight - l.clientHeight - l.scrollTop); })()`, entries = await ev(`document.querySelectorAll("#log .user, #log .turn").length`);
+  await ev(`(document.querySelector("#log").scrollTop = 1e6, true)`); await sleep(400);
+  await ev(`(async () => { for (const d of await indexedDB.databases()) if (/host-chats/.test(d.name)) indexedDB.deleteDatabase(d.name); return true; })()`);
+  await go(await ev("location.href"));
+  await until(`document.querySelectorAll("#log .user, #log .turn").length === ${entries}`); await sleep(700);
+  ok("HC-read-end-late", (await ev(toEnd)) < 5 && (await ev(`document.querySelector("#log").scrollTop`)) > 200, "…and one left at its end is at its end", await ev(toEnd));
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // ---- the host stopped, and started again
   const hostPort = H.transport.loopbackPort;
@@ -253,12 +297,49 @@ try {
   ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
   }
 
+  // ---- Claude and Codex offered in this tab too, Codex chosen last there: its version and menus stand under this
+  //  browser's own chats, never under the host's, whose agent and model the header says; nor once its frame has started
+  {
+  const FRAME = `<!doctype html><script>addEventListener("message", (e) => { if (e.source === parent && e.data?.connect) { window.p = e.ports[0]; p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } }); p.postMessage({ catalog: { codex: [{ slug: "gpt-x", name: "GPT-X", efforts: ["low"], isDefault: true, defaultEffort: "low" }] } }); } }); parent.postMessage({ hello: { v: 1 } }, "*");</script>`;
+  const linux = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(FRAME, { headers: { "content-type": "text/html", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" } }) });
+  try {
+  const row = `(() => { const b = document.querySelector("#agent-opts"); return b.hidden ? "" : b.textContent; })()`;
+  await send("Page.setBypassCSP", { enabled: true });
+  await ev(`(localStorage.setItem("lp-linux-origin", "http://localhost:${linux.port}"), localStorage.setItem("lp-agent", "codex"), true)`);
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  await until(`/Claude Code[^]*on lab box/.test(${who}) && !!document.querySelector("#lp-term-btn")`, 15000);
+  ok("HC-menus-none", (await ev(row)) === "", "a host's chat: no menus of the agent last chosen in this tab", await ev(row));
+  await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000);
+  await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
+  ok("HC-menus-here", await seen(`/^Codex 0\\.177\\.4/.test(${row})`, 5000), "…under one in this browser they are there", await ev(row));
+  await click(`#threads .thread[data-thread="${id}"]`);
+  await until(`/on lab box/.test(${who})`, 5000);
+  const back = await ev(row);
+  await ev(`(localStorage.removeItem("lp-codex-models"), document.querySelector("#lp-term-btn").click(), true)`);
+  await until(`/GPT-X/.test(localStorage.getItem("lp-codex-models") ?? "")`, 15000);
+  ok("HC-menus-back", back === "" && (await ev(row)) === "", "back to the host's: gone, also once the tab's agent has started and said its models", { back, now: await ev(row) });
+  } finally { await ev(`(localStorage.removeItem("lp-linux-origin"), localStorage.removeItem("lp-agent"), true)`).catch(notYet); await send("Page.setBypassCSP", { enabled: false }); linux.stop(true); }
+  }
+
   // ---- the classic UI: none of it, with the host still paired
   await go(`${origin}/agents/?speed=20&ui=classic`);
   await sleep(500);
   ok("HC-classic", (await ev(`JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length`)) === 1 && !(await ev(`!!document.querySelector("#threads .thost") || /Renamed there/.test(${side})`)), "the classic UI: no host section or chats", await ev(side));
 
   // ---- deleted there; then the host forgotten: its section gone
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  // (a link to a chat this browser hasn't heard of, the host connected but slow to send its list: waited for, and no word
+  //  that the host isn't connected; it's held here for 11 s from the moment it's connected)
+  await ev(`(["sb-host-chat-lists-v1"].forEach((k) => localStorage.removeItem(k)), true)`);
+  const slow = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = WebSocket; let from = 0; const held = []; window.WebSocket = class extends W { constructor(...a) { super(...a); this.addEventListener("message", (e) => {
+    if (e.late) return; if (!from && document.querySelector("#threads .thost .conn.on")) { from = Date.now(); setTimeout(() => { for (const [w, x] of held.splice(0)) w.dispatchEvent(x); }, 11000); }
+    if (!from || Date.now() - from >= 11000) return; e.stopImmediatePropagation(); held.push([this, Object.assign(new MessageEvent("message", { data: e.data }), { late: true })]); }); } }; })()` })).identifier;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  const toasted = `(document.querySelector("#toast").hidden ? "" : document.querySelector("#toast").textContent)`, toasts = [];
+  for (let i = 0; i < 60 && !(await ev(`/hello host/.test(${log})`)); i++) { toasts.push(await ev(toasted)); await sleep(250); }
+  ok("HC-link-slow", toasts.length > 30 && !toasts.some((x) => /isn't/.test(x)) && await seen(`/hello host/.test(${log}) && !/isn't here/.test(${toasted})`, 8000), "a link to a chat of a host that is slow to say what it has: waited for, and shown", { n: toasts.length, toasts: [...new Set(toasts)], log: await ev(log) });
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
   await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
   await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   // (another chat there, deleted while it's shown: on to the one beside it; then the last: a new one there)
@@ -297,12 +378,25 @@ try {
   await sleep(500);
   ok("HC-deleted-step", (await ev("history.length")) <= steps + 1, "…one step for Back, with no other chat between", [steps, await ev("history.length")]);
   ok("HC-deleted", (await seen(`!/Renamed there/.test(${side})`, 8000)) && !onHost(), "deleted: gone from the list and from the host", { side: await ev(side), there: onHost() });
+  // (a link to a chat that isn't here is never let go of without a word)
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-gone", await seen(`/isn't on any host this browser is paired with/.test(${toasted})`, 9000), "a link to the deleted chat: said that it isn't there", await ev(toasted));
+  // (one this browser still lists, deleted from elsewhere while the page was away)
+  await click("#threads .thost .tnew-host"); await say("short lived"); await until(turns(1), 20000); await sleep(500);
+  const gone = await ev(`document.querySelector("#threads .thread.on").dataset.thread`), goneId = new URLSearchParams(await ev("location.search")).get("chat");
+  await send("Page.navigate", { url: "about:blank" }); await sleep(300); H.chats.remove(goneId);
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${goneId}`);
+  ok("HC-link-gone-there", await seen(`/isn't on its host any more: it was deleted there/.test(${toasted})`, 9000), "a link to a chat deleted from elsewhere: said that it was", [gone, goneId, await ev(toasted)]);
+  await go(`${origin}/agents/?speed=20&ui=next&chat=nosuch99`);
+  ok("HC-link-none", await seen(`/isn't in this browser/.test(${toasted})`, 5000), "a link to a chat of another browser: said too", await ev(toasted));
   await click("#threads .thost .thost-name");
   await until(`!!document.querySelector("dialog.host-page-dlg[open]")`, 5000);
   await ev(`([...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)).click(), true)`);
   await sleep(300);
   await ev(`([...document.querySelectorAll("dialog[open] button")].find((b) => /^Forget/.test(b.textContent.trim()))?.click(), true)`);
   ok("HC-forgotten", await seen(`!document.querySelector("#threads .thost") && JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length === 0`, 15000), "forgotten: its section is gone", await ev(side));
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-unpaired", await seen(`/host this browser isn't paired with/.test(${toasted})`, 9000), "a link to a chat on a host that isn't paired: said, with what to do", await ev(toasted));
 
   // ---- reached by the site's own relay (a self-hosted site's): only once the site says it serves it
   const own = `${origin.replace("http:", "ws:")}/relay`, dials = [];
@@ -312,6 +406,13 @@ try {
   await go(`${origin}/agents/?speed=20&ui=next`);
   await sleep(1000);
   const before = dials.filter((u) => u.startsWith(own)).length;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-away", await seen(`/may be on a host that isn't connected now: by relay/.test(${toasted})`, 14000), "…and with its host not connected: which one that is", await ev(toasted));
+  // (…also when this browser's own files are slow to open, so the page is up only later)
+  const lock = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const L = navigator.locks, was = L.request.bind(L), until = Date.now() + 12000; L.request = async (...a) => { const left = until - Date.now(); if (left > 0) await new Promise((r) => setTimeout(r, left)); return was(...a); }; })()` })).identifier;
+  await go(`${origin}/agents/?speed=20&ui=next&chat=${id}`);
+  ok("HC-link-late", await seen(`/may be on a host that isn't connected now: by relay/.test(${toasted})`, 25000), "…said too when the page took longer to come up", await ev(toasted));
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: lock });
   answerMe = { relay: "self" };
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*" }] });
   await go(`${origin}/agents/?speed=20&ui=next`);

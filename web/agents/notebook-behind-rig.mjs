@@ -33,7 +33,7 @@ export const CODE = {
   long: `import time as t1\nfor i1 in range(6000):\n    t1.sleep(0.1)`,
 };
 export const file = join(home, "proj", "run.ipynb"), notebook = JSON.stringify({ cells: Object.entries(CODE).map(([id, source]) => ({ cell_type: "code", id, metadata: {}, source, execution_count: null, outputs: [] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3" } }, nbformat: 4, nbformat_minor: 5 });
-for (const f of ["run", "n1", "n2", "n3", "n4", "n5"]) writeFileSync(join(home, "proj", `${f}.ipynb`), notebook);
+for (const f of ["run", "n1", "n2", "n3", "n4", "n5", "n6"]) writeFileSync(join(home, "proj", `${f}.ipynb`), notebook);
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
@@ -66,6 +66,10 @@ export async function openPage() {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
     const W = Worker, there = (window.__kernels = new Set());
     window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-worker/.test(u)) there.add(this); } terminate() { there.delete(this); super.terminate(); } };
+    // (a notebook's close waits for its save with Promise.race: those begun while __hold is on wait for __free())
+    const race = Promise.race.bind(Promise), held = new Promise((r) => { window.__free = () => (r(), true); });
+    window.__hold = false;
+    Promise.race = (l) => (window.__hold ? held.then(() => race(l)) : race(l));
   })()` });
   const kernels = () => ev(`__kernels.size`), left = (n, ms) => seen(`__kernels.size === ${n}`, ms);
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `nb-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
@@ -80,8 +84,24 @@ export async function openPage() {
   const run = (k) => press(`${cell(k)}.querySelector('.runb')`);
   const idle = (k) => `!/running|queued/.test(${cell(k)}?.className ?? "running")`;
   const opened = () => until(`!!${nb} && !!${cell("first")}`, 20000);
-  const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); };
+  // (a host's notebook runs there till it's told to run here)
+  const where = `(document.querySelector("#artifacts .pane-host:not([hidden]) .hnb-where")?.textContent ?? "")`;
+  const hereToo = async () => { if (await ev(`/Runs on /.test(${where})`)) { await press(`[...document.querySelectorAll('[data-nb="runon"]')].at(-1)`); await until(`/Runs in this browser/.test(${where})`, 10000); } };
+  const show = async (name = "run.ipynb") => { await until(`!!${row("proj")}`, 15000); if (!(await ev(`!!${row(name)}`))) await press(row("proj")); await until(`!!${row(name)}`, 10000); await press(row(name)); await opened(); await hereToo(); };
 
+  // (as a person does in the tree: F2, the new name, Enter)
+  const key = async (k, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const rename = async (sel, to) => {
+    await until(`!!${sel}`, 15000);
+    await ev(`(${sel}.focus(), true)`);
+    await key("F2", "F2", 113);
+    const field = `document.querySelector("#side-files-body input.ft-input")`;
+    await until(`!!${field}`, 5000);
+    await sleep(50);
+    await ev(`(${field}.focus(), ${field}.select(), true)`);
+    await send("Input.insertText", { text: to });
+    await key("Enter", "Enter", 13);
+  };
   const TICKS = Array.from({ length: 40 }, (_, i) => `t${i};`).join("");
   const chats = `[...document.querySelectorAll("#threads .thread")].filter((b) => b.dataset.thread)`;
   const current = () => ev(`new URLSearchParams(location.search).get("chat")`);
@@ -91,7 +111,9 @@ export async function openPage() {
     const was = await current();
     await press(`document.querySelector("#new")`);
     // (with a host paired it asks where)
-    if (await seen(`!!document.querySelector(".new-menu")`, 1500)) await press(`[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`);
+    const where = `[...document.querySelectorAll(".new-menu button")].find((b) => /^In this browser/.test(b.innerText))`;
+    await until(`!!${where}`, 10000);
+    await press(where);
     await until(`new URLSearchParams(location.search).get("chat") !== ${JSON.stringify(was)}`, 5000);
     const id = await current();
     await ev(`(() => { const t = document.querySelector("#editor textarea"); t.focus(); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
@@ -99,7 +121,7 @@ export async function openPage() {
   };
   const asked = `!!document.querySelector("dialog[open]")`;
   const act = async () => { await press(`document.querySelector("#activity-btn")`); await until(`!!document.querySelector(".win")?.offsetParent || !!document.querySelector("dialog.win[open]")`, 10000); };
-  const book = `document.querySelector(".act-books .act-run")`, books = `document.querySelectorAll(".act-books .act-run").length`;
+  const book = `document.querySelector(".act-notebooks .act-run")`, books = `document.querySelectorAll(".act-notebooks .act-run").length`;
   const bookButton = (t) => `[...(${book}?.querySelectorAll("button") ?? [])].find((b) => b.textContent === ${JSON.stringify(t)})`;
   const shut = () => press(`document.querySelector('.win [data-key="close"]')`);
 
@@ -108,8 +130,9 @@ export async function openPage() {
   await go(`${origin}/agents/?editor=plain&speed=20#${H.transport.pairing().query}`);
   await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
   await press(`document.querySelector('dialog[open] .sb-yes')`);
-  await sleep(500);
-  return { ev, seen, until, send, press, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
+  // (paired and connected: New asks where from then on)
+  await until(`!document.querySelector("dialog[open]") && !!document.querySelector("#threads .thost .conn")?.classList.contains("on") && /lab box/.test(document.querySelector("#threads")?.innerText)`, 30000);
+  return { ev, seen, until, send, press, key, rename, go, kernels, left, shot, row, nb, cell, out, run, idle, opened, show, TICKS, chats, current, toChat, newChat, asked, act, book, books, bookButton, shut, exceptions, notebook };
 }
 /** Runs a suite: its checks counted, everything ended after. */
 export async function suite(run) {

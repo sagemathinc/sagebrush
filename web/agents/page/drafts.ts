@@ -22,7 +22,7 @@ const DRAFTS = DRAFTS_KEY;
 // (the next UI keeps its chats in a store of their own, so the drafts have more room here; the classic page's are beside them)
 // Two tabs that write in the same moment: page/kept-together.ts.
 // (a text said not to be kept may be since; and this page's words put back are an open page's)
-follow([DRAFTS, HOST_EARLY], () => { if (readEarly().some((e) => e.page === page)) hold(); if (unkept.size) sayWhich(); });
+follow([DRAFTS, HOST_EARLY], () => { if (readEarly().some((e) => e.page === page)) hold(); if (unkept.size || draftsPending.size) sayWhich(); });
 const draftMax = () => (chatStore ? 512 : 64) * 1024;
 const draftsMax = () => (chatStore ? 1024 : 512) * 1024;
 export function readDrafts(text?: string | null): Record<string, string> {
@@ -41,7 +41,8 @@ const tooLong = new Set<string>();
 const had = new Map<string, string>();
 /** The browser lets this site store nothing: what stands in for it goes with the page (first-paint.js). */
 const off = () => localStorage.onlyHere === true;
-const kept = (id: string) => { const t = readDrafts()[id] ?? ""; had.set(id, t); return t; };
+// (what another tab's write has just taken out of what this one wrote is put back first)
+const kept = (id: string) => { mend(DRAFTS); const t = readDrafts()[id] ?? ""; had.set(id, t); return t; };
 // (Where the stored draft is another tab's, what's typed here stays in draftsPending, and is kept beside it as this page's
 //  words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone.)
 /** the chats typed in since the last write: what a write is for */
@@ -422,6 +423,13 @@ export function dropDraft(id: string) {
 }
 /** What's typed in a chat and not sent: in the box, if it's the one shown there, else its draft. */
 export const unsentIn = (id: string): string => (draftOf === id ? editor.value : waits(id) ? early : draftsPending.get(id) ?? readDrafts()[id] ?? "");
+/** What's typed in the hosts' chats and not sent, by chat, as this browser has it: every tab's, and closed pages'. */
+export function unsentOnHosts(): Map<string, string> {
+  const all = new Map(Object.entries(readDrafts()));
+  for (const [id, t] of draftsPending) all.set(id, t);
+  for (const e of readEarly().sort((a, b) => a.at - b.at)) if (e.chat && ours(e)) { const t = all.get(e.chat) ?? ""; all.set(e.chat, t.trim() ? below(t, [e.text]) : e.text); }
+  return new Map([...all].filter(([id, t]) => ofHost(id) && !!t.trim()));
+}
 /** Another text there, kept at once. */
 export function setUnsent(id: string, text: string) { if (draftOf === id && editor.value !== text) editor.value = text; putDraft(id, text, true); }
 /** What's there with `gone` characters taken out at `at`, or `words` put there: in the box what the person is writing goes on. */

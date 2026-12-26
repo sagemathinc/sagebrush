@@ -1,6 +1,6 @@
 # test_nf_edges: deviations from Sage
 
-The rows in test_nf_edges.out are Sage's. These inputs are answered differently on purpose, and are not in that file.
+The rows in test_nf_edges.out are Sage's, but for the two named at the end. These inputs are answered differently on purpose, and are not in that file.
 With `x = polygen(QQ)`, `K.<a> = NumberField(x^2+5)`, `F` a residue field of `K`:
 
 | Input | Sage | Sagebrush | Why |
@@ -27,6 +27,14 @@ test_nf_edges.out holds only Sage's output, so Sagebrush's own answers are docte
 
 | Answer | Doctest |
 |---|---|
-| `abs(a+1)`, `abs(NumberField(x^2+4,'f')(2))`, `abs(p+q)` | the class docstring of `NumberFieldElement` in lib/_sage_nf.py, with an embedded quadratic field and cubic fields (embedded or not), where Sage gives the same answer |
+| `abs(a+1)`, `abs(NumberField(x^2+4,'f')(2))` | `__abs__` in lib/_sage_nf.py |
+| `abs(p+q)` | the class docstring of `NumberFieldElement` in lib/_sage_nf.py, with an embedded quadratic field and cubic fields (embedded or not), where Sage gives the same answer |
 | the absolute polynomial | `absolute_polynomial` in lib/_sage_nf_relative.py, which also checks that the two fields are isomorphic |
 | `F.reduction_map() == F.reduction_map()` | `residue_field` in lib/_sage_nf_ideal.py, with the maps of two different residue fields, which are unequal |
+
+**The order in a field without an embedding.** Lines 446 and 447 of `test_nf_edges.out` are Sagebrush's. In
+`NumberField(x^3-2, 'r3')`, Sage 10.10 has `r3 > 1` True and `1 > r3` True too, and `sorted([r3, 1, 0])` is `[0, r3, 1]`, which depends
+on the order given. Sagebrush orders the elements of a field of degree above 2 without an embedding by their images under
+the first embedding into the complex numbers, by real part and then by imaginary part. That is a total order, and the
+rational numbers keep theirs. The first root of $x^3-2$ is $-0.6300-1.0911i$, so `r3 > 1` is False and the sorted list
+is `[r3, 0, 1]`. The order depends on the choice of the root and doesn't respect products.

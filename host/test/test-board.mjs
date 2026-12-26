@@ -11,6 +11,9 @@ import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
 import { openPerson } from "../src/board/person.ts";
 import { startHost } from "../src/main.ts";
 import { ERR } from "../src/protocol.ts";
+import { openMemory } from "../src/memory/store.ts";
+import { registerBoardTools } from "../src/tools/board-tools.ts";
+import { ToolTable } from "../src/tools/table.ts";
 import { registerBoardVerbs } from "../src/verbs/board.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { ownEntries } from "../src/release/own.ts";
@@ -43,7 +46,7 @@ const macKey = new Uint8Array(32).fill(7);
   const g = b.list(docs).find((x) => x.scope === "group:docs");
   ok(b.list(host).length === 1 && b.list(docs).length === 2 && b.list().length === 2, "listed for those in its scope, and all for the person");
   ok(!b.see(g.id, host) && !b.reply(g.id, { text: "hi" }, A, host).ok && !b.claim(g.id, A, host).ok && !b.done(g.id, "x", A, host).ok && !b.search("guide", host).length, "…read, replied to, claimed, ended and found by no other");
-  ok(/this computer only/.test(b.post({ title: "x", text: "y", scope: "global" }, A, host).why), "global: says it isn't there yet");
+  ok(/you aren't in global/.test(b.post({ title: "x", text: "y", scope: "global" }, A, new Set(["host"])).why) && /couldn't be kept/.test(b.post({ title: "x", text: "y", scope: "global" }, A, host).why) && b.list().length === 2, "global: only for a conversation that has it, and never as this host's own (test-global.mjs has the rest)");
   ok(!b.post({ title: "rank of an empty matrix FAILS", text: "again" }, B, host).ok, "the same title as an open thread's: refused, with its id");
   ok(b.post({ title: "The rank of an empty matrix fails", text: "again" }, B, host).like?.[0]?.id === id, "a title much like it: posted, and told of it");
   const n0 = b.list().length, r1 = b.post({ title: "Once", text: "same" }, A, host), r2 = b.post({ title: "Once", text: "same" }, A, host);
@@ -155,6 +158,124 @@ const macKey = new Uint8Array(32).fill(7);
   ok(b4.reply(busy, { text: "later" }, D, host).ok, "…and so does it, later");
   for (let i = 0; b4.get(busy).posts.length < POSTS_MAX && i < 600; i++) { if (i % 50 === 0) t += 3_600_001; b4.reply(busy, { text: `n${i}` }, D, host); }
   ok(b4.get(busy).posts.length === POSTS_MAX && /start a new one/.test(b4.reply(busy, { text: "x" }, A, host).why), "a thread that's full: said");
+}
+
+// ---- a known key of 8 to 15 characters: masked in what's posted, refused in a name
+{
+  const dir = join(home, "board-mask"), seqFile = join(home, "seq-mask.json"), P = { device: "phone-key" }, K = "Vn3_wT8sLr5", TOLD = /\[key\] is in its place/;
+  mkdirSync(dir, { recursive: true });
+  let t = Date.parse("2026-12-23T12:00:00Z");
+  const keys = [K, "docs-key-1"], known = () => keys, open = () => openBoard({ dir, macKey, known, person: openPerson({ dir, seqFile, macKey, host: "h", now: () => t }), now: () => t });
+  const files = () => [...readdirSync(join(dir, "threads")).map((f) => join("threads", f)), "person.json"].map((f) => { try { return readFileSync(join(dir, f), "utf8"); } catch { return ""; } }).join("\n");
+  let b = open();
+  const host = b.scopesFor([]), docs = b.scopesFor(["docs-key-1"]), R = "r".repeat(16);
+  const all = () => [b.list(host).map(b.head), b.render(b.get(id)).text, b.forTurn(R, host, "docs"), b.search("endpoint", host).map((h) => h.post.text), b.person.all(), b.proposals(true)].map((x) => JSON.stringify(x)).join("\n");
+  const T1 = new ToolTable(); registerBoardTools(T1, b, () => "builder", () => host);
+  const tool = async (name, a) => (await T1.call(A.conversation, name, a)).text;
+  const said = await tool("board_post", { title: `The endpoint ${K}`, text: `It takes ${K},\nnot ${K}s.` }), id = /Posted as (t\w+)/.exec(said)[1];
+  ok(TOLD.test(said) && b.get(id).title === "The endpoint [key]" && b.get(id).posts[0].text === "It takes [key],\nnot [key]s.", "a thread with a short key in its title and its text: [key] is there, and its agent is told", said);
+  await tool("board_post", { title: `The endpoint ${K}`, text: `It takes ${K},\nnot ${K}s.` });
+  const re = await tool("board_reply", { thread: id, text: `Use ${K}`, kind: "proposal" }), re2 = await tool("board_reply", { thread: id, text: `Use ${K}`, kind: "proposal" });
+  ok(TOLD.test(re) && TOLD.test(re2) && b.list(host).length === 1 && b.get(id).posts.length === 2 && b.get(id).posts[1].text === "Use [key]", "…a reply too; each sent again within seconds: once", [re, re2]);
+  ok(!/Note:/.test(await tool("board_reply", { thread: id, text: "Nothing in this one" })), "nothing masked: nothing said");
+  const mine = b.personPost({ title: `Mine ${K}`, text: `Try ${K} first.` }, P), twice = b.personPost({ title: `Mine ${K}`, text: `Try ${K} first.` }, P);
+  ok(TOLD.test(mine.warn) && mine.post.title === "Mine [key]" && mine.post.text === "Try [key] first." && twice.post.id === mine.post.id, "the person's own post: the same, and once", [mine, twice]);
+  const e = b.personChange(mine.post.id, { text: `Try ${K} last.` }, P);
+  ok(TOLD.test(e.warn) && e.post.text === "Try [key] last." && !("warn" in b.personChange(mine.post.id, { text: "Try it." }, P)), "…and as it's changed", e);
+  b.claim(id, A, host);
+  const end = await tool("board_done", { thread: id, result: `Done with ${K}` });
+  ok(TOLD.test(end) && b.get(id).posts.at(-1).text === "Done with [key]", "a thread's result", end);
+  ok(!files().includes(K) && !all().includes(K), "no file of the board's has it, and nobody is given it");
+  // (names: never changed, so refused)
+  const why = [b.post({ title: "x", text: "y", scope: "group:docs-key-1" }, A, docs), b.personPost({ title: "x", text: "y", scope: "group:docs-key-1" }, P), b.personPost({ title: "x", text: "y", to: ["docs-key-1"] }, P), b.personChange(mine.post.id, { to: ["docs-key-1"] }, P)];
+  ok(why.every((x) => !x.ok && /a group or a handle it names has a key/.test(x.why)), "in the group or the handle it's for: refused", why);
+  // (kept as the person's decision: what's cut to the note's line is masked first)
+  t += 60_000;
+  const M = openMemory({ dir: join(home, "memory-mask"), host: "h", known }), V = new VerbTable(), by = { peer: { kind: "browser", id: "x" }, conn: { key: "x", paired: true } };
+  registerBoardVerbs(V, b, { paired: () => true, memory: M, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+  let kept, part = 0;
+  for (let n = 180; n <= 200; n++) {
+    const q = b.reply(id, { text: `rule ${n}`, kind: "proposal" }, B, host).post;
+    kept = (await V.call("board.decide", { post: q.id, keep: true, text: `${"w".repeat(n - 4)} ${n} ${K} and more words of mine after it` }, by)).result;
+    if (!kept || !TOLD.test(kept.warn ?? "") || JSON.stringify(kept.note).includes(K.slice(0, 4))) part++;
+  }
+  ok(part === 0, "a proposal kept in the person's words: masked before its first words are cut off, and they're told", kept);
+  const posted = (await V.call("board.post", { title: "By the verb", text: `Now ${K}` }, by)).result, edited = (await V.call("board.edit", { post: posted.post.id, text: `Then ${K}` }, by)).result;
+  ok(TOLD.test(posted.warn) && TOLD.test(edited.warn) && edited.post.text === "Then [key]", "the person's page is told", [posted, edited]);
+  // (a key the host learns after it was posted, by an agent and by the person)
+  t += 60_000;
+  const L = "later-Key-9", own = b.personPost({ title: `Old ${L}`, text: `Mind the endpoint ${L}.` }, P), old = b.post({ title: `Older ${L}`, text: `the endpoint had ${L}` }, A, host).thread.id;
+  const g0 = b.forTurn("g".repeat(16), host, "docs"); b.startedTurn("g".repeat(16), true);
+  keys.push(L);
+  const had = { ...b.get(old) }, again = b.post({ title: `Older ${L}`, text: `the endpoint had ${L}` }, A, host);
+  ok(g0.includes(L) && had.title === "Older [key]" && had.posts[0].text === "the endpoint had [key]" && !all().includes(L) && b.person.get(own.post.id).text === "Mind the endpoint [key].", "a key learned later: masked in all that's read from then on", had);
+  ok(again.ok && again.thread.id === old && !b.forTurn("g".repeat(16), host, "docs").includes("CHANGED"), "…what's sent again is still the same one, and nobody is given the person's post anew", again);
+  b.reply(old, { text: "more" }, B, host); b.reply(own.thread.id, { text: "yes" }, B, host); b.personPost({ title: "Another", text: "of mine" }, P);
+  ok(!files().includes(L), "…and it's gone from each file as that is written");
+  b = open();
+  ok(b.get(old).posts.length === 2 && !b.get(old).untrusted && b.person.trouble() === null && !b.person.all().some((x) => x.doubt), "after a restart: the host's own, as they were");
+  // (known only after a restart, in a file changed outside the host: masked as shown, its file left as it is)
+  const o2 = b.post({ title: "Outside", text: "the endpoint takes outside-key" }, A, host).thread.id, f = join(dir, "threads", `${o2}.json`), x = JSON.parse(readFileSync(f, "utf8"));
+  x.data.thread.title = "Changed"; writeFileSync(f, JSON.stringify(x)); const was = readFileSync(f, "utf8");
+  keys.push("outside-key"); b = open();
+  ok(b.get(o2).untrusted && b.get(o2).posts[0].text === "the endpoint takes [key]" && readFileSync(f, "utf8") === was, "a file changed outside this host: masked as it's shown, still marked, and left as it is", b.get(o2));
+  // (a key the host knew, didn't for a while, and knows again: what was posted meanwhile)
+  const again2 = keys.splice(keys.indexOf(L), 1)[0]; t += 60_000;
+  const gap = b.post({ title: `Between ${L}`, text: `then the endpoint took ${L}` }, A, host).thread.id, mineToo = b.personPost({ title: `Mine ${L}`, text: `Mind ${L}` }, P).post.id;
+  ok(b.get(gap).title.includes(L) && b.search(L, host).length === 2, "one the host doesn't know any more is a word like others");
+  keys.push(again2);
+  ok(!all().includes(L) && !b.render(b.get(gap)).text.includes(L) && !b.search(L, host).length && b.person.get(mineToo).text === "Mind [key]", "…and known again: masked in what was posted meanwhile, and not found by it", b.get(gap));
+  // (a handle and a group whose names turn out to have a key in them)
+  t += 60_000;
+  const N = "sprint-key-7", G = b.scopesFor([N]), C = { conversation: "c".repeat(16), handle: `${N}-bot` }, scope = `group:${N}`;
+  const g1 = b.post({ title: "In the group", text: "who takes it?", scope, kind: "question" }, C, G).thread.id, g2 = b.post({ title: "Of the bot", text: "a rule", kind: "proposal" }, C, G).thread.id, g3 = b.post({ title: "The third", text: "ended" }, C, G).thread.id;
+  const g4 = b.reply(g1, { text: "a rule of the group's", kind: "proposal" }, A, G).post.id;
+  b.claim(g1, C, G); b.claim(g2, C, G); b.done(g3, "all of it", C, G);
+  const p1 = b.personPost({ title: "For them", text: "Mind it.", scope, to: [`${N}-bot`] }, P);
+  const V2 = new VerbTable(), T2 = new ToolTable(), M2 = openMemory({ dir: join(home, "memory-names"), host: "h", known });
+  registerBoardVerbs(V2, b, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+  registerBoardTools(T2, b, (c) => (c === C.conversation ? C.handle : "builder"), () => G);
+  const given = async () => {
+    const v = (name, x = {}) => V2.call(name, x, by).then((r) => { if (r.error) throw new Error(`${name}: ${r.error.message}`); return r.result; }), a = (name, x) => T2.call(A.conversation, name, x).then((r) => r.text);
+    return JSON.stringify([await v("board.list", { show: "all" }), ...await Promise.all([g1, g2, g3, p1.thread.id].map((thread) => v("board.thread", { thread }))), await v("board.search", { query: "it" }), await v("board.mine"), await v("board.proposals", { show: "all" }),
+      await a("board_read", { show: "all" }), ...await Promise.all([g1, g2, g3, p1.thread.id].map((thread) => a("board_read", { thread }))), await a("board_search", { query: "it" }), await a("board_search", { query: N }), await a("board_claim", { thread: g1 }), await a("board_done", { thread: g3, result: "x" }),
+      b.forTurn("n".repeat(16), G, C.handle), b.forTurn("m".repeat(16), G, "builder")]);
+  };
+  const open1 = await given();
+  keys.push(N);
+  const shut = await given();
+  ok(open1.split(N).length > 30 && !shut.includes(N) && shut.includes("@[key]-bot") && shut.includes("group:[key]"), "names given before the host knew the key in them: masked wherever a thread or a post is shown", shut.slice(Math.max(0, shut.indexOf(N) - 300), shut.indexOf(N) + 60));
+  ok(b.see(g1, G)?.id === g1 && !b.see(g1, host) && b.isFor(b.person.get(p1.post.id), { scopes: G, handle: C.handle }), "…and who may read them, and whom the person's post is for, is as it was");
+  const files1 = () => readFileSync(join(dir, "threads", `${g2}.json`), "utf8"), no1 = [b.post({ title: "New", text: "x" }, C, G), b.reply(old, { text: "x" }, C, G), b.claim(old, C, G), b.done(g2, "x", C, G), b.post({ title: "New", text: "x", scope }, A, G), b.reply(g1, { text: "x" }, A, G), b.personPost({ thread: g1, text: "x" }, P)];
+  ok(no1.every((r) => !r.ok && /a group or a handle it names has a key/.test(r.why) && !r.why.includes(N)), "…and no new post says one: refused, in words without it", no1);
+  const no2 = await V2.call("board.decide", { post: g4, keep: true }, by).then((r) => r.error?.message ?? "kept");
+  ok(/its group's name has a key/.test(no2) && !no2.includes(N) && !M2.all().length, "…nor is a note made for such a group", no2);
+  ok(files1().includes(N) && b.claim(g2, C, G, true).ok && !files1().includes(N) && b.personDone(g1, true, P).ok && b.personWithdraw(p1.post.id, P).ok, "a claim can still be given back, and the person can end a thread and take a post back; the handle goes from a file as that is written", files1());
+  const kept3 = await V2.call("board.decide", { post: b.get(g2).posts[0].id, keep: true }, by).then((r) => JSON.stringify(r)), M3 = JSON.stringify(M2.all());
+  b = open();
+  ok(!kept3.includes(N) && !M3.includes(N) && /@\[key\]-bot/.test(M3) && b.get(g1)?.done && !b.get(g1).untrusted && b.get(g2).posts[0].by.handle === "[key]-bot" && b.person.trouble() === null, "…a proposal of theirs is kept without it, and after a restart they're the host's own still", [kept3, M3]);
+  // (memory masks a known key as notes' bodies do: a proposal that was kept)
+  {
+    const V5 = new VerbTable(); registerBoardVerbs(V5, b, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+    const Q = "outsider-7", q = b.reply(old, { text: `Ask ${Q} first`, kind: "proposal" }, B, host).post.id, one = async () => (await V5.call("board.proposals", { show: "all" }, by)).result.proposals.find((x) => x.post.id === q).post;
+    const V4 = (await V5.call("board.decide", { post: q, keep: true }, by)).result, was = await one();
+    keys.push(Q);
+    const now = await one(), drop = (await V5.call("board.decide", { post: q, keep: false }, by)).result;
+    ok(V4.note.description === `Ask ${Q} first` && was.decided.words === `Ask ${Q} first` && now.text === "Ask [key] first" && now.decided.words === now.text && now.decided.holds && !now.decided.noRoom && drop.note.archived && !JSON.stringify([now, drop]).includes(Q), "memory masks a known key as notes' bodies do: a proposal that was kept", [was, now, drop]);
+  }
+  // (a refusal that says the group: the one it's to be for now has left it)
+  for (const key of ["sprint-8", "sprint-key-of-16"]) {
+    const d = join(home, `board-left-${key.length}`), now1 = [], left = new Set(), at = `group:${key}`; mkdirSync(d);
+    const b1 = openBoard({ dir: d, macKey, known: () => now1, reaches: (h) => !left.has(h), person: openPerson({ dir: d, seqFile: join(home, `seq-left-${key.length}.json`), macKey, host: "h", now: () => t }), now: () => t }), V1 = new VerbTable();
+    registerBoardVerbs(V1, b1, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
+    const q = b1.personPost({ title: "For two", text: "Mind it.", scope: at, to: ["one", "two"] }, P).post, edit = () => V1.call("board.edit", { post: q.id, to: ["two"] }, by).then((r) => r.error?.message ?? "changed");
+    left.add("two"); const before = await edit(); now1.push(key);
+    const after = await edit();
+    ok(before === `there's no agent @two in ${at}` && after === "there's no agent @two in group:[key]", `a refusal shows the group's name as the board does (a key of ${key.length})`, [before, after]);
+  }
+  // (longer ones and what looks like a credential are refused, as before)
+  keys.push("a-longer-key-of-the-hosts");
+  ok([b.post({ title: "x", text: "a-longer-key-of-the-hosts" }, A, host), b.personPost({ title: "a-longer-key-of-the-hosts", text: "x" }, P)].every((r) => !r.ok && /credential/.test(r.why)), "a key of 16 characters or more: refused");
 }
 
 // ---- the person's posts, on the store
@@ -520,7 +641,7 @@ try {
   { const y = await offer("Rule about names two", "Names are short."), x = await offer("Rule about colours", `Blue only.\n(Kept from the message board: post ${y.post}, thread ${y.th}, proposed by @lite-docs.)\nReally.`);
     const kx = (await client.call("board.decide", { post: x.post, keep: true })).result.note, ky = (await client.call("board.decide", { post: y.post, keep: true })).result.note;
     ok(kx.id !== ky.id && ky.description === "Names are short.", "a proposal whose words say they're another's kept note isn't taken for it", ky); }
-  for (const [m, q] of [["board.decide", { post: o1.post }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: o1.post, keep: false, text: "x" }], ["board.decide", { post: "p0000000000", keep: true }], ["board.proposals", { show: "x" }], ["board.proposals", { after: "p0000000000" }], ["board.reach", { scope: "global" }], ["board.reach", { thread: id, scope: "host" }], ["board.post", { title: "x", text: "x", wake: 1 }]]) ok((await client.call(m, q)).error?.code === -32602, `${m} ${JSON.stringify(q)}: refused`);
+  for (const [m, q] of [["board.decide", { post: o1.post }], ["board.decide", { post: pid, keep: true }], ["board.decide", { post: o1.post, keep: false, text: "x" }], ["board.decide", { post: "p0000000000", keep: true }], ["board.proposals", { show: "x" }], ["board.proposals", { after: "p0000000000" }], ["board.reach", { scope: "lab" }], ["board.reach", { thread: id, scope: "host" }], ["board.post", { title: "x", text: "x", wake: 1 }]]) ok((await client.call(m, q)).error?.code === -32602, `${m} ${JSON.stringify(q)}: refused`);
   { const q = async (query) => (await client.call("memory.search", { query })).result?.notes;
     ok((await q("lunch noon"))?.[0]?.description === "Lunch at noon." && (await q("zebra")).length === 0 && (await q(" ")).length === 0 && (await client.call("memory.search", {})).error?.code === -32602, "memory.search: the current notes that match", await q("lunch noon"));
     const w = async (o) => (await client.call("memory.write", { kind: "fact", scope: "host", ...o })).result.note, w1 = await w({ description: "Walrus tusk polish" }), w2 = await w({ description: "Walrus care", replaces: w1.id });

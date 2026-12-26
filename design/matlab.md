@@ -29,7 +29,7 @@ and runs on a runtime library with MATLAB's semantics:
     call, so it is in its own lazy chunk, matlab-matfun, not MATLAB mode's start;
   - **lib/_matlab_data.py** (lazy, its own chunk matlab-data: stubs in lib/_matlab.py
     import it on the first call): data analysis and signals (filter, conv2,
-    gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
+    xcorr, gradient, del2, detrend, cov, corrcoef, prctile, quantile and the
     moving statistics). The moving statistics' `'Endpoints'` value or
     `'fill'` supplies the nonexisting elements, which take part in each
     window's statistic, count and variance, as movmean's page says (with
@@ -306,7 +306,16 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     - `./` and `.^` when the numerator or base is;
     - `*` for sparse times sparse or a scalar;
     - comparisons always;
-    - most elementwise functions, reductions and shape functions.
+    - most elementwise functions, reductions and shape functions, and
+      `diff`, `sortrows`, `mode`, `trapz`, `cumtrapz`, `bounds`, `cross`:
+      by the matrix they compute on. A sparse size, dimension, order or
+      spacing alone gives a full result;
+    - `hypot` when both operands are sparse, and `bsxfun(f, S, T)` what `f`
+      gives for them.
+  - `erf`, `erfc`, `erfcx`, `erfinv` and `erfcinv` refuse a sparse argument,
+    as their pages say ("x cannot be sparse").
+  - Assignment, deletion and concatenation follow the full matrix's rules
+    for sizes and classes.
 - **Other classes:** `Char` stores its character codes the same way.
   - **A deliberate difference:** a character outside the 16-bit range (an
     emoji, U+1F600) is one character: it counts once in `length`, `size` and
@@ -347,7 +356,8 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     which takes the class of the value;
   - concatenation takes the leftmost integer class, then char, then single;
   - `sum` and `prod` of integers are double unless `'native'` is given (as
-    MATLAB's documentation says).
+    MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
+    `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
 - **`colon`** computes `a:d:b` with the second half of the elements
   counted back from the end point, consistent with MATLAB's observed
   output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
@@ -974,6 +984,23 @@ since it compares against the committed outputs.
   - `spy`'s label is `nz = 5` (Octave: `nnz = 5`);
   - single sparse matrices are MATLAB's alone.
 
+- **Comma-separated lists:** `c{:}` or `s.f` with several values is an error
+  as an operand, a condition, or what `for`, `switch` and `case` take. The
+  page rules it out for all of these but the arithmetic operators, where
+  Octave refuses it. In a condition or a `switch`, Octave silently takes
+  the `else` or `otherwise` branch.
+
+**Open:** `nargin` inside an anonymous function. In
+`function r = f(a, b), g = @(varargin) nargin; r = g(1, 2, 3); end`, `f(1)`
+gives 1, the count of `f`; Octave gives 3, the anonymous function's. MATLAB's
+page speaks of the function being executed and doesn't name anonymous ones, so
+this stays until a page or a real script settles it.
+
+**Not checked:** the comparison of December 2026 with Octave and MATLAB's pages
+did not reach nested functions, `arguments` blocks, generated programs, or
+functions that call back a function they are given (the solvers, `cellfun`'s
+options). Differences may remain there.
+
 Where MATLAB's behaviour is not documented and no published output shows
 it, Sagebrush follows Octave, which aims at MATLAB compatibility. For
 example, `num2str` of an integer matrix with negative numbers: its columns
@@ -995,6 +1022,10 @@ and `str2func` of an anonymous function's text is not supported.
 
 What is not implemented is refused with an error, never answered with
 something plausible. Examples:
+- values outside the domain a function's page gives: complex `X` or `N` in
+  `nthroot`, complex, NaN or `Inf` `N` in `primes` (`-Inf` gives an empty
+  row), all but whole numbers in `gcd` and all but positive ones in `lcm`;
+- complex `'Endpoints'` values of `movmax`, `movmin` and `movmedian`;
 - `linsolve` options other than TRANSA, LT, UT and RECT, and UHESS, SYM or
   POSDEF for a matrix without that property;
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
@@ -1045,7 +1076,8 @@ The rest:
   -0.5772. These functions, `erfcx`, `erfinv`, `erfcinv`, `expint`,
   `gammainc`, `besselj`, `bessely`, `ellipke`, `ellipj` and `legendre` are thin wrappers
   (lib/_matlab_special.py) over the shared numerics in lib/_special.py
-  (design/special.md). `ellipke` and `ellipj` refuse M outside [0, 1], as
+  (design/special.md), except `erfinv` and `erfcinv`, which have rational approximations of
+  their own there, fast on arrays. `ellipke` and `ellipj` refuse M outside [0, 1], as
   their pages require (Octave answers), and accept `tol` but always
   compute to full accuracy; `ellipj` also refuses an infinite U, where
   Octave gives NaN;
@@ -1108,6 +1140,44 @@ The rest:
   evaluations, whatever the integrand. Sagebrush's quad never goes beyond
   10001: a subinterval whose step or halves would is accepted with the
   value it has, and a warning says the tolerance may not be met;
+- quad accepts a subinterval of at least 1/16 of the whole, or a part of one
+  that failed this check, only when the integrand at two more, unequally
+  spaced points is near the quartic through its five, in such a part by its
+  share of the tolerance, but at least 1/16 of it, as the errors of many
+  parts can add up: five equally spaced points alone gave 0 for
+  sin(pi*x).^2 on [0, 4]. Two evaluations for each such subinterval; the
+  value is the same;
+- the ODE solvers stop early only when a step must be smaller than the
+  smallest one. A solution that slides along a jump of the slope, or ends
+  before tspan does, can take tiny steps until the run is interrupted:
+  many tiny steps in a row can also be a fast transient, after which the
+  steps grow again;
+- linprog finds no feasible point (exitflag -2) when a constraint is off by
+  more than 1e-9 of the size of its own terms (or of 1), at most 1e-7
+  (ConstraintTolerance's default) unless rounding needs more, 1e-12 of that
+  size, and a second attempt, each row divided by a power of 2 near its
+  largest coefficient, finds none either. That attempt's point, and its
+  direction when it is unbounded, must satisfy the rows as given to 1e-12 of
+  the size of their terms, after a move into the bounds. A limit on the
+  iterations that the user sets is for both attempts;
+- fminunc's first search starts with a step as long as the gradient. When
+  the step it ends with is at least that long, or it finds none, and
+  max(1, norm(x)) is shorter, the function is evaluated at that distance
+  too, and a second search starts there if it is lower (or the first found
+  no step); the lower of the two results is taken. Exit flag 1 compares
+  the largest gradient component with OptimalityTolerance times that of the
+  first gradient, or 1: MathWorks' fminunc example prints a measure divided
+  by 1 plus the first one. From a very steep start it can so be 1 far from
+  a minimum;
+- lsqcurvefit's damping, a multiple of diag(J'*J), starts at 1e-3 of its
+  largest entry. Where that is more than 1, as for data with large values,
+  the steps are short and the fit can stop near x0. So a second fit goes on
+  from its result with a damping of at most 1 and, if the better of the two
+  stopped at a limit, a third one starts so from x0. The smallest sum of
+  squares is returned, with its exit flag; iterations and funcCount count
+  all the fits. A default limit is for each fit, so funcCount can be up to
+  about three times 100*numberOfVariables; a limit the user sets is for all
+  of them together, and the first fit gets it first;
 - quad's own choices: a subinterval with an Inf or NaN value is not
   subdivided (with a warning), the trace's number format, and a single
   result for single limits or values;

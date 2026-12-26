@@ -86,7 +86,10 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
 
-**Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
+**Interrupting** ends the running turn and drops what was queued. The commands the turn began are ended too (`SIGKILL`),
+with what they started. What goes on: a command an earlier turn left running; what a command started in a session of its
+own (`setsid`, a service), with all under that; and, when the list of processes couldn't be read as the turn began, every
+command. When the host stops, what was queued is dropped
 (`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
 so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
 
@@ -144,7 +147,7 @@ conversation. While the index is still being made it reads the conversations ins
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
+chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}

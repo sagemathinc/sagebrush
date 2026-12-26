@@ -16,15 +16,30 @@ import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, when, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
 
-export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string };
-/** A notebook with an interpreter started. `chat`: the one it's open beside. */
-export type Notebook = { key: string; title: string; running: boolean; chat?: string };
+export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string; /** the turn there, as that computer lists it */ turn?: string };
+/** Something the person has open, or that runs: a notebook or a whiteboard. */
+export type Thing = {
+  key: string; kind: "Notebooks" | "Whiteboards"; title: string;
+  /** what it does and where, in words; the chat it's beside */
+  words: string; chat?: string;
+  /** a dot: it runs now, or doesn't (none: it isn't said) */
+  on?: boolean;
+  open?: true;
+  /** ends what runs in it */
+  stop?: { label: string; title: string };
+};
+const KINDS: Thing["kind"][] = ["Notebooks", "Whiteboards"];
+/** how many of one kind are shown before "more" */
+const FEW = 5;
 export type ViewOptions = {
   activity: Activity;
-  notebooks: () => Notebook[];
-  openNotebook: (n: Notebook) => void;
-  /** stops its running cell (its variables stay), or, of one that is idle, its interpreter */
-  stopNotebook: (n: Notebook) => void;
+  /** the notebooks and whiteboards there are */
+  things: () => Thing[];
+  openThing: (key: string) => void;
+  /** what went wrong, if anything did */
+  stopThing: (key: string, label: string) => Promise<string | null>;
+  /** the hosts asked anew which of them there are */
+  look: () => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
   /** stops one: what went wrong, if anything did */
@@ -57,7 +72,7 @@ export function mountActivity(o: ViewOptions): View {
   /** when the first of the runs shown with the proposal being read is past; the computers last drawn */
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
-  const busy = new Set<string>();
+  const busy = new Set<string>(), shownAll = new Set<Thing["kind"]>();
   /** what was pressed whose answer never came, a proposal's with the version it was: it may have been done */
   const unsure = new Set<string>();
   let said = "";
@@ -182,10 +197,13 @@ export function mountActivity(o: ViewOptions): View {
     if (menu !== h.id) return el("span", "act-menu", {}, b);
     return el("span", "act-menu", {}, b, el("div", "", { role: "menu" },
       item(h.paused ? "Resume wake-ups" : "Pause wake-ups", () => paused(h, !h.paused)),
-      item("Allow 50 more for 24 hours", () => budget(h, { raise: true }, () => `50 more wakes on ${h.name} for 24 hours.`)),
-      item("Wakes a day…", () => { typing = { host: h.id, text: String(h.budget?.daily ?? h.budget?.limit ?? "") }; }),
+      item("Allow 1,000 more for 24 hours", () => { const had = h.budget?.limit ?? 0; return budget(h, { raise: true }, (b) => `${plural(b.limit - had, "more wake")} on ${h.name} for 24 hours.`); }),
+      item("Wakes a day…", () => { typing = asked(h); }),
       ...(h.budget?.daily !== null && h.budget ? [item("Set the number by itself again", () => budget(h, { daily: null }, () => `${h.name} sets its number of wakes again.`))] : [])));
   }
+  /** The number a day being typed: the person's own, or the host's, without what was allowed for 24 hours. */
+  const asked = (h: Host) => ({ host: h.id, text: String(h.budget?.daily ?? (h.budget ? h.budget.limit - (h.budget.raised ?? 0) : "")) });
+  const focusDaily = () => { const box = typing && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } };
   function daily(h: Host): HTMLElement {
     const box = el("input", "", { type: "text", inputMode: "numeric", value: typing!.text, "data-key": `daily ${h.id}`, "aria-label": `Wakes a day on ${h.name}` });
     const set = () => { const n = Number(box.value.trim()); if (!/^\d+$/.test(box.value.trim()) || n < 1 || n > 100_000) return say("Give a whole number of wakes a day, from 1 to 100,000.");
@@ -222,7 +240,7 @@ export function mountActivity(o: ViewOptions): View {
       return b;
     });
     return el("section", `act-host${h.on ? "" : " off"}`, { "data-host": h.id },
-      el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && el("span", "act-sub", {}, budgetWords(h)), h.has && h.on && menuOf(h)),
+      el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && (h.on && h.budget ? button(budgetWords(h), `wakes ${h.id}`, () => { typing = typing?.host === h.id ? null : asked(h); draw(); if (typing) focusDaily(); }, "act-sub act-wakes", { title: "Change how many a day", "aria-expanded": String(typing?.host === h.id) }) : el("span", "act-sub", {}, budgetWords(h))), h.has && h.on && menuOf(h)),
       ...top(h), ...rows, h.has && !rows.length && h.on && el("p", "act-none", {}, "Nothing here wakes an agent by itself."));
   }
 
@@ -275,7 +293,30 @@ export function mountActivity(o: ViewOptions): View {
     return [search, ...l.map((i) => row(h, i)), h.has && !l.length && el("p", "act-none", {}, q ? "None of them says that." : h.held.some((x) => x.conversation === where!.conversation) ? "Nothing else wakes this chat's agent by itself." : "Nothing wakes this chat's agent by itself.")];
   }
 
-  function stopBook(b: Notebook) { said = ""; o.stopNotebook(b); draw(); }
+  async function stopThing(t: Thing) {
+    const key = `end ${t.key}`;
+    if (busy.has(key)) return;
+    busy.add(key); said = ""; draw();
+    let no: string | null;
+    try { no = await o.stopThing(t.key, t.stop!.label); } finally { busy.delete(key); }
+    said = no ?? "";
+    draw();
+  }
+  function thing(t: Thing): HTMLElement {
+    const s = t.stop, name = `${t.title}, ${t.words}`;
+    return el("div", "act-run", { "data-thing": t.key },
+      t.on !== undefined && el("span", `act-dot${t.on ? " on" : ""}`, { "aria-hidden": "true" }),
+      el("span", "act-t", { title: t.title }, t.title),
+      el("span", "act-sub", {}, [t.words, t.chat ? `beside “${cut(t.chat, 40)}”` : ""].filter(Boolean).join(", ")),
+      t.open && button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
+      s && button(s.label, `end ${t.key}`, () => stopThing(t), "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
+  }
+  /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is always shown. */
+  function group(kind: Thing["kind"], all: Thing[]): Kid {
+    const l = all.filter((t) => t.kind === kind), open = l.filter((t) => t.on === undefined), rest = open.length > FEW + 1 && !shownAll.has(kind) ? open.slice(FEW) : [];
+    return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...l.filter((t) => !rest.includes(t)).map(thing),
+      rest.length > 0 && button(`${rest.length} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
+  }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
   /** What was being read is gone, and not by a button here: said, or it would seem that something was pressed. */
@@ -304,30 +345,24 @@ export function mountActivity(o: ViewOptions): View {
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.notebooks(), names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {
-      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running(), books = where ? [] : o.notebooks();
+      const hosts = activity.all(), at = where && hosts.find((h) => h.id === where!.host), running = where ? [] : o.running(), things = where ? [] : o.things();
       const asks = hosts.flatMap((h) => h.proposals.filter((p) => !where || (h.id === where.host && p.conversation === where.conversation)).map((p) => proposal(h, p)));
       return [
         asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
         running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
-        books.length > 0 && el("section", "act-books", {}, el("h4", "", {}, "Notebooks"), ...books.map((b) => el("div", "act-run", { "data-notebook": b.key },
-          el("span", `act-dot${b.running ? " on" : ""}`, { "aria-hidden": "true" }),
-          el("span", "act-t", { title: b.title }, b.title),
-          el("span", "act-sub", {}, `${b.running ? "Running" : "Idle"} in this browser${b.chat ? `, beside “${cut(b.chat, 40)}”` : ""}`),
-          button("Open", `nb-open ${b.key}`, () => { win.close(); o.openNotebook(b); }),
-          b.running ? button("Stop", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Stops the running cell. Variables stay." })
-            : button("Shut down", `nb-stop ${b.key}`, () => stopBook(b), "btn", { title: "Ends its kernel. Its variables are gone, the notebook stays." })))),
+        ...KINDS.map((k) => group(k, things)),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
       ];
     },
     said: () => said,
     press: (t) => !!menu && !t.closest(".act-menu") && ((menu = ""), true),
     escape: () => !!menu && ((menu = ""), true),
-    drawn(was) { const box = typing && was?.startsWith("menu ") && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } },
-    closed() { clearInterval(timer); clearInterval(clock); reading = read = was = null; typing = null; },
+    drawn(was) { if (was?.startsWith("menu ")) focusDaily(); },
+    closed() { shownAll.clear(); clearInterval(timer); clearInterval(clock); reading = read = was = null; typing = null; },
   });
   const draw = win.draw;
   function open(w?: Where, sensor?: string) {
@@ -336,8 +371,10 @@ export function mountActivity(o: ViewOptions): View {
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null; read = was = null;
     if (p?.replaces) void look(w!.host, p.id, "was", activity.get(w!.host)!.items);
     clearInterval(timer); clearInterval(clock);
+    let n = 0;
     timer = setInterval(() => activity.refresh(), 60_000);
-    clock = setInterval(tick, 1000);
+    clock = setInterval(() => { tick(); if (!where && ++n % 5 === 0) o.look(); }, 1000);
+    o.look();
     activity.refresh(true);
     win.open();
   }

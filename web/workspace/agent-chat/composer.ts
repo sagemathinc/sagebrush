@@ -32,7 +32,7 @@ export interface MessageBox {
   focusAt?(a: number, f?: number): void;
   setPlaceholder(text: string): void;
   /** the text with words added at its end, the caret left where it is; without it, setting `value` does */
-  add?(text: string): void;
+  add?(text: string, /** they are a block of their own, not words that go on */ block?: boolean): void;
   /** Takes `gone` characters out of the text at `at`, or puts `words` there: what the person writes in stays, with its caret
    *  or selection and what an input method is composing. */
   putBeside(at: number, gone: number, words: string): void;
@@ -77,6 +77,8 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
     typeset: h.typeset,
     placeholder,
     keepEmpty: true,
+    selectsAll: true,
+    label: "Message",
     onChange: typed,
     onKey: key,
   });
@@ -96,7 +98,13 @@ export function mountComposer(h: ComposerHooks): MessageBox & { swap(make: (p: B
       h.changed?.(v, true);
     },
     get field() { return now.field; },
-    add(v: string) { if (now.add) { now.add(v); keysShown(v); h.changed?.(now.value, true); } else box.value = v; },
+    add(v: string, block?: boolean) {
+      if (!now.add) { box.value = v; return; }
+      if (now === editor) { paste?.dismiss(); as = v; ends = ["", ""]; wrote = false; }
+      now.add(v, block);
+      keysShown(v);
+      h.changed?.(now.value, true);
+    },
     putBeside(at: number, gone: number, words: string) {
       paste?.dismiss();
       now.putBeside(at, gone, words);

@@ -614,6 +614,8 @@ class _AlgebraicField(_ParentMethods):
         if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())
+        if type(x).__name__ == "Expression" and x._s == "ce":
+            raise ValueError("The exponential constant is transcendental.")
         a = _from_expr(x, real_radicals=True) if self._real and hasattr(x, "_s") else _convert(x)
         if self._real:
             if not a._is_real():
@@ -645,6 +647,15 @@ class _AlgebraicField(_ParentMethods):
         return self.gen() if n == 4 else _root_of_unity(n)
 
     def __contains__(self, x):
+        if type(x).__name__ == "Expression" and not x.is_relational() and not x.variables():
+            try:
+                value = _symbolic_value(x)
+            except NotImplementedError:
+                from _sage_expr import _quick_signs
+                if self._real and _quick_signs(x)[1]:
+                    return False
+                raise
+            return value is not None and (not self._real or value._is_real())
         c = x if _is_a(x, _NUMBER_FIELD) else _layer(x)[1] if hasattr(x, "degree") else None
         if _is_a(c, _NUMBER_FIELD):
             return _embedded(c, self._real)
@@ -1045,6 +1056,12 @@ class AlgebraicNumber:
                         exact[i] = self._unity_part(i)
                         ok = ok and exact[i] is not None
                         continue
+                    # For a purely imaginary generator, odd powers contribute
+                    # nothing to the real part. Avoid a compositum just to
+                    # recover the constant coefficient at a rounding boundary.
+                    if i == 0 and not real and not any(self._c[2::2]) and _is_pure_imaginary(self._gen.g, self._gen):
+                        exact[0] = self._c[0]
+                        continue
                     w = self.real() if i == 0 else self.imag()
                     m = w._minpoly_coeffs()
                     if len(m) == 2:
@@ -1180,7 +1197,7 @@ class AlgebraicNumber:
         with a constant of SR in SR (AA(2) + SR(4), #11062) unless it is a + b*I with b != 0, as the I of
         Sagebrush is one of SR and Sage's of QQbar; with a number of RR, RDF or RealField(p) in that field, or
         its complex field for an element of QQbar; with a polynomial in the polynomials over AA or QQbar.  An
-        irrational algebraic number has no form in SR here: it stays an algebraic number.
+        irrational coefficient in SR keeps its exact value.
 
         EXAMPLES::
 
@@ -1192,6 +1209,8 @@ class AlgebraicNumber:
             (Univariate Polynomial Ring in t over Algebraic Real Field, 2*t + 1.732050807568878?)
         """
         if type(o).__name__ == "Expression":
+            if hasattr(o._s, "atoms"):
+                return _apply(op, _sa().SR(self), o, rev)
             r = self._inexact_symbolic(o, op, rev)
             if r is not NotImplemented or o._s[:1] == "z" and op != "**":
                 return r
@@ -1242,28 +1261,9 @@ class AlgebraicNumber:
         return _ffmat()._meet_ring(self.parent(), P)
 
     def _beside_symbol(self, o, op, rev):
-        """self op o (o op self when rev) for a symbolic expression o that is
-        no algebraic number (pi, x) and self of degree 2 over QQ, written as
-        r + sqrt(d) or r - sqrt(d) in SR; else NotImplemented.
-
-        TESTS::
-
-            sage: s = AA(2).sqrt(); x*s, s*x, x/s, QQbar(-3).sqrt() + x
-            (sqrt(2)*x, sqrt(2)*x, 1/2*sqrt(2)*x, x + I*sqrt(3))
-        """
         if type(o).__name__ != "Expression" or o.is_relational():
             return NotImplemented
-        f = self.minpoly()
-        if f.degree() != 2:
-            return NotImplemented
-        from _sage_expr import SR
-        r = -_F(f[1]) / 2
-        d = r * r - _F(f[0])
-        z = QQbar(self) - r
-        w = SR(d).sqrt()
-        e = SR(r) + w if (z.real() if d > 0 else z.imag()) > 0 else SR(r) - w
-        a, b = (o, e) if rev else (e, o)
-        return a + b if op == "+" else a - b if op == "-" else a * b if op == "*" else a / b
+        return _apply(op, _sa().SR(self), o, rev)
 
     def _binop(self, o, op, rev=False):
         if not isinstance(o, (int, _F, AlgebraicNumber)):
@@ -1464,28 +1464,31 @@ class AlgebraicNumber:
 
     # ---- comparison
     def __eq__(self, o):
+        if type(self) is type(o) and (type(self) is AlgebraicReal or type(self) is AlgebraicNumber):
+            return self._equal_value(o)
+        if type(o) is _F:
+            return False
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, operator.eq)
+        if _is_a(o, _NUMBER_FIELD):
+            from _sage_order import field_order
+            return field_order(o, self, operator.eq)
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
         rp = _sys.modules.get("_sage_rpoly")
         if rp is not None and rp.is_inexact_polynomial(o):
             return NotImplemented  # (the polynomial over RR, CC, ... compares its constant)
-        x = _exact_of_inexact(o)
-        if x is not None:
-            # (a float or a real number of a fixed precision is compared by its exact binary value, which is what
-            # its hash follows: AA(1)/2 == 0.5 True, AA(1)/10 == 0.1 False, B1931)
-            if x is False:
-                return False
-            # (only where the other side hashes as that exact value, so == always agrees with hash: RR(2)^1024 hashes
-            # as a float's overflow, not as 2^1024, so it is compared as before, B1931)
-            try:
-                same_hash = hash(o) == hash(x)
-            except TypeError:
-                same_hash = False
-            if same_hash:
-                o = x
+        from _sage_ff import _inexact
+        if _inexact(o):
+            import _parents
+            return _parents.complex_order(self, o, operator.eq)
         o = self._coerce(o)
         if o is None:
             return NotImplemented
+        return self._equal_value(o)
+
+    def _equal_value(self, o):
         if self._gen is None and o._gen is None:
             return self._q() == o._q()
         if self._gen is o._gen:
@@ -1503,6 +1506,9 @@ class AlgebraicNumber:
         return _same_root(self._minpoly_coeffs(), self._ball, o._ball)
 
     def __ne__(self, o):
+        if type(o).__name__ == "Expression":
+            from _sage_order import symbolic
+            return symbolic(self, o, operator.ne)
         r = self.__eq__(o)
         return r if r is NotImplemented else not r
 
@@ -1543,61 +1549,44 @@ class AlgebraicNumber:
         raise ArithmeticError("comparison did not converge")
 
     def _order(self, o):
-        """-1, 0 or 1 as self is less than, equal to or greater than o; None where the two have no order, so
-        every comparison is False; NotImplemented for a symbolic expression with variables and what is no number
-        (it has its say, an array one answer for each value).
-
-        As Sage: elements of QQbar are ordered by real part, then imaginary part; a constant of SR other than
-        a + b*I has an order only with a real number, and only when it is real itself.  Unlike Sage, a real number
-        of a fixed precision is compared by its exact value, as == does, not after rounding.
+        """Return the certified sign, or None for an unordered floating pair.
 
         EXAMPLES::
 
-            sage: bool(sqrt(-2) > QQbar(0)), bool(sqrt(-2) < QQbar(0)), AA(2).sqrt() < pi, bool(e < AA(2).sqrt())
-            (False, False, True, False)
-            sage: AA(2).sqrt() < 1.5, AA(2).sqrt() > 1.5, AA(2).sqrt() < oo, AA(2) < RR('NaN')
-            (True, False, True, False)
-            sage: SR(1 + I) < AA(2)
-            Traceback (most recent call last):
-            ...
-            TypeError: no order between a real algebraic number and I + 1
+            sage: r = AA(2).sqrt(); r < r + 2^-1000
+            True
+            sage: QQbar(-1).sqrt() < QQbar(1)
+            True
         """
-        if isinstance(o, AlgebraicNumber):
+        if type(self) is type(o) and (type(self) is AlgebraicReal or type(self) is AlgebraicNumber):
             return self._cmp(o)
-        if isinstance(o, complex) and type(o).__name__ not in _INEXACT_COMPLEX:
-            return NotImplemented  # (Python's complex numbers have no order)
-        if type(o).__name__ == "Expression":
-            from _sage_expr import _sum_with_i
-            if o.variables():
+        if type(self) is AlgebraicReal and (type(o) is int or
+                type(o) is getattr(_sys.modules.get("sage_all"), "Rational", None)):
+            if self._gen is None:
+                q = self._q()
+                return (q > o) - (q < o)
+            # For the generator, its isolating disk is already the required ball.
+            if self._c == [0, 1]:
+                re, _, err = self._gen._disk(30)
+            else:
+                re, _, err = self._ball(30)
+            if re - err > o:
+                return 1
+            if re + err < o:
+                return -1
+            return self._cmp(o)
+        import _parents
+        from _sage_ff import _inexact
+        if o is None:
+            return 1
+        if _inexact(o):
+            return _parents.complex_order(self, o, None)
+        if _is_a(o, _NUMBER_FIELD):
+            if not _parents._has_embedding(o._K) or isinstance(self, AlgebraicReal) and not _convert(o)._is_real():
                 return NotImplemented
-            k = o._s[:1]
-            if k == "z":
-                if type(self) is AlgebraicReal:
-                    raise TypeError("no order between a real algebraic number and %s" % (o,))
-            elif k != "n":
-                # (a rational number beside pi or pi + I: the relation 2 < pi of SR, typed from either side)
-                relation = self._is_rational() and not (type(self) is AlgebraicReal and o._s in ("c+", "c-")) and (
-                    o._s in ("c+", "c-") or o.is_real() or _sum_with_i(o) and (not self or type(self) is not AlgebraicReal))
-                return NotImplemented if relation else self._order_constant(o)
-        if _complex_like(o):
-            if type(o).__name__ in ("ComplexDoubleElement",) + _INEXACT_COMPLEX and o == o:
-                # in the field of o, as when o is on the left: both sides rounded
-                from _sage_real import _complex_compare
-                r = _complex_compare(o, self, operator.gt)
-                if r is not NotImplemented:
-                    return -1 if r else 0 if _complex_compare(o, self, operator.ge) else 1
-            # by real part, then imaginary part, each of which can be infinite: AA(2) < CC(2, oo), CDF(-oo) < AA(2)
-            for a, p in ((self.real, o.real), (self.imag, o.imag)):
-                c = a()._order(p() if callable(p) else p)
-                if c != 0:
-                    return c
-            return 0
-        x = _exact_of_inexact(o)
-        if x is False:
-            f = float(o)
-            return None if f != f else -1 if f > 0 else 1
-        o = self._coerce(o if x is None else x)
-        return NotImplemented if o is None else self._cmp(o)
+        if _parents.is_exact_number(o):
+            return self._cmp(o)
+        return NotImplemented
 
     def _order_constant(self, o):
         """_order for a constant o of SR that is not a + b*I: pi, sqrt(2), oo, SR(1.5)."""
@@ -1619,7 +1608,7 @@ class AlgebraicNumber:
             if c is not None:
                 return self._cmp(c)
             for a, p in ((self.real(), o.real()), (self.imag(), o.imag())):
-                r = a._order_constant(p)  # (_order leaves a rational part to SR's relations)
+                r = a._order_constant(p)
                 if r != 0:
                     return r  # (None and NotImplemented too)
             return 0
@@ -1662,13 +1651,18 @@ class AlgebraicNumber:
         return NotImplemented
 
     def _ordered(self, o, test):
+        if type(o) is _F:
+            raise TypeError("Convert the fraction to QQ before comparing algebraic numbers")
         c = self._order(o)
-        return c if c is NotImplemented else c is not None and test(c)
+        if c is NotImplemented:
+            from _sage_order import unsupported
+            return unsupported(self, o, test)
+        return c is not None and test(c, 0)
 
-    def __lt__(self, o): return self._ordered(o, lambda c: c < 0)
-    def __le__(self, o): return self._ordered(o, lambda c: c <= 0)
-    def __gt__(self, o): return self._ordered(o, lambda c: c > 0)
-    def __ge__(self, o): return self._ordered(o, lambda c: c >= 0)
+    def __lt__(self, o): return self._ordered(o, operator.lt)
+    def __le__(self, o): return self._ordered(o, operator.le)
+    def __gt__(self, o): return self._ordered(o, operator.gt)
+    def __ge__(self, o): return self._ordered(o, operator.ge)
 
     # ---- conversions
     def __float__(self):
@@ -1750,10 +1744,7 @@ class AlgebraicNumber:
 
     def _symbolic_(self, R=None):
         """SR(self): a rational number or a Gaussian rational a + b*I exactly,
-        as Sage prints them; None for any other algebraic number (Sage keeps
-        it in SR as a numeric constant printed as its interval, which
-        sagebrush's symbolic numbers don't have), so an operation with an
-        expression falls to the algebraic number's own and SR() refuses it.
+        for simplification. Other algebraic numbers have no such image.
 
         EXAMPLES::
 
@@ -2319,6 +2310,9 @@ def _root_of_unity(n):
         return AlgebraicNumber(gen, [0, 1], gen.civ)
     z = _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
     z._gen.phase = _F(1, n)
+    # Project the isolating disk onto both axes for the displayed root.
+    re, im, err = z._gen.z
+    z._civ = _CIv(_Iv._around(re, err), _Iv._around(im, err))
     return z
 
 
@@ -2589,7 +2583,9 @@ def _equals_dyadic(q, c):
         return False
     # (by size first: the exact value of RR(2)^(10^9) has 10^9 bits)
     k = q.numerator.bit_length() + q.denominator.bit_length() + 2
-    if abs(c) > 2 ** k or c != 0 and abs(c) < _F(1, 2 ** k):
+    if c == 0:
+        return q == 0
+    if abs(c) > 2 ** k or abs(c) * 2 ** k < 1:
         return False
     return _F(c.exact_rational()) == q
 
@@ -2681,6 +2677,48 @@ def _convert(x):
     raise TypeError("Illegal initializer for algebraic number")
 
 
+def _symbolic_value(expr):
+    """An exact algebraic image, or None for known exclusions only."""
+    try:
+        return _from_expr(expr)
+    except (TypeError, ValueError):
+        if expr._s in ("cp", "ce", "c+", "c-", "cu") or expr.is_numeric():
+            return None
+        if _transcendental(expr):
+            return None
+        raise NotImplementedError("Cannot decide if this constant is algebraic. Give an exact radical or root of unity.") from None
+
+
+def _transcendental(expr):
+    """Certify one transcendental operand with algebraic companions."""
+    from _sage_expr import Expression
+    if expr._s in ("cp", "ce"):
+        return True
+    op = expr._op()
+    if op[0] in ("fun:log", "fun:sin", "fun:cos") and len(op) == 2 and op[1].startswith("n"):
+        q = _F(op[1][1:-1])
+        return bool(q and (op[0] != "fun:log" or q > 0 and q != 1))
+    if op[0] == "pow" and op[2].startswith("n"):
+        return bool(_F(op[2][1:-1])) and _transcendental(Expression(op[1]))
+    if op[0] not in ("mul", "add"):
+        return False
+    found = False
+    for part in op[1:]:
+        term = Expression(part)
+        if _transcendental(term):
+            if found:
+                return False
+            found = True
+        else:
+            try:
+                value = _from_expr(term)
+            except (TypeError, ValueError):
+                return False
+            if op[0] == "mul" and not value:
+                return False
+    return found
+
+
 def _turns(e):
     """q with 0 <= q < 1 for e = e^(2*pi*I*q), written as a power of e (e^(2/7*I*pi)); None for any other e."""
     import _sage_expr
@@ -2693,6 +2731,8 @@ def _turns(e):
 
 def _from_expr(e, real_radicals=False):
     s = e._s
+    if hasattr(s, "atoms") and s in s.atoms:
+        return s.atoms[s]
     if s.startswith("n"):
         num, den = s[1:].rstrip(";").split("/")
         return AlgebraicNumber(None, [_F(int(num), int(den))], None)
