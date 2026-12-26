@@ -281,9 +281,9 @@
   {
     "name": "rat",
     "kind": "function",
-    "signature": "[N, D] = rat(X)\n[N, D] = rat(X, tol)",
+    "signature": "[N, D] = rat(X)\n[N, D] = rat(X, tol)\nR = rat(___)",
     "summary": "Each element as a ratio of integers N./D, from its continued fraction, within a tolerance.",
-    "doc": "The expansion stops once abs(X - N./D) <= tol, by default 1e-6 times the sum of the absolute values of X's finite elements. D is positive. Inf is 1/0 and NaN is 0/0. Exact rational arithmetic is Sage mode's.",
+    "doc": "The expansion stops once abs(X - N./D) <= tol, by default 1e-6 times the sum of the absolute values of X's finite elements. D is positive. Inf is 1/0 and NaN is 0/0. R is the continued fraction as text, a row for each element. Exact rational arithmetic is Sage mode's.",
     "examples": [
       {
         "code": "[n, d] = rat(0.75)",
@@ -294,16 +294,19 @@
         "expected": "\nn =\n\n   355\n\n\nd =\n\n   113\n\n"
       },
       {
+        "code": "R = rat(0.3)",
+        "expected": "\nR =\n\n    '0 + 1/(3 + 1/(3))'\n\n"
+      },
+      {
         "code": "[n, d] = rat([1/4 2/5])",
         "expected": "\nn =\n\n     1     2\n\n\nd =\n\n     4     5\n\n"
       }
     ],
     "differs": [
-      "The one-output form, the continued fraction as text, is refused: use [N, D] = rat(X).",
+      "The one-output form takes finite double values, and refuses elements whose texts differ in length: how MATLAB pads the rows isn't documented.",
       "Complex X is refused.",
       "tol must be a real nonnegative scalar, and a tolerance the expansion can't reach (such as 0 for pi) is refused rather than missed.",
       "The default tolerance, 1e-6 times norm(X(:), 1), counts only X's finite elements (Inf and NaN are left out of the norm).",
-      "It refuses some inputs Octave accepts, e.g. rat(0.75).",
       "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
     ],
     "status": "partial",

@@ -1,0 +1,213 @@
+[
+  {
+    "name": "clip",
+    "kind": "function",
+    "signature": "C = clip(X, lower, upper)",
+    "summary": "X with its values limited to the range from lower to upper.",
+    "doc": "A bound is a scalar, a row with an element for each column of X, a column with one for each row, or as large as X; -Inf and Inf stand for no bound. C has X's size and class, and a NaN of X stays.",
+    "examples": [
+      {
+        "code": "clip([2 -7 11 4], 0, 8)",
+        "expected": "\nans =\n\n     2     0     8     4\n\n"
+      },
+      {
+        "code": "clip([1 9; 6 2], [2 3], 5)",
+        "expected": "\nans =\n\n     2     5\n     5     3\n\n"
+      }
+    ],
+    "differs": [
+      "Tables, datetime, duration, categorical, sparse and complex values are refused, and so are name-value arguments, which are for tables.",
+      "A NaN bound, a lower bound above its upper bound, and a bound that X's integer class doesn't have (2.5, 300 for int8) are refused where they would be used: the page doesn't say what they give."
+    ],
+    "status": "partial",
+    "see_also": [
+      "max",
+      "min"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "mape",
+    "kind": "function",
+    "signature": "E = mape(F, A)\nE = mape(F, A, 'all')\nE = mape(F, A, dim)\nE = mape(F, A, vecdim)\nE = mape(___, nanflag)\nE = mape(___, zeroflag)\nE = mape(___, Weights=W)",
+    "summary": "The mean absolute percentage error between a forecast and the actual values.",
+    "doc": "The mean of 100*abs((A - F)./A), F the forecast and A the actual values, of equal or compatible sizes. 'omitzero' leaves out the zeros of A, and values so small that the error is Inf. W has the size of F, A or F - A, or is a vector as long as the dimension.",
+    "examples": [
+      {
+        "code": "mape([11 18 33], [10 20 30])",
+        "expected": "\nans =\n\n    10\n\n"
+      },
+      {
+        "code": "mape([3 5], [2 0], 'omitzero')",
+        "expected": "\nans =\n\n    50\n\n"
+      }
+    ],
+    "differs": [
+      "An element where F and A are both zero is refused without 'omitzero': 0/0, which the page doesn't settle. So is a NaN where A is zero, with 'omitzero' alone."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rmse",
+      "mean"
+    ],
+    "tags": [
+      "statistics"
+    ]
+  },
+  {
+    "name": "pow2",
+    "kind": "function",
+    "signature": "Y = pow2(E)\nY = pow2(X, E)",
+    "summary": "2.^E, or X scaled by powers of 2.",
+    "doc": "pow2(X, E) is X.*2.^fix(E), found by adding to the exponents of X, so that it is exact where 2.^E alone would be out of range.",
+    "examples": [
+      {
+        "code": "pow2([0 5 -1])",
+        "expected": "\nans =\n\n    1.0000   32.0000    0.5000\n\n"
+      },
+      {
+        "code": "pow2([0.75 3], [2 -2])",
+        "expected": "\nans =\n\n    3.0000    0.7500\n\n"
+      }
+    ],
+    "differs": [
+      "X and E must have the same size, as the page says: a scalar isn't expanded.",
+      "Complex, integer and sparse input is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "log2",
+      "nextpow2",
+      "power"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "sech",
+    "kind": "function",
+    "signature": "Y = sech(X)",
+    "summary": "The hyperbolic secant of each element, in radians.",
+    "doc": "1./cosh(X), for real and complex X.",
+    "examples": [
+      {
+        "code": "sech([0 0.5 2])",
+        "expected": "\nans =\n\n    1.0000    0.8868    0.2658\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "cosh",
+      "asech"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "csch",
+    "kind": "function",
+    "signature": "Y = csch(X)",
+    "summary": "The hyperbolic cosecant of each element, in radians.",
+    "doc": "1./sinh(X), for real and complex X. At 0 it is Inf.",
+    "examples": [
+      {
+        "code": "csch([0 0.5 2])",
+        "expected": "\nans =\n\n       Inf    1.9190    0.2757\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "sinh",
+      "acsch"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "coth",
+    "kind": "function",
+    "signature": "Y = coth(X)",
+    "summary": "The hyperbolic cotangent of each element, in radians.",
+    "doc": "1./tanh(X), for real and complex X. At 0 it is Inf.",
+    "examples": [
+      {
+        "code": "coth([0 0.5 2])",
+        "expected": "\nans =\n\n       Inf    2.1640    1.0373\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "tanh",
+      "acoth"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "hex2num",
+    "kind": "function",
+    "signature": "X = hex2num(hexStr)",
+    "summary": "The double whose IEEE 754 bits the hexadecimal digits are.",
+    "doc": "Fewer than 16 digits are filled up with zeros on the right. The rows of a char matrix give a column, and a string array an array of its size.",
+    "examples": [
+      {
+        "code": "hex2num('c01c')",
+        "expected": "\nans =\n\n    -7\n\n"
+      },
+      {
+        "code": "hex2num([\"3ff8\" \"4059\"])",
+        "expected": "\nans =\n\n    1.5000  100.0000\n\n"
+      }
+    ],
+    "differs": [
+      "A cell array must be a column: the page doesn't settle the size of the result for others.",
+      "Text that is empty, has more than 16 characters or has others than hexadecimal digits, blanks included, is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "num2hex",
+      "hex2dec"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "rats",
+    "kind": "function",
+    "signature": "S = rats(X)\nS = rats(X, strlen)",
+    "summary": "Numbers as text in the form of ratios of integers.",
+    "doc": "Each element takes strlen + 1 characters, 14 by default, its slash in the middle. The ratio is rat's, within min(10^(-(strlen - 1)/2)*norm(X(:), 1), 0.1).",
+    "examples": [
+      {
+        "code": "rats([0.125 -0.6])",
+        "expected": "\nans =\n\n    '      1/8          -3/5     '\n\n"
+      },
+      {
+        "code": "rats(sqrt(2), 20)",
+        "expected": "\nans =\n\n    '     47321/33461     '\n\n"
+      }
+    ],
+    "differs": [
+      "Refused, since where MATLAB places their text isn't documented: integers of more than one character (12, -1), ratios that don't fit, for which MATLAB writes an asterisk, and NaN and Inf. [N, D] = rat(X) gives the integers themselves.",
+      "Complex, single, sparse, empty and multidimensional X is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "rat",
+      "format"
+    ],
+    "tags": [
+      "numbers"
+    ]
+  }
+]
