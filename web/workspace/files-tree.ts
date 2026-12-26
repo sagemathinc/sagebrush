@@ -25,7 +25,7 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string; /** what it takes where it's stored, in few words ("12 MB used"), and what that counts */ used?: { text: string; title: string }; /** false: a whiteboard there is only looked at */ draws?: boolean };
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now, or not all right (its line says what) */ slow?: boolean; /** what an empty one says instead of "(empty)" */ none?: string; icon?: string; writable: boolean; kind?: string; /** what it takes where it's stored, in few words ("12 MB used"), and what that counts */ used?: { text: string; title: string }; /** false: a whiteboard there is only looked at */ draws?: boolean };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -790,7 +790,7 @@ export function createFiles(hooks: TreeHooks) {
       const all = extra.length ? [...l, ...extra].sort(byTree) : l;
       const es0 = movingAway.size ? all.filter((e) => { const u = movingAway.get(k(place, joinPath(path, e.name))); return !u || Date.now() > u; }) : all;
       const es = showHidden ? es0 : es0.filter((e) => !e.name.startsWith("."));
-      if (!es.length && !(editing && editing.kind !== "rename" && editing.place === place && editing.dir === path)) out.push({ key: k(place, path) + "\u0001empty", place, path, kind: "note", depth, name: inFilling(place, path) ? "copying…" : "(empty)", off });
+      if (!es.length && !(editing && editing.kind !== "rename" && editing.place === place && editing.dir === path)) out.push({ key: k(place, path) + "\u0001empty", place, path, kind: "note", depth, name: inFilling(place, path) ? "copying…" : (path === "/" && placeOf(place)?.pl.none) || "(empty)", off });
       // (every entry: only the rows in view are drawn)
       const pend = extra.length ? new Set(extra.map((e) => e.name)) : null;
       for (const e of es) entryRow(place, path, depth, off, e, pend?.has(e.name) ?? false);
@@ -1329,7 +1329,7 @@ export function createFiles(hooks: TreeHooks) {
     const work = (async () => { for (let i = 0; i < rs.length; i++) undos.push(await ios[i]!.trash(rs[i].path, expecting(rs[i].entry?.id))); })();
     work.catch(() => {});
     trashing.add(work); void work.finally(() => trashing.delete(work)).catch(() => {});
-    const where = `${labelOf(rs[0].place)}'s`;
+    const where = labelOf(rs[0].place).replace(/s?$/, (s) => (s ? "s'" : "'s"));
     let undone = false;
     // (each put back on its own: one that can't be never keeps the others in the Trash)
     const putBack = async () => {
@@ -1399,7 +1399,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const { it, e } of now) if (e) Object.assign(it, { size: e.size, ...(e.id !== undefined ? { id: e.id } : {}) });
       items = now.map((x) => x.it);
     }
-    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", boards = 0;
+    let files = 0, folders = 0, bytes = 0, missing = 0, left = "", unreached = false, boards = 0;
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
     const from = new Set<string>();
@@ -1472,7 +1472,7 @@ export function createFiles(hooks: TreeHooks) {
                 // (the original goes only as it was read: changed meanwhile, it stays, with what was written since)
                 if (made) { say("checking…"); await unchangedSince(src, it.path, read!, () => tr.cancelled); }
               }
-              catch (e) { if (made) left = await takeBack(dstIo, to, made).catch(() => true) ? to : ""; throw e; }
+              catch (e) { if (made) { const stays = await takeBack(dstIo, to, made).catch(() => null); left = stays !== false ? to : ""; unreached = stays === null; } throw e; }
               try { await src.trash(it.path, { ...expecting(it.id), ...(made ? {} : { sha256: read!.get(it.path) }) }); }
               catch (e) { throw new Error(`${errText(e)}. ${baseOf(it.path)} is still in ${labelOf(it.place)}, as it is now; ${where} has the copy made before`); }
             }); else n = await across();
@@ -1490,7 +1490,7 @@ export function createFiles(hooks: TreeHooks) {
       unshow(true);
       // (what of it is done, said: the items that went, and a folder's copy left partly made)
       const some = went.length ? `${went.length.toLocaleString("en")} of ${items.length.toLocaleString("en")} ${cut ? "were moved" : "were copied"}` : "";
-      const part = left ? `${baseOf(left)} in ${where} has other files too, which stay there` : making ? `what was copied of ${baseOf((making as Clip["items"][number]).path)} is in ${where}` : "";
+      const part = left && unreached ? `what was copied of it is still in ${where}, as ${baseOf(left)}` : left ? `${baseOf(left)} in ${where} has other files too, which stay there` : making ? `what was copied of ${baseOf((making as Clip["items"][number]).path)} is in ${where}` : "";
       const rest = [some, part].filter(Boolean).join("; ");
       // (cancelled: what's copied stays, and the toast says how far it got; an error, said plainly, where it's seen)
       if (tr.cancelled && /cancelled/.test(errText(e)) && items.length > 1) hooks.toast(`Cancelled: ${went.length.toLocaleString("en")} of ${items.length.toLocaleString("en")} items ${cut ? "moved" : "copied"} (they stay)${part ? `; ${part}` : ""}`, { ms: 6000, near: true });

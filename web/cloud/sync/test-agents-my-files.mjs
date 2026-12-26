@@ -13,7 +13,7 @@
 //     later, long before the timed look, and a look that finds nothing changes nothing in the tree;
 //   - a text and a notebook changed on both while offline, in different places: each has both changes, with no copy made;
 //   - Sign out with a change not in Cloud yet: asked first; staying keeps the page and the change, which goes up later;
-//   - an open file's edit that can't be saved (the file changed elsewhere meanwhile, "Not saved"), then Sign out: the
+//   - an open file's edit of a line that was changed elsewhere meanwhile, then Sign out: the
 //     text is kept as a copy beside the file, and goes up with the account's other changes;
 //   - the account's lookup failing (503) as the page loads, a file made offline: once back online the account is read
 //     again, My files starts by itself and the file goes up;
@@ -121,9 +121,9 @@ try {
   await a.ev(`(document.querySelector("dialog.mfk[open] input").value = ${J(end)}, true)`);
   await press(a, "Go on");
   ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
-  await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 30000);
+  await a.until(`(${PLACE})?.label === "My files" && /^saved .+ only in this browser/.test((${PLACE}).line)`, 30000);
   const p1 = await line(a);
-  ok(p1.label === "My files" && p1.icon && p1.line === "saved", "a: the Files tree's place is ☁ My files, its line \"saved\"", p1);
+  ok(p1.label === "My files" && p1.icon && p1.line === "saved · 2 files only in this browser", "a: the Files tree's place is ☁ My files, its line \"saved\", and how many files are in this browser only", p1);
   await a.until(`!!document.querySelector("#side-files-body .ft-notice")`);
   const notice = await a.ev(`document.querySelector("#side-files-body .ft-notice").textContent`);
   ok(/^2 files are stored only in this browser\./.test(notice) && notice.includes("Move them to Cloud") && notice.includes("Not now"), "a: the files from before: the notice, Move them to Cloud or Not now", notice);
@@ -351,7 +351,7 @@ try {
   {
     const ROW = (name) => `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => r.dataset.place === "browser" && !r.classList.contains('ft-place') && r.querySelector('.ft-name')?.textContent === ${J(name)})`;
     await put(a, "/stale.txt", "first version");
-    await a.until(`(${PLACE}).line === "saved"`, 30000);
+    await a.until(`/^saved/.test((${PLACE}).line)`, 30000);
     await b.until(`${W}.stat("/stale.txt").then((e) => !!e)`, 30000);
     await a.until(`!!${ROW("stale.txt")}`, 10000);
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
@@ -362,7 +362,7 @@ try {
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
     // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
-    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
+    await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Saved in stale \\(copy\\)\\.txt/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
     // (and a notebook opened after it, the one shown at the sign-out)
     await a.ev(`${W}.create("/shut.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "6 * 7", outputs: [] }] } }).then(() => true)`);
     await a.until(`!!${ROW("shut.ipynb")}`, 10000);

@@ -44,6 +44,7 @@ import "../notebook/permissions.js";
 import "../workspace/git-branch";
 import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dialog";
 import { Workspace } from "../workspace/api";
+import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
 import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
@@ -493,6 +494,11 @@ async function openWorkspace(again = false): Promise<boolean> {
   try {
     followFiles(); // (also where the page shows no account: signed out in another tab, it lets the files go too)
     setWorkspace(await Workspace.open());
+    // (this browser's files lost, or missing changes: said, with the person's choices; until then nothing here changes, and
+    //  My files doesn't sync)
+    const w = workspace!, loss = () => { if (["confirmed", "suspected", "resetting", "purging"].includes(w.durability.state)) showLossNotice(w); };
+    loss();
+    w.onDurability(loss);
     mountSideFiles();
     // (the next UI, signed in: My files, this workspace its local copy, where the site has it)
     workspaceOpened();

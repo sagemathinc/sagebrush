@@ -345,6 +345,14 @@ try {
   await moveHere("/slow3", 1500);
   const t3 = await cancelled("slow3");
   ok("FT-cancel-small", /stays where it was$/.test(t3.replace(/\s*[×✕]?\s*$/, "")) && (await thereStill("/slow3")) === 2 && (await inTree("/slow3")).length === 0, "a small folder's move cancelled as its files are read: it stays where it was, nothing is left there", { t3, n: await thereStill("/slow3"), there: await inTree("/slow3") });
+  // (the place it was moved to doesn't answer as it stops: what's there is said to be there still, not to be others')
+  await onMachine("/slow4", 8);
+  await moveHere("/slow4", 1200);
+  await made("/slow4/f0.txt");
+  await ev(`(() => { const L = ${REG}; window.__versions = L.versions; L.versions = async () => { throw new Error("the place is away"); }; return true; })()`);
+  const t4 = await cancelled("slow4");
+  await ev(`(() => { ${REG}.versions = window.__versions; return true; })()`);
+  ok("FT-cancel-away", /what was copied of it is still in This browser, as slow4/.test(t4) && (await thereStill("/slow4")) === 8 && (await inTree("/slow4")).includes("/slow4/f0.txt"), "a move stopped while the place it goes to doesn't answer: nothing is gone, and what was copied is said to be there still", { t4, there: await inTree("/slow4") });
 
   const d1 = await drag(row("/drag.txt"), row("/docs"), false);
   await until(`${REG}.versions(['/docs/drag.txt']).then((v) => !('missing' in v[0]))`, 10000);

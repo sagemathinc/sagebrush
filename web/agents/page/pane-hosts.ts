@@ -9,6 +9,7 @@ import { notebookChrome, type NotebookChrome } from "../notebook-chrome";
 import { locations } from "../../workspace/locations";
 import { mountPlaceTexFrame, nameHeads, placeAddress, placeHead } from "./place-views";
 import { uiNext } from "./ui-flag";
+import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
@@ -100,6 +101,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       kernel: kernelChanged,
       notice: (text) => toastKept(text),
       missing: () => (bringing() ? `${path.split("/").pop()} isn't in this browser yet. It opens here once it has come from your My files.` : null),
+      ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
     const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);

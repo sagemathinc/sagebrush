@@ -10,6 +10,8 @@ import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../wor
 import { toast } from "./dom";
 import { md } from "./render";
 import { askFrame, filesTree, type Released } from "./files";
+import { sha256Hex } from "../../workspace/sha256-hex";
+import { signedInHere } from "../../workspace/signed-in";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 const folderOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
@@ -95,7 +97,9 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   let alive = true;
   const writing = new Set<Promise<boolean>>(); // (each: whether it was written)
   const loc = o.loc;
-  const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  // (the same each time the file of this name is opened, for this account: what was typed and not saved is found again by
+  //  it, also when the sync has meanwhile kept both versions, and the file of this name is the other one)
+  let fid = "";
   const folder = folderOf(o.path);
   const ok = (p: unknown): p is string => typeof p === "string" && p.startsWith("/") && !p.split("/").some((x) => x === "." || x === "..");
   const inside = (p: unknown): p is string => ok(p) && (p === o.path || p.startsWith(folder === "/" ? "/" : folder + "/"));
@@ -108,8 +112,12 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
   frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
   // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
   //  in the frame's own buttons)
-  frame.src = `/?tex=${fid}&place=1&latex=1&embed=1&view=both`;
   host.append(frame);
+  void sha256Hex(new TextEncoder().encode(`${signedInHere() ?? ""}\0${loc.id}\0${o.path}`)).then((h) => {
+    if (!alive) return;
+    fid = h.slice(0, 16);
+    frame.src = `/?tex=${fid}&place=1&latex=1&embed=1&view=both`;
+  });
   // (typed in the frame's page: said at once, before its own save)
   frame.addEventListener("load", () => { try { frame.contentDocument?.addEventListener("input", (e) => { if ((e.target as Element | null)?.closest?.(".tex-src, .tex-main")) o.edited?.(); }, true); } catch {} });
   const reply = (id: unknown, r: { value?: unknown; error?: string; code?: string }) => frame.contentWindow?.postMessage({ t: "place-reply", fid, id, ...r }, location.origin);

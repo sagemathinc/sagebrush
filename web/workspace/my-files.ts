@@ -231,7 +231,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong"> & { held?: number }): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -248,6 +248,8 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "missing": s = "My files is missing in Cloud: every file is kept here, nothing is synced"; break;
     case "compaction": s = `Cloud needs tidying before more changes go up: your files are kept here${waiting ? ` · ${waiting}` : ""}`; break;
   }
+  // (also after Not now, or while the notice says something else: "saved" alone would be taken for these too)
+  if (v.held && v.state !== "other-account" && v.state !== "unavailable") s += ` · ${plural(v.held, "file")} only in this browser`;
   if (v.conflicts.length) s += ` · conflict: both versions kept (${v.conflicts.length === 1 ? nameOf(v.conflicts[0]) : plural(v.conflicts.length, "copy", "copies")})`;
   if (v.tooLarge?.length) s += ` · kept only here, too large for Cloud (over 64 MiB): ${v.tooLarge.length === 1 ? nameOf(v.tooLarge[0]) : plural(v.tooLarge.length, "file")}`;
   if (v.unread?.length) s += ` · only in Cloud, can't be opened here: ${v.unread.length === 1 ? nameOf(v.unread[0]) : plural(v.unread.length, "file")}`;
@@ -266,6 +268,8 @@ type Msg =
   | { t: "look" }
   /** the binding changed in another tab (files moved into My files): counted again, synced by the holder */
   | { t: "changed" }
+  /** the sync just kept both versions of these files: each tab may say so */
+  | { t: "copied"; paths: string[] }
   /** this browser's keys changed in another tab (set up, approved): each looks again */
   | { t: "keys" }
   /** another tab is about to delete this browser's copies: the files open here are let go of first… */
@@ -289,6 +293,8 @@ export class MyFiles {
   private readonly client: CloudClient;
   private readonly store: BaseStore | null;
   private subs = new Set<(v: MyFilesView) => void>();
+  /** Told the paths of conflict copies a sync just made, in every tab. */
+  onCopied: ((paths: string[]) => void) | null = null;
   private ch: BroadcastChannel | null = null;
   private holderView: MyFilesView | null = null;
   private stopped = false;
@@ -998,6 +1004,7 @@ export class MyFiles {
       this.recount();
     }
     else if (m.t === "flush" && this.view.holder) { const pending = await this.flush(); this.post({ t: "flushed", id: m.id, pending }); }
+    else if (m.t === "copied") this.onCopied?.(m.paths);
     else if (m.t === "look") { if (this.view.holder) this.lookNow?.(); }
     else if (m.t === "changed") { this.recount(); this.kick(0); }
     else if (m.t === "keys") { if (!this.sync || (this.view.holder && !this.sync.unlocked)) await this.unlock(true); }
@@ -1037,7 +1044,11 @@ export class MyFiles {
         // (told of a newer one after this look began)
         if (this.told && this.told.generation > this.at && this.askedAt <= this.told.at) this.kick(0);
         else this.told = null;
-        if (s.conflicts.length) this.addConflicts(s.conflicts);
+        if (s.conflicts.length) {
+          const kept = new Set(this.keptConflicts()), paths = s.conflicts.filter((c) => !kept.has(c));
+          this.addConflicts(s.conflicts);
+          if (paths.length) { this.onCopied?.(paths); this.post({ t: "copied", paths }); }
+        }
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
         this.set({ state: "saved", message: undefined, quota: undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
