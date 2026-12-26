@@ -519,7 +519,7 @@ f4 < z -> True np.bool
 f4 <= z -> True np.bool
 f4 > z -> False np.bool
 f4 >= z -> False np.bool
-round(f4 ** z, 15) -> 0.00010000000596 RealDoubleElement_gsl
+round(f4 ** z, 15) -> 0.00010000000596 np.float64
 f4 + o -> 0.10000000149011612 np.float64
 f4 - o -> 0.10000000149011612 np.float64
 f4 * o -> 0.0 np.float64

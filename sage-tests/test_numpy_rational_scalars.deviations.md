@@ -25,6 +25,8 @@ The Rational is taken as the NumPy scalar its array of no dimensions holds (O2),
 | `c16 ** -7/3` | np.complex128(-0.12972567493363332-0.08101475895610762j) complex128 | np.complex128(-0.12972567493363335-0.08101475895610763j) complex128 |
 | `c8 ** -7/3` | np.complex128(-0.1718412046248253+0.09921256574801249j) complex128 | np.complex128(-0.17184120462482533+0.09921256574801249j) complex128 |
 
+The test rounds one more power, and there the name `round` differs: Sage's `round` of an `np.float64` is an element of `RDF`, here it stays an `np.float64` (`round(f4 ** z, 15)`, the same digits).
+
 **3. `np.errstate` and complex division by zero (not reported yet).** Real numbers report their floating-point errors.
 
 | Input | Sage 10.10 | Sagebrush |

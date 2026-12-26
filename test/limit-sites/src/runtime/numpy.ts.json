@@ -849,7 +849,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on, not read as float64; keyed afresh as pick"
  },
- "src/runtime/numpy.ts :: pick :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
+ "src/runtime/numpy.ts :: decimal32 :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
@@ -874,7 +874,7 @@
   "owner": "Python runtime",
   "reason": "interp1d's lookup kernels stay off a view of more knots than a double counts exactly (2**53), whose bisection midpoint can't advance: the general Python path then answers, as master's. A fast-path condition, no limit; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
  },
- "src/runtime/numpy.ts :: pick :: printopts.threshold = Number(threshold); #0": {
+ "src/runtime/numpy.ts :: decimal32 :: printopts.threshold = Number(threshold); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize; keyed afresh when the enclosing-function heuristic moved it from ssize to pick"
@@ -1048,5 +1048,15 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the dimensions NumPy looks for, those of the part assigned to or its 64, and the error NumPy raises first for the shape"
+ },
+ "src/runtime/numpy.ts :: pick :: if (op === \"divmod\" && (w === null || a.kind === \"c\")) unsupportedInput(op); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError: divmod has no loop for objects and none for complex numbers, a NumPy number beside a Sage Rational, in NumPy's words"
+ },
+ "src/runtime/numpy.ts :: float :: if (op.startsWith(\"bitwise\") || op.endsWith(\"_shift\")) unsupportedInput(op); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "not a cap: NumPy's own UFuncTypeError: the bitwise operators and shifts have no loop for floats, a NumPy number beside a Sage Rational, in NumPy's words"
  }
 }
