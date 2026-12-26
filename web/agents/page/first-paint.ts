@@ -338,14 +338,15 @@ let ready = false, stopped = false, /** in the browser's back/forward cache, or 
 const drop = () => { ids = []; try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {} };
 function write() {
   clearTimeout(timer); timer = 0;
-  if (!ready || stopped || !uiNext() || sidebarOff()) return;
+  if (!ready || stopped || !uiNext()) return;
   wrote = Date.now();
   try {
-    const rows = listShape();
-    // (whose the hosts are isn't known yet: the record stays as it was)
+    // (the chat list isn't shown as it will be: it stays as the record has it, and the chat is kept as it's read now)
+    const off = sidebarOff(), was = off ? JSON.parse(localStorage.getItem(FIRST_PAINT_KEY) ?? "null") : null, rows = off ? was && { list: was.list, asks: was.asks } : listShape();
+    // (whose the hosts are isn't known yet: the record stays as it was; or there's none)
     if (!rows) return;
     const id = state.current, theirs = !!hostAgents?.has(id) || isHostChat(id) || isNewHostChat(id), chat = !fileMode && !is("board-on");
-    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
+    const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
       Object.assign(rec, { chat: id, pane: is("has-artifact"), full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });

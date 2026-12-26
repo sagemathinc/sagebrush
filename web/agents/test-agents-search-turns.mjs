@@ -40,6 +40,7 @@ const CHATS = [
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
+  chat("rows", [...Array.from({ length: 17 }, (_, i) => user("r" + i, i === 2 ? "```text\n" + "row\n".repeat(50) + "medlar\n" + "last\n".repeat(10) + "```" : `row note ${i}\n\nand more\n\nof it`, { mode: "note" })), turn("tr", [said("mr", "that's all")])]),
   chat("orchard", [...Array.from({ length: 17 }, (_, i) => user("o" + i, `note ${i}${i === 2 ? " with a quince" : ""}\n\nand more\n\nof it`, { mode: "note" })), turn("to", [said("mo", "that's all")])]),
   chat("notes", Array.from({ length: 51 }, (_, i) => user("n" + i, "a mango", { mode: "note" }))),
 ];
@@ -153,6 +154,55 @@ try {
     await sleep(400);
     const later = await look();
     ok("ST-search-home-read", read > 600 && found.entry === "o2" && found.inView && later.inView, "a result in a chat left further down, opened after a reload on Home: at the result, and it stays", { read, found, later });
+  }
+
+  // ---- a chat read further down, the page loaded again, a result of Search chats further up in it, and loaded again with
+  // the results still shown: at the result, not where it was read before; and the chat list is there at once, as it was
+  await open("orchard");
+  {
+    await size(1400, 500);
+    // (another chat and back: the page has then kept its list of chats, without which it draws none before it has started)
+    for (const id of ["more", "orchard"]) { await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(id)}`); await sleep(300); }
+    const again = async () => {
+      await send("Page.reload");
+      await sleep(300);
+      await until(`document.readyState === 'complete' && !!window.__sbFind && !document.body.classList.contains('first') && !!document.querySelector('#log .turn')`);
+      await sleep(500);
+    };
+    const top = () => ev(`document.getElementById('log').scrollTop`);
+    const rec = () => ev(`(() => { const r = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.includes('first-paint'))) ?? 'null'); return r && { chat: r.chat, list: JSON.stringify(r.list), rows: r.list.length, at: r.log?.at?.i }; })()`);
+    await ev(`(() => { const l = document.getElementById('log'); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 900; return true; })()`);
+    await sleep(1500); // (the record is kept a moment after a change)
+    const read = await top();
+    await again();
+    const kept = await top(), before = await rec();
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "quince");
+    await until(`window.__sbFind.search().query === "quince" && !!document.querySelector('.sb-cs-group[data-chat="orchard"] .sb-cs-hit')`);
+    await click('.sb-cs-group[data-chat="orchard"] .sb-cs-hit');
+    const found = await when((l) => l.inView);
+    await sleep(400);
+    const at = await top(), hidden = await ev(`document.getElementById('threads').hidden`);
+    await again();
+    const now = await top(), after = await rec(), first = before?.at;
+    const inView = await ev(`(() => { const n = [...document.querySelectorAll('#log .user')].find((e) => e.textContent.includes('quince'))?.getBoundingClientRect(), b = document.getElementById('log').getBoundingClientRect(); return !!n && n.bottom > b.top && n.top < b.bottom; })()`);
+    ok("ST-search-reload", read > 600 && Math.abs(kept - read) < 4 && found.inView && at < read - 300 && hidden && Math.abs(now - at) < 4 && inView && !!after?.at && after.at !== first, "loaded again with a result's chat and the results shown: at the result", { read, kept, at, hidden, now, inView, first, after: after?.at });
+    ok("ST-search-reload-list", before?.rows > 3 && after?.chat === "orchard" && after.rows === before.rows, "…and the chat list is kept as it was", { before: before?.rows, after: after?.rows });
+    // (…and a result in a long code block, which shows its first lines till it's opened: still open, the line in sight)
+    await open("rows");
+    await size(1400, 500);
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "medlar");
+    await until(`window.__sbFind.search().query === "medlar" && !!document.querySelector('.sb-cs-group[data-chat="rows"] .sb-cs-hit')`);
+    await click('.sb-cs-group[data-chat="rows"] .sb-cs-hit');
+    const line = () => ev(`(() => { const p = [...document.querySelectorAll('#log .user pre')].find((e) => e.textContent.includes('medlar')); if (!p) return null; const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes('medlar')); const r = document.createRange(), i = n.data.indexOf('medlar'); r.setStart(n, i); r.setEnd(n, i + 6); const b = r.getBoundingClientRect(), l = document.getElementById('log').getBoundingClientRect(), q = p.getBoundingClientRect(); return { folded: p.classList.contains('code-fold'), seen: b.top >= l.top && b.bottom <= l.bottom && b.bottom <= q.bottom + 1, y: Math.round(b.top - l.top) }; })()`);
+    await until(`document.querySelector('#log .user pre:not(.code-fold)')?.textContent.includes('medlar')`).catch(() => {});
+    await sleep(500);
+    const line0 = await line();
+    await again();
+    const line1 = await line(), kept1 = await ev(`sessionStorage.getItem('sb-read-places-v1')`);
+    ok("ST-search-reload-code", line0?.seen && !line0.folded && line1?.seen && !line1.folded && Math.abs(line1.y - line0.y) < 4, "loaded again at a result in a long code block: it's still open, and the line in sight", { line0, line1 });
+    ok("ST-search-reload-code-kept", /"open":\[/.test(kept1) && !/row|medlar/.test(kept1.replaceAll('"rows"', "")), "…and what the tab keeps of it has none of its text", { kept1 });
   }
 
   // ---- find, from the Turns list
