@@ -2036,15 +2036,12 @@ class GraphicsArray(_InlineFigure):
         if need > limit:
             import _memguard
             raise _memguard.memory_guard("graphics array", need, limit, "one list")
-        for i, row in enumerate(rows):
-            # The public wrapper chunks a flat sequence before construction.
-            if (not isinstance(row, (list, tuple)) or
-                    len(row) != self._cols and not (i == self._rows - 1 and 0 < len(row) < self._cols)):
+        for row in rows:
+            if not isinstance(row, (list, tuple)) or len(row) != self._cols:
                 raise TypeError("array must be a list of equal-size lists of Graphics objects, not %s" % rows)
             if not all(isinstance(cell, Graphics) for cell in row):
                 raise TypeError("every element of array must be a Graphics object")
             self._cells.extend(row)
-            self._cells.extend(Graphics() for _ in range(self._cols - len(row)))
 
     def __repr__(self):
         return "Graphics Array of size %d x %d" % (self._rows, self._cols)
@@ -2125,10 +2122,27 @@ def graphics_array(array, nrows=None, ncols=None, figsize=None):
         sage: graphics_array([[plot(x, (x, 0, 1)), plot(x^2, (x, 0, 1))]])
         Graphics Array of size 1 x 2
     """
+    # (sizes, as the manual has them: with nrows or ncols the array is flattened and filled row by row, empty
+    # pictures at the end; the one that isn't given follows from the number of pictures)
     arr = list(array)
-    if ncols and arr and isinstance(arr[0], Graphics):
-        arr = [arr[i:i + ncols] for i in range(0, len(arr), ncols)]
-    return GraphicsArray(arr, figsize)
+    if nrows is None and ncols is None:
+        return GraphicsArray(arr, figsize)
+    if any(n is not None and n < 1 for n in (nrows, ncols)):
+        raise ValueError("array sizes must be positive")
+    cells = [g for row in arr for g in (row if isinstance(row, (list, tuple)) else [row])]
+    if nrows is None:
+        nrows = -(-len(cells) // ncols)
+    elif ncols is None:
+        ncols = -(-len(cells) // nrows)
+    nrows, ncols = int(nrows), int(ncols)
+    import _capacity
+    need, limit = nrows * ncols * 256, _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("graphics array", need, limit, "one list")
+    cells = cells[:nrows * ncols]
+    cells += [Graphics() for _ in range(nrows * ncols - len(cells))]
+    return GraphicsArray([cells[i * ncols:(i + 1) * ncols] for i in range(nrows)], figsize)
 
 
 class Animation:
@@ -2292,7 +2306,7 @@ def show(obj, *more, **options):
     if isinstance(obj, Animation):
         return obj.show(**options)
     if isinstance(obj, (Graphics, GraphicsArray)):
-        return obj.show(**options) if isinstance(obj, Graphics) else obj.show()
+        return obj.show(**options)
     import builtins
     d = getattr(builtins, "__pyjs_display__", None)
     if d is not None:
