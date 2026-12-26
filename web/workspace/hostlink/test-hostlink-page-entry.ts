@@ -129,6 +129,43 @@ const later = (name: string, p: Promise<unknown>) => { results[name] = null; voi
     } as typeof real;
     return true;
   },
+  /** the next time this page has looked at the global copy and goes on to change or delete it: first, as another tab, a note
+   *  is written to it ("writes"), or it's deleted ("deletes") */
+  between(what: "writes" | "deletes") {
+    const F = indexedDB, name = "sagebrush-global-v1", open = F.open, del = F.deleteDatabase; let opened = 0, done = false;
+    const act = () => new Promise<void>((ok) => {
+      if (what === "deletes") { const q = del.call(F, name); q.onsuccess = () => ok(); return; }
+      const q = open.call(F, name, 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => { q.result.close(); ok(); }; };
+    });
+    const first = (real: any) => ((n: string, ...a: any[]) => {
+      if (n !== name || done || (real === open && !opened++)) return real.call(F, n, ...a);
+      done = true; F.open = open; F.deleteDatabase = del;
+      const q: any = {};
+      void act().then(() => { const w = real.call(F, n, ...a); for (const k of ["onsuccess", "onerror", "onblocked", "onupgradeneeded"]) w[k] = (e: Event) => { q.transaction = w.transaction; try { q.result = w.result; } catch {} q[k]?.(e); }; });
+      return q;
+    }) as any;
+    F.open = first(open); F.deleteDatabase = first(del);
+    return true;
+  },
+  /** the next time this page takes out of the global copy what a host has: a note that another tab writes to it meanwhile, which
+   *  waits its turn behind that */
+  behind() {
+    const P = IDBObjectStore.prototype, real = P.openCursor;
+    P.openCursor = function (this: IDBObjectStore, ...a: any[]) {
+      if (this.name === "records") {
+        P.openCursor = real;
+        const q = indexedDB.open("sagebrush-global-v1", 1); q.onsuccess = () => { const t = q.result.transaction("records", "readwrite"); t.objectStore("records").put({ id: "late", rec: {}, got: 1 }); t.oncomplete = () => q.result.close(); };
+      }
+      return (real as any).apply(this, a);
+    } as typeof real;
+    return true;
+  },
+  /** the tables of the global copy ("": it has none, null: there is no copy); `hollow`: one without any is made first */
+  async tables(hollow = false): Promise<string | null> {
+    if (hollow) await new Promise<void>((ok) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = () => { const o = indexedDB.open("sagebrush-global-v1", 1); o.onsuccess = () => { o.result.close(); ok(); }; }; });
+    if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return null;
+    return new Promise((ok) => { const o = indexedDB.open("sagebrush-global-v1"); o.onsuccess = () => { const l = [...o.result.objectStoreNames].join(); o.result.close(); ok(l); }; });
+  },
   /** a first device key here, or a host's chat kept, with another tab's sign-out heard just as the write is under way
    *  (`when` "write"; its deletion was done before) or as the database is still being opened ("open"): what's left */
   async lateWrite(what: "key" | "chat", when: "write" | "open", ids: string[] = []) {

@@ -142,6 +142,8 @@ try {
   // ================= no host
   const p1 = await told("hello there");
   ok("G-first", p1 === "hello there", "nothing kept yet: the message goes as it is", p1);
+  // (somebody signs in with nothing kept: nothing to ask them, and the agent has it all as before)
+  await ev(`(localStorage.setItem("sb-global-whose", "1"), window.dispatchEvent(new Event("sb-global-ask")), true)`);
   const w = await tool("memory_write", { kind: "lesson", description: "The quokka harness needs a warm cache", body: "Run warm.sh first.", triggers: ["quokka"] }), lesson = idIn(w);
   ok("G-write", !!lesson && !w.isError, "with no host at all, an agent in the page keeps a note", w);
   ok("G-find", (await tool("memory_search", { query: "quokka" })).text.includes(lesson) && (await tool("memory_read", { id: lesson })).text.includes("Run warm.sh first."), "…finds it and reads it");
@@ -270,6 +272,38 @@ try {
   const p7 = await told("go on");
   ok("G-instr", /From the person, on the message board[^]*No restarts after nine/.test(p7), "…and to the agent in the page", p7);
   await answered();
+
+  // ================= somebody signs in as something is being saved: till that's saved, and they've said whose it all is
+  {
+    const W = "dialog.sb-whose", asked = `localStorage.setItem("sb-global-whose", "1"); window.dispatchEvent(new Event("sb-global-ask"));`;
+    // (another tab's save, under way till __let)
+    const hold = () => ev(`new Promise((ok) => { navigator.locks.request("sb-global-writes", { mode: "shared" }, () => new Promise((r) => { window.__let = r; ok(true); })); })`);
+    const keep = async () => { await until(`!!document.querySelector("${W} .sb-yes")`); await mouse(`${W} .sb-yes`); await until(`!document.querySelector("${W}") && localStorage.getItem("sb-global-whose") === null`); await ev(`(document.querySelector("dialog.win")?.close(), true)`); };
+    const has = (h) => h.memory.all().some((x) => /ibex valve/.test(x.description));
+    await told("one thing to keep"); await hold();
+    // (they sign in just as this page has saved a note of its agent's)
+    await ev(`(() => { const post = BroadcastChannel.prototype.postMessage; BroadcastChannel.prototype.postMessage = function (m) { if (this.name === "sagebrush-global") { BroadcastChannel.prototype.postMessage = post; window.__asked = true; ${asked} } return post.call(this, m); }; return true; })()`);
+    const wrote = tool("memory_write", { kind: "lesson", description: "The ibex valve turns left", body: "Slowly.", triggers: ["ibex"] });
+    const at = await seen(`window.__asked && localStorage.getItem("sb-global-whose") === "1"`);
+    const found = tool("memory_search", { query: "ibex quokka" });
+    await sleep(2000);
+    const early = [H1, H2].some(has), waited = await ev(`localStorage.getItem("sb-global-whose") === "1" && !document.querySelector("${W}")`);
+    await ev(`(window.__let(), true)`);
+    const answers = [await wrote, await found];
+    ok("G-between-hosts", at && waited && !early, "till it's known, what was written here goes to no host", [at, waited, early]);
+    ok("G-between-tool", answers.every((r) => r.isError && /hasn't said yet/.test(r.text)), "…and an agent's call waits, then says that they haven't said yet", answers);
+    await keep();
+    ok("G-between-kept", await soon(() => [H1, H2].every(has)), "…kept: it's on both hosts", [H1, H2].map(has));
+    await answered();
+    await hold(); await ev(`(() => { ${asked} return true; })()`);
+    const p = await told("open the ibex valve");
+    await ev(`(window.__let(), true)`);
+    ok("G-between-message", p === "open the ibex valve", "…nor does a message bring any of it", p);
+    await keep(); await answered();
+    const q = await told("the ibex valve again");
+    ok("G-between-after", /The ibex valve turns left/.test(q), "…kept: the next one brings it", q);
+    await answered();
+  }
 
   // ================= somebody signed in, and it isn't said yet whose what was written here before is
   await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`); await load();
