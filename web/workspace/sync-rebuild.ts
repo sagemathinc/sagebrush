@@ -26,8 +26,8 @@ import type { Entry, Op, Workspace } from "./api";
 import { inTx, req, hex } from "./db";
 import { entriesOf, D11, RW, MAPS, queueKey, FENCE_READ, type EntriesView, type ERecord } from "./sync-rewrite";
 import { markerKey, type Marker } from "./sync-replay";
-import { TRASH, nameOf, parentOf } from "./paths";
-import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, sealedPullKey, keepOvertaken, unnoteAgain, backNs, backId } from "./sync-confirmed";
+import { TRASH, nameOf, parentOf, within } from "./paths";
+import { genKey, genPrefix, cursorKey, idbStore, crecordKey, ledgerNs, againNs, sealedPullKey, keepOvertaken, unnoteAgain, backNs, backId, takenBack } from "./sync-confirmed";
 import { VIEW_STORES, applyView, withBase, laterGone, unplacedKeys, type JournalRecord, type ListedWhy } from "./sync-view";
 import { rebuildKey, obligate, wireOf, recordBytes, chargeOf, ownedSeq, isRelease, isDocKey, rechain, releaseAgain, releaseGone, type Obligation, type OutboxRecord, type ReleaseRefused, type SealedPrev } from "./sync-outbox";
 import { historyUnder } from "./sync-refs";
@@ -68,6 +68,8 @@ export type Pass = {
   gen: number;
   /** what the pass wrote is as this build writes it (PASS_FORMAT) */
   format?: number;
+  /** the folders taken back from Trash here, as its journal is made (sync-confirmed.ts takenBack) */
+  backs?: string[];
   /** the obligation counter's value this pass services (D7 r2) */
   n0: number;
   /** welcome.next_dseq of the connection that found the divergence: the server's decided prefix */
@@ -469,7 +471,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
         at.dseq = r.dseq;
         // (a release's or a key declaration's record is of no entry: nothing to capture; `retire` sees to it)
         if (isRelease(r) || isDocKey(r)) continue;
-        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n, r.op.op === "restore");
+        if (!kept.has(r.id)) await captureId(tx, ns, active, jp, r.id, r.op.kind, n, takenBack((p.backs ??= []), r.op));
         p.captured = true;
       }
       if (recs.length === 0 || (recs.length < REBUILD.page && at.dseq === recs[recs.length - 1].dseq)) Object.assign(at, { step: "journals", key: "", dseq: undefined });
@@ -496,6 +498,8 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
         if (n.requests > REBUILD.requests - 40) break;
         last = r.id;
         if (isEcho(r.id) || isPlace(r.id) || r.sent) continue;
+        const at0 = r.back && r.kind === "folder" ? await (await entriesOf(tx)).byIdent(r.id) : undefined;
+        if (at0) (p.backs ??= []).push(at0.trashed?.from ?? at0.path);
         await captureId(tx, ns, active, jp, r.id, r.kind, n, r.back);
         p.captured = true;
       }
@@ -546,7 +550,7 @@ export async function captureStep(w: Workspace, ns: string, gen: number): Promis
         }
         const a = o.after!;
         n.requests++;
-        const back = o.op === "restore" || !!((await req(j.get([jp, id]))) as JournalRecord | undefined)?.back;
+        const back = takenBack((p.backs ??= []), o) || !!((await req(j.get([jp, id]))) as JournalRecord | undefined)?.back;
         let from: string | undefined;
         if (a.trashed) { n.requests++; from = (await (await entriesOf(tx)).byIdent(id))?.trashed?.from; }
         if (a.kind === "file") {
@@ -699,12 +703,12 @@ async function goneStep(w: Workspace, tx: IDBTransaction, ns: string, p: Pass, c
     return false;
   };
   for (const r of page) {
-    // (the folders it is in here that are gone there too, but brought back here: in the log, or by the journal)
+    // (the folders it is in here that are gone there too, or in Trash, but brought back here: in the log, or by the journal)
     for (let d = parentOf(here.get(r.id)!.path); d !== "/" && !dirs.has(d); d = parentOf(d)) {
       dirs.add(d);
-      const id = (await ev.get(d))?.ident, there = id ? ((await req(index.get([gp, id]))) as Look | undefined) : undefined;
-      if (!there?.gone) continue;
-      const late = await isBack(there.by, there.lastPath!), m = late ? undefined : await mine(id!);
+      const id = (await ev.get(d))?.ident, there = id ? ((await req(index.get([gp, id]))) as (Look & { path?: string }) | undefined) : undefined;
+      if (!there || (!there.gone && !within(there.path!, TRASH))) continue;
+      const late = !!there.gone && (await isBack(there.by, there.lastPath!)), m = late ? undefined : await mine(id!);
       if (late || (m?.back && !m.trashed)) back.add(id!);
     }
     if (!r.unsure && !(await mine(r.id))) look.set(r.id, r);

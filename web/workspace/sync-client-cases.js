@@ -3710,6 +3710,41 @@ async function overtakenAtRandom(from, count) {
 async function overtakenModel() {
   await overtakenAtRandom(4, 4);
 }
+async function overtakenThenTrash() {
+  // (a file edited where it is, that another device deleted for good without having read that; and its folder put in Trash by
+  // one that had read neither: the edit is made again, in its folder, on every device, for it is newer than all they had read.
+  // Each connects by itself, in turn)
+  const start = [["mkdir", "/c"], ["create", "/c/f.txt", "f"], ["create", "/b.txt", "b"], ["mkdir", "/k"], ["create", "/x.txt", "x"]];
+  const moved = [[0, ["remove", "/b.txt"]], [2, ["rename", "/b.txt", "/c/d.txt"], ["write", "/c/d.txt", "EDITED"]], [0, ["emptyTrash"]]];
+  const inPlace = [[0, ["remove", "/c/f.txt"]], [2, ["write", "/c/f.txt", "EDITED"]], [0, ["emptyTrash"]]];
+  for (const [how, turns, want] of [
+    ["the folder in Trash", [...moved, [1, ["remove", "/c"]]], { "/c/d.txt": "EDITED", "/c/f.txt": "f", "/x.txt": "x" }],
+    ["by the device that deleted it", [...inPlace, [0, ["remove", "/c"]]], { "/b.txt": "b", "/c/f.txt": "EDITED", "/x.txt": "x" }],
+    ["the folder in another that goes to Trash", [...moved, [1, ["rename", "/c", "/k/c"], ["remove", "/k"]]], { "/k/c/d.txt": "EDITED", "/k/c/f.txt": "f", "/x.txt": "x" }],
+    ["something else removed meanwhile", [...moved, [1, ["remove", "/c"]], [2, ["remove", "/x.txt"]]], { "/Trash/x.txt": "x", "/c/d.txt": "EDITED", "/c/f.txt": "f" }],
+    ["the folder deleted for good too", [...inPlace, [1, ["remove", "/c"], ["emptyTrash"]]], { "/b.txt": "b", "/c/f.txt": "EDITED", "/x.txt": "x" }],
+  ]) {
+    await account();
+    await ctl("set", { set: { serverNotices: true } });
+    const ws = [await fresh(), await fresh(), await fresh()], t = `an edit deleted for good, then ${how}`;
+    const up = async (w) => { const c = viewClient(w), e = (await ctl("probe")).index.at(-1)?.seq ?? 0, ok = await until(async () => (await settled(w, c)) && (c.debug().cursor ?? 0) >= e, 15_000); await stop(c); return ok; };
+    try {
+      let ok = true;
+      for (const [d, ...acts] of [[0, ...start], [1], [2], ...turns]) {
+        for (const [f, ...a] of acts) await ws[d][f](...(f === "create" ? [a[0], { content: a[1] }] : a));
+        ok = (await up(ws[d])) && ok;
+      }
+      for (const w of [...ws, ...ws]) ok = (await up(w)) && ok;
+      const on = ws.map((w) => viewClient(w));
+      let got;
+      const same = await until(async () => { got = await Promise.all(ws.map((w) => filesOf(w))); return got.every((o) => J(Object.entries(o).sort()) === J(Object.entries(want).sort())); }, 15_000);
+      for (const c of on) await stop(c);
+      check(ok && same, `${t}: all three have it: ` + J([ok, got]));
+    } finally { for (const w of ws) w.close(); }
+  }
+  await ctl("set", { set: { serverNotices: false } });
+}
+
 async function overtakenThree() {
   // (#22856, a third device C: B empties its Trash without having read that A brought /d back.  Each connects by itself, so
   // the deletion and what came of it are read together by the one that comes last)
@@ -3844,8 +3879,8 @@ async function overtakenThree() {
     } finally { W.D11.chunk = chunk; await d.end(); }
   }
   {
-    // (C makes the folder again without the file only A has the bytes of, then deletes it for good.  A's stays in Trash with
-    // it; brought back, it is on all, in one folder)
+    // (C makes the folder again without the file only A has the bytes of, then deletes it for good.  A's is on
+    // all by itself, in one folder)
     const d = await start();
     try {
       await emptied(d, () => d.a.create("/d/new.txt", { content: "only A's" }), true);
@@ -3855,9 +3890,6 @@ async function overtakenThree() {
       await d.c.emptyTrash();
       await until(async () => (await serverOps(d.c)).mine.some((o) => o.op === "forget"), 10_000);
       await d.up(d.a);
-      await d.down(d.a);
-      await d.up(d.a);
-      await d.a.restore("/Trash/d");
       const last = [];
       const ok = await until(async () => {
         for (const w of [d.a, d.b, d.c]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq });
@@ -3865,7 +3897,7 @@ async function overtakenThree() {
         for (const [i, w] of [d.a, d.b, d.c].entries()) last[i] = await treeOf(w);
         return last.every((o) => J(o) === J({ "/d": "/", "/d/new.txt": "only A's" }));
       }, 15_000);
-      check(ok, `${what("deleted again, but for one file")}: brought back in one folder, on all: ` + J([last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
+      check(ok, `${what("deleted again, but for one file")}: on all, in one folder: ` + J([last, (await serverOps(d.a)).all.slice(-12).map((o) => [o.device.slice(0, 4), o.op, o.path, o.to])]));
     } finally { await d.end(); }
   }
   for (const again of ["at the root", "in a folder of that name, made again"]) {
@@ -12713,6 +12745,7 @@ const CASES = {
   overtakenAway,
   overtakenOffline,
   overtakenModel,
+  overtakenThenTrash,
   overtakenThree,
   overtakenOwnLater,
   downloadStale2,

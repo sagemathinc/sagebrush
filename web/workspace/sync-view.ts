@@ -464,12 +464,12 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
     return inOf.get(p)!;
   };
   const confirmedAt = async (id: string) => (await store.byId(id))?.path;
-  // (at its path already, but in another folder that has that path here: to its own)
+  // (at its path already, but in another folder that has that path here: to its own, here or placed by this page)
   const astray = async (it: Item) => {
     const p = parentOf(it.e!.path);
     if (p === "/" || p === TRASH) return false;
     const home = await homeOf(it);
-    return home !== undefined && (await folderAt(p))?.ident !== home && (await ev.byIdent(home)) !== undefined;
+    return home !== undefined && (await folderAt(p))?.ident !== home && (items.has(home) || (await ev.byIdent(home)) !== undefined);
   };
   for (const it of items.values()) if (it.e && it.v.kind === "entry" && (it.v.e.path !== it.e.path || (await astray(it))) && !(await large(it))) await lift(it, it.v.e.path);
   // (one that is at its place, but in a folder that moves on: at that place still, in the one that has the name now)
@@ -620,6 +620,8 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
           }
         }
       }
+      // (nor is one too large to move in this page, looked at in it already)
+      if (c.settle && !moved && oid && known?.v.kind === "entry" && deferred.has(oid)) { later = true; noFolderYet(meta, ns, item.id); }
       // (the one in the way is gone there, a folder that still holds something here: this one is looked at again, till that goes)
       const goes = !moved && !later && (known ?? items.get(oid ?? ""))?.v.kind === "gone" && !(known ?? items.get(oid ?? ""))!.intent;
       if (goes) laterGone(meta, ns, item.id);

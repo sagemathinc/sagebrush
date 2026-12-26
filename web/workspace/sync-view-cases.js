@@ -1157,24 +1157,24 @@ async function rebuildPlaces() {
   /** The account's changes `ops(ids, t)` after `first(ids, t)`, which is here: rebuilt with each order of the identities. */
   const each = async (what, ks, first, ops, want, opts = {}) => {
     const bad = [];
-    for (const order of orders(ks)) {
+    for (const size of [1, page]) for (const order of orders(ks)) {
       const ids = Object.fromEntries(order.map((k, i) => [k, String(i + 1) + hex(16).slice(1)]));
       const t = await setup(), { w, ns } = t;
       await t.apply(first(ids, t));
       ops(ids, t);
       await obligateNow(w, ns);
       try {
-        W.REBUILD.page = 1;
+        W.REBUILD.page = size;
         if (opts.chunk) W.D11.chunk = opts.chunk;
         const d = await pass(w, ns, 1, t.log.slice());
         if (opts.chunk) await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, 0);
         await W.confirmedIndex(w)({ ns, ops: [] });
         const es = await all(w.ws, "entries"), got = await at(w, ids), left = await metaGetAll(w.ws, `sync:${ns}:unplaced:`);
-        if (d !== "committed" || J(got) !== J(Object.fromEntries(order.map((k) => [k, want[k]]))) || es.length !== Object.keys(want).length || left.length) bad.push([order.join(), d, got, es.length, left]);
+        if (d !== "committed" || J(got) !== J(Object.fromEntries(order.map((k) => [k, want[k]]))) || es.length !== Object.keys(want).length || left.length) bad.push([size, order.join(), d, got, es.length, left]);
       } finally { W.REBUILD.page = page; W.D11.chunk = chunk; }
       w.close();
     }
-    check(!bad.length, `a rebuild, ${what}: each at its place, whatever the order: ${J(bad.slice(0, 2))} (${bad.length} of ${orders(ks).length})`);
+    check(!bad.length, `a rebuild, ${what}: each at its place, whatever the order: ${J(bad.slice(0, 2))} (${bad.length} of ${2 * orders(ks).length})`);
   };
   const dir = (t, path, fid, parent) => t.op({ op: "mkdir", path, kind: "folder", fid, ...(parent ? { parent } : {}) });
   const file = (t, path, fid, parent, c = "a") => t.op({ op: "create", path, kind: "file", fid, ...(parent ? { parent } : {}), sha256: SHA(c), size: 3 });
@@ -1203,6 +1203,10 @@ async function rebuildPlaces() {
     (i, t) => [dir(t, "/d", i.d), file(t, "/d/f.txt", i.f, i.d)],
     (i, t) => { move(t, "/d/f.txt", "/saved.txt", i.f, "file"); t.op({ op: "remove", path: "/d", to: "/Trash/d", kind: "folder", fid: i.d }); t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: i.d }); file(t, "/d", i.n, undefined, "b"); },
     { f: "/saved.txt", n: "/d" });
+  await each("a folder deleted for good and made anew, its file moved out before and back after", ["old", "now", "f", "n"],
+    (i, t) => [dir(t, "/d", i.old), file(t, "/d/f.txt", i.f, i.old)],
+    (i, t) => { move(t, "/d/f.txt", "/f.txt", i.f, "file"); t.op({ op: "remove", path: "/d", to: "/Trash/d", kind: "folder", fid: i.old }); t.op({ op: "forget", path: "/Trash/d", kind: "folder", fid: i.old }); dir(t, "/d", i.now); move(t, "/f.txt", "/d/f.txt", i.f, "file", i.now); file(t, "/d/n.txt", i.n, i.now, "b"); },
+    { now: "/d", f: "/d/f.txt", n: "/d/n.txt" });
 }
 const metaGetAll = (db, prefix) => new Promise((ok, no) => { const r = db.transaction("meta").objectStore("meta").getAllKeys(IDBKeyRange.bound(prefix, prefix + "\uffff")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 /** What a rebuild keeps of what was deleted for good there: by which deletion took it, over as many pages as it takes. */
@@ -1237,6 +1241,36 @@ async function rebuildKeeps() {
       const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), got = await paths(w);
       check(r === "committed" && got.length === fs.length + 1 && got.includes("/rescued.txt") && (await again(w)) === fs.length + 1, `a folder taken back too late, and a file of it moved out: all of it stays and is made again, over several pages: ${J([r, got, await again(w)])}`);
       Object.assign(W.REBUILD, was);
+      w.close();
+    }
+    // (a folder taken back, a folder of it moved out: what is in that stays too, wherever another device had it in Trash, the
+    // first put back in Trash or not)
+    for (const how of ["", "trashed again", "moved in Trash", "only what was moved out deleted", "only what is in it deleted", "deeper"]) for (const at0 of ["waiting", "not looked at", "not looked at, another waiting", "in an earlier rebuild's journal"]) {
+      const t = await setup(), { w, ns, ob } = t, go = goOf(t), d = await w.mkdir("/d"), sub = await w.mkdir("/d/sub");
+      if (how === "deeper") await w.mkdir("/d/sub/in");
+      const at = how === "deeper" ? "/sub/in/f.txt" : "/sub/f.txt";
+      await w.create("/d" + at, { content: "important" });
+      await go();
+      await w.remove("/d");
+      await go();
+      const dirOf = (x) => ({ kind: "folder", fid: x.fid }), before = t.log.length;
+      if (how === "moved in Trash") { t.op({ op: "restore", path: "/Trash/d", to: "/d", ...dirOf(d) }); t.op({ op: "rename", path: "/d/sub", to: "/sub", ...dirOf(sub) }); t.op({ op: "remove", path: "/d", to: "/Trash/d", ...dirOf(d) }); t.op({ op: "remove", path: "/sub", to: "/Trash/sub", ...dirOf(sub) }); t.op({ op: "forget", path: "/Trash/sub", ...dirOf(sub) }); }
+      if (how.startsWith("only")) t.op({ op: "forget", path: "/Trash/d/sub", ...dirOf(sub) });
+      else t.op({ op: "forget", path: "/Trash/d", ...dirOf(d) });
+      if (at0.includes("another")) { await w.mkdir("/other"); await ob.scan(); }
+      await w.restore("/Trash/d");
+      if (at0.includes("journal")) {
+        await ob.scan();
+        await obligateNow(w, ns);
+        await pass(w, ns, (await ob.status()).nextDseq, t.log.slice(0, before));
+        await W.rebuiltAcked(w, ns, (await W.passOf(w, ns)).gen, 0);
+      }
+      if (how !== "only what is in it deleted") await w.rename("/d/sub", "/saved");
+      if (how === "trashed again") await w.remove("/d");
+      if (at0 === "waiting") await ob.scan();
+      await obligateNow(w, ns);
+      const r = await pass(w, ns, (await ob.status()).nextDseq, t.log.slice()), f = (how === "only what is in it deleted" ? "/d/sub" : "/saved") + at.slice(4), got = await paths(w);
+      check(r === "committed" && got.includes(f) && new TextDecoder().decode(await w.contents(await w.stat(f))) === "important" && got.includes("/d") === (how !== "trashed again"), `a folder taken back, one of it moved out, ${how || "nothing else"}: what is in it stays (its ops ${at0}): ${J([r, got])}`);
       w.close();
     }
     // (two files of one name deleted one after the other: only the one taken back)

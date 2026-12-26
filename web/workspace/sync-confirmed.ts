@@ -14,7 +14,7 @@ import type { Workspace } from "./api";
 import { inTx, req, hex } from "./db";
 import { MAX_DEPTH, MAX_PATH, TRASH, parentOf, within } from "./paths";
 import { OVERLAY, runPage, rowsOf, Halt, type Hidden, type Overlay, type Store } from "./sync-overlay";
-import { D11, RW, entriesOf, type Mapping } from "./sync-rewrite";
+import { D11, RW, entriesOf, type EntriesView, type Mapping } from "./sync-rewrite";
 import { VIEW_STORES, applyView, unplacedKeys, type JournalRecord, type ListedWhy } from "./sync-view";
 import { trashedHere } from "./sync-adopt";
 import { capNow, changedOff, notOver, pendingOf, putPending, sendsText, stateOf } from "./sync-pins";
@@ -708,12 +708,22 @@ async function unscannedOps(tx: IDBTransaction, ns: string): Promise<Op[]> {
   return ((await req(tx.objectStore("ops").getAll(IDBKeyRange.lowerBound(scanned, true)))) as Op[]).filter((o) => o.origin !== "server");
 }
 /** (#22856) What the person here brought back from Trash by an op the server hasn't had yet, or had too late (`coming`): the
- * identities restored.  That counts like a write of each, and of what was in Trash with it. */
-async function restoredHere(tx: IDBTransaction, ns: string, coming: Pick<SyncOp, "op" | "fid" | "ref">[]): Promise<string[]> {
-  const out = new Set(coming.filter((o) => o.op === "restore").map((o) => (o.fid ?? o.ref)!));
-  for (const r of (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns, -Infinity], [ns, Infinity])))) as (Out & { id: string })[]) if (r.op.op === "restore") out.add(r.id);
-  for (const o of await unscannedOps(tx, ns)) if (o.op === "restore") out.add((o.fid ?? o.ref)!);
+ * identities restored, and what was moved out of one of those since.  That counts like a write of each, and of what was in Trash
+ * with it. */
+async function restoredHere(tx: IDBTransaction, ns: string, coming: Moves[]): Promise<string[]> {
+  const out = new Set<string>(), at: string[] = [];
+  for (const o of coming) if (takenBack(at, o)) out.add((o.fid ?? o.ref)!);
+  for (const r of (await req(tx.objectStore("outbox").getAll(IDBKeyRange.bound([ns, -Infinity], [ns, Infinity])))) as { op: Moves; id: string }[]) if (takenBack(at, r.op)) out.add(r.id);
+  for (const o of await unscannedOps(tx, ns)) if (takenBack(at, o)) out.add((o.fid ?? o.ref)!);
   return [...out];
+}
+type Moves = Pick<SyncOp, "op" | "fid" | "ref"> & Partial<Pick<SyncOp, "path" | "to" | "kind">>;
+/** Whether `o`, the next of this device's ops, takes something back from Trash, or moves on what is in such a folder (`at`: where
+ * those are): each part of it stays taken back, wherever another device had it in Trash. */
+export function takenBack(at: string[], o: Moves): boolean {
+  const back = o.op === "restore" || (o.op === "rename" && at.some((p) => within(o.path!, p)));
+  if (back && o.kind === "folder" && o.to) at.push(o.to);
+  return back;
 }
 /** The records with a text of their own: a move, a removal or a restore names its file's hash too, and brings nothing back. */
 const WRITES: ReadonlySet<string> = new Set(["create", "write", "adopt"]);
@@ -727,7 +737,7 @@ const WRITES: ReadonlySet<string> = new Set(["create", "write", "adopt"]);
  * before or since may have had that path too.
  * (A rebuild's, sync-rebuild.ts: "goes" for one that was in place, but goes too; `brought`, whether it, or what it was in
  * in Trash, was brought back too late; `written`: whether its text here is one written since, so in that write's copy.) */
-export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store, all: Iterable<string>, coming: Pick<SyncOp, "op" | "fid" | "ref">[], inPlace: (was: string, id: string) => boolean | "goes" = () => true, brought?: (id: string) => Promise<boolean>, written?: (id: string) => boolean) {
+export async function keepOvertaken(tx: IDBTransaction, ns: string, store: Store, all: Iterable<string>, coming: Moves[], inPlace: (was: string, id: string) => boolean | "goes" = () => true, brought?: (id: string) => Promise<boolean>, written?: (id: string) => boolean) {
   const ids: string[] = [], inTrash = new Map<string, string>(), goes = new Set<string>();
   for (const id of all) {
     const was = await store.gone(id);
@@ -813,14 +823,21 @@ async function writtenSince(tx: IDBTransaction, ns: string, taken: SyncOp[], out
   if (out.length) meta.put(list!, k);
   return out;
 }
+/** The entry in Trash that what is at `path` there is, or is in. */
+export const trashTop = (ev: Pick<EntriesView, "get">, path: string) => ev.get(`${TRASH}/${path.slice(TRASH.length + 1).split("/")[0]}`);
 /** (#22856) What was to be made again, but was put in Trash here before it was: as what is in Trash again when the deletion is
  * read (keepOvertaken), it goes, once that removal's echo is here.  Returns those. */
 async function trashedSince(tx: IDBTransaction, ns: string, store: Store, device: string, taken: SyncOp[], coming: SyncOp[]): Promise<string[]> {
-  if (!taken.some((o) => o.device === device && o.op === "remove")) return [];
+  const mine = new Set(taken.filter((o) => o.device === device && o.op === "remove").map((o) => (o.fid ?? o.ref)!));
+  if (!mine.size) return [];
+  const ev = await entriesOf(tx);
   const meta = tx.objectStore(META), k = againKey(ns), list = ((await req(meta.get(k))) as string[] | undefined) ?? [], out: string[] = [];
   for (const id of list) {
     const e = (await req(tx.objectStore("entries").index("byIdent").get(id))) as Entry | undefined;
     if (!e || !within(e.path, TRASH) || (await store.gone(id)) === undefined) continue;
+    // (not one another device put there, with its folder)
+    const top = await trashTop(ev, e.path);
+    if (top?.ident && !mine.has(top.ident)) continue;
     const p = await pendingOf(tx, id), { again: _a, ...st } = stateOf(p, ns);
     putPending(tx, p, ns, st, undefined);
     out.push(id);
