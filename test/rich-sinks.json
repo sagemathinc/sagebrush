@@ -727,6 +727,10 @@
    "kind": "host",
    "owner": "host"
   },
+  "web/workspace/my-files-keys-ui.ts :: printSheet :: const f = h(\"iframe\", { className: \"mfk-print\", title: \"Recovery sheet\", srcdoc: sheetPage(s) }) as HTMLIFrameElement; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
   "web/workspace/persist-probe.ts :: on :: f.srcdoc = `<script src=\"${location.origin}/sagebrush-ipc-probe.js\"><\\/script>`; #0": {
    "kind": "host",
    "owner": "host"

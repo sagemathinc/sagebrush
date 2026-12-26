@@ -71,9 +71,11 @@ type Pin = { seq: number; hash: string; generation: string };
 /** `recoveryShown`: false from genesis's append until the person confirms they saved the recovery code (create's
  * `confirm`, called by the page once they say so). A device found with it false (the append's answer was lost, or the
  * page closed before the person confirmed) has a recovery key nobody may have saved: the caller is told
- * (recoveryUnconfirmed), and recovery's rotation (M1b) replaces the key. No secret in it. */
+ * (recoveryUnconfirmed), and recovery's rotation (M1b) replaces the key. No secret in it.
+ * `savedCode`: the public key of the code the person said here that they saved. Not there: nothing here says that they did
+ * (a browser that another one approved), and once the account has another code, nothing does again (recoverySaved). */
 /** (Stored only once the chain has it: until then it is a try, `PendingTry`, or an approval, `PendingN`.) */
-type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: CryptoKeyPair; kemRaw: Uint8Array; created: number; recoveryShown?: boolean };
+type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: CryptoKeyPair; kemRaw: Uint8Array; created: number; recoveryShown?: boolean; savedCode?: string };
 type PinRecord = Pin & { forked?: { at: number; code: string } };
 /** The verified chain state as chain.mjs makes it (the fields read here). */
 type State = {
@@ -205,6 +207,15 @@ export class DeviceKeys implements OpKeys {
   /** whether this device's recovery code may never have been saved (see DeviceRecord.recoveryShown) */
   get recoveryUnconfirmed(): boolean { return this.#unconfirmed; }
   #unconfirmed: boolean;
+  /** whether the person said, in this browser, that they saved the recovery code the account has now */
+  get recoverySaved(): boolean { return this.#savedCode === this.state.recovery.signKey; }
+  #savedCode: string | null;
+  /** …they do now, of `code` (the one that the account has, unless another browser has replaced it since). */
+  async #saved(code: string): Promise<void> {
+    await shown(this.account, this.rec.id, code);
+    this.#unconfirmed = false;
+    this.#savedCode = code;
+  }
   // (only the current epoch's raw secret is kept: an older one is used once, to derive its keys, which are cached)
   #current: { n: number; S: Uint8Array } | null = null;
   #derived = new Map<number, EpochKeys>();
@@ -224,6 +235,7 @@ export class DeviceKeys implements OpKeys {
   ) {
     this.device = { id: rec.id, sign: async (b) => { await this.live(); return signer.sign(b); } };
     this.#unconfirmed = rec.recoveryShown === false;
+    this.#savedCode = rec.recoveryShown === false ? null : rec.savedCode ?? null;
   }
 
   /** Refuses once the account is marked forked here, or this device is no longer this browser's for the account (Reset
@@ -409,10 +421,7 @@ export class DeviceKeys implements OpKeys {
       const keys = new DeviceKeys(c.account, ctx, { ...rec, recoveryShown: false }, signer, state as State, t);
       keys.#current = { n: 0, S: Sn };
       kept = true;
-      const confirm = async () => {
-        await shown(c.account, rec.id);
-        keys.#unconfirmed = false;
-      };
+      const confirm = () => keys.#saved(rk.sign.key);
       return { keys, recoveryCode, confirm };
     } finally {
       seed.fill(0);
@@ -667,7 +676,7 @@ export class DeviceKeys implements OpKeys {
         if (r) st.put(r, key); else st.delete(key);
         await done(tx);
       },
-    }, async () => { await shown(this.account, this.rec.id); this.#unconfirmed = false; });
+    }, () => this.#saved(this.state.recovery.signKey));
   }
   /** One entry: the account's recovery key is `rk` from here on, and the current epoch's secret is wrapped to it. */
   async #replaceRecovery(rk: RecoveryKeys): Promise<void> {
@@ -766,7 +775,7 @@ export class DeviceKeys implements OpKeys {
       keys.#current = { n: n + 1, S: Sn };
       keys.#times = [...c.times, Date.now()];
       kept = true;
-      return { keys, recoveryCode, confirm: async () => { await shown(account, rec.id); keys.#unconfirmed = false; } };
+      return { keys, recoveryCode, confirm: () => keys.#saved(rk.sign.key) };
     } finally {
       seed.fill(0);
       r.S.fill(0);
@@ -909,12 +918,12 @@ function viewOf(state: State): ChainView {
   });
 }
 
-/** Mark the account's device `id` as having returned its recovery code to the caller. */
-async function shown(account: string, id: string): Promise<void> {
+/** Mark the account's device `id` as one whose person saved the recovery code `code` (its public key). */
+async function shown(account: string, id: string, code: string): Promise<void> {
   const tx = (await open()).transaction("devices", "readwrite");
   const d = tx.objectStore("devices");
   const cur = (await req(d.get(account))) as DeviceRecord | undefined;
-  if (cur?.id === id) d.put({ ...cur, recoveryShown: true } satisfies DeviceRecord, account);
+  if (cur?.id === id) d.put({ ...cur, recoveryShown: true, savedCode: code } satisfies DeviceRecord, account);
   await done(tx);
 }
 
@@ -962,7 +971,7 @@ async function settleTries(account: string, state: State): Promise<string | null
         continue;
       }
       if (is === "in" && !had) {
-        ds.add((had = { ...p.rec, recoveryShown: state.recovery.signKey !== p.code }), account);
+        ds.add((had = { ...p.rec, ...(state.recovery.signKey === p.code ? { recoveryShown: false } : {}) }), account);
         pins.put(e2eCore().pinOf(state) satisfies PinRecord, account);
         found = p.rec.id;
       }
@@ -1282,8 +1291,9 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   // (ours: our device current in the verified chain, then pinned with the device stored and the pending record
   //  cleared, in one transaction: the first durable pin, H1)
   const signer = await asKey(rec.signRaw, rawSign(rec.sign.privateKey));
-  // (a recovery begun here before was stored after all: the code is then one that nobody was shown)
-  const recoveryShown = !(await triesOf(account)).some((x) => x.code === state.recovery.signKey);
+  // (a recovery begun here before was stored after all: the code is then one that nobody was shown. Else whether the person
+  //  has it isn't known here: the browser that approves doesn't say)
+  const unshown = (await triesOf(account)).some((x) => x.code === state.recovery.signKey) ? { recoveryShown: false } : {};
   const me = E.currentDevice(state, rec.id);
   if (!me && state.devices.get(rec.id)?.signKey === signer.key) {
     await pendingDeleteIfSame(nKey(account), p);
@@ -1308,11 +1318,11 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   if (cur?.forked) { tx.abort(); throw new DeviceKeysError("forked", "this device saw a forked key chain"); }
   if (cur && cur.seq <= state.seq && !onChain(cur, state)) { tx.abort(); return { state: "pending" }; }
   const pinNext = E.pinOf(state) as Pin;
-  ds.add({ ...rec, recoveryShown } satisfies DeviceRecord, account);
+  ds.add({ ...rec, ...unshown } satisfies DeviceRecord, account);
   if (!cur || cur.seq < pinNext.seq) ps.put({ seq: pinNext.seq, hash: pinNext.hash, generation: pinNext.generation } satisfies PinRecord, account);
   tx.objectStore("pending").delete(nKey(account));
   await done(tx);
-  return { state: "device", keys: DeviceKeys.adopt(account, ctx, { ...rec, recoveryShown }, signer, state, t) };
+  return { state: "device", keys: DeviceKeys.adopt(account, ctx, { ...rec, ...unshown }, signer, state, t) };
 }
 
 type Approver = {

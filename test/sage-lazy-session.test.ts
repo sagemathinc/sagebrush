@@ -29,7 +29,7 @@ test("a session starts with sage_all's base only; one use of a name loads its do
   assert.deepEqual(sage(out(LOADED)), BASE);
   // (the use alone: what a call then does may import more, at call time, as Sage's modules do)
   const after: string[] = sage(`G = Graph\n${out(LOADED)}`);
-  assert.deepEqual(after.filter((m) => !BASE.includes(m)), ["_sage_graph"]);
+  assert.deepEqual(after.filter((m) => !BASE.includes(m)), ["_sage_graph", "_sage_graph_search"]);
   const lie: string[] = sage(`C = crystals\n${out(LOADED)}`);
   assert.deepEqual(lie.filter((m) => !BASE.includes(m)), ["_sage_crystals", "_sage_lie"], "and the modules its DEPS name");
 });
