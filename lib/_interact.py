@@ -67,6 +67,20 @@ def _wide(n):
     return abs(n) >= 2**53
 
 
+def _whole(v):
+    """The integer nearest to a page number."""
+    return int(math.floor(float(v) + 0.5)) if abs(v) < 2**52 else int(float(v))
+
+
+def _digits(n):
+    """The integer a page writes for n's double: its shortest digits, then zeros."""
+    m, _, e = repr(float(n)).partition("e")
+    if not e:
+        return int(float(m))
+    a, _, b = m.partition(".")
+    return int(a + b) * 10**(int(e) - len(b))
+
+
 def _snap(x, lo, step, hi):
     x = min(hi, max(lo, x))
     q = (x - lo) / step if isinstance(x - lo, float) or isinstance(step, float) else None
@@ -159,6 +173,7 @@ class _Slider(Control):
                 raise TypeError("a list slider has no numeric step")
             self._choices(_items(vmin), default, label)
             return
+        self._moved = set()
         a, b = _num(vmin), _num(100 if vmax is None else vmax)
         self.ints = all(isinstance(x, int) for x in (a, b, step_size) if x is not None)
         step = (1 if self.ints else 0.1) if step_size is None else _num(step_size)
@@ -215,9 +230,17 @@ class _Slider(Control):
         return min(self.vmax, max(self.vmin, x))
 
     def spec(self):
-        s = super().spec()
-        s.update(min=self.vmin, max=self.vmax, step=self.step, ints=self.ints,
-                 readout=self.display_value)
+        s = {"kind": self.kind, "min": self.vmin, "max": self.vmax, "step": self.step, "value": self.default,
+             "ints": self.ints}
+        if self.values is None:
+            try:
+                # (the page's numbers are doubles)
+                s.update({k: tuple(map(float, s[k])) if isinstance(s[k], tuple) else float(s[k])
+                          for k in ("min", "max", "step", "value")})
+            except OverflowError:
+                pass
+        if not self.display_value:
+            s["readout"] = False
         if self.values is not None:
             s["labels"] = self.spec_labels if self.spec_labels is not None else list(map(_label, self.values))
         return s
@@ -225,11 +248,46 @@ class _Slider(Control):
     def _exact(self, v):
         if self.values is not None:
             return self.values[_index(v, self.values)]
-        x = self._coordinate(v)
+        # The page keeps its handles between the bounds, so nothing is held there again.
+        x = _whole(v) if self.ints else float(v)
         return self.field(x) if self.field is not None else x
 
+    def _starts(self):
+        return self.default if isinstance(self.default, tuple) else (self.default,)
+
+    def _drawn(self, d):
+        """What the page sends for the start d of a handle nobody has moved: d's double, or that on the
+        slider's steps, as a browser places it (half a step goes up)."""
+        t, lo, step = _digits(d), int(self.vmin), int(self.step)
+        k = (2 * (t - lo) + step) // (2 * step)
+        if lo + k * step > self.vmax:
+            k -= 1
+        return float(d), float(lo + k * step)
+
+    def _page(self, xs):
+        """The values of the handles. An integer past 2^53 isn't a page number: its handle gives the exact
+        start until it has been moved, and the page's number from then on."""
+        out = [self._exact(x) for x in xs]
+        if self.values is None and self.ints:
+            for i, d in enumerate(self._starts()):
+                if isinstance(d, int) and _wide(d) and i not in self._moved:
+                    if float(xs[i]) in self._drawn(d):
+                        out[i] = self.field(d) if self.field is not None else d
+                    else:
+                        self._moved.add(i)
+            if len(out) == 2 and out[0] > out[1]:
+                self._moved.update((0, 1))
+                out = [self._exact(x) for x in xs]
+        return tuple(out)
+
     def convert(self, v):
-        return self._exact(v)
+        return self._page((v,))[0]
+
+    def _initial(self):
+        if self.values is not None:
+            return self.convert(self.default)
+        out = tuple(self.field(x) if self.field is not None else x for x in self._starts())
+        return out if self.kind == "range" else out[0]
 
     @property
     def value(self):
@@ -240,7 +298,7 @@ class _RangeSlider(_Slider):
     kind = "range"
 
     def convert(self, v):
-        return tuple(self._exact(x) for x in _pair(v))
+        return self._page(_pair(v))
 
 
 class _Selector(Control):
@@ -407,9 +465,11 @@ def _ipy_abbreviate(default):
         step = default[2] if len(default) == 3 else None
         ints = all(isinstance(v, int) for v in default)
         mid = (a + b) // 2 if ints else (a + b) / 2
+        if step is None and not ints and a < b:
+            step = (b - a) / 100
         if step is not None and ints and step > 0:
             mid = a + (mid - a) // step * step  # (as ipywidgets: (0, 10, 2) starts at 4, on a step)
-        if step is not None and not ints:
+        if len(default) == 3 and not ints:
             mid = a + round((mid - a) / step) * step
         return _Slider(a, b, step, mid)
     if isinstance(default, range):
@@ -570,6 +630,8 @@ def _tuple_control(bounds, initial):
         raise ValueError("use two slider bounds and an optional step")
     a, b = bounds[:2]
     step = bounds[2] if len(bounds) == 3 else None
+    if isinstance(initial, tuple):
+        initial = None  # (def f(x=(0, 10)) with x=(0, 10) given too: the control is no start)
     field = _field(bounds)
     if field is sa.QQ:
         if initial is None:
