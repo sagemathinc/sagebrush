@@ -13,7 +13,7 @@ import decimal
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import STR, INTS, FLOATS, checknull, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, checknull, is_missing, tuple_key
 from ._pd_datetime import DT, NAT_INT, NaT
 from . import _pd_indexing as X
 
@@ -188,7 +188,7 @@ def join_labels(indexes, how, sort, align=False, series=False):
         seen = {}
         for ix in indexes:
             for lab in ix.tolist():
-                key = _missing_key(lab) if is_missing(lab) else lab
+                key = _missing_key(lab) if is_missing(lab) else tuple_key(lab)
                 if key not in seen:
                     seen[key] = lab
         labels = list(seen.values())
@@ -247,7 +247,7 @@ def _intersection(indexes, plain):
 def _hash_key(lab):
     # (pandas' hash tables: every Python float NaN one label (a float64 index's NaNs are those); any other NaN object
     # (np.float32, np.float64, Decimal, complex) only itself; None only None, never a NaN)
-    return _NAN if type(lab) is float and lab != lab else lab
+    return _NAN if type(lab) is float and lab != lab else tuple_key(lab)
 
 
 _NAN = object()
@@ -435,7 +435,7 @@ def _unique(labels):
 
 
 def join_key(v):
-    return _missing_key(v) if is_missing(v) else v
+    return _missing_key(v) if is_missing(v) else tuple_key(v)
 
 
 def _argsort(labels, dtype):
@@ -870,6 +870,7 @@ def count_values(col, dropna, then=None):
                 counts.append(0)
             counts[na_slot] += 1
             continue
+        v = tuple_key(v)
         k = slot.get(v)
         if k is None:
             k = slot[v] = len(first)

@@ -22,7 +22,7 @@ category column's values are not readable as an array (CatColumn).
 import numpy as np
 
 from ._pd_column import Column, column_from
-from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, is_missing
+from ._pd_dtypes import STR, SMALL_INTS, INTS, FLOATS, is_missing, tuple_key
 
 
 def refuse(what):
@@ -177,9 +177,10 @@ def sorted_unique(values):
     seen = []
     known = set()
     for v in values:
-        if is_missing(v) or v in known:
+        k = tuple_key(v)
+        if is_missing(v) or k in known:
             continue
-        known.add(v)
+        known.add(k)
         seen.append(v)
     try:
         return sorted(seen)
@@ -203,8 +204,8 @@ def encode(values, dtype=None):
         cats = Index(sorted_unique(values)) if values else Index([], dtype=object)
         if cats.dtype == "object" and not len(cats):
             cats = Index([], dtype=object)
-    lookup = dict((v, i) for i, v in enumerate(cats.tolist()))
-    codes = np.array([-1 if is_missing(v) else lookup.get(v, -1) for v in values], dtype=_codes_dtype(len(cats)))
+    lookup = dict((tuple_key(v), i) for i, v in enumerate(cats.tolist()))
+    codes = np.array([-1 if is_missing(v) else lookup.get(tuple_key(v), -1) for v in values], dtype=_codes_dtype(len(cats)))
     return CatColumn(CategoricalDtype(cats, ordered), codes)
 
 

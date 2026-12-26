@@ -149,6 +149,50 @@ def checknull(v, quiet=False):
     return False
 
 
+class _NanInTuple(object):
+    # (what a tuple's NaN is looked up by: equal to no label)
+    __slots__ = ("_pd_name",)
+
+    def __init__(self, name):
+        self._pd_name = name
+
+    def __repr__(self):
+        return "<%s>" % self._pd_name
+
+
+_NAN_IN, _CNAN_IN = _NanInTuple("NaN"), _NanInTuple("complex NaN")
+
+
+def tuple_key(v):
+    """The key a dict or set finds the value v by as pandas' object hash
+    table does: a tuple's Python float NaNs all alike, its complex NaNs by
+    their parts, in tuples within it too (pandas' pyobject_cmp); every other
+    value itself (a NaN of another type, or in a frozenset, by identity)."""
+    if type(v) is not tuple:
+        return v
+    out = None
+    for i, x in enumerate(v):
+        t = type(x)
+        if t is float:
+            if x == x:
+                continue
+            k = _NAN_IN
+        elif t is complex:
+            if x == x:
+                continue
+            k = (_CNAN_IN, _NAN_IN if x.real != x.real else x.real, _NAN_IN if x.imag != x.imag else x.imag)
+        elif t is tuple:
+            k = tuple_key(x)
+            if k is x:
+                continue
+        else:
+            continue
+        if out is None:
+            out = list(v)
+        out[i] = k
+    return v if out is None else tuple(out)
+
+
 def _NaT():
     from ._pd_datetime import NaT
     return NaT

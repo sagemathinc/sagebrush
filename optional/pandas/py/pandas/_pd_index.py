@@ -18,7 +18,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, NotInSagebrushYet, context, hint
 from ._pd_column import Column, column_from
-from ._pd_dtypes import is_missing, infer, resolve_dtype, STR, INTS, FLOATS, unzero
+from ._pd_dtypes import is_missing, infer, resolve_dtype, STR, INTS, FLOATS, unzero, tuple_key
 from ._pd_datetime import DT, NAT_INT, as_us, is_time, Timestamp, NaT
 
 __all__ = ["Index", "RangeIndex", "DatetimeIndex", "default_index", "ensure_index"]
@@ -843,7 +843,7 @@ def _exact(v):
         return _NAT_KEY
     if v is None:
         return _NONE_KEY
-    return _NAN_KEY if is_missing(v) else v
+    return _NAN_KEY if is_missing(v) else tuple_key(v)
 
 
 def exact_unique(index):
@@ -979,7 +979,7 @@ def _key(v, typed=False):
     # are distinct labels, as in pandas' object hashtable)
     if is_missing(v):
         return ("NaN", float if isinstance(v, float) else type(v)) if typed else ("NaN",)
-    return v
+    return tuple_key(v)
 
 
 class _Key(object):
@@ -1021,7 +1021,7 @@ def label_key(v):
         hash(v)
     except TypeError:
         return (_ID, id(v))
-    return v
+    return tuple_key(v)
 
 
 def unique_labels(index):

@@ -1613,6 +1613,7 @@ class Series(object):
         array (pandas: a StringArray; Sagebrush's numpy has no object dtype
         yet)."""
         from . import _pd_category as CT
+        from ._pd_index import label_key
         if isinstance(self._pd_col, CT.CatColumn):
             # (a Categorical of the values in order of first appearance, missing once, all the categories kept)
             seen, keep = set(), []
@@ -1622,17 +1623,14 @@ class Series(object):
                     keep.append(i)
             return CT.Categorical._pd_from_column(self._pd_col.take(keep))
         col = self._pd_col
-        seen = {}
+        seen = set()
         keep = []
-        nan_seen = False
+        # (an object column's None, NaN and NaT are values of their own, as in pandas' hash table)
+        apart = col.dtype == "object"
         for i, v in enumerate(col.tolist()):
-            if is_missing(v):
-                if not nan_seen:
-                    nan_seen = True
-                    keep.append(i)
-                continue
-            if v not in seen:
-                seen[v] = True
+            k = label_key(v) if apart else None if is_missing(v) else v
+            if k not in seen:
+                seen.add(k)
                 keep.append(i)
         return _export(col.take(keep), "Series.unique()", False)
 

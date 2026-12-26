@@ -1824,9 +1824,12 @@ export function lengthHint(x: any): void {
 
 const HASH_MOD = (1n << 61n) - 1n;
 
+// (for dict and set buckets: a double doesn't hold 64 bits, and hashes that follow each other would share a bucket)
+const bucketHash = (b: bigint): number => b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : Number(BigInt.asIntN(53, b ^ (b >> 53n)));
+
 function hashInt(x: number | bigint): number {
   if (typeof x === "number" && x >= -1073741824 && x < 1073741824) return x === -1 ? -2 : x;
-  return Number(hashIntExact(x));
+  return bucketHash(hashIntExact(x));
 }
 function hashIntExact(x: number | bigint): bigint {
   const b = big(x);
@@ -1885,7 +1888,7 @@ export function hashExact(x: any): any {
 function hashFloat(v: number): number {
   if (!Number.isFinite(v)) return Number.isNaN(v) ? 0 : v > 0 ? 314159 : -314159;
   if (isInt(v)) return hashInt(isSafe(v) ? v : BigInt(v));
-  return Number(hashFloatExact(v));
+  return bucketHash(hashFloatExact(v));
 }
 function hashFloatExact(v: number): bigint {
   let m = Math.abs(v);
@@ -1963,7 +1966,7 @@ export function hashAny(x: any): number {
     // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
     if (typeof r === "number" && isInt(r)) return r === -1 ? -2 : r;
     if (typeof r === "boolean") return +r;
-    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : Number(r)) : hashInt(r);
+    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : bucketHash(r)) : hashInt(r);
     raise(T.TypeError, "__hash__ method should return an integer");
   }
   return id(x) / 32;
@@ -1983,7 +1986,7 @@ export function hashTupleOf(a: any[]): any {
 }
 const inHash64 = (r: bigint) => r >= -(1n << 63n) && r < 1n << 63n;
 function hashTuple(a: any[]): number {
-  return Number(hashTupleExact(a));
+  return bucketHash(hashTupleExact(a));
 }
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));

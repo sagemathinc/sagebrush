@@ -1,0 +1,28 @@
+== groupby rows as tuples
+[10]
+== unique rows
+[('x', nan)]
+== value_counts rows
+[5]
+== rank
+[1.0, 2.0, 3.0]
+== category codes
+[0, 0]
+== category count
+1
+== groupby itself
+[2]
+== mixed: unique
+5
+== mixed: value_counts
+[2, 2, 2, 1, 1]
+== complex parts
+2
+== None and NaN apart
+2
+== frozensets
+2
+== numpy's NaN
+2
+== None, NaN and NaT
+4
