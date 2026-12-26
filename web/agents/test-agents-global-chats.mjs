@@ -142,6 +142,15 @@ try {
   // ================= no host
   const p1 = await told("hello there");
   ok("G-first", p1 === "hello there", "nothing kept yet: the message goes as it is", p1);
+  // (they have signed in, and this page only learns so by an agent's call: the note was asked for before it was looked whether
+  //  there are any. Kept, and they're asked)
+  {
+    const W = "dialog.sb-whose";
+    await seen(`!document.querySelector("#side-memory")?.hidden`); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
+    const r = await tool("memory_write", { kind: "fact", description: "The heron pond froze" }), asked = await seen(`/The heron pond froze/.test(document.querySelector("${W}[open]")?.innerText ?? "")`, 10000);
+    ok("G-call-before", asked && r.isError && /hasn't said yet/.test(r.text), "a note an agent asked for before that was settled: they're asked whose it is, and the agent is told so", [asked, r]);
+    await mouse(`${W} .sb-no`); await seen(`!document.querySelector("${W}") && localStorage.getItem("sb-global-whose") === null`, 10000); await sleep(500);
+  }
   // (somebody signs in with nothing kept: nothing to ask them, and the agent has it all as before)
   await ev(`(localStorage.setItem("sb-global-whose", "1"), window.dispatchEvent(new Event("sb-global-ask")), true)`);
   const w = await tool("memory_write", { kind: "lesson", description: "The quokka harness needs a warm cache", body: "Run warm.sh first.", triggers: ["quokka"] }), lesson = idIn(w);

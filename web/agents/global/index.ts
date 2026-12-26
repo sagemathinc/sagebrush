@@ -1,7 +1,7 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
 import { signKey } from "../../workspace/hostlink/sign-key";
-import { COPY_ASK, COPY_WHOSE, copyWaits } from "../../workspace/hostlink/sign-out";
+import { COPY_ASK, COPY_WHOSE, copyOf, copyWaits } from "../../workspace/hostlink/sign-out";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry } from "./carry";
@@ -13,27 +13,28 @@ import { openTools } from "./tools";
 
 /** Held, shared, by each change from the moment it's asked for (the click) till it's in the storage. */
 const WRITES = "sb-global-writes", locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-/** When the look began that last found nothing written here before the sign-in: by the clock, by this page's own, and which
- *  page. Set with the lock held, so a change either is in the storage by then or finds this. */
-const SETTLED = "sb-global-settled", PAGE = Math.random().toString(36).slice(2), exact = () => performance.timeOrigin + performance.now();
-/** …and a change that was asked for before that (its click may still have waited in this page) has them asked after all. */
-function askAgain(at: number, own: number) {
-  try {
-    const [t, t1, page] = (localStorage.getItem(SETTLED) ?? "").split(" "), late = page === PAGE ? Number(t1) - own : Number(t) + 5 - at;
-    // (more than a minute: the clock was put back since)
-    if (!page || !(late > 0 && late < 60_000) || localStorage.getItem(COPY_WHOSE) !== null) return;
-    localStorage.setItem(COPY_WHOSE, "1");
-    window.dispatchEvent(new Event(COPY_ASK));
-  } catch {}
-}
+const PAGE = Math.random().toString(36).slice(2), exact = () => performance.timeOrigin + performance.now();
 /** (one that waited for the copy to open: when it was asked for, by performance.now) */
 let from: number | undefined;
-function begin(): Promise<() => void> {
+/** A change begins. One that was asked for before the look that last found nothing written here (its click may still have
+ *  waited in this page) has them asked after all. That look's time is kept with the lock held, so a change either is in the
+ *  storage by then or finds it; and in the database, for one tab's localStorage may be behind another's. */
+function beginIn(db: ReturnType<typeof browserDb>): Promise<() => void> {
   // (the click's own time: its handler may run, and draw, a while after)
   const ago = Math.max(0, performance.now() - (from ?? (globalThis.event?.timeStamp || Infinity))), at = Date.now() - ago, own = exact() - ago;
+  const ask = async () => {
+    try {
+      const l = await db.settled(), late = !l ? 0 : l.page === PAGE ? l.own - own : l.at + 5 - at;
+      // (more than a minute: the clock was put back since)
+      if (!(late > 0 && late < 60_000) || copyOf() !== null) return;
+      // (what this tab still sees may be the mark that was just taken away: another value, so that the other tabs hear of it)
+      localStorage.setItem(COPY_WHOSE, localStorage.getItem(COPY_WHOSE) === "1" ? "again" : "1");
+      window.dispatchEvent(new Event(COPY_ASK));
+    } catch {}
+  };
   return new Promise((began) => {
-    if (!locks) { askAgain(at, own); return began(() => {}); }
-    locks.request(WRITES, { mode: "shared" }, () => new Promise<void>((end) => { askAgain(at, own); began(end); })).catch(() => began(() => {}));
+    if (!locks) return void ask().then(() => began(() => {}));
+    locks.request(WRITES, { mode: "shared" }, async () => { await ask(); await new Promise<void>((end) => began(end)); }).catch(() => began(() => {}));
   });
 }
 
@@ -43,7 +44,7 @@ export async function openGlobal() {
   const early: string[] = [];
   let heard = (ids: string[]) => { early.push(...ids); };
   if (chan) chan.onmessage = (e) => { if (Array.isArray(e.data)) heard(e.data.filter((x) => typeof x === "string")); };
-  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids), begin });
+  const copy = await openCopy({ db, signer: signKey, tell: (ids) => chan?.postMessage(ids), begin: () => beginIn(db) });
   heard = (ids) => void db.get(ids).then((l) => copy.heard(l), () => {});
   if (early.length) heard(early);
   const notes = openNotes(copy), carry = openCarry(copy, undefined, () => !copyWaits()), board = await openBoard(copy, notes, { peers: carry.peers, flush: carry.flush, told: db.told });
@@ -56,10 +57,10 @@ export async function openGlobal() {
     /** …as the storage has it once all that was being written as this is asked, in any tab, is in it. `none`: called if
      *  there's nothing, before anything more is written. Throws if it can't be told. */
     async written(none: () => void) {
-      const at = `${Date.now()} ${exact()} ${PAGE}`;
+      const at = { at: Date.now(), own: exact(), page: PAGE };
       const look = async () => {
         if ((await db.load()).rows.some((r) => !r.from && check(r.rec).ok)) return true;
-        try { localStorage.setItem(SETTLED, at); } catch {}
+        try { await db.settled(at); } catch {}
         none();
         return false;
       };
