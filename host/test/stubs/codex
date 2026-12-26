@@ -68,6 +68,14 @@ const readAt = () => { try { return readFileSync(process.env.STUB_EAT_AT, "utf8"
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
 const note = (method, params) => send({ method, params });
 let thread = null, turnN = 0;
+// (the developer instructions each request has go to $STUB_LOG.told, {id, words, text}. As the real program: the ones its thread
+//  began with, or was compacted with, whatever it's started or resumed with since)
+const started = JSON.parse(argv.find((a) => a.startsWith("developer_instructions="))?.slice(23) ?? '""');
+const wordsNow = (anew) => {
+  const f = `${process.env.STUB_LOG}.kept-${thread}`;
+  if (anew || !existsSync(f)) writeFileSync(f, started);
+  return readFileSync(f, "utf8");
+};
 const signIn = () => { try { return readFileSync(join(process.env.CODEX_HOME, "stub-signin"), "utf8"); } catch { return ""; } }, signedInAs = signIn();
 // (what each thread used in all; what this conversation's runs on: kept in its rollout)
 const REQ = { inputTokens: 10, cachedInputTokens: 4, cacheWriteInputTokens: 1, outputTokens: 3, reasoningOutputTokens: 2 };
@@ -273,6 +281,7 @@ for await (const chunk of process.stdin) {
       const id = `tu${++turnN}`;
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
+      if (process.env.STUB_LOG) { const words = wordsNow(false); appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, words, text }) + "\n"); if (text.includes("please compact")) wordsNow(true); }
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
       turns.set(id, { steers: [], interrupted: false, done: false });
       send({ id: m.id, result: { turn: { id } } });

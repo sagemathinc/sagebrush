@@ -255,7 +255,9 @@ export class ClaudeDriver {
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", ...mode,
       "--mcp-config", this.privateFile(chat, "mcp.json", this.o.mcp(chat)),
       ...(this.o.settings ? ["--settings", this.privateFile(chat, "settings.json", this.o.settings(chat))] : []),
-      "--append-system-prompt-file", this.privateFile(chat, "system.txt", system),
+      // (as it is now: Claude Code otherwise goes on with the words its session began with, whatever this file says,
+      //  until it's compacted. Where nothing changed the request is the same, and its cache holds)
+      "--append-system-prompt-file", this.privateFile(chat, "system.txt", system), "--system-prompt-snapshot", "off",
       ...(this.o.dirs ?? []).flatMap((d) => ["--add-dir", d]),
       ...(began ? ["--resume", s.id] : ["--session-id", s.id]),
       "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
