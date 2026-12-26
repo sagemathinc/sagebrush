@@ -109,8 +109,6 @@ def _generator_names(names, n):
             out = [names + str(i) for i in range(n)]
     else:
         out = names
-    if len(out) != n:
-        raise IndexError("the number of names must equal the number of generators")
     if isinstance(names, str) and "," not in names:
         out = [str(x) for x in out]
     else:
@@ -126,6 +124,8 @@ def _generator_names(names, n):
         if x in seen:
             raise ValueError("variable name %r appears more than once" % x)
         seen.add(x)
+    if len(out) != n:
+        raise IndexError("the number of names must equal the number of generators")
     return tuple(out)
 
 
@@ -332,6 +332,8 @@ class AbelianGroup:
             return True
         if not isinstance(other, AbelianGroup):
             return False
+        if not self.gens():
+            return True  # (without generators: in every group, as in Sage)
         G, L = self._ambient_lattice()
         H, M = other._ambient_lattice()
         return G == H and all(v in M for v in L.rows)
@@ -367,7 +369,7 @@ class AbelianGroup:
         """
         if 0 in self._orders:
             raise ValueError("group must be finite")
-        if not self._orders:
+        if self.is_trivial():
             return [self]
         n = len(self._orders)
         _admit("Subgroups of an AbelianGroup", int(self.number_of_subgroups()) * (1500 + 200 * n * n))
@@ -500,7 +502,14 @@ class AbelianGroup:
         return tuple(self)
 
     def __getitem__(self, i):
-        return self.list()[i]
+        """An element of the list, or the list of those in a slice."""
+        elements = self.list()
+        if isinstance(i, slice):
+            return list(elements[i])
+        i = _position(i)
+        if i >= len(elements):
+            raise ValueError("the index is not below the order of the group")
+        return elements[i]
 
     def __iter__(self):
         """The elements: exponent vectors in lexicographic order, or for an
@@ -836,9 +845,21 @@ def _prime_power_orders(divisors):
 
 
 def _exponent(e, m):
-    """The integer e, or the rational e modulo m when its denominator is a unit."""
+    """The integer e, or the rational e modulo m when its denominator is a
+    unit, or the residue e when m divides its modulus."""
     from sage_all import _int_value
+    if e is None or m and isinstance(e, str):
+        raise TypeError("%r is not an integer" % (e,))
     if m:
+        P = getattr(e, "parent", None)
+        P = P() if callable(P) else None
+        n = P.characteristic() if hasattr(P, "characteristic") else 0
+        if n:
+            if P.order() != n:
+                raise TypeError("%s has no exponent modulo %d" % (e, m))
+            if n % m:
+                raise ArithmeticError("a residue modulo %d is not one modulo %d" % (n, m))
+            return int(e)
         d = getattr(e, "denominator", None)
         d = d() if callable(d) else d
         if d is not None and d != 1 and hasattr(e, "numerator") and not isinstance(e, float):
@@ -946,65 +967,125 @@ class _AbelianElement:
 
     def __pow__(self, n):
         from sage_all import _int_value
-        if isinstance(n, _AbelianElement):
+        if n is None or isinstance(n, (str, _AbelianElement)):
             raise TypeError("the exponent must be an integer")
         n = _int_value(n)
         return _AbelianElement(self._group, {i: n * e for i, e in self._exponents.items()})
 
     def powers(self, n):
+        """The powers with exponents 0, ..., n - 1."""
+        n = _position(n)
+        if n < 0:
+            raise ValueError("the number of powers must not be negative")
         return [self ** i for i in range(n)]
 
 
 class AdditiveAbelianGroup:
     """The additive group prod Z/m_i, with m_i = 0 for a factor Z.
 
+    An element is printed by a representative in Z^n; x[i] and list(x) are
+    its coordinates on smith_form_gens(), as in Sage.
+
     EXAMPLES::
 
         sage: A = AdditiveAbelianGroup([4,6]); A
         Additive abelian group isomorphic to Z/4 + Z/6
-        sage: 3*A([1,0]) - A([0,1]), A.invariants()
-        ((3, 5), (2, 12))
+        sage: 3*A([1,0]) - A([0,1]), A.invariants(), A.smith_form_gens()
+        ((3, 5), (2, 12), ((2, 3), (3, 5)))
+        sage: x = A([1,0]); x, list(x), x == 1*A.gen(0)
+        ((1, 0), [1, 9], True)
     """
+    # The group is V/W, with W = prod m_i Z.  _lattice is V, None for all of Z^n.
+    _lattice = None
+    _factors_ = None
+    _ambient = True  # (not made as a submodule)
 
     def __init__(self, invs, remember_generators=True):
         from sage_all import _int_value
         self._orders = tuple(_int_value(m) for m in invs)
         if any(m < 0 for m in self._orders):
             raise ValueError("Invariants must be nonnegative")
-        n = len(self._orders)
-        self._basis = _invariant_basis(self._orders)
         self._remember = bool(remember_generators)
-        if remember_generators:
-            self._given = [[int(i == j) for j in range(n)] for i in range(n)]
-        else:
-            self._given = [v for v, _ in self._basis]
+
+    def _factors(self):
+        """[(v, d, f), ...]: the group is the direct sum of the cyclic groups
+        of orders d_1 | d_2 | ... (0 for Z last, none 1) that the vectors v
+        generate, and f gives the coordinate there of an element."""
+        if self._factors_ is None:
+            if self._lattice is None:
+                self._factors_ = _invariant_basis(_unit_factors(self._orders))
+            else:
+                rows = self._lattice.rows
+                relations = [self._lattice.coordinates([m * (i == j) for j in range(len(self._orders))])
+                             for i, m in enumerate(self._orders) if m]
+                self._factors_ = [([sum(c * r[j] for c, r in zip(v, rows)) for j in range(len(self._orders))], d, f)
+                                  for v, d, f in _invariant_basis(_diagonal_factors(relations, len(rows)))]
+        return self._factors_
+
+    def _divisors(self):
+        if self._lattice is None:
+            return _invariant_factors(self._orders)
+        return tuple(d for _, d, _ in self._factors())
+
+    def _rows(self):
+        """What tells the subgroups of one group apart: a basis of V."""
+        return None if self._lattice is None else tuple(map(tuple, self._lattice.rows))
 
     def __eq__(self, other):
         # (the generators that gens() shows do not matter, as in Sage)
-        return type(other) is type(self) and self._orders == other._orders
+        return isinstance(other, AdditiveAbelianGroup) and self._orders == other._orders and self._rows() == other._rows()
 
     def __hash__(self):
-        return hash(self._orders)
+        return hash((self._orders, self._rows()))
+
+    def is_submodule(self, other):
+        """Whether this group is contained in other."""
+        return (isinstance(other, AdditiveAbelianGroup) and self._orders == other._orders
+                and (other._lattice is None or self._lattice is not None
+                     and all(v in other._lattice for v in self._lattice.rows)))
+
+    def __le__(self, other):
+        return self.is_submodule(other) if isinstance(other, AdditiveAbelianGroup) else NotImplemented
+
+    def __lt__(self, other):
+        return self.is_submodule(other) and self != other if isinstance(other, AdditiveAbelianGroup) else NotImplemented
+
+    def __ge__(self, other):
+        return other.is_submodule(self) if isinstance(other, AdditiveAbelianGroup) else NotImplemented
+
+    def __gt__(self, other):
+        return other.is_submodule(self) and self != other if isinstance(other, AdditiveAbelianGroup) else NotImplemented
 
     def short_name(self):
-        orders = self._orders if self._remember else [m for _, m in self._basis]
+        orders = self._orders if self._remember else self._divisors()
         return " + ".join("Z/%d" % m if m else "Z" for m in orders) or "Trivial group"
 
     def __repr__(self):
-        # (Sage shortens this only for the group with no factors at all)
-        return "Additive abelian group isomorphic to " + self.short_name() if self._orders else "Trivial group"
+        # (Sage shortens this only when V is zero)
+        zero = not (self._orders if self._lattice is None else self._lattice.rows)
+        return "Trivial group" if zero else "Additive abelian group isomorphic to " + self.short_name()
 
     def gens(self):
-        return tuple(_AdditiveElement(self, v) for v in self._given)
+        if not self._remember:
+            return self.smith_form_gens()
+        n = len(self._orders)
+        return tuple(_AdditiveElement(self, [int(i == j) for j in range(n)]) for i in range(n))
+
+    def smith_form_gens(self):
+        """Generators of cyclic groups with direct sum the group, whose
+        orders are invariants()."""
+        return tuple(_AdditiveElement(self, v) for v, _, _ in self._factors())
 
     def ngens(self):
         from sage_all import Integer
-        return Integer(len(self._given))
+        return Integer(len(self._orders) if self._remember else len(self._divisors()))
 
-    def gen(self, i=0):
-        if not 0 <= i < len(self._given):
+    def gen(self, i):
+        if not 0 <= i < self.ngens():
             raise ValueError("Generator %s not defined" % i)
-        return _AdditiveElement(self, self._given[_position(i)])
+        i = _position(i)
+        return _AdditiveElement(self, [int(i == j) for j in range(len(self._orders))] if self._remember
+                                else self._factors()[i][0])
 
     def zero(self):
         return _AdditiveElement(self, [0] * len(self._orders))
@@ -1012,25 +1093,27 @@ class AdditiveAbelianGroup:
     def order(self):
         from math import prod
         from sage_all import Integer, Infinity
-        return Infinity if 0 in self._orders else Integer(prod(self._orders))
+        divisors = self._orders if self._lattice is None else self._divisors()
+        return Infinity if 0 in divisors else Integer(prod(divisors))
 
     cardinality = order
 
     def exponent(self):
         from math import lcm
         from sage_all import Integer
-        return Integer(0 if 0 in self._orders else lcm(*self._orders))
+        divisors = self._orders if self._lattice is None else self._divisors()
+        return Integer(0 if 0 in divisors else lcm(*divisors))
 
     def invariants(self):
         """The invariant factors, each dividing the next, then 0 for each Z."""
         from sage_all import Integer
-        return tuple(Integer(m) for m in _invariant_factors(self._orders))
+        return tuple(Integer(m) for m in self._divisors())
 
     def is_finite(self):
-        return 0 not in self._orders
+        return 0 not in (self._orders if self._lattice is None else self._divisors())
 
     def is_cyclic(self):
-        return len(_invariant_factors(self._orders)) <= 1
+        return len(self._divisors()) <= 1
 
     def is_multiplicative(self):
         return False
@@ -1040,8 +1123,8 @@ class AdditiveAbelianGroup:
             if x._group is self:
                 return x
             x = x._v
-        elif isinstance(x, str):
-            raise TypeError("unable to convert %r to an element of this group" % x)
+        elif isinstance(x, (str, range, dict, set, frozenset)):
+            raise TypeError("unable to convert %r to an element of this group" % (x,))
         try:
             x = list(x)
         except TypeError:
@@ -1051,7 +1134,10 @@ class AdditiveAbelianGroup:
         if len(x) != len(self._orders):
             raise TypeError("x must be a list of the right length")
         from sage_all import _int_value
-        return _AdditiveElement(self, [_int_value(e) for e in x])
+        x = [e if type(e) is int else _int_value(e) for e in x]
+        if self._lattice is not None and x not in self._lattice:
+            raise TypeError("the element is not in this group")
+        return _AdditiveElement(self, x)
 
     def __contains__(self, x):
         try:
@@ -1061,17 +1147,17 @@ class AdditiveAbelianGroup:
         return True
 
     def __iter__(self):
-        """The combinations of the generators of the invariant factors, the last fastest."""
-        if 0 in self._orders:
+        """The combinations of smith_form_gens(), the last fastest."""
+        if not self.is_finite():
             raise NotImplementedError("the group must be finite to iterate over it")
         return _watched(self._elements(), "Keeping the elements of this AdditiveAbelianGroup",
                         512 + 64 * len(self._orders), int(self.order()))
 
     def _elements(self):
-        basis = self._basis
+        basis = self._factors()
         counts = [0] * len(basis)
         partial = [_AdditiveElement(self, [0] * len(self._orders))] * (len(basis) + 1)
-        steps = [_AdditiveElement(self, v) for v, _ in basis]
+        steps = [_AdditiveElement(self, v) for v, _, _ in basis]
         while True:
             yield partial[-1]
             i = len(basis) - 1
@@ -1084,77 +1170,159 @@ class AdditiveAbelianGroup:
             partial[i + 1:] = [partial[i + 1] + steps[i]] * (len(basis) - i)
 
     def list(self):
-        if 0 in self._orders:
+        if not self.is_finite():
             raise NotImplementedError("the group must be finite to iterate over it")
         _admit("AdditiveAbelianGroup enumeration", int(self.order()) * (512 + 64 * len(self._orders)))
         return list(self)
 
+    def __getitem__(self, i):
+        return self.list()[i if isinstance(i, slice) else _position(i)]
+
     def random_element(self):
         from sage_all import randint
-        return _AdditiveElement(self, [int(randint(0, m - 1)) if m else _random_integer()
-                                       for m in self._orders])
+        x = [0] * len(self._orders)
+        for v, d, _ in self._factors():
+            c = int(randint(0, d - 1)) if d else _random_integer()
+            x = [a + c * b for a, b in zip(x, v)]
+        return _AdditiveElement(self, x)
 
     def submodule(self, gens):
-        """The subgroup generated by the given elements."""
-        return _AdditiveSubgroup(self, gens)
+        """The subgroup generated by the given elements.
+
+        EXAMPLES::
+
+            sage: C = AdditiveAbelianGroup([4,6]); x, y = C.gens()
+            sage: H = C.submodule([2*x, 3*y]); H, H.gens(), x in H, H <= C
+            (Additive abelian group isomorphic to Z/2 + Z/2, ((2, 0), (0, 3)), False, True)
+            sage: C.submodule([x, y]) == C
+            True
+        """
+        vectors = []
+        for g in gens:
+            try:
+                vectors.append(self(g)._v)
+            except TypeError:
+                if isinstance(g, (list, tuple)) and self._lattice is not None:
+                    raise ArithmeticError("%s is not in this group" % (g,)) from None
+                raise
+        return self._submodule_class(self._orders, vectors)
+
+    def _common(self, other):
+        """The group where elements of both are compared and added, or None:
+        (V + V')/(W + W').  There the generators of Z^n have the greatest
+        common divisors as orders."""
+        from math import gcd
+        if len(self._orders) != len(other._orders):
+            return None
+        orders = tuple(map(gcd, self._orders, other._orders))
+        for G, H in ((self, other), (other, self)):
+            if orders == G._orders and (G._lattice is None or H._lattice is not None
+                                        and all(v in G._lattice for v in H._lattice.rows)):
+                return G
+        if self._ambient != other._ambient:
+            return None  # (Sage has no common parent for a group and a submodule of another one)
+        full = self._lattice is None or other._lattice is None
+        return _AdditiveModule(orders, None if full else self._lattice.rows + other._lattice.rows, self._ambient)
 
 
-class _AdditiveSubgroup:
-    def __init__(self, ambient, gens):
-        self._ambient = ambient
-        self._gens = tuple(ambient(g) for g in gens)
-        self._lattice = _Lattice(ambient._orders, [g._v for g in self._gens])
-        self._divisors = self._lattice.divisors()
+class _AdditiveSubgroup(AdditiveAbelianGroup):
+    """A subgroup of an AdditiveAbelianGroup; its elements have it as parent."""
+    _remember = False
+
+    def __init__(self, orders, vectors, ambient=False):
+        self._orders, self._ambient = orders, ambient
+        if vectors is not None:
+            lattice = _Lattice(orders, vectors)
+            if len(lattice.rows) != len(orders) or any(r[j] != 1 for r, j in zip(lattice.rows, lattice.pivots)):
+                self._lattice = lattice
+
+
+AdditiveAbelianGroup._submodule_class = _AdditiveSubgroup
+
+
+class _AdditiveModule(_AdditiveSubgroup):
+    """The parent of a sum when the two groups have no parent in common. Sage
+    prints its elements by their coordinates."""
 
     def __repr__(self):
-        if not self._divisors:
-            return "Trivial group"
-        return "Additive abelian group isomorphic to " + " + ".join(
-            "Z/%d" % m if m else "Z" for m in self._divisors)
-
-    def __eq__(self, other):
-        return (isinstance(other, _AdditiveSubgroup) and self._ambient == other._ambient
-                and self._lattice.rows == other._lattice.rows)
-
-    def __hash__(self):
-        return hash((self._ambient, tuple(map(tuple, self._lattice.rows))))
-
-    def order(self):
-        from math import prod
-        from sage_all import Integer, Infinity
-        return Infinity if 0 in self._divisors else Integer(prod(self._divisors))
-
-    cardinality = order
-
-    def invariants(self):
-        from sage_all import Integer
-        return tuple(Integer(d) for d in self._divisors)
-
-    def __contains__(self, x):
-        return x in self._ambient and self._ambient(x)._v in self._lattice
+        return "Finitely generated module V/W over Integer Ring with invariants (%s)" % ", ".join(map(str, self._divisors()))
 
 
-def _invariant_basis(orders):
-    """Vectors v_1, v_2, ... of orders d_1 | d_2 | ... (0 for Z last, none 1)
-    whose cyclic groups have direct sum prod Z/m_i.
+_AdditiveModule._submodule_class = _AdditiveModule
+
+
+def _unit_factors(orders):
+    n = len(orders)
+    units = [[int(i == j) for j in range(n)] for i in range(n)]
+    return [(units[i], m, units[i]) for i, m in enumerate(orders)]
+
+
+def _diagonal_factors(relations, n):
+    """[(v, d, f), ...] as in _factors for Z^n modulo the relations, but with
+    orders d in any order.
+
+    Row operations change the relations only; subtracting q times column j
+    from column k replaces the generator v_j by v_j + q v_k and the
+    coordinate f_k by f_k - q f_j.
+    """
+    if all(sum(map(bool, r)) <= 1 for r in relations) and all(sum(map(bool, c)) <= 1 for c in zip(*relations)):
+        return _unit_factors([abs(sum(c)) for c in zip(*relations)] if relations else [0] * n)
+    v = [[int(i == j) for j in range(n)] for i in range(n)]
+    f = [list(r) for r in v]
+    work, orders = [list(r) for r in relations if any(r)], [0] * n
+    while work:
+        _, p, j = min((abs(x), i, j) for i, r in enumerate(work) for j, x in enumerate(r) if x)
+        pivot = work[p]
+        for k in range(n):
+            q = pivot[k] // pivot[j] if k != j else 0
+            if q:
+                for r in work:
+                    r[k] -= q * r[j]
+                v[j] = [a + q * b for a, b in zip(v[j], v[k])]
+                f[k] = [a - q * b for a, b in zip(f[k], f[j])]
+        for i, r in enumerate(work):
+            q = r[j] // pivot[j] if i != p else 0
+            if q:
+                work[i] = [a - q * b for a, b in zip(r, pivot)]
+        if sum(map(bool, pivot)) == 1 and not any(r[j] for i, r in enumerate(work) if i != p):
+            orders[j] = abs(pivot[j])
+            del work[p]
+        work = [r for r in work if any(r)]
+    return list(zip(v, orders, f))
+
+
+def _invariant_basis(factors):
+    """The factors (v, d, f) of _factors, from factors of any orders d.
 
     If s a + t b = g = gcd(a, b), then x of order a and y of order b may be
     replaced by (a/g) x + (b/g) y and -t x + s y, of orders g and lcm(a, b):
-    the determinant s a/g + t b/g is 1.
+    the determinant s a/g + t b/g is 1.  The coordinates c, c' on x and y
+    become s c + t c' and -(b/g) c + (a/g) c'.
+
+    There are many such bases.  The order of the steps and the signs are
+    those that give the coordinates Sage prints, found from its answers for
+    3052 groups with two to six factors.
     """
-    n = len(orders)
-    basis = [([int(i == j) for j in range(n)], m) for i, m in enumerate(orders)]
-    finite = [x for x in basis if x[1]]
+    finite = [x for x in factors if x[1]]
+    infinite = [x for x in factors if not x[1]]
+    if infinite:
+        finite.reverse()
+    negative = [False] * len(finite)
     for i in range(len(finite)):
-        for j in range(i + 1, len(finite)):
-            (x, a), (y, b) = finite[i], finite[j]
+        for j in reversed(range(i + 1, len(finite))):
+            (x, a, c), (y, b, e) = finite[i], finite[j]
             if b % a == 0:
                 continue
             g, s, t = _xgcd(a, b)
-            finite[i] = [a // g * u + b // g * v for u, v in zip(x, y)], g
-            finite[j] = [s * v - t * u for u, v in zip(x, y)], a // g * b
-    return [([e % m if m else e for e, m in zip(v, orders)], d) for v, d in finite if d > 1] + \
-        [x for x in basis if not x[1]]
+            p, q = a // g, b // g
+            u, h = [p * k + q * m for k, m in zip(x, y)], [s * k + t * m for k, m in zip(c, e)]
+            if a % b == 0:
+                if negative[j]:
+                    u, h = [-k for k in u], [-k for k in h]
+                negative[j] = True
+            finite[i] = u, g, h
+            finite[j] = [s * m - t * k for k, m in zip(x, y)], p * b, [p * m - q * k for k, m in zip(c, e)]
+    return [x for x in finite if x[1] > 1] + infinite
 
 
 def _xgcd(a, b):
@@ -1169,30 +1337,49 @@ class _AdditiveElement:
     _no_scalar = True  # (not a factor for the entries of a vector or matrix)
 
     def __init__(self, group, v):
+        # The representative is kept as it was given: converted to another
+        # group, it can be another element than its reduced form.
         self._group = group
-        self._v = tuple(e % m if m else e for e, m in zip(v, group._orders))
+        self._v = tuple(v)
+
+    def _reduced(self):
+        return tuple([e % m if m else e for e, m in zip(self._v, self._group._orders)])
+
+    def _coordinates(self):
+        G, v = self._group, self._v
+        if G._lattice is not None:
+            v = G._lattice.coordinates(v)
+        out = [(sum(map(_operator.mul, f, v)), d) for _, d, f in G._factors()]
+        return [c % d if d else c for c, d in out]
 
     def parent(self):
         return self._group
 
     def __repr__(self):
-        return "(%s)" % ", ".join(map(str, self._v))
+        shown = self._coordinates() if isinstance(self._group, _AdditiveModule) else self._reduced()
+        return "(%s)" % ", ".join(map(str, shown))
 
     def lift(self):
+        """The representative in Z^n that the element was made from."""
         from sage_all import ZZ, vector
         return vector(ZZ, list(self._v))
 
     def __getitem__(self, i):
-        from sage_all import Integer
-        return Integer(self._v[i])
+        """The coordinates on the smith_form_gens() of the group."""
+        from sage_all import Integer, ZZ, vector
+        if isinstance(i, slice):
+            return vector(ZZ, self._coordinates()[i])
+        return Integer(self._coordinates()[_position(i)])
 
-    __iter__ = None
+    def __iter__(self):
+        from sage_all import Integer
+        return iter([Integer(c) for c in self._coordinates()])
 
     def order(self):
         from math import gcd, lcm
         from sage_all import Integer, Infinity
         out = 1
-        for e, m in zip(self._v, self._group._orders):
+        for e, m in zip(self._reduced(), self._group._orders):
             if e:
                 if not m:
                     return Infinity
@@ -1202,26 +1389,20 @@ class _AdditiveElement:
     additive_order = order
 
     def is_zero(self):
-        return not any(self._v)
+        return not any(self._reduced())
 
     def __bool__(self):
-        return any(self._v)
+        return any(self._reduced())
 
     def _together(self, other):
-        """self and other in a common group, or None.
-
-        Elements of Z^n/R and Z^n/S are compared and added in Z^n/(R + S),
-        where the generators have the greatest common divisors as orders.
-        The integer 0 and vectors over ZZ belong to every group.
-        """
-        from math import gcd
+        """self and other in a common group, or None.  The integer 0 belongs
+        to every group, and vectors over ZZ to those with V = Z^n."""
         group = self._group
         if isinstance(other, _AdditiveElement):
-            orders = tuple(map(gcd, group._orders, other._group._orders))
-            if len(other._v) != len(self._v):
-                return None
-            if orders != group._orders:
-                group = other._group if orders == other._group._orders else AdditiveAbelianGroup(orders)
+            if other._group is not group:
+                group = group._common(other._group)
+                if group is None:
+                    return None
             v = other._v
         elif isinstance(other, int):
             if other != 0:
@@ -1232,14 +1413,33 @@ class _AdditiveElement:
             if not hasattr(other, "dot_product") or other.base_ring() is not ZZ or len(other) != len(self._v):
                 return None
             v = tuple(int(x) for x in other)
+            if group._lattice is not None:
+                group = _AdditiveModule(group._orders, None, True)
         return _AdditiveElement(group, self._v), _AdditiveElement(group, v)
 
     def __eq__(self, other):
         pair = self._together(other)
-        return pair is not None and pair[0]._v == pair[1]._v
+        return pair is not None and pair[0]._reduced() == pair[1]._reduced()
 
     def __hash__(self):
-        return hash(self._v)
+        return hash(self._reduced())
+
+    def _compare(self, other, test):
+        # Lexicographic on coordinates, as in Sage.
+        pair = self._together(other)
+        return NotImplemented if pair is None else test(pair[0]._coordinates(), pair[1]._coordinates())
+
+    def __lt__(self, other):
+        return self._compare(other, _operator.lt)
+
+    def __le__(self, other):
+        return self._compare(other, _operator.le)
+
+    def __gt__(self, other):
+        return self._compare(other, _operator.gt)
+
+    def __ge__(self, other):
+        return self._compare(other, _operator.ge)
 
     def __add__(self, other):
         pair = self._together(other)
@@ -1249,6 +1449,9 @@ class _AdditiveElement:
         return _AdditiveElement(a._group, map(_operator.add, a._v, b._v))
 
     __radd__ = __add__
+
+    def __pos__(self):
+        return self
 
     def __neg__(self):
         return _AdditiveElement(self._group, [-a for a in self._v])

@@ -10,6 +10,8 @@ Every line of test_abelian_subgroups.out is Sage 10.10's output and Sagebrush's.
 | `Z.subgroup([u^2,u^3]).is_cyclic()` | False | True | The same. |
 | `A.subgroup([f1]) != A.subgroup([f1^3])` | True | False | f1^3 is the inverse of f1. Sage answers True for `==` as well. |
 | `A == A.subgroup(A.gens())` | False | True | Sage answers True with the operands exchanged. |
+| `B.subgroup([f0]) == AbelianGroup([4])`, with `B = AbelianGroup([4,6])` | True | False | The subgroup's elements are not elements of the other group. Sage answers False with the operands exchanged, also for `AbelianGroup([4]).subgroup([]) == AbelianGroup([])`. |
+| `hash(C.submodule(C.gens())) == hash(C)`, `C = AdditiveAbelianGroup([4,6])` | False | True | The two are equal, in Sage too. |
 | `A.subgroup([f1]).list()` | (1, f, f^2, f^3), in another group | (1, f1, f1^2, f1^3) | The elements of a subgroup are elements of the group. |
 | `A.subgroup([f1]).one()`, `A.subgroup([f1])(f1)` | NotImplementedError, TypeError | 1, f1 | The same. |
 | `A.subgroup([f0,f0]).ngens()` | 1 | 2 | `gens()` is (f0, f0) in both. Sage counts the cyclic factors instead: with h of order 6 it gives `ngens()` 2 for the subgroup with `gens()` (h,). |
@@ -18,5 +20,6 @@ Every line of test_abelian_subgroups.out is Sage 10.10's output and Sagebrush's.
 
 ## Choices
 
-- `subgroups()` lists the subgroups in Sage's order, by Hermite normal form. The generators of each are the irredundant rows of that form. Sage's generators are the same for the groups in the test, and others when two primes are involved or in `AbelianGroup([4,4])`: Sage gives {f0^2*f1^3, f0^3*f1^5} for the whole of `AbelianGroup([4,6])`, Sagebrush {f0, f1}.
-- `AdditiveAbelianGroup(L).list()`, and `gens()` with `remember_generators=False`, follow a basis of the invariant factors. For three or more factors Sage's basis can be another one.
+- `subgroups()` lists the subgroups by Hermite normal form. That was Sage's order for every group of one or two factors compared, and for some of three factors. For others the same subgroups come in another order: in `AbelianGroup([4,2,2]).subgroups()` the third and fourth change places. The generators of each are the irredundant rows of that form. Sage's generators are the same for the groups in the test, and others when two primes are involved or in `AbelianGroup([4,4])`: Sage gives {f0^2*f1^3, f0^3*f1^5} for the whole of `AbelianGroup([4,6])`, Sagebrush {f0, f1}.
+- `AdditiveAbelianGroup(L)` has Sage's `smith_form_gens()`, hence its coordinates `x[i]` and `list(x)`, the order of `list()`, and the coordinates that a sum of elements of two groups is printed by. The rule was found from Sage's answers: it gives them for all of 3052 groups with two to six factors, among them the orders 0 and 1.
+- A submodule has them too when each relation among the rows of its Hermite basis involves one row only, as for `C.submodule([2*x, 3*y])` with `C = AdditiveAbelianGroup([4,6])` and `x, y = C.gens()`. Otherwise no rule fits all of Sage's answers, and the generators can be others: `C.submodule([x+y]).gens()` is ((3, 1),) in Sage and ((3, 5),) here. Both elements have order 12 and generate the submodule. The coordinates `h[i]`, the order of `list()`, comparisons with `<`, and what is printed for a sum of elements of two submodules follow that choice. The group, its invariants, order, membership and `==` don't.
