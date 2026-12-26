@@ -13,9 +13,9 @@ import { toast } from "./dom";
 import { type HostLink, linkOf, openLink } from "./host-live";
 import { onForgot } from "./hosts";
 
-type Left = { big: number; bigBytes: number; other: number; unreadable: number; folders: number; names: { path: string; why: string }[] };
+type Left = { big: number; bigBytes: number; other: number; unreadable: number; folders: number; full?: number; fullFiles?: number; names: { path: string; why: string }[] };
 type Status = {
-  on: boolean; state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped"; why?: string; folder?: string; site?: string; volume?: string; git?: boolean;
+  on: boolean; state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped"; why?: string; folder?: string; site?: string; volume?: string; git?: boolean; skip?: string[];
   saved?: { time: number; files: number; bytes: number; left: Left } | null; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
   restore?: { folder: string; state: "running" | "done" | "stopped"; why?: string; progress?: Status["progress"]; done?: { files: number; bytes: number; had: number; kept: number; missing?: number; names: string[]; settings?: number; setting?: string } };
 };
@@ -164,7 +164,7 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<
 export const button = (text: string, run: (b: HTMLButtonElement) => unknown, primary = false) => { const b = el("button", { type: "button", textContent: text, className: primary ? "primary" : "" }); b.onclick = () => void run(b); return b; };
 const many = (n: number, one: string, more = one + "s") => `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
 function leftWords(l: Left): string {
-  const x = [l.folders ? many(l.folders, "folder") + " a program makes again or you left out" : "", l.big ? many(l.big, "file") + " over 64 MB" : "", l.other ? many(l.other, "link") : "", l.unreadable ? `${l.unreadable} that can't be read` : ""].filter(Boolean);
+  const x = [l.folders ? many(l.folders, "folder") + " a program makes again or you left out" : "", l.full ? `${many(l.fullFiles ?? 0, "file")} in ${many(l.full, "folder")} with too many` : "", l.big ? many(l.big, "file") + " over 64 MB" : "", l.other ? many(l.other, "link") : "", l.unreadable ? `${l.unreadable} that can't be read` : ""].filter(Boolean);
   return x.length ? `Left out: ${x.join(", ")}.` : "";
 }
 function leftNode(l: Left | undefined): HTMLElement {
@@ -172,7 +172,8 @@ function leftNode(l: Left | undefined): HTMLElement {
   if (!l?.names.length) return el("p", { className: "muted small sb-drive-left", textContent: text });
   return el("details", { className: "muted small sb-drive-left" }, el("summary", { textContent: text }), ...l.names.slice(0, 10).map((n) => el("div", { textContent: n.path })));
 }
-const took = (bytes: number, rate = 1_000_000) => { const m = bytes / rate / 60; return m < 1 ? "under a minute" : m < 90 ? `about ${Math.round(m)} min` : `about ${Math.round(m / 60)} h`; };
+/** how long sending takes. (The lists of a copy are some 400 bytes a file: with small files, most of it) */
+const took = (files: number, bytes: number, rate = 1_000_000) => { const m = (bytes + 400 * files) / rate / 60; return m < 1 ? "under a minute" : m < 90 ? `about ${Math.round(m)} min` : m < 2880 ? `about ${Math.round(m / 60)} h` : `about ${Math.round(m / 1440)} days`; };
 
 /** A path on a host as its person writes it, and back. */
 const short = (p: string, home: string) => (p === home ? "~" : home !== "/" && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p);
@@ -208,16 +209,22 @@ export function openDriveDialog(record: HostRecord, path?: string) {
     const add = (p: string) => { if (![...pick.options].some((o) => o.value === p)) pick.append(el("option", { value: p, textContent: shown(p) })); };
     if (path && path !== "/") add(path);
     add("/");
-    let left = leftNode(undefined), asked = 0, reached = false;
+    // (the folder that's saved has too many files by now: the same one again, and what to leave out of it)
+    const now = st?.status, at = now?.why === "many" && now.folder && path === undefined ? short(now.folder, home) : "";
+    if (at.startsWith("~")) { const p = at.slice(1) || "/"; add(p); pick.value = p; git.checked = !!now!.git; }
+    type What = { folder: string; git: boolean; skip: string[] };
+    let left = leftNode(undefined), asked = 0, reached = false, skip: string[] = at.startsWith("~") ? now!.skip ?? [] : [];
+    /** more files than can be saved: which folders to leave out */
+    const fewer = el("div", { className: "sb-drive-fewer" });
     /** what was counted, and may be saved: that, and nothing chosen since */
-    let counted: { folder: string; git: boolean } | null = null;
-    const submit = async (what: { folder: string; git: boolean }) => {
-      const { folder, git } = what, there = await askSite(true);
+    let counted: What | null = null;
+    const submit = async (what: What) => {
+      const { folder, git, skip } = what, there = await askSite(true);
       if (!there) throw new Error(there === null ? "This site has no place for it now." : SILENT);
       const g = await post("hosts", id) as { volume: string; grant: string; made?: boolean };
       let s: Status;
       // (longer than the host takes to ask the site for its first access)
-      try { s = await call<Status>(L, "drive.on", { folder, site: location.origin, volume: g.volume, grant: g.grant, git }, 45_000); }
+      try { s = await call<Status>(L, "drive.on", { folder, site: location.origin, volume: g.volume, grant: g.grant, git, skip }, 45_000); }
       catch (e) {
         if (!(e as { unsure?: boolean }).unsure) {
           // (the host said no: this grant isn't left on here, and a place made for it just now, with nothing in it, goes)
@@ -245,25 +252,28 @@ export function openDriveDialog(record: HostRecord, path?: string) {
     }, true);
     const measure = async () => {
       const n = ++asked;
-      const what = { folder: abs(pick.value), git: git.checked };
-      counted = null; save.disabled = true; size.textContent = "Counting…";
+      const what = { folder: abs(pick.value), git: git.checked, skip };
+      counted = null; save.disabled = true; size.textContent = "Counting…"; fewer.replaceChildren();
       try {
         if (!reached && !(await reaches(L))) { if (n === asked && !closed) noWay(); return; }
         reached = true;
         if (n !== asked || closed) return;
-        const r = await call<{ files: number; bytes: number; left: Left; stopped: string | null }>(L, "drive.look", what, 60_000);
+        const r = await call<{ files: number; bytes: number; left: Left; stopped: string | null; counted?: boolean; most?: number; leave?: { rule: string; files: number }[] }>(L, "drive.look", what, 60_000);
         if (n !== asked || closed) return;
-        const over = !!has && r.bytes > has.limit;
-        size.textContent = r.stopped === "files" ? "Too many files to save: choose a smaller folder."
-          : `${r.stopped ? "More than " : ""}${many(r.files, "file")}, ${sizeText(r.bytes)}. ${over ? `There's room for ${sizeText(has!.limit)}.` : `Sending it takes ${r.stopped ? "more than " : ""}${took(r.bytes)}, at 1 MB/s at most.`}`;
+        const over = !!has && r.bytes > has.limit, none = !r.files && !!r.left.full, out = r.leave ?? [];
+        size.textContent = none ? "Too many files right in this folder: choose another."
+          : r.stopped === "files" ? (r.most ? `${r.counted ? "" : "More than "}${many(r.files, "file")}, ${sizeText(r.bytes)}. At most ${r.most.toLocaleString("en")} can be saved${!out.length ? ": choose a smaller folder." : r.counted ? ". The rest fits without:" : ". The largest:"}` : "Too many files to save: choose a smaller folder.")
+          : `${r.stopped ? "More than " : ""}${many(r.files, "file")}, ${sizeText(r.bytes)}. ${over ? `There's room for ${sizeText(has!.limit)}.` : `Sending it takes ${r.stopped ? "more than " : ""}${took(r.files, r.bytes)}, at 1 MB/s at most.`}`;
         const l = leftNode(r.left); left.replaceWith(l); left = l;
-        counted = over || r.stopped === "files" ? null : what;
+        if (out.length) fewer.replaceChildren(...out.map((x) => el("div", { textContent: `${x.rule.replace(/^\//, "")}: ${many(x.files, "file")}` })), el("div", { className: "row" }, button(out.length === 1 ? "Leave it out" : "Leave them out", () => { skip = [...skip, ...out.map((x) => x.rule)]; void measure(); })));
+        counted = over || none || r.stopped === "files" ? null : what;
         save.disabled = !counted;
       } catch (e) { if (n === asked && !closed) size.textContent = String((e as Error).message ?? e).slice(0, 200); }
     };
-    pick.onchange = git.onchange = () => void measure();
+    pick.onchange = () => { skip = []; void measure(); };
+    git.onchange = () => void measure();
     body.replaceChildren(el("h3", { textContent: "Save a folder in Cloud" }), el("p", { textContent: `Its files then open here when ${record.name} is off too. They're encrypted on the host.` }),
-      el("p", {}, el("label", {}, "Folder ", pick)), el("p", {}, el("label", {}, git, " Include .git folders"), el("br"), el("small", { className: "muted", textContent: "Without them, commits you haven't pushed are only on the host." })), size, left);
+      el("p", {}, el("label", {}, "Folder ", pick)), el("p", {}, el("label", {}, git, " Include .git folders"), el("br"), el("small", { className: "muted", textContent: "Without them, commits you haven't pushed are only on the host." })), size, fewer, left);
     row.replaceChildren(button("Cancel", () => d.close()), " ", save);
     void measure();
     void call<{ entries: { name: string; kind: string; target?: string }[] }>(L, "fs.list", { path: home }).then((r) => { for (const e of r.entries) if (e.kind === "dir" && !e.name.startsWith(".")) add("/" + e.name); }, () => {});
@@ -318,7 +328,7 @@ export function openDriveDialog(record: HostRecord, path?: string) {
       } else if (s.state !== "paused") acts.push(button("Save now", doing(() => set("drive.save"))));
       acts.push(button(s.state === "paused" ? "Go on" : "Pause", doing(() => set("drive.set", { paused: s.state !== "paused" }))));
     }
-    if (s && L.client) acts.push(button(s.on ? "Another folder…" : "Turn on…", () => { choosing = true; draw(); }));
+    if (s && L.client) acts.push(button(s.on ? (s.state === "stopped" && s.why === "many" ? "Leave some out…" : "Another folder…") : "Turn on…", () => { choosing = true; draw(); }));
     if (s?.on || there?.on) acts.push(button("Turn off", doing(async () => {
       // (the site first: that ends the host's access, whatever the host says; the host is told whatever the site says)
       const known = await askSite(true);

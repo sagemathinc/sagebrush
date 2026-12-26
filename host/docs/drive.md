@@ -96,12 +96,19 @@ The files of one folder: names, bytes, modification times and permission bits. L
 - links, sockets and devices; files over 64 MB (the browser's own reading limit). Each is counted, and the first of
   them named.
 - always, whatever the list says: the host's own state folder, and the one it hands its agents' files in.
+- the files right in a folder that has more than its list can have (64 MB of names, times and pieces: some 300,000 files,
+  fewer with long names): counted, and the folder named. The folders in it are saved, and so is everything else. What was
+  saved of it before stays.
 - what can't be read now: counted, and the version that was saved before stays. A folder or file that has another name by
   now stays under the old one until it can be read, unless something new has that name. (It's known by its inode and when
   that was made. When the host's list of what it saved is lost these aren't known: then what's gone from the folder stays
   when it may be a folder or file that can't be read, or one that grew past 64 MB since the last save, as long as that's
   there.) A file that was moved into such a folder since the last save
   isn't seen there: it leaves the current version, and stays in the ones before.
+
+At most 300,000 files are saved of a folder. The page says so when they're counted, before anything is sent, with the
+folders to leave out so that the rest fits (at most five), and a button that does. A folder that has grown past it since stops being saved,
+and says so; its menu has the same choice.
 
 The folder is read by a process of its own, at low priority, one save at a time, in steps of 32 MB (a file bigger than
 that is a step of its own; very many small files are about ten steps), so memory stays bounded and a stop loses at most one step. A save starts a minute after the
@@ -197,7 +204,7 @@ agent.
 |---|---|
 | `drive.status {}` | on or off, the folder, the state, the last save, what was left out |
 | `drive.reach {site}` | whether the host reaches that site, and it's one that takes hosts' folders; 5 s at most |
-| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved; reads no file, sends nothing |
+| `drive.look {folder, git?, skip?}` | how many files and bytes would be saved, and which folders to leave out when they're too many (`leave`); reads no file, sends nothing |
 | `drive.on {folder, site, volume, grant, …}` | start saving this folder there |
 | `drive.set {paused?, git?, skip?, rate?}` | pause or go on; what is left out; how fast |
 | `drive.save {emptied?}` | save now; `emptied`: the folder is empty on purpose, or the rest of its copy isn't wanted back |

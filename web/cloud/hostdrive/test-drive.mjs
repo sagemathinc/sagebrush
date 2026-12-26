@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { mergeIndexes, poly1305, RepoKey } from "../../../host/src/drive/repo-key.ts";
 import { Pace, sign } from "../../../host/src/drive/s3.ts";
 import { settings } from "../../../host/src/drive/settings.ts";
-import { skipRule, walk } from "../../../host/src/drive/walk.ts";
+import { fileEntry, folderEntry, leaveOut, skipRule, walk } from "../../../host/src/drive/walk.ts";
 import { openCopy } from "../../workspace/copy-reader.ts";
 import { startStore, workshop } from "./drive-kit.mjs";
 import { check, spawnTracked, until } from "../../../host/test/kit.mjs";
@@ -51,7 +51,7 @@ const { store, core, put, old, RULES, PASS, volumeStore, saveIn, copyOf, same } 
   const p = new Pace(100_000), t0 = Date.now();
   for (let i = 0; i < 5; i++) await p.take(10_000);
   ok(Date.now() - t0 >= 380, "the pace: 50 kB at 100 kB/s waits for the first four fifths", Date.now() - t0);
-  ok(skipRule(" ./a/b/ ") === "a/b" && skipRule("*.iso") === "*.iso" && skipRule("../x") === null && skipRule("") === null && skipRule("a//b") === null && skipRule(7) === null, "a rule of the person's: tidied, or refused");
+  ok(skipRule(" ./a/b/ ") === "a/b" && skipRule("*.iso") === "*.iso" && skipRule("../x") === null && skipRule("") === null && skipRule("a//b") === null && skipRule(7) === null && skipRule("/data/") === "/data" && skipRule("/a/b") === "a/b" && skipRule("//") === null && skipRule("/..") === null, "a rule of the person's: tidied, or refused");
 }
 
 // ---- what's left out
@@ -90,6 +90,60 @@ const R = { rules: { skip: ["data/raw", "*.iso"], never: [join(F, "own")] } };
   const waits = spawnSync(process.execPath, ["-e", `const { walk } = await import(${JSON.stringify(new URL("../../../host/src/drive/walk.ts", import.meta.url).pathname)}); const w = await walk(${JSON.stringify(P)}, ${JSON.stringify(RULES)}); console.log(w.files, w.left.other)`], { encoding: "utf8", timeout: 15_000 });
   ok(waits.stdout?.trim() === "1 1", "a pipe with a cache mark's name: not waited for", [waits.stdout, waits.stderr?.slice(-300), waits.signal]);
   ok((await walk(F, RULES, { max: 3 })).stopped === "files", "too many files: said, not half a list");
+  const top = []; await walk(F, { ...RULES, skip: ["/notes", "/raw"] }, { file: (f) => top.push(f.path) });
+  ok(!top.some((p) => p.startsWith("notes/")) && top.includes("data/raw/r.csv"), "a rule with a slash before it: that one at the folder's top, and none of the name below it", top);
+}
+{
+  // (which folders to leave out when there are more files than can be saved)
+  const say = (o, max) => leaveOut(new Map(Object.entries(o)), max).map((x) => `${x.rule}:${x.files}`).join();
+  ok(say({ "": 5, src: 90, "data/frames": 400, "data/more": 30 }, 300) === "data/frames:400", "too many files: the smallest folder that's enough", say({ "": 5, src: 90, "data/frames": 400, "data/more": 30 }, 300));
+  ok(say({ src: 90, a: 500, "b/x": 200, "b/y": 200 }, 300) === "/a:500,b/x:200" && say({ src: 90, a: 100 }, 300) === "", "or a few, the largest first; none when it fits", say({ src: 90, a: 500, "b/x": 200, "b/y": 200 }, 300));
+  ok(say({ src: 10, "data/frames": 400, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`data/s${i}`, 50])) }, 260) === "data/frames:400,data/s1:50", "a few folders in one, and not all of that", say({ src: 10, "data/frames": 400, ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`data/s${i}`, 50])) }, 260));
+  ok(say(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`d${i}`, 100])), 300) === "" && say({ "": 1000, a: 5 }, 300) === "" && say({ "a*": 1000, "b/ c": 10 }, 300) === "", "spread over many, right at the top, or a name that no rule can say: nothing is proposed");
+}
+
+// ---- a folder with more in it than its list can have
+{
+  // (what's counted for a list is never less than it is, and hardly more)
+  const v = await store.volume(), D = join(root, "lists"), names = ["a", "b".repeat(200), "naïve 日本.txt", "quo\"te\\.txt", "tab\t\n\u0001\u007f.txt", "it's <&> .md"];
+  names.forEach((n, i) => put(D, `in/${n}`, Buffer.alloc(i === 1 ? (2 << 20) + 5 : i, 1), 100.123)); put(D, "in/dir \"x\"/f", "1"); put(D, "in/日/f", "1");
+  await saveIn(v, D);
+  const s = await volumeStore(v, "ro"), head = JSON.parse(new TextDecoder().decode((await s.get("HEAD")).body)), [k] = await s.names("repo/keys/"), key = RepoKey.open((await s.get(`repo/keys/${k}`)).body, PASS);
+  const sizes = JSON.parse(key.unseal((await s.get(`repo/index/${head.index[0]}`)).body).toString()).packs.flatMap((p) => p.blobs).filter((b) => b.type === "tree").map((b) => b.length - 32);
+  const want = names.reduce((n, x) => n + fileEntry(x, statSync(join(D, "in", x)).size), 0) + folderEntry('dir "x"') + folderEntry("日"), is = Math.max(...sizes);
+  ok(is <= want + 12 && want - is < 20 * (names.length + 2), "how long a folder's list is: counted before it's made", [is, want]);
+}
+{
+  const v = await store.volume(), D = join(root, "crowd"), state = join(root, "crowd-state"), WANT = {}, step = { list: 4000 };
+  const w = (p, b, s) => { put(D, p, b, s); WANT[p] = b; }, save = (o) => saveIn(v, D, { state, step: { ...step, ...o } });
+  for (let i = 0; i < 10; i++) w(`frames/f${i}`, `${i}`);
+  w("a.md", "a"); w("frames/in/x", "x"); put(D, "all/one", "1");
+  for (let i = 0; i < 60; i++) put(D, `all/g${i}`, `${i}`);
+  put(D, "all/below/y", "y"); WANT["all/below/y"] = "y";
+  // (what was written in the last two seconds is looked at again in any case)
+  await Bun.sleep(2100);
+  const r = await save(), c = await copyOf(v);
+  ok(!r.error && same(c.files, WANT) && r.left.full === 1 && r.left.fullFiles === 61 && r.left.names.some((n) => n.path === "all" && n.why === "full") && !r.again, "a folder with too many files: they're left out and said, everything else is saved, the folders in it too", [r.error?.message, r.left, Object.keys(c.files).length]);
+  // (one that was saved, and has too many by now)
+  for (let i = 0; i < 60; i++) put(D, `frames/late${i}`, "z");
+  rmSync(join(D, "frames/f3")); w("a.md", "a2", 30); w("frames/in/x", "x2", 30);
+  const r2 = await save(), c2 = await copyOf(v);
+  ok(!r2.error && same(c2.files, WANT) && r2.left.full === 2, "one that has too many now: what was saved of it stays", [r2.error?.message, r2.left]);
+  // (all of it under other names: old and new together are too many, for the moment)
+  for (let i = 0; i < 60; i++) rmSync(join(D, `frames/late${i}`));
+  const v3 = await store.volume(), E = join(root, "renamed"), st = join(root, "renamed-state"), W3 = {}, files = (x, n = 20) => Array.from({ length: n }, (_, i) => [`d/${x}${i}`, `${x} ${i}`]);
+  for (const [p, b] of files("old")) put(E, p, b);
+  put(E, "moves.txt", "it moves");
+  await saveIn(v3, E, { state: st, step });
+  rmSync(join(E, "d"), { recursive: true }); for (const [p, b] of files("new")) { put(E, p, b, 30); W3[p] = b; }
+  renameSync(join(E, "moves.txt"), join(E, "d/0-moved.txt")); W3["d/0-moved.txt"] = "it moves";
+  await Bun.sleep(2100);
+  const has = [], full = await volumeStore(v3), seen = { get: (p) => full.get(p), names: (p) => full.names(p), create: (p, b) => full.create(p, b), swap: async (...a) => { const e = await full.swap(...a); has.push(Object.values((await copyOf(v3)).files).some((b) => b.toString() === "it moves")); return e; } };
+  const n1 = await saveIn(v3, E, { state: st, step, store: seen }), some = Object.keys((await copyOf(v3)).files).length, n2 = await saveIn(v3, E, { state: st, step, store: seen }), c3 = await copyOf(v3);
+  ok(!n1.error && n1.again && some < 21 && !n2.error && !n2.again && same(c3.files, W3) && n2.left.full === 0, "all its files under new names: what doesn't fit beside the old ones is saved next time", [n1.error?.message, n1.again, some, n2.error?.message, n2.again, Object.keys(c3.files).length]);
+  ok(has.length >= 2 && has.every(Boolean), "and a file moved into it is in every version on the way", has);
+  const only = await store.volume(), O = join(root, "only"); for (let i = 0; i < 60; i++) put(O, `g${i}`, "x");
+  ok((await saveIn(only, O, { step })).error?.code === "many", "nothing but too many files in one folder: said, no empty copy");
 }
 
 // ---- saved, and read back

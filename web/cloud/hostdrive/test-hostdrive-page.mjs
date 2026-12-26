@@ -126,6 +126,17 @@ try {
   await menu(row("proj"));
   await pick("Save in Cloud…");
   ok(await seen(`/^4 files, \\d+ B\\. Sending it takes under a minute/.test(${dlg}?.querySelector('.sb-drive-size')?.textContent ?? "")`), "the dialog counts first: the files, their size and how long", await ev(`${dlg}?.textContent`));
+  // (more files than can be saved, as a host would say it: which folders to leave out, before anything is made or sent)
+  const said = [], normal = H.drive.look, crowd = { files: 426500, bytes: 1_200_000_000, folders: 8, stopped: "files", counted: true, most: 300000, leave: [{ rule: "data/frames", files: 420000 }], left: { big: 0, bigBytes: 0, other: 0, unreadable: 0, folders: 0, full: 0, fullFiles: 0, names: [] } };
+  const words = () => ev(`[${dlg}.querySelector('.sb-drive-size').textContent, ${dlg}.querySelector('.sb-drive-fewer').innerText.replace(/\\s+/g, " "), ${inDlg("Save in Cloud")}.disabled].join(" | ")`), toggle = () => ev(`(() => { const g = ${dlg}.querySelector('input[type=checkbox]'); g.checked = !g.checked; g.dispatchEvent(new Event("change")); return true; })()`);
+  H.drive.look = async (o) => { said.push(o.skip.join()); return said.length === 1 ? { ...crowd, folder: o.folder } : said.length === 2 ? { ...crowd, folder: o.folder, stopped: null, files: 6500, bytes: 7_000_000, left: { ...crowd.left, folders: 1, full: 1, fullFiles: 350000, names: [{ path: "big", why: "full" }] } } : normal(o); };
+  await toggle();
+  ok(await seen(`!!${inDlg("Leave it out")}`) && (await words()) === "426,500 files, 1.12 GB. At most 300,000 can be saved. The rest fits without: | data/frames: 420,000 files Leave it out | true", "too many files: said before anything else, with the folder to leave out", await words());
+  if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-many.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+  await press(inDlg("Leave it out"));
+  ok(await seen(`!${inDlg("Save in Cloud")}.disabled`) && said.join("|") === "|data/frames" && /^6,500 files, .*Sending it takes under a minute/.test(await words()) && /350,000 files in 1 folder with too many/.test(await ev(`${dlg}.querySelector('.sb-drive-left').textContent`)), "left out: counted again without it, and what's left out is said", [said, await words(), await ev(`${dlg}.querySelector('.sb-drive-left').textContent`)]);
+  H.drive.look = normal; await ev(`(() => { const p = ${dlg}.querySelector('select'), f = p.value; p.dispatchEvent(new Event("change")); return true; })()`); await toggle();
+  await seen(`/^4 files/.test(${dlg}.querySelector('.sb-drive-size').textContent) && !${inDlg("Save in Cloud")}.disabled`);
   ok((await ev(`${dlg}.querySelector('select').value`)) === "/proj" && (await drives()) === 0 && H.drive.status().on === false, "for the folder it was opened on; nothing is made or sent till it's pressed");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-choose.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
   // (once it's pressed, what was counted is what is saved: nothing else can be chosen till it's over)

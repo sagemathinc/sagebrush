@@ -10,7 +10,7 @@ import { setPriority } from "node:os";
 import { Pace, StoreError, VolumeStore, type Creds } from "./s3.ts";
 import { restore, type RestoreJob } from "./restore.ts";
 import { save, SaveError, type SaveJob } from "./save.ts";
-import { walk, type Rules } from "./walk.ts";
+import { FILES_MAX, leaveOut, walk, type Rules } from "./walk.ts";
 
 /** Credentials are asked for again this long before they end. */
 const SPARE_S = 300;
@@ -31,9 +31,10 @@ export async function runSaver(): Promise<void> {
   const end = (m: unknown) => { process.stdout.write(JSON.stringify(m) + "\n", () => process.exit(0)); };
   try {
     if ("look" in order) {
-      const l = order.look, w = await walk(realpathSync(l.folder), l.rules, { ms: l.ms });
+      // (all of it, also past what can be saved: then it's known what to leave out)
+      const l = order.look, own = new Map<string, number>(), w = await walk(realpathSync(l.folder), l.rules, { ms: l.ms, max: Infinity, file: ({ path: p }) => { const d = p.slice(0, Math.max(0, p.lastIndexOf("/"))); own.set(d, (own.get(d) ?? 0) + 1); } });
       const { unknown: _u, big: _b, unknownIds: _i, ...told } = w;
-      return end({ done: told });
+      return end({ done: w.files > FILES_MAX ? { ...told, stopped: "files", counted: w.stopped === null, most: FILES_MAX, leave: leaveOut(own) } : told });
     }
     // (one question at a time: an answer goes with the last {want})
     let creds: Creds | null = null, asking: Promise<Creds> | null = null;
