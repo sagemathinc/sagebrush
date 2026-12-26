@@ -1119,10 +1119,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
   {
     const page = join(DIST, "agents", "index.html");
-    // (Home's 3D buttons where every host offers the 3D view: there from the start, so nothing makes room for them later;
-    //  page/home.ts hides them where it isn't)
-    const three = (s: string) => (SPACE && SPACE_HOSTS === "*" ? s.replace(/(<button[^>]* data-home="(?:space|explore3d)"[^>]*?) hidden>/g, "$1>") : s);
-    writeFileSync(page, three(readFileSync(page, "utf8")).replace(/<script src="\/agents\/(chats-early|first-paint)\.js"(?: async)?><\/script>/g, (_, f) => {
+    writeFileSync(page, readFileSync(page, "utf8").replace(/<script src="\/agents\/(chats-early|first-paint)\.js"(?: async)?><\/script>/g, (_, f) => {
       const js = readFileSync(join(here, "agents", `${f}.js`), "utf8");
       if (/<\/script|<!--/i.test(js)) throw new Error(`agents/${f}.js: can't be put into the page`);
       return `<script>\n${js}</script>`;
