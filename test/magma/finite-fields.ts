@@ -372,12 +372,8 @@ Argument types given: AlgMat[FldFin], ModMatFld
 2
 1
 true
-
->> M!A;
-   ^
-Runtime error: coercion or membership in a square KMatrixSpace is not supported\x20
-yet
-
+[1 0]
+[0 1]
 [1 0 0]
 [0 1 0]
 
@@ -444,9 +440,8 @@ y^2+1 eq t^2+1;
 `).replace(/\s+/g, " ");
   assert.equal(out.match(/Incompatible sequences/g)?.length, 2, out);
   assert.match(out, /a set operation between these field presentations is not supported yet/);
-  for (const kind of ["matrices", "polynomials"]) {
-    assert.ok(out.includes(`comparison of ${kind} over two finite fields`), out);
-  }
+  assert.ok(out.includes("Runtime error in 'eq': Arguments are not compatible Argument types given: AlgMatElt[FldFin], AlgMatElt[FldFin]"), out);
+  assert.ok(out.includes("comparison of polynomials over two finite fields"), out);
   assert.ok(out.endsWith("true false false "), out);
 });
 

@@ -1,0 +1,7 @@
+{
+ "lib/_sage_shim.py :: _no_sat.refuse :: raise NotImplementedError(\"sagebrush has no SAT solver, so sage.sat's %s is not available\" % name) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "A feature Sagebrush does not have, refused in words when it is called; no size is limited."
+ }
+}
