@@ -239,8 +239,8 @@ function serverTree(op, n = 30, top = "/d") {
   return { d, s, files, ops };
 }
 
-/** The confirmed index's rows of generation 0, as the reducer would have them (without its prefix fields). */
-const confirmedRows = async (w, ns) => (await raw(w.ws, "syncIndex")).filter((r) => r.ns === W.genPrefix(ns, 0)).map((r) => { const { ns: _n, key: _k, parentKey: _p, ...e } = r; return J(e); }).sort();
+/** The confirmed index's rows of generation 0, as the reducer would have them (without its prefix fields, and what a deletion notes for a rebuild). */
+const confirmedRows = async (w, ns) => (await raw(w.ws, "syncIndex")).filter((r) => r.ns === W.genPrefix(ns, 0)).map((r) => { const { ns: _n, key: _k, parentKey: _p, unsure: _u, since: _s, ...e } = r; if (e.gone) delete e.by; return J(e); }).sort();
 const reducerRows = (log) => { const ix = W.reduceAll(log); return [...[...ix.byId.values()].map((e) => J(e)), ...[...ix.gone].map(([id, lastPath]) => J({ id, gone: true, lastPath }))].sort(); };
 
 async function confirmedRename() {
@@ -891,16 +891,45 @@ const busyOf = async (f) => { try { await f(); return "ok"; } catch (e) { return
 const once = (phase, f) => { let done = false; return async (p, m) => { if (p === phase && !done) { done = true; await f(m); } }; };
 
 async function frozenRevision() {
-  // (r6 §2: a sender path that skipped the pause (a test seam: the intent revision moved during validation): the
-  // publication refuses, the plan dropped, the replay stable, said; nothing visible changed)
-  const { a, o } = await replaySetup([["A", "/a", "/b"], ["B", "/b", "/a"]], ["/a", "/b"]);
+  // (r6 §2: the intent revision moved during validation, as by a look at this device's changes begun before the pause: the
+  // publication refuses, the plan dropped; made again, it completes by itself)
+  const swap = () => replaySetup([["A", "/a", "/b"], ["B", "/b", "/a"]], ["/a", "/b"]);
+  let rev = 1e9, tries = 0;
+  const moved = (w, ns) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(rev++, `sync:${ns}:intentRev`); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  {
+    const { a, o } = await swap();
+    const first = once("validate", () => moved(a.w, a.ns)), second = [];
+    W.REPLAY.before = async (p, m) => { if (p === "pass" && m.again) second.push([W.SENDER_HOLD.has(a.ns), m.closure ?? null, m.validation ?? null]); await first(p, m); };
+    let err;
+    try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; }
+    W.REPLAY.before = null;
+    await oneTransactionView(o.w, o.ns, o.gp, [...new Set((await raw(o.w.ws, "syncIndex")).map((r) => r.id))]);
+    check(!err && !(await W.replayOf(a.w, a.ns)) && J(await tree(a.w)) === J(await tree(o.w)), `a changed intent revision at publication, once: planned again, completed, equal to the oracle (${err?.message?.slice(0, 80) ?? "no error"})`);
+    check(second.length > 0 && J(second[0]) === J([true, null, null]), `…the sender paused from the one plan to the next, which begins with nothing read: ${J(second[0])}`);
+    check(!W.SENDER_HOLD.has(a.ns), "…the sender's pause released");
+    a.w.close(); o.w.close();
+  }
+  {
+    // (the time of the plan dropped counts towards the pause)
+    const { a, o } = await swap(), pauseMs = W.D11.pauseMs, first = once("validate", () => moved(a.w, a.ns));
+    let slow = true, err;
+    W.D11.pauseMs = 1000;
+    W.REPLAY.before = first;
+    W.REPLAY.cut = (p) => { if (p !== "validate" || !slow) return; slow = false; for (const t = Date.now(); Date.now() - t < 1100; ); };
+    try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; } finally { W.REPLAY.before = null; W.REPLAY.cut = null; W.D11.pauseMs = pauseMs; }
+    const m = await W.replayOf(a.w, a.ns);
+    check(!slow && err instanceof W.ReplayHalted && /than its pause/.test(m?.failed ?? ""), `a changed intent revision after a validation as long as the pause: stopped, said (${J([slow, m?.failed?.slice(0, 70), m?.times])})`);
+    a.w.close(); o.w.close();
+  }
+  // (…changed every time: the replay stable, said; nothing visible changed)
+  const { a, o } = await swap();
   const before = await tree(a.w);
-  W.REPLAY.before = once("validate", () => new Promise((ok, no) => { const tx = a.w.ws.transaction("meta", "readwrite"); const st = tx.objectStore("meta"); st.put(1e9, `sync:${a.ns}:intentRev`); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }));
+  W.REPLAY.before = async (p) => { if (p === "validate") { tries++; await moved(a.w, a.ns); } };
   let err;
   try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; }
   W.REPLAY.before = null;
   const m = await W.replayOf(a.w, a.ns);
-  check(err instanceof W.ReplayHalted && /inputs change/.test(m?.failed ?? ""), `a changed intent revision at publication: stable failed, said (${J({ err: err?.message?.slice(0, 80), failed: m?.failed?.slice(0, 60) })})`);
+  check(tries === 6 && err instanceof W.ReplayHalted && /inputs change/.test(m?.failed ?? ""), `…changed each time: stable failed after ${tries} plans, said (${J({ err: err?.message?.slice(0, 80), failed: m?.failed?.slice(0, 60) })})`);
   check(J(await tree(a.w)) === J(before) && !(await a.w.rewriteState())?.published, "…nothing visible changed, the plan not published");
   check(!W.SENDER_HOLD.has(a.ns), "…the sender's pause released");
   let again;
@@ -908,9 +937,11 @@ async function frozenRevision() {
   check(again instanceof W.ReplayHalted, "…held: the same page doesn't try again");
   // (a reload tries once more: inputs steady now, it completes)
   W.REPLAY.reload();
-  await W.runReplay(a.w, a.ns);
+  let fresh;
+  W.REPLAY.before = async (p, m) => { if (p === "pass") fresh ??= [m.closure ?? null, m.validation ?? null]; };
+  try { await W.runReplay(a.w, a.ns); } finally { W.REPLAY.before = null; }
   await oneTransactionView(o.w, o.ns, o.gp, [...new Set((await raw(o.w.ws, "syncIndex")).map((r) => r.id))]);
-  check(J(await tree(a.w)) === J(await tree(o.w)), "…a reload: tried once more, completed, equal to the oracle");
+  check(J(await tree(a.w)) === J(await tree(o.w)) && J(fresh) === J([null, null]), `…a reload: tried once more, with nothing of the plans before counted, completed, equal to the oracle (${J(fresh)})`);
   a.w.close(); o.w.close();
 }
 

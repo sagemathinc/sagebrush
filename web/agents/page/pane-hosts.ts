@@ -98,6 +98,17 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = nb.release;
     h.dispose = nb.dispose;
     h.download = nb.download;
+    if (bh) {
+      h.settle = nb.settle;
+      h.stay = nb.stay;
+      h.moved = (path) => {
+        if (!nb.moved(path)) return false;
+        const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
+        bh.moved(path, address);
+        chrome?.renamed(path, address, null);
+        return true;
+      };
+    }
     nb.hidden(shownHost() !== h);
     void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
     return;

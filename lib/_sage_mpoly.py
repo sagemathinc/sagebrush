@@ -898,6 +898,8 @@ class MPolynomialRing_(_ParentMethods):
             NotImplementedError: converting 1000 terms into a ring of 1100 generators exceeds sagebrush's limit of 1048576 exponent entries
         """
         dom = self._dom
+        if type(getattr(x, "_num", x)).__name__ == "_SeriesPolynomial" and getattr(x, "_den", 1) == 1:
+            return getattr(x, "_num", x)._flatten(self)
         if type(x).__name__ == "_TowerPolynomial":
             return x._flatten(self)
         if isinstance(x, MPolynomial):
@@ -1357,7 +1359,13 @@ def _number_parent(o):
     if isinstance(o, (list, tuple, dict, str)) or hasattr(o, "nrows") or hasattr(o, "dot_product") or getattr(o, "_is_ffvector", False):
         return None
     if type(o) is not bool and callable(getattr(o, "parent", None)) and not isinstance(o, type):
-        return o._K if type(o).__name__ == "NumberFieldElement" else o.parent()  # (an element of an order as the field's)
+        # rewritten from public sources: Sage's reference manual, Coercion
+        # (Basic Arithmetic Rules; the pushout page, QuotientFunctor) and
+        # Quotient Rings; Wikipedia, Quotient ring, Properties; printed answers
+        # Whether the ring meets another is for _common_base to say. (The field
+        # of an element of an order; SR; None for a point or a permutation.)
+        P = _parent_of(o)
+        return sa.SR if P is None and o.parent() is sa.SR else P
     if isinstance(o, int):
         return sa.ZZ
     if isinstance(o, _F):
@@ -9702,6 +9710,13 @@ class QuotientRing_:
         from _sage_quotient import _named_in
         return _named_in(self, o._ring._names)
 
+    def _symbolic(self):
+        """Whether the coefficients are expressions, or polynomials over them."""
+        B = self._R._base
+        while _nested(B):
+            B = _nested(B)[0].base_ring()
+        return B is _sa().SR
+
     def _to_base(self, C):
         """This quotient over the ring C, which its coefficients map to."""
         return self if self._R._base == C else self._over_field(C)
@@ -9860,7 +9875,19 @@ def _quadratic_quotient_root(base, value, name):
 
 
 class QuotientRingElement:
-    """An element of R/I, kept in normal form modulo I."""
+    """An element of R/I, kept in normal form modulo I.
+
+    EXAMPLES::
+
+        sage: R.<x,y> = QQ[]; q = R.quotient(x^2 - y)(x); I + q, q*(2*I + 1)
+        (xbar + I, (2*I + 1)*xbar)
+        sage: I^2 + q, I^2*q, q == q + I^2 + 1
+        (xbar - 1, -xbar, True)
+        sage: SR.var('x') + q
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for +: 'Symbolic Ring' and 'Quotient of Multivariate Polynomial Ring in x, y over Rational Field by the ideal (x^2 - y)'
+    """
 
     def __init__(self, Q, f):
         self._Q, self._f = Q, f
@@ -9888,7 +9915,20 @@ class QuotientRingElement:
         coercion, over the common ring of the coefficients if self's does
         not hold it.  With no such map, Sage's TypeError."""
         t = False
-        if isinstance(o, QuotientRingElement):
+        symbolic = type(o).__name__ == "Expression" and not self._Q._symbolic()
+        if symbolic:
+            # (No expression meets a quotient but over SR. I, 2*I + 1 and I^2
+            # are expressions here, but in Sage elements of QQ(I), which do;
+            # so SR(-1), the same expression as I^2, is taken too. Not 1.0*I.)
+            try:
+                if o._s[:1] in ("n", "z"):
+                    o, symbolic = _sa().QuadraticField(-1, "I")(o), False
+            except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+                pass
+        # (an element of the ring of coefficients is a constant here)
+        if symbolic:
+            pass
+        elif isinstance(o, QuotientRingElement) and o._Q != self._Q._R._base:
             if o._Q is self._Q:
                 return self._Q, self, o
             P = self._Q._common(o._Q)
