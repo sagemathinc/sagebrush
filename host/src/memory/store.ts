@@ -66,6 +66,9 @@ function masked<T extends { description?: unknown; body?: unknown; triggers?: un
   let hit = false;
   for (const f of ["description", "body"] as const) { const s = m(n[f]); if (s !== n[f]) { out[f] = s as T[typeof f]; hit = true; } }
   if (Array.isArray(n.triggers)) { const l = n.triggers.map(m); if (l.some((s, i) => s !== (n.triggers as unknown[])[i])) { out.triggers = l; hit = true; } }
+  // (what the person's other browser says of it, too)
+  const l = (n as { beside?: unknown }).beside;
+  if (Array.isArray(l)) { const as = l.map((x) => masked(x, known)); if (as.some((x, i) => x !== l[i])) { (out as { beside?: unknown }).beside = as; hit = true; } }
   return hit ? out : n;
 }
 /** A kept note, masked. The person's approval of its text stays: the key taken out is the only difference. */
@@ -122,6 +125,8 @@ export function dec(text: string): Note | null {
   if (n.edits !== undefined && (!Array.isArray(n.edits) || !n.edits.every((e) => e && Number.isFinite(e.at) && Array.isArray(e.fields)))) return null;
   for (const k of ["replaces", "superseded_by"] as const) if (n[k] !== undefined && (typeof n[k] !== "string" || !ID_RE.test(n[k]!))) return null;
   for (const k of ["pinned", "archived", "private", "claims", "imported", "signed", "superseded_here"] as const) if (n[k] !== undefined && typeof n[k] !== "boolean") return null;
+  if (n.upload !== undefined && (typeof n.upload !== "string" || !/^[0-9a-z]{1,40}$/.test(n.upload))) return null;
+  if (n.beside !== undefined && (!Array.isArray(n.beside) || !n.beside.every((b) => b && okStr(b.description, DESC_MAX) && okStr(b.body, NOTE_MAX) && Number.isFinite(b.at) && (b.archived === undefined || b.archived === true)))) return null;
   if (n.mac !== undefined && (typeof n.mac !== "string" || !/^[0-9a-f]{64}$/.test(n.mac))) return null;
   if (n.to !== undefined && (typeof n.to !== "string" || !HANDLE_RE.test(n.to))) return null;
   if (n.from !== undefined && (typeof n.from !== "string" || !HANDLE_RE.test(n.from))) return null;
@@ -570,7 +575,7 @@ export function openMemory(o: MemoryOptions) {
       if (l.length) return no(`there's a note with the same line and other words, ${l[0].id}`);
       if (held[count] >= NOTES_MAX) return no(`memory holds ${held[count]} notes, its limit`);
       const t = now();
-      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(i.private === true ? { private: true } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
+      const n: Note = { id: newId(), kind, scope, description, body, created: t, updated: t, version: 1, author: { by: "agent", host: o.host }, imported: true, ...(scope === "global" ? { upload: String(t) } : {}), provenance: !OWN_WORD(kind) ? "agent" : own ? "confirmed" : "relayed", ...(name ? { name } : {}), ...(triggers.length ? { triggers } : {}), ...(i.private === true ? { private: true } : {}), ...(own && kind === "brief" ? { approved: { fingerprint: fingerprint({ description, body }), at: t } } : {}) };
       try { save(n); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
       made.push(n); put(n); at1.set(n.id, at); held[count]++; if (own) confirmed++; if (i !== x) hits++;
     };

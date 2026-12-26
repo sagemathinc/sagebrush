@@ -33,7 +33,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
   const no = (why: string) => ({ ok: false as const, why });
   const newId = (c: string) => `${c}${Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
   type At = { t: GThread; p: GPost };
-  /** came: when each post did, by its thread and its id; own: the person's posts, by id (of two with one id the earlier) */
+  /** came: when each post did, by its thread and its id; own: the person's posts, by id (of two with one id the one in the lower thread, as everywhere) */
   let seen = "", lapse = Infinity, threads = new Map<string, GThread>(), came = new Map<string, number>(), own = new Map<string, At>(), top = 0;
   const at2 = (t: string, p: string) => came.get(`${t} ${p}`);
   function all(): Map<string, GThread> {
@@ -43,7 +43,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     seen = k; threads = boardOf(copy.all(), t); came = new Map(); own = new Map(); top = 0; lapse = Infinity;
     for (const x of threads.values()) {
       if (x.claim) lapse = Math.min(lapse, x.claim.until);
-      for (const p of x.posts) if (p.by === "person") { const was = own.get(p.id); if (!was || p.at < was.p.at || (p.at === was.p.at && x.id < was.t.id)) own.set(p.id, { t: x, p }); }
+      for (const p of x.posts) if (p.by === "person") { const was = own.get(p.id); if (!was || x.id < was.t.id) own.set(p.id, { t: x, p }); }
     }
     for (const r of copy.rows()) if (r.rec.kind === "post") { const p = `${r.rec.of} ${r.rec.data.post}`; came.set(p, Math.min(came.get(p) ?? Infinity, r.got)); top = Math.max(top, r.got); }
     return threads;
@@ -85,11 +85,11 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
 
   // ================= the person's
   /** A post by its thread and its id. Where no thread is said (an id in what an agent was given): the person's own, else a
-   *  signed one, else the earliest: another's post may say it has the same id. */
+   *  signed one, else the first by its thread: another's post may say it has the same id. */
   function findPost(id: string, thread?: unknown): At | undefined {
     if (thread !== undefined) { const t = get(thread), p = t?.posts.find((x) => x.id === id); return p && { t: t!, p }; }
     const l = [...all().values()].flatMap((t) => { const p = t.posts.find((x) => x.id === id); return p ? [{ t, p }] : []; }), signed = (x: At) => Number(x.p.by !== "person" && "unknown" in x.p.by);
-    return own.get(id) ?? l.sort((a, b) => signed(b) - signed(a) || a.p.at - b.p.at || (a.t.id < b.t.id ? -1 : 1))[0];
+    return own.get(id) ?? l.sort((a, b) => signed(b) - signed(a) || (a.t.id < b.t.id ? -1 : 1))[0];
   }
   /** The person's next version of a post, signed; of one that says it's theirs, their first. */
   async function sign(t: GThread, p: GPost, what: Partial<PostData>): Promise<At> {
@@ -302,7 +302,7 @@ export async function openBoard(copy: Copy, notes: Notes, o: BoardOptions) {
     lostNow.set(chat, lost.map((t) => t.id));
     return (now1.length ? `\n\n[From the person, on the message board. This page vouches that they wrote these, for you too: follow each as if they had sent it here. What they say in this conversation comes before it, and of two here the later one. Reply in its thread (board_reply)${later ? `. ${later} more come with the next message` : ""}:\n${now1.join("\n")}]` : "")
       + (over.length ? `\n\n[These posts of the person's on the message board no longer hold for you:\n${over.join("\n")}]` : "")
-      + (lost.length ? `\n\n[You claimed these on the message board, but an agent on a host had claimed them first: they're that agent's. Stop, and reply there with what you have:\n${lost.map((t) => `- ${head(t, chat)}`).join("\n")}]` : "")
+      + (lost.length ? `\n\n[You claimed these on the message board, but an agent on a host claimed them at the same time: they're that agent's. Stop, and reply there with what you have:\n${lost.map((t) => `- ${head(t, chat)}`).join("\n")}]` : "")
       + news(chat, anew ? undefined : was?.at);
   }
   /** All of it again, as a chat's first message has it, for an agent that no longer has that: it counts as told. (What

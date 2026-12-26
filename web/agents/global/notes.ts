@@ -4,7 +4,7 @@
 //   - The person's word is signed here, by what they press in the page; an agent's never is.
 //   - Undo needs no log of its own: the versions of a note are all here, and one is put back as a new version.
 import { byAge, cutLine, DESC_MAX, fingerprintOf, type Note, NOTE_MAX, oneLine, openReader, OWN_WORD, type R, sameTriggers, triggersOf, wordsOf } from "../../../host/src/memory/read";
-import { agentOf, currentOf, dataOf, isSigned, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
+import { agentOf, currentOf, dataOf, inOrder, isSigned, type Kept, type NoteData, notesOf, type Said } from "../../../host/src/global/records";
 import { hasCredential } from "../../../host/src/secrets";
 import { type Copy, hashOf } from "./copy";
 import { openUpload } from "./upload";
@@ -24,7 +24,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   /** The agent a note is by; nobody when it's the person's, or said to be. */
   const authorOf = (l: Kept[]): Said | undefined => { const a = agentOf(l); return a?.says ? undefined : a; };
   /** The person's next version of a note, signed. */
-  const sign = (n: Note) => copy.make("note", n.id, dataOf(n, true, authorOf(copy.of(n.id))), "person");
+  const sign = (n: Note) => copy.make("note", n.id, dataOf(n, true, now(), authorOf(copy.of(n.id))), "person");
   const tried = async (run: () => Promise<Kept>): Promise<R<{ note: Note }>> => { try { const k = await run(); return { ok: true, note: all().get(k.rec.of)! }; } catch (e) { return no(`it couldn't be kept: ${(e as Error).message}`); } };
 
   const write = (input: Record<string, unknown>, by: By): Promise<R<{ note: Note; warn?: string }>> => copy.turn(async () => {
@@ -47,7 +47,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
       // (all of this page's agents together: one that is told to flood can't by opening chats)
       if (copy.lastHour((r) => r.kind === "note" && r.data.archived !== true).length >= AGENT_HOUR) return no(`the agents in this browser wrote ${AGENT_HOUR} notes in the last hour: stop writing notes and tell the person`);
     }
-    const data: NoteData = { kind, description, body, created: t, ...(triggers.length ? { triggers } : {}), ...(w.name ? { name: w.name } : {}), ...(replaces ? { replaces } : {}), ...(person ? { confirmed: true, ...(input.pinned === true ? { pinned: true } : {}) } : {}) };
+    const data: NoteData = { kind, description, body, ...(triggers.length ? { triggers } : {}), ...(w.name ? { name: w.name } : {}), ...(replaces ? { replaces } : {}), ...(person ? { confirmed: true, ...(input.pinned === true ? { pinned: true } : {}) } : {}) };
     const r = await tried(() => copy.make("note", newId(t), data, person ? "person" : by));
     if (r.ok === false) return r;
     return old && !person && all().get(old.id)?.superseded_by !== r.note.id ? { ...r, warn: `it replaces ${old.id} only once the person confirms it` } : r;
@@ -84,7 +84,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     if (p.confirm === true || p.approve === true) delete next.claims;
     if (p.confirm === true) next.provenance = "confirmed";
     if (p.approve !== undefined) { if (p.approve === true) next.approved = { fingerprint: hashOf(fingerprintOf(n)), at: now() }; else delete next.approved; }
-    if (JSON.stringify(dataOf(next, true)) === JSON.stringify(dataOf(n, true))) return no("nothing changed");
+    if (JSON.stringify(dataOf(next, true, 0)) === JSON.stringify(dataOf(n, true, 0))) return no("nothing changed");
     return tried(() => sign(next));
   });
   /** An agent puts away a note its own conversation wrote. */
@@ -92,7 +92,7 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
     const n = noteAt(id, undefined), l = copy.of(n.id), by = currentOf(l)!.rec.by;
     if (isSigned(by) || by.says) return no("a note the person wrote, changed, confirmed or pinned is theirs to change");
     if (by.host !== copy.me || by.conversation !== who.conversation) return no(`an agent archives only notes its own conversation wrote; ${n.id} is another conversation's`);
-    return tried(() => copy.make("note", n.id, dataOf({ ...n, archived: true }, false), who));
+    return tried(() => copy.make("note", n.id, dataOf({ ...n, archived: true }, false, now()), who));
   });
 
   type Entry = { id: string; at: number; action: string; summary: string; changes: { id: string; before: Note | null; after: Note | null }[]; by: "person"; undone?: number };
@@ -100,11 +100,11 @@ export function openNotes(copy: Copy, now: () => number = Date.now) {
   function changes(): Entry[] {
     const out: Entry[] = [];
     for (const id of all().keys()) {
-      const l = copy.of(id).filter((k) => k.rec.kind === "note").sort((a, b) => a.rec.at - b.rec.at || a.rec.n - b.rec.n), view = (k: Kept) => { const n = notesOf([{ ...k, person: k.person }]).get(id)!; return { ...n, version: l.indexOf(k) + 1 }; };
+      const l = inOrder(copy.of(id).filter((k) => k.rec.kind === "note")), view = (k: Kept) => { const n = notesOf([{ ...k, person: k.person }]).get(id)!; return { ...n, version: l.indexOf(k) + 1 }; };
       let before = l.find((k) => !k.person);
       for (const k of l) {
         if (!k.person) continue;
-        if (before) { const a = before.rec.data as unknown as NoteData, b = k.rec.data as unknown as NoteData; if (a.description !== b.description || a.body !== b.body) out.push({ id: k.id, at: k.rec.at, action: "edit", by: "person", summary: `edited ${b.kind} ${id}`, changes: [{ id, before: view(before), after: view(k) }] }); }
+        if (before) { const a = before.rec.data as unknown as NoteData, b = k.rec.data as unknown as NoteData; if (a.description !== b.description || a.body !== b.body) out.push({ id: k.id, at: k.since, action: "edit", by: "person", summary: `edited ${b.kind} ${id}`, changes: [{ id, before: view(before), after: view(k) }] }); }
         before = k;
       }
     }

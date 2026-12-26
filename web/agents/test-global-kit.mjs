@@ -7,7 +7,7 @@ import { startHost } from "../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "./global/carry.ts";
-import { openCopy } from "./global/copy.ts";
+import { idOf, openCopy } from "./global/copy.ts";
 import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
 import { openTools } from "./global/tools.ts";
@@ -42,5 +42,7 @@ export const pair = async (H, device = newDevice()) => {
 export const settle = async (P, ...peers) => {
   for (let i = 0; i < 3; i++) { for (const p of peers) P.carry.news(p.id); await new Promise((r) => setTimeout(r, 400)); await P.carry.settled(); }
 };
+/** What a record says it comes after: records, or their ids. */
+export const after = (...l) => ({ after: l.map((r) => (typeof r === "string" ? r : idOf(r))), n: 1 + Math.max(0, ...l.map((r) => r.n ?? 0)) });
 /** What a host's agent wrote, as a record. */
-export const said = (kind, of, data, by = {}, n = 1) => ({ v: 1, kind, of, n, at: now(), by: { host: "hostA", name: "lite", conversation: "x", ...by }, data });
+export const said = (kind, of, data, by = {}, ...l) => ({ v: 2, kind, of, ...after(...l), by: { host: "hostA", name: "lite", conversation: "x", ...by }, data });

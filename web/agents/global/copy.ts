@@ -3,15 +3,15 @@
 // and taken from each host the page is connected to (carry.ts).
 //   - Whose word: this browser's own signatures, and those of a browser the person vouched for here (`vouch`), are the
 //     person's. No host's word makes a record theirs.
-//   - Changes go one after another (`turn`), so a version's number is one above what is here as it's made.
+//   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { after, answers, bytesOf, check, COPY_BYTES, COPY_MAX, follows, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, type Rec, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
-/** A record as it's kept: when it came; from: the host it came from, none: made in this browser. there: some host has it
+/** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
  *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). */
-export type Row = { id: string; rec: Rec; got: number; from?: string; there?: true };
+export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true };
 export type Db = {
   /** the records, and this browser's id (made once) */
   load(): Promise<{ rows: Row[]; id: string }>;
@@ -40,7 +40,7 @@ export async function openCopy(o: CopyOptions) {
 
   function hold(r: Row) {
     if (!all.has(r.id)) { const n = bytesOf(JSON.stringify(r.rec)); size.set(r.id, n); bytes += n; }
-    const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), ...(r.from ? { from: r.from } : {}) };
+    const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), since: Math.min(r.since ?? r.got, now()), ...(r.from ? { from: r.from } : {}) };
     rows.set(r.id, r);
     all.set(r.id, k);
     const l = about.get(r.rec.of) ?? [];
@@ -61,11 +61,13 @@ export async function openCopy(o: CopyOptions) {
     for (const r of rows.values()) hold(r);
   }
   const tell = (ids: string[], elsewhere = true) => { rev++; if (elsewhere && ids.length) o.tell?.(ids); for (const f of [...listeners]) { try { f(ids); } catch (e) { console.warn("global:", e); } } };
-  for (const r of had) if (check(r.rec, now()).ok) hold(r);
+  for (const r of had) if (check(r.rec).ok) hold(r);
   settle();
 
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. */
   function full(r: Rec, from: string | undefined, with1 = 0): { why: string; later?: true } | null {
+    // (what the person says of their browsers always has room: that one isn't theirs mustn't fail because others filled this)
+    if (r.kind === "browser" && isSigned(r.by) && keys.has(r.by.key) && all.size < COPY_MAX + WORDS_MAX) return null;
     if (all.size >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
     if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
@@ -81,17 +83,17 @@ export async function openCopy(o: CopyOptions) {
     queue = p.catch(() => {});
     return p;
   }
-  async function take(list: unknown[], from: string): Promise<Gave> {
+  async function take(list: unknown[], from: string, ages: readonly unknown[]): Promise<Gave> {
     const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [];
     for (const [at, x] of list.entries()) {
-      const c = check(x, now());
+      const c = check(x);
       if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); continue; }
       const id = idOf(c.rec);
       if (rows.has(id)) { got.had++; continue; }
       if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
       if (no) { got.refused.push({ at, id, ...no }); continue; }
-      const r: Row = { id, rec: c.rec, got: now(), from, there: true };
+      const got1 = now(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
     }
@@ -108,13 +110,11 @@ export async function openCopy(o: CopyOptions) {
   async function makeAll(list: Make[], whole = false): Promise<(Kept | { why: string })[]> {
     const out: (Row | { why: string })[] = [], rows1: Row[] = [];
     for (const { kind, of, data, by } of list) {
-      const person = by === "person", with1 = whole ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person }))];
+      const person = by === "person", with1 = whole ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person: isSigned(r.rec.by), since: r.got }))];
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
-      // (in a thread, after what it must come after there, though a host's clock is ahead)
-      const n = nextN(l, person), before = kind !== "note" ? follows(kind, who, l) : person ? answers(l, n) : [];
-      const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n, at: after(now(), before), by: who, data }));
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l), by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
-      const c = check(rec, now()), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
+      const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
       if (no) { out.push({ why: no.why }); continue; }
       const r: Row = { id: idOf(rec), rec, got: now() };
       rows1.push(r); out.push(r);
@@ -134,8 +134,9 @@ export async function openCopy(o: CopyOptions) {
     me, key: key.key, code: codeOf(key.key),
     get rev() { return rev; },
     turn, make, makeAll,
-    /** Records from a host (its id). */
-    add: (list: unknown[], from: string) => turn(() => take(list, from)),
+    /** Records from a host (its id), and how long it has had each. */
+    add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
+    age: (r: Row) => Math.max(0, now() - (r.since ?? r.got)),
     all: () => all.values(), of: (x: string): Kept[] => about.get(x) ?? [], get: (id: string) => all.get(id), ids: () => [...all.keys()].sort(), rows: () => rows.values(),
     /** What this browser's agents wrote in the last hour, of those kinds, by who wrote it. From the records, so a page
      *  opened again or another tab begins no new hour. */
@@ -144,11 +145,11 @@ export async function openCopy(o: CopyOptions) {
     /** what's marked on kept records (that a host has them) */
     mark: (list: Row[]) => turn(async () => { await o.db.put(list); for (const r of list) if (rows.has(r.id)) rows.set(r.id, r); }),
     /** another tab wrote these */
-    heard: (list: Row[]) => { if (over) return; const news = list.filter((r) => check(r.rec, now()).ok); for (const r of news) hold(r); settle(); if (news.length) tell(news.map((r) => r.id), false); },
+    heard: (list: Row[]) => { if (over) return; const news = list.filter((r) => check(r.rec).ok); for (const r of news) hold(r); settle(); if (news.length) tell(news.map((r) => r.id), false); },
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers(): { key: string; code: string; count: number; last: number }[] {
       const by = new Map<string, { count: number; last: number }>();
-      for (const k of all.values()) if (isSigned(k.rec.by) && !k.person && k.rec.kind !== "browser") { const x = by.get(k.rec.by.key) ?? { count: 0, last: 0 }; by.set(k.rec.by.key, { count: x.count + 1, last: Math.max(x.last, k.rec.at) }); }
+      for (const k of all.values()) if (isSigned(k.rec.by) && !k.person && k.rec.kind !== "browser") { const x = by.get(k.rec.by.key) ?? { count: 0, last: 0 }; by.set(k.rec.by.key, { count: x.count + 1, last: Math.max(x.last, k.since) }); }
       for (const x of by.keys()) if ((about.get(x) ?? []).some((k) => k.person && k.rec.kind === "browser")) by.delete(x);
       return [...by].map(([key, x]) => ({ key, code: codeOf(key), ...x }));
     },

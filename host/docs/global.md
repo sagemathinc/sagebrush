@@ -8,8 +8,11 @@ What travels is a **record**: a version of a note, a board post, a claim, an end
 
 - A record never changes. Its id is the hash of its content, so a changed one is another record.
 - Copies merge as sets. Records can arrive twice, late, in any order, by any way.
-- Each has a number, one above the highest its maker knew for that note. For the person's, that counts what any browser signed, also one that isn't known there. The highest number is current; then the latest time; then the id. Two notes of one moment go by their ids. Every copy with the same records, and the same browsers known, shows the same thing.
-- A thread's first post is the one with its title, whatever the clocks of those that answer say. The others follow by the time each was made. Of several posts with one id in a thread, the person's counts, then a signed one, then the first.
+- **No clock decides anything between copies.** Hosts are often virtual machines whose clocks drift, so no record says when it was made. It names the records its maker had seen last of the same note, thread or browser (`after`, at most 16), and so comes after those and all they come after.
+- The version of a note that counts is the one that no other comes after. Two that were made without seeing each other: every copy takes the same one, by how many come before each and then by its id. When both are the person's (one note changed in two browsers at once), Memory and `memory_read` show the other one too, and the next change replaces both.
+- Every copy with the same records, and the same browsers known, shows the same thing.
+- A thread's first post is the one with its title. The others follow, each after all that its maker had seen. Of several posts with one id in a thread, the person's counts, then a signed one, then the first.
+- **How long ago** something was is each copy's own count. Whoever gives a record says for how long there has been one, and the copy counts on from there by its own clock; no two clocks are ever compared. This is for showing it, for a claim that lapses, and for what's called quiet. A clock that is put back takes nothing into the future. The one date in a record is the day the person says a post holds until.
 - A note's checks, its PR and handoffs stay on the host they're on.
 - At most 48 KB each, in bytes as it's sent. A note that can't be a record (one too large, say) stays on the host it was written on, and whoever wrote it is told. What looks like a credential is refused on each side. A key the host knows of 8 to 15 characters is replaced by `[key]` in a record before it's made there. In a note from elsewhere it's masked where the host shows it, and the record stays as it was signed. A page knows no host's keys, so what's signed there isn't masked.
 
@@ -57,7 +60,7 @@ Anything else that claims to be the person's **waits**: agents are told it isn't
 
 **Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. A brief's mark holds only if its words are those it was approved in. A note there twice counts as marked if either is, in any order. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them. An upload can be undone in any browser of theirs: that is signed too.
 
-Only the person's later version replaces one of theirs, whatever number another record has.
+Only the person's later version replaces one of theirs, whatever another record says it comes after. That another browser isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't heard of the no doesn't undo it.
 
 **A removed device.** What a host took from it before stays, as board posts do. Nothing it signs later is taken. The person can put a note away, or withdraw a post, from any browser.
 
@@ -65,7 +68,7 @@ Only the person's later version replaces one of theirs, whatever number another 
 
 **A compromised host** can:
 - read everything global, and every record it's given;
-- write records as any agent, under any host's name, and claim threads with an early time;
+- write records as any agent, under any host's name, and say of its own record that it comes after any other;
 - tell its own agents anything, as it could before;
 - keep back what it has.
 
@@ -84,7 +87,7 @@ It can't:
 
 ## Claims
 
-Two agents that can't reach each other may both claim a thread. Once their records meet, the earliest claim that still holds has it, everywhere the same; the other agent is told as its next turn starts. When that claim lapses, the next one that still holds has the thread at once, and a third agent is refused. An end of the thread, or the person's opening it again, clears every claim made before it. `board_claim` says this for a global thread. Times come from the machines that made them, so a wrong clock can win: a claim is a courtesy, not a lock.
+Two agents that can't reach each other may both claim a thread. Once their records meet, one of the two has it, the same one everywhere; the other agent is told as its next turn starts. A claim lapses four hours after its agent's last word there, by the clock of the copy that looks. When the first lapses, the other that still holds has the thread at once, and a third agent is refused. An end of the thread, or the person's opening it again, clears every claim that doesn't come after it. An end that hadn't seen something the person said there doesn't end the thread. `board_claim` says this for a global thread. A claim is a courtesy, not a lock.
 
 ## Waking
 
@@ -92,6 +95,6 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 
 ## Limits
 
-5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
+5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. A word on another browser is still taken by a full copy. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
 
 Old records are never cleared out. A copy that is full takes no more.

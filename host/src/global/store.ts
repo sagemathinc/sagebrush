@@ -1,6 +1,6 @@
 // This host's copy of the global records (records.ts has the rules, docs/global.md the design): a file each,
 // <host>/global/records/<id>.json, with the host's MAC over what the host found out about it (whether it's the person's,
-// where it came from). A file changed outside the host is left out, and the next page that connects gives the record again.
+// where it came from, and since when there has been one, by this host's clock). A file changed outside the host is left out, and the next page that connects gives the record again.
 //
 // The person's word: a record signed by a device paired with this host, or by a browser such a device vouched for, is
 // taken as the person's when it comes, or later, once that device has said its key. It stays taken when the device is
@@ -10,9 +10,11 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { writeFileAtomic } from "../state-file.ts";
-import { after, bytesOf, check, COPY_BYTES, COPY_MAX, follows, isSigned, type Kept, nextN, type Rec, REC_ID, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "./records.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
+/** (less than this isn't looked at: setBack) */
+const BACK_MS = 60_000;
 /** (a P-256 public key's DER, up to its point) */
 const SPKI = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 /** Whether a record's signature is its key's over its text. */
@@ -41,36 +43,49 @@ export type Gave = { took: string[]; had: number; refused: { at: number; id?: st
 export function openGlobal(o: GlobalOptions) {
   const log = o.log ?? (() => {}), now = o.now ?? Date.now, dir = join(o.dir, "records");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const macOf = (k: Kept) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global record, v1", k.id, k.person, k.from ?? null])).digest("hex");
+  const macOf = (k: Kept) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global record, v2", k.id, k.person, k.from ?? null, k.since])).digest("hex");
   const same = (a: string, b: unknown) => { const x = Buffer.from(a, "hex"), y = Buffer.from(typeof b === "string" ? b : "", "hex"); return x.length === y.length && timingSafeEqual(x, y); };
   const all = new Map<string, Kept>(), about = new Map<string, Kept[]>(), size = new Map<string, number>();
-  let bytes = 0, rev = 0, digest: string | null = null;
+  let bytes = 0, rev = 0, digest: string | null = null, newest = 0;
   const listeners: ((came: Kept[]) => void)[] = [];
 
   function keep(k: Kept, len: number) {
     const was = all.get(k.id);
     rev++;
+    newest = Math.max(newest, k.since);
     all.set(k.id, k);
     const l = about.get(k.rec.of) ?? [];
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
     if (!was) { size.set(k.id, len); bytes += len; digest = null; }
   }
-  const fileOf = (k: Kept) => JSON.stringify({ rec: k.rec, person: k.person, ...(k.from ? { from: k.from } : {}), mac: macOf(k) });
+  /** This host's clock was put back: what would now be from later is from now, or a claim would hold for as long as the
+   *  clock was ahead. */
+  function setBack() {
+    const t = now();
+    if (newest <= t + BACK_MS) return;
+    newest = t;
+    for (const k of [...all.values()]) if (k.since > t) keep({ ...k, since: t }, 0);
+  }
+  const fileOf = (k: Kept) => JSON.stringify({ rec: k.rec, person: k.person, since: k.since, ...(k.from ? { from: k.from } : {}), mac: macOf(k) });
   function save(k: Kept) {
     const t = fileOf(k);
     writeFileAtomic(join(dir, `${k.id}.json`), t);
     keep(k, bytesOf(t));
   }
+  let older = 0;
   for (const f of readdirSync(dir)) {
     const id = f.replace(/\.json$/, "");
     if (f === id || !REC_ID.test(id)) continue;
     try {
-      const t = readFileSync(join(dir, f), "utf8"), x = JSON.parse(t), c = check(x.rec, now());
-      const k: Kept | null = c.ok ? { id, rec: c.rec, person: x.person === true, ...(typeof x.from === "string" ? { from: x.from } : {}) } : null;
+      const t = readFileSync(join(dir, f), "utf8"), x = JSON.parse(t), c = check(x.rec);
+      // (from before records said what they come after: not read, and left where it is)
+      if (x.rec?.v === 1) { older++; continue; }
+      const k: Kept | null = c.ok && Number.isSafeInteger(x.since) ? { id, rec: c.rec, person: x.person === true, since: x.since, ...(typeof x.from === "string" ? { from: x.from } : {}) } : null;
       if (!k || idOf(k.rec) !== id || !same(macOf(k), x.mac)) throw new Error("it isn't as this host wrote it");
       keep(k, bytesOf(t));
     } catch (e) { log(`[global] ${f} is left out: ${(e as Error).message}`); }
   }
+  if (older) log(`[global] ${older} records of an earlier kind aren't read`);
 
   /** Which of the signed ones are the person's now: those that weren't known for it before. */
   function settle(): Kept[] {
@@ -80,29 +95,32 @@ export function openGlobal(o: GlobalOptions) {
     return turned;
   }
   const tell = (came: Kept[]) => { if (came.length) for (const f of listeners) { try { f(came); } catch (e) { log(`[global] a listener failed: ${(e as Error).message}`); } } };
-  /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. */
-  function full(r: Rec, len: number, with1 = 0): string | null {
+  /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. What the person says of their
+   *  browsers always has room: that one isn't theirs mustn't fail because others filled this copy. */
+  function full(r: Rec, person: boolean, len: number, with1 = 0): string | null {
+    if (person && r.kind === "browser" && all.size < COPY_MAX + WORDS_MAX) return null;
     if (all.size >= COPY_MAX || bytes + len > COPY_BYTES) return "this copy holds the records it can";
     const l = about.get(r.of) ?? [];
-    if (!isSigned(r.by) && l.filter((k) => !isSigned(k.rec.by)).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return "there are too many versions of that already";
+    if (!person && l.filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return "there are too many versions of that already";
     return null;
   }
 
-  /** Records from elsewhere: each checked by itself, so one bad one stops none of the others. */
-  function add(list: unknown[], from?: string): Gave {
+  /** Records from elsewhere: each checked by itself, so one bad one stops none of the others. ages: how long where they come
+   *  from has had each, in ms. */
+  function add(list: unknown[], from?: string, ages: readonly unknown[] = []): Gave {
     const got: Gave = { took: [], had: 0, refused: [] }, came: Kept[] = [];
     // (whose word is the person's, with what these say of other browsers: one they take back here counts for none of them)
-    const said = list.flatMap((x) => { const c = check(x, now()); return c.ok && c.rec.kind === "browser" && signedRight(c.rec) ? [{ id: idOf(c.rec), rec: c.rec, person: false }] : []; });
+    const said = list.flatMap((x) => { const c = check(x); return c.ok && c.rec.kind === "browser" && signedRight(c.rec) ? [{ id: idOf(c.rec), rec: c.rec, person: false, since: 0 }] : []; });
     const keys = trustedKeys(o.signers(), [...all.values(), ...said]);
     list.forEach((x, at) => {
-      const c = check(x, now());
+      const c = check(x);
       if (!c.ok) { got.refused.push({ at, why: c.why }); return; }
       const id = idOf(c.rec), no = (why: string) => { got.refused.push({ at, id, why }); };
       if (all.has(id)) { got.had++; return; }
       if (isSigned(c.rec.by) && !signedRight(c.rec)) return no("its signature is wrong");
-      const t = JSON.stringify(c.rec), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, bytesOf(t));
+      const t = JSON.stringify(c.rec), person = isSigned(c.rec.by) && keys.has(c.rec.by.key), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, person, bytesOf(t));
       if (why) return no(why);
-      const k: Kept = { id, rec: c.rec, person: isSigned(c.rec.by) && keys.has(c.rec.by.key), ...(from ? { from } : {}) };
+      const k: Kept = { id, rec: c.rec, person, since: sinceOf(now(), ages[at]), ...(from ? { from } : {}) };
       try { save(k); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
       got.took.push(id);
       came.push(k);
@@ -119,23 +137,22 @@ export function openGlobal(o: GlobalOptions) {
   }
   /** A record made here, by an agent of this host's (or this host's word that the person said it). `no`: told why there's
    *  none. */
-  function make(kind: Rec["kind"], of: string, data: object, by: Said, at = now(), no?: (why: string) => void): Kept | null {
-    const k = made(kind, of, data, by, at, [], no);
+  function make(kind: Rec["kind"], of: string, data: object, by: Said, since = now(), no?: (why: string) => void): Kept | null {
+    const k = made(kind, of, data, by, since, [], no);
     if (k && !all.has(k.id)) { save(k); tell([k]); }
     return k;
   }
   /** …checked, and not kept yet. `with1`: those about the same to be kept with it. */
-  function made(kind: Rec["kind"], of: string, data: object, by: Said, at: number, with1: Kept[] = [], no?: (why: string) => void): Kept | null {
-    const known = o.known?.() ?? [], rec: Rec = { v: 1, kind, of, n: nextN([...(about.get(of) ?? []), ...with1], false), at, by, data: masked(data as Record<string, unknown>, known) };
-    const c = check(JSON.parse(JSON.stringify(rec)), now()), why = c.ok ? (inName(rec.data.name, known) ? "a key this host knows is in its name" : full(c.rec, 0, with1.length)) : c.why;
+  function made(kind: Rec["kind"], of: string, data: object, by: Said, since: number, with1: Kept[] = [], no?: (why: string) => void): Kept | null {
+    const known = o.known?.() ?? [], rec: Rec = { v: 2, kind, of, ...afterOf(kind, by, [...(about.get(of) ?? []), ...with1]), by, data: masked(data as Record<string, unknown>, known) };
+    const c = check(JSON.parse(JSON.stringify(rec))), why = c.ok ? (inName(rec.data.name, known) ? "a key this host knows is in its name" : full(c.rec, false, 0, with1.length)) : c.why;
     if (!c.ok || why) { log(`[global] a ${kind} of ${of} stays on this host: ${why}`); no?.(String(why)); return null; }
-    return { id: idOf(c.rec), rec: c.rec, person: false };
+    return { id: idOf(c.rec), rec: c.rec, person: false, since };
   }
-  /** What an agent of this host's does in a thread, in several records: all of them, or none. Each comes after what it
-   *  must (records.ts, follows), though another host's clock is ahead. */
+  /** What an agent of this host's does in a thread, in several records: all of them, or none. */
   function makeAll(of: string, list: { kind: Rec["kind"]; data: object }[], by: Said): boolean {
     const l: Kept[] = [];
-    for (const { kind, data } of list) { const k = made(kind, of, data, by, after(now(), follows(kind, by, [...(about.get(of) ?? []), ...l])), l); if (!k) return false; l.push(k); }
+    for (const { kind, data } of list) { const k = made(kind, of, data, by, now(), l); if (!k) return false; l.push(k); }
     const news = l.filter((k) => !all.has(k.id)), at = (k: Kept) => join(dir, `${k.id}.json`), wrote: Kept[] = [];
     try { for (const k of news) { wrote.push(k); writeFileAtomic(at(k), fileOf(k)); } } catch (e) {
       log(`[global] ${of}: ${(e as Error).message}`);
@@ -148,11 +165,13 @@ export function openGlobal(o: GlobalOptions) {
   }
   return {
     add, make, makeAll,
-    all: () => all.values(), of: (id: string): Kept[] => about.get(id) ?? [], get: (id: string) => all.get(id), count: () => all.size,
+    all: () => { setBack(); return all.values(); }, of: (id: string): Kept[] => { setBack(); return about.get(id) ?? []; }, get: (id: string) => all.get(id), count: () => all.size,
+    /** how long this host has had one, for whoever it's given to */
+    age: (k: Kept) => Math.max(0, now() - k.since),
     ids: () => [...all.keys()].sort(),
     digest: () => (digest ??= createHash("sha256").update([...all.keys()].sort().join("\n")).digest("hex")),
     /** grows with each change here, whose word one is among them */
-    rev: () => rev,
+    rev: () => { setBack(); return rev; },
     /** a device said its signing key: what it signed before is the person's from now on */
     settle: () => tell(settle()),
     onChange: (f: (came: Kept[]) => void) => { listeners.push(f); },

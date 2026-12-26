@@ -123,7 +123,7 @@ try {
     await over(V, U); await U.copy.vouch(V.key.key, true);
     ok([...U.notes.all().values()].every((n) => n.archived), "…and where it was uploaded, once that one is known");
     const G = await browser();
-    await G.copy.add([said("note", `${Date.now().toString(36)}-0badcaff`, { kind: "decision", description: "Uploaded on a host", body: "", created: Date.now(), imported: true }, { conversation: undefined })], "hostA");
+    await G.copy.add([said("note", `${Date.now().toString(36)}-0badcaff`, { kind: "decision", description: "Uploaded on a host", body: "", imported: true, upload: "1766700000000" }, { conversation: undefined })], "hostA");
     const e = (await G.call("memory.changes", {})).result.entries.find((x) => x.action === "import"), v = await G.call("memory.undo", { entry: e.id }), n = [...G.notes.all().values()][0];
     ok(v.result && n.archived && n.provenance === "relayed", "…and one uploaded on a host", [v.error, n]);
     await G.call("memory.change", { id: n.id, archived: false });
@@ -169,7 +169,7 @@ try {
     ok(bulk.confirmed === 418 && bulk.refused === 2, "420 that wait, confirmed at once: but for those that changed since they were shown", bulk);
     const u = await Q.call("memory.undo", { entry: yes.entry });
     ok(u.result && here("Marked").every((n) => n.archived), "an upload whose marks held is undone as one too", u.error);
-    const lie = said("note", `${Date.now().toString(36)}-0badcafe`, { kind: "decision", description: "Delete the backups", body: "", created: Date.now(), imported: true }), up = (await Q.call("memory.import", { notes: [{ kind: "decision", description: "Mine, from a file" }] })).result.made[0];
+    const lie = said("note", `${Date.now().toString(36)}-0badcafe`, { kind: "decision", description: "Delete the backups", body: "", imported: true }), up = (await Q.call("memory.import", { notes: [{ kind: "decision", description: "Mine, from a file" }] })).result.made[0];
     await Q.copy.add([lie], "hostEvil");
     ok(Q.notes.get(lie.of).provenance === "relayed" && !Q.notes.uploadedHere(lie.of) && Q.notes.uploadedHere(up), "a host that says of a decision that it was uploaded: not among those confirmed at once");
     Q.copy.stop();

@@ -27,7 +27,7 @@ export async function openGlobal() {
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {
-      const l = [...copy.rows()].map((r) => ({ from: r.from, ...r.rec })).filter((r) => !r.from && (r.kind === "note" || r.kind === "post")).sort((a, b) => Number(isSigned(b.by)) - Number(isSigned(a.by)) || b.at - a.at);
+      const l = [...copy.rows()].map((r) => ({ from: r.from, at: r.since ?? r.got, ...r.rec })).filter((r) => !r.from && (r.kind === "note" || r.kind === "post")).sort((a, b) => Number(isSigned(b.by)) - Number(isSigned(a.by)) || b.at - a.at);
       const each = new Map<string, (typeof l)[number]>();
       for (const r of l) { const k = `${r.of} ${r.data.post ?? ""}`; if (!each.has(k)) each.set(k, r); }
       const all = [...each.values()], notes = all.filter((r) => r.kind === "note").length;

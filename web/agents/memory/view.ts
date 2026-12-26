@@ -139,7 +139,9 @@ export function mountMemory(o: ViewOptions): View {
   function noteText(key: string, n: Note): HTMLElement[] {
     const e = el("div", "mem-md board-text", { tabIndex: 0, "data-scroll": `body ${key}`, "data-key": `body ${key}`, role: "region", "aria-label": "The note" });
     o.markdown(e, written(n.body).map((x) => x.text).join(""));
-    return [e, ...(saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : [])];
+    return [e, ...(saysMore(n.body, e) ? [el("p", "mem-none", {}, "As it's written, which is what agents are given:"), el("div", "mem-text", { tabIndex: 0, "data-scroll": `source ${key}`, "data-key": `source ${key}`, role: "region", "aria-label": "The note as it's written" }, ...whole([["", n.body]]))] : []),
+      // (changed in two of the person's browsers at once: one of the two is what holds, everywhere the same)
+      ...(n.beside ?? []).map((b, i) => el("div", "mem-theirs", {}, el("p", "", {}, `Changed in another of your browsers at the same time. ${b.archived ? "It was hidden there." : "There it says:"} Your next change replaces both.`), ...(b.archived ? [] : [el("div", "mem-text", { tabIndex: 0, "data-scroll": `beside ${i} ${key}`, "data-key": `beside ${i} ${key}`, role: "region", "aria-label": "What the other browser says" }, ...whole([["", b.description + (b.body ? `\n${b.body}` : "")]]))])))];
   }
   function words(key: string, d: Draft): HTMLElement[] {
     const line = el("input", "", { type: "text", value: d.description, maxLength: 200, "data-key": `line ${key}` }), w = writer(key, d), ed = w.ed;

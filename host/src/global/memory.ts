@@ -53,12 +53,12 @@ export function bridgeMemory(o: { global: Global; memory: Memory; /** this host'
   /** A note of this host's as a record, if there's anything new in it; or why it can't be one. */
   function put(n: Note): string | undefined {
     if (!mine(n)) return;
-    const l = global.of(n.id), cur = currentOf(l), data = dataOf(n, false);
-    if (cur && JSON.stringify(dataOf(notesOf(l).get(n.id)!, false)) === JSON.stringify(data)) return;
+    const l = global.of(n.id), cur = currentOf(l), words = (x: Note) => JSON.stringify(dataOf(x, false, 0));
+    if (cur && words(notesOf(l).get(n.id)!) === words(n)) return;
     const was = agentOf(l), conv = n.source?.conversation, me = o.me();
     const by: Said = was && was.host === me.host ? was : { ...me, ...(conv && /^[\w.-]{1,100}$/.test(conv) ? { conversation: conv } : {}), ...(n.from ? { handle: n.from } : {}) };
     let no: string | undefined;
-    global.make("note", n.id, data, n.author.by === "person" ? { ...by, says: "person" } : by, n.updated, (why) => { no = why; });
+    global.make("note", n.id, dataOf(n, false, n.updated), n.author.by === "person" ? { ...by, says: "person" } : by, n.updated, (why) => { no = why; });
     return no;
   }
   memory.onChange((n) => { if (adopting || !mine(n)) return; const why = put(n); sync([n.id]); return why && `${memory.get(n.id)?.version === n.version ? "it stays on this host, the others don't get it" : "it stays as it was, here too"}: ${why}`; });

@@ -139,7 +139,7 @@ export function openBoard(o: BoardOptions) {
   /** the random mark of the section each of the person's posts was last given in, by conversation */
   const marks = new Map<string, Map<string, string>>();
   const listeners: ((id: string) => void)[] = [];
-  /** the claims in global threads that turned out to be another agent's, whose began first: each conversation is told */
+  /** the claims in global threads that turned out to be another agent's, made at the same time: each conversation is told */
   const lost = new Map<string, Set<string>>();
   /** who had a global thread when it was last looked at */
   const holder = new Map<string, string>();
@@ -461,7 +461,7 @@ export function openBoard(o: BoardOptions) {
     const first = Object.keys(p).filter((id) => told[chat]?.p[id] === undefined);
     if (first.length) { told[chat] = { n: mine?.n ?? -1, p: { ...(mine?.p ?? {}), ...Object.fromEntries(first.map((id) => [id, 0])) }, ...a }; keepTold(); }
     const gone = [...(lost.get(chat) ?? [])].flatMap((id) => { const t = threads.get(id), c = t && claimOf(t); return c && c.by.conversation !== chat ? [`- ${head(t)}`] : []; });
-    const over = gone.length ? `\n\n[You claimed these on the message board, but an agent on another host had claimed them first: they're that agent's. Stop, and reply there with what you have:\n${gone.join("\n")}]` : "";
+    const over = gone.length ? `\n\n[You claimed these on the message board, but an agent on another host claimed them at the same time: they're that agent's. Stop, and reply there with what you have:\n${gone.join("\n")}]` : "";
     return theirs1 + over + (open ? "" : news(chat, scopes, handle, from, top));
   }
   /** The person's posts that hold for this conversation and that it hasn't been given as they are now, whole; and which of

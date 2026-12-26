@@ -185,8 +185,8 @@ try {
   }
 
   // ================= another browser of the person's (its records come with a host)
-  const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url"), at = Date.now();
-  const rec = { v: 1, kind: "note", of: `${at.toString(36)}-0badcafe`, n: 1, at, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", created: at, confirmed: true } };
+  const ek = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), b64 = (x) => Buffer.from(x).toString("base64url");
+  const rec = { v: 2, kind: "note", of: `${Date.now().toString(36)}-0badcafe`, after: [], n: 1, by: { key: b64(await crypto.subtle.exportKey("raw", ek.publicKey)) }, data: { kind: "decision", description: "Ask before a force push", body: "", confirmed: true } };
   rec.sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, ek.privateKey, Buffer.from(textOf(rec))));
   await H1.global.add([rec], "elsewhere");
   await openMem();
@@ -277,7 +277,7 @@ try {
   await ev(`(localStorage.removeItem("sb-hosts-v1"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-global-v1"); q.onsuccess = q.onerror = () => r(true); }))`);
   await load(); await remember(); await ev(`(localStorage.setItem("sb-global-whose", "1"), true)`);
   // (and an agent's own there: markup, characters that don't show, a long one)
-  const more = [["note", "mfqz1234-00000001", { kind: "fact", description: "<img src=x onerror=window.__ran=1>\u200b\u202eabc", body: "", created: 1_700_000_000_000 }], ["post", "t0123456789", { post: "p0123456789", title: "Long", kind: "note", text: `\n${"y".repeat(500)}\nsecond line` }], ["post", "t0123456789", { post: "p0123456780", kind: "note", text: "the oldest" }]].map(([kind, of, data], i) => ({ id: `${i}`.repeat(40), got: 1, rec: { v: 1, kind, of, n: 1, at: 1_700_000_000_000 - i, by: { host: "page-x", name: "a browser", conversation: "a".repeat(16) }, data } }));
+  const more = [["note", "mfqz1234-00000001", { kind: "fact", description: "<img src=x onerror=window.__ran=1>\u200b\u202eabc", body: "" }], ["post", "t0123456789", { post: "p0123456789", title: "Long", kind: "note", text: `\n${"y".repeat(500)}\nsecond line` }], ["post", "t0123456789", { post: "p0123456780", kind: "note", text: "the oldest" }]].map(([kind, of, data], i) => ({ id: `${i}`.repeat(40), got: 1_700_000_000_000 - i, rec: { v: 2, kind, of, after: [], n: 1, by: { host: "page-x", name: "a browser", conversation: "a".repeat(16) }, data } }));
   await ev(`new Promise((r, no) => { const q = indexedDB.open("sagebrush-global-v1"); q.onerror = no; q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); for (const x of ${JSON.stringify(more)}) t.objectStore("records").put(x); t.oncomplete = () => { d.close(); r(true); }; }; })`);
   await load(); await until(`!!document.querySelector("${Q}.sb-no")`);
   const lines = await ev(`[...document.querySelectorAll("${Q}li")].map((l) => l.textContent)`);
