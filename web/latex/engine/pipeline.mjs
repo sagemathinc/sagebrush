@@ -86,16 +86,17 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
-// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, an undefined name of these,
-//  or LaTeX's scratch counters read anywhere: in a number or a test they leave no trace of their own)
+// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, or one of these names read
+//  anywhere, LaTeX's scratch counters among them: in a number or a test (\ifdefined\newtoks) they leave no trace of their own)
 const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
 export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
 let programming = false;
 export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
 function wantsProgramming(events, intern) {
   if (programming) return false;
-  const toks = new Set(PROGRAMMING.filter((n) => intern.ids.has(n)).map((n) => intern.tok(n)));
-  return SCRATCH.some((n) => intern.ids.has(n)) || events.some((e) => (typeof e === "number" ? toks.has(e) : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n))));
+  // (\loop, a name documents give their own macros, only where it is run and undefined)
+  const loop = intern.ids.has("loop") ? intern.tok("loop") : null;
+  return PROGRAMMING.concat(SCRATCH).some((n) => n !== "loop" && intern.ids.has(n)) || events.some((e) => typeof e === "number" ? e === loop : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n)));
 }
 // (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
 //  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
