@@ -842,7 +842,7 @@ try {
     check((await ev(`sagebrush.trashTest.pause === null`)) === true, "B1-seams: the test seam is unarmed as the page ships (trashTest.pause null)");
     // (reopenJournaled moved to web/page/session.ts, index.html's own one only calls it there)
     const pageSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    const census = [...navCensus(pageSrc, { leased: ["open", "openId", "openArrived", "bindDiskFile", "dropEntryNotebook"] }), ...navCensus(readFileSync(new URL("../page/session.ts", import.meta.url), "utf8"), { leased: ["reopenJournaled"], also: [], indent: "  " }).map((x) => "web/page/session.ts: " + x)];
+    const census = [...navCensus(pageSrc, { leased: ["open", "openIdHere", "openArrived", "bindDiskFile", "dropEntryNotebook"] }), ...navCensus(readFileSync(new URL("../page/session.ts", import.meta.url), "utf8"), { leased: ["reopenJournaled"], also: [], indent: "  " }).map((x) => "web/page/session.ts: " + x)];
     if (!pageSrc.includes("\nfunction reopenJournaled() { return session.reopenJournaled(); }\n")) census.push("reopenJournaled: index.html's isn't the one that calls web/page/session.ts's");
     check(census.length === 0, "C-NAV: every switch, detach and `current =` is inside a function that holds the navigation lease over all of it: " + JSON.stringify(census));
     // (its save failing: not moved, and said so, in board's words; it stays open, where it was)
@@ -1044,6 +1044,16 @@ try {
       const back = await until(`document.querySelector("#nbname").value === ${JSON.stringify(nm(dir, "b"))}`, 60000);
       const b2 = { ...(await where(dir)), focus: await ev(`document.activeElement?.tagName ?? null`), idle: await idle() };
       check(back && b2.here && !b2.inTrash && b2.focus === "TEXTAREA" && b2.idle, `${id}.restore: Restore and open put it back, opened that notebook and gave it the focus: ` + JSON.stringify(b2));
+      await disarm();
+    });
+    // (T8b: one of what goes asked for by its record as soon as the move is seen, the hold still there: as T7)
+    await row(["T8b"], async () => {
+      const dir = "/T8b dir";
+      need(await setUp(dir, false), "its setup wasn't reached");
+      await ev(`${W}.stat(${JSON.stringify(nf(dir, "b"))}).then((e) => { window.__nav = null; const off = ${W}.watch((c) => { if (window.__nav || !c.ops?.some((o) => o.op === "remove" || o.op === "rename")) return; window.__nav = { done: false, held: sagebrush.trashTest.state().held }; sagebrush.open(e.ref).then((r) => (window.__nav = { ...window.__nav, done: true, r }), (x) => (window.__nav = { ...window.__nav, done: true, err: String(x?.message ?? x) })); }); return 1; })`);
+      await trashRow(dir);
+      const said = await toastIs(dropText(`${nm(dir, "b")}.ipynb`), 60000), t = { shown: await shown(), nav: await navNow(), ...(await where(dir)), idle: await idle() };
+      check(said && t.nav?.held && t.nav.r === false && t.shown !== nm(dir, "b") && t.inTrash && !t.here && t.idle, "T8b: a notebook of what goes, asked for as soon as the move is seen: not opened, said so: " + JSON.stringify(t));
       await disarm();
     });
     // (T9 / T9b: the notebook open here moved INTO what goes (into it, or two folders down) after the page's last

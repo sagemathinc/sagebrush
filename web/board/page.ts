@@ -1383,11 +1383,26 @@ const host: BoardHost = {
         // (made just now from a file: what its conversion said, and what its upload said)
         const conv = [takeNotice(), takeConverted(id)].filter(Boolean).join("\n\n");
         if (conv) notice = conv + (notice ? "\n\n" + notice : "");
-        const path = await ws.pathOf("board", id);
+        let path = await ws.pathOf("board", id);
         // (listed from another device, its content not here: boards' contents don't sync (board/journal.ts sync.on false),
         // so it won't arrive, and the page says so, not that it's on its way (William's M9 (g)); nothing to show or
         // write; said, with the way back to the files, Edit not offered; nothing here holds the page (DEV sync bug #4))
-        const entry = path ? await ws.stat(path).catch(() => undefined) : undefined;
+        let entry = path ? await ws.stat(path).catch(() => undefined) : undefined;
+        // (in Cloud, listed here without its contents: fetched; else said, with the way back to the files)
+        if (path && entry?.remote && entry.cloud) {
+          const listed = entry;
+          // (by its identity from here on: it may have been renamed meanwhile, and another made at its old name)
+          try {
+            await ws.fetched(entry);
+            path = await ws.pathOf("board", id);
+            entry = path ? await ws.stat(path) : undefined;
+            if (!path) throw new Error("it was deleted meanwhile");
+          } catch (e) {
+            const why = e instanceof Error ? e : new Error(String(e));
+            blockBoard(why, `**This board couldn't be opened:** ${why.message}. Reload the page to try again.`, "This board couldn't be opened.");
+            return { doc: { ...blankBoard((listed as { mode?: string }).mode ?? "python"), title: splitExt(nameOf(listed.path))[0] }, original: null, notice: `**This board couldn't be opened:** ${why.message}. Reload the page to try again.` };
+          }
+        }
         if (path && entry?.remote) {
           const why = "**This board was made on another device.** Boards don't sync yet, so its content isn't in this browser and it can't be opened here. Open it on the device that made it.";
           blockBoard(new Error(`${path}'s content isn't in this browser: boards don't sync yet`), why, "This board was made on another device. Boards don't sync yet.");

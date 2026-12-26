@@ -28,7 +28,7 @@
 import type { Workspace, Entry } from "./api";
 import { CloudClient, CloudError } from "./cloud-client";
 import type { Repo } from "./cloud-core";
-import { VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
+import { EVERY, VolumeSync, type BaseStore, type SyncState } from "./cloud-volume";
 import { mergeBoth } from "./merge-both";
 import { Feed } from "./my-files-feed";
 import { ReadBack } from "./my-files-read";
@@ -44,6 +44,9 @@ import { bindHere, contentHere, finishMove, otherSync, sayInstead, type FinishRe
 import { accountHash } from "../sync-protocol/protocol";
 
 export const MY_FILES = {
+  /** a file this browser hasn't got is listed only, and comes when it is opened (VolumeOptions.listOnly). Off until a run,
+   *  a search and an export know of such files too */
+  listOnly: false,
   /** others' changes looked for this often while the page is visible and the feed isn't up; what failed, or waits, tried
    *  again this often in any case */
   pullMs: 30_000,
@@ -159,6 +162,10 @@ export type MyFilesView = {
   nameTaken?: string[];
   /** …those of which both versions can't be kept side by side, for the path leaves no room for a copy's name */
   tooLong?: string[];
+  /** folders with more files than are listed here (`EVERY`: all of them, perhaps) */
+  over?: string[];
+  /** listed here, and their contents nowhere any more */
+  lost?: string[];
   /** whether this tab is the one that syncs */
   holder: boolean;
   /** the status line's words */
@@ -221,7 +228,7 @@ const LOCKED: Record<Need, string> = {
 };
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong">): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "nameTaken" | "tooLong" | "over" | "lost">): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -230,7 +237,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
     case "other-account": s = "this browser holds another account's My files: nothing is synced for you here"; break;
     case "other-sync": s = !v.other?.on ? "not synced" : v.other.otherAccount ? "synced with another account" : "synced by the notebook page"; break;
     case "locked": s = `${v.need ? LOCKED[v.need] : "not syncing yet"}${waiting ? ` · ${waiting}` : ""}`; break;
-    case "offline": s = `offline · ${waiting || "everything is saved in this browser"}`; break;
+    case "offline": s = `offline · ${waiting || "every change is saved in this browser"}`; break;
     case "syncing": s = v.pending > 0 ? `saving ${plural(v.pending, "change")} to Cloud…` : "checking Cloud…"; break;
     case "waiting": s = waiting; break;
     case "saved": s = "saved"; break;
@@ -243,6 +250,9 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
   if (v.unread?.length) s += ` · only in Cloud, can't be opened here: ${v.unread.length === 1 ? nameOf(v.unread[0]) : plural(v.unread.length, "file")}`;
   if (v.nameTaken?.length) s += ` · not synced, something else has the name (rename one): ${v.nameTaken.length === 1 ? nameOf(v.nameTaken[0]) : plural(v.nameTaken.length, "file")}`;
   if (v.tooLong?.length) s += ` · not synced, Cloud has another version and the path is too long to keep both (rename or move it): ${v.tooLong.length === 1 ? nameOf(v.tooLong[0]) : plural(v.tooLong.length, "file")}`;
+  if (v.lost?.length) s += ` · couldn't be found in Cloud any more: ${v.lost.length === 1 ? nameOf(v.lost[0]) : plural(v.lost.length, "file")}`;
+  // (nothing is lost, nor sent over: a folder this large is a host's to show)
+  if (v.over?.length) s += ` · too many files to list them all here (open it on a host): ${v.over.length === 1 && v.over[0] !== EVERY ? nameOf(v.over[0]) || "My files" : v.over.includes(EVERY) ? "My files" : plural(v.over.length, "folder")}`;
   return s;
 }
 
@@ -782,7 +792,7 @@ export class MyFiles {
       return r;
     };
     // (without a store of its own given, VolumeSync's: the page's, and what it agreed in memory where storage is denied)
-    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
+    const sync = new VolumeSync(files, { vid, client: this.client, device: this.h.device, merge: mergeBoth, listOnly: MY_FILES.listOnly, ...(repo ? { repo } : {}), ...(this.h.store ? { store: this.h.store } : {}), ...(this.h.hooks ? { hooks: this.h.hooks } : {}) });
     const read = new ReadBack({ sync, files, client: this.client, store: this.store, open: async () => (await this.h.keys.open(vid)).repo });
     return { sync, files, read };
   }
@@ -1004,7 +1014,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
+      this.set({ state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, ...(hv?.quota ? { quota: true } : { quota: undefined }) });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1027,7 +1037,7 @@ export class MyFiles {
         else this.told = null;
         if (s.conflicts.length) this.addConflicts(s.conflicts);
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.unread, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long });
+        this.set({ state: "saved", message: undefined, quota: undefined, unread: s.unread, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);

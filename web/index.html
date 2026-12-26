@@ -3256,7 +3256,20 @@ const openNew = (name, mode, codes, here = false, guard = null, intent = null) =
 // (one of Sagebrush's own notebooks, made here from its bundled examples: permissions.js's "host")
 const openHostMade = (name, mode, codes) => openDocument({ name, mode, cells: codes.map(asCell) }, false, "host");
 /** `intent`: an automatic open's (awaitArrival), given to open() through either branch. */
+let askedFor = 0;
 async function openId(id, guard = null, intent = null) {
+  const is = await openIdHere(id, guard, intent);
+  if (!is?.fetch) return is;
+  // (in Cloud, listed here without its contents: they are fetched, and then it is opened as if asked for just then. Nothing
+  // waits for that, and another notebook opened or asked for meanwhile is the one)
+  const n = ++askedFor, me = navIntent(), still = () => n === askedFor && me.attach === attachSeq && me.current();
+  try { await is.fetch(); } catch (err) { if (still()) sayNotLeft(err); return false; }
+  if (!still()) return true;
+  try { return await openId(id, guard, intent ?? me); }
+  catch (e) { if (e?.navWon && !intent) return true; throw e; }
+}
+/** …or, if its contents have to be fetched first, `{ fetch }`. */
+async function openIdHere(id, guard, intent) {
   const end = await navLease();
   try {
     // (it waited while what it asks for went to Trash: not opened, said, with Restore and open)
@@ -3270,6 +3283,10 @@ async function openId(id, guard = null, intent = null) {
     // (the LaTeX editor has this page, web/latex/page.ts: a notebook opened from it (its files, their menus, an
     // upload) opens by its URL, never loaded unseen under the editor; a build without the editor drops this line)
     if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && globalThis.__sbTexOpen?.(id)) return true;
+    // (until its entry says that its contents are here, no record of it is opened: one could be of a fetch cut short)
+    const w = ws ?? (await wsNow().catch(() => null)), at = w && !w.closed ? await w.pathOf("notebook", id).catch(() => undefined) : undefined;
+    const e = at ? await w.stat(at).catch(() => undefined) : undefined;
+    if (e?.remote && e.cloud) return { fetch: () => w.fetched(e) };
     const doc = await idb(db, "notebooks", "readonly", (st) => st.get(id));
     // (tests: the read done, the store not made yet)
     await shareTest.afterRead?.(id);

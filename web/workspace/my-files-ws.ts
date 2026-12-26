@@ -25,7 +25,7 @@
 import type { Workspace, Entry } from "./api";
 import type { Bytes } from "./cloud-core";
 import type { Files, BaseStore } from "./cloud-volume";
-import { sha256 } from "./cloud-volume";
+import { EVERY, sha256 } from "./cloud-volume";
 import { asRead, changed, codeOf, dropEmpty, makeAt } from "./cloud-volume-ws";
 import { FIRST_REV, newIdent } from "./ident";
 import { tokenOf, type Mark } from "./cloud-marks";
@@ -89,6 +89,10 @@ export interface Copy {
   wipe(files: Map<string, string>): Promise<number>;
 }
 
+/** The text the record `c` of a document goes to the volume as. */
+export const docText = (kind: Entry["kind"], c: unknown): Uint8Array =>
+  enc.encode(kind === "notebook" ? toIpynb(c as Parameters<typeof toIpynb>[0]) : canonical(((c as { doc?: BoardDoc }).doc ?? c) as BoardDoc));
+
 export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const { workspace, generation } = ws.identity;
   const store: BaseStore | null = o.store ?? (typeof localStorage === "undefined" ? null : { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
@@ -119,9 +123,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       if (typeof c === "string") return enc.encode(c);
       throw new Error(`${e.path}: its bytes aren't here`);
     }
-    if (e.kind === "notebook") return enc.encode(toIpynb(c as Parameters<typeof toIpynb>[0]));
-    if (e.kind === "board") return enc.encode(canonical(((c as { doc?: BoardDoc }).doc ?? c) as BoardDoc));
-    return null;
+    return e.kind === "folder" ? null : docText(e.kind, c);
   };
   // (an entry's SHA-256 as the volume should see it: an alias's remote one for a document only pulled; null when its
   //  contents aren't in this browser)
@@ -143,7 +145,14 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       }
       if (e.kind !== "file") docSha.set(k, { entry: e.updated, rev, at: now, sha: s, saves: nth });
     }
-    const rel = relOf(e.path), a = rel === null ? undefined : load<Aliases>("aliases")[rel];
+    return asPulled(relOf(e.path), e, s);
+  };
+  // (a document's text here has SHA-256 `s`: what the bytes it came from had, if it is still only what was pulled. Fetched
+  //  by any page (contents.ts install), its mark says so until the sync takes the mark off)
+  const asPulled = (rel: string | null, e: Pick<Entry, "cloud">, s: string): string => {
+    if (rel === null) return s;
+    const m = e.cloud, a = load<Aliases>("aliases")[rel];
+    if (m?.sha !== undefined && m.as === s && m.vid === o.scope && m.at === rel && !m.out) return m.sha;
     return a && a.local === s ? a.remote : s;
   };
   // (the entries here whose path isn't in NFC, by the path that is: usually none)
@@ -172,10 +181,9 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     return true;
   };
   // (a document's text as the volume should see it, from a read of it: an alias's remote SHA-256 for one only pulled)
-  const docShaOf = async (rel: string, kind: Entry["kind"], content: unknown) => {
-    const text = enc.encode(kind === "notebook" ? toIpynb(content as Parameters<typeof toIpynb>[0]) : canonical(content as BoardDoc));
-    const s = await sha256(text), al = load<Aliases>("aliases")[rel.normalize("NFC")];
-    return al && al.local === s ? al.remote : s;
+  const docShaOf = async (rel: string, e: Entry, content: unknown) => {
+    const text = enc.encode(e.kind === "notebook" ? toIpynb(content as Parameters<typeof toIpynb>[0]) : canonical(content as BoardDoc));
+    return asPulled(rel.normalize("NFC"), e, await sha256(text));
   };
   // (whether the file `e` is the account's, and its contents this browser's to give: read afresh)
   const mine = async (e: Entry) => (!e.remote || away(e) !== undefined) && (await owned([e]))(e);
@@ -186,10 +194,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const still = async (rel: string, e: Entry, expect: string | null | undefined): Promise<(ReturnType<typeof asRead> & { rev?: number }) | null> => {
     if (e.remote) return expect === undefined || (await shaOf(e)) === expect ? asRead(e) : null;
     if (e.kind === "file") return expect === undefined || (e.missing ? null : await shaOf(e)) === expect ? { ...asRead(e), rev: e.rev ?? 0 } : null;
-    const r = await ws.read(e.path).catch((x) => { if (changed(x)) return null; throw x; });
+    const r = await ws.read(e.path, { here: true }).catch((x) => { if (changed(x)) return null; throw x; });
     here();
     if (!r || r.entry.kind !== e.kind || r.entry.ref !== e.ref || r.entry.created !== e.created) return null;
-    return expect === undefined || (await docShaOf(rel, e.kind, r.content)) === expect ? { ...asRead(e), rev: r.rev } : null;
+    return expect === undefined || (await docShaOf(rel, r.entry, r.content)) === expect ? { ...asRead(e), rev: r.rev } : null;
   };
   // (`f`, false if it was refused for the file is another, or another revision, now)
   const unless = (f: Promise<unknown>) => f.then(() => true, (x) => { if (changed(x)) return false; throw x; });
@@ -225,20 +233,34 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       const C = await ws.cloudFiles(), l = files.map((f) => ({ ...f, path: at(f.path.normalize("NFC")) })), out = await C.place(ws, o.scope, l);
       // (nothing seen there, and refused: an empty folder may have the name, or a folder of its path be another's)
       for (const [i, f] of l.entries()) {
-        if (out[i] || f.now !== null || !(await parents(files[i].path))) continue;
+        if (out[i] || f.now !== null) continue;
+        try { if (!(await parents(files[i].path))) continue; }
+        catch (x) {
+          if (codeOf(x) !== "limit") throw x;
+          out[i] = (x as { current?: { folderFull?: string } }).current?.folderFull === undefined ? "all" : "full";
+          continue;
+        }
         const x = await ws.stat(f.path);
         if (x && (x.kind !== "folder" || !(await dropEmpty(ws, x)))) continue;
-        out[i] = (await makeAt(ws, f.path, async () => { [out[i]] = await C.place(ws, o.scope, [f]); if (!out[i]) throw Object.assign(new Error(`${f.path} is taken`), { code: "exists" }); })) && out[i];
+        out[i] = (await makeAt(ws, f.path, async () => { [out[i]] = await C.place(ws, o.scope, [f]); if (!out[i]) throw Object.assign(new Error(`${f.path} is taken`), { code: "exists" }); })) ? out[i] : false;
       }
       return out;
     },
+    async full(folder) { return (await ws.cloudFiles()).isFull(ws, folder === EVERY ? null : folder ? at(folder) : "/"); },
     async mark(changes) {
       here();
       // (contents fetched for a file that was listed here are the account's, as those a pull writes are: said before the
       //  mark that says so goes)
       // (by its identity: it may have been moved since it was listed)
-      const took = new Set(changes.filter((c) => !c.mark && c.was.mark.sha !== undefined).map((c) => c.was.id));
-      if (took.size && o.adopt) for (const e of await ws.list("/", { recursive: true, trash: true })) if (took.has(identOf(e)) && !e.remote) await o.adopt(e);
+      const took = new Map(changes.filter((c) => !c.mark && c.was.mark.sha !== undefined).map((c) => [c.was.id, c.was.mark]));
+      if (took.size) for (const e of await ws.list("/", { recursive: true, trash: true })) {
+        const m = took.get(identOf(e));
+        if (!m || e.remote) continue;
+        await o.adopt?.(e);
+        // (a document's two SHA-256s are this copy's to know from now on)
+        const p = relOf(e.path);
+        if (p !== null && m.as !== undefined && p === m.at) { const a = load<Aliases>("aliases"); a[p] = { local: m.as, remote: m.sha! }; save("aliases", a); }
+      }
       return (await ws.cloudFiles()).mark(ws, changes);
     },
     async sha(rel) {
@@ -299,6 +321,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         const s = await sha256(b), a = load<Aliases>("aliases"), k = rel.normalize("NFC");
         docSha.set(identOf(e), { entry: e.updated, rev: `${c!.rev ?? ""} ${c!.updated ?? ""}`, at: Date.now(), sha: s });
         if (a[k]?.local === s) { delete a[k]; save("aliases", a); }
+        const m = e.cloud;
+        if (m?.sha !== undefined && m.as === s) await (await ws.cloudFiles()).mark(ws, [{ was: { id: identOf(e), path: e.path, trashed: false, mark: m }, mark: { ...m, as: undefined } }]);
       }
       return b;
     },
