@@ -248,6 +248,17 @@ pub fn eval(f: Fun, args: Vec<Expr>) -> Expr {
                 return num(Num::fl(f64::NAN, f64::NAN, k.to_complex()));
             }
         }
+        // (factorial's poles, by the argument's parent as Sage: the unsigned infinity over CC and CDF, NaN over RDF;
+        // over RR gamma_plus's +infinity at -1 and NaN below)
+        if let (Fun::Factorial, (x, y)) = (&f, v[0]) {
+            if y == 0.0 && x < 0.0 && x.floor() == x && x.is_finite() {
+                match k {
+                    crate::num::Fk::CC | crate::num::Fk::CDF => return constant(Const::UnsignedInfinity),
+                    crate::num::Fk::RDF => return num(Num::fl(f64::NAN, 0.0, k)),
+                    crate::num::Fk::RR => {}
+                }
+            }
+        }
         if let Some((re, im)) = field_eval(&f, &v) {
             let r = Num::fl(re, im, k);
             // (a real part below the normal doubles that is one of them all the same: arctanh(2^1023))
@@ -1187,7 +1198,35 @@ fn gamma_plus(x: f64, s: i64) -> Option<f64> {
     let at = |j: i64| z.add(&Ball::from_i64(j), u64::MAX);
     let g = sagebrush_ball::lgamma(&at(n), WP)?.exp(WP)?;
     let below = (0..n).fold(Ball::from_i64(1), |p, j| p.mul(&at(j), WP));
-    Some(g.mul(&below.recip(WP)?, WP).to_f64_approx())
+    Some(nearest_double(&g.mul(&below.recip(WP)?, WP)))
+}
+
+/// The midpoint of b as a double, rounded once: to the nearest one, half to even, with fewer bits below 2^-1022.
+/// (to_f64_approx cuts to 60 bits first, so 1 value in 250 was the neighbour of the nearest double.)
+fn nearest_double(b: &sagebrush_ball::Ball) -> f64 {
+    let (m, e) = b.mid();
+    let (a, bits) = (m.abs(), m.bits() as i64);
+    let keep = (bits + e + 1074).min(53);
+    if m.is_zero() || keep < 0 {
+        return if m.is_negative() { -0.0 } else { 0.0 };
+    }
+    let cut = (bits - keep).max(0);
+    let mut q = &a >> cut as u64;
+    if cut > 0 {
+        let (rest, half) = (&a - (&q << cut as u64), BigInt::one() << (cut - 1) as u64);
+        if rest > half || rest == half && (&q & BigInt::one()).is_one() {
+            q += BigInt::one();
+        }
+    }
+    // q <= 2^53 and 2^k are doubles, and so is their product, or it is past the largest one
+    let k = e + cut;
+    let two_k = match k {
+        1024.. => f64::INFINITY,
+        -1022.. => f64::from_bits(((k + 1023) as u64) << 52),
+        _ => f64::from_bits(1 << (k + 1074)),
+    };
+    let r = q.to_f64().unwrap_or(f64::INFINITY) * two_k;
+    if m.is_negative() { -r } else { r }
 }
 
 /// The gamma function for the binomial coefficients (Lanczos, g = 7, n = 9: about 15 digits, and huge numbers at the
@@ -1408,11 +1447,38 @@ mod tests {
             (-118.815, 2.9543995132833713e-194, -2.486554318295982e-196),
             (-106.49, 2.9613602011751825e-169, -2.780881022795739e-171),
             (-80.564, 3.03162048620281e-118, -3.762996482551525e-120),
+            // (rounded twice, by way of 60 bits, these are the neighbours of the nearest double)
+            (9.402645312669506, 906088.5508930938, 96365.28027619985),
+            (156.06736220016666, 1.0500646869641516e+276, 6.728278559724579e+273),
+            (72.44665331144049, 4.154510334516873e+104, 5.7345786790965665e+102),
+            (-1.9052259016646023, -11.113844231486548, 5.8333472276312985),
+            (115.0, 2.925093693493016e+188, 2.5435597334721877e+186),
         ] {
             assert_eq!((f(x), g(x)), (a, b), "{x}");
         }
         assert_eq!((f(1e-20), f(1e-310), g(1e-310)), (1.0, 1.0, INF));
         assert!(f(-200.5) == 0.0 && f(-200.5).is_sign_positive() && f(-201.5) == 0.0 && f(-201.5).is_sign_negative());
+    }
+
+    #[test]
+    fn a_ball_is_rounded_once() {
+        use sagebrush_ball::Ball;
+        let r = |m: BigInt, e: i64| nearest_double(&Ball::exact(m, e));
+        let two = |k: u64| BigInt::one() << k;
+        let one = BigInt::one;
+        // halves to even, and a bit far below a half decides it
+        assert_eq!(r(two(53) + one(), -53), 1.0);
+        assert_eq!(r(two(54) + BigInt::from(6), -54), 1.0 + 2.0 * f64::EPSILON);
+        assert_eq!(r(two(153) + two(100) + one(), -153), 1.0 + f64::EPSILON);
+        assert_eq!(r(-(two(153) + two(100) + one()), -153), -1.0 - f64::EPSILON);
+        assert_eq!(r(two(153) + two(100) - one(), -153), 1.0);
+        // the least doubles, and the largest
+        let least = f64::from_bits(1);
+        assert_eq!((r(one(), -1074), r(one(), -1075), r(BigInt::from(3), -1076), r(one(), -1076)), (least, 0.0, least, 0.0));
+        assert_eq!(r(BigInt::from(3), -1075), 2.0 * least);
+        assert!(r(-one(), -1080).is_sign_negative() && r(BigInt::zero(), 0) == 0.0);
+        assert_eq!(r(two(54) - one(), 970), f64::INFINITY);
+        assert_eq!((r(two(53) - one(), 971), r(one(), 1023), r(one(), 1024)), (f64::from_bits(0x7fef_ffff_ffff_ffff), 2f64.powi(1023), f64::INFINITY));
     }
 
     #[test]
