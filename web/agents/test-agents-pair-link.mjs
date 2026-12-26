@@ -1,8 +1,8 @@
 // ci: web-hosts.1 order=54 runner=bun chrome
-// A host's pairing link opened in a browser that never chose the Agents page's next UI (page/ui-flag.ts), in headless
-// Chromium against the assembled host (host/src/main.ts): the next UI from its first paint, asking to pair; the host
-// shown once paired; the next time too. ?ui=classic in the link's own address: the classic page. Which links do that: a table
-// of them, for each of the three that decide it.
+// A host's pairing link opened in a browser that had asked for the old Agents page (?ui=old, page/ui-flag.ts; "classic"
+// here), in headless Chromium against the assembled host (host/src/main.ts): the new page from its first paint, asking to
+// pair; the host shown once paired; the next time too. ?ui=old in the link's own address: the old page. Which links do that:
+// a table of them, for each of the three that decide it.
 // And somebody at work in the classic page, words typed a second before (a message not sent, a Markdown file, a script,
 // a notebook), who opens the link in that tab, or in another: all of it is there in the next UI, and in the tab left open.
 // A sign-out in another tab: the host's name goes from the classic page's word of the pairing.
@@ -70,23 +70,26 @@ try {
   };
   const isNext = `document.body.classList.contains("ui-next")`, asked = `!!document.querySelector("dialog[open] .sb-yes")`, side = `document.querySelector("#threads").innerText`;
   const PLAIN = "/agents/?speed=20";
-  /** This browser as on a first visit, at the classic page. */
+  /** This browser with nothing in it but that the classic page was asked for, at it. */
   const fresh = async (T) => {
     await T.send("Page.navigate", { url: `${origin}/agents/no-such-page` });
     await T.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
     await T.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-    await T.ev(`(sessionStorage.clear(), true)`);
+    await T.ev(`(sessionStorage.clear(), localStorage.setItem("sb-ui", "classic"), true)`);
     await T.go(PLAIN);
   };
   const A = await newTab();
 
-  // ---- nothing chosen before
+  // ---- the classic page asked for before
   {
     const early = `[window.__sbFirst?.next === true, performance.getEntriesByName("sb-chats-early").length]`;
     await fresh(A);
-    ok("PL-before", !(await A.ev(isNext)), "nothing chosen: the classic page");
-    await A.go(`${PLAIN}&ui=classic${link()}`);
-    ok("PL-classic", !(await A.ev(isNext)) && (await A.ev(early)).join() === "false,0" && (await A.ev(`localStorage.getItem("sb-ui")`)) === null, "?ui=classic in the link's own address: the classic page", await A.ev(early));
+    ok("PL-before", !(await A.ev(isNext)), "asked for before: the classic page");
+    for (const ui of ["old", "classic"]) {
+      await A.ev(`(localStorage.removeItem("sb-ui"), true)`);
+      await A.go(`${PLAIN}&ui=${ui}${link()}`);
+      ok("PL-classic", !(await A.ev(isNext)) && (await A.ev(early)).join() === "false,0" && (await A.ev(`localStorage.getItem("sb-ui")`)) === "classic", `?ui=${ui} in the link's own address: the classic page`, await A.ev(early));
+    }
     await fresh(A);
     await A.go(`/agents/${link()}`);
     ok("PL-next", (await A.seen(asked)) && (await A.ev(isNext)), "a pairing link: the next UI, asking to pair", await A.ev(`document.body.className`));
@@ -164,7 +167,7 @@ try {
     ok("PL-same-tab-gone", !/pair=/.test(await A.ev(`location.href`)), "…the link out of the address");
     await A.click("dialog[open] .sb-yes");
     ok("PL-same-tab-paired", (await A.seen(`!!document.querySelector(${J(NEXT)})`)) && /Paired with lab box/.test(await A.ev(`document.querySelector("dialog[open]").innerText`)), "paired: it says where the host is", await A.ev(`document.querySelector("dialog[open]")?.innerText`));
-    ok("PL-same-tab-next-load", (await A.ev(`localStorage.getItem("sb-ui")`)) === "next", "…and this browser's next load is the next UI, whatever is pressed");
+    ok("PL-same-tab-next-load", (await A.ev(`localStorage.getItem("sb-ui")`)) === null, "…and this browser's next load is the next UI, whatever is pressed");
     const was = new Set((await targets()).map((t) => t.id));
     await A.front();
     const [x, y] = await A.ev(`(() => { const r = document.querySelector(${J(NEXT)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -268,15 +271,15 @@ try {
     const by3 = { "chats-early.js": [], "first-paint.js": [], "ui-flag.ts": [] }, kept = [];
     await fresh(A);
     for (const [i, [yes, what, rest]] of LINKS.entries()) {
-      await A.ev(`(localStorage.removeItem("sb-ui"), window.wasHere = true)`);
+      await A.ev(`(localStorage.setItem("sb-ui", "classic"), window.wasHere = true)`);
       await A.open(`${PLAIN}&n=${i}${rest}`);
       await A.until(`!window.wasHere && document.readyState === "complete" && !!document.querySelector("#editor .mb") && /ui-(next|classic)/.test(document.body.className)`);
       const [early, first, flag, ui] = await A.ev(`[performance.getEntriesByName("sb-chats-early").length === 1, window.__sbFirst.next, ${isNext}, localStorage.getItem("sb-ui")]`);
       for (const [who, said] of [["chats-early.js", early], ["first-paint.js", first], ["ui-flag.ts", flag]]) if (said !== yes) by3[who].push([what, said]);
-      if (ui !== (yes ? "next" : null)) kept.push([what, ui]);
+      if (ui !== (yes ? null : "classic")) kept.push([what, ui]);
     }
     for (const [who, wrong] of Object.entries(by3)) ok(`PL-links-${who}`, wrong.length === 0, `${LINKS.length} links: the next UI for those that can pair, no other (${who})`, wrong);
-    ok("PL-links-kept", kept.length === 0, "…and remembered for those alone", kept);
+    ok("PL-links-kept", kept.length === 0, "…and the classic page forgotten for those alone", kept);
   }
   ok("PL-errors", A.exceptions.length === 0, "no errors on the page", A.exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
