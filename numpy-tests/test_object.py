@@ -1,7 +1,6 @@
 # The object dtype (dtype=object): creation, printing, indexing, the
 # comparisons, sort, unique, astype and the shape operations, as NumPy's.
-# Arithmetic and the other ufuncs on object arrays aren't in Sagebrush's
-# numpy yet: test/numpy-object.test.ts checks that they refuse.
+# (Arithmetic, ufuncs and reductions: test_object_arithmetic.py.)
 import numpy as np
 
 
