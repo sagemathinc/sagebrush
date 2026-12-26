@@ -5310,7 +5310,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const more = async (k) => {
     for (let i = 0; i < k; i++) {
       n++;
-      const a = await s.ask(batch(doc, 1, [[n, pid(1000 + n, "clientS000"), n > 1 ? [pid(999 + n, "clientS000")] : [], "s" + n]], n === 1 ? { kind: "board" } : {}));
+      const a = await resendExpired(() => s.ask(batch(doc, 1, [[n, pid(1000 + n, "clientS000"), n > 1 ? [pid(999 + n, "clientS000")] : [], "s" + n]], n === 1 ? { kind: "board" } : {})));
       ok(a?.batch?.seq === n, `2b-7: (batch ${n})` + (a?.batch?.seq === n ? "" : ": " + JSON.stringify(a).slice(0, 300)));
     }
   };
@@ -5319,7 +5319,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     ok([200, 201].includes((await put(st, b)).status), `2b-7: (the snapshot blob "${text}" uploaded)`);
     return { sha256: sha(b), bytes: b.length };
   };
-  const snap = (at_seq, b) => s.ask({ t: "snapshot", doc, at_seq, ...b });
+  // (sent again when it outlived the tests' 1 s pin on a slow machine: such a refusal changes nothing)
+  const snap = (at_seq, b) => resendExpired(() => s.ask({ t: "snapshot", doc, at_seq, ...b }));
   // (the cadence's residuals, exactly: each batch's body here is "s<n>", so the bytes since the latest are known; the
   // hour's is bounded by the two requests' windows: everyMs - (t3 - t0) <= retry_after_ms <= everyMs - (t2 - t1), with
   // [t0, t1] the latest registration's request and [t2, t3] the refusal's)
