@@ -3,6 +3,7 @@
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
+import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
@@ -168,7 +169,7 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
     if (e.key === "Escape") { e.preventDefault(); shut(); }
   });
   dlg.addEventListener("cancel", (e) => { if (e.target === dlg && !mayClose()) e.preventDefault(); });
-  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  dlg.addEventListener("close", () => { dlg.remove(); focusBack(() => opts.returnFocus); });
   (opts.parent ?? document.body).append(dlg);
   return dlg;
 }
@@ -376,19 +377,18 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
   // (whichever read, one that fails outright is "none", hidden, as any other error is: never an uncaught rejection)
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
-  let late = false;
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
-    late = a.state !== "none" && (await outdated(a.state === "in" ? a.id : null, asked).catch(() => false));
-    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
-    if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
-    else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
+    // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was.
+    //  An answer that is out of date is neither written nor shown: asked again)
+    const id = a.state === "in" ? a.id : null;
+    if (a.state !== "none" && (await outdated(id, asked).catch(() => false))) a = await askSite();
+    else if (a.state !== "none") await setSignedInHere(id, asked).catch(() => {});
     if (!gone) draw(a);
     if (a.state !== "none") void followLock(true);
     return a;
   });
-  // (whose the hosts are goes by no answer that is out of date: askSite)
-  void askOwner(askSite, ready.then((a) => (late ? askSite() : a)));
+  void askOwner(askSite, ready);
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
