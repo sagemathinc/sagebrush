@@ -316,10 +316,10 @@ try {
       await mouse(key(`archived ${at}`));
       ok("G-page-only", /Change it under Every host/.test(more) && there.join() === "false,false,true" && await seen(`/in Memory on the page, under Every host, not on one host/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && !H1.memory.get(all.id).archived, "a note for every host, listed under one as this browser has none: it isn't changed there, and that is said", [more, there, await text(D)]);
       // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not
-      //  that it's they who are here. So nothing of theirs is in it)
-      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await openMem(); await sleep(500);
-      const shut = await ev(`!document.querySelector("${Q.trim()}")`) && !/Releases need/.test(await text(D));
-      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1", "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await text(D)]);
+      //  that it's they who are here. So Memory is shut, and nobody is asked)
+      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(2000);
+      const shut = await ev(`document.querySelector("#side-memory").hidden && !document.querySelector("dialog.win") && !document.querySelector("${Q.trim()}")`);
+      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1", "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await ev(`document.body.innerText.slice(0, 600)`)]);
     }
     await signIn(back); await load();
     if (back === "acct-1") {
