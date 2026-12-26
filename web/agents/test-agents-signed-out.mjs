@@ -4,7 +4,8 @@
 // the host's chats are nowhere in it, in any tab nor in one opened then, its connections are closed, and nothing is
 // deleted; what was typed and not sent is there to copy; no answer from the site hides nothing; the same account has all
 // of it back with no new pairing, another one's sign-in deletes it; the button takes it out of the browser, asking first;
-// and a page with something of its own running stays.
+// and a page with something of its own running stays. The notes and the board for all their agents are as the chats are, also
+// with no host paired.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-signed-out.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
@@ -59,7 +60,18 @@ const tab = async (name = "") => {
   P.say = async (t) => { await P.type(t); for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 }); };
   return P;
 };
-const kept = (P) => P.ev(`(async () => ({ hosts: JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length, lists: /first words/.test(localStorage.getItem("sb-host-chat-lists-v1") ?? ""), dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => /host-(chats|device)/.test(n)).length }))()`);
+// (the database of this browser's keys also has the one that the notes for every agent are signed with, which whoever is
+//  signed in next gets anew, with no host paired: `signs`; it counts in `dbs` for the device's own key)
+const kept = (P) => P.ev(`(async () => {
+  const names = (await indexedDB.databases()).map((d) => d.name).filter((n) => /host-(chats|device)/.test(n));
+  let own = false, signs = null;
+  if (names.some((n) => /host-device/.test(n))) await new Promise((r) => {
+    const q = indexedDB.open(names.find((n) => /host-device/.test(n)));
+    q.onupgradeneeded = () => q.transaction.abort(); q.onerror = r;
+    q.onsuccess = () => { const db = q.result, c = db.transaction("keys").objectStore("keys").openCursor(); c.onerror = () => { db.close(); r(); }; c.onsuccess = () => { const at = c.result; if (!at) { db.close(); return r(); } if (at.key === "p256-sign") signs = at.value.made; else own = true; at.continue(); }; };
+  });
+  return { hosts: JSON.parse(localStorage.getItem("sb-hosts-v1") ?? "[]").length, lists: /first words/.test(localStorage.getItem("sb-host-chat-lists-v1") ?? ""), dbs: names.filter((n) => /host-chats/.test(n)).length + (own ? 1 : 0), signs };
+})()`);
 const SIDE = `document.querySelector("#threads").innerText`, LOG = `document.querySelector("#log").innerText`;
 const pair = async (P) => {
   await P.go(`&n=${Math.random()}#${H.transport.pairing().query}`);
@@ -213,13 +225,14 @@ try {
   who = "acct-1";
   ok(await pair(P), "(paired again)", said);
   ok(await seen(P, `/first words/.test(${SIDE})`), "(the chat there again)", said);
+  const { signs } = await kept(P);
   who = null; await P.look(); await seen(P, HID, 6000);
   who = "acct-2";
   await R.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__shown = false;` });
   await R.go("&home");
   await sleep(2500);
   const o = await kept(R);
-  ok(o.hosts === 0 && !o.lists && o.dbs === 0 && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and deleted", { o, shown: await R.ev("window.__shown") });
+  ok(o.hosts === 0 && !o.lists && o.dbs === 0 && (signs === null || o.signs !== signs) && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and deleted", { o, signs, shown: await R.ev("window.__shown") });
 
   // ---- one account after another, and no page saw anybody signed out between
   who = "acct-1";
@@ -241,6 +254,61 @@ try {
   await sleep(1000);
   ok(k2.hosts === 0 && !k2.lists && k2.dbs === 0 && H.transport.connections() === 0 && !(await P.ev(`/first words|for Ada/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…its pairing, chats and unsent text are deleted, and no connection is open", { k2, open: H.transport.connections() });
   ok(await P.ev("window.__same === true"), "…with no load of the page");
+  // ---- the notes and the board for all of the person's agents, which this browser has itself, with no computer paired
+  who = "acct-1";
+  const MEM = `document.querySelector("dialog.win")`, WORDS = `/zebras at noon/.test(${ALL})`, W = (k) => `dialog.win [data-key^="${k}"]`;
+  const mouse = async (T, q) => { await seen(T, `!!document.querySelector(${JSON.stringify(q)}) && !document.querySelector(${JSON.stringify(q)}).disabled`); const [x, y] = await T.ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+  const count = (T) => T.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return 0; return await new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(-1); }); })()`);
+  const memory = async (T) => { await T.ev(`(${MEM}?.close(), document.querySelector("#side-memory").click(), true)`); return await seen(T, `!!${MEM}`, 5000); };
+  const N = await tab("N");
+  const note = async () => {
+    await N.go("&new=1"); await seen(N, `/[?&]chat=[^&]/.test(location.search)`);
+    await N.say("say hello"); await seen(N, `!!document.querySelector("#log .user .remember-msg")`);
+    await mouse(N, "#log .user .remember-msg"); await seen(N, `!!document.querySelector('${W("line new")}')`);
+    await N.ev(`(() => { const i = document.querySelector('${W("line new")}'); i.focus(); i.select(); return true; })()`);
+    await N.send("Input.insertText", { text: "Feed the zebras at noon" }); await mouse(N, W("keep new"));
+  };
+  await note();
+  ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0 && (await kept(N)).hosts === 0, "(no computer paired, and a note kept for every agent)", said);
+  const n3 = N.loads, held = await count(N);
+  who = null;
+  await N.look();
+  ok(await seen(N, `document.readyState === "complete" && !!document.querySelector(".sbacct-in") && !${MEM} && document.querySelector("#side-memory").hidden`, 8000) && N.loads > n3, "signed out: the page loads again, the Memory window is closed and its row gone", { said, loads: N.loads - n3 });
+  await memory(N); await sleep(2000);
+  ok(!(await N.ev(WORDS)) && await count(N) === held, "…the notes are shown nowhere, not in a Memory window opened then, and nothing is deleted", [await count(N), held, await N.ev(`${MEM}?.innerText`)]);
+  who = "acct-1";
+  await N.go("&home"); await memory(N);
+  ok(await seen(N, WORDS, 10_000), "…the same account signed in again has them", said);
+  // (a page that would lose something by loading again: it stays)
+  await N.ev(`(window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
+  who = null; const n4 = N.loads;
+  await P.go("&home"); await sleep(600); await N.send("Page.bringToFront");
+  ok(await seen(N, `!${WORDS} && !${MEM} && document.querySelector("#side-memory").hidden`, 6000), "noticed in another tab: gone here too", said);
+  ok(N.loads === n4, "(and it hasn't loaded again)", N.loads - n4);
+  who = "acct-1";
+  await P.go("&home"); await seen(N, `document.readyState === "complete" && !document.querySelector("#side-memory").hidden`, 10_000); await memory(N);
+  ok(await seen(N, WORDS, 10_000), "…and there again once somebody is signed in", { said, loads: N.loads - n4 });
+  who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
+  who = "acct-2"; await N.go("&home"); await memory(N); await sleep(2000);
+  ok(!(await N.ev(WORDS)) && await count(N) === 0, "another account signs in: never shown to it, and deleted", [await count(N)]);
+  // (a page that stays, and another tab in which somebody else signs in, whose turn to delete what was the last one's comes
+  //  seconds after it has said so: another page has the turn)
+  who = "acct-1"; await note();
+  ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0, "(a note of the first one's again)", said);
+  await N.ev(`(window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
+  const n5 = N.loads;
+  who = null; await P.go("&home"); await N.send("Page.bringToFront"); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
+  ok(await R.ev(`new Promise((r) => { void navigator.locks.request("sb-hosts-owner", () => { r(true); return new Promise((f) => { window.__free = f; }); }); })`), "(another page has the turn)");
+  await N.ev(`(window.__saw = 0, setInterval(() => { if (${WORDS}) window.__saw++; }, 30), true)`);
+  who = "acct-2"; await P.go("&home");
+  await seen(P, `!!localStorage.getItem("sagebrush-signed-in")`, 3000);
+  for (let i = 0; i < 4; i++) { await memory(N); await sleep(700); }
+  const early = { saw: await N.ev("window.__saw"), n: await count(N) };
+  await R.ev(`(window.__free(), true)`);
+  let left; for (let i = 0; i < 100 && (left = await count(N)); i++) await sleep(100);
+  await memory(N); await sleep(1500);
+  ok(early.saw === 0 && early.n > 0 && left === 0 && await N.ev("window.__saw") === 0 && N.loads === n5, "in a page that stays, another account signs in in another tab, and its turn comes late: nothing of the one before is shown meanwhile, nor after", { early, left, saw: await N.ev("window.__saw"), loads: N.loads - n5 });
+  ok(!N.errors.length, "(no page exceptions there)", N.errors.slice(0, 3));
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }

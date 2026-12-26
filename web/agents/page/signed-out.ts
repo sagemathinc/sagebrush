@@ -14,12 +14,13 @@ import { readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
 import { olderThanKnown, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import { accountHash } from "../../sync-protocol/protocol";
-import { askOwner, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
+import { askOwner, copyHidden, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, onlyHere, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
 import { hushToasts } from "./dom";
 import { copyText } from "./render";
 import { flushDrafts } from "./drafts";
+import { hasGlobal, reopenGlobal, shutGlobal } from "./global";
 import { flush } from "./kept-files";
 import { keepAnswers } from "./questions";
 import { unsentSaid, wordsFor } from "./unsent";
@@ -86,7 +87,11 @@ function keepTyped() {
   text.set([...(draftOf && its(draftOf) && editor.value.trim() ? [draftOf] : []), ...answers]);
 }
 async function remove(b: HTMLButtonElement) {
-  if (!confirm(`Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${unsent()}`)) return;
+  b.disabled = true;
+  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your notes and board posts. Any that are only here are deleted too.";
+  b.disabled = false;
+  if (!b.isConnected || !hostsHidden()) return;
+  if (!confirm(`Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
   text.set([]);
@@ -118,17 +123,22 @@ function draw() {
 }
 
 let hid = false, readAt = 0;
+/** Something of an account's is out of sight here: the computers and their chats, or the notes and the board for all its
+ *  agents, which this browser has with no computer paired too. */
+const hidden = () => hostsHidden() || copyHidden();
 /** Who is signed in here has changed, in this tab or another. */
 function follow() {
   // (a sign-out chosen here forgets the computers itself, and loads the page: a moment later it's known to be one)
   setTimeout(() => {
-    const now = hostsHidden();
+    const now = hidden();
     if (now === hid || signingOut()) return;
     hid = now;
-    if (!now) { text.set([]); draw(); ourHosts(); return; }
-    keepTyped();
-    closeAll();
-    const any = letGoOfHosts();
+    if (!now) { text.set([]); draw(); ourHosts(); reopenGlobal(); return; }
+    const had = hasGlobal();
+    // (what was typed first: it goes with the chats)
+    if (had || hostsHidden()) { keepTyped(); closeAll(); }
+    shutGlobal();
+    const any = letGoOfHosts() || had;
     draw();
     if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) { location.reload(); return; }
     // (the account's place in the side says so too, whoever asked; not again and again where the answers go back and forth)
@@ -142,12 +152,12 @@ function follow() {
 export function watchSignedOut(again: () => void) {
   if (!uiNext()) return;
   reread = again;
-  hid = hostsHidden();
+  hid = hidden();
   if (!hid) text.set([]);
   draw();
   addEventListener(SIGNED_IN_EVENT, follow);
   addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) follow(); });
-  addEventListener(HOSTS_FORGOTTEN, () => { hid = hostsHidden(); text.set([]); draw(); });
+  addEventListener(HOSTS_FORGOTTEN, () => { hid = hidden(); text.set([]); draw(); });
   // (also in a tab in the background)
   onNotAdmitted.add(() => void ask(SOON_MS, true));
   addEventListener("focus", () => void ask(SOON_MS));
