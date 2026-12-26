@@ -524,24 +524,39 @@ def _plain_warnings(code, text):
     return "".join(out) + text[at:]
 
 
+# a statement that does nothing but ask for help, without its spaces, so that the page is all it prints: ?topic, ??topic,
+# or help() of names and values (no call among them but c()'s); print() of it is taken off first
+_ATOM = r"""[^()\[\]{}"'`]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`"""
+ASKS_HELP = re.compile(r"""(?:[\w.]+)?\?{1,2}(?:[\w.]+:::?)?(?:[\w.]+|"[^"]*"|'[^']*'|`[^`]*`)"""
+                       r"|(?:utils::)?(?:help|help\.search|example|demo)\((?:%s|(?<=[(,=])c\((?:%s)*\))*\)" % (_ATOM, _ATOM))
+
+
+def _asks_help(tokens):
+    if tokens[:2] == ["print", "("] and tokens[-1] == ")":
+        tokens = tokens[2:-1]
+    return ASKS_HELP.fullmatch("".join(tokens)) is not None
+
+
 def _help_last(code):
-    """Whether the program's last expression is what asks for help."""
+    """Whether nothing the program prints can stand after or between its help pages: from the first statement that names a
+    help function on, each does nothing but ask for help."""
     depth, statements = 0, [[]]
     for m in TOKEN.finditer(_code_of(code)):
         t = m.group(0)
         depth += (t in ("(", "[", "{")) - (t in (")", "]", "}"))
         if depth == 0 and t in ("\n", ";"):
             statements.append([])
-        else:
+        elif t.strip():
             statements[-1].append(t)
-    last = [x for x in statements if any(t.strip() for t in x)][-1:]
-    return bool(last) and any(t in HELP_CALLS for t in last[0])
+    statements = [x for x in statements if x]
+    first = next((k for k, x in enumerate(statements) if any(t in HELP_CALLS for t in x)), None)
+    return first is not None and all(_asks_help(x) for x in statements[first:])
 
 
 def plain_pages(output):
     """output with each help page it shows as one line, its topic and package, and the list ??topic finds as one line
-    too.  Their end can't be told from what the program prints next, so each runs to the next one or to the end: help()
-    comes last in a case (_help_last).  A search finds vignettes, demos and pages: one line for all."""
+    too.  Their end can't be told from what the program prints next, so each runs to the next one or to the end: nothing
+    but help may be asked for after the first in a case (_help_last).  A search finds vignettes, demos and pages: one line for all."""
     heads = list(HELP_PAGE.finditer(output))
     if not heads:
         return output
