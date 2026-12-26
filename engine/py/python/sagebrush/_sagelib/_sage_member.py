@@ -270,7 +270,7 @@ def polynomial_member(R, x, B=None):
         theirs, ours = _names(P), _names(R)
         if not (theirs <= ours or ours <= theirs):
             return False  # (a constant of QQ['y'] equals no element of QQ['x'])
-        used = {str(v) for v in x.variables()} if hasattr(x, "variables") else theirs if x.degree() > 0 else set()
+        used = {str(v) for v in x.variables()} if _is_a(x, _SEVERAL) else theirs if x.degree() > 0 else set()
         return used <= ours and _all_in(x.coefficients() or [x.constant_coefficient()], B)
     if getattr(parent_of(x), "_symbolic_ring", False):
         if x in B:
