@@ -1924,6 +1924,37 @@ test("plan: a stale ancestor comes first; the cell itself never does", async () 
   assert.deepEqual(await nb.r.plan(["c2"], ["c2"]), ["c1"], "the cell run isn't its own need, pending or not");
 });
 
+test("run's first: the cells that run before the one asked for, as many as do", async () => {
+  // (what reads a file, or an object changed in place, needs more than the names it reads say)
+  for (const [codes, asked, want] of [
+    [["a = 10", "z = 5", "b = a + 1", "print(b)"], "c3", ["c0", "c2"]],
+    [["d = 1 # w:F", "e = 2 # r:F", "print(e)"], "c2", ["c0", "c1"]],
+    [["x = []", "x.append(1)", "y = 3", "print(x)"], "c3", ["c0", "c1"]],
+    [["x = []", "x.append(1)", "x.append(2)"], "c1", ["c0"]],
+    [["q = 1"], "c0", []],
+  ] as [string[], string, string[]][]) {
+    const nb = notebook(codes, [], false, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    await nb.r.run(codes.map((_, i) => `c${i}`));
+    nb.r.restarted();
+    nb.log.length = 0;
+    const told: string[][] = [];
+    await nb.r.run([asked], { first: (ids) => told.push(ids) });
+    const ran = nb.log.filter((x) => /^c\d$/.test(x));
+    assert.deepEqual(told, [want], codes.join(" | "));
+    assert.deepEqual(ran.slice(0, ran.indexOf(asked)), want, "…and those are the ones that ran");
+  }
+});
+
+test("run's first: a run that asks nothing of it isn't told of an earlier one's", async () => {
+  const nb = notebook(["a = 1", "print(a)"]);
+  const told: string[][] = [];
+  await nb.r.run(["c1"], { pending: ["c0"], first: (ids) => told.push(ids) });
+  await nb.r.run(["c0"]);
+  assert.deepEqual(told, [["c0"]]);
+});
+
 test("plan: a name defined only below the cell isn't run first (a run from the top hasn't reached it)", async () => {
   const nb = notebook(["print(a)", "a = 1"]);
   assert.deepEqual(await nb.r.plan(["c0"], ["c0", "c1"]), []);
