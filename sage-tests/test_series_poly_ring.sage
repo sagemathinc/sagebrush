@@ -80,3 +80,18 @@ for v in (vector([Y, 1]), vector([Y/(Y + 1), t]), Y, t*Y + 1, 1/f):
 for S in (GF(2)[['x']], GF(3)[['x']], LaurentSeriesRing(GF(2), 'x'), GF(2)['x'], GF(3)['x'].fraction_field()):
     t = S.gen(); Y = S['y'].gen()
     print([show(lambda: f.discriminant()) for f in (Y^2 + t, Y^3 + t, Y^6 + t, Y^4 + t*Y^2 + 1, t*Y^2 + 1, Y^2 + Y + t)])
+# … over Laurent series one that isn't known to be nonzero is an error, with poles, finite precision and in a high degree too.
+for S in (LaurentSeriesRing(GF(2), 'x'), LaurentSeriesRing(GF(17), 'x')):
+    t = S.gen(); Y = S['y'].gen(); n = 18 if S.characteristic() == 2 else 17
+    print([show(lambda: f.discriminant()) for f in (Y^n + (t + O(t^3)), Y^n + 1/t, Y^n + O(t^3)*Y + t, Y^2 + 1/t, Y^2 + (t + O(t^3)), Y^2 + Y + 1/t)])
+for S in (GF(2)[['x']], LaurentSeriesRing(GF(2), 'x'), QQ[['x']], LaurentSeriesRing(QQ, 'x'), LaurentSeriesRing(ZZ, 'x')):
+    t = S.gen(); R = S['y']
+    print([show(lambda: f.discriminant()) for f in (R(0), R(1), R(t), R(t + O(t^2)))])
+# … and coefficients from a rational function field.
+for S in (PowerSeriesRing(GF(2)['z'].fraction_field(), 'x'), LaurentSeriesRing(GF(2)['z'].fraction_field(), 'x'), PowerSeriesRing(QQ['z'].fraction_field(), 'x')):
+    t = S.gen(); Y = S['y'].gen(); z = S(S.base_ring().gen())
+    print([show(e) for e in (lambda: (Y^2 + t).discriminant(), lambda: (Y^2 + z*Y + t).discriminant(), lambda: (Y^3 + z*Y + t).discriminant(), lambda: (Y^2 + z*t).resultant(Y + t), lambda: (z*Y^2 + t).resultant(Y^2 + z), lambda: (Y/z + t).resultant(Y^2))])
+# … and a resultant and a discriminant of a high degree with coefficients of finite precision.
+for S in (LaurentSeriesRing(GF(7), 'x'),):
+    t = S.gen(); Y = S['y'].gen()
+    print([show(e) for e in (lambda: (Y^17 + (t + O(t^3))).resultant(Y^16 + 1), lambda: (Y^17 + Y + (1 + t + O(t^2))).resultant(Y^17 + t), lambda: (Y^17 + Y + (t + O(t^2))).discriminant())])

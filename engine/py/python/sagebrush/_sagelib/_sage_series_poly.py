@@ -439,10 +439,10 @@ def _plain(c):
 
 
 def _exact(f):
-    """f over the polynomials of an exact field or ZZ, None where a coefficient is no polynomial."""
+    """f over the polynomials of a finite field, QQ or ZZ, None where a coefficient is no polynomial or for another ring."""
     S, y = f._ring._base, f._ring._name
     k = S._base
-    if y == S._name or any(c._prec is not None or c._v < 0 for c in f._c) or not (k is _poly.QQ or k is _poly.ZZ or k.characteristic() and k.is_field()):
+    if y == S._name or any(c._prec is not None or c._v < 0 for c in f._c) or not (k is _poly.QQ or k is _poly.ZZ or type(k).__name__ in ("IntegerModRing_", "FiniteField_ext") and k.is_field()):
         return None
     return _poly.PolynomialRing(_poly.PolynomialRing(k, S._name), y)([_plain(c) for c in f._c])
 
@@ -788,14 +788,25 @@ class _SeriesPolynomial(_TowerPolynomial):
 
             sage: t = GF(2)[['x']].gen(); Y = GF(2)[['x']]['y'].gen(); (Y^2 + t).discriminant(), (Y^3 + t).discriminant()
             (0, x^2)
+            sage: t = LaurentSeriesRing(GF(2), 'x').gen(); Y = t.parent()['y'].gen(); (Y^2 + Y + 1/t).discriminant()
+            1
+            sage: (Y^2 + 1/t).discriminant()
+            Traceback (most recent call last):
+            ...
+            ValueError: The Sylvester matrix is not defined for zero polynomials
         """
         S, n = self._ring._base, self._n - 1
-        if n < 1:
-            return S(0) if self else self._ring(0)
+        if n < 0:
+            return self._ring(0)
+        d = self.derivative()
+        if S._laurent and not d:
+            # (no coefficient known to be nonzero)
+            raise ValueError("The Sylvester matrix is not defined for zero polynomials")
+        if n < 1 or not any(c or c._prec is not None for c in d._c):
+            return S(0)
         f = _exact(self)
         if f is not None:
-            # (derivative 0: Sage's 0 over power series, its ValueError over Laurent series)
-            return S(f.discriminant()) if S._laurent or f.derivative() else S(0)
+            return S(f.discriminant())
         _admit((2 * n) ** 2, "The discriminant of a polynomial")
         zero, f = S(0), self._c[:self._n][::-1]
         g = [c * (n - i) for i, c in enumerate(f[:-1])]
