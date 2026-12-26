@@ -6799,6 +6799,9 @@ _CAT_SLOT_BYTES = 6 * _FIELD_REF_BYTES
 # 96 MB live). A loop of cat:= whose results are saved goes on filling the
 # heap after the reading, so it leaves these last megabytes free.
 _CAT_RESERVE = 4 << 20
+# What an element that a growing cat:= converts takes, kept in the result:
+# 280 to 490 bytes measured in GF(4), GF(3^10) and GF(2^20), 60 in GF(p).
+_CAT_MADE_BYTES = 512
 _cat_credit = None
 
 
@@ -6827,20 +6830,25 @@ def _admit_field_cat(n, replacing=None, made=0):
     if _cat_credit is not None:
         twice, left, last, saved = _cat_credit
         growth = replacing and replacing == last and n > last
-        charge = (n - last) * _COLLECT_COST if growth else need + made * _COLLECT_COST
+        # (a cat:= that promotes the field makes the old entries again)
+        if growth:
+            charge = max((n - last) * _COLLECT_COST, made * _CAT_MADE_BYTES)
+        else:
+            charge = need if replacing is None else need + made * _CAT_MADE_BYTES
         if need <= twice and charge + reserve <= left:
             _cat_credit = twice, left - charge, last_n, saved if growth else None
             return
     free = _heap_admit(need + reserve, what)
     if free is not None:
-        # A replacing cat keeps the result itself. Its peak includes
-        # one set of slots for a copy, charged by _own only if saved.
-        # The elements made stay too. Only half of the space above the
-        # reserve is given out: saved copies were measured to take up to
-        # twice their charge, and the next reading, one for each half
-        # used, sees what they took.
-        spare = free - need - _CAT_RESERVE
-        left = _CAT_RESERVE + (spare // 2 if spare > 0 else spare) + last_n * _FIELD_REF_BYTES - made * _COLLECT_COST
+        left = free - need
+        if replacing is not None:
+            # A replacing cat keeps the result itself. Its peak includes
+            # one set of slots for a copy, charged by _own only if saved.
+            # The elements made stay too. Only half of the space above the
+            # reserve is given out: saved copies were measured to take up to
+            # twice their charge, and the next reading, one for each half
+            # used, sees what they took.
+            left = _CAT_RESERVE + (left - _CAT_RESERVE) // 2 + n * _FIELD_REF_BYTES - made * _CAT_MADE_BYTES
         _cat_credit = 2 * need, left, last_n, None
 
 

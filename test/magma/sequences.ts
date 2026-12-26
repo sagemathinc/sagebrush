@@ -105,18 +105,25 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
-test("finite field cat:= whose first entries are converted, saved 110 times at 128 MiB, completes or refuses in words", () => {
+function convertedCopies(rounds: number, heap: number, first: string, step: string) {
   const { spawnSync } = require("node:child_process");
-  // The 49000 elements made stay in the heap, and the saved copies take more than their slots' charge: with credit for
-  // neither, the process ended after 90 copies.
-  const src = `F := GF(4); history := [* *]; S := [F|1];
-for i in [1..110] do if i eq 1 then S cat:= [1..49000]; else S cat:= [i]; end if; history[i] := S; end for;
+  const src = `F := GF(4); K := GF(16); a := F.1; history := [* *]; ${first}
+for i in [1..${rounds}] do ${step} history[i] := S; end for;
 print #history, "continued";\n`;
-  const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
   const out = r.stdout.trim().replace(/\s+/g, " ");
-  if (out !== "110 continued") assert.match(out, /Runtime error: Not enough memory for this computation\. A concatenation of 49\d\d\d finite field entries needs about .* \d+ continued$/);
-});
+  if (out === `${rounds} continued`) return;
+  assert.match(out, /^>> .* Runtime error: Not enough memory for this computation\. A concatenation of \d+ finite field entries needs about .* \d+ continued$/);
+}
+
+// The elements made stay in the heap, and the saved copies take more than their slots' charge: with credit for neither,
+// the process ended after 90 copies.
+test("finite field cat:= whose first entries are converted, saved 110 times at 128 MiB, completes or refuses in words", () =>
+  convertedCopies(110, 128, "S := [F|1];", "if i eq 1 then S cat:= [1..49000]; else S cat:= [i]; end if;"));
+// S cat:= [K.1] makes all the entries again, in K. Charged for the one that S grows by, the process ended after 30 or 40.
+test("finite field cat:= promoting the field, saved 100 times at 96 MiB, completes or refuses in words", () =>
+  convertedCopies(100, 96, "S := [F|a : j in [1..24000]];", "S cat:= [i]; S cat:= [K.1];"));
 
 test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
