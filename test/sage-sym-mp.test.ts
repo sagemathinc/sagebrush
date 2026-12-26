@@ -32,17 +32,18 @@ test("ComplexField(p) numbers in symbolic expressions: parity with ComplexNumber
 // among them, are values now: sage-tests/test_sym_complexfield.sage.)
 test("RealField(p) numbers in symbolic expressions: complex, infinite and undefined values refused", () => {
   const cases = [
-    "arcsin(SR(R(2)))", "arccos(SR(R(-3)))", "tanh(SR(R('inf')))", "exp(SR(R('-inf')))", "gamma(SR(R(0)))", "factorial(SR(R(-2)))",
+    "arcsin(SR(R(2)))", "arccos(SR(R(-3)))", "tanh(SR(R('inf')))", "exp(SR(R('-inf')))", "gamma(SR(R(0)))",
     "exp(SR(R(10)**40))", "exp(SR(-R(2)**70))", "gamma(SR(ComplexField(100)(1, 2)))", "arcsin(SR(ComplexField(100)(1, 2)))",
     "SR(ComplexField(100)(1, 2))**(10**6)", "exp(SR(ComplexField(100)(10**40, 1)))",
   ];
   const src = ["R = RealField(100)", "for s in " + JSON.stringify(cases) + ":", "    try:", "        print(s, eval(s))",
-    "    except NotImplementedError as _err:", "        print(s, 'refused:', _err)", "print(arcsin(SR(R('nan'))))"].join("\n");
+    "    except NotImplementedError as _err:", "        print(s, 'refused:', _err)", "print(arcsin(SR(R('nan'))))", "print(factorial(SR(R(-2))))"].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
   const lines = out.trim().split("\n");
-  assert.equal(lines.length, cases.length + 1, out);
+  assert.equal(lines.length, cases.length + 2, out);
   cases.forEach((c, i) => assert.ok(lines[i].startsWith(c + " refused: ") && / is not available in sagebrush yet$/.test(lines[i]), lines[i]));
   assert.equal(lines[cases.length], "arcsin(NaN)");
+  assert.equal(lines[cases.length + 1], "NaN");  // (a pole: Sage 10.10's value)
 });
 
 // The inverse hyperbolic functions off their real domain, at a pole and at an infinity: Sage 10.10's values.

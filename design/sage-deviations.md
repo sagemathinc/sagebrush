@@ -1025,8 +1025,6 @@ Sagebrush gives the answer that can be proved, and Sage 10.10 gives an error, an
 | `bool(QQbar(2).sqrt() < pi + I)` | `False` | `True` | By real part, then imaginary part, as Sage orders `QQbar(1+I)` and `pi + I`; in Sage neither `<` nor `>` holds for an irrational number |
 | `bool((-1)^(1/3) < QQbar(2))` | `True` | `False` | A nonreal constant that isn't such a sum has no order here, as `sqrt(-2)` and `sqrt(2) + sqrt(3)*I` in both |
 | `EllipticCurve('960d1').rank_bounds()` | `(0, 2)` | `(0, 0)` | The rank is 0 in both; ours is the tighter true bound |
-| `Partitions(1, min_length=2).first()` | `[-1]` | `StopIteration` | The set is empty in both (`cardinality()` is 0) |
-| `Partitions(1, min_length=2).an_element()` | `[-2, 1]` | `EmptySetError` | The same set |
 | `IntegerListsLex(3, min_part=1, length=2)([3/2, 3/2])` | `[3/2, 3/2]` | `TypeError` | The elements are lists of integers |
 | `A = matrix(SR, 1, 1); A[:,:] = [['2asin(x)']]; A[0,0].subs(x=1)` | `2*asin(1)` | `pi` | $\arcsin 1 = \pi/2$ |
 | `numerical_integral(math.sqrt, 0, 1)[0]` | `0.0`, after printed error messages | `0.66666666972...` | $\int_0^1 \sqrt{t}\,dt = 2/3$; Sage gives this too for `lambda t: math.sqrt(t)` |
@@ -1127,6 +1125,26 @@ a `TypeError` in both.
 |---|---|---|
 | `len(srange(x*(x + 1), 4*x^2 + 4*x, x^2 + x))` | `TypeError` | `3` |
 | `srange(0, x)` | `TypeError` | `TypeError` |
+
+Pinned by `test/sage-deviations.test.ts`.
+
+## Ranges: no number before the end is lost, and list and iterator agree
+
+A range has the numbers start + k step before its end, and the end itself if a step comes within the tolerance (1/100000 step) of
+it. The count is exact, also where the end is as far past a number as the tolerance is wide. `[a,b..c]` and the iterator
+`(a,b..c)` give the same numbers.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `srange(0, 1.00001)` | `[0.000000000000000]` | `[0.000000000000000, 1.00000000000000]` |
+| `srange(0, 1.1, endpoint_tolerance=0.1)` | `[0.000000000000000]` | `[0.000000000000000, 1.00000000000000]` |
+| `list(ellipsis_iter(1, Ellipsis, 5, 9))` | `[1, 2, 3, 4, 5]` | `[1, 2, 3, 4, 5, 9]` |
+| `list(ellipsis_iter(1, 2, 3))` | `[1, 2]` | `[1, 2, 3]` |
+| `list(ellipsis_iter(2, Ellipsis, 2, Ellipsis, 4))` | `[2, 2, 3, 4]` | `[2, 3, 4]` |
+| `ellipsis_range(1, 2, oo)` | `[A positive finite number, A positive finite number, +Infinity]` | `[1, 2, +Infinity]` |
+| `ellipsis_range(1.0, Ellipsis, 3, 'x')` | `[1.00000000000000, 2.00000000000000, 3, 'x']` | `[1.00000000000000, 2.00000000000000, 3.00000000000000, 'x']` |
+| `ellipsis_range(QQbar(1/2), Ellipsis, 3)` | `ValueError` | `[1/2, 3/2, 5/2]` |
+| `ellipsis_range(1, Ellipsis, None)` | `[0, 1]` | `TypeError` |
 
 Pinned by `test/sage-deviations.test.ts`.
 
