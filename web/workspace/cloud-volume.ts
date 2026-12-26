@@ -688,6 +688,24 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
   };
 }
 
+/** `fetch`, the small objects and small parts of large ones that it brought kept, those used longest ago let go of beyond
+ *  `max` bytes. The core keeps nothing from one file to the next, and the next one's folders and pack are mostly the same. */
+export function keepParts(fetch: Fetch, max = 8 << 20): Fetch & { clear(): void } {
+  const kept = new Map<string, Bytes>();
+  let held = 0;
+  const drop = (k: string) => { held -= kept.get(k)?.length ?? 0; kept.delete(k); };
+  const get = async (key: string, range?: { start: number; end: number }) => {
+    const k = range ? `${key}#${range.start}-${range.end}` : key, b = kept.get(k) ?? (await fetch(key, range));
+    if (b.length > max / 8) return b;
+    drop(k);
+    kept.set(k, b);
+    held += b.length;
+    for (const x of kept.keys()) { if (held <= max) break; drop(x); }
+    return b.slice();
+  };
+  return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+}
+
 export type VolumeOptions = {
   vid: string;
   client: CloudClient;
@@ -725,6 +743,8 @@ export class VolumeSync {
   private unwatch: (() => void) | null = null;
   private repo: Repo | null;
   private kept = new Map<string, Bytes>();
+  /** the small packs, and parts of large ones, that this look at the volume has read */
+  private parts: ReturnType<typeof keepParts>;
   /** the files left only in the volume for being unreadable here were tried again: once by this page (a newer one may take them) */
   private retried = false;
 
@@ -734,7 +754,7 @@ export class VolumeSync {
     this.repo = o.repo ?? null;
     // (the index files and snapshots read are kept while HEAD names them: each is what its name says, for good, and a
     //  look at a volume nothing changed in asks for its HEAD only, however many pushes it has had)
-    const fetch = volumeFetch(o.client, o.vid);
+    const fetch = (this.parts = keepParts(volumeFetch(o.client, o.vid)));
     this.fetch = async (key, range) => {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
       const b = this.kept.get(key) ?? (await fetch(key));
@@ -990,6 +1010,7 @@ export class VolumeSync {
     await repo.loadIndex(head.index, this.fetch);
     const headSnap: Snapshot | null = head.snapshot ? await repo.snapshot(head.snapshot, this.fetch) : null;
     const headNames = new Set([...head.index.map((id) => `index/${id}`), `snapshots/${head.snapshot}`]);
+    this.parts.clear();
     for (const k of this.kept.keys()) if (!headNames.has(k)) this.kept.delete(k);
     const journal = this.journal;
     let base = this.loadBase();
