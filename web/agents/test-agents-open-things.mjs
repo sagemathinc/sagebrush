@@ -136,8 +136,8 @@ try {
   await W.press(`[...document.querySelectorAll("#threads [data-thread]")][0]`);
   await W.seen(`!document.body.classList.contains("file-main")`);
   await W.act();
-  ok("OT-board", await W.has(/Whiteboards\s+Untitled board\s+in Files/) && JS(await W.buttons(/Untitled board/)) === JS(["Open"]), "a whiteboard open in Files is listed, by its name", await W.body());
-  await W.in(/Untitled board/, "Open");
+  ok("OT-board", await W.has(/Whiteboards\s+Untitled\s+in Files/) && JS(await W.buttons(/Untitled/)) === JS(["Open"]), "a whiteboard open in Files is listed, by its name", await W.body());
+  await W.in(/Untitled/, "Open");
   ok("OT-board-open", await W.seen(`document.body.classList.contains("file-main") && !!document.querySelector("#artifacts .board-frame")?.offsetParent`), "Open shows it there");
   // (its tab closed)
   await W.press(`document.querySelector("#artifacts [data-close]")`);

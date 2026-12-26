@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +56,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -93,7 +94,7 @@ try {
   const dlg = `document.querySelector("dialog.host-chat-dlg[open]")`;
   const row = (label) => ev(`(() => { const s = [...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("select"); return s && { on: s.selectedOptions[0].textContent, all: [...s.options].map((o) => o.textContent) }; })()`);
   const set = (label, v) => ev(`(() => { const s = [...${dlg}.querySelectorAll("label.hcs-row")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).querySelector("select"); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
-  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Done").click(), true)`);
+  const done = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Save").click(), true)`);
   const open = async () => { await click("#who"); await until(`!!${dlg}`, 5000); };
   ok("HU-claude", await seen(`/Claude Code · Opus 5\\.6 · medium/.test(${who})`), "a new chat with nothing chosen: the header says the model and thinking level it will run on", await header());
   await open();

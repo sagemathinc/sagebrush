@@ -1,7 +1,7 @@
 // The verbs of the host's Claude Code and Codex sign-ins (agents/accounts.ts), for the person's clients; a peer host
 // can't call them, and no agent has a tool for them.
 //   accounts.list {}                  -> {agents: [{agent, name, installed, managed, accounts: [{id, key, signedIn, who?, removable, inUse}]}]}
-//   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices: [as device.list]}
+//   host.facts {}                     -> {agents: [as accounts.list, each and each sign-in with asking?, unknown?], devices: [as device.list], ends: true}
 //                                       all a host's own window shows, at once: the sign-ins as last heard (asking: not
 //                                       yet), asked again behind the answer. accounts.list waits for the programs
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
@@ -38,7 +38,7 @@ export function registerAccountVerbs(t: VerbTable, accounts: Pick<AccountChoice,
     }
   };
   t.register({ name: "accounts.list", params: (raw) => (only(raw), {}), handler: () => told("the list", async () => ({ agents: await accounts.list() })) });
-  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("the host's facts", async () => ({ agents: accounts.now(), devices: devices(ctx) })) });
+  t.register({ name: "host.facts", params: (raw) => (only(raw), {}), handler: (_p, ctx) => told("the host's facts", async () => ({ agents: accounts.now(), devices: devices(ctx), ends: true })) });
   t.register({
     name: "accounts.add",
     params: (raw) => { const o = only(raw, "agent", "name"); return { agent: agentOf(o), name: str(o, "name", { max: 100, def: "" }) }; },

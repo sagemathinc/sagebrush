@@ -497,7 +497,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const box = (usage, ...before) => {
     const th = newThread("ub", "T"); let n = 0;
     for (const e of [{ type: "turn_started" }, { type: "turn_info", model: "claude-opus-5-6", effort: "medium" }, ...before, { type: "turn_usage", ...usage }]) apply(th, { seq: ++n, turn_id: "b", ...e }, 1000);
-    return (end = "completed") => { apply(th, { seq: ++n, turn_id: "b", type: "turn_finished", outcome: end }, 9000); return turnNode(th, th.entries.at(-1), next).innerHTML; };
+    return (end = "completed", by) => { apply(th, { seq: ++n, turn_id: "b", type: "turn_finished", outcome: end }, 9000); if (by) th.entries.at(-1).cut = { by }; return turnNode(th, th.entries.at(-1), next).innerHTML; };
   };
   const usage = { input_tokens: 1200, output_tokens: 90, cache_read_tokens: 5000, cache_write_tokens: 30 };
   const OPUS = { model: "claude-opus-5-6", effort: "medium", input_tokens: 1000, output_tokens: 80, cache_read_tokens: 5000, cache_write_tokens: 30, thinking_tokens: 40, cost_usd: 0.4 }, SUB = { model: "claude-haiku-5-5", by: "subagent", input_tokens: 200, output_tokens: 10, thinking_tokens: 0, cost_usd: 0.0213 };
@@ -521,6 +521,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/\|\$0\.0012, as its provider charged\.\|/.test(open), "…an open model: what its provider charged", open);
   const cut = box({ usage, models: [OPUS] })("interrupted");
   check(/<div class="status">Interrupted<\/div>/.test(cut) && /6,320 tokens/.test(cut) && /its last request may count more/.test(words(cut)), "a turn that was stopped shows what it used too", cut);
+  const theirs = box({ usage, models: [OPUS] })("interrupted", "person");
+  check(/<div class="status">You stopped this turn<\/div>/.test(theirs) && /6,320 tokens/.test(theirs), "…and one on a host that the person stopped", theirs);
   const evil = box({ usage, models: [{ model: HOSTILE, input_tokens: 5, cost_usd: 1 }], paid: HOSTILE }, { type: "turn_info", model: HOSTILE })();
   check(!bad(evil) && !/subscription|key/.test(words(evil)), "…and nothing an agent sends is markup in it", words(evil));
 }

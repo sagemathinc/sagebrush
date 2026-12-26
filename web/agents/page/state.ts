@@ -85,14 +85,17 @@ export type HostAgents = {
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
   label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
+  /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
+   *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
+  follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): void;
+  /** whether what this browser kept of a host's chat is still being read */
+  keptUnread(id: string): boolean;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
-  /** a chat as this browser has it now (asks nothing of its host) */
-  here(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** every chat on a host, the last changed first */
   ids(): string[];
   /** the chats with a turn running, on the computers connected now */
-  running(): { id: string; title: string; agent: string; host: string }[];
+  running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
   /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
   retry(id: string, turn: string): Promise<void>;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */

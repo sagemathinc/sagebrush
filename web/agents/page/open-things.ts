@@ -1,9 +1,11 @@
 // What the person has open or running besides their agents' turns, for the Activity window (page/activity.ts): the
-// notebooks with a kernel started, in the pane or behind another chat; the terminals of each host; and the whiteboards open
+// notebooks with a kernel started, in the pane or behind another chat, and those each host runs that no page has open here
+// (their browser was closed, or it's another browser of the person's); the terminals of each host; and the whiteboards open
 // beside a chat or in Files. Each is shown where it is with Open; a notebook's cell is stopped there, its kernel shut down
-// and a terminal ended: one another of the person's browsers opened can be ended here, never looked into. The terminals
-// are asked of the hosts while the window is open; nothing of it is kept.
+// and a terminal ended: one another of the person's browsers opened can be ended here, never looked into. The notebooks and
+// terminals of the hosts are asked for while the window is open; nothing of it is kept.
 import { hostRecords } from "../../workspace/hostlink/hosts";
+import { locations } from "../../workspace/locations";
 import type { Thing } from "../activity/view";
 import type { Answer } from "../window/computers";
 import { leaveBoard } from "./board";
@@ -11,6 +13,7 @@ import { toast } from "./dom";
 import { FILES, fileMode, goHome, showChat } from "./home";
 import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
+import { openLocationFile } from "./location-file";
 import { closedOf, renderArtifacts, runningNotebooks } from "./pane";
 import { session, state } from "./session";
 import { hostAgents, setOpenArtifact } from "./state";
@@ -18,19 +21,21 @@ import { hostAgents, setOpenArtifact } from "./state";
 type Call = <T>(host: string, method: string, params?: unknown) => Promise<Answer<T>>;
 type Term = { id: string; run?: string; kind: string; since: number; attached: number; mine: boolean; device: string; folder?: string };
 const isTerm = (t: Term) => [t?.id, t?.kind, t?.device].every((x) => typeof x === "string") && [t.since, t.attached].every(Number.isFinite);
+type Kernel = { id: string; path: string; running: boolean };
 const last = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "/";
 /** how many one host is taken at its word for */
 const MOST = 100;
 
 export function openThings(o: { call: Call; changed: () => void }) {
-  const terms = new Map<string, (Term & { at: number })[]>(), homes = new Map<string, string>();
+  const terms = new Map<string, (Term & { at: number })[]>(), kernels = new Map<string, Kernel[]>(), homes = new Map<string, string>();
   let looks = 0;
   /** The hosts asked anew. One that can't be asked now, or is too old to say: nothing of it is listed. */
   async function look() {
     const n = ++looks;
     await Promise.all(hostRecords().map(async (r) => {
-      const t = await o.call<{ now?: number; terminals?: unknown }>(r.id, "term.list");
+      const [t, k] = await Promise.all([o.call<{ now?: number; terminals?: unknown }>(r.id, "term.list"), o.call<{ kernels?: unknown }>(r.id, "kernel.list")]);
       if (n !== looks) return;
+      kernels.set(r.id, "ok" in k && Array.isArray(k.ok.kernels) ? (k.ok.kernels as Kernel[]).filter((x) => typeof x?.id === "string" && typeof x.path === "string").slice(0, MOST) : []);
       // (by this browser's clock, and as it was said first: an answer a little slower doesn't move it)
       const had = terms.get(r.id) ?? [], late = "ok" in t && Number.isFinite(t.ok.now) ? Date.now() - t.ok.now! : 0;
       terms.set(r.id, "ok" in t && Array.isArray(t.ok.terminals) ? (t.ok.terminals as Term[]).filter(isTerm).slice(0, MOST).map((x) => ({ ...x, at: had.find((y) => y.id === x.id && y.device === x.device && y.since === x.since)?.at ?? x.since + late })) : []);
@@ -44,7 +49,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
   /** A path of the host's as Files has it, from its home folder; null outside it. */
   const inHome = (home: string | undefined, path: string) => (home === undefined ? null : path === home ? "/" : path.startsWith(`${home}/`) ? path.slice(home.length) : null);
 
-  const chatTitle = (id: string) => (id === FILES.id ? undefined : hostAgents?.about(id)?.title ?? state.threads.find((t) => t.id === id)?.title);
+  const chatTitle = (id: string) => (id === FILES.id ? undefined : hostAgents?.about(id)?.title ?? session.chat(id)?.title);
   const beside = (thread: string) => { const t = chatTitle(thread); return t ? { chat: t } : {}; };
   /** A tab beside a chat, or in Files: shown. */
   async function showTab(thread: string, id: string) {
@@ -58,12 +63,29 @@ export function openThings(o: { call: Call; changed: () => void }) {
   }
 
   type Entry = Thing & { show?: () => unknown; end?: () => Promise<string | null> };
-  const notebooks = (): Entry[] => runningNotebooks().map((m) => ({
-    key: `notebook ${m.key}`, kind: "Notebooks", title: m.title, on: m.running, words: `${m.running ? "Running" : "Idle"} in this browser`, ...beside(m.thread), open: true,
-    stop: m.running ? { label: "Stop", title: "Stops the running cell. Variables stay." } : { label: "Shut down", title: "Ends its kernel. Its variables are gone, the notebook stays." },
-    show: () => showTab(m.thread, m.id),
-    async end() { if (m.running) m.h.nb!.interrupt(); else m.h.nb!.stopKernel(); for (const f of hooks.notebooks) f(); return null; },
-  }));
+  const SHUT = { label: "Shut down", title: "Ends its kernel. Its variables are gone, the notebook stays." };
+  function notebooks(): Entry[] {
+    const mine = runningNotebooks(), known = new Set(mine.map((m) => m.kernel)), words = (on: boolean, host?: string) => `${on ? "Running" : "Idle"} ${host === undefined ? "in this browser" : `on ${host}`}`;
+    return [
+      ...mine.map((m): Entry => ({
+        key: `notebook ${m.key}`, kind: "Notebooks", title: m.title, on: m.running, words: words(m.running, m.host), ...beside(m.thread), open: true,
+        stop: m.running ? { label: "Stop", title: "Stops the running cell. Variables stay." } : SHUT,
+        show: () => showTab(m.thread, m.id),
+        async end() { if (m.running) m.h.nb!.interrupt(); else m.h.nb!.stopKernel(); for (const f of hooks.notebooks) f(); return null; },
+      })),
+      // (one no page here has: its kernel can only be ended, whichever browser started it)
+      ...hostRecords().flatMap((r) => (kernels.get(r.id) ?? []).filter((k) => !known.has(k.id)).map((k): Entry => ({
+        key: `kernel ${r.id}/${k.id}`, kind: "Notebooks", title: last(k.path), on: k.running, words: words(k.running, r.name), open: true, stop: SHUT,
+        async show() {
+          const loc = locations().find((l) => l.id === `machine:${r.id}`), path = loc ? inHome(await homeOf(r.id), k.path) : null;
+          if (!loc || !path) return void toast("That notebook can't be opened now: its host isn't connected.", 5000);
+          await goHome();
+          openLocationFile(loc, { path } as Parameters<typeof openLocationFile>[1]);
+        },
+        async end() { const a = await o.call(r.id, "kernel.stop", { id: k.id, any: true }); return "no" in a ? a.no : null; },
+      }))),
+    ];
+  }
   function terminals(): Entry[] {
     return hostRecords().flatMap((r) => (terms.get(r.id) ?? []).map((t): Entry => {
       const shell = t.id === "main", signIn = t.kind === "sign-in", folder = t.mine ? t.folder : undefined;
@@ -93,8 +115,9 @@ export function openThings(o: { call: Call; changed: () => void }) {
   return {
     look,
     list: (): Thing[] => all().map(({ show: _, end: __, ...t }) => t),
-    /** how many notebooks run a cell now; and whether there's anything at all */
-    running: () => notebooks().filter((x) => x.on).length,
+    /** how many of this page's notebooks run a cell now (a host's others are known only as the window looks); and whether
+     *  there's anything at all */
+    running: () => runningNotebooks().filter((x) => x.running).length,
     any: () => all().length > 0,
     open: (key: string) => void all().find((x) => x.key === key)?.show?.(),
     /** what went wrong, if anything did. `label`: the button's, as it was pressed: one that says something else by now (the
@@ -104,7 +127,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
       if (!x?.end) return "It isn't there any more.";
       if (x.stop?.label !== label) return label === "Stop" ? "It had stopped already." : "It runs a cell now, so it wasn't shut down.";
       const no = await x.end();
-      if (x.kind === "Terminals") await look();
+      if (/^(terminal|kernel) /.test(key)) await look();
       return no;
     },
   };

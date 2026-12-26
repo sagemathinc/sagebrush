@@ -163,7 +163,7 @@ try {
   ok("HC-script", decided().length === 0, "a script's click decides nothing", decided());
   reqs.push(reqOf("c2222bbbb", {}, { requester: lead, source: { ...lead, agent: "claude", model: null, effort: null, mode: "plan", folder: "/home/x/work", open: null }, handle: "lead-2", tags: ["ops"], sensors: null })); reqs[1].wider = []; changed();
   await until(`document.querySelectorAll(${JSON.stringify(card())}).length === 2`);
-  ok("HC-may-mode", await ev(`/May doPlan \\(plan\\)Folder/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent) && /Claude Code · may do: Plan ·/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent)`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
+  ok("HC-may-mode", await ev(`/May doPlan \\(plan\\)Folder/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent) && /Claude Code, Opus 5\\.6 · may do: Plan ·/.test(document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent)`), "a chat held back: its mode is in the facts", await ev(`document.querySelector(${JSON.stringify(card("c2222bbbb"))}).textContent`));
   {
     const q = no("c1111aaaa");
     await ev(`(document.querySelector(${JSON.stringify(q)}).scrollIntoView({ block: "center" }), true)`);
