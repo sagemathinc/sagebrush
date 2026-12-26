@@ -1144,8 +1144,9 @@ class _AllOf(_FiniteFamily):
     an_element = first
 
     def rank(self, x):
-        # (a search through every size ends only for a member)
-        if x not in self:
+        # (a search through every size ends only for a member, or for a
+        # composition or a permutation with the parts of one)
+        if (list(x) if isinstance(x, _Element) else x) not in self:
             raise ValueError("%s is not in %s" % (x, self))
         return super().rank(x)
 
@@ -2789,11 +2790,11 @@ def _symmetric_elements(group):
         one = group.identity()
         klein = (one,)
         if n == 4:
-            a = group([(1, 3), (2, 4)], check=False)
-            b = group([(1, 4), (2, 3)], check=False)
+            a, b = group._elt([2, 3, 0, 1]), group._elt([3, 2, 1, 0])
             klein = (one, a, b, a * b)
-        cycle = group((1, 3, 2) if n == 3 else (2, 3, 4), check=False)
-        for t in (one, group((n - 1, n), check=False)):
+        # (by position: the points can have any names)
+        cycle = group._elt([2, 0, 1] if n == 3 else [0, 2, 3, 1])
+        for t in (one, group._elt([*range(n - 2), n - 1, n - 2])):
             for r in (one, cycle, cycle * cycle):
                 for v in klein:
                     yield t * r * v
