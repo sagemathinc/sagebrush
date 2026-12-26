@@ -573,7 +573,7 @@ def _polar_power(z, a, b, w):
         if found is not None:
             return found
         places *= 2
-    raise NotSupported('a complex power whose angle is this close to an axis')
+    raise NotSupported('a complex power this close to an axis or to the middle of two numbers')
 
 
 def _times(z, w):

@@ -35,16 +35,28 @@ Round 15: the definition compares its two distances as differences of doubles, w
 Proved bound: half a unit in the last place **per part**, also for subnormal results; no intermediate overflow or underflow. Whole numbers of at
 most about 8,500 bits. Special values by a small table (BASIS.md); the sign of the zero in a zero divisor's imaginary part doesn't matter (D8).
 
+**The shorter way (P26)**, for parts that are 0 or between 1e-70 and 1e70 in size (z^2: 1e-130 and 1e130), so that nothing under- or overflows on the way.
+Every product p*q is a double plus its exact error, every sum too, so numerator and denominator are known as n + n', m + m', with n', m' summed in doubles: error below 2^-103 of
+T = |ac| + |bd|. With q = n/m rounded, r = n - q*m is exact, and the part is q + (r + n' - q*m')/m up to 2^-101 T/m: rounding of three operations on numbers below 2^-51 T/m,
+and the second-order terms. The bound used is 1e-29 T/m, more than 2^-97 T/m. The part is taken if q + (off - bound) and q + (off + bound), each rounded once, are the same double: rounding is
+monotone, so the exact value rounds to it too. Otherwise (an exact tie, or a value next to the middle of two doubles) the whole numbers decide. If w is real or imaginary each part is one quotient of two
+doubles, and one division rounds it once.
+
 ## 4. Complex powers
 * Whole exponent |n| <= 1024 while the numbers stay under 2^17 bits: repeated squaring **from the left**, in Gaussian whole numbers. Reason for the order: every extra
   product is by the short base, not by a long power. As nothing is rounded, the order cannot change the result. A negative exponent inverts last, exactly.
   One rounding per part (half a unit).
-* Every other finite power: exp(w log z) with 45 guard digits beyond the size of the exponent, in `decimal`; bases on an axis or diagonal
-  have the angle j*pi/4 kept as a fraction, so exact zeros stay exact. Near modulus 1 the logarithm comes from the exact e = x^2+y^2-1 by a series in e/(2+e):
-  cutting 1+e to the working digits first would lose e. Every single term is then right to its last working digits, and a sum that cancels is done again
-  with more digits. Error under 0.5 + 2^-60 units per part.
-* Infinite and NaN parts: exp(w log z) with annex G's special values (P16) for every exponent but 0 and 1; the logarithm of a finite base comes from the exact squared modulus (P22).
-* Largest exponent: |w| <= 2^25. Beyond, only results the angle can't influence (0; powers of +-1 and +-i with whole exponents).
+* Every other finite power: exp(w log z) in whole numbers, in units of 2^-P (P27). P is 160, and more for |w| > 2^30 by the bits its size uses up. Bases on an axis or diagonal have the angle j*pi/4, so with a real
+  exponent (or a base 1i, -1, -1i, whose logarithm has no real part) a turn by a whole number of right angles is seen, and exact zeros stay exact.
+  1. z is scaled by a power of two to a modulus between 1/2 and 1.42. l = log and angle of it as doubles, cut to units.
+  2. d = z / exp(l) - 1 is about 2^-52; l + d - d^2/2 has the error |d|^3/3. That is repeated until |d|^3 is below 2^10 units (once for P = 160).
+  3. exp(x + iy): x - k log 2 and y - t pi/2, a 128th of each, the series, seven squarings. Every step cuts by less than 2 units.
+  **Bound.** The series has n < P/7 + 5 terms, so for P < 8,000 its sum is off by less than 2^12 units, and by less than 2^20 after the squarings, which double an error each time and multiply it by the size, at most 1.42 in
+  all. The logarithm is off by less than 2^22 with step 2 and the multiple of log 2. The exponent of the result is off by |w| times that, and by the multiples of log 2 and pi/2 that are taken off, fewer than 2^11 (|w| + 1) of them.
+  In all less than 2^26 (|w| + 2) units, the bound used. Both ends are rounded once; if they are the same double, it is the result, else P is doubled; at 8,000 places it is refused (an exact tie, possible only below the normal range). Error half a unit per part.
+  A part beyond the doubles' range is infinite: the growth is held at P + 1200, where every part above the bound is too large already.
+* Infinite and NaN parts: exp(w log z) with annex G's special values (P16) for every exponent but 0 and 1; of the logarithm of a finite base the sign is enough, from the exact squared modulus (P22).
+* No largest exponent (P28).
 
 ## 5. %% and %/%
 The quotient is the floor of the exact quotient, the remainder x - y*floor(x/y), each rounded once (M98). The remainder takes one exact fmod() and at most one addition (M99); the quotient is read off the double x/y
@@ -79,5 +91,5 @@ A dim is read through `_extents`, which refuses anything but whole numbers.
 ## At the join
 - `lib/_rill/parts/rounding/joined.py` registers `round()` and `signif()`; the four operators come from `lib/_rill/operators.py`. `/` and `^` of plain real numbers are computed by `vector_ops.py`.
 - One number without attributes takes the rule kept from the last call with the same digits. `signif()` has a shorter way, S27.
-- `decimal` and `fractions` are imported where they are needed, since loading them takes a quarter of a second on Rill's engine.
+- `fractions` is imported where it is needed; `decimal`, whose loading takes a quarter of a second on Rill's engine, isn't used any more.
 - **Memory.** The result is reserved by `edges.py`, what stands beside it by `lib/_rill/elementwise.py` as in `../arithmetic/DESIGN.md`; for a data frame the results of all columns. `test/rill-parts/peaks.py` measures 130 calls: each stays below its reservation, and one byte less is refused before it runs.

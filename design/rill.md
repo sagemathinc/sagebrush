@@ -600,6 +600,7 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | `%%` and `%/%` of doubles: the exact remainder and floor, rounded once | `641.421 %/% 0.171`; `641.421 %% 0.171` | `3751`; `0` | `3750`; `0.171` |
 | `signif` where the last figure wanted stands more than 27 places from the point: the last digits, and the side of a tie | `signif(3.5e37, 1)` | `3e+37` | `4e+37` |
 | `signif` with 2147483648 or more digits: the number stays | `signif(2.5, 1e10)` | `2` | `2.5` |
+| `round` to hundred thousands and to some higher places: an exact tie goes to the even digit | `round(250000, -5)` | `3e+05` | `2e+05` |
 | `round` with digits below -308 or fractional digits | `round(1e308, -308.1)` | `0` | `1e+308` |
 | Division and powers of complex numbers: each part exact, rounded once | `(2+0i)^1024` | `Inf+NaNi` | `Inf+0i` |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |

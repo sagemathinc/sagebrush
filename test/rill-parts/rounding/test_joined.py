@@ -168,9 +168,16 @@ with decimal.localcontext(decimal.Context(prec=70)):
         ok(abs(made - int(value * 2 ** 160)) <= 2, "pi/2 and log 2")
 for z, w in ((1 + 1e-300j, 2.5), (1 + 1e-16j, 1e15 + 3j), (.6 + .8j, 1e300), (1j, 1e300 + 1j), (1j, 2.5 + 2j), (-1 + 0j, 3 + 2j), (1 + 1e-300j, 1e299j),
              (3 + 4j, 700.5), (1e-300 + 1e-320j, 1e15j), (2 + 0j, 1e-300j), (1e308 + 1e308j, .5), (5e-324 + 0j, 1 / 3), (.6 + .8j, 1.7e308 + 1e-300j),
-             (1.46 - 2.2446391759864362e+244j, 1100), (1j, -5.3e-202 - 7.9e34j), (1e222 + 1.22j, 7.86e24), (2 - 2j, 1.8455316907652936e20 + 5.7e-137j)):
+             (1.46 - 2.2446391759864362e+244j, 1100), (1j, -5.3e-202 - 7.9e34j), (1e222 + 1.22j, 7.86e24), (2 - 2j, 1.8455316907652936e20 + 5.7e-137j),
+             (.5 + 0j, 1040.5), (3j, -660.25), (.6 - .7j, 9000.5)):
     a, b, _ = edges._gauss(z)                                # far ends: more places, the same double
     ok(repr(edges._polar_power(z, a, b, complex(w))) == repr(polar_power(z, a, b, complex(w))), ("^, far ends", z, w))
+
+ok(edges._near_power(3 + 4j, 3, 4, .5 + .1j, 64) is None, "a bound that leaves two doubles is no answer")
+ok(outcome(OPERATORS["^"], (None, RVector("complex", [4 + 0j])), (None, dbl([-537.5])))[0] == "NotSupported", "half the smallest double, exactly")
+for other in (0.0, 1j):                                      # P24: one missing part that isn't a plain NA
+    lost = RVector("complex", [edges.cplx_of(1.0, None)])
+    ok((outcome(OPERATORS["/"], (None, lost), (None, dbl([other]) if other == 0 else RVector("complex", [other])))[0] == "NotSupported") == (other == 0), ("one missing part /", other))
 
 
 def series(start):
