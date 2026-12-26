@@ -256,7 +256,7 @@ def _refused_exponent(n):
     """True if Sage refuses n as the exponent of a polynomial ("non-integral exponents
     not supported"), False if it takes n (an integer value of another type)."""
     if isinstance(n, _F):
-        return n.denominator != 1
+        return type(n) is _F or n.denominator != 1
     if type(n) is complex:
         return True
     s = _scalar(n)
@@ -770,6 +770,17 @@ class PolynomialInexact:
         """
         return bool(self._c) and self._c[-1] == 1
 
+    def is_square(self, root=False):
+        """Whether the polynomial is a square in its ring; with root=True also a square root, or None.
+
+        EXAMPLES::
+
+            sage: RR['x'](2).is_square(root=True), RR['x'](-1).is_square()
+            ((True, 1.41421356237310), False)
+        """
+        import _sage_nt_more
+        return _sage_nt_more.polynomial_is_square(self, root)
+
     def is_constant(self):
         """Whether the degree is at most 0.
 
@@ -1064,7 +1075,7 @@ class PolynomialInexact:
             sage: (1.1*t + 1)^3
             1.3310000000000004*t^3 + 3.630000000000001*t^2 + 3.3000000000000003*t + 1.0
         """
-        if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and n.denominator == 1)):
+        if type(n).__name__ == "Expression" or not (isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and type(n) is not _F and n.denominator == 1)):
             if _refused_exponent(n):
                 raise TypeError("non-integral exponents not supported")
             # (Sage takes an integer value of another type: RR(2), SR(2), Mod(2, 5))

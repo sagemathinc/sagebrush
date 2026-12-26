@@ -51,6 +51,7 @@ if (!checkOnly) {
     "sagebrush-pdf-jbig2.wasm",
     "sagebrush-viewer3d.js",
     "sagebrush-viewer3d-xr.js",
+    "sagebrush-mdeditor.js",
     "sagebrush-history.js",
     "sagebrush-analyze.js",
     "sagebrush-remote.js",

@@ -10,6 +10,7 @@
 // - Hosts that can't be updated from here, one too old to say, and one that says anything at all.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-update.mjs
 //   SHOTS=<folder>: pictures of each state, in a light and a dark browser
+import "../own-home.mjs";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -66,7 +67,7 @@ VerbTable.prototype.call = async function (name, raw, ctx) { return (await at[na
 release("0.1.3");
 boot();
 
-const B = await browser({ args: ["--window-size=1280,900"] });
+const B = await browser({ plain: true, args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab();
   // (every text the page shows of the host as it goes, for what it must never say)

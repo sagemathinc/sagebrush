@@ -21,6 +21,7 @@ pub mod limit;
 pub mod num;
 pub mod ode;
 pub mod ops;
+pub mod order;
 pub mod parse;
 pub mod poly;
 pub mod mpoly;

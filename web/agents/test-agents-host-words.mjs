@@ -1,8 +1,9 @@
 // ci: web-runner-sync.1 order=58 runner=bun chrome
 // What the page says about hosts, in the real page in headless Chromium against the assembled host with stand-ins for its
-// agents: one name for them, the way from the scripted demo to one, a host's pairing link pasted where an agent's goes, how
+// agents: one name for them, the way from a chat nobody answers yet to one, a host's pairing link pasted where an agent's goes, how
 // a second browser gets a link, and why a host isn't connected in words.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-words.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,15 +35,15 @@ try {
   await P.until(`!!document.querySelector("#editor .mb")`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const none = await P.ev(`document.getElementById("who-info").innerText`);
-  ok(/scripted/.test(none) && !/\bhost\b/i.test(none) && !(await P.ev(`!!document.getElementById("sb-hosts-btn")`)), "where the page offers no hosts, its demo promises none", none);
+  ok(/Nobody answers/.test(none) && !/\bhost\b/i.test(none) && !(await P.ev(`!!document.getElementById("sb-hosts-btn")`)), "where the page offers no hosts, a new chat promises none", none);
   await P.ev(`(localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await P.navigate(`${origin}/agents/`);
 
-  // ---- a new person: from the demo to a host
+  // ---- a new person: from a new chat to a host
   await P.until(`!!document.getElementById("sb-hosts-btn")`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
-  ok(/Add a host to use your own Claude Code or Codex/.test(pop) && !/Use your own Claude/.test(pop), "the demo's popover says how to use an agent of one's own", pop);
+  ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
   const how = await P.ev(text(DLG));

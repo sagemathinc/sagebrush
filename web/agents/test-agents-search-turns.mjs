@@ -39,6 +39,7 @@ const CHATS = [
   chat("split", [user("s1", "go"), turn("ts", [said("ms", "first kiwi"), { kind: "steer", id: "s2" }, said("ms", "second kiwi")]), user("s2", "keep going", { mode: "steer", receipt: "delivered" })]),
   chat("beeps", [user("b1", "beep ".repeat(10_005)), turn("tb", [said("mb", "last beep")])]),
   chat("macros", [user("d1", "name it"), turn("td", [said("md", "$\\newcommand{\\Later}{\\mathbf{L}}$ named")]), user("d2", "and $x\\Later$ again")]),
+  chat("orchard", [...Array.from({ length: 17 }, (_, i) => user("o" + i, `note ${i}${i === 2 ? " with a quince" : ""}\n\nand more\n\nof it`, { mode: "note" })), turn("to", [said("mo", "that's all")])]),
   chat("notes", Array.from({ length: 51 }, (_, i) => user("n" + i, "a mango", { mode: "note" }))),
 ];
 
@@ -88,7 +89,7 @@ try {
     if (!early && !(await until(`document.body.classList.contains('reader-list') ? document.querySelectorAll('#reader-list .rl-row').length === 3 : !!document.querySelector('#log .turn')`))) throw new Error("the chat wasn't drawn");
     await sleep(300);
   };
-  const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const key = async (key, code, vk, modifiers = 0, text) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers, ...(text && type === "keyDown" ? { text } : {}) }); };
   const click = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
   const type = (sel, text) => ev(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); i.value = ${JSON.stringify(text)}; i.dispatchEvent(new Event('input')); return true; })()`);
   const FIND = ".sb-find input", SEARCH = ".sb-cs input[type=search]";
@@ -112,6 +113,46 @@ try {
   const searched = (words) => until(`window.__sbFind.state().query === ${JSON.stringify(words)}`);
   /** The words searched, and their first match shown (or none said to be there). */
   const find = async (words) => { await click(".sb-find-btn"); await type(FIND, words); await searched(words); return when((l) => (l.count ? l.inView : l.label === "No results")); };
+
+  // ---- the page just loaded, a long turn opened from the Turns list: at its top; found in it: at the match, and it stays
+  await open("turns");
+  {
+    await click('#reader-list .rl-row[data-id="u:u1"]');
+    await when((l) => l.turn === "u:u1");
+    await sleep(300);
+    const top = await ev(`[document.getElementById('log').scrollTop, document.getElementById('log').scrollHeight]`);
+    ok("ST-open-top", top[0] === 0 && top[1] > 2000, "a long turn opened as the first: at its top", top);
+  }
+  await open("turns");
+  {
+    const q = await find("a long answer");
+    await sleep(400);
+    const later = await look();
+    ok("ST-find-start", q.turn === "u:u1" && q.inView && later.inView, "the question a long turn starts with, found as the first: in view, and it stays", { q, later });
+  }
+
+  // ---- a chat left further down, the page loaded again on Home: a result of Search chats is where it is, not where it was read
+  await open("orchard", 1400, false);
+  {
+    await size(1400, 500);
+    await ev(`(() => { const l = document.getElementById('log'); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 900; return true; })()`);
+    await sleep(400);
+    const read = await ev(`document.getElementById('log').scrollTop`);
+    await click("#brand");
+    await until(`document.body.classList.contains('file-main')`);
+    await sleep(300);
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&home` });
+    await until(`document.readyState === 'complete' && !!window.__sbFind && document.body.classList.contains('file-main') && !!document.querySelector('#threads .thread')`);
+    await sleep(500);
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "quince");
+    await until(`window.__sbFind.search().query === "quince" && !!document.querySelector('.sb-cs-group[data-chat="orchard"] .sb-cs-hit')`);
+    await click('.sb-cs-group[data-chat="orchard"] .sb-cs-hit');
+    const found = await when((l) => l.inView);
+    await sleep(400);
+    const later = await look();
+    ok("ST-search-home-read", read > 600 && found.entry === "o2" && found.inView && later.inView, "a result in a chat left further down, opened after a reload on Home: at the result, and it stays", { read, found, later });
+  }
 
   // ---- find, from the Turns list
   await open("turns");
@@ -294,6 +335,35 @@ try {
     await search("mango");
     const m = await ev(`({ status: document.querySelector('.sb-cs-status').textContent, head: document.querySelector('.sb-cs-group[data-chat="notes"] .sb-cs-ghead').textContent, n: document.querySelectorAll('.sb-cs-hit').length })`);
     ok("ST-search-capped", m.n === 50 && m.status === "This browser: 50+ results" && /the first 50$/.test(m.head), "51 notes: the first 50, and says so", m);
+  }
+
+  // ---- on a laptop's screen: room for the results, and the arrows and Enter go to one
+  {
+    await size(1440, 800);
+    await open("split");
+    const at = () => ev(`(() => { const d = document.activeElement, all = [...document.querySelectorAll('.sb-cs-hit')]; return { input: d.matches('${SEARCH}'), hit: all.indexOf(d) }; })()`);
+    const side = () => ev(`[...document.querySelectorAll('nav.side #new, #side-files, #side-split')].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return [e.id, r.top, r.height]; })`);
+    const before = await side();
+    await search("mango");
+    const room = await ev(`(() => { const r = document.querySelector('.sb-cs-results').getBoundingClientRect(); return { tall: r.height, whole: [...document.querySelectorAll('.sb-cs-hit')].filter((h) => { const x = h.getBoundingClientRect(); return x.top >= r.top && x.bottom <= Math.min(r.bottom, innerHeight); }).length }; })()`);
+    ok("ST-search-room", before.length >= 3 && room.tall > 450 && room.whole >= 5, "a window 800 px high: at least five results are seen whole", { room, before });
+    const steps = [];
+    for (const k of [["ArrowDown", 40], ["ArrowDown", 40], ["ArrowUp", 38], ["ArrowUp", 38], ["ArrowDown", 40], ["ArrowDown", 40]]) { await key(k[0], k[0], k[1]); steps.push(await at()); }
+    ok("ST-search-arrows", JSON.stringify(steps.map((s) => (s.input ? "input" : s.hit))) === JSON.stringify([0, 1, 0, "input", 0, 1]), "Down goes from the words to the results, Up back", steps);
+    const want = await ev(`document.activeElement.dataset.entry`);
+    await key("Enter", "Enter", 13, 0, "\r");
+    await until(`window.__sbFind.state().thread === "notes"`);
+    const got = await when((l) => l.inView && l.entry === want);
+    ok("ST-search-enter", !!want && got.entry === want && got.inView, "…and Enter opens the one it's on", { want, got });
+    // (typed and Down at once, before the search has run)
+    await key("F", "KeyF", 70, 2 | 8);
+    await type(SEARCH, "kiwi"); await key("ArrowDown", "ArrowDown", 40);
+    const quick = await ev(`({ on: document.activeElement.className, chat: document.activeElement.closest('.sb-cs-group')?.dataset.chat, words: window.__sbFind.search().query })`);
+    ok("ST-search-quick", quick.on === "sb-cs-hit" && quick.chat === "split" && quick.words === "kiwi", "typed, then Down at once: the first result of those words", quick);
+    await key("Escape", "Escape", 27);
+    const after = await side();
+    ok("ST-search-closed", !(await ev(`window.__sbFind.search().open`)) && JSON.stringify(after) === JSON.stringify(before), "Escape from a result closes the search, the sidebar as it was", { before, after });
+    await size(1600);
   }
 
   // ---- Search chats from Home: a result in the chat shown before Home, and one in another chat, each show their chat

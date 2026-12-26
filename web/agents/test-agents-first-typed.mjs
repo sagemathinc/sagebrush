@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,7 +57,7 @@ try {
   const type = (text) => send("Input.insertText", { text });
   const key = async (k, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk, modifiers }); };
   const click = async (sel) => { const p = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
-  await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+  await send("Runtime.enable"); await send("Page.enable"); await plainBox(send); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
@@ -151,6 +152,15 @@ try {
     const now = await shown(), d = await drafts();
     ok("FT-new-click", now !== was && (await box()) === "reviewtext" && d[now] === "reviewtext" && !d[was], "New chat clicked in an empty chat, then typed: the words are the new chat's", { was, now, b: await box(), d });
 
+    // (a first visit's own chat, unused, is the new one: not a second beside it. It isn't stored before it's used, so its id
+    //  is another at each load)
+    await seed([], { "sb-ui": "next" });
+    await reload({ path: "/agents/?ui=next&chat&speed=20", wait: 900 });
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("in the only one"); }, wait: 900 });
+    const only = await ev(`[...new Set([...document.querySelectorAll("#threads [data-thread]")].map((e) => e.dataset.thread))]`), kept = await drafts();
+    ok("FT-new-only", only.length === 1 && only[0] === (await shown()) && (await box()) === "in the only one" && kept[only[0]] === "in the only one", "…in a first visit's only chat: that is the new one, with the words", { only, at: await shown(), b: await box(), kept });
+    await seed(CHATS, { "sb-ui": "next" });
+
     await fresh();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("sent to a new one"); await key("Enter", 13, 8); } });
     const sent = `[...document.querySelectorAll("#log .user")].filter((e) => /sent to a new one/.test(e.textContent)).length`;
@@ -187,6 +197,8 @@ try {
       await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type(text); await (more ? click(more) : key("Enter", 13, 8)); }, wait: 2500 });
       const r = await rows(), n = await users(text), now = await ids();
       ok(`FT-where${id}`, r.join() === asked.join() && n === 0 && now === was, `New chat, words, ${more ? "a section folded" : "Send"}, whose the computers are not known: it asks where; no chat made, nothing sent`, { r, n, was, now });
+      const here = await ev(`[...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).querySelector("span").textContent`);
+      ok(`FT-where-here${id}`, here === "An open model in this tab, while it's open", "…in this browser, only an open model: Claude and Codex there aren't offered to this account", here);
       answer(); ok(`FT-where-named${id}`, await until(`document.querySelector(".new-menu b")?.textContent === "On lab box"`, 5000) && (await rows()).join() === named.join() && (await users(text)) === 0, "…each by its name once it is", await rows());
       await ev(pick);
       if (more) ok(`FT-where-picked${id}`, await until(`document.querySelector("#editor").innerText.includes(${JSON.stringify(text)})`, 5000) && (await shown()) !== "gamma" && (await users(text)) === 0, "…then the words are in the new chat's box", { b: await box(), at: await shown() });
@@ -220,6 +232,7 @@ try {
     const n = await ev(`[...document.querySelectorAll("#log .user")].filter((e) => /for nobody/.test(e.textContent)).length`), b = await box();
     ok(`FT-not-sent-${id}`, n === 0 && b === `for nobody ${id}`, `?${path}: not sent, the words in the box`, { n, b, at: await shown(), d: await drafts() });
     if (id === "gone") ok("FT-said", await ev(`/That chat isn.t here any more\\. Your message wasn.t sent/.test(document.body.innerText)`), "…and that's said");
+    if (id === "host") { const t = await ev(`document.querySelector("#toast").checkVisibility() ? document.querySelector("#toast").textContent : ""`); ok("FT-said-host", /on a host this browser isn.t paired with/.test(t) && /Your message wasn.t sent: it.s in the box/.test(t), "…and a host's chat: why it isn't here, and that nothing was sent", t); }
   }
 
   // ---- the caret

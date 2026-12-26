@@ -381,7 +381,7 @@ def _formatC(x, d):
 def print_summary_lm(sess, v, digits=None):
     """print.summary.lm, digits = max(3, digits - 3) by default, with the stars as options(show.signif.stars)."""
     from . import coefmat
-    from .stats import _quantiles, signif_digits, zapsmall
+    from .stats import quantile_values_bytes, quartiles, signif_digits, zapsmall
     write = sess.write_out
     d = max(3, sess.options["digits"] - 3) if digits is None else digits
     scipen = sess.options["scipen"]
@@ -391,7 +391,11 @@ def print_summary_lm(sess, v, digits=None):
     rank, rdf, p = _get(v, "df").data
     write("Residuals:\n")
     if rdf > 5:
-        q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+        if any(e is None or e != e for e in resid.data):
+            raise NotSupported("printing the summary of a linear model whose residuals are missing")
+        n = len(resid.data)
+        with mem.reserve(5, "double", (n, "list"), extra_bytes=quantile_values_bytes(n, 5)):
+            q = quartiles(list(resid.data), 7)
         q = zapsmall(q, d + 1)
         fmt._print_named(fmt.format_real(q, d, scipen), ["Min", "1Q", "Median", "3Q", "Max"], write, opts)
     elif rdf > 0:

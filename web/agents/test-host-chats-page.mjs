@@ -5,6 +5,7 @@
 // turn runs, a message queued behind a running turn, the model menu (the host's choices), what the agent asked the
 // person (ask_person) and its answer, and the chat list per host.
 //   CHROME=google-chrome bun web/agents/test-host-chats-page.mjs
+import "../own-home.mjs";
 import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";

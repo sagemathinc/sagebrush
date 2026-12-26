@@ -1090,25 +1090,20 @@ class Parser {
       this.release(n);
     }
   }
-  /** the exponent of a ^: unary signs, then an operand with its indexes (2^-x(1)) */
+  /** the exponent of a ^: unary signs, then an operand with its indexes (2^-x(1)). A quote after it transposes the
+   * whole power, as ^ and ' have one precedence, from left to right: a.^2' is (a.^2)' */
   powerOperand(): Expr {
     const ops: string[] = [];
-    let posts = 0;
     try {
       while (this.at("-") || this.at("+") || this.at("~")) {
         this.charge();
         ops.push(this.next().v);
       }
       let e = this.postfixExpr();
-      while (this.at("'") || this.at(".'")) {
-        this.charge();
-        posts++;
-        e = { k: "post", op: this.next().v, e };
-      }
       for (let i = ops.length - 1; i >= 0; i--) e = { k: "un", op: ops[i], e };
       return e;
     } finally {
-      this.release(ops.length + posts);
+      this.release(ops.length);
     }
   }
 
@@ -1500,6 +1495,13 @@ class Emitter {
   topLit = "True";
   // (the class whose methods are being emitted: their property reads and assignments pass its access checks)
   classCtx: string | null = null;
+  /** whether that class has, or in a file of an @-folder may have, its own subsref or subsasgn: its methods index its
+   * objects the built-in way, and say so to the runtime */
+  ownIndex = false;
+  /** in a helper function of a method's file: with the class's access, but not a method, so the runtime is told Name> */
+  helper = false;
+  // (in a class's constructor, whose statements alone set immutable properties)
+  private making = false;
   // (while a chain on a top-level variable clear may have removed is emitted twice: as the variable's, or the name's)
   clearRoot: "var" | "fn" | null = null;
   // (a function or class file on the path: its functions never see the program's own local functions, which are the
@@ -1529,7 +1531,10 @@ class Emitter {
   /** a file of functions found on the path: its definitions only */
   functionFile(): string {
     this.emit("import _matlab as _m");
-    for (const f of this.funcs) this.funcDef(f);
+    this.funcs.forEach((f, k) => {
+      this.helper = k > 0;
+      this.funcDef(f);
+    });
     return this.out.join("\n") + "\n";
   }
 
@@ -1540,6 +1545,7 @@ class Emitter {
     this.emit("import _matlab as _m");
     for (const f of cd.locals) this.funcDef(f);
     const methods: string[] = [];
+    this.ownIndex = /[\\/]@[^\\/]+[\\/][^\\/]+$/.test(path) || [...cd.methods.map((m) => m.f.name), ...cd.sigs.map((s) => s.name)].some((n) => n === "subsref" || n === "subsasgn");
     cd.methods.forEach((m, k) => {
       this.classCtx = qual;
       const self = m.f.name === cd.name && m.f.outs.length ? m.f.outs[0] : undefined;
@@ -1676,7 +1682,9 @@ class Emitter {
       this.emit("try:");
       this.indent(() => {
         this.argumentChecks(f, scope);
+        this.making = opts.self !== undefined;
         this.stmts(f.body, scope);
+        this.making = false;
         // (inside the try: an output's validation error is traced to its line)
         if (f.outArgs) this.emit(`return ${this.retExpr(f)}`);
       });
@@ -1951,14 +1959,14 @@ class Emitter {
     if (e.k === "range") {
       return e.step ? `_m.frange3(${this.expr(e.a, scope)}, ${this.expr(e.step, scope)}, ${this.expr(e.b, scope)})` : `_m.frange(${this.expr(e.a, scope)}, ${this.expr(e.b, scope)})`;
     }
-    return `_m.columns(${this.valueExpr(e, scope)})`;
+    return `_m.columns(${this.valueExpr(e, scope)}${this.ctxArg()})`;
   }
 
   exprStmt(e: Expr, print: boolean, scope: Scope) {
     // a variable alone: displayed by its name
     if (e.k === "id" && this.isVar(e.name, scope)) {
       const v = this.varRead(e.name, scope);
-      if (print) this.emit(`_m.display(${JSON.stringify(e.name)}, ${v})`);
+      if (print) this.emit(`_m.display(${JSON.stringify(e.name)}, ${v}${this.ctxArg()})`);
       else this.emit(this.isLocal(e, scope) ? `_m.given(${v})` : v);
       return;
     }
@@ -1977,7 +1985,7 @@ class Emitter {
         this.indent(() => {
           scope.vars.add("ans");
           this.emit(`ans = _m.cp(${t})`);
-          if (print) this.emit(`_m.display("ans", ans)`);
+          if (print) this.emit(`_m.display("ans", ans${this.ctxArg()})`);
         });
       });
       return;
@@ -1996,7 +2004,7 @@ class Emitter {
       this.indent(() => {
         scope.vars.add("ans");
         this.emit(`ans = _m.cp(${t})`);
-        if (print) this.emit(`_m.display("ans", ans)`);
+        if (print) this.emit(`_m.display("ans", ans${this.ctxArg()})`);
       });
       return;
     } else {
@@ -2006,7 +2014,7 @@ class Emitter {
     this.indent(() => {
       scope.vars.add("ans");
       this.emit(`ans = ${t}`);
-      if (print) this.emit(`_m.display("ans", ans)`);
+      if (print) this.emit(`_m.display("ans", ans${this.ctxArg()})`);
     });
   }
 
@@ -2020,7 +2028,7 @@ class Emitter {
       const value = grows ? this.matrix(s.rhs as Extract<Expr, { k: "matrix" }>, scope, this.oldValue(lv, scope)) : this.valueExpr(s.rhs, scope);
       const rhs = last?.k === "index" && !last.brace && isNullLiteral(s.rhs) ? `_m.null_assign(${value})` : value;
       this.store(lv, rhs, scope);
-      if (s.print) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)})`);
+      if (s.print) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)}${this.ctxArg()})`);
       return;
     }
     // [S.a] = ..., [S(i).a] = ..., [S.(name)] = ... and [C{i}] = ...: one output for each element of S or C they select
@@ -2035,7 +2043,7 @@ class Emitter {
     const made: (Made | undefined)[] = [];
     const paths: string[] = [];
     const poss: string[] = [];
-    const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+    const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
     const counts: string[] = s.lhs.map((lv, k) => {
       if (!list(lv)) {
         if (lv) made[k] = this.makeSubs(lv, changed, scope);
@@ -2060,7 +2068,7 @@ class Emitter {
     else if (r.k === "field" || r.k === "dynfield") {
       // (a method is called for all n)
       const name = r.k === "field" ? JSON.stringify(r.name) : `_m.fieldname(${this.expr(r.name, scope)})`;
-      code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : ""})`;
+      code = `_m.field_n(${this.fieldBase(r.e, scope)}, ${name}, ${n}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
     }
     else code = this.expr(r, scope);
     this.emit(`${t} = _m.nout(${code}, ${n})`);
@@ -2073,7 +2081,7 @@ class Emitter {
       } else if (lv) this.store(lv, `${t}[${off}]`, scope, made[k]);
       off = counts[k] === "1" ? (off === "0" ? "1" : `${off} + 1`) : `${off} + ${counts[k]}`;
     });
-    if (s.print) for (const lv of s.lhs) if (lv) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)})`);
+    if (s.print) for (const lv of s.lhs) if (lv) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)}${this.ctxArg()})`);
   }
 
   /** an assignment's right side: a fresh value (a variable's is copied) */
@@ -2165,17 +2173,18 @@ class Emitter {
     if (plain) {
       (lv.path[0] as Extract<Expr, { k: "index" }>).frame.code = base;
       const subs = made?.subs ?? plain.map((a) => this.expr(a, scope));
+      const own = this.classCtx && this.ownIndex;
       if (scope.globals.has(lv.name)) {
         // (a global: the index and the value first, which may call functions
         // that change it, then the registry's value at that point as the base)
         const t = this.fresh();
         this.emit(`${t} = [${subs.join(", ")}, ${value}]`);
-        this.emit(`${name} = _m.set${subs.length}(${base}, *${t})`);
+        this.emit(`${name} = ${own ? this.assignCall(base, `[("p", ${t}[:-1])]`, `${t}[-1]`) : `_m.set${subs.length}(${base}, *${t})`}`);
         scope.vars.add(lv.name);
         this.afterAssign(lv.name, scope);
         return;
       }
-      this.emit(`${name} = _m.set${subs.length}(${base}, ${subs.join(", ")}, ${value})`);
+      this.emit(`${name} = ${own ? this.assignCall(base, `[("p", [${subs.join(", ")}])]`, value) : `_m.set${subs.length}(${base}, ${subs.join(", ")}, ${value})`}`);
       scope.vars.add(lv.name);
       this.afterAssign(lv.name, scope);
       return;
@@ -2219,12 +2228,21 @@ class Emitter {
 
   /** the value at a path, for its `end`s: in a class's methods, with the class for its access checks */
   peekCall(base: string, path: string): string {
-    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : ""})`;
+    return `_m.peek(${base}, ${path}${this.classCtx ? `, ${this.ctxLit()}` : ""})`;
+  }
+
+  private ctxLit(): string {
+    return JSON.stringify(this.classCtx + (this.helper ? ">" : ""));
+  }
+
+  /** the class whose methods this is in, as a last argument, for access to its private methods */
+  ctxArg(key = ""): string {
+    return this.classCtx ? `, ${key}${this.ctxLit()}` : "";
   }
 
   /** an assignment's call: in a class's methods, with the class for its access checks */
   assignCall(base: string, path: string, value: string): string {
-    return this.classCtx ? `_m.cassign(${base}, ${path}, ${value}, ${JSON.stringify(this.classCtx)})` : `_m.assign(${base}, ${path}, ${value})`;
+    return this.classCtx ? `_m.cassign(${base}, ${path}, ${value}, ${this.ctxLit()}${this.making ? ", True" : ""})` : `_m.assign(${base}, ${path}, ${value})`;
   }
 
   isVar(name: string, scope: Scope) {
@@ -2293,7 +2311,7 @@ class Emitter {
     const k = args[0]?.k;
     if (!TAKES_NAME.has(name) || !args.length || k === "handle" || k === "anon" || !(this.fileFns || this.pv || scope.imports || this.ownTop)) return `_m.paren_r(${list}, ${base}, ${nargout})`;
     // (_m.handle's arguments, in order; one constant, so a call given a handle pays almost nothing for them)
-    const scoped = `${this.classCtx ? JSON.stringify(this.classCtx) : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
+    const scoped = `${this.classCtx ? this.ctxLit() : "None"}, ${this.pv ?? "None"}, ${this.impLit(scope)}, ${!scope.imports && !scope.fn && this.ownTop ? "True" : "False"}, ${this.fileFns ? "True" : "False"}`;
     const own = this.fnNames.size ? `(${[...this.fnNames].map((n) => JSON.stringify(n)).join(", ")},)` : "()";
     return `_m.paren_n(${list}, ${base}, ${nargout}, (${scoped}, ${own}))`;
   }
@@ -2321,7 +2339,7 @@ class Emitter {
     const counts = (f: string) => scope.fn && /^narg(in|out)(chk)?$/.test(name) ? `_m.counted(${f}, _a, _nargout)` : f;
     if (scope.fn && this.classCtx && !found) {
       const imps = this.impLit(scope);
-      return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${JSON.stringify(this.classCtx)}${this.pvArg()})`);
+      return counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}, False, ${imps}, ${this.ctxLit()}${this.pvArg()})`);
     }
     if (scope.fn) return found ?? counts(`_m.${this.fileFns ? "fnf" : "fn"}(${JSON.stringify(name)}${imp}${this.pvArg()})`);
     const py = pyName(name);
@@ -2400,7 +2418,7 @@ class Emitter {
         if (e.op === "+") return `_m.uplus(${a})`;
         return `_m.not_(${a})`;
       }
-      case "post": return e.op === "'" ? `_m.ctranspose(${this.expr(e.e, scope)})` : `_m.transpose(${this.expr(e.e, scope)})`;
+      case "post": return `_m.${e.op === "'" ? "ctranspose" : "transpose"}(${this.expr(e.e, scope)}${this.ctxArg()})`;
       case "range": return e.step ? `_m.colon(${this.expr(e.a, scope)}, ${this.expr(e.step, scope)}, ${this.expr(e.b, scope)})` : `_m.colon(${this.expr(e.a, scope)}, ${this.expr(e.b, scope)})`;
       case "index":
         if (e.brace) {
@@ -2423,12 +2441,12 @@ class Emitter {
           return `(${asVar} if ${this.inWs(py, root.name, scope)} else ${asName})`;
         }
         const b = isBase ? "_b" : "";
-        const f = this.classCtx ? `_m.cfield${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)})` : `_m.field${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)})`;
+        const f = this.classCtx ? `_m.cfield${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)}, ${this.ctxLit()})` : `_m.field${b}(${this.fieldBase(e.e, scope)}, ${JSON.stringify(e.name)})`;
         // (a class's static method named alone is called: uint8.empty; and a namespace's function or class, at any depth:
         // aa.bb.Name constructs, as aa.bb.Name() does)
         return this.clearRoot !== "var" && this.chainOnName(e, scope) ? `_m.val(${f})` : f;
       }
-      case "dynfield": return `_m.${isBase ? "field_b" : "field"}(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)}))`;
+      case "dynfield": return `_m.${this.classCtx ? "c" : ""}field${isBase ? "_b" : ""}(${this.fieldBase(e.e, scope)}, _m.fieldname(${this.expr(e.name, scope)})${this.ctxArg()})`;
       case "matrix": {
         return this.matrix(e, scope);
       }
@@ -2438,7 +2456,7 @@ class Emitter {
         // (a handle made in a class's methods resolves with the class's access)
         // (beside a private folder, with the code's imports, which come before the private folder's functions)
         const himp = this.capImp(scope);
-        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${JSON.stringify(this.classCtx)}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
+        return this.classCtx ? `_m.handle(${JSON.stringify(e.name)}, ${this.ctxLit()}${this.pvArg()}${himp})` : `_m.handle(${JSON.stringify(e.name)}${this.pvArg()}${himp})`;
       }
     }
   }
@@ -2450,10 +2468,11 @@ class Emitter {
     if (parts === 0 && !e.rows.length) return "_m.hcat([])";
     // (a cell literal joined to other parts is copied there, not when it is made)
     const rows = e.rows.map((r) => this.argList(r, scope, parts > 1));
-    if (rows.length === 1) return `_m.hcat(${rows[0]}${keep && `, True, ${keep}`})`;
+    const ctx = this.ctxArg("ctx=");
+    if (rows.length === 1) return `_m.hcat(${rows[0]}${keep && `, True, ${keep}`}${ctx})`;
     // (the rows stay complex until vcat joins them, which makes the whole literal real when no
     // imaginary part is nonzero, as Octave does)
-    return `_m.vcat([${rows.map((r) => `_m.hcat(${r}, False)`).join(", ")}]${keep && `, ${keep}`})`;
+    return `_m.vcat([${rows.map((r) => `_m.hcat(${r}, False${ctx})`).join(", ")}]${keep && `, ${keep}`}${ctx})`;
   }
 
   /** what `.name` applies to: a name that is not a variable is the function
@@ -2593,9 +2612,11 @@ class Emitter {
       e.frame.fn = true;
     }
     // (x.name(args): the member itself, a method uncalled, which the arguments then call; a property indexed)
-    else if (f.k === "field") base = `_m.mfield(${this.fieldBase(f.e, scope)}, ${JSON.stringify(f.name)}, ${this.classCtx ? JSON.stringify(this.classCtx) : "None"})`;
+    else if (f.k === "dynfield") base = `_m.mfield(${this.fieldBase(f.e, scope)}, _m.fieldname(${this.expr(f.name, scope)}), ${this.classCtx ? this.ctxLit() : "None"})`;
+    else if (f.k === "field") base = `_m.mfield(${this.fieldBase(f.e, scope)}, ${JSON.stringify(f.name)}, ${this.classCtx ? this.ctxLit() : "None"})`;
     else base = this.expr(f, scope, true);
     base = this.onceBase(e.frame, base);
+    if (this.classCtx && this.ownIndex) return `_m._cd().paren(${base}, ${this.argList(e.args, scope)}, ${nargout}${this.ctxArg()})`;
     return `_m.paren(${base}, ${this.argList(e.args, scope)}, ${nargout})`;
   }
 
@@ -2635,7 +2656,7 @@ class Emitter {
     if (a.k === "index" && a.brace) return `_m.cs_one(${this.csList(a, scope)}, "brace")`;
     if (a.k === "field" || a.k === "dynfield") {
       // (a method of an object array is called once with the array, one value: _m.field_one)
-      const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+      const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
       const name = a.k === "field" ? JSON.stringify(a.name) : `_m.fieldname(${this.expr(a.name, scope)})`;
       return `_m.field_one(${this.fieldBase(a.e, scope)}, ${name}${ctx})`;
     }
@@ -2649,7 +2670,7 @@ class Emitter {
       return `_m.brace_cs(${base}, ${this.argList(a.args, scope)})`;
     }
     // (in a class's methods, with its access)
-    const ctx = this.classCtx ? `, ${JSON.stringify(this.classCtx)}` : "";
+    const ctx = this.classCtx ? `, ${this.ctxLit()}` : "";
     if (a.k === "field") return `_m.field_cs(${this.fieldBase(a.e, scope)}, ${JSON.stringify(a.name)}${ctx})`;
     if (a.k === "dynfield") return `_m.field_cs(${this.fieldBase(a.e, scope)}, _m.fieldname(${this.expr(a.name, scope)})${ctx})`;
     return `[${this.expr(a, scope)}]`;
@@ -2765,7 +2786,7 @@ export function unparse(e: Expr, prec = 0): string {
       return s;
     }
     case "un": return wrap(`${e.op}${unparse(e.e, 9)}`, 9);
-    case "post": return `${unparse(e.e, 11)}${e.op}`;
+    case "post": return wrap(`${unparse(e.e, 10)}${e.op}`, 10);
     case "range": return wrap(`${unparse(e.a, 7)}:${e.step ? unparse(e.step, 7) + ":" : ""}${unparse(e.b, 7)}`, 6);
     case "index": return `${unparse(e.e, 11)}${e.brace ? "{" : "("}${e.args.map((a) => unparse(a)).join(",")}${e.brace ? "}" : ")"}`;
     case "field": return `${unparse(e.e, 11)}.${e.name}`;
@@ -2974,6 +2995,7 @@ export function matlabPathFileToPython(src: string, name: string, path = "", pri
       em.fnNames.delete(p.functions[0].name);
       const pkgs = at[1].split(/[\\/]/).filter((x) => x).map((x) => x.slice(1));
       em.classCtx = [...pkgs, at[2]].join(".");
+      em.ownIndex = true;
     }
     return "#function\n" + checkPython(em.functionFile());
   }

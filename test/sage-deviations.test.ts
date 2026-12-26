@@ -476,7 +476,7 @@ test("real and imaginary parts of constants, written out or as good doubles", ()
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
   const sage = ["real_part(arctan(I + 1))", "real_part(arcsin(1/3))", "sqrt(abs(-sqrt(2) + 1))*cos(1/2*arctan2(0, -sqrt(2) + 1))", "zeta(3)", "real_part(gamma(I + 1))", "1.1102230246251563", "0.0", "1.2246467991473532e-16", "False", "False", "False"]; // Sage 10.10's lines
-  const sagebrush = ["-1/2*arctan(2) + 1/2*pi", "arcsin(1/3)", "0", "1.20205690315959", "0.498015668118356", "1.0", "1e-20", "-1e-20", "True", "True", "True"];
+  const sagebrush = ["1/2*pi - 1/2*arctan(2)", "arcsin(1/3)", "0", "1.20205690315959", "0.498015668118356", "1.0", "1e-20", "-1e-20", "True", "True", "True"];
   assert.deepEqual(out, [...sagebrush, "False False True False", "True False True"]);
   assert.ok(sagebrush.every((l, i) => l !== sage[i]));
 });

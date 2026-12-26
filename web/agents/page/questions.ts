@@ -20,6 +20,7 @@ import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
 import { md, renderedNode, typeset } from "./render";
+import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
@@ -282,6 +283,7 @@ function where(turn: string) {
   if (!renderedNode(turn)?.getClientRects().length) revealEntry(turn);
   const n = renderedNode(turn);
   if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
+  letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
   n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
 }
@@ -370,7 +372,11 @@ function place() {
   main.style.setProperty("--ask-w", `${Math.round(Math.min(width, r.width - W.chat))}px`);
   main.style.setProperty("--ask-top", `${Math.round($(".top").getBoundingClientRect().bottom - r.top)}px`);
 }
-export function hide() { opened.delete(shownFor || state.current); A?.redraw(); }
+export function hide() {
+  // (what was typed or taken out a moment ago is kept first: the bar goes by what's kept, and nothing may draw it again soon)
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  opened.delete(shownFor || state.current); A?.redraw();
+}
 
 /** The questions of the chat shown, its drawer opened, at `question` if it's given. */
 export function show(chat: string, question?: string) {

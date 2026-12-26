@@ -12,10 +12,11 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { renderTikz, TikzError, evalMath, colorRgb, TIKZ_LIMITS } from "./engine/tikz.mjs";
 import { Engine, withFigures, declaresFigures } from "./engine/pipeline.mjs";
-import { setKatex, installTables, installLengths, installFigures } from "./engine/render.mjs";
+import { setKatex, installTables, installLengths, installFigures, installNatbib } from "./engine/render.mjs";
 import { tikzLabel, charWidthRenders } from "./engine/picture.mjs";
 installTables(await import("./engine/tables.mjs"));
 installLengths(await import("./engine/lengths.mjs"));
+installNatbib(await import("./engine/natbib.mjs"));
 import * as figuresCode from "./engine/figures.mjs";
 import { installRefNames, installSageShow } from "./engine/render.mjs";
 import * as refNamesCode from "./engine/refnames.mjs";
@@ -28,6 +29,36 @@ const check = (name, ok, detail) => { results.push([name, !!ok]); if (!ok) conso
 // (a section that throws fails as a row of its own, named, rather than stopping the file: so a broken branch names its row)
 const section = (name, fn) => { try { fn(); } catch (e) { check(name + " (crashed)", false, String(e?.stack ?? e).slice(0, 300)); } };
 const R = () => ({ colors: {}, idn: 0 });
+
+// ---- what a picture paints, in TeX's coordinates, pt: its paths, and each arrow tip's outline where SVG puts it (a marker's
+// shape, its reference point on the path's end, turned the way the path goes there)
+const pathOf = (d) => [...d.matchAll(/([MLC])([^MLCZ]*)/g)].flatMap(([, c, v]) => { const n = v.match(/-?[\d.]+/g).map(Number), w = c === "C" ? 6 : 2, o = []; for (let i = 0; i < n.length; i += w) o.push([c, ...Array.from({ length: w / 2 }, (_, k) => [n[i + 2 * k], n[i + 2 * k + 1]])]); return o; });
+const attr = (t, k) => new RegExp(" " + k + '="([^"]*)"').exec(t)?.[1];
+function paintedOf(h) {
+  const box = attr(h, "data-box").split(" ").map(Number), heads = {}, lines = [], tips = [];
+  for (const m of h.matchAll(/<marker id="([^"]*)" [^>]*refX="([^"]*)"[^>]*>(.*?)<\/marker>/g)) heads[m[1]] = [...m[3].matchAll(/<path [^>]*>/g)].map(([t]) => {
+    const w = +(attr(t, "stroke-width") ?? 0), cap = attr(t, "stroke-linecap") === "square" ? w / 2 : 0, dx = +(/translate\((\S+) 0\)/.exec(t)?.[1] ?? 0) - m[2];
+    return { w, p: pathOf(attr(t, "d")).map(([c, ...q]) => [c, ...q.map(([x, y]) => [x + dx, y + Math.sign(y) * cap])]) };
+  });
+  for (const [t] of h.replace(/<defs>.*?<\/defs>/g, "").matchAll(/<path d="[^>]*>/g)) {
+    const p = pathOf(attr(t, "d")).map(([c, ...q]) => [c, ...q.map(([x, y]) => [x + box[0], box[3] - y])]);
+    if (attr(t, "stroke") !== "none" || attr(t, "fill") !== "none") lines.push({ w: +attr(t, "stroke-width"), p });
+    for (const end of ["start", "end"]) {
+      const id = /#([^)]*)/.exec(attr(t, "marker-" + end) ?? "")?.[1]; if (!id) continue;
+      const q = p.flatMap((s) => s.slice(1)); if (end === "end") q.reverse();
+      const at = q[0], from = q.find((z) => Math.hypot(z[0] - at[0], z[1] - at[1]) > 1e-9) ?? [at[0] - 1, at[1]], l = Math.hypot(at[0] - from[0], at[1] - from[1]), to = [(at[0] - from[0]) / l, (at[1] - from[1]) / l];
+      tips.push({ at, to, heads: heads[id].map((s) => ({ w: s.w, p: s.p.map(([c, ...z]) => [c, ...z.map(([x, y]) => [at[0] + to[0] * x + to[1] * y, at[1] + to[1] * x - to[0] * y])]) })) });
+    }
+  }
+  return { box, lines, tips };
+}
+const tipsOf = (h) => paintedOf(h).tips;
+// (how far apart two outlines are: from any point of either to the other, a curve as 16 lines)
+function apart(a, b, closed) {
+  const line = (p) => { const o = []; let c; for (const [k, ...q] of p) { if (k !== "C") o.push(q[0]); else for (let i = 1; i <= 16; i++) { const t = i / 16, u = 1 - t; o.push([0, 1].map((j) => u * u * u * c[j] + 3 * u * u * t * q[0][j] + 3 * u * t * t * q[1][j] + t * t * t * q[2][j])); } c = q.at(-1); } return closed ? [...o, o[0]] : o; };
+  const far = (p, l) => Math.min(...l.slice(1).map((z, i) => { const s = l[i], x = z[0] - s[0], y = z[1] - s[1], n = x * x + y * y, t = n ? Math.max(0, Math.min(1, ((p[0] - s[0]) * x + (p[1] - s[1]) * y) / n)) : 0; return Math.hypot(p[0] - s[0] - t * x, p[1] - s[1] - t * y); }));
+  const x = line(a), y = line(b); return Math.max(...x.map((p) => far(p, y)), ...y.map((p) => far(p, x)));
+}
 const label = (t, f) => tikzLabel(t, f);
 const draw = (src, opts = { label }, r = R()) => renderTikz(src, opts, r);
 const named = (src) => { try { draw(src); return null; } catch (e) { return e instanceof TikzError ? e.why : "NOT NAMED: " + e?.message; } };
@@ -422,7 +453,7 @@ section("tex-boxes", () => {
     check("doubled-tip-" + (d || "default"), bad.length === 0, bad);
   }
   // (a Triangle: its outline's corners and its picture's height, read off the same PDFs)
-  { const got = LW.map((w) => { const h = draw("\\draw[line width=" + w + "pt,>=Triangle,->] (0,0) -- (2,0);"), p = /<marker[^>]*><path d="M(\S+) (\S+)L(\S+) 0L(\S+) (\S+)Z"/.exec(h)?.slice(1).map(Number), b = /data-box="([^"]*)"/.exec(h)[1].split(" ").map(Number); return p && [p[2] - p[0], p[4], b[3] - b[1]]; });
+  { const got = LW.map((w) => { const h = draw("\\draw[line width=" + w + "pt,>=Triangle,->] (0,0) -- (2,0);"), p = /<marker[^>]*><path d="M(\S+) 0L(\S+) (\S+)L(\S+) (\S+)Z"/.exec(h)?.slice(1).map(Number), b = /data-box="([^"]*)"/.exec(h)[1].split(" ").map(Number); return p && [p[0] - p[1], p[2], b[3] - b[1]]; });
     const want = [[2.985, 1.77, 4.14], [3.633, 2.19, 5.58], [4.28, 2.61, 7.02], [4.927, 3.03, 8.46]];
     check("triangle-tip", got.every((g, k) => g?.every((x, j) => Math.abs(x - want[k][j]) < 0.016)), got); }
   // (what is painted, not only the box (Codex on #18032: a change that painted no bounding path passed the boxes):
@@ -694,11 +725,146 @@ section("references", () => {
     ["order-not-drawn", S("\\cite{x}"), String.raw`\node[l,pin=a] (A) at (0,0) {\cite{y}};`, "|y,x|??"],
     ["interval-not-drawn", String.raw`\tikzset{/tikz/l/.style={pin=above:{P\label{q}}}}`, String.raw`\node[label={$[0,1)$},l] {A};`, "||1"],
     ["every-not-drawn", String.raw`\tikzset{every circle node/.style={label=\cite{x}},every node/.style={label=\cite{y}}}`, String.raw`\node[pin=a] {B};`, "|y|??"],
+    // (a style is its scope's, its group's or its path's, Codex on #24216; and every one's of the nodes in it)
+    ["scope-not-drawn", "", String.raw`[l/.style={label=below:{\cite{x}}}]\begin{scope}[l/.style={draw}]\node[l,text width=2cm] {A};\end{scope}\node[l] at (3,0) {B};`, "|x|??"],
+    ["scope-tikzset-not-drawn", S("\\cite{x}"), String.raw`\begin{scope}\tikzset{l/.style={label=\cite{y}}}\node[text width=2cm] {A};\end{scope}\node[l] {B};`, "|x|??"],
+    ["path-not-drawn", S("\\cite{x}"), String.raw`\node[l/.style={draw},l,text width=2cm] {A};\node[l] {B};`, "|x|??"],
+    ["loop-not-drawn", S("\\cite{x}"), String.raw`\foreach \i in {1,2} {\tikzset{l/.style={draw}}\node[l,text width=2cm] {A};}\node[l] {B};`, "|x|??"],
+    ["every-in-scope-not-drawn", "", String.raw`\begin{scope}[every node/.style={label=\cite{y}}]\node[text width=2cm] {A};\end{scope}\begin{scope}[every node/.style={label=\cite{x}}]\draw (0,0)--(1,0);\end{scope}`, "|y|??"],
+    ["every-in-itself", "", String.raw`[m/.style={label={[every node/.style={m}]a node}},every node/.style={m}]\node[text width=2cm] {\cite{x}};`, "|x|??"],
+    ["argument-key-not-drawn", String.raw`\tikzset{l/.style={label=above:{\cite{#1}}},m/.style={l=y}}`, String.raw`\node[l=x] {A};\node[m] {A};`, "|x,y|??"],
+    ["path-label-not-drawn", S("\\cite{x}"), String.raw`[l]\begin{scope}[l]\draw[l] (0,0) -- node[text width=2cm] {\cite{y}} (1,0);\end{scope}`, "|y|??"],
+    ["every-node-order-not-drawn", "", String.raw`[every node/.style={label=\cite{x}}]\node[text width=2cm] (node) {\cite{y}};\draw (node) -- (1,0);`, "|y,x|??"],
+    ["mixed-keys-not-drawn", "", String.raw`\foreach \i in {y} \node[text width=2cm] {\cite{x,\i}};`, "|x,y|??"],
     ["loop", S("\\cite{\\k}"), "\\foreach \\i/\\k in {1/x,2/y} \\node[l] at (\\i,0) {A};", "A[1]A[2]|x,y|??"],
     ["loop-ref", S("\\ref{\\i}$\\i$"), "\\foreach \\i in {s} \\node[l] {A};", "A1s||??"],
   ]) { const g = all(pre, pic); check("references-style-" + n, g === want, g); }
+  // (natbib's aliases, their text inside the citation's brackets, as pdflatex's; a style's too, and a loop's)
+  {
+    const pic = (b) => { const v = new Engine().update(String.raw`\documentclass{article}\usepackage{natbib}\usepackage{tikz}\defcitealias{a}{Paper~I}\defcitealias{b}{P2}\begin{document}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture}\begin{thebibliography}{4}\bibitem[Ann(2000)]{a} J.\bibitem[{de Bob(2001)}]{b} K.\end{thebibliography}\end{document}`, { cold: true }); return text(v.chunks.find((q) => q.includes("<svg")) ?? "").replace(/\u00a0/g, " "); };
+    for (const [n, b, want] of [
+      ["parenthesized", String.raw`\node {Q \citepalias[see][p. 2]{a} Z};`, "Q(seePaperI,p.2)Z"], ["alone", String.raw`\node {Q \citetalias{a} Z};`, "QPaperIZ"], ["two", String.raw`\node {Q \citepalias{a,b} Z};`, "Q(PaperI;P2)Z"],
+      ["style", String.raw`\tikzset{l/.style={label=above:{\citetalias{b}}}}\node[l] {A};`, "AP2"], ["capital", String.raw`\node {Q \Citet{b} Z};`, "QDeBob(2001)Z"],
+      ["loop", String.raw`\foreach \i/\k in {1/a,2/b,3/c} \node at (\i,0) {\citetalias{\k}};`, "PaperIP2?"], ["loop-undefined", String.raw`\defcitealias{a}{}\foreach \i/\k in {1/b,2/a} \node at (\i,0) {[\citetalias{\k}]};`, "[P2][]"],
+      ["loop-in-a-style", String.raw`\tikzset{l/.style={label=above:{\citepalias[p. \i]{\k}}}}\foreach \i/\k in {1/a,2/b} \node[l] at (\i,0) {};`, "(PaperI,p.1)(P2,p.2)"],
+      ["loop-key-beside-another", String.raw`\foreach \i/\k in {1/a,2/b} \node at (\i,0) {\citepalias{b,\k}};`, "(P2;PaperI)(P2;P2)"],
+      ["loop-after-many", "\\defcitealias{k}{X}".repeat(3) + Array.from({ length: 70 }, (_, i) => "\\defcitealias{k" + i + "}{X}").join("") + String.raw`\foreach \i/\k in {1/a,2/b} \node at (\i,0) {\citetalias{\k}};`, "PaperIP2"],
+    ]) { const g = pic(b); check("references-alias-" + n, g === want, g); }
+    // (a loop's citations of aliases cite what those say, and nothing another alias does: the list's order is BibTeX's)
+    for (const [n, b, want] of [
+      ["order", String.raw`\foreach \x/\k in {0/a,3/b,6/c} \node at (\x,0) {\citetalias{\k}};`, "a,b,c"], ["not-cited", String.raw`\foreach \x/\k in {0/a,3/b} \node at (\x,0) {\citetalias{\k}};`, "a,b"],
+      ["inside", String.raw`\foreach \x/\k in {0/d,3/a} \node at (\x,0) {\citetalias{\k}};`, "d,e,f,a,b"], ["style", String.raw`\tikzset{l/.style={label=above:{\citetalias{\k}}}}\foreach \x/\k in {0/b,3/d} \node[l] at (\x,0) {};`, "b,d,e,f"],
+    ]) {
+      const v = new Engine().update(String.raw`\documentclass{article}\usepackage[numbers]{natbib}\usepackage{tikz}\begin{document}\defcitealias{a}{Baseline}\defcitealias{b}{Follow-up}\defcitealias{c}{\citeauthor{c} model}\defcitealias{d}{\citeauthor{e} by \citeauthor{f}}\begin{tikzpicture}` + b + String.raw`\end{tikzpicture} See \citep{b}.\bibliographystyle{unsrtnat}\bibliography{r}\end{document}`, { cold: true }), g = v.cites?.keys.join();
+      check("references-alias-cites-" + n, g === want, g);
+    }
+    const none = text(new Engine().update(String.raw`\documentclass{article}\usepackage{natbib}\usepackage{tikz}\begin{document}\begin{tikzpicture}\foreach \i/\k in {1/a,2/b} \node at (\i,0) {\citetalias{\k}};\end{tikzpicture}\begin{thebibliography}{4}\bibitem[Ann(2000)]{a} J.\bibitem[Bob(2001)]{b} K.\end{thebibliography}\end{document}`, { cold: true }).chunks.find((q) => q.includes("<svg")) ?? "");
+    check("references-alias-loop-none-defined", none === "(alias?)(alias?)", none);
+  }
   // (a plot's variable a style declares is the plot's in a loop too)
   { const p = (o) => draw(String.raw`[curve/.style={domain=0:2,samples=5,variable=\x,thick}]\foreach \x in {1,2} \draw[` + o + String.raw`] plot (\x,{\x*\x});`).replace(/tk\d+/g, ""); check("plot-variable-in-a-style", p("curve") === p("domain=0:2,samples=5,variable=\\x,thick"), p("curve")); }
+  // (what a picture that isn't drawn cites, in pdflatex's order (3.1.11a, measured): scopes, hooks, styles and their
+  //  arguments, labels, edges, matrices, loops; and pictures the preview draws, never drawn here: the drawing's own order)
+  {
+    let off = true; const D = (document) => new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}\begin{document}` + document + String.raw`\begin{thebibliography}{9}\bibitem{zz} Z\end{thebibliography}\end{document}`, { cold: true }), keys = (u) => u.cites?.keys.join() ?? "";
+    installFigures({ install(proto, host) { figuresCode.install(proto, host); const draw = proto.drawTikz; proto.drawTikz = function (src, ...a) { return draw.call(this, off ? "\\node[text width=1cm] {};" : src, ...a); }; } });
+    const wrong = []; for (const [want, pic, pre = ""] of [
+      ["b,a,c", String.raw`\node[label=\cite{a},circle,every circle node/.style={label=\cite{c}}]{\cite{b}};`],
+      ["b,a,x", String.raw`[every label/.style={execute at end node={\cite{x}}}]\node[label=above:\cite{a}]{\cite{b}};`],
+      ["a,b,c", String.raw`[execute at begin node={\cite{a}}]\node{\cite{b}};\node{\cite{c}};`],
+      ["a,b,c", String.raw`[execute at begin scope={\cite{a}}]\node{\cite{b}};\begin{scope}\node{\cite{c}};\end{scope}`],
+      ["a,b,c,d", String.raw`\begin{scope}[execute at begin scope={\nocite{a}},execute at end scope={\nocite{d}}]\node{\cite{b}};\begin{scope}\node{\cite{c}};\end{scope}\end{scope}`],
+      ["a,b,e", String.raw`[execute at begin picture={\node{\cite{a}};},execute at end picture={\node{\cite{e}};}]\node{\cite{b}};`],
+      ["b", String.raw`\draw[label=\cite{a}](0,0)--node{\cite{b}}(1,1);`],
+      ["b,a", String.raw`\draw[decorate,decoration={markings,mark=at position .5 with {\node{\cite{a}};}}](0,0)--node{\cite{b}}(1,1);`],
+      ["b", String.raw`[decoration={markings,mark=at position .5 with {\node{\cite{a}};}}]\draw(0,0)--node{\cite{b}}(1,1);`],
+      ["a,b", String.raw`\draw(0,0)edge["\cite{a}"](1,1) node{\cite{b}};`],
+      ["b,a,c", String.raw`\node["\cite{a}",label=\cite{c}]{\cite{b}};`],
+      ["a,b", String.raw`\draw(0,0)to[edge label=\cite{a}](1,1)node{\cite{b}};`],
+      ["a,b,c", String.raw`\draw(0,0)to node{\cite{a}}(1,1)node[label=\cite{c}]{\cite{b}};`],
+      ["a,b", String.raw`\draw(0,0)edge node{\cite{a}}(1,1) (1,1)node{\cite{b}};`],
+      ["b,c,d,a", String.raw`\matrix[label=\cite{a}]{\node{\cite{b}};&\node[label=\cite{d}]{\cite{c}};\\};`],
+      ["b,c,d,a", String.raw`\matrix[matrix of nodes,label=\cite{a}]{\cite{b}&|[label=\cite{d}]|\cite{c}\\};`],
+      ["a,ca,b,cb", String.raw`\foreach\i in{a,b}{\node[label=\cite{c\i}]{\cite{\i}};}`],
+      ["a,b,c,d", String.raw`\foreach\i/\j in{a/b,c/d}\node[label=\cite{\j}]{\cite{\i}};`],
+      ["s1,s2,s3", String.raw`\foreach\i in{1,...,3}\node{\cite{s\i}};`],
+      ["ax,ay,bx,by", String.raw`\foreach\i in{a,b}\foreach\j in{x,y}\node{\cite{\i\j}};`],
+      ["1,l1,2,l2,e", String.raw`\draw(0,0)foreach\i in{1,2}{--(\i,0)node[label=\cite{l\i}]{\cite{\i}}}node{\cite{e}};`],
+      ["a,la,b,lb", String.raw`\path node foreach\i in{a,b}[label=\cite{l\i}] at(0,0){\cite{\i}};`],
+      ["b,a", String.raw`[l/.style={label=\cite{a}}]\draw[l/.style={draw}](0,0)node[l]{\cite{b}};\node[l]{};`],
+      ["b,c,a", String.raw`[l/.style={label=\cite{a}}]\draw(0,0){[l/.style={draw}]node[l]{\cite{b}}}node[l]{\cite{c}};`],
+      ["c,a,b", String.raw`[l/.style 2 args={label=\cite{#1},label=below:\cite{#2}}]\node[l={a}{b}]{\cite{c}};`],
+      ["a,c", String.raw`[l/.code={\nocite{#1}}]\node[l=a]{\cite{c}};`],
+      ["c,a,b", String.raw`[l/.style={label=\cite{#1}},l/.default=a]\node[l]{\cite{c}};\node[l=b]{};`],
+      ["c,a", String.raw`[l/.style={label=\cite{a}}]\tikzset{m/.style=l}\node[m,l/.style={label=\cite{b}}]{\cite{c}};`],
+      ["c,b,a", String.raw`\node[label={[label=\cite{a}]above:\cite{b}}]{\cite{c}};`],
+      ["c,a,b", String.raw`\node[pin={[pin edge={draw}]above:\cite{a}},label=\cite{b}]{\cite{c}};`],
+      ["c,a,b", String.raw`[execute at end node={\cite{a}}]\node[label=\cite{b}]{\cite{c}};`],
+      ["a,b", String.raw`\coordinate[label=\cite{a}](p)at(0,0);\node at(p){\cite{b}};`],
+      ["a,b", String.raw`\draw(0,0)coordinate[label=\cite{a}](p)--node[pos=.5]{\cite{b}}(1,0);`],
+      ["b,a,c", String.raw`\tikzstyle{l}=[label=\cite{a}]\node[l]{\cite{b}};\tikzstyle{l}+=[label=\cite{c}]\node[l]{};`],
+      ["b,a,c", String.raw`\node{A\begin{tikzpicture}[l/.style={label=\cite{a}}]\node[l]{\cite{b}};\end{tikzpicture}\cite{c}};`],
+      ["b,c,a", String.raw`[l/.style={label=\cite{a}}]{\tikzset{l/.style={draw}}\node[l]{\cite{b}};}\node[l]{\cite{c}};`],
+      ["x,w,c,y,v", String.raw`\node[execute at begin node={\cite{x}},execute at end node={\cite{y}},execute at begin node={\cite{w}},execute at end node={\cite{v}}]{\cite{c}};`],
+      ["b,a", String.raw`\node[l]{\cite{b}};\pic{};`, String.raw`\tikzset{every picture/.style={l/.style={label=\cite{a}}}}`],
+      ["x", String.raw`\node[text width=1cm]{[see \cite{x}]};`],
+      ["y,x", String.raw`[execute at end picture={\node {\cite{x}};}]\node[text width=1cm]{\cite{y}};`],
+      ["x", String.raw`\begin{scope}[execute at begin scope={\nocite{x}}]\node[text width=1cm]{A};\end{scope}`],
+      ["y,x", String.raw`\node[label=above:{\cite{x}}] (node-a) {\cite{y}};`],
+      ["y,x", String.raw`\node[text width=1cm] at ({1+1},0) [label=above:{\cite{x}}] {\cite{y}};`],
+      ["y,x", String.raw`\node[text width=1cm]{A};\node[circle]{\cite{y}};`, String.raw`\tikzset{every circle node/.style={label=above:{\cite{x}}}}`],
+      ["x", String.raw`[l/.style={execute at end node={\cite{x}}}]\node[text width=1cm,label={[l]above:A}]{B};`],
+      ["x", String.raw`[every label/.style={execute at end node={\cite{x}}}]\node[text width=1cm,label=above:A]{B};`],
+      ["", String.raw`[l/.style={label=\cite{x}}]\scope[l/.style={draw}]\node[text width=1cm]{A};\node[l]{B};\endscope`],
+      ["x", String.raw`[l/.style={label=\cite{x}}]\begingroup\tikzset{l/.style={draw}}\node[l]{A};\endgroup\node[l]{B};`],
+      ["x,y", String.raw`[l/.style={label=above:{\cite{#1}}}]\node[l={x,y}]{A};`],
+      ["x", String.raw`[l/.style={label=above:{\cite{#1}}}]\node[l={x}]{A};`],
+      ["x", String.raw`[l/.style={label=above:{\cite{#1}}},l/.default=x]\node[l]{A};`],
+      ["x", String.raw`[every path/.style={l/.style={label=\cite{x}}}]\node[l,text width=1cm]{A};`],
+      ["x", String.raw`\node[l,text width=1cm]{A};`, String.raw`\tikzset{every picture/.style={l/.style={label=\cite{x}}}}`],
+      ["x", String.raw`\node[l,text width=1cm]{A};`, String.raw`\tikzset{every scope/.style={l/.style={label=\cite{x}}}}`],
+      ["y,x", String.raw`\node[text width=1cm,label=above:{\cite{x}},node contents={\cite{y}}];`],
+      ["x,y", String.raw`\foreach \i in {y} \node[text width=1cm]{\cite{x,\i}};`],
+      ["x,y", String.raw`\node[text width=1cm,execute at begin node={\cite{x}}]{\cite{y}};`],
+      ["y,x", String.raw`[l/.style={label=above:{\cite{x}}},l/.prefix style={label=below:{\cite{y}}}]\node[l,text width=1cm]{A};`],
+      ["", String.raw`[l/.style={draw}]\node[l={\cite{x}},text width=1cm]{A};`],
+      ["y", String.raw`\draw[label=\cite{x}] (0,0)--node {\cite{y}} (1,1);`],
+      ["a,b", String.raw`[l/.style args={#1 and #2}{label=\cite{#1},pin=\cite{#2}}]\node[l=a and b]{A};`],
+      ["c,a,b1,b2", String.raw`[l/.style={label=\cite{a}}]\foreach\i in{1,2}{\tikzset{l/.append style={pin=\cite{b\i}}}\node[l]at(\i,0){\cite{c}};}\node[l]{};`],
+      ["c,k1,k2", String.raw`[l/.style={label=\cite{k\i}}]\foreach\i in{1,2}{\node[l]at(\i,0){\cite{c}};}`],
+      ["a3,b4", String.raw`\foreach\i[count=\n from 3]in{a,b}{\node at(\n,0){\cite{\i\n}};}`],
+      ["a,b,c,d", String.raw`\path(0,0)node(a){\cite{a}}edge[bend left]node[above]{\cite{b}}(1,0)edge node[label=\cite{d}]{\cite{c}}(2,0);`],
+      ["a,b,c,e1,e2", String.raw`\node{\cite{a}}child{node[label=\cite{c}]{\cite{b}}}child foreach\i in{1,2}{node{\cite{e\i}}};`],
+      ["a,b,c,d", String.raw`\draw(0,0)--(1,0)node[midway,label=\cite{b}]{\cite{a}}--(1,1)node{\cite{c}};\node[below=2pt of current bounding box.south]{\cite{d}};`],
+      ["a,b,c,d", String.raw`\node(a){\begin{tabular}{c}\cite{a}\\\cite{b}\end{tabular}};\node[label={[red,font=\small]left:\cite{d}}]{\textbf{\cite{c}}};`],
+      ["a,b,c,d", String.raw`\matrix(m)[matrix of nodes,nodes={draw},column sep=1cm]{\cite{a}&\cite{b}\\\cite{c}&{}\\};\draw(m-1-1)--(m-2-1)node{\cite{d}};`],
+      ["a,p,b", String.raw`\begin{scope}[xshift=1cm,l/.style={pin=\cite{p}}]\begin{scope}\node[l]{\cite{a}};\end{scope}\end{scope}\node[l/.try]{\cite{b}};`],
+      ["b,a", String.raw`\draw[postaction={decorate,decoration={markings,mark=at position .5 with {\node{\cite{a}};}}}](0,0)--node{\cite{b}}(1,1);`],
+      ["a,b", String.raw`\path[decorate,decoration={text along path,text={|\cite{a}|x}}](0,0)--(3,0);\node{\cite{b}};`],
+      ["a,b", String.raw`\newcommand\bx[1]{\node{\cite{#1}};}\bx{a}\bx{b}`],
+      ["a,b,c,e", String.raw`\draw(0,0)--(1,0)node(n)[right,align=left]{\cite{a}\\\cite{b}};\draw(n.south)--++(0,-1)node[l/.style={label=\cite{e}},l]{\cite{c}};`],
+      ["a,b,c", String.raw`\foreach\x/\l in{0/{a,b},1/c}{\node at(\x,0){\cite{\l}};}`],
+      ["b,c,a", String.raw`\tikzstyle{l}=[label=\cite{a}]\begin{scope}\tikzstyle l=[draw]\node[l]{\cite{b}};\end{scope}\node[l]{\cite{c}};`],
+      ["b,a", String.raw`\tikzstyle{every node}=[draw,execute at end node=\cite{a}]\node{\cite{b}};`],
+      ["b,a", String.raw`\draw(0,0)to[edge label=\cite{a}]node{\cite{b}}(1,1);`],
+      ["b,a", String.raw`\draw(0,0)edge[edge label=\cite{a}]node{\cite{b}}(1,1);`],
+      ["b,a", String.raw`\draw(0,0)to["\cite{a}"]node{\cite{b}}(1,1);`],
+      ["b,a,c,d", String.raw`\draw(0,0)edge["\cite{a}",edge label=\cite{c},edge node={node{\cite{d}}}]node{\cite{b}}(1,1);`],
+      ["aa,ac,bb,bc", String.raw`\foreach\i in{a,b}{\foreach\j in{\i,c}{\node{\cite{\i\j}};}}`],
+    ]) { const got = keys(D(pre + String.raw`\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}`)); if (got !== want) wrong.push([pic, got, want]); }
+    check("references-not-drawn-as-pdflatex", !wrong.length, wrong);
+    // (loops over text, edges, matrices' rows and columns, trees, pics, code and choices, and random mixes of them)
+    const rows = JSON.parse(readFileSync(new URL("./tikz-cite-vectors.json", import.meta.url), "utf8")).rows, off1 = rows.map(([want, before, pic]) => [pic, keys(D(before + String.raw`\begin{tikzpicture}` + pic + String.raw`\end{tikzpicture}`)), want]).filter(([, got, want]) => got !== want);
+    check("references-as-pdflatex", rows.length > 200 && !off1.length, off1);
+    let sd = 7; const rnd = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }, pick = (a) => a[Math.floor(rnd() * a.length)];
+    const cite = () => "\\cite{" + pick([..."abcdef"]) + "}", name = () => pick(["l", "m"]), def = () => pick([name(), name(), "every node"]) + "/." + pick(["style", "append style"]) + "={" + pick(["draw", "red,label=below:{" + cite() + "}", "label=" + cite()]) + "}";
+    const o = () => { const a = []; while (rnd() < 0.6) a.push(pick([name, name, def, () => "label={" + cite() + "}"])()); return a.length ? "[" + a.join() + "]" : ""; }, node = () => "\\node" + o() + " {" + pick(["A", cite()]) + "};";
+    const step = (d) => (d > 2 ? node : pick([node, node, () => "\\tikzset{" + def() + "}", () => "\\draw" + o() + " (0,0) -- node" + o() + " {" + cite() + "} (1,1);", () => "\\begin{scope}" + o() + body(d + 1) + "\\end{scope}", () => "\\foreach \\i in {1} {" + body(d + 1) + "}"]))(), body = (d) => Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => step(d)).join("");
+    let n = 0; const bad = [];
+    for (let k = 0; k < 200; k++) { const doc = String.raw`\tikzset{l/.style={label=\cite{a}},m/.style={red}}\begin{tikzpicture}` + o() + body(0) + String.raw`\end{tikzpicture}`; off = false; const u = D(doc); off = true; if (u.problems.length) continue; n++; const v = D(doc); if (!v.problems.length || keys(v) !== keys(u)) bad.push([doc, keys(u), keys(v)]); }
+    check("references-counted-as-drawn", n > 100 && !bad.length, [n, bad[0]]);
+    installFigures(figuresCode);
+  }
   // (styles naming styles, many times over, in a picture that isn't drawn: a bounded count)
   { const t0 = performance.now(), names = [..."abcdefghijklmnop"]; all("\\tikzset{" + names.map((c, k) => c + c + "/.style={" + (k ? (names[k - 1].repeat(2) + ",").repeat(9) : "label=\\cite{x}") + "}").join() + "}", ("\\node[pp,text width=2cm] {A" + "[".repeat(2000) + "};\\end{tikzpicture}\\begin{tikzpicture}").repeat(40)); check("references-count-bounded", performance.now() - t0 < 1500, performance.now() - t0); }
   // (the limits count the line's own text with its references', in bytes)
@@ -1779,9 +1945,8 @@ section("olive", () => {
   ]) { const h = page("", b), got = size(h); check("no-tips-" + n, got === want && !h.includes("<marker"), got); }
   // (a last part that is only a move, as a grid's end is, has both tips there, pointing up; a line after a grid has them)
   {
-    const tips = (b) => [...page("", b).matchAll(/<path d="([^"]*)" fill="none" stroke="none"([^>]*)/g)].map((m) => m[1] + (m[2].match(/marker-\w+/g) || []).join("+")).join(" ");
-    const got = [String.raw`\draw[->] (0,0) grid (1,1);`, String.raw`\draw[<->] (0,0) -- (1,0) (2,0);`, String.raw`\draw[<->] (0,0) grid (2,2) (0,0) -- (3,0);`].map(tips);
-    check("tips-on-a-bare-end-and-a-grid", got.join() === "M28.65,0.3L28.65,0.2marker-end,M57.11,0.3L57.11,0.2marker-end M57.11,0.3L57.11,0.2marker-end,M0.2,57.11L85.56,57.11marker-end+marker-start", got);
+    const got = [String.raw`\draw[->] (0,0) grid (1,1);`, String.raw`\draw[<->] (0,0) -- (1,0) (2,0);`, String.raw`\draw[<->] (0,0) grid (2,2) (0,0) -- (3,0);`].map((b) => tipsOf(page("", b)).map((t) => t.at.concat(t.to).map((v) => +v.toFixed(2)).join(" ")).join(";"));
+    check("tips-on-a-bare-end-and-a-grid", got.join() === "28.45 28.45 0 1,56.91 0 0 1;56.91 0 0 1,0 0 -1 0;85.36 0 1 0", got);
   }
   // (opacity sets draw opacity and fill opacity, the last written wins, a style's or a scope's before the path's own; a tip
   //  that is only a line (>, |) has the line's, a filled one the filling's, arrows.meta's with an outline in the line's:
@@ -1794,10 +1959,10 @@ section("olive", () => {
       ["over-every-path", String.raw`[every path/.style={draw opacity=0}]\draw[opacity=1,->] ` + L, "-/1 | -/1"], ["then-draw", String.raw`\draw[opacity=.5,draw opacity=.2] ` + L, "-/0.2"], ["draw-then", String.raw`\draw[draw opacity=.2,opacity=.5] ` + L, "-/0.5"],
       ["fill-then", String.raw`\draw[fill opacity=.2,opacity=.5,fill] ` + L, "0.5/0.5"], ["then-fill", String.raw`\draw[opacity=.5,fill opacity=.2,fill] ` + L, "0.2/0.5"], ["draw-over-every-path", String.raw`[every path/.style={opacity=.3}]\draw[draw opacity=1,fill] ` + L, "0.3/1"],
       ["scope", String.raw`\begin{scope}[draw opacity=.2]\draw[opacity=.7] ` + L + String.raw`\draw ` + L + String.raw`\end{scope}`, "-/0.7 -/0.2"],
-      ...["stealth", "latex"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 -/- | 1/-"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 -/- | 0/-"]]),
-      ...["Stealth", "Latex", "Triangle"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 -/- | 1/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 -/- | 0/1"]]),
-      ...[["to", " -/-"], ["|", ""]].flatMap(([t, over]) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0" + over + " | -/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1" + over + " | -/1"]]),
-      ["see-through", String.raw`\draw[>=stealth,->,opacity=.3] ` + L, "-/0.3 -/- | 0.3/-"],
+      ...["stealth", "latex"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | 1/-"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | 0/-"]]),
+      ...["Stealth", "Latex", "Triangle"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | 1/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | 0/1"]]),
+      ...["to", "|"].flatMap((t) => [[t + "-draw", String.raw`\draw[>=` + t + ",->,draw opacity=0] " + L, "-/0 | -/0"], [t + "-fill", String.raw`\draw[>=` + t + ",->,fill opacity=0] " + L, "-/1 | -/1"]]),
+      ["see-through", String.raw`\draw[>=stealth,->,opacity=.3] ` + L, "-/0.3 | 0.3/-"],
     ]) { const got = both(b); check("opacity-" + n, got === want, got); }
   }
   // ---- the picture's box, pdflatex's own (arrows.meta loaded), in pt: a tip's length and a doubled one's; a segment of no
@@ -2081,8 +2246,8 @@ section("olive", () => {
   }
   // (a tip turned round: its wide end at the line's end, the line stopping at its point; bars as they are)
   {
-    const h = draw(String.raw`\draw[>->] (0,0)--(3,0);`), line = /<path d="M(\S+),\S+L(\S+),/.exec(h)?.slice(1).map(Number), turned = (b) => { try { return (draw(b).match(/matrix\(-1 0 0 1 -[\d.]+ 0\)/g) || []).length; } catch (e) { return e.why; } };
-    check("reversed-line-stops", Math.abs(line[0] - 2.28) < 0.02 && Math.abs(line[1] - 85.56) < 0.02, line);
+    const h = draw(String.raw`\draw[>->] (0,0)--(3,0);`), line = /<path d="M(\S+),\S+L(\S+),/.exec(h)?.slice(1).map(Number);
+    check("reversed-line-stops", Math.abs(line[0] - 2.28) < 0.02 && Math.abs(line[1] - 85.16) < 0.02, line);
 // (and where the line stops before or inside a tip that shows it, in the line's coordinates, as pdflatex draws it)
     for (const [n, tip, w, a, want] of [
       ["Stealth", "Stealth", 0.4, ">-<", [4.13, 52.78]], ["Stealth-wide", "Stealth", 1.2, ">-<", [6.39, 50.51]], ["Stealth-forward", "Stealth", 0.4, "->>>", [0, 53.83]], ["Stealth-both", "Stealth", 1.2, "<<->>", [5.18, 51.73]],
@@ -2107,26 +2272,36 @@ section("olive", () => {
       const reach = Math.min(a === "->" ? wide : p[0][0], 99) + (outlined ? w / 2 : 0) + 0.01;
       check("head-" + [tip, w, a, see].join("-"), got.every((v, k) => Math.abs(v - want[k]) < 0.02) && Math.abs(100 - x0 - line) < 0.03 && (tip === "stealth" && a === "-<" ? true : 100 - x0 <= reach) && whole === (outlined && see === "opacity=.5") && !/transform/.test(tag), [got, 100 - x0, tag]);
     }
-    const got = [">-", "-<", ">->", ">>-", "<-", "->", "->>>", ">=Stealth,>-<", ">=|,>-<"].map((a) => turned(String.raw`\draw[` + a + "] (0,0)--(3,0);"));
-    check("reversed-turned", got.join() === "1,1,1,2,0,0,0,0,0", got);
+    // (every tip and where its line stops, as pdflatex draws them, without arrows.meta and with it: the line's end, the tip's
+    //  wide end, its point and its half width, in pt behind the path's end)
+    for (const [lib, tip, rows] of [
+      ["", "", [[0.2, 0.33, 1.35, 0.08, 1.36], [0.4, 0.46, 1.66, 0.16, 1.6], [1.2, 0.96, 2.88, 0.48, 2.56]]], ["", "stealth", [[0.2, 1.7, 2.72, 0, 1.36], [0.4, 2, 3.2, 0, 1.6], [1.2, 3.2, 5.12, 0, 2.56]]],
+      ["", "latex", [[0.2, 3.06, 3.4, 0, 1.27], [0.4, 3.6, 4, 0, 1.5], [1.2, 5.76, 6.4, 0, 2.4]]], ["", "|", [[0.2, 0.15, 0.1, 0.1, 2.3], [0.4, 0.3, 0.2, 0.2, 2.6], [1.2, 0.9, 0.6, 0.6, 3.8]]],
+      ["m", "", [[0.2, 0.2, 1.94, 0.1, 2.04], [0.4, 0.4, 2.28, 0.2, 2.4], [1.2, 1.2, 3.64, 0.6, 3.85]]], ["m", "Stealth", [[0.2, 2.55, 3.58, 0.28, 1.24], [0.4, 3.08, 4.15, 0.57, 1.35], [1.2, 5.18, 6.46, 1.71, 1.8]]],
+      ["m", "Latex", [[0.2, 3.8, 3.8, 0.41, 1.29], [0.4, 4.6, 4.6, 0.82, 1.45], [1.2, 7.8, 7.8, 2.47, 2.11]]], ["m", "Triangle", [[0.2, 2.92, 2.87, 0.21, 1.56], [0.4, 3.49, 3.39, 0.4, 1.77], [1.2, 5.78, 5.48, 1.2, 2.61]]], ["m", "|", [[0.2, 0.15, 0.1, 0.1, 1.8], [0.4, 0.3, 0.2, 0.2, 2.1], [1.2, 0.9, 0.6, 0.6, 3.3]]],
+    ]) for (const [w, ...want] of rows) {
+      const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib && "\\usetikzlibrary{arrows.meta}"}\begin{document}\begin{tikzpicture}\draw[${tip && ">=" + tip + ","}->,line width=${w}pt] (0,0)--(100pt,0);\end{tikzpicture}\end{document}`, { cold: true }).chunks.join(""), tag = /<marker[^>]*>(<path [^>]*>)/.exec(h)[1];
+      const [, by, l] = /refX="(\S+)"[^]*<path d="M\S+L(\S+),\S+" fill="none" stroke="rgb/.exec(h).map(Number), e = 100 - l - boxOf(h)[0], q = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [-m[1], +m[2]]), half = Math.max(...q.map((x) => x[1]));
+      const g = [e, q.find((x) => x[1] === half)[0], Math.min(...q.map((x) => x[0])), half];
+      check("tip " + [lib, tip, w].join(" "), Math.abs(e + by) < 0.011 && g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, want]);
+    }
     // (opaque turned heads at thin and thick lines, as pdflatex paints them: their wide end, point and half width, as above)
     for (const [tip, w, want] of [["Stealth", 0.2, [0.32, 3.62, 1.24]], ["Stealth", 1.2, [1.94, 6.69, 1.8]], ["Latex", 0.2, [0.1, 3.49, 1.29]], ["stealth", 0.2, [0, 2.72, 1.36]], ["latex", 0.2, [0, 3.4, 1.27]],
       ["", 0.2, [0.1, 1.94, 2.04]], ["", 1.2, [0.6, 3.64, 3.85]], ["to", 0.2, [0.08, 1.35, 1.36]], ["to", 1.2, [0.48, 2.88, 2.56]]]) {
-      const tag = /<marker[^>]*>(<path [^>]*>)/.exec(draw(String.raw`\draw[${tip && ">=" + tip + ","}>-,line width=${w}pt](0,0)--(2,0);`))[1], m = /matrix\(-1 0 0 1 (\S+) 0\)/.exec(tag);
-      const p = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((q) => [m ? +q[1] - m[1] : -q[1], +q[2]]), half = Math.max(...p.map((q) => q[1]));
+      const tag = /<marker[^>]*>(<path [^>]*>)/.exec(draw(String.raw`\draw[${tip && ">=" + tip + ","}>-,line width=${w}pt](0,0)--(2,0);`))[1];
+      const p = [.../ d="([^"]*)"/.exec(tag)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((q) => [-q[1], +q[2]]), half = Math.max(...p.map((q) => q[1]));
       const g = [p.find((q) => q[1] === half)[0], Math.max(...p.map((q) => q[0])), half];
       check("reversed-head-" + tip + w, g.every((v, k) => Math.abs(v - want[k]) < 0.03), [g, tag]);
     }
     // (a curve whose first control point is its start, its last one its end, both: as pdflatex shortens them)
     for (const [o, c, want] of [[">-", "(0,0) and (1,1)", [2.92, 2.92, 28.45, 28.45, 28.45, 28.45, 56.91, 0]], ["-<", "(1,1) and (2,0)", [0, 0, 28.45, 28.45, 56.91, 0, 53.99, 2.92]], [">-", "(0,0) and (0,0)", [4.13, 0, 56.91, 0, 0, 0, 56.91, 0]],
-      [">-<", "(0,0) and (2,0)", [4.13, 0, 56.91, 0, 56.91, 0, 52.78, 0]], ["->", "(0,0) and (1,1)", [0, 0, 0, 0, 28.45, 28.45, 56.91, 0]]]) {
+      [">-<", "(0,0) and (2,0)", [4.13, 0, 56.91, 0, 56.91, 0, 52.78, 0]], ["->", "(0,0) and (1,1)", [0, 0, 0, 0, 28.45, 28.45, 54.73, 2.18]]]) {
       const hc = draw(String.raw`\draw[>=Stealth,${o}] (0,0) .. controls ${c} .. (2,0);`), bx = boxOf(hc), n = /<path d="(M[^"]*)"/.exec(hc.slice(hc.indexOf("</defs>") + 1))[1].match(/-?[\d.]+/g).map(Number).map((v, k) => (k % 2 ? bx[3] - v : v + bx[0]));
       check("reversed-curve " + o + c, n.length === 8 && n.every((v, k) => Math.abs(v - want[k]) < 0.03), n);
     }
-    // (two tips on a line shorter than one needs, either turned: TeX turns the other round, so it is named; 3.1pt is enough here)
-    const short = ([a, w, l]) => named(String.raw`\draw[>=Stealth,${a},line width=${w}pt] (0,0)--(${l}pt,0);`) !== null;
-    const sh = [[">->", 1.2, 3], ["<-<", 1.2, 3], [">->", 0.4, 3], [">->", 0.4, 3.1], [">->", 1.2, 6], [">-|", 1.2, 0.8], [">-|", 1.2, 3], [">-", 1.2, 3], ["<->", 1.2, 3]].map(short);
-    check("reversed-short-named", sh.join() === "true,true,true,false,false,true,false,false,false", sh);
+    // (a path that clips with a tip clips where it is written; a plot's tip is on its last piece alone, not the plot again)
+    const cl = draw(String.raw`\path[clip,draw,->,>=latex] (0,0)--(20pt,0)--(20pt,20pt);`); check("clip-with-a-tip", /<clipPath[^>]*><path d="M0.2,20.2L20.2,20.2L20.2,0.2"/.test(cl), cl);
+    const plot = (a) => draw(String.raw`\draw[${a}domain=0:300,samples=600,smooth] plot (\x/100,{sin(\x)});`).length; check("tip-on-a-plot-is-small", plot("->,") - plot("") < 1200, [plot("->,"), plot("")]);
     // (a tip turned round by name, or as the default tip, is the short form's; twice is not at all: the same pages by pdflatex)
     for (const [a, b] of [["-{Stealth[reversed]}", ">=Stealth,-<"], ["{Latex[reversed]}-", ">=Latex,>-"], ["{Triangle[reversed]}-{Triangle[reversed]}", ">=Triangle,>-<"], ["-{ Latex [ reversed ] }", ">=Latex,-<"], ["arrows={-{Latex[reversed]}}", ">=Latex,-<"], ["-{latex[reversed]}", ">=latex,-<"],
       [">={Stealth[reversed]},->", ">=Stealth,-<"], [">={Stealth[reversed]},-<", ">=Stealth,->"], [">={Latex[reversed]},<<->>", ">=Latex,>>-<<"], ["-{Stealth[reversed,reversed]}", ">=Stealth,->"]]) {
@@ -2140,16 +2315,14 @@ section("olive", () => {
       check("curve-end " + o, [from, -from, 0, 0, 0, 0, -to, -to].every((x, i) => Math.abs(x - d[i]) < 0.03), d);
     }
     { const n = ends(">=latex,-<", " (0,0)--(0.15,0);"); check("short-end", Math.abs(n[2] - n[0] - 4.268 + 0.64) < 0.03, n); }
-    const why = [String.raw`\draw[>=Stealth,>-<,line width=1.2pt] (0,0)--(0.15,0);`, String.raw`\draw[-<] (0,0);`].map(named);
-    check("reversed-named", why.every((w) => /reversed arrow tip/.test(w ?? "")), why);
     const src = String.raw`\draw[->>>] (0,0)--(3,0);`, three = [...(named(src) ? "" : draw(src)).matchAll(/translate\(-([\d.]+) 0\)/g)].map((m) => m[1]);
     check("tripled-gaps", three.join() === "4.96,2.48", three);
   }
   // (the tips' own lines: up at a last segment of no length, down at its start when both ends have one)
   {
-    const tips = (b) => [...page("", b).matchAll(/<path d="M\S+,(\S+)L\S+,(\S+)" fill="none" stroke="none" marker-end/g)].map((m) => (+m[1] > +m[2] ? "up" : "down")).join(" ");
+    const tips = (b) => tipsOf(page("", b)).map((t) => (t.to[0] ? "along" : t.to[1] > 0 ? "up" : "down")).join(" ");
     const got = [String.raw`\draw[<->] (0,0)--(1,0) (2,0)--(2,0);`, String.raw`\draw[<-] (0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(0,0)--(0,0);`, String.raw`\draw[<->] (0,0)--(1,0)--(1,0);`, String.raw`\draw[->] (0,0)--(1,0);`].map(tips);
-    check("no-length-tips-direction", got.join() === "up down,up,up up,up,", got);
+    check("no-length-tips-direction", got.join() === "down up,up,up up,along up,along", got);
   }
   // (a node's text is as see-through as a filling, or as text opacity says, whichever is written first; its label only as what
   //  is around the node says)
@@ -2176,7 +2349,7 @@ section("olive", () => {
     const box = (pre) => /data-box="([^"]*)"/.exec(doc(pre, "|-|"))?.[1].split(" ").map((x) => Math.abs(+x).toFixed(1)).slice(1).join(" "), bars = [box(""), box("\\usetikzlibrary" + "{arrows.meta}")];
     check("bar-box-loaded", bars[0]?.startsWith("0.2 ") && bars[0].endsWith(" 0.2") && bars[1] !== undefined && !bars[1].startsWith("0.2 "), bars);
   }
-  { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = [...h.matchAll(/<path d="([^"]*)"[^>]*marker-end[^>]*marker-start/g)].map((x) => x[1]); check("tips-on-the-last-part", m.length === 1 && m[0] === "M57.11,2.6L85.56,2.6", m); }
+  { const h = page("", String.raw`\draw[<->] (0,0) -- (1,0) (2,0) -- (3,0);`), m = tipsOf(h).map((t) => t.at.concat(t.to).map((v) => +v.toFixed(2)).join(" ")).join(); check("tips-on-the-last-part", m === "56.91 0 -1 0,85.36 0 1 0", m); }
   // (#16390: + is from the last point that wasn't a +, a move's too, and from the origin at a path's start; #16396: a
   //  coordinate named on a path)
   for (const [n, b, want] of [
@@ -2191,6 +2364,23 @@ section("olive", () => {
   const foo = S("foo/.style={}"), app = "foo/.append style={xshift=1cm}", sq = String.raw`\draw[foo] (0,0) rectangle (1,1);`, after = String.raw`\draw[foo] (0,0) -- (0,2);`;
   for (const [n, b, want] of [["foreach", String.raw`\foreach \x in {1,2}{` + S(app) + sq + "}", "28.86x28.85"], ["foreach-then", String.raw`\foreach \x in {1,2}{` + S(app) + sq + "}" + after, "57.31x57.31"], ["scope", String.raw`\begin{scope}[` + app + "]" + sq + String.raw`\end{scope}` + after, "57.31x57.31"], ["path", String.raw`\draw[` + app + ",foo] (0,0) rectangle (1,1);" + after, "57.31x57.31"], ["picture", S(app) + sq + after, "28.86x57.31"]]) { const got = size(page(foo, b)); check("style-ends-with-" + n, got === want, got); }
 }
+
+// ---- arrow tips as pdflatex paints them (tip-vectors.json, read off its PDF): the picture's box, where the line itself starts,
+// turns and ends, and each tip's outline and that outline's width, on thin, thick, short, rounded, clipping and curved paths
+// and ones with no length
+section("tip-vectors", () => {
+  for (const [lib, b, box, [[, width, line], ...tips]] of JSON.parse(readFileSync(new URL("./tip-vectors.json", import.meta.url), "utf8")).rows) {
+    const h = new Engine().update(String.raw`\documentclass{article}\usepackage{tikz}${lib ? "\\usetikzlibrary{arrows.meta}" : ""}\begin{document}\begin{tikzpicture}${b}\end{tikzpicture}\end{document}`, { cold: true }).chunks.join("");
+    const bad = [], got = /class="tikz"/.test(h) ? paintedOf(h) : null, pts = (p) => p.flatMap((s) => s.slice(1)).flat(), near = (x, y, by) => x.length === y.length && x.every((v, k) => Math.abs(v - y[k]) < by);
+    if (!got) { check("tip-vector " + lib + b, false, "not drawn"); continue; }
+    if (!near(got.box, box, 0.02)) bad.push(["box", got.box, box]);
+    if (got.lines.length !== 1 || Math.abs(got.lines[0].w - width) > 0.011 || !near(pts(got.lines[0].p), pts(pathOf(line)), 0.03)) bad.push(["line", got.lines, line]);
+    const left = got.tips.flatMap((t) => t.heads);
+    if (left.length !== tips.length) bad.push(["tips", left.length, tips.length]);
+    for (const [how, w, d] of tips) { const k = left.findIndex((t) => (how === "f" || Math.abs(t.w - w) < 0.02) && apart(t.p, pathOf(d), how !== "") < 0.05); if (k < 0) bad.push(["tip", w, d]); else left.splice(k, 1); }
+    check("tip-vector " + lib + b, !bad.length, bad);
+  }
+});
 
 // ---- where a node's lines start, as align= says: pdflatex's, in pt right of the long line's start (the short one's first)
 section("align", () => {

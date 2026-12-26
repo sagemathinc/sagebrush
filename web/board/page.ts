@@ -107,6 +107,7 @@ declare const __SB_TEX_EDITOR__: boolean;
 import { modeOf, modeKey, rememberMode } from "../doc-mode";
 import { tauri } from "../tauri-ipc";
 import { exact } from "../shell/exact";
+import { fetchEditor } from "../mdedit/option";
 // (the app's IPC: the desktop app has no window.__TAURI__ global, web/tauri-ipc.ts)
 const TAURI = tauri();
 // (this build's boards work under an active journal (plan-sync-slice2-client r4 §2, option (ii) of Oct 27): a
@@ -235,7 +236,7 @@ const ws: Workspace | null = embedded() || q.has("items") || q.has("strokes") ||
 }).catch((e) => {
   console.warn("workspace:", e);
   // (the workspace can't be opened: said, never taken for a first visit)
-  showLossNotice({ durability: { state: "unknown", why: String((e as Error)?.message ?? e) } });
+  showLossNotice({ durability: { state: (e as { code?: string })?.code === "locked" ? "locked" : "unknown", why: String((e as Error)?.message ?? e) } });
   return null;
 }), 5000, null);
 if (!ws) wsAbandoned = true;
@@ -1585,6 +1586,8 @@ const host: BoardHost = {
     const own = document.getElementById("sb-math")?.textContent;
     return import(own ? URL.createObjectURL(new Blob([own], { type: "text/javascript" })) : new URL("../sagebrush-math.js", import.meta.url).href);
   },
+  // (an exported file has no such file beside it: its notes are written as blocks)
+  mdEditor: file ? undefined : () => fetchEditor<import("./inplace").MdModule>(new URL("../sagebrush-mdeditor.js", import.meta.url).href),
   // TimeTravel: patchflow (in sagebrush-history.js) and a database of its own; not in an exported file
   // (each document its own: by its name beside it in this browser)
   // (the board journal: the journal store's versions, the ones from before it first, through a facade)

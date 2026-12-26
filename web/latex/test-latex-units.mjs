@@ -1785,6 +1785,22 @@ check("selftest-latex-desktop-rows", deskRows.length === 4 && deskRows.every((r,
     ["unclosed", "\\number\\numexpr((1+2 x", "3x", "a ) is missing"],
     ["in-math", "$x_{\\number\\numexpr1/0\\relax}$", null, over],
   ]) { const r = out(b); check("numexpr-" + id, (want === null || txt(r).replace(/\s+/g, " ") === want) && said(r) === err, [txt(r).slice(0, 200), r.problems.slice(0, 5)]); }
+  // (before a unit or a register in a length, and after \\the: each width and text pdflatex's)
+  {
+    const wide = [["\\hspace{\\numexpr2+3\\relax pt}", "5.00pt"], ["\\hspace{-\\numexpr-2-3\\relax pt}", "5.00pt"], ["\\hspace{\\numexpr-2-3\\relax pt}", "-5.00pt"], ["\\hspace{\\numexpr2*\\value{q}\\relax pt}", "14.00pt"], ["\\hspace{\\the\\numexpr\\value{q}*2\\relax pt}", "14.00pt"], ["\\hskip\\numexpr2+3\\relax pt ", "5.00pt"], ["\\kern\\numexpr2 + 3 pt ", "5.00pt"],
+      ["\\rule{\\numexpr20+30\\relax pt}{5pt}", "50.00pt"], ["\\hspace{\\dimexpr2pt*\\numexpr2+1\\relax\\relax}", "6.00pt"], ["\\hspace{\\dimexpr\\textwidth/\\numexpr2+3\\relax\\relax}", "20.00%"], ["\\hspace{\\numexpr3\\relax\\lx}", "9.00pt"], ["\\lx=\\numexpr4*2\\relax pt \\hspace{\\lx}", "8.00pt"], ["\\multiply\\lx by \\numexpr2+3\\relax \\hspace{\\lx}", "15.00pt"],
+      ["\\hspace{\\numexpr32*65536\\relax sp}", "32.00pt"], ["\\let\\nx\\numexpr\\hspace{\\nx2+3\\relax pt}", "5.00pt"], ["\\lx=1sp \\multiply\\lx by 2097152 \\hspace{\\lx}", "32.00pt"], ["\\makeatletter\\hspace{\\numexpr\\z@+3\\relax pt}", "3.00pt"]];
+    const r = wide.map(([b]) => new Engine().update("\\documentclass{article}\\newcounter{q}\\setcounter{q}{7}\\newlength{\\lx}\\setlength{\\lx}{3pt}\\begin{document}\nA{" + b + "}B\n\\end{document}", { cold: true }));
+    const off = wide.map(([b, w], k) => [b, w, /width:([^;"]*)/.exec(r[k].chunks.join(""))?.[1], r[k].problems.length, txt(r[k])]).filter(([, w, g, n, t]) => g !== w || n || t !== "AB"); check("numexpr-in-a-length", off.length === 0, off);
+    const the = [["\\the\\numexpr2+3\\relax B", "5B"], ["\\the\\numexpr\\value{x}*2 \\relax C", "0C"], ["\\edef\\z{\\the\\numexpr3*4\\relax}\\z{} D", "12 D"], ["\\the\\numexpr 7/2\\relax pt", "4pt"], ["\\the\\numexpr-2-3 I", "-5I"], ["\\the\\numexpr1/0\\relax x", "0x", over], ["\\makeatletter\\the\\numexpr\\z@+3\\relax", "3"], ["\\makeatletter\\the\\numexpr3+\\z@\\relax", "3"], ["\\let\\nx\\numexpr\\the\\nx2+3\\relax", "5"], ["\\the\\numexpr\\count1+1\\relax", "1"], ["\\count7=3 \\the\\numexpr\\number\\count7+\\the\\count7\\relax", "6"], ["\\the\\numexpr1\\number\\value{x} \\number\\numexpr1\\relax\\relax", "101"]].map(([b, w, e]) => { const o = out(b); return [b, w, txt(o), said(o), e]; }).filter(([, w, g, s, e]) => g !== w || (s || undefined) !== e);
+    const pi = out("A\\hspace{\\numexpr2+3\\relax\\parindent}B"); check("numexpr-of-a-length-not-known-is-said", pi.problems.some((x) => x.name === "parindent"), pi.problems);
+    check("numexpr-after-the", the.length === 0, the);
+    // (an operand not read, a length or the page's number, is said, never a number without a word; a length with glue or \relax after it too)
+    const quiet = [["\\the\\numexpr\\textwidth/65536\\relax", "\\textwidth is not"], ["\\the\\numexpr\\count0+1\\relax", "\\count is not"], ["\\number\\numexpr2+\\count0\\relax", "\\count is not"], ["\\the\\numexpr2+\\baselineskip\\relax", "\\baselineskip is not"], ["\\makeatletter\\the\\numexpr\\c@page+1\\relax", "\\c@page is not"], ["\\the\\numexpr2+x\\relax", "x is not"], ["\\hspace{\\numexpr\\textwidth/65536\\relax pt}", "\\textwidth is not"],
+      ["\\hspace{\\numexpr2+3\\relax\\parindent plus 1pt}", "parindent"], ["\\hspace{\\numexpr2+3\\relax\\parindent\\relax}", "parindent"], ["\\hspace{\\parindent minus 1pt}", "parindent"],
+      ["\\the\\numexpr\\number\\linewidth/65536\\relax", "\\linewidth is not"], ["\\the\\numexpr\\number\\count0+1\\relax", "\\count is not"], ["\\hspace{\\numexpr\\number\\textwidth/2\\relax sp}", "\\textwidth is not"], ["\\the\\numexpr2+(\\number\\number\\linewidth)\\relax", "\\linewidth is not"], ["\\the\\numexpr1\\number\\count0 \\number\\numexpr1\\relax\\relax", "\\count is not"], ["\\countdef\\mypage=0 \\the\\numexpr\\mypage+1\\relax", "\\mypage is not"], ["\\hspace{\\numexpr2+3\\relax\\parindent PLUS 1pt}", "parindent"], ["\\hspace{--\\numexpr2+3\\relax\\parindent plus 1pt}", "parindent"]].filter(([b, w]) => !out(b).problems.some((x) => (x.name ?? "").includes(w)));
+    check("numexpr-operand-not-read-is-said", quiet.length === 0, quiet);
+  }
   const bare = out("a \\numexpr b"); check("numexpr-where-no-number-is-read", bare.problems.some((x) => x.kind === "command" && x.name === "numexpr"), bare.problems);
   const pe = new Engine().update("\\documentclass{article}\\begingroup\\begin{center}\\end{quote}\\endgroup\\begin{document}x\\end{document}", { cold: true }).problems.filter((x) => x.kind === "envend"); check("envend-not-said-in-preamble", pe.length === 0, pe);
   const pre = new Engine().update("\\documentclass{article}\\newcounter{x}\\setcounter{x}{\\numexpr1/0\\relax}\\begin{document}\\arabic{x}\\end{document}", { cold: true });
@@ -4078,6 +4094,109 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const sc = nt("numbers,sort&compress"), nu = nt("numbers");
   check("natbib-sort-compress", sc.includes("A [1, 3]. B [1, 2]. C [1–3]. D [1–4]. E [1, Thm. 2]. F [1, 3]. G Ann [1].") && /\[1\] ?A\. ?\[2\] ?B\./.test(sc), sc.slice(0, 200));
   check("natbib-numbers", nu.includes("A [3, 1]. B [1, 2]. C [1, 2, 3]. D [4, 1, 2, 3]. E [1, Thm. 2]. F [1, 3]. G Ann [1]."), nu.slice(0, 200));
+  // (natbib's \citenum, \citetext, \citefullauthor, the capital forms, and its aliases: each line pdflatex's for this source,
+  //  but "Élan", where natbib makes the letter after the accent the capital, "éLan")
+  {
+    const LINES = ["\\citenum{m,k}", "\\citenum{n,k,m}", "\\Citet{k}", "\\Citet*{k}", "\\Citep{k,n}", "\\Citep*[see][p.~5]{k,n}", "\\Citealt*[p.~2]{k}", "\\Citealp{k}", "\\Citeauthor{k}", "\\citefullauthor{k,n}", "\\citetext{see \\citealp{n}, or \\emph{better} \\citealp{k}}", "{\\defcitealias{n}{Local}}\\citetalias{n}", "\\defcitealias{n}{\\emph{Paper}~I}\\citetalias[p.~5]{n}", "\\citepalias[see][p.~5]{n}", "\\citepalias{n,k}", "\\citet[p.~5]{n,k}", "\\Citeauthor{m}", "\\citepalias{zz}"];
+    const BIB = "\\begin{thebibliography}{9}\n\\bibitem[de~la~Cruz et~al.(2001)de~la~Cruz, Abe, and Li]{k} J.\n\\bibitem[{\\'e}lan(2002)]{m} S.\n\\bibitem[Smith(2003)]{n} S3.\n\\end{thebibliography}\n";
+    const L = "de la Cruz, Abe, and Li", D = "de la Cruz et al.", U = "De la Cruz, Abe, and Li", C = "De la Cruz et al.";
+    for (const [opts, want] of [
+      ["numbers", ["2, 1", "3, 1, 2", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[Paper I, (alias?)]", "Smith [3], " + D + " [1, p. 5]", "élan", "[?]"]],
+      ["numbers,sort&compress", ["1, 2", "1–3", D + " [1]", L + " [1]", "[1, 3]", "[see 1, 3, p. 5]", L + " 1, p. 2", "1", D, L + ", Smith", "[see 3, or better 1]", "(alias?)", "Paper I", "[see Paper I, p. 5]", "[(alias?), Paper I]", D + " [1], Smith [3, p. 5]", "élan", "[?]"]],
+      ["authoryear", ["2; 1", "3; 1; 2", C + " (2001)", U + " (2001)", "(" + C + ", 2001; Smith, 2003)", "(see " + U + ", 2001; Smith, 2003, p. 5)", U + " 2001, p. 2", C + ", 2001", C, L + "; Smith", "(see Smith, 2003, or better " + D + ", 2001)", "(alias?)", "Paper I, p. 5", "(see Paper I, p. 5)", "(Paper I; (alias?))", "Smith (2003); " + D + " (2001, p. 5)", "Élan", "(?)"]],
+      ["super", ["2;1", "3;1;2", D + "^{1}", L + "^{1}", "^{1;3}", "see ^{1;3} p. 5", L + "^{1}, p. 2", "^{1}", D, L + "; Smith", "see ^{3}, or better ^{1}", "(alias?)", "Paper I", "see ^{Paper I} p. 5", "^{Paper I;(alias?)}", "Smith^{3}; " + D + "^{1}, p. 5", "élan", "^{?}"]],
+      ["super,square", { 10: "[see ^{3}, or better ^{1}]", 14: "^{[Paper I;(alias?)]}" }],
+    ]) {
+      const h = new Engine().update("\\documentclass{article}\n\\usepackage[" + opts + "]{natbib}\n\\begin{document}\n" + LINES.map((l, i) => "L" + i + ": " + l + " ;;").join("\n\n") + "\n" + BIB + "\\end{document}\n", { cold: true }).chunks.join("");
+      const got = [...h.replace(/<sup>/g, "^{").replace(/<\/sup>/g, "}").replace(/<[^>]+>/g, "").replace(/[\s\u00a0]+/g, " ").matchAll(/L\d+: (.*?) ;;/g)].map((m) => m[1]);
+      for (const [i, w] of Object.entries(want)) check("natbib-more-" + opts + "-" + i, got[i] === w, [LINES[i], got[i], w]);
+    }
+    const N = (b) => new Engine().update("\\documentclass{article}\n" + b, { cold: true }).chunks.join("").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    check("natbib-more-capital-not-in-markup", N("\\usepackage{natbib}\n\\begin{document}\nA \\Citet{b}, \\Citet{c}.\n\\begin{thebibliography}{9}\n\\bibitem[{\\em van} Li(2005)]{b} B.\n\\bibitem[{van der Berg}(2006)]{c} C.\n\\end{thebibliography}\n\\end{document}\n").startsWith("A van Li (2005), Van der Berg (2006)."), null);
+    // (an alias is text: its macros, accents, fonts and citations; a label of its own under \citenum; "'T Hooft"; what
+    //  \citetext holds not in a group of its own; its own \citetext and \defcitealias kept by a document that has them)
+    const AB = "\\begin{thebibliography}{9}\n\\bibitem[Smith(2003)]{n} N.\n\\bibitem['t~Hooft(2001)]{k} K.\n\\end{thebibliography}\n", ZB = AB.replace("\\end{the", "\\bibitem[ABC]{z} Z.\n\\end{the");
+    for (const [name, pre, body, bib, want] of [
+      ["alias-macro", "\\newcommand{\\pone}{Paper I}\\usepackage{natbib}", "\\defcitealias{k}{\\pone}\\citetalias{k}, \\citepalias{k}.", AB, "Paper I, (Paper I)."],
+      ["alias-fonts-accents", "\\usepackage{natbib}", "\\defcitealias{k}{\\textsc{Poincar\\'e} and Erd\\H{o}s}\\citepalias[see][p.~2]{k}.", AB, "(see Poincaré and Erdős, p. 2)."],
+      ["alias-citation", "\\usepackage{natbib}", "\\defcitealias{k}{see \\citet{n}}\\citetalias{k}.", AB, "see Smith (2003)."],
+      ["alias-in-math", "\\usepackage{natbib}", "$\\mbox{\\defcitealias{k}{Paper}\\citepalias{k}}$.", AB, "(Paper)."],
+      ["alias-long", "\\usepackage{natbib}", "\\defcitealias{k}{" + "long ".repeat(300) + "end}\\citetalias{k}.", AB, "long ".repeat(300) + "end."],
+      ["citenum-own-label", "\\usepackage[numbers]{natbib}", "\\citenum{z}, \\citenum{n}.", ZB, "ABC, 1."],
+      ["capital-after-an-apostrophe", "\\usepackage{natbib}", "\\Citet{k}, \\citet{k}.", AB, "’T Hooft (2001), ’t Hooft (2001)."],
+      ["citetext-not-a-group", "\\usepackage{natbib}", "\\citetext{a\\defcitealias{k}{X}} \\citetalias{k}.", AB, "(a) X."],
+      ["own-citetext-before", "\\newcommand{\\citetext}[1]{OWN #1}\\newcommand{\\defcitealias}[2]{#1-#2}\\usepackage{natbib}", "\\citetext{k} \\defcitealias{a}{b}.", AB, "OWN k a-b."],
+    ]) {
+      const t = N(pre + "\n\\begin{document}\n" + body + "\n" + bib + "\\end{document}\n").replace(/<!--.*?-->/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&#x27;/g, "'"), got = t.slice(0, t.indexOf("References")).trim();
+      check("natbib-more-" + name, name === "alias-in-math" ? /\(Paper\)/.test(got) && !/alias/.test(got) : got === want, got.slice(0, 200));
+    }
+    const nest = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\defcitealias{k}{see \\citet{n}}\\citetalias{k}.\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("");
+    check("natbib-more-no-link-in-a-link", /<a\b/.test(nest) && !/<a\b[^>]*>(?:(?!<\/a>)[\s\S])*<a\b/.test(nest), nest.slice(0, 200));
+    // (the first letter, after a digit too; longnamesfirst's long list once, an alias's own)
+    check("natbib-more-capital-after-a-digit", N("\\usepackage{natbib}\n\\begin{document}\n\\Citet{g}, \\citet{g}.\n\\begin{thebibliography}{1}\n\\bibitem[3d Group(2001)]{g} J.\n\\end{thebibliography}\n\\end{document}\n").replace(/<!--.*?-->/g, "").replace(/&nbsp;|\u00a0/g, " ").startsWith("3D Group (2001), 3d Group (2001)."), null);
+    check("natbib-more-capital-after-punctuation", N("\\usepackage{natbib}\n\\begin{document}\n\\Citet{g}, \\Citet{h}.\n\\begin{thebibliography}{1}\n\\bibitem[\"van Li\"(2001)]{g} J.\n\\bibitem[~van Li(2001)]{h} J.\n\\end{thebibliography}\n\\end{document}\n").replace(/<!--.*?-->/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/&quot;/g, '"').startsWith('"Van Li" (2001), Van Li (2001).'), null);
+    check("natbib-more-raised-alias-in-revtex-unbracketed", /<sup>(?:<a[^>]*>)?One(?:<\/a>)?<\/sup> \(p\.(?:\u00a0|&nbsp;)5\)/.test(new Engine().update("\\documentclass{revtex4-2}\n\\defcitealias{k}{One}\\setcitestyle{super,square}\n\\begin{document}\n\\citepalias[see][p.~5]{k}\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("")), null);
+    const big = new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n\\defcitealias{k}{" + "ab ".repeat(300) + "}\\citetalias{" + "k,".repeat(8000) + "k}\n" + AB + "\\end{document}\n", { cold: true }).chunks.join("").length;
+    check("natbib-more-alias-bounded", big < 2e7, big);
+    // (the classes that load natbib themselves, and settings in the document: each line pdflatex's, spaces aside)
+    {
+      const LN = ["\\Citet{k}", "\\Citep[see][p. 2]{k,m}", "\\citenum{k}", "\\citetext{see \\citealp{k}, or \\citealp{m}}", "\\citepalias{k}", "\\citepalias[see][p. 2]{k}", "\\citetalias[p. 2]{k}", "{\\setcitestyle{authoryear,square}\\citetext{a \\citenum{m}} \\Citet{k}}", "\\setcitestyle{numbers,curly}\\citetext{b \\citealp{m}} \\Citet{k} \\citenum{k}"];
+      const off = [
+        ["{revtex4-2}", "", "delaCruzetal.[1]", "[see1,2,p.2]", "1", "[see1,or2]", "[PaperI]", "[seePaperI,p.2]", "PaperI", "[a2]DelaCruzetal.[2001]", "{b2}delaCruzetal.{1}1"],
+        ["[aps,rmp]{revtex4-2}", "", "DelaCruzetal.(2001)", "(seeDelaCruzetal.,2001;Smith,2003,p.2)", "1", "(seedelaCruzetal.,2001,orSmith,2003)", "(PaperI)", "(seePaperI,p.2)", "PaperI,p.2", "[a2]DelaCruzetal.[2001]", "{b2}delaCruzetal.{1}1"],
+        ["[aps,prb]{revtex4-1}", "", "delaCruzetal.1", "1,2(p.2)", "1", "see1,or2", "PaperI", "PaperI(p.2)", "PaperI", "[a2]DelaCruzetal.[2001]", "{b2}delaCruzetal.{1}1"],
+        ["{acmart}", "", "delaCruzetal.[1]", "[see1,2,p.2]", "1", "[see1,or2]", "[PaperI]", "[seePaperI,p.2]", "PaperI", "[a2]DelaCruzetal.[2001]", "{b2}delaCruzetal.{1}1"],
+        ["{acmart}", "\\citestyle{acmauthoryear}", "DelaCruzetal.[2001]", "[seeDelaCruzetal.2001;Smith2003,p.2]", "1", "[seedelaCruzetal.2001,orSmith2003]", "[PaperI]", "[seePaperI,p.2]", "PaperI,p.2", "[a2]DelaCruzetal.[2001]", "{b2}delaCruzetal.{1}1"],
+        ["[authoryear]{elsarticle}", "", "DelaCruzetal.(2001)", "(seeDelaCruzetal.,2001;Smith,2003,p.2)", "1", "(seedelaCruzetal.,2001,orSmith,2003)", "(PaperI)", "(seePaperI,p.2)", "PaperI,p.2", "[a2]DelaCruzetal.[2001]", "{b2}delaCruzetal.{1}1"]].flatMap(([cls, pre, ...want]) => {
+        const src = "\\documentclass" + cls + "\n" + pre + "\n\\defcitealias{k}{Paper~I}\n\\begin{document}\n" + LN.map((l, j) => "Q" + j + "Q " + l + " ZZ\n\n").join("") + "\\begin{thebibliography}{3}\n\\bibitem[{de la Cruz et~al.(2001)de la Cruz, Abe, and Li}]{k} J.\n\\bibitem[{Smith(2003)}]{m} K.\n\\end{thebibliography}\n\\end{document}\n";
+        const t = new Engine().update(src, { cold: true }).chunks.join(" ").replace(/<[^>]+>|&nbsp;|\s/g, "");
+        return want.map((w, j) => [cls, LN[j], new RegExp("Q" + j + "Q(.*?)ZZ").exec(t)?.[1], w]).filter(([, , g, w]) => g !== w);
+      });
+      check("natbib-more-in-the-classes-that-load-it", off.length === 0, off);
+    }
+    // (settings with math, a font or braces of their own, wherever they are printed: each line pdflatex's, "." for a
+    //  \cdot; and the note after \citeyearpar, once super)
+    {
+      const LB = "\\begin{thebibliography}{4}\n\\providecommand{\\natexlab}[1]{#1}\n\\bibitem[Ann(2000)]{a} J.\n\\bibitem[Bob(2001)]{b} K.\n\\bibitem[Doe(2001{\\natexlab{a}})]{c} L.\n\\end{thebibliography}\n";
+      const line = (pre, body) => { const h = new Engine().update("\\documentclass{article}\n\\usepackage" + pre + "\n\\begin{document}\n" + body + " ZZ\n\n" + LB + "\\end{document}\n", { cold: true }).chunks.join(""); return h.slice(0, h.indexOf("ZZ")).replace(/<annotation[\s\S]*?<\/annotation>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;|\u00a0/g, " ").replace(/\\cdot|⋅|·/g, ".").trim(); };
+      for (const [name, pre, body, want] of [
+        ["citetext-math-bracket", "{natbib}", "\\setcitestyle{open={$|$},close={$!$}}\\citetext{see \\citealp{a}}", "|see Ann, 2000!"],
+        ["citenum-math-separator", "{natbib}", "\\bibpunct{(}{)}{$\\cdot$}{n}{}{}\\citenum{a,b}", "1. 2"],
+        ["alias-math-bracket", "{natbib}", "\\defcitealias{a}{P1}\\setcitestyle{open={$|$},close={$!$}}\\citepalias{a}", "|P1!"],
+        ["paren-math-bracket", "{natbib}", "\\bibpunct{\\(|\\)}{\\(!\\)}{;}{a}{:}{,}\\citep{a}", "|Ann: 2000!"],
+        ["note-tie-after-a-font", "{natbib}", "\\bibpunct[, \\textit{p.}~]{(}{)}{;}{a}{,}{,}\\citep[5]{a}", "(Ann, 2000, p. 5)"],
+        ["mode-in-braces", "[numbers]{natbib}", "\\setcitestyle{{authoryear},{round}}\\citep{c}", "(Doe, 2001a)"],
+        ["mode-in-braces-in-the-preamble", "[numbers]{natbib}\\setcitestyle{{authoryear}}", "\\citep{c}", "[Doe, 2001a]"],
+        ["number-mode-in-braces", "{natbib}", "\\setcitestyle{{numbers}}\\citeyear{c}\\citep{c}", "2001(3)"],
+        ["mode-inside-another-items-braces", "[authoryear]{natbib}", "\\setcitestyle{notesep={,numbers}}\\citep{c}, \\setcitestyle{round,{numbers,square}}\\citep{c}", "(Doe, 2001a), (Doe, 2001a)"],
+        ["numbers-in-braces-with-others", "{natbib}", "\\setcitestyle{{round},{numbers}}\\citeyear{c}\\citep{c}", "2001(3)"],
+        ["punctuation-in-math", "{natbib}", "\\bibpunct{\\(|\\)}{$!$}{;}{a}{:}{,}\\defcitealias{b}{Two}$\\mbox{\\citepalias{b}}$, $\\mbox{\\citep{b}}$", "\\mbox {\\text{$|$Two$!$}}, \\mbox {\\text{$|$Bob: 2001$!$}}"],
+        ["punctuation-in-math-raised", "{natbib}", "\\setcitestyle{super,open={$|$},close={$!$},citesep={$+$}}$\\mbox{\\citep{a,b}}$", "\\mbox {\\text{$^{|1+2!}$}}"],
+        ["settings-all-in-braces", "[numbers]{natbib}", "\\setcitestyle{{authoryear,round}}\\citep{c}", "(Doe, 2001a)"],
+        ["mode-deep-in-braces", "{natbib}", "\\setcitestyle{notesep={,numbers,{{p}}}}\\citep{c}", "(Doe, 2001a)"],
+        ["bibpunct-braces-in-the-mode", "{natbib}", "\\bibpunct{[}{]}{;}{{n}}{,}{,}\\citep{c}", "[Doe, 2001a]"],
+        ["punctuation-control-words-raised", "{natbib}", "\\setcitestyle{super,open={$\\langle$},close={$\\rangle$},citesep={$\\cdot$}}\\defcitealias{a}{One}\\defcitealias{b}{Two}$\\mbox{\\citepalias{a,b}}$", "\\mbox {\\text{$^{\\langle One. Two\\rangle }$}}"],
+        ["alias-key-twice", "{natbib}", "\\newcounter{p}\\defcitealias{a}{\\stepcounter{p}P\\arabic{p}}\\citepalias{a,a}, \\citetalias{a,z,a}", "(P1; P2), P3; ?; P4"],
+        ["alias-keys-from-macros", "{natbib}", "\\newcommand{\\mykey}{a}\\defcitealias{\\mykey}{P}\\citetalias{a}, \\citetalias{\\mykey}", "P, P"],
+        ["alias-text-under-super", "[super]{natbib}", "\\defcitealias{a}{First}\\defcitealias{b}{Second}\\citetalias{a,b} \\citepalias{a,b}", "First; Second First;Second"],
+        ["yearpar-note-once-super", "{natbib}", "\\setcitestyle{super}\\citestyle{aa}\\citeyearpar[see][p.~5]{a,b}", "2000; 2001, p. 5"],
+        ["yearpar-note-under-super", "{natbib}", "\\setcitestyle{super}\\citeyearpar[p.~5]{a,b}", "2000; 2001"],
+      ]) { const got = line(pre, body); check("natbib-more-" + name, got === want, got); }
+      // (an alias cited by a macro that isn't defined: no other alias's text is typeset for it, so nothing in one is cited)
+      { const c = new Engine().update("\\documentclass{article}\\usepackage{natbib}\\begin{document}\\defcitealias{c}{\\citeauthor{c} model}\\citetalias{\\nokey}\\citep{b}\\bibliography{r}\\end{document}", { cold: true }).cites?.keys.join(); check("natbib-more-alias-unread-key-cites-nothing-else", c === "\\nokey,b", c); }
+      // (past the last private character, a setting's text as it is)
+      { const R = {}; (await import("./engine/natbib.mjs")).install(R, {}); const at = (n) => R.natText.call({ natKeys: new Map(), natOwn: { length: n, push() {} }, labelHtml: (s) => s }, "$x$"); check("natbib-more-settings-past-the-last-character", at(0xFFFD) === "\u{FFFFD}" && at(0xFFFE) === "$x$", [at(0xFFFD), at(0xFFFE)]); }
+      // (thousands of different settings, each typeset once: every citation is there, in its own)
+      const many = (n, f) => new Engine().update("\\documentclass{article}\n\\usepackage{natbib}\n\\begin{document}\n" + Array.from({ length: n }, (_, i) => f(i)).join("\n\n") + "\n\n" + LB + "\\end{document}\n", { cold: true }).chunks.join("");
+      for (const [name, n, f] of [["open", 2100, (i) => "\\setcitestyle{open={$w_{7" + i + "}$}}\\citep{a}"], ["bibpunct", 400, (i) => "\\bibpunct[$n" + i + "$]{$a" + i + "$}{$b" + i + "$}{$c" + i + "$}{a}{$d" + i + "$}{$e" + i + "$}\\citep[5]{a}"]]) {
+        setKatex((src) => "<i>" + src + "</i>"); const h = many(n, f), cited = (h.match(/href="#[^"]*">Ann/g) || []).length;
+        check("natbib-more-many-settings-" + name, cited === n && (name !== "open" || (h.match(/<i>w_\{\d+\}<\/i><a/g) || []).length === n) && !/[\u{F0000}-\u{FFFFD}]/u.test(h), cited);
+      }
+      setKatex((src) => src);
+    }
+    check("natbib-more-own-citenum", N("\\newcommand{\\citenum}[1]{own #1}\n\\begin{document}\nA \\citenum{k}.\n\\end{document}\n") === "A own k.", null);
+    check("natbib-more-cited", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]).keys.join() === "a,b,c", (await import("./bib.ts")).citedKeys(["\\Citet{a} \\citetext{see \\citealp{b}}, \\citenum{c}"]));
+  }
   // (without natbib's numbers, a \bibitem's own label, as before)
   check("natbib-labels-kept", /\[Ann\(2001\)\]/.test(plain(new Engine().update(NAT("sort").replace("\\usepackage[sort]{natbib}", ""), { cold: true }).chunks.join(""))), null);
 }
@@ -4090,6 +4209,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     ["[numbers]", "\\citep{a}", SHORT, "hidden"], ["[numbers]", "\\citet{a}", SHORT, "shown"], ["[numbers]", "\\citet{a}", LONG, "hidden"], ["[numbers]", "\\citet*{a}", LONG, "shown"], ["[numbers]", "\\citet{a}", YEAR, "hidden"], ["[numbers]", "\\cite{a}", "A\\sage{1}", "shown"],
     ["[super]", "\\citep{a}", SHORT, "hidden"], ["[super]", "\\citet{a}", SHORT, "shown"],
     ...["", "[numbers]", "[super]"].flatMap((o) => [["\\citeauthor{a}", SHORT, "shown"], ["\\citeauthor{a}", LONG, "hidden"], ["\\citeauthor{a}", YEAR, "hidden"], ["\\citeauthor*{a}", LONG, "shown"], ["\\citeyear{a}", YEAR, "shown"], ["\\citeyear{a}", SHORT, "hidden"], ["\\citeyearpar{a}", YEAR, "shown"], ["\\citeyear*{a}", YEAR, "hidden"]].map((r) => [o, ...r])),
+    ["", "\\defcitealias{a}{\\sage{2+3}}\\citetalias{a}", "Ann(2000)", "shown"], ["", "\\defcitealias{z}{\\sage{2+3}}\\citetalias{z}", "Ann(2000)", "hidden"], ["", "\\defcitealias{z}{\\sage{2+3}}$\\citepalias{z}$", "Ann(2000)", "hidden"],
     ["", "\\citealt{a}", SHORT, "shown"], ["", "\\citealp{a}", YEAR, "shown"], ["[numbers]", "\\citealp{a}", SHORT, "hidden"]];
   const bad = rows.filter(([o, b, l, want]) => seen(o, b, l) !== want);
   check("natbib-label-code-shown-or-hidden", bad.length === 0, bad.map((r) => [...r, seen(...r)]));

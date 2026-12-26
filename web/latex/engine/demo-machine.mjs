@@ -957,6 +957,7 @@ export class Machine extends CoreMachine {
   readArgShortRaw() { return this.nextLong() ? this.readArgRaw() : this.shortArg(); }
   // (a number being read, \ifnum's or \number's: \z@ there is 0 alone, its unit marker only where a dimension is
   //  read, the renderer's)
+  numExpr() { this.inNum = (this.inNum ?? 0) + 1; try { return super.numExpr(); } finally { this.inNum--; } }
   scanInt() { this.inNum = (this.inNum ?? 0) + 1; try { return super.scanInt(); } finally { this.inNum--; } }
   readArgString() { return this.nextLong() ? super.readArgString() : this.toks2str(this.shortArg()).trim(); }
   csArg() {                 // \x or {\x}: the braces read short for a short argument (\newcommand{\x then a blank line)
@@ -1348,9 +1349,11 @@ export class Machine extends CoreMachine {
     //  the core's
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
     //  and after it: loaded again, natbib defines nothing)
-    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"], REV_ALT = ["onlinecite", "textcite"];   // (the last two REVTeX's own)
+    // (\Citet and the others with a capital are those without, their first author's capital; \citefullauthor is \citeauthor*)
+    const NAT_CAP = ["Citet", "Citep", "Citealt", "Citealp", "Citeauthor"], NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "citenum", "citefullauthor", "citetalias", "citepalias", ...NAT_CAP], REV_ALT = ["onlinecite", "textcite"];   // (the last two REVTeX's own)
     const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
-    const natAlts = (m, more = []) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, ...more]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (\citetext and \defcitealias leave the document's own, defined before it, as natbib does; the others replace it)
+    const natAlts = (m, more = []) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, ...more]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); for (const nm of ["citetext", "defcitealias"]) if (m.getS("m:" + nm) === undefined) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (\natexlab{a}, the letter BibTeX gives a year: natbib defines it at \begin{document}, over the document's own, and
     //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
     //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
@@ -1361,12 +1364,12 @@ export class Machine extends CoreMachine {
     //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
     //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.readArgShortRaw()), g = nm !== "setcitestyle", bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, g = nm !== "setcitestyle", a = Array.from({ length: NAT_SET[nm] }, () => { const t = this.readArgShortRaw(); return g ? t : ungroup(t); }), bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
       if (bp) s[3] = x;
-      let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
+      let v, d = 0;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
       else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
-      else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (/^(numbers|super)$/.test(o)) v = true;
+      else for (const o of x.replace(/\\[^]|[^]/g, (c) => { d += (c === "{") - (c === "}"); return c === "," && d > 0 ? ";" : c; }).split(",")) if (/^{?authoryear}?$/.test(o)) v = false; else if (/^{?(numbers|super)}?$/.test(o)) v = true;
       if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
       const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
       const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
@@ -1462,7 +1465,7 @@ export class Machine extends CoreMachine {
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
     //  \citet*, \citep*, with every author and still linked (not marked); its \citeyear and \citeyearpar have none, and take
     //  a "*" for their key, as LaTeX does. \eqref has none, as in LaTeX)
-    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor", ...REV_ALT]);
+    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor", ...NAT_CAP, ...REV_ALT]);
     const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT, ...REV_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
@@ -1492,14 +1495,26 @@ export class Machine extends CoreMachine {
       // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
-      const key = this.readArgString(), ns = CITES.has(nm) && natNow(this);
+      const al = /alias$/.test(nm), key = al ? aliasKey(this) : this.readArgString(), ns = CITES.has(nm) && natNow(this);
       // (a note's own macros expanded, as LaTeX typesets it: \cite[\apj]{k} with \newcommand{\apj}{Local} is [1, Local];
       //  what the machine leaves, a command the renderer draws, stays as written for it)
       const noteOf = (ts) => { if (!ts || !ts.length) return ts; this.pushList([mkChar(CAT.BGROUP, 123), ...ts, mkChar(CAT.EGROUP, 125)]); return this.readGroupExpanded(); };
       pre = noteOf(pre); opt = noteOf(opt);
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
+      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), lz = al && key.includes("\\"), as = al ? (lz ? JSON.parse(this.getS("sb:cals") || "[]") : key.split(",").filter((k) => k.trim())) : null;   // (lz: a picture's loop variable in the key: every alias, for the renderer to choose from)
+      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as ? { as: as.length } : {}), ...(lz ? { al: as } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
+      // (each key's alias after it, a group, expanded and typeset as text is: render.mjs aliases)
+      if (as) this.pushList(as.flatMap((k) => [mkChar(CAT.BGROUP, 123), ...(this.getS("sb:cal:" + k.trim())?.data ?? this.str2toks("(alias?)")), mkChar(CAT.EGROUP, 125)]));
     });
+    // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it; the key's macros expanded)
+    const aliasKey = (m) => m.toks2str(m.expanded(m.readArgRaw())).trim();
+    P.prim("sb@defcitealias", function () { const key = aliasKey(this); this.setS("sb:cal:" + key, meaning("data", { data: this.readArgRaw() })); this.setS("sb:cals", JSON.stringify([...JSON.parse(this.getS("sb:cals") || "[]").filter((k) => k !== key), key].slice(-500))); });
+    // (natbib's \citetext{see \citealp{k}}: its text between the citations' brackets, each a citation without a key)
+    P.prim("sb@citetext", function () {
+      const a = this.readArgRaw(); this.citeBracket(0); this.pushList([...a, this.csTok("sb@citetextend")]);
+    });
+    P.prim("sb@citetextend", function () { this.citeBracket(1); });
+    P.citeBracket = function (end) { const ns = natNow(this); this.mark({ k: "ref", cmd: "citetext", key: "", opt: null, end, ...(ns ? { ns } : {}) }); };
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
     // (\newtheorem{c}[shared]{Title}[within], read by the renderer: \the<c> defined as LaTeX's, a format it fills in)

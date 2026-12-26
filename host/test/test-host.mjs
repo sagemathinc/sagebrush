@@ -3,6 +3,7 @@
 // and the subscription each turn runs on (agents/accounts.ts: the pool, sticky, a limited one left for another).
 //   bun host/test/test-host.mjs
 // ci: checks.1 order=57 runner=bun
+import "../../web/own-home.mjs";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACCOUNTS, accountChoice } from "../src/agents/accounts.ts";

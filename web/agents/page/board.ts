@@ -5,12 +5,14 @@ import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out
 import { HOSTS_CHANGED } from "../../workspace/hostlink/hosts";
 import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, syncPlaceUrl } from "./home";
+import { boardPlace, fileMode, placeMoves, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { over } from "./left";
+import { keepPlace } from "./read-place";
 import { md, typeset } from "./render";
 import { state } from "./session";
+import { sayTitle } from "./sidebar";
 import { delegateUi, openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -25,6 +27,7 @@ function drawRow() {
   const b = row(), all = boards.all(), n = boards.need();
   b.hidden = !boardPlace.on && !all.some((x) => x.has || (x.has === undefined && !!x.failed)) && !boardWaits(all.some((x) => x.has === undefined));
   b.classList.toggle("on", boardPlace.on);
+  sayTitle();
   if (boardPlace.on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   const c = $(".bcount", b), text = n ? String(n) : "", title = n ? `${n} ${n === 1 ? "thread needs" : "threads need"} you` : "";
   if (c.textContent !== text) c.textContent = text;
@@ -55,7 +58,8 @@ function address(push: boolean) {
 /** Show the board: what was shown stays as it is behind it. */
 async function show(thread = "", push = true) {
   const was = boardPlace.on;
-  boardPlace.on = true; at = thread; under = openArtifact;
+  boardPlace.on = true; at = thread; under = openArtifact; placeMoves();
+  keepPlace();
   document.body.classList.add("board-on");
   document.body.classList.remove("nav-open");
   drawRow();
