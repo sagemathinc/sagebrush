@@ -13,7 +13,8 @@
 import type { Workspace } from "./api";
 import { req } from "./db";
 
-export const MY_FILES_KEY = "myfiles";
+/** (a copy made before the drive had keys was kept under another name: nothing reads it, and its files count as held) */
+export const MY_FILES_KEY = "myfiles-keys";
 /** "myfiles:made:<identity>": whose a file just made is (its account's hash), written with the file, in its transaction
  *  (api.ts), and taken into `owners` by the next look (takeMade): a page closed right after a save loses nothing. */
 const MADE = "myfiles:made:";
@@ -55,6 +56,12 @@ export function readMyFiles(w: Pick<Workspace, "ws">): Promise<MyFilesBinding | 
     r.onsuccess = () => ok(r.result === undefined ? null : valid(r.result) ? r.result : "unreadable");
     r.onerror = () => no(r.error);
   });
+}
+
+/** …in the transaction `meta` is of. */
+export async function myFilesIn(meta: IDBObjectStore): Promise<MyFilesBinding | "unreadable" | null> {
+  const v = await req(meta.get(MY_FILES_KEY));
+  return v === undefined ? null : valid(v) ? v : "unreadable";
 }
 
 /** The files noted as made (noteMade) given to their accounts in the binding, and the notes dropped, in one transaction. */

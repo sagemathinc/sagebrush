@@ -69,6 +69,7 @@ export const FAMILIES = {
   ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
+  "link.": "P1", // the connection itself: a direct way in, beside the relay
   "chat.": "P2", // conversations, turns, steering
   "accounts.": "P2", // Claude/Codex subscriptions on the host
   "term.": "P2",
@@ -81,6 +82,7 @@ export const FAMILIES = {
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
   "board.": "P6",
+  "global.": "P6", // the records of global notes and board threads, carried by the person's page
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",

@@ -9,8 +9,8 @@ import {
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isOwnSlot, isType, raise, pyfn, builtin, sig, tuple,
   classSet, classDelete, firstAddedName,
   isinstance, attrName, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
-  bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
-  hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
+  bindMethod, bindArgs, genericDelattr, setDictClearedOf, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, isNumericKey, dictClear, hasOwn, hasInstanceDict, Signature,
+  hooks, unbox, toPyExc, instanceDict, instanceDictMade, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, NS_LAZY, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords, adoptInstanceDict, dictDeleteEntry, strBucket,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
   rebase,
@@ -1152,11 +1152,17 @@ method(methodType, "__hash__", (m: any) => (O.id(m.$self) / 32) ^ O.id(m.$func))
 const moduleType = objectType("module", [object], new Map(), "builtins");
 T.module = moduleType;
 method(moduleType, "__repr__", (m: any) => `<module '${m.__name__}'>`);
+// A lazy namespace's names not loaded yet, which a use would load (Sage mode's session, lib/_sage_lazy.py _Session):
+// dir(), `from __main__ import *` and tab completion have them too; none for any other namespace
+export function lazyUnloaded(g: any): string[] {
+  const lazy = g[NS_GLOBALS] === undefined ? g[NS_LAZY] : undefined;
+  return lazy === undefined ? [] : (O.toArray(callObj(getattr(lazy, "_unloaded"), [])) as string[]);
+}
 // (as CPython's module.__dir__: the module's own __dir__() if it defines
 // one, else the names in its __dict__; not the attributes of its type)
 method(moduleType, "__dir__", (m: any) => {
   if (Object.prototype.hasOwnProperty.call(m, "__dir__")) return callObj(m.__dir__, []);
-  return O.toArray(instanceDict(m));
+  return [...O.toArray(instanceDict(m)), ...lazyUnloaded(m)];
 });
 method(moduleType, "__init__", (m: any, name: string, doc: any = null) => {
   m.__name__ = name;
@@ -2549,8 +2555,8 @@ export function floatCall(x: any = 0): any {
   if (typeof x === "string") {
     const v = parseFloatLiteral(x);
     if (v === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
-    // (-nan keeps its sign bit, as CPython's)
-    if (v !== v && stripAscii(asciiNumeral(x)).startsWith("-")) return O.floatFromBits(0xfff8000000000000n);
+    // Each parsed NaN has its own identity, even for the canonical bit pattern.
+    if (v !== v) return O.floatFromBits(stripAscii(asciiNumeral(x)).startsWith("-") ? 0xfff8000000000000n : 0x7ff8000000000000n);
     return O.mkfloat(v);
   }
   // (as CPython's PyNumber_Float: an int or float as it is; else __float__,
@@ -2571,7 +2577,7 @@ export function floatCall(x: any = 0): any {
       const text = Buffer.from(got[0].buffer, got[0].byteOffset, got[0].length).toString("latin1");
       const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
       if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
-      return O.mkfloat(literal);
+      return literal !== literal ? floatCall(text) : O.mkfloat(literal);
     } finally {
       got[1]();
     }
@@ -2604,10 +2610,14 @@ export function fromNumberMethod(owner: string, f: (cls: any, x: any) => any): P
   return new PyClassMethod(fn);
 }
 float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
-  const v = asDouble(x);
-  if (v === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+  // An exact float passes through. A conversion via a double, including
+  // a __float__ hook, produces a fresh float with the same NaN bits.
+  if (cls === float && typeOf(x) === float) return x;
+  const value = asDoubleBits(x);
+  if (value === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
+  const v = O.fv(value)!;
   intDoubleOverflow(x, v);
-  const r = O.mkfloat(v);
+  const r = v !== v ? O.floatFromBits(O.floatBits(value, v)) : O.mkfloat(v);
   return cls === float ? r : callObj(cls, [r]);
 }));
 method(float, "is_integer", (x: any) => isInt(O.fv(x)!));
@@ -2615,9 +2625,11 @@ method(float, "conjugate", (x: any) => x);
 method(float, "__float__", (x: any) => {
   // (a subclass's value as a float, a NaN's bits kept)
   if (typeof x === "number" || x instanceof FloatBox) return x;
-  const u = unbox(x);
-  return u instanceof FloatBox && u.nanBits !== undefined ? u : O.mkfloat(O.fv(x)!);
+  const v = O.fv(x)!;
+  return v !== v ? O.floatFromBits(O.floatBits(x, v)) : O.mkfloat(v);
 });
+// Keep the receiver so __float__ can distinguish a subclass from its exact float value.
+(float.$dict.get("__float__") as any).$keepArgs = true;
 method(float, "__getnewargs__", (x: any) => tuple([O.mkfloat(O.fv(unbox(x))!)]));
 method(float, "__int__", (x: any) => intCall(x));
 method(float, "__trunc__", (x: any) => intCall(x));
@@ -3764,7 +3776,7 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       // (its numeric keys' index rebuilt on demand, from the keys themselves: a set made by set algebra writes its
       // table directly and doesn't mark them, so 1+0j still finds the int key 1)
       r.$nidx = null;
-      for (const k of r.$m.keys()) if (typeof k === "number" || typeof k === "bigint") (r.$hasNum = true);
+      for (const k of r.$m.keys()) if (isNumericKey(k)) r.$hasNum = true;
       return r;
     };
     const walk = (x: any, f: (v: any) => void) => {
@@ -4133,7 +4145,9 @@ const setMethods = (cls: PyType, mutable: boolean) => {
     const it = O.iter(o);
     for (let v = it.$next(), i = 1; v !== DONE; v = it.$next(), i++) {
       if ((i & 1023) === 0) O.pollInterrupt();
-      const kh = dictKeyHash(s.$d, v);
+      // issubset hashes iterable items directly. Unlike issuperset, it
+      // propagates a hash failure without the set-element context.
+      const kh = typeof v === "string" ? undefined : O.hashAny(v);
       if (dictGet(s.$d, v, kh) !== undefined) {
         dictSet(found.$d, v, true, kh);
         if (found.$d.$m.size === n) return true;
@@ -5340,6 +5354,7 @@ export function floatCallSafe(x: any): number | undefined {
 function floatHook(x: any): any {
   const r = O.lookupSpecial(x, "__float__")(x);
   const v = O.floatResult(x, r);
+  if (r instanceof FloatBox) return r;
   const bits = O.floatNanBits(r);
   return bits === undefined ? O.mkfloat(v) : O.floatFromBits(bits);
 }

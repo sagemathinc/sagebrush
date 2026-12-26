@@ -51,6 +51,9 @@ export const EXCLUDE = ["wasm-pins", "wasm-publish", "core-api-stamp", "nightly-
 //  scripts/pretest-durations.mjs, never edited by hand); a job without one weighs its timeout, capped, since a timeout
 //  is a bound and not a duration)
 const WEIGHT_CAP = 45;
+// (how far above a job's slowest green run its timeout may be raised and still be room for a slow machine, not a longer
+//  job: one GitHub machine can take about twice as long as another for the same job)
+export const ROOM = 1.6;
 export const DURATIONS = (() => {
   try { return JSON.parse(readFileSync(new URL("./durations.json", import.meta.url), "utf8")); } catch { return { minutes: {} }; }
 })();
@@ -58,17 +61,22 @@ export const DURATIONS = (() => {
 //  share of it and not all of it again.  Per part, in ci.yml's matrix order: its seconds on the slower machines, Dec 24
 //  2026, the setup included; whole: the job's before the split.  It holds only for medians recorded before `since`, for
 //  as many parts, and for a timeout no longer than the one here: after a refresh, or for a part added or a timeout
-//  raised, each part weighs as any other job's combination does)
+//  raised, each part weighs as any other job's combination does.  runs: how many parts the job had before, when it
+//  was split already: its median is then one part's, and whole is all of them together)
+// (the .sage files in halves, Dec 26 2026: whole is the sum of the parts' medians in 12 green master runs of that day,
+//  and a half is half of the Sage step with a setup of its own)
 export const SPLITS = {
-  "engine-modes": { since: "2026-12-24", timeout_minutes: 50, whole: 2221, parts: { sage: 1561, "magma, matlab": 700 } },
-  modes: { since: "2026-12-24", timeout_minutes: 50, whole: 2469, parts: { sage: 1569, "magma, matlab, numeric, aux": 945 } },
+  "engine-modes": { since: "2026-12-26", timeout_minutes: 35, runs: 2, whole: 2568, parts: { "sage-1": 1022, "sage-2": 1022, "magma, matlab": 569 } },
+  "engine-native": { since: "2026-12-26", timeout_minutes: 45, runs: 3, whole: 3691, parts: { "sage-1": 966, "sage-2": 966, corpora: 826, node: 993 } },
+  modes: { since: "2026-12-26", timeout_minutes: 40, runs: 2, whole: 2429, parts: { "sage-1": 869, "sage-2": 869, "magma, matlab, numeric, aux": 739 } },
 };
 // (a job newer than durations.json's window: it has no median, so until the next refresh it weighs these minutes, an
 //  estimate, instead of its timeout.  from: what they are.  It holds only without a median of its own, for medians
 //  recorded before `since`, for as many runs, and for a timeout no longer than the one here; else the job weighs its
 //  timeout, as any without a median, and the row can go)
+// (web-artifacts-hosts: web-artifacts ran its suites until Dec 26 2026, and its median still counts them until the refresh)
 export const ESTIMATES = {
-  "web-hosts": { since: "2026-12-25", timeout_minutes: 20, runs: 1, minutes: 9.2, from: "its ten suites, 450 s on 4 CPUs, two at a time (five of them came from web-artifacts and web-runner-sync), and 1.6 minutes of setup, in web-runner-sync's run of Dec 24" },
+  "web-artifacts-hosts": { since: "2026-12-26", timeout_minutes: 20, runs: 1, minutes: 7.9, from: "its six suites, 5.1 minutes on 4 CPUs, two at a time, and 2.8 of setup and builds, in web-artifacts' run of Dec 25" },
 };
 export function estimated(j, { durations = DURATIONS, estimates = ESTIMATES } = {}) {
   const x = Object.hasOwn(estimates, j.name) ? estimates[j.name] : null, last = durations?.window?.last;
@@ -190,7 +198,7 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // unit per combination, packed apart.  With engineBuild (and at least 2 shards), the engine jobs aren't kept together:
 // each shard holding an ENGINE_USERS unit builds M's modules first (its `engine`, and the build's weight, engine-wasm's),
 // and engine-wasm's own job goes to a shard holding none of them.  Weights: durations' median minutes per run
-// (a job whose timeout grew since its median was recorded: at least its timeout, capped; a part of a job split since:
+// (a job whose timeout grew since its median was recorded, past ROOM times its slowest run: at least its timeout, capped; a part of a job split since:
 // its share, SPLITS; a job newer than the medians: its estimate, ESTIMATES).
 export function planShards(plan, k, { engineTogether = true, units = false, engineBuild = false, durations = DURATIONS, splits = SPLITS, estimates = ESTIMATES } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
@@ -205,9 +213,14 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   //  capped, so a guard on the shards' weights sees the growth in review)
   // (an own number only: a job may be named "constructor"; the long tier's plan (masterPlan's long) against the long
   //  tier's timeouts, timeout_minutes_long, so a job the long tier gives a longer timeout isn't a raise there)
+  // (but a raise to at most ROOM times the job's slowest green run (durations' slowest_seconds) is room for a slow machine: the
+  //  job takes no longer, so its median stands.  A job with no slowest run recorded has no such room, and one with no
+  //  median weighs its timeout, below, so a new slow job is never weighed as a fast one)
   const rec = plan.long === true ? durations?.timeout_minutes_long : durations?.timeout_minutes;
   const was = (n) => (rec && Object.hasOwn(rec, n) && typeof rec[n] === "number" ? rec[n] : NaN);
-  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name);
+  const slow = durations?.slowest_seconds;
+  const slowest = (n) => (slow && Object.hasOwn(slow, n) && typeof slow[n] === "number" ? slow[n] : 0);
+  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name) && j.timeout_minutes * 60 > ROOM * slowest(j.name);
   const perRun = (j) => {
     const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
     if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return Math.min(estimated(j, { durations, estimates }) ?? cap, cap);
@@ -218,7 +231,7 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   const perPart = (j) => {
     const x = Object.hasOwn(splits, j.name) ? splits[j.name] : null, parts = x ? Object.values(x.parts) : [];
     const holds = x && typeof last === "string" && last < x.since && parts.length === j.runs && j.timeout_minutes <= x.timeout_minutes;
-    return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? parts[i] / x.whole : 1));
+    return Array.from({ length: j.runs }, (_, i) => perRun(j) * (holds ? ((x.runs ?? 1) * parts[i]) / x.whole : 1));
   };
   const w = (j) => perPart(j).reduce((t, x) => t + x, 0);
   const build = engineBuild && k >= 2 && jobs.some((j) => ENGINE_USERS.includes(j.name));

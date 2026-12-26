@@ -1,0 +1,52 @@
+{
+ "engine/algo-diffevol-check/src/lib.rs ::  :: pub maxfun: Option<u64>, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs ::  :: pub maxiter: usize, #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: generation :: let full = |r: &Self| s.maxfun.is_some_and(|l| r.evaluated.len() as u64 >= l); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: judge :: if m.ok() && self.s.maxfun.is_none_or(|l| (self.evaluated.len() as u64) < l) { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: verify :: if if s.tol == 0.0 && s.atol == 0.0 { equal } else if near { (claim.nit, claim.status) == (nit, \"converged\") } else { std <= limit } { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: verify :: if s.maxfun.is_some_and(|l| claim.nfev > l) || claim.nit > s.maxiter { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: verify :: let limit = atol + s.tol * mean.abs(); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: verify :: let near = limit.is_finite() && (std - limit).abs() <= 1e-12 * (std + limit.abs()) + 1e-15 * mean.abs() && std != 0.0; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: verify :: return Err(\"a limit is exceeded\".into()); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol-check/src/lib.rs :: verify :: while nit < s.maxiter { #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

@@ -144,10 +144,10 @@ try {
     const { keys, recoveryCode, confirm } = await K.DeviceKeys.create("laptop", await idOf("A"));
     window.keys = keys;
     // (unconfirmed until the person says they saved the code: here, and in the stored record)
-    const before = { live: keys.recoveryUnconfirmed, stored: (await deviceOf(keys.account))?.recoveryShown };
+    const before = { live: keys.recoveryUnconfirmed, saved: keys.recoverySaved, stored: (await deviceOf(keys.account))?.recoveryShown };
     await confirm();
     await confirm();
-    const after = { live: keys.recoveryUnconfirmed, stored: (await deviceOf(keys.account))?.recoveryShown };
+    const after = { live: keys.recoveryUnconfirmed, saved: keys.recoverySaved, stored: (await deviceOf(keys.account))?.recoveryShown };
     const view = await keys.chain();
     return { before, after, id: keys.device.id, account: keys.account, code: recoveryCode, head: view.head, epoch: view.currentEpoch, pos: view.position(view.head), dev: view.device(keys.device.id),
       signer: Array.from(view.signerAt(view.head, keys.device.id) ?? []), e0: !!(await keys.epochKeys(0)), e1: await keys.epochKeys(1) };
@@ -157,7 +157,7 @@ try {
   ok(typeof made.code === "string" && made.code.replace(/-/g, "").length === 52, `the recovery code is returned once to show: 52 characters in groups (${made.code?.length})`);
   ok(made.epoch === 0 && made.pos === 0 && made.dev?.added === 0 && made.dev?.removed === null && made.signer.length === 32, "the chain view: epoch 0, the head at position 0, the device added there and current, its signing key", made);
   ok(made.e0 === true && made.e1 === null, "the device holds epoch 0's keys and no other", { e0: made.e0, e1: made.e1 });
-  ok(made.before.live === true && made.before.stored === false && made.after.live === false && made.after.stored === true,
+  ok(made.before.live === true && made.before.saved === false && made.before.stored === false && made.after.live === false && made.after.saved === true && made.after.stored === true,
     "genesis leaves the device unconfirmed (recoveryShown false, stored) until confirm, which marks it, and again changes nothing", { before: made.before, after: made.after });
   const again = await P.ev(`code(async () => K.DeviceKeys.create("laptop", await idOf("A")))`);
   ok(again.code === "exists", `turning it on again is refused (exists): ${J(again)}`);
@@ -378,6 +378,38 @@ try {
     ok(r.unsigned.code === "bad_signature", "the same entry with no device's signature isn't taken for a newer client's", r.unsigned);
   }
 
+  // ---- the recovery code typed to check it: against the key chain, nothing of it sent or kept
+  {
+    const r = await P.ev(`(async () => {
+      const id = await idOf("A"), good = ${J(made.code)}, flat = good.replace(/-/g, ""), sent = [];
+      const real = transport("A"), f = { dark: null }, t = async (m, path, body) => { sent.push(m + " " + path + " " + (JSON.stringify(body) ?? "")); return transport("A", f)(m, path, body); };
+      const aged = (at) => idb((d) => { const q = d.get(id); q.onsuccess = () => { const v = { ...q.result, savedAt: at }; if (at === null) delete v.savedAt; d.put(v, id); }; });
+      await aged(null);
+      const k = (window.stale = await K.DeviceKeys.load(id, t)), unknown = [k.recoverySaved, k.recoveryCheckedAt];
+      await aged(1000);
+      const k1 = await K.DeviceKeys.load(id, t), old = k1.recoveryCheckedAt;
+      sent.length = 0;
+      const swap = (i) => flat.slice(0, i) + (flat[i] === "a" ? "b" : "a") + flat.slice(i + 1);
+      const wrong = [];
+      for (const x of ["", good.slice(0, 4), good.slice(-4), flat.slice(0, 51), flat + "a", swap(0), swap(30), swap(50)]) wrong.push(await k1.checkCode(x));
+      const still = [k1.recoveryCheckedAt, (await deviceOf(id)).savedAt];
+      f.dark = () => true;
+      const dark = await code(() => k1.checkCode(good));
+      const unread = k1.recoveryCheckedAt;
+      f.dark = null;
+      const t0 = Date.now(), right = [await k1.checkCode(good), await k1.checkCode("  " + good.toUpperCase().replace(/-/g, " ") + " ")];
+      const rec = await deviceOf(id);
+      return { unknown, old, wrong, still, dark, unread, right, now: [k1.recoveryCheckedAt >= t0, rec.savedAt === k1.recoveryCheckedAt], keys: Object.keys(rec).sort().join(), alone: k1.alone,
+        sent: sent.filter((x) => !/^GET \\/api\\/sync\\/v1\\/e2e\\/chain\\?from=\\d+ $/.test(x)), leak: [...sent, JSON.stringify(rec)].some((x) => x.toLowerCase().replace(/[^a-z2-7]/g, "").includes(flat.slice(0, 12)) || x.includes(flat.slice(-8))) };
+    })()`);
+    ok(r.unknown[0] === true && r.unknown[1] === null && r.old === 1000, "a code saved before its time was kept: saved, when isn't known; otherwise when it was last seen", r);
+    ok(r.wrong.every((x) => x === "wrong") && r.still.every((x) => x === 1000), "a code with a character wrong, too short, too long, or only a part of it, isn't the code, and changes nothing", r);
+    ok(r.dark.ok === undefined && r.unread === 1000, "the key chain can't be read: no answer, and nothing changed", r);
+    ok(r.right.join() === "ok,ok" && r.now.every(Boolean), "the code as shown, and in capitals with spaces: it is, and when is kept", r);
+    ok(r.sent.length === 0 && r.leak === false && r.keys === "created,id,kem,kemRaw,recoveryShown,savedAt,savedCode,sign,signRaw", "checking it only reads the key chain: nothing of the code is sent, and only its public key and the time are kept", r);
+    ok(r.alone === true, "no other browser can open the account's files here", r.alone);
+  }
+
   // ---- T4: another object moves the stored pin forward; this object's refresh meets the older chain: refused, and the
   // stored pin stays where it is (a refresh replays from the stored pin, never from its own memory)
   {
@@ -408,14 +440,34 @@ try {
       const k2 = await K.DeviceKeys.load(await idOf("A"));
       const moved = await pinOf(${acct});
       const k2head = (await k2.chain()).head;
+      // (the code replaced by another object: this one hasn't read the chain since, and takes the old one for the account's)
+      // (…nor one opened since: it doesn't say that none was saved, nor does one that never heard of either take the first for a stranger's)
+      const { sign: codeNow } = (await k2.chain()) && { sign: next.recovery.signKey }, was = await deviceOf(ctx.account), put = (r) => idb((d) => d.put(r, ctx.account));
+      const as = async (more) => { const { savedCode, savedAt, ...r } = was; await put({ ...r, recoveryShown: false, ...more }); const k = await K.DeviceKeys.load(ctx.account); return [k.recoveryUnconfirmed, k.recoverySaved, await k.checkCode(${J(made.code)}), k.recoverySaved]; };
+      const elsewhere = { first: await as({ newCode: state.recovery.signKey }), mine: await as({ newCode: codeNow }), earlier: await as({}) };
+      await put({ ...was, recoveryShown: true, savedCode: state.recovery.signKey, savedAt: 1000 });
+      const savedBefore = await K.DeviceKeys.load(ctx.account).then((k) => [k.recoverySaved, k.recoveryCheckedAt]);
+      const alone = (...others) => Object.getOwnPropertyDescriptor(K.DeviceKeys.prototype, "alone").get.call({ rec: { id: "me" }, state: { devices: new Map([{ id: "me", kind: "browser", removed: null }, ...others].map((d) => [d.id, d])) } });
+      const only = [alone(), alone({ id: "b", kind: "browser", removed: 3 }), alone({ id: "c", kind: "cli", removed: null }), alone({ id: "b", kind: "browser", removed: null })];
+      await put({ ...was, savedCode: codeNow });
+      const reloaded = await K.DeviceKeys.load(ctx.account), replacedHere = [reloaded.recoverySaved, await reloaded.checkCode(${J(made.code)}), await reloaded.checkCode(E.showCode(E.codeOfSeed(E.newRecoverySeed())))];
+      await put(was);
+      const before = stale.recoverySaved, is = await stale.checkCode(${J(made.code)}), old2 = { before, is, after: stale.recoverySaved, at: stale.recoveryCheckedAt };
       // (k1, still at seq 0 in memory, is now served the chain as it was: just genesis)
       old.serve = (entries) => entries.slice(0, 1);
       const refresh = await code(async () => k1.chain(true));
       const after = await pinOf(${acct});
-      return { posted, k2: k2head === next.head, moved: moved.seq, refresh, after: after.seq };
+      return { posted, k2: k2head === next.head, moved: moved.seq, refresh, after: after.seq, old: old2, elsewhere, replacedHere, savedBefore, only };
     })()`);
     ok(r.posted === 201 && r.k2 && r.moved === 1 && r.refresh.code === "chain_fork" && r.after === 1,
       "another object pins seq 1; this object's refresh, served the older chain, is refused (chain_fork) and the stored pin stays at 1", r);
+    const old = r.old;
+    ok(old.before === true && old.is === "old" && old.after === false && old.at === null, "a code replaced elsewhere since: the chain is read again first, and the old code is said to be old", old);
+    ok(J(r.elsewhere.first) === J([false, false, "old", false]), "the code that nobody here saved, replaced elsewhere since: whether the new one was saved isn't known, and the first is an older one", r.elsewhere);
+    ok([r.elsewhere.mine, r.elsewhere.earlier].every((x) => x[0] === true && x[1] === false), "…while the account's code is the one made here, and nobody saved it: said so", r.elsewhere);
+    ok(J(r.savedBefore) === J([false, null]), "a code saved here and replaced elsewhere since: neither saved, nor when", r.savedBefore);
+    ok(J(r.only) === J([true, true, true, false]), "another browser can open the files: not one that was removed, nor a device that isn't a browser", r.only);
+    ok(J(r.replacedHere) === J([true, "old", "wrong"]), "a code replaced here, and the page opened again: the first is an older one, and any other isn't one of the account's", r.replacedHere);
   }
 
   // ---- another tab pins a newer entry while this load's (older) chain answer is on its way: a race, not a rollback
@@ -466,8 +518,8 @@ try {
   {
     const acct1 = await P.ev(`(async () => (await K.DeviceKeys.create("kiosk", await idOf("UNSAVED"), transport("UNSAVED"))).keys.account)()`);
     await load();
-    const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("UNSAVED"), transport("UNSAVED")); return { unconfirmed: k.recoveryUnconfirmed, stored: (await deviceOf(k.account))?.recoveryShown }; })()`);
-    ok(typeof acct1 === "string" && r.unconfirmed === true && r.stored === false, "genesis whose page went before the person confirmed: after a reload the device loads unconfirmed (its code may never have been saved)", r);
+    const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("UNSAVED"), transport("UNSAVED")); const d = await deviceOf(k.account); return { unconfirmed: k.recoveryUnconfirmed, stored: d?.recoveryShown, of: d?.newCode === k.state.recovery.signKey }; })()`);
+    ok(r.of && typeof acct1 === "string" && r.unconfirmed === true && r.stored === false, "genesis whose page went before the person confirmed: after a reload the device loads unconfirmed (its code may never have been saved)", r);
   }
   // ---- a confirm for a device reset meanwhile writes nothing
   {

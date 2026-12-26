@@ -1045,3 +1045,6 @@ def allfinite_(A):
         raise _err("allfinite: the input must be numeric, logical, char, datetime or duration.")
     a = A.pr if type(A) is _m.Sparse else _arr(A)
     return bool(np.all(np.isfinite(a))) if a.dtype.kind in "fc" else True
+
+
+_m._lazy_loaded(__name__)

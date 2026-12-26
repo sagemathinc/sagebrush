@@ -254,6 +254,7 @@ const fetched = (s, S) => s.asked.includes(`/pkgset/${S}.json`);
     s.setAuto(S1);
     const t = await c.tab();
     await t.open(s.url + "?runner=0");
+    await t.ev("sagebrush.notebook.saved()"); // (a new browser's Welcome notebook is stored a moment after it's made: that's over)
     // (what the notebook saves, each save's document, and every metadata write that names a set: seen from now on)
     const watch = `(() => { const n = sagebrush.notebook; window.__saves = []; window.__pins = []; n.on("change", (d) => __saves.push(JSON.stringify(d)));
       const set = n.setMeta; n.setMeta = (p) => { if (p && "pkgset" in p) __pins.push(p.pkgset); return set.call(n, p); }; return 1; })()`;

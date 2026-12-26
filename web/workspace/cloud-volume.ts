@@ -8,7 +8,8 @@
 //   2. the remote changes: diff(base, head); the local ones: every file whose SHA-256 differs from the base's;
 //   3. merge at file level: a path changed on one side only takes that side; changed on both, both are kept: the
 //      remote's under the name, ours renamed "name (conflict, <device>).ext" and pushed (workspace-files §7.2). So too
-//      where one side has a file and the other a folder of that name;
+//      where one side has a file and the other a folder of that name. A file whose two changes can be put together
+//      (VolumeOptions.merge, from the version both were made of) is that, here and in the push, and no copy is made;
 //   4. edit(head, our changes) -> staged objects; upload them under a push's lease; commit at HEAD's generation;
 //   5. a 409 (HEAD moved) starts again at 1; a 410 (a staged object gone) uploads the same objects again once.
 //
@@ -62,6 +63,8 @@ export interface Files {
   disown?(path: string, sha: string): Promise<boolean>;
   /** whatever a listing keeps between calls is read again by the next one */
   fresh?(): void;
+  /** the document `ref` (a notebook's id) was saved: it is read again by the next listing */
+  saved?(ref: string): void;
   /** one file's SHA-256 now, or null if it isn't there */
   sha(path: string): Promise<string | null>;
   read(path: string): Promise<Bytes>;
@@ -71,6 +74,8 @@ export interface Files {
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
    *  nothing was written, and they stay the volume's only. A new file is made as `ident`, where that is given */
   write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread">;
+  /** as `write`, for bytes that aren't the volume's yet: a file changed here and there, put together. Without it: `write` */
+  put?(path: string, bytes: Bytes, expect: string): Promise<boolean | "unread">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
@@ -117,8 +122,9 @@ export type SyncState =
   | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[]; too_large_at?: Record<string, string>; name_taken?: string[]; too_long?: string[]; unread?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
-  /** quota: this device's storage refused a write (full) */
-  | { state: "error"; message: string; quota?: true }
+  /** quota: this device's storage refused a write (full); access: this browser isn't let at the volume (not, or no longer,
+   *  one of the account's) */
+  | { state: "error"; message: string; quota?: true; access?: true }
   /** the volume has as many index files as a snapshot may name: nothing can be pushed until it's compacted; pulls
    *  still work, and no file is to blame */
   | { state: "needs-compaction"; index_files: number }
@@ -131,8 +137,15 @@ export type SyncState =
  *  there ("" when not read): an older version of one may be here still, and be in `files`, but nothing here is sent over it.
  *  `twins`: of `files`, those whose path here is held by a file that isn't the volume's (`owned`) with the same bytes: the
  *  volume's own isn't here, so what becomes of the other (changed, moved, deleted) says nothing of it.
- *  `time`: the snapshot's own, which each commit makes later than the one it's made on. */
-type Base = { generation: number; snapshot: string | null; time?: number; files: Record<string, string>; owed?: Record<string, string | string[]>; away?: string[]; unread?: Record<string, string>; twins?: string[] };
+ *  `time`: the snapshot's own, which each commit makes later than the one it's made on. `removed`: of `files`, those the
+ *  person had removed or renamed here when this device let go of its copies (`forget`): theirs, whoever was signed in since.
+ *  `seen`: the snapshot it had last agreed with then, `snapshot` being null since: HEAD has to be that one or a later one,
+ *  and nothing else is known of it. */
+type Base = { generation: number; snapshot: string | null; time?: number; files: Record<string, string>; owed?: Record<string, string | string[]>; away?: string[]; unread?: Record<string, string>; twins?: string[]; removed?: string[]; seen?: Seen };
+/** A snapshot, and its time. */
+type Seen = { snapshot: string; time: number };
+/** What HEAD has to follow, as `b` has it. */
+const seenIn = (b: Base | null): Seen | undefined => (b?.snapshot ? (b.time === undefined ? undefined : { snapshot: b.snapshot, time: b.time }) : b?.seen);
 /** What p may be here as `b` has it. */
 const stateIn = (b: Base | null, p: string): States => [b?.files[p] ?? b?.owed?.[p] ?? null, b?.twins?.includes(p) ? null : []].flat();
 
@@ -376,10 +389,10 @@ class Journal {
     this.moved(base, true);
     this.overtaken = false;
   }
-  /** the lines still to be written, as an attempt ends without its base */
-  flush() {
-    if (this.late.size === 0) return;
-    try { this.add(""); } catch {} // (overtaken: open sees to it)
+  /** the lines still to be written, as an attempt ends without its base; false: they aren't */
+  flush(): boolean {
+    if (this.late.size === 0) return true;
+    try { return !this.add(""); } catch { return false; } // (overtaken: open sees to it)
   }
   /** changes about to be made, each of a path that has one of `from` to `next`: written down together, for `change` (or
    *  `settle`); `ident`, what a new file at p would be made as */
@@ -553,7 +566,7 @@ const FILE_TRIES = 20;
 
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 export const sha256 = async (bytes: Bytes) => hex(await crypto.subtle.digest("SHA-256", bytes as BufferSource));
-const b64 = (bytes: Bytes) => {
+export const b64 = (bytes: Bytes) => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
@@ -664,6 +677,25 @@ export function conflictName(path: string, device: string, taken: (p: string) =>
   }
 }
 
+/** `fetch`, with what it brought kept, up to `max` bytes in all: beyond that, what was used longest ago is let go of. The
+ *  core keeps nothing from one file to the next, and the next file's folders and pack are mostly the same ones. An object of
+ *  more than half of `max` isn't kept: it holds one large file. */
+export function keepParts(fetch: Fetch, max = 64 << 20): Fetch & { clear(): void } {
+  const kept = new Map<string, Bytes>();
+  let held = 0;
+  const drop = (k: string) => { held -= kept.get(k)?.length ?? 0; kept.delete(k); };
+  const get = async (key: string, range?: { start: number; end: number }) => {
+    const k = range ? `${key}#${range.start}-${range.end}` : key, b = kept.get(k) ?? (await fetch(key, range));
+    if (b.length > max / 2) return b;
+    drop(k);
+    kept.set(k, b);
+    held += b.length;
+    for (const x of kept.keys()) { if (held <= max) break; drop(x); }
+    return b.slice();
+  };
+  return Object.assign(get, { clear() { kept.clear(); held = 0; } });
+}
+
 /** A Fetch for the core over one volume's objects (keys relative to v/<vid>/). CloudError keeps its status, so a 404
  *  reaches the core as MissingBlob. A pack may be named in restic's layout, data/<first two hex digits>/<id>: the
  *  route serves it by its id alone (the fan-out is only how the bucket stores it), so the id is the last segment. */
@@ -676,6 +708,29 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
     if (!shaped) return Promise.reject(new CoreError("Unsupported", key));
     return client.read(vid, kind as "data" | "index" | "snapshots" | "keys", id, range ? [range.start, range.end] : undefined);
   };
+}
+
+/** `many`: so many index files of about one size are made one; `max`: none is made bigger than that (bytes): four minutes'
+ *  upload at 150 kbit/s; `slow`: …where an upload of one failed */
+export const INDEX = { many: 8, max: 4 << 20, slow: 1 << 18 };
+/** Which index files are made one, the smallest first: where there are INDEX.many within a fourfold of each other, those and
+ *  all smaller ones. What is made is more than twice as big as any of them, so each change is written again only a few times
+ *  until it is in one of the biggest, which stay, however many pushes there are and however big the volume. `now`: any, if
+ *  there is no other way; `max`: how many bytes they are together. */
+export function small(files: { id: string; size: number }[], now = false, max = INDEX.max): string[] {
+  const some = files.filter((f) => f.size <= max / 2).sort((a, b) => a.size - b.size), out: string[] = [];
+  let upTo = now ? some.length : 0;
+  for (let i = 0, j = 0; i < some.length && !now; i++) {
+    while (j < some.length && some[j].size <= 4 * some[i].size) j++;
+    if (j - i >= INDEX.many) upTo = j;
+  }
+  let sum = 0;
+  for (const f of some.slice(0, upTo)) {
+    if (sum + f.size > max) break;
+    out.push(f.id);
+    sum += f.size;
+  }
+  return out.length > 1 ? out : [];
 }
 
 export type VolumeOptions = {
@@ -692,6 +747,21 @@ export type VolumeOptions = {
   hooks?: { beforeCommit?: (staged: number) => Promise<void> };
   /** attempts at one sync when HEAD keeps moving under it */
   attempts?: number;
+  /** a file changed here (`mine`) and in the volume (`theirs`) since both had `base`: both changes in one, or null: both
+   *  files are kept (merge-both.ts). Without it, always both */
+  merge?: (path: string, base: Bytes, mine: Bytes, theirs: Bytes) => Bytes | null;
+};
+
+/** A file put together with the volume's version `sha`, of `snapshot`. `is`: what it is once written, noted before that; left
+ *  out once it is known to be written. */
+type Joined = { sha: string; snapshot: string; is?: string };
+/** (a state no file has) */
+const UNKNOWN = "?";
+
+/** What the volume no longer keeps: null. Any other failure ends this sync, to be tried again. */
+const noLonger = (e: unknown): null => {
+  if ((e instanceof CloudError && (e.status === 404 || e.status === 410)) || (e instanceof CoreError && e.kind === "MissingBlob")) return null;
+  throw e;
 };
 
 export class VolumeSync {
@@ -715,8 +785,15 @@ export class VolumeSync {
   private unwatch: (() => void) | null = null;
   private repo: Repo | null;
   private kept = new Map<string, Bytes>();
+  /** the packs read of late, while a sync runs */
+  private parts: ReturnType<typeof keepParts>;
   /** the files left only in the volume for being unreadable here were tried again: once by this page (a newer one may take them) */
   private retried = false;
+  /** how many bytes of index files are made one at most (fewer) */
+  private most = INDEX.max;
+  private merged: { of: string; bytes: Bytes } | null = null;
+  /** …and it was said that they couldn't be */
+  private unmerged = false;
 
   constructor(readonly files: Files, o: VolumeOptions) {
     this.o = o;
@@ -724,11 +801,12 @@ export class VolumeSync {
     this.repo = o.repo ?? null;
     // (the index files and snapshots read are kept while HEAD names them: each is what its name says, for good, and a
     //  look at a volume nothing changed in asks for its HEAD only, however many pushes it has had)
-    const fetch = volumeFetch(o.client, o.vid);
+    const fetch = (this.parts = keepParts(volumeFetch(o.client, o.vid)));
     this.fetch = async (key, range) => {
       if (range || !/^(index|snapshots)\//.test(key)) return fetch(key, range);
-      const b = this.kept.get(key) ?? (await fetch(key));
-      this.kept.set(key, b);
+      const had = this.kept.get(key), b = had ?? (await fetch(key));
+      // (one that came broken isn't: it is asked for again at the next look)
+      if (!had && (await sha256(b)) === key.slice(key.indexOf("/") + 1)) this.kept.set(key, b);
       return b.slice();
     };
     this.store = o.store ?? defaultBaseStore();
@@ -789,6 +867,42 @@ export class VolumeSync {
     return this.running !== null;
   }
 
+  /** Resolves once no sync runs. */
+  async ended(): Promise<void> {
+    while (this.running) await this.running.catch(() => {});
+  }
+
+  /** What this device and the volume last agreed on: the volume's generation, and each file's SHA-256. */
+  agreed(): { generation: number; files: Record<string, string> } | null {
+    const b = this.loadBase();
+    return b && { generation: b.generation, files: b.files };
+  }
+  /** The copies here of the files `wiped`, at these SHA-256s, are about to be deleted (no sync may run, in any tab): none of
+   *  them missing from here on was deleted by the person. What the person did and the volume hasn't yet stays known, with the
+   *  version it was done to: a file they removed or renamed is still to be removed there, unless it is changed there first;
+   *  one they changed is still a change of that version. The next sync reads the volume from the start, once that's no older
+   *  than what this device has seen (`seen`). Throws, with everything as it was, when that can't be kept. */
+  async forget(wiped: ReadonlyMap<string, string>): Promise<void> {
+    const { base, local, skipped, known, missing } = await this.look(), files: Record<string, string> = Object.create(null), removed: string[] = [];
+    for (const p of new Set([...Object.keys(base?.files ?? {}), ...(base ? this.journal.states(base).keys() : [])])) {
+      const sha = local.get(p);
+      if (p in (base!.owed ?? {}) || (sha !== undefined && wiped.get(p) === sha)) continue;
+      const agreed: string | undefined = base!.files[p];
+      if (sha !== undefined) { const was = known(p).includes(sha) ? sha : agreed; if (was !== undefined) files[p] = was; }
+      else if (agreed === undefined) continue;
+      else if (skipped.has(p)) files[p] = agreed;
+      else if (missing.includes(p) && (base!.removed?.includes(p) || !(await this.files.foreign?.(p)))) { files[p] = agreed; removed.push(p); }
+    }
+    const owed = Object.fromEntries(Object.entries(base?.owed ?? {}).filter(([p]) => local.has(p)));
+    const seen = seenIn(base);
+    const next: Base = { generation: 0, snapshot: null, files, ...(Object.keys(owed).length ? { owed } : {}), ...(removed.length ? { removed } : {}), ...(seen ? { seen } : {}) };
+    const text = Object.keys(files).length || next.owed || seen ? JSON.stringify(next) : "";
+    // (the record first: the journal of another says nothing)
+    this.store.set(this.baseKey(), text);
+    if ((this.store.get(this.baseKey()) ?? "") !== text) throw new Error("this browser's record of the volume couldn't be changed");
+    for (const k of [":pull", ":copies", ":joined"]) this.store.set(this.baseKey() + k, "");
+  }
+
   /** Whether this device has synced this folder with this volume before. */
   hasBase(): boolean {
     return this.loadBase() !== null;
@@ -798,6 +912,15 @@ export class VolumeSync {
    *  made or removed here since the last sync agreed, but for what a sync itself did (its journal). Files over the core's
    *  per-file limit count (they never go up). `shas`: what each is now, null for removed. */
   async pending(): Promise<{ count: number; paths: string[]; shas: Record<string, string | null> }> {
+    const { local, known, missing } = await this.look(), shas: Record<string, string | null> = Object.create(null);
+    for (const [p, sha] of local) if (!known(p).includes(sha)) shas[p] = sha;
+    for (const p of missing) shas[p] = null;
+    const paths = Object.keys(shas).sort();
+    return { count: paths.length, paths, shas };
+  }
+  /** The folder as it is now against what was last agreed: what each file may be here without the person having changed it
+   *  (`known`), and those they removed (`missing`). */
+  private async look() {
     let skipped = new Set<string>(), others = new Set<string>(), apart = new Set<string>(), local = new Map<string, string>(), base: Base | null = null;
     // (a sync, this tab's or another's, may keep a new base while the files are listed: listed again then)
     for (let tries = 0; tries < 3; tries++) {
@@ -809,18 +932,15 @@ export class VolumeSync {
     }
     const did = this.journal.states(base);
     const known = (p: string): States => did.get(p) ?? stateIn(base, p);
-    const shas: Record<string, string | null> = Object.create(null);
-    for (const [p, sha] of local) if (!known(p).includes(sha)) shas[p] = sha;
-    for (const p of Object.keys(base?.files ?? {})) {
-      if (local.has(p) || skipped.has(p) || apart.has(p) || known(p).includes(null) || p in (base?.unread ?? {})) continue;
-      if (this.files.unsynced?.(p) || [...others].some((q) => q === p || inWay(q, p, this.files.lookalikes === true) !== null)) continue;
-      shas[p] = null;
-    }
-    const paths = Object.keys(shas).sort();
-    return { count: paths.length, paths, shas };
+    const missing = Object.keys(base?.files ?? {}).filter((p) => {
+      if (local.has(p) || skipped.has(p) || apart.has(p) || known(p).includes(null) || p in (base?.unread ?? {})) return false;
+      return !this.files.unsynced?.(p) && ![...others].some((q) => q === p || inWay(q, p, this.files.lookalikes === true) !== null);
+    });
+    return { base, local, skipped, known, missing };
   }
 
-  private baseKey() {
+  /** What the record of this folder, on this device, with this volume is kept under. */
+  baseKey() {
     const key = `sagebrush-cloud-volume:${this.vid}:${this.o.device}`;
     return this.files.scope === undefined ? key : `sagebrush-cloud-folder:${JSON.stringify([this.vid, this.o.device, this.files.scope])}`;
   }
@@ -835,7 +955,9 @@ export class VolumeSync {
       b.owed = Object.assign(Object.create(null), b.owed);
       b.away = Array.isArray(b.away) ? b.away : [];
       b.twins = Array.isArray(b.twins) ? b.twins : [];
+      b.removed = Array.isArray(b.removed) ? b.removed : [];
       b.unread = Object.assign(Object.create(null), b.unread);
+      if (typeof b.seen?.snapshot !== "string" || typeof b.seen.time !== "number") delete b.seen;
       return b;
     } catch {
       return null;
@@ -855,6 +977,28 @@ export class VolumeSync {
     this.journal.making(() => this.store.set(this.baseKey(), JSON.stringify(b)));
     this.from = b.generation;
     then(b);
+  }
+
+  /** What was put together here since `b` was kept (VolumeOptions.merge), and with which version of the volume's. It says
+   *  nothing beside another base. */
+  private joined(b: Base | null): Record<string, Joined> {
+    const at = b?.snapshot ?? null, files: Record<string, Joined> = Object.create(null);
+    try {
+      const kept = JSON.parse(this.store.get(this.baseKey() + ":joined") || "null");
+      if (kept && at !== null && kept.base === at) Object.assign(files, kept.files);
+    } catch {}
+    return files;
+  }
+  /** …with `p`. False: the store refuses it. */
+  private join(b: Base | null, p: string, now: Joined): boolean {
+    if (!b?.snapshot) return false;
+    try { this.store.set(this.baseKey() + ":joined", JSON.stringify({ base: b.snapshot, files: { ...this.joined(b), [p]: now } })); return true; } catch { return false; }
+  }
+  /** The file at `p` was put together with `j`'s version: that one is what both sides have of it from here on. (The journal
+   *  first: with the note as it is before, a page closed in between finds the file as `j.is`, or keeps both) */
+  private isJoined(b: Base | null, p: string, { sha, snapshot }: Joined) {
+    this.journal.settle(p, [sha]);
+    if (this.journal.flush()) this.join(b, p, { sha, snapshot });
   }
 
   /** The conflict copies kept beside the base, `more` added and `less` taken out. (A store that refuses it: this page still
@@ -901,7 +1045,7 @@ export class VolumeSync {
         this.conflicts = [];
       }
       return s;
-    })().finally(() => (this.running = null));
+    })().finally(() => { this.running = null; this.parts.clear(); });
     return this.running;
   }
 
@@ -920,7 +1064,7 @@ export class VolumeSync {
       if (e instanceof CloudError && (e.status === 404 || e.status === 410) && e.code !== "gone")
         return this.tell({ state: "volume-missing", status: e.status });
       const quota = (e as { name?: string })?.name === "QuotaExceededError" || /quota/i.test(String((e as Error)?.message ?? ""));
-      return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}) });
+      return this.tell({ state: "error", message: e instanceof Error ? e.message : String(e), ...(quota ? { quota: true as const } : {}), ...(e instanceof CloudError && (e.code === "device" || e.code === "removed") ? { access: true as const } : {}) });
     }
   }
 
@@ -963,7 +1107,9 @@ export class VolumeSync {
     }
     // (a HEAD's number is only what the server says: which of two snapshots is the later one is in the snapshots. One from
     //  before the base would undo here, and on each device, everything since)
-    if (base?.snapshot && base.time !== undefined && headSnap && !(await this.follows(headSnap, base.snapshot, base.time))) throw new Error("Cloud gave an older version of these files than this device has seen, so nothing was changed here");
+    //  (nor one with nothing in it yet, for a device that let go of its copies)
+    const seen = seenIn(base);
+    if (seen && (headSnap ? !(await this.follows(headSnap, seen.snapshot, seen.time)) : !base!.snapshot)) throw new Error("Cloud gave an older version of these files than this device has seen, so nothing was changed here");
     const baseFiles: Record<string, string> = base?.files ?? Object.create(null);
     const owed: Record<string, string | string[]> = Object.assign(Object.create(null), base?.owed);
     // (what p may have here without the person having changed it)
@@ -973,6 +1119,23 @@ export class VolumeSync {
     // (another tab on this folder may have changed it since the base was read: its lines are known from here. A base it kept
     // meanwhile starts this again at the first change made here, or at the base kept below)
     journal.look();
+    // (what an attempt cut short put together with a later version than the base's: that one is what both sides have of it,
+    //  where the file is known to have been written. Else what the person started from isn't known: whatever is there, but
+    //  for that version itself, is their change, and never put together with another)
+    const joined = this.joined(base);
+    for (const p in joined) {
+      const j = joined[p], now = local.get(p);
+      if (!(p in baseFiles)) { delete joined[p]; continue; }
+      if (j.is !== undefined && now !== j.is && now !== j.sha) {
+        delete joined[p];
+        journal.settle(p, [UNKNOWN, j.sha], []);
+        continue;
+      }
+      baseFiles[p] = j.sha;
+      if (j.is !== undefined) this.isJoined(base, p, j);
+    }
+    /** where a pull cut short may have written another version than the one both had: what the person changed isn't known */
+    const unsure = new Set([...journal.did].filter(([p, was]) => was.length !== 1 || was[0] !== baseFiles[p]).map(([p]) => p));
     const away = new Set(base?.away);
     // (whether something here that isn't synced, or isn't downloaded, has p's name or is in the way of it)
     const as = (p: string) => this.files.listed?.(p) ?? p;
@@ -1039,8 +1202,9 @@ export class VolumeSync {
     for (const [p, sha] of [...ours]) if (sha === null && p in unread) { ours.delete(p); delete agreed[p]; }
     // (what someone else than the volume's account did here isn't its change: `redo`, the volume's own written back, as
     //  if it had changed there; what they wrote over it first moved aside, below)
+    const removed = new Set(base?.removed);
     if (this.files.foreign) for (const [p, sha] of [...ours]) {
-      if (!(await this.files.foreign(p))) continue;
+      if ((sha === null && removed.has(p)) || !(await this.files.foreign(p))) continue;
       ours.delete(p);
       // (or one an unfinished pull brought, not in the base yet)
       if (known(p).some((x) => x !== null)) redo.set(p, sha);
@@ -1056,7 +1220,7 @@ export class VolumeSync {
     //  taken for deleted. It is written back, and the other moved aside, still not the volume's. One with the same bytes
     //  stays: there is nothing to bring back)
     for (const p of apart) if (p in baseFiles && !redo.has(p) && (await this.files.sha(p)) !== baseFiles[p]) redo.set(p, null);
-    const baseNow = (generation: number, snapshot: string | null, time = headSnap?.time_ms): Base => ({ generation, snapshot, ...(time === undefined ? {} : { time }), files: agreed, owed, away: [...away], ...(Object.keys(unread).length ? { unread } : {}), ...(twins.size ? { twins: [...twins] } : {}) });
+    const baseNow = (generation: number, snapshot: string | null, time = headSnap?.time_ms): Base => ({ generation, snapshot, ...(time === undefined ? {} : { time }), files: agreed, owed, away: [...away], ...(Object.keys(unread).length ? { unread } : {}), ...(twins.size ? { twins: [...twins] } : {}), ...(removed.size ? { removed: [...removed].filter((p) => p in agreed && ours.get(p) === null) } : {}) });
 
     const remove = (p: string, sha: string) => journal.change(p, known(p), null, () => this.files.remove(p, sha), (r) => r);
 
@@ -1142,9 +1306,13 @@ export class VolumeSync {
       let diff = base?.snapshot === head.snapshot ? [] : await repo.diff(baseSnap, headSnap, this.fetch);
       const told = new Set(diff.map((d) => d.path));
       const tell = (p: string, kind: "changed" | "removed") => { if (!told.has(p)) { told.add(p); diff.push({ path: p, kind }); } };
+      // (a record that follows no snapshot (`forget`): what the volume has is all in the diff, so a file that isn't is gone)
+      if (!base?.snapshot) for (const p of Object.keys(baseFiles)) tell(p, "removed");
       // (what an unfinished pull did, and HEAD has since undone: to be undone here too)
       for (const p of [...undone, ...redo.keys()]) tell(p, p in baseFiles || away.has(p) || p in unread ? "changed" : "removed");
       for (const p of [...free, ...retry]) tell(p, "changed");
+      // (in HEAD as in the base, but not as it was put together with)
+      for (const p in joined) tell(p, "changed");
       // (a name this device doesn't allow: only in the volume, and the rest goes on)
       diff = diff.filter((d) => {
         if (d.kind === "removed" || !this.files.refuses?.(d.path)) return true;
@@ -1216,18 +1384,33 @@ export class VolumeSync {
       // (one the person deleted here isn't left out for its name: that stands, unless it was changed there)
       const leaves = (p: string) => !local.has(p) && !skipped.has(p) && ours.get(p) !== null && stuck(p);
       // (not changed there since: whatever changed here stands. Where it isn't sure what the sync itself left here, that is
-      // what the person surely changed)
-      const unchanged = (p: string, sha: string) => !redo.has(p) && !(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p)));
+      // what the person surely changed. But where the sync was putting two versions together, theirs may be in what is here:
+      // undone there since, it differs from what stands here, and both are kept)
+      const unchanged = (p: string, sha: string) => !redo.has(p) && !(p in owed) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p) && !known(p).includes(UNKNOWN)));
       // (the next few files' bytes, checked, and what they're about to be here written down at once. One that can't be read
       // is an error only at its turn, those before it written)
       const ahead = new Map<string, { bytes: Bytes; sha: string }>(), ready = new Map<string, Bytes>();
+      // (what one couldn't be read from is asked for again: it may have come broken)
+      const read = (p: string) => repo.read(headSnap, p, this.fetch).catch((e) => { this.parts.clear(); throw e; });
       const readReady = async () => {
         let size = 0;
         for (const p of last) {
           if (others.has(p) || ahead.has(p)) continue;
-          const bytes = await repo.read(headSnap, p, this.fetch).catch((e) => { if (leaves(p)) return null; throw e; });
+          const bytes = await read(p).catch((e) => { if (leaves(p)) return null; throw e; });
           if (bytes && (size += bytes.length) <= HELD_BYTES) ready.set(p, bytes);
         }
+      };
+      const merged = new Map<string, string>();
+      /** The file at `p`, changed here (`now`) and in the volume (`theirs`), as one; null: not to be had. */
+      const bothOf = async (p: string, now: string, theirs: Bytes, sha: string): Promise<Bytes | null> => {
+        const was = baseFiles[p];
+        // (what both were made from has to be sure)
+        const from = joined[p] ? await repo.snapshot(joined[p].snapshot, this.fetch).catch(noLonger) : baseSnap;
+        if (!this.o.merge || !from || !was || unsure.has(p) || journal.elsewhere(p).length > 0 || (await this.files.foreign?.(p))) return null;
+        const mine = await this.files.read(p);
+        if ((await sha256(mine)) !== now) return null;
+        const base = await repo.read(from, p, this.fetch).catch(noLonger);
+        return base && (await sha256(base)) === was ? this.o.merge(p, base, mine, theirs) : null;
       };
       const readAhead = async (from: number) => {
         ahead.clear();
@@ -1235,7 +1418,7 @@ export class VolumeSync {
         for (let i = from, size = 0; i < written.length && ahead.size < AHEAD && size < AHEAD_BYTES; i++) {
           const p = written[i];
           if (leaves(p)) continue;
-          const bytes = ready.get(p) ?? (await repo.read(headSnap, p, this.fetch).catch((e) => { if (i === from) throw e; return null; }));
+          const bytes = ready.get(p) ?? (await read(p).catch((e) => { if (i === from) throw e; return null; }));
           if (!bytes) break;
           ready.delete(p);
           const sha = await sha256(bytes);
@@ -1298,8 +1481,22 @@ export class VolumeSync {
             await setApart(p, copy);
             continue;
           }
-          // (changed on both sides, or here since it was listed: both kept, ours under a new name)
+          // (changed on both sides, or here since it was listed: the two put together, if that is plain. Written as an edit of
+          //  the person's is, and what it is put together with is noted before and after: were this sync cut short, the next
+          //  one starts from there, or keeps both, so nothing deleted here meanwhile is back)
           if (now !== null && !known(p).includes(now)) {
+            const both = await bothOf(p, now, bytes, sha), is = both && (await sha256(both)), note = { sha, snapshot: head.snapshot! };
+            if (both && is && this.join(base, p, { ...note, is })) {
+              const put = await (is !== sha && this.files.put ? this.files.put(p, both, now) : this.files.write(p, both, now));
+              if (!put) continue;
+              // (what the volume has, if nothing of ours is left to send)
+              if (put === true) {
+                this.isJoined(base, p, note);
+                if (is !== sha) merged.set(p, is);
+                break;
+              }
+            }
+            // (or both kept, ours under a new name)
             const copy = copyName(as(p));
             if (copy === null) { long.add(p); leave(p); break; }
             await makeWay(p, copy, now);
@@ -1334,7 +1531,8 @@ export class VolumeSync {
             }
           }
         }
-        ours.delete(p);
+        const is = merged.get(p);
+        if (is === undefined) ours.delete(p); else ours.set(p, is);
       }
       for (const p of gone) {
         delete agreed[p];
@@ -1415,10 +1613,6 @@ export class VolumeSync {
       return settled(idle(head.generation, head.snapshot));
     }
 
-    // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
-    // send; that's the volume's state, not any file's)
-    if (head.index.length + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
-
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
     const pushed: Record<string, string | null> = Object.create(null);
@@ -1464,7 +1658,7 @@ export class VolumeSync {
           this.again = true; // (back since: compared by the next sync)
           continue;
         }
-        if (await this.files.foreign?.(p)) {
+        if (!removed.has(p) && (await this.files.foreign?.(p))) {
           this.again = true; // (removed by someone else since: the next sync brings it back)
           continue;
         }
@@ -1503,6 +1697,10 @@ export class VolumeSync {
       await standing();
       return settled(idle(head.generation, head.snapshot));
     }
+    // (every push adds one index file, and HEAD names so many at most: those that are many of a size are made one, in this push. One at
+    //  the limit whose files can't be takes none, whatever we send: that's the volume's state, not any file's)
+    const fewer = await this.fewer(repo, head.index);
+    if (head.index.length - fewer.gone + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     const time_ms = headSnap ? Math.max(this.now(), headSnap.time_ms + 1) : this.now();
     let units = inOrder(changes, (p) => agreed[p], (p) => pushed[p]), batch = changes, staged: Staged;
@@ -1519,10 +1717,23 @@ export class VolumeSync {
         batch = units.flat();
       }
     }
+    staged.objects.push(...fewer.made);
     const inBatch = new Set(batch.map((c) => c.path));
     const sent: Sent = { snapshot: staged.snapshot, on: head.snapshot, files: Object.assign(Object.create(null), Object.fromEntries(Object.entries(pushed).filter(([p]) => inBatch.has(p)))) };
-    const generation = await this.push(head.generation, staged, () => journal.send(sent));
+    let generation: number | "moved";
+    try {
+      generation = await this.push(head.generation, staged, () => journal.send(sent));
+    } catch (e) {
+      // (it may be the index file, more than this connection takes, that the change waits for: sent without it, where HEAD has
+      //  room, and with small ones from then on)
+      if (!fewer.made.length || e instanceof Moved) throw e;
+      if (head.index.length >= MAX_INDEX_FILES || this.most === 0) throw e;
+      this.most = 0;
+      return "moved";
+    }
+    if (this.most === 0) this.most = INDEX.slow;
     if (generation === "moved") return "moved";
+    this.merged = null;
     const deferred = new Set(changes.filter((c) => !inBatch.has(c.path)).map((c) => c.path));
     for (const [p, sha] of Object.entries(pushed)) {
       if (deferred.has(p)) continue;
@@ -1533,6 +1744,39 @@ export class VolumeSync {
     if (deferred.size > 0) return "more";
     await standing();
     return this.tell(idle(generation, staged.snapshot));
+  }
+
+  /** Of the index files that HEAD names, the small ones made one when there are many (small): stored by the push that is
+   *  about to be made, and loaded here in their place (`gone`: how many fewer HEAD will name). What can't be done now waits
+   *  for the next push: until the limit nothing depends on it. The old files stay in the store, for whoever reads by a HEAD
+   *  of before. */
+  private async fewer(repo: Repo, index: string[]): Promise<{ gone: number; made: Staged["objects"] }> {
+    const none = { gone: 0, made: [] };
+    const files = index.map((id) => ({ id, size: this.kept.get(`index/${id}`)?.length ?? Infinity })), full = index.length >= MAX_INDEX_FILES;
+    try {
+      // (at the limit the change waits for it: a small one, unless there are none)
+      for (let max = full && small(files, full, INDEX.slow).length ? INDEX.slow : full ? INDEX.max : this.most; ; ) {
+        const l = small(files, full, max), ones = new Set(l), of = l.join();
+        if (!l.length) return none;
+        // (as it was made for a push that didn't land)
+        const bytes = this.merged?.of === of ? this.merged.bytes : await repo.mergeIndex(l, this.fetch).catch((e) => { if (e instanceof CoreError && e.kind === "TooLarge") return null; throw e; });
+        // (they were packed, by another program, and are longer as one: fewer of them, now and from then on)
+        if (!bytes || bytes.length > INDEX.max) {
+          max = Math.floor(files.reduce((n, f) => (ones.has(f.id) ? n + f.size : n), 0) / 2);
+          if (!full) this.most = max;
+          continue;
+        }
+        this.merged = { of, bytes };
+        const sha = await sha256(bytes), key = `index/${sha}`;
+        this.kept.set(key, bytes);
+        await repo.loadIndex([...index.filter((id) => !ones.has(id)), sha], this.fetch);
+        return { gone: ones.size - 1, made: [{ key, bytes, sha256: sha, role: "index" }] };
+      }
+    } catch (e) {
+      if (!this.unmerged) console.warn("cloud: the index files made fewer:", e);
+      this.unmerged = true;
+      return none;
+    }
   }
 
   /** Whether HEAD is the base's snapshot or a later one. */

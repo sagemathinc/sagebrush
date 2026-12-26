@@ -21,6 +21,7 @@ import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
 import { mkdtempSync, copyFileSync, existsSync } from "node:fs";
 import { sandboxEntry } from "./sandbox-env.mjs";
+import { asciiSource } from "./ascii-source.mjs";
 import { assertNoCloudInputs } from "./check-no-server-imports.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -110,7 +111,8 @@ writeFileSync(join(out, "packages.gen.js"), packagesGenSource(packages));
 // and engine/nd's numerics
 // module, wasm/sagebrush-nd.wasm, at np.linalg.cholesky's first call:
 // src/runtime/nd.ts; and the decision-tree kernel, wasm/sagebrush-skltree.wasm, at the
-// first sagebrush.skltree.dataset: src/runtime/skltree.ts)
+// first sagebrush.skltree.dataset, and the clustering and minimization kernels, wasm/sagebrush-algos.wasm, at their first call:
+// src/runtime/skltree.ts)
 // (and nd's thread-pool helper, src/runtime/nd-helper.ts: the code each helper thread of nd.ts's pool runs, as a
 // worker_threads Worker; one copy)
 const ndHelper = execFileSync("bun", ["build", join(root, "src", "runtime", "nd-helper.ts"), "--target=node", "--format=esm", "--minify"], { cwd: root, encoding: "utf8" });
@@ -119,6 +121,7 @@ writeFileSync(join(out, "engine.gen.js"), `globalThis.__SAGEBRUSH_ENGINE__ = ${J
   `globalThis.__SAGEBRUSH_MP__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-mp.wasm")).toString("base64"))};\n` +
   `globalThis.__SAGEBRUSH_ND__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-nd.wasm")).toString("base64"))};\n` +
   `globalThis.__SAGEBRUSH_SKLTREE__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-skltree.wasm")).toString("base64"))};\n` +
+  `globalThis.__SAGEBRUSH_ALGOS__ = ${JSON.stringify(readFileSync(join(root, "wasm", "sagebrush-algos.wasm")).toString("base64"))};\n` +
   `globalThis.__SAGEBRUSH_ND_HELPER__ = ${JSON.stringify(ndHelper)};\n`);
 // The notebook page for `sagebrush notebook` (src/notebook.ts), from web/dist
 // (`bun web/build.ts`, which needs lib.gen.js: so on a fresh checkout run this
@@ -194,7 +197,8 @@ run("bun", ["build", join(out, "entry.ts"), "--target=node", "--format=cjs", "--
   "--outfile", join(out, "pyjs.cjs"), "--metafile=" + join(out, "pyjs.meta.json")]);
 noCloudInputs(join(out, "pyjs.meta.json"));
 const bundle = join(out, "pyjs.cjs");
-writeFileSync(bundle, "#!/usr/bin/env node\n" + readFileSync(bundle, "utf8").replace(/^#!.*\n/, ""));
+// (in ASCII: scripts/ascii-source.mjs says why)
+writeFileSync(bundle, "#!/usr/bin/env node\n" + asciiSource(readFileSync(bundle, "utf8").replace(/^#!.*\n/, "")));
 // 2b. `sagebrush latex` (src/latex-cli.ts: the LaTeX editor's engine, KaTeX and its WOFF2 fonts) in a file of its own,
 // sagebrush-latex.cjs beside the bundle, which loads it only for that command (src/cli.ts loadLatex)
 {
@@ -205,6 +209,7 @@ writeFileSync(bundle, "#!/usr/bin/env node\n" + readFileSync(bundle, "utf8").rep
   writeFileSync(join(out, "latex-entry.ts"), `import "./latex-assets.gen.js";\nexport { latexCommand } from "../../src/latex-cli";\n`);
   run("bun", ["build", join(out, "latex-entry.ts"), "--target=node", "--format=cjs", "--minify-syntax", "--minify-whitespace", "--outfile", join(out, "sagebrush-latex.cjs"), "--metafile=" + join(out, "latex.meta.json")]);
   noCloudInputs(join(out, "latex.meta.json"));
+  writeFileSync(join(out, "sagebrush-latex.cjs"), asciiSource(readFileSync(join(out, "sagebrush-latex.cjs"), "utf8")));
 }
 // The launcher (packages/sagebrush/bin/sagebrush.cjs, the npm package's
 // command): Node's compile cache on, and a program run in a worker thread so
@@ -216,6 +221,8 @@ writeFileSync(join(root, "packages", "sagebrush", "dist", "sagebrush.cjs"), read
 copyFileSync(join(out, "sagebrush-latex.cjs"), join(root, "packages", "sagebrush", "dist", "sagebrush-latex.cjs"));
 // (and the page's sidecar beside it, part of the release artifact: the npm package's files list has it)
 writeSidecar(join(root, "packages", "sagebrush", "dist", SIDE_FILE), side);
+// (checked on the files as they ship: whatever is added to them later must go through asciiSource too)
+for (const f of [bundle, join(out, "sagebrush-latex.cjs"), join(root, "packages", "sagebrush", "dist", "sagebrush.cjs")]) if (/[^\x00-\x7f]/.test(readFileSync(f, "utf8"))) throw new Error(`build-cli: ${f} has a character outside ASCII: each start would read all of it as two-byte text (scripts/ascii-source.mjs)`);
 console.log(`bundle: ${bundle} (${(statSync(bundle).size / 1e6).toFixed(2)} MB, ${Object.keys(lib).length} library files); sagebrush-latex.cjs ${(statSync(join(out, "sagebrush-latex.cjs")).size / 1e6).toFixed(2)} MB`);
 
 // 3a. Node single executable application (node --build-sea, Node >= 25.5).
