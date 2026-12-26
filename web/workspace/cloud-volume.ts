@@ -107,6 +107,10 @@ export interface BaseRecord {
   fresh(): Promise<void>;
   /** all that was said is written, or an error; `Moved` if another tab wrote meanwhile, and then none of it is */
   kept(): Promise<void>;
+  /** what couldn't be written was never said */
+  unsaid?(): void;
+  /** nothing is done, here or in the volume, that isn't written here first */
+  readonly sure?: boolean;
 }
 /** `t`, a record as text, or null if it's none. */
 export function readBase(t: string | null): Base | null {
@@ -469,7 +473,7 @@ class Journal {
   /** `f`, a change that leaves p as `next`, or refuses and says so (`done` of its answer false). A removal the store can't
    *  keep a line for isn't made: after a reload it would be taken for the person's, and pushed. Nor is one that `needs` its
    *  line: a new file, made as `ident` in a folder that says whose each is, which, cut off before that was said, would be
-   *  nobody's for good. */
+   *  nobody's for good. And none at all where the store is one to go by (`sure`). */
   async change<T>(p: string, from: States, next: string | null, f: () => Promise<T>, done: (r: T) => boolean, needs = next === null, ident?: string): Promise<T> {
     this.current();
     const at = this.expected.get(p), before = next === null || (ident !== undefined && at?.ident !== ident) ? undefined : at;
@@ -481,7 +485,7 @@ class Journal {
     this.touched.add(p);
     if (!before) this.begin(p, ident);
     const failed = (before ? null : this.add(this.lineOf(p))) ?? (await this.unkept());
-    if (failed && needs) {
+    if (failed && (needs || this.record.sure)) {
       this.did.set(p, was);
       this.made.set(p, made);
       if (ident !== undefined) this.said(ident);
@@ -517,6 +521,7 @@ class Journal {
   }
   /** a commit, before it is sent. What the sync did to its files is history: they are the person's now, and if it lands, as
    *  it says. A store that refuses it doesn't stop the push: a lost reply is all it is for */
+  // (…or stops it, where it is one to go by: attempt)
   send(c: Sent) {
     if (this.sent.some((x) => x.snapshot === c.snapshot)) return;
     this.current();
@@ -944,10 +949,11 @@ export class VolumeSync {
     const owed = Object.fromEntries(Object.entries(base?.owed ?? {}).filter(([p]) => local.has(p)));
     const seen = seenIn(base);
     const next: Base = { generation: 0, snapshot: null, files, ...(Object.keys(owed).length ? { owed } : {}), ...(removed.length ? { removed } : {}), ...(seen ? { seen } : {}) };
+    await this.record.kept(); // (all of before: what is unsaid below is this alone)
     // (the record first: the journal of another says nothing)
     this.record.keep(Object.keys(files).length || next.owed || seen ? next : null);
     for (const w of [":pull", ":copies"] as const) this.record.write(w, "");
-    await this.record.kept();
+    await this.record.kept().catch((e) => { this.record.unsaid?.(); throw e; });
   }
 
   /** Whether this device has synced this folder with this volume before. */
@@ -1043,6 +1049,8 @@ export class VolumeSync {
     this.running = (async () => {
       let s: SyncState;
       const told: string[] = [];
+      // (the copies noted are in the record: read first. One that can't be read says so below)
+      await this.record.fresh().catch(() => {});
       this.conflicts = [...new Set([...this.conflicts, ...this.noted()])];
       let rounds = 0;
       do {
@@ -1114,7 +1122,7 @@ export class VolumeSync {
         this.saveBase(base, (b) => journal.landed(b));
         await this.record.kept();
       } catch (e) {
-        if (e instanceof Moved) throw e; // (a store that refuses it: found again by the next attempt)
+        if (e instanceof Moved || this.record.sure) throw e; // (a store that refuses it: found again by the next attempt)
       }
     }
     // (a HEAD's number is only what the server says: which of two snapshots is the later one is in the snapshots. One from
@@ -1548,7 +1556,7 @@ export class VolumeSync {
     // (the pull is done: agreed before anything is pushed. If HEAD moves before our commit, what was just pulled is
     // compared with this, so a file removed there meanwhile is removed here, never taken for a new one of ours. A store
     // that refuses it, as a full one, doesn't keep our changes from going up: the error is said when nothing is left to push.
-    // And removals come after it, for it says what they are: a page closed among them makes the rest when it is back)
+    // (Not so where it is one to go by.) And removals come after it, for it says what they are: a page closed among them makes the rest when it is back)
     let refused: { error: unknown } | null = null;
     try {
       const keep = () => this.saveBase(baseNow(head.generation, head.snapshot), (b) => journal.moved(b, false, same));
@@ -1565,7 +1573,7 @@ export class VolumeSync {
       if (due.length && Object.keys(unread).some(forRoom)) this.again = true; // (there may be room now)
     } catch (error) {
       if (error instanceof Failed) throw error.error;
-      if (error instanceof Moved) throw error;
+      if (error instanceof Moved || this.record.sure) throw error;
       refused = { error };
     }
     const settled = async (s: SyncState) => {
@@ -1707,7 +1715,7 @@ export class VolumeSync {
     try {
       generation = await this.push(head.generation, staged, async () => {
         journal.send(sent);
-        await this.record.kept().catch((e) => { if (e instanceof Moved) throw e; });
+        await this.record.kept().catch((e) => { if (e instanceof Moved || this.record.sure) throw e; });
       });
     } catch (e) {
       // (it may be the index file, more than this connection takes, that the change waits for: sent without it, where HEAD has
