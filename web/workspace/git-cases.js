@@ -378,6 +378,23 @@ const CASES = {
     await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
     const e5 = await caught(W.resumeAccepting(p, { fid: await fidOf(w, "a5"), name: "a5" }));
     check(e5?.message === R.branchChanged("/intro.txt") && (await w.stat("/intro.txt")) && dec((await w.read("/intro.txt")).content) === mainNow && !(await stateOf(w, "a5")).accepting, `the submitted document missing: the resume refuses, main's file kept, the accept dropped (${e5?.message ?? "accepted"})`);
+    // (the document itself missing, its commit's list still naming it; then main's notebook edited as well: said so)
+    for (const [b, edited] of [["a6", false], ["a7", true]]) {
+      await make(w, b);
+      await edit(w, B(b + "/paper.ipynb"), (d) => ({ ...d, cells: d.cells.map((c) => ({ ...c, code: `${b} = 1`, outputs: [{ type: "text", text: b }] })) }));
+      await commit(w, b, b, true);
+      await caught(W.review(broken, await at(w, b), { files: { "/paper.ipynb": { decision: "accepted" } } }));
+      const { head } = (await stateOf(w, b)).accepting, store = await W.openBranchStore(w.dbName);
+      const { oid } = (await store.get("meta", "full:" + head)).find(([p]) => p === "paper.ipynb")[1];
+      const t = (await store.open()).transaction("objects", "readwrite");
+      t.objectStore("objects").delete(oid);
+      await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = () => no(t.error); });
+      if (edited) { const m = await w.read("/paper.ipynb"); await w.write("/paper.ipynb", nb([{ code: "the person's = 1" }]), { base: m.rev }); }
+      const was = JSON.stringify((await w.read("/paper.ipynb")).content), e6 = await caught(W.resumeAccepting(p, { fid: await fidOf(w, b), name: b }));
+      check(e6?.message === (edited ? R.mainChanged : R.branchChanged)("/paper.ipynb") && JSON.stringify((await w.read("/paper.ipynb")).content) === was && !(await stateOf(w, b)).accepting, `the submitted notebook itself missing${edited ? ", main's edited" : ""}: the resume refuses, main's kept, the accept dropped (${e6?.message ?? "accepted"})`);
+      await edit(w, B(b + "/intro.txt"), () => enc(b + " again\n"));
+      check(!!(await commit(w, b, "again", true)).commit, "…and the branch takes commits again");
+    }
   },
 
   async disagreement(check) {
