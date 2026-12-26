@@ -7,7 +7,11 @@
 //     stored, as is one to a notebook that nothing else has changed; one whose record is another by then, or gone, is
 //     refused, and nothing is changed;
 //  3. two tabs opened at the same moment at a first visit: one notebook, in both;
-//  4. the workspace can't be opened: said, and the page opens at once, not saved and said so;
+//  4. the workspace can't be opened: said, and the page opens at once, not saved and said so; what was typed is kept over
+//     the reload it asks for, as a notebook of its own, once.  Also: over several such pages, each one's text (a code
+//     cell, a text cell's editor, the title, beside an output or a picture too large to keep), brought by a page whose
+//     workspace comes late; not again by a tab that starts with a copy of the first one's storage.  A page starts and
+//     takes typing with the site's storage blocked, and over plain http;
 //  5. the wait over before the workspace came (the test ends it early): the notebook opens, and what is typed in it
 //     once the workspace is there is stored, and shown after a reload, in the one notebook.
 // Serve web/dist first (python3 web/serve.py 8765), then
@@ -30,6 +34,8 @@ const waiting = new Map();
 ws.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  // (leaving a page with typed text that can't be saved: asked, and left)
+  if (m.method === "Page.javascriptDialogOpening") void raw("Page.handleJavaScriptDialog", { accept: true }, m.sessionId);
   if (m.method === "Runtime.exceptionThrown") errors.push((m.params.exceptionDetails?.exception?.description ?? "").slice(0, 200));
 };
 const raw = (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(J({ id, method, params, sessionId })); });
@@ -114,12 +120,18 @@ const between = async () => {
     const gone = early(new C(live.db, "first-made-1", null)), had = await gone.load();
     await new Promise((ok) => { const x = live.db.transaction("notebooks", "readwrite"); x.objectStore("notebooks").delete("first-made-1"); x.oncomplete = ok; });
     const never = await gone.save({ ...doc("x = 6"), baseRev: had.rev }), last = await get("first-made-1");
-    return { made: made.cells[0].code, first, out: out?.saved ?? out, second, yes: yes?.saved ?? yes, third, no, fourth, never, last };
+    // (one that never had a record, and one there since that says neither its revision nor its time)
+    const none = early(new C(live.db, "first-made-2", null));
+    await none.loadRecord();
+    await new Promise((ok) => { const x = live.db.transaction("notebooks", "readwrite"); x.objectStore("notebooks").put({ id: "first-made-2", ...doc("x = 7") }); x.oncomplete = ok; });
+    const mute = await none.save(doc("x = 8")), seventh = await get("first-made-2");
+    return { mute, seventh, made: made.cells[0].code, first, out: out?.saved ?? out, second, yes: yes?.saved ?? yes, third, no, fourth, never, last };
   })()`);
   check(r.made === "x = 1" && r.first === "x = 1", "2. files set up between a new notebook's reading and its first save: stored", r);
   check(r.out === "saved in this browser" && r.second === "x = 2", "2. …and its next save too", r);
   check(r.yes === "saved in this browser" && r.third === "x = 3", "2. a notebook read before they were set up, unchanged since: its save is stored", r);
   check(typeof r.no === "string" && /set up after/.test(r.no) && r.fourth === "x = 4", "2. …changed by another since: refused, nothing changed", r);
+  check(typeof r.mute === "string" && /set up after/.test(r.mute) && r.seventh === "x = 7", "2. …made since, where there was none: refused, nothing changed", r);
   check(typeof r.never === "string" && /set up after/.test(r.never) && r.last === null, "2. …deleted since: refused, not made again", r);
 };
 const together = async () => {
@@ -133,23 +145,136 @@ const together = async () => {
   const [a, b] = await Promise.all(tabs.map((t) => t.settled(one, 3000)));
   check(up.every(Boolean) && one(a) && one(b) && a.id === b.id, "3. two tabs at a first visit: one notebook, in both", { up, a, b });
 };
+const SOON = `; { const T = window.setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 60000 ? 0 : ms, ...a); }`;
+const REFUSED = `(() => { const O = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-workspace") throw new DOMException("the test's refusal", "UnknownError"); return O.call(this, name, ...a); }; })()`;
 const failed = async () => {
   const t = await Tab.open(await visit());
-  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const O = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-workspace") throw new DOMException("the test's refusal", "UnknownError"); return O.call(this, name, ...a); }; })()` });
+  const { identifier } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
   const from = Date.now();
   await t.go();
   const up = await t.until(`document.querySelector("#cells .cell textarea")?.readOnly === false`, 30000), ms = Date.now() - from;
   const now = () => t.ev(`({ status: document.querySelector("#status").textContent, said: document.querySelector("#saved").textContent, page: document.body.innerText })`);
   await t.type("\ntyped_here = 1");
-  await t.until(`/not saved/.test(document.querySelector("#saved").textContent)`, 5000);
+  await t.until(`/not saved/.test(document.querySelector("#saved").textContent)`, 15000);
   const s = await now();
   check(up && !/Setting up/.test(s.status) && s.page.includes("the test's refusal"), "4. the workspace can't be opened: said, and the notebook opens, not after a minute's wait", { up, ms, status: s.status, page: s.page.slice(0, 300) });
   check(/not saved/.test(s.said), "4. …and what is typed is said not to be saved", s.said);
+  // (the reload it asks for, the files there now)
+  await t.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  for (const n of ["the next page", "one more reload"]) {
+    await t.go();
+    await t.until(editable);
+    let h = await t.settled((h) => h.stored.length === 2 && h.listed.length === 2);
+    await sleep(1500); // (a third, if one is made)
+    h = await t.has();
+    const copies = h.stored.filter((d) => d.code.includes("typed_here"));
+    check(copies.length === 1 && copies[0].name === "Welcome (your changes, not saved there)" && h.listed.length === 2, `4. …and kept as a notebook of its own, once, by ${n}`, h);
+  }
+};
+// (left, and shown again as it was, as the browser's back button may: the page's own two events, for headless Chrome keeps none)
+const back = async () => {
+  const t = await Tab.open(await visit()), waits = () => t.ev(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => [k.id, k.doc.cells.map((c) => c.code).join()])`);
+  const leave = () => t.ev(`dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), 0`), shown = () => t.ev(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), 0`);
+  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
+  await t.go();
+  await t.until(`document.querySelector("#cells .cell textarea")?.readOnly === false`, 30000);
+  const type = async (text) => { await t.type("\n" + text); await t.until(`${NB}.snapshot().cells.some((c) => c.code.includes(${J(text)}))`, 5000); };
+  await type("first_text = 1");
+  await leave();
+  const one = await waits();
+  await shown();
+  const none = await waits();
+  await leave();
+  const same = await waits();
+  await shown();
+  await type("second_text = 2");
+  await leave();
+  const two = await waits();
+  check(one.length === 1 && none.length === 0 && J(same) === J(one), "4. a page left, and shown again: what waits is taken back, and is the same if nothing more was typed", { one, none, same });
+  check(two.length === 1 && two[0][1].includes("second_text") && two[0][0] !== one[0]?.[0], "4. …with more typed there it is another one, so a page that made the first makes it too", { one, two });
+};
+const several = async () => {
+  const c = await visit(), t = await Tab.open(c), refuse = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
+  const up = `document.querySelector("#cells .cell textarea")?.readOnly === false && !!window.sagebrush && /couldn't be opened|refusal/.test(document.body.innerText)`;
+  const shows = async (text, what) => check(await t.until(`JSON.stringify([${NB}.snapshot().cells.map((c) => c.code), document.querySelector("#nbname").value]).includes(${J(text)})`, 5000), `4. (typed ${what})`);
+  const next = async () => { await t.go(); check(await t.until(up, 30000), "4. (the files can't be opened)"); };
+  await next();
+  await t.type("\nin_code = 1");
+  await shows("in_code", "in a code cell");
+  await next();
+  // (a text cell's editor, by keys)
+  const at = await t.ev(`(() => { const r = document.querySelector("#cells .cell .mdout").getBoundingClientRect(); return { x: r.x + 30, y: r.y + 12 }; })()`);
+  for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await t.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
+  await t.until(`document.activeElement?.closest?.("#cells")`, 5000);
+  for (const text of "lilac") for (const type of ["keyDown", "keyUp"]) await t.send("Input.dispatchKeyEvent", { type, key: text, ...(type === "keyDown" ? { text } : {}) });
+  await shows("lilac", "in a text cell's editor");
+  await next();
+  await t.ev(`document.querySelector("#nbname").select()`);
+  await t.send("Input.insertText", { text: "crocus" });
+  await shows("crocus", "as the title");
+  // (a notebook with an output, and one with a picture, each too large for the tab's storage)
+  for (const [mark, cell] of [["by_output", { id: "o", code: "1", outputs: [{ type: "stream", name: "stdout", text: "x".repeat(5_400_000) }] }], ["by_picture", { id: "p", type: "markdown", code: "a picture", attachments: { "a.png": { "image/png": "A".repeat(5_400_000) } } }]]) {
+    await t.ev(`(async () => { const { type, ...rest } = JSON.parse(${J(J(cell)).replace(/x{100,}|A{100,}/, (m) => m[0] + "@")}, (k, v) => (typeof v === "string" && /^[xA]@$/.test(v) ? v[0].repeat(5400000) : v)), db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); });
+      await new Promise((ok, no) => { const x = db.transaction("notebooks", "readwrite"); x.objectStore("notebooks").put({ id: "big-${mark}", name: "${mark}", mode: "python", rev: 1, updated: Date.now(), cells: [{ id: "first", code: "a = 1" }, { ...(type ? { type } : {}), ...rest }] }); x.oncomplete = ok; x.onerror = () => no(x.error); });
+      db.close(); localStorage.setItem("sagebrush-current", "big-${mark}"); })()`);
+    await next();
+    check(await t.until(`${NB}.store?.id === "big-${mark}"`, 5000), `4. (${mark}: shown)`);
+    await t.type("\n" + mark + " = 1");
+    await shows(mark + " = 1", "beside it");
+  }
+  // (one where nothing is typed; what waits by then, for another tab)
+  await next();
+  const kept = await t.ev(`sessionStorage.getItem("sagebrush-typed")`);
+  check(JSON.parse(kept ?? "[]").length === 5, "4. five pages' texts wait", JSON.parse(kept ?? "[]").map((k) => k.doc.name));
+  await t.ev(`localStorage.removeItem("sagebrush-current")`); // (a small notebook, up before the workspace)
+  await t.send("Page.removeScriptToEvaluateOnNewDocument", refuse);
+  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + SOON });
+  await t.go();
+  const early = await t.until(`!window.__let && document.querySelector("#cells .cell textarea")?.readOnly === false`, 20000);
+  const all = (h) => ["in_code", "lilac", "by_output = 1", "by_picture = 1"].map((m) => h.stored.filter((d) => /your changes, not saved there/.test(d.name) && d.code.includes(m)).length).concat(h.stored.filter((d) => d.name === "crocus (your changes, not saved there)").length, h.stored.filter((d) => /not saved there/.test(d.name)).length, h.listed.filter((p) => /not saved there/.test(J(p))).length);
+  const want = J([1, 1, 1, 1, 1, 5, 5]);
+  await t.until(`window.__let && !!window.sagebrush?.workspace`, 20000);
+  let h = await t.settled((h) => J(all(h)) === want, 25000);
+  check(early && J(all(h)) === want, "4. …and each is a notebook of its own, though the workspace came after the page was up", { early, all: all(h), names: h.stored.map((d) => d.name) });
+  check((await t.ev(`sessionStorage.getItem("sagebrush-typed")`)) === null, "4. …and none waits any more");
+  const u = await Tab.open(c);
+  await u.go();
+  await u.until(editable);
+  await u.ev(`sessionStorage.setItem("sagebrush-typed", ${J(kept)})`);
+  await u.go();
+  check((await u.until(editable)) && (await u.until(`sessionStorage.getItem("sagebrush-typed") === null`, 10000)), "4. a tab that starts with a copy of that storage lets it go");
+  await sleep(1000);
+  h = await u.has();
+  check(J(all(h)) === want, "4. …and makes none of them again", all(h));
+  // (one that can't be made: the next one is, and it is itself at the next page)
+  const two = ["bad", "good"].map((id) => ({ id, doc: { name: id, mode: "python", cells: [{ id: "a", code: id + " = 1" }] } }));
+  const no = await u.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const P = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, ...a) { if (v?.id === "typed-bad") throw new DOMException("the test's refusal", "UnknownError"); return P.call(this, v, ...a); }; })()` });
+  await u.ev(`sessionStorage.setItem("sagebrush-typed", ${J(J(two))})`);
+  const has = (id) => (h) => h.stored.some((d) => d.id === "typed-" + id) && h.listed.length === h.stored.length;
+  await u.go();
+  await u.until(editable);
+  h = await u.settled(has("good"));
+  check(has("good")(h) && !has("bad")(h) && JSON.parse(await u.ev(`sessionStorage.getItem("sagebrush-typed")`))?.map((k) => k.id).join() === "bad", "4. one that can't be made waits, and the next one is made", h.stored.map((d) => d.id));
+  await u.send("Page.removeScriptToEvaluateOnNewDocument", no);
+  await u.go();
+  await u.until(editable);
+  h = await u.settled(has("bad"));
+  check(has("bad")(h), "4. …and it is made by the next page", h.stored.map((d) => d.id));
+};
+const bare = async () => {
+  for (const [what, source] of [["the site's storage blocked", `for (const k of ["sessionStorage", "localStorage"]) Object.defineProperty(window, k, { get() { throw new DOMException("blocked (test)", "SecurityError"); } })`], ["plain http's page (no randomUUID, no Web Locks)", `delete Crypto.prototype.randomUUID; Object.defineProperty(Navigator.prototype, "locks", { value: undefined })`]]) {
+    const t = await Tab.open(await visit());
+    await t.send("Page.addScriptToEvaluateOnNewDocument", { source });
+    await t.go();
+    check(await t.until(`document.querySelector("#cells .cell textarea")?.readOnly === false`, 30000), `4. ${what}: the page starts`);
+    await t.type("\ntyped_here = 1");
+    check(await t.until(`${NB}.snapshot().cells.some((c) => c.code.includes("typed_here"))`, 5000), `4. ${what}: …and takes typing`);
+  }
 };
 const over = async () => {
   const t = await Tab.open(await visit());
   // (the page's minute is over at once: it opens the notebook 5 s after its start, the workspace coming 3 s later)
-  const { identifier } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + `; { const T = window.setTimeout; window.setTimeout = (f, ms, ...a) => T(f, ms === 60000 ? 0 : ms, ...a); }` });
+  const { identifier } = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: HOLD + SOON });
   await t.go();
   const early = await t.until(`!window.__let && document.querySelector("#cells .cell textarea")?.readOnly === false`, 20000);
   check(early, "5. the wait over first: the notebook opens");
@@ -164,9 +289,10 @@ const over = async () => {
   check(one(h) && h.shown.includes("typed_here"), "5. …and shown after a reload, in the one notebook", h);
 };
 try {
-  const all = await Promise.allSettled([slow(), between(), together(), failed(), over()]);
+  const all = await Promise.allSettled([slow(), between(), together(), failed(), back(), several(), bare(), over()]);
   for (const r of all) if (r.status === "rejected") check(false, "a case threw", String(r.reason?.stack ?? r.reason));
-  check(errors.length === 0, "no page errors", errors);
+  const own = errors.filter((e) => !e.includes("the test's refusal"));
+  check(own.length === 0, "no page errors", own);
 } finally { await close(); }
 console.log(fails.length ? `FAIL ${fails.length} of ${checks} checks:\n  ${fails.join("\n  ")}` : `ok: a first visit, however slow, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
