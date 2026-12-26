@@ -1002,10 +1002,16 @@ def _rational_cmp(name):
     # order is Sage's TypeError)
     cmp = getattr(_operator, name.strip("_"))
     negate = cmp is _operator.ne
+    equality = negate or cmp is _operator.eq
     fop = getattr(_Fraction, "__eq__" if negate else name)
 
     def f(a, b):
         t = type(b)
+        if equality and type(a) is Rational:
+            if t is int or t is bool:
+                return (a._denominator == 1 and a._numerator == b) != negate
+            if t is Rational:
+                return (a._numerator == b._numerator and a._denominator == b._denominator) != negate
         if t is Rational or t is int or t is bool:
             r = fop(a, b)
             return not r if negate else r
@@ -3514,6 +3520,11 @@ def _scalar_rational_cmp(name, op):
     base = getattr(Rational, name)
 
     def f(self, b):
+        if type(self) is Rational:
+            if type(b) is Rational:
+                return op(self._numerator * b._denominator, self._denominator * b._numerator)
+            if type(b) is int or type(b) is bool:
+                return op(self._numerator, self._denominator * b)
         if isinstance(b, _FactorizationOrder):
             return NotImplemented
         if (type(b).__name__.startswith("IntegerMod") or type(b).__name__ in ("FiniteFieldElement", "Polynomial_ff")) and _parents._characteristic(b):

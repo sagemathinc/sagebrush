@@ -1458,6 +1458,8 @@ class AlgebraicNumber:
 
     # ---- comparison
     def __eq__(self, o):
+        if type(self) is type(o) and (type(self) is AlgebraicReal or type(self) is AlgebraicNumber):
+            return self._equal_value(o)
         if type(o) is _F:
             return False
         if type(o).__name__ == "Expression":
@@ -1478,6 +1480,9 @@ class AlgebraicNumber:
         o = self._coerce(o)
         if o is None:
             return NotImplemented
+        return self._equal_value(o)
+
+    def _equal_value(self, o):
         if self._gen is None and o._gen is None:
             return self._q() == o._q()
         if self._gen is o._gen:
@@ -1547,6 +1552,23 @@ class AlgebraicNumber:
             sage: QQbar(-1).sqrt() < QQbar(1)
             True
         """
+        if type(self) is type(o) and (type(self) is AlgebraicReal or type(self) is AlgebraicNumber):
+            return self._cmp(o)
+        if type(self) is AlgebraicReal and (type(o) is int or
+                type(o) is getattr(_sys.modules.get("sage_all"), "Rational", None)):
+            if self._gen is None:
+                q = self._q()
+                return (q > o) - (q < o)
+            # For the generator, its isolating disk is already the required ball.
+            if self._c == [0, 1]:
+                re, _, err = self._gen._disk(30)
+            else:
+                re, _, err = self._ball(30)
+            if re - err > o:
+                return 1
+            if re + err < o:
+                return -1
+            return self._cmp(o)
         import _parents
         from _sage_ff import _inexact
         if o is None:

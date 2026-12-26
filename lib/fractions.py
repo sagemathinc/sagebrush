@@ -1,4 +1,4 @@
-# rewritten from public sources: CPython 3.14 Lib/fractions.py (PSF License, see cdn/LICENSE-CPython.txt), Sage 10.10 printed answers
+# Copied from CPython 3.14's Lib/fractions.py (PSF License; see cdn/LICENSE-CPython.txt), with two comparison checks added.
 # Originally contributed by Sjoerd Mullender.
 # Significantly modified by Jeffrey Yasskin <jyasskin at gmail.com>.
 

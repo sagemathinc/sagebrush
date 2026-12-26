@@ -2353,6 +2353,18 @@ class Polynomial:
         return r ** p if p > 0 else r._ring.fraction_field()(r) ** p
 
     def _order(self, other, op):
+        if type(self) is Polynomial and type(other) is Polynomial and self._ring is other._ring:
+            a, b = self._c, other._c
+            m, n = len(a), len(b)
+            if m != n:
+                if m > 1 or n > 1:
+                    return op(m, n)
+                # The empty list is the constant zero.
+                return op(a[0] if m else 0, b[0] if n else 0)
+            for i in range(m - 1, -1, -1):
+                if a[i] != b[i]:
+                    return op(a[i], b[i])
+            return op(0, 0)
         return _parents.polynomial_order(self, other, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
@@ -2369,6 +2381,8 @@ class Polynomial:
             sage: 0.5 == R(1/2), t == 2.0, R(2) == 2.5, ZZ['t'](7) == GF(5)(2), R(7) == GF(5)(2)
             (True, False, False, True, False)
         """
+        if type(self) is Polynomial and type(other) is Polynomial and self._ring is other._ring:
+            return self._c == other._c
         if type(other).__name__ == "_TowerPolynomial" and other.parent()._symbolic:
             return self._order(other, _parents._op.eq)
         if self._ring._base is ZZ and type(other).__name__.startswith(("IntegerMod", "FiniteFieldElement")):
@@ -2385,6 +2399,8 @@ class Polynomial:
         return self._c == o._c
 
     def __ne__(self, other):
+        if type(self) is Polynomial and type(other) is Polynomial and self._ring is other._ring:
+            return self._c != other._c
         if (type(other).__name__ == "RealIntervalElement" or
                 type(other).__name__ == "_TowerPolynomial" and other.parent()._symbolic):
             return self._order(other, _parents._op.ne)
