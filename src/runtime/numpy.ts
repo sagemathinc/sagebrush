@@ -27,7 +27,8 @@ import * as FD from "./fdlibm";
 import { admitHeap, nativeHost } from "./heap";
 import * as CR from "./crmath";
 import * as RK from "./rk";
-import { ctrlCTakenCount, takeCtrlC } from "./interrupt";
+import { ctrlCTakenCount } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import { zetaArray } from "./zeta";
 import { hyp2f1Array } from "./hyp2f1";
 import * as OD from "./odeint";
@@ -1516,7 +1517,7 @@ function arrayPriority(o: any): number {
   const taken0 = ctrlCTakenCount();
   const cleared = (e: any): number => {
     if (!Obj.isinstance(e, T.BaseException) || ctrlCTakenCount() !== taken0) throw e;
-    if (takeCtrlC()) raise(T.KeyboardInterrupt);
+    raiseCtrlC();
     return DEFAULT;
   };
   let v: any;

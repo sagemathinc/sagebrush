@@ -9735,7 +9735,9 @@ def _assumed_real(x):
                 return True
         elif isinstance(r, Expression) and r._op()[0] in ("rel:Lt", "rel:Le", "rel:Gt", "rel:Ge") and x in r._names():
             for side in (r.lhs(), r.rhs()):
-                c = side.diff(v)
+                # (the engine's derivative, not diff: that puts a variable for its conjugate where it is real, and
+                # asked here again, without end, for abs(x), #24668)
+                c = _one("diff", side._s, x, "1")
                 d = side - c * v
                 if x in d._names() or c.variables() or d.variables():
                     continue
