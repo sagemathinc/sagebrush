@@ -1,0 +1,224 @@
+[
+  {
+    "name": "ode",
+    "kind": "function",
+    "signature": "F = ode\nF = ode(Name=Value, ...)",
+    "summary": "A problem of ordinary differential equations as an object: the equations, initial values, parameters, events, tolerances and solver.",
+    "doc": "The properties are set by name in the call or afterwards with a dot: `ODEFcn`, a function of t, y and, where `Parameters` is set and the function takes it, the parameters; `InitialTime` (0) and `InitialValue`; `Jacobian`, `MassMatrix`, `EventDefinition`, `Sensitivity`, `Waypoints`; `AbsoluteTolerance` (1e-6) and `RelativeTolerance` (1e-3); `Solver`, `\"auto\"` at first. `SelectedSolver` says which solver is in use, and `SolverOptions` holds its options, which can be set once `Solver` names one. `solve(F, t0, tf)` or `F.solve(t0, tf)` solves the problem, and `solutionFcn` gives the solution as a function. A complex problem is solved as the real one of twice the size.",
+    "examples": [
+      {
+        "code": "F = ode(ODEFcn=@(t, y) -3*y, InitialValue=2);\nS = solve(F, [0 0.5 1]);\nround(S.Solution, 2)",
+        "expected": "\nans =\n\n    2.0000    0.4500    0.1000\n\n"
+      },
+      {
+        "code": "F = ode(Solver=\"ode15s\");\nF.SolverOptions.MaxStep = 0.25;\nF.SolverOptions.MaxStep",
+        "expected": "\nans =\n\n    0.2500\n\n"
+      }
+    ],
+    "differs": [
+      "Solved with ode45, ode23, ode15s and ode23s. cvodesnonstiff and cvodesstiff are solved to the same tolerances with ode45's and ode15s's formulas. The other solvers can be named but solve refuses them.",
+      "Delay equations, solving fully implicit ones, NonNegativeVariables, JacobianMethod \"autodiff\" where no Jacobian is given to an implicit solver, OutputSelection, and mass matrices with sensitivities are refused; so is a singular mass matrix that is a function, and initial values that don't satisfy the algebraic equations.",
+      "The pages don't give the whole rule for SelectedSolver. In Sagebrush \"auto\" is ode45, or ode15s with a Jacobian or a mass matrix known to be singular, or cvodesnonstiff and cvodesstiff with sensitivities; the tolerances don't change it.",
+      "SparsityPattern is kept but not used, and SeparateComplexParts changes nothing: a complex problem is always solved in its real and imaginary parts.",
+      "The order in which the display lists properties that the pages' examples don't show, and the names class gives for the enumerations' members, are Sagebrush's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "solve",
+      "solutionFcn",
+      "odeEvent",
+      "odeMassMatrix",
+      "odeSensitivity",
+      "ode45",
+      "ode15s"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "solve",
+    "kind": "function",
+    "signature": "S = solve(F, t)\nS = solve(F, t0, tf)\nS = solve(F, t0, tf, Refine=N)",
+    "summary": "Solves the problem of an ode object at given times, or over an interval at the solver's steps.",
+    "doc": "S has the row `Time`, the matrix `Solution` with a column for each time, and `StopReason`: `complete`, `event`, `outputfcn` or `minstepfailure`. With an `EventDefinition` it also has `EventTime`, `EventSolution` and `EventIndex`; with `Sensitivity`, the array `Sensitivity`, equations by parameters by times. The times can lie on either side of the object's `InitialTime`. `Refine` gives each step in N parts: 4 for ode45, else 1.",
+    "examples": [
+      {
+        "code": "F = ode(ODEFcn=@(t, y) [y(2); -9*y(1)], InitialValue=[0 3], RelativeTolerance=1e-8);\nS = solve(F, [-0.5 0 0.5]);\nround(S.Solution(1, :), 4)",
+        "expected": "\nans =\n\n   -0.9975         0    0.9975\n\n"
+      },
+      {
+        "code": "F = ode(ODEFcn=@(t, y) 1 - y, InitialValue=0);\nS = solve(F, 0, 4);\nS.Time([1 end])",
+        "expected": "\nans =\n\n     0     4\n\n"
+      }
+    ],
+    "differs": [
+      "The steps are Sagebrush's own, so Time without given times, and the number of its points, differ from MATLAB's; the solution agrees within the tolerances.",
+      "Only for ode objects: the Symbolic Math Toolbox's solve for equations isn't in MATLAB mode. Sage mode has solve; numerically there are roots, fzero and mldivide.",
+      "After an event's callback that changes the solution, Time has the event's time twice, with the solution before and after; the pages leave this open. They also leave open which of the two EventSolution holds, so reading it is then an error.",
+      "Events with times on both sides of InitialTime, and events with a Direction back in time, are refused. An OutputFcn is called after the integration, with the same values.",
+      "Where t0 isn't InitialTime, Time begins with t0, interpolated."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "solutionFcn",
+      "odeEvent"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "solutionFcn",
+    "kind": "function",
+    "signature": "fh = solutionFcn(F, tmin, tmax)\nfh = solutionFcn(F, tmin, tmax, OutputVariables=k, Extension=\"on\")\n[fh, S] = solutionFcn(___)",
+    "summary": "The solution of an ode object's problem as a function of time.",
+    "doc": "`y = fh(t)` interpolates the solution, a column for each time, and `[y, dydt] = fh(t)` its slope too. `InitialTime` must lie in [tmin, tmax]. Outside that interval the values are NaN, unless `Extension` is `\"on\"`: then the solver goes on to there. `OutputVariables` picks components. S is the solution over the interval as `solve` gives it.",
+    "examples": [
+      {
+        "code": "F = ode(ODEFcn=@(t, y) 2*y, InitialValue=1, RelativeTolerance=1e-8);\nfh = solutionFcn(F, 0, 1);\nround(fh([0 0.5 3]), 4)",
+        "expected": "\nans =\n\n    1.0000    2.7183       NaN\n\n"
+      }
+    ],
+    "differs": [
+      "The steps are Sagebrush's own, so Time without given times, and the number of its points, differ from MATLAB's; the solution agrees within the tolerances.",
+      "Extension with an EventDefinition is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "solve",
+      "deval"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "odeEvent",
+    "kind": "function",
+    "signature": "E = odeEvent(Name=Value, ...)",
+    "summary": "An event for an ode object: where a function of the solution crosses zero, and what happens then.",
+    "doc": "`EventFcn` is a function of t, y and, if it takes them, the parameters, with one or several outputs; an event is a zero crossing of one of them in the `Direction` `\"both\"`, `\"ascending\"` or `\"descending\"`. The `Response` is `\"proceed\"`, `\"stop\"` or `\"callback\"`: `[stop, y, p] = CallbackFcn(t, y, index, p)` can end the integration, or change the solution or the parameters it goes on with. `Direction` and `Response` can be one value or one for each output.",
+    "examples": [
+      {
+        "code": "E = odeEvent(EventFcn=@(t, y) y - 4, Response=\"stop\");\nF = ode(ODEFcn=@(t, y) 2, InitialValue=0, EventDefinition=E);\nS = solve(F, 0, 10);\nround(S.EventTime, 6)",
+        "expected": "\nans =\n\n     2\n\n"
+      }
+    ],
+    "differs": [
+      "An anonymous CallbackFcn is asked for its first output only.",
+      "A callback together with sensitivity analysis is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "solve"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "odeMassMatrix",
+    "kind": "function",
+    "signature": "M = odeMassMatrix(Name=Value, ...)",
+    "summary": "The mass matrix of an ode object's problem M(t, y) y' = f(t, y).",
+    "doc": "`MassMatrix` is a matrix, full or sparse, or a function of t and y, or of t alone with `StateDependence=\"none\"`, and of the parameters if it takes them. `Singular` is `\"maybe\"`, `\"yes\"` or `\"no\"`. A constant singular matrix makes a differential-algebraic problem, solved with ode15s.",
+    "examples": [
+      {
+        "code": "M = odeMassMatrix(MassMatrix=[1 0; 0 0], Singular=\"yes\");\nF = ode(ODEFcn=@(t, y) [y(2); 3 - y(1) - y(2)], InitialValue=[0 3], MassMatrix=M);\nS = solve(F, [0 2]);\nround(S.Solution(:, 2), 1)",
+        "expected": "\nans =\n\n    2.6000\n    0.4000\n\n"
+      }
+    ],
+    "differs": [
+      "A singular matrix must be constant, and the initial values must satisfy the algebraic equations.",
+      "SparsityPattern is kept but not used; \"weak\" and \"strong\" are solved in the same way."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "solve",
+      "ode15s"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "odeJacobian",
+    "kind": "function",
+    "signature": "J = odeJacobian(Name=Value, ...)",
+    "summary": "The Jacobian of an ode object's problem, for the implicit solvers.",
+    "doc": "`Jacobian` is df/dy, a matrix or a function of t, y and, if it takes them, the parameters. Setting an ode object's `Jacobian` to a matrix or a function makes this object from it, and `SelectedSolver` is then a stiff solver.",
+    "examples": [
+      {
+        "code": "J = odeJacobian(Jacobian=[-50 0; 1 -1]);\nF = ode(ODEFcn=@(t, y) [-50*y(1); y(1) - y(2)], InitialValue=[1 1], Jacobian=J);\nstring(F.SelectedSolver)",
+        "expected": "\nans = \n\n    \"ode15s\"\n\n"
+      }
+    ],
+    "differs": [
+      "SparsityPattern is kept but not used: without a Jacobian all of it is computed by differences.",
+      "The pairs for fully implicit problems are kept, but solve refuses those problems."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "odeMassMatrix"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "odeSensitivity",
+    "kind": "function",
+    "signature": "S = odeSensitivity\nS = odeSensitivity(Name=Value, ...)",
+    "summary": "Sensitivity analysis for an ode object: the derivatives of the solution with respect to its parameters.",
+    "doc": "With this object as its `Sensitivity`, solve also gives `S.Sensitivity`, whose element (i, j, k) is the derivative of component i with respect to parameter j at time k, from the sensitivity equations solved with the problem. `ParameterIndices` picks parameters (all by default), `InitialValue` is the derivative of the initial values (zeros), and `Jacobian` is df/dp, by central differences if it isn't given.",
+    "examples": [
+      {
+        "code": "F = ode(ODEFcn=@(t, y, p) p*y, InitialValue=3, Parameters=-1, Sensitivity=odeSensitivity, RelativeTolerance=1e-8);\nS = solve(F, [0 1]);\nround(S.Sensitivity(1, 1, 2), 4)",
+        "expected": "\nans =\n\n    1.1036\n\n"
+      }
+    ],
+    "differs": [
+      "Solved with ode45's formulas for cvodesnonstiff and ode15s's for cvodesstiff, and the sensitivities within the solution's tolerances; idas is refused, so InitialSlope isn't used.",
+      "Complex problems and complex parameters are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "solve"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  },
+  {
+    "name": "consistentInitialConditions",
+    "kind": "function",
+    "signature": "G = consistentInitialConditions(F)\nG = consistentInitialConditions(F, FixedValueVariables=v, FixedSlopeVariables=s)\n[G, r] = consistentInitialConditions(___)",
+    "summary": "Initial values and slopes that satisfy the equations of a fully implicit ode object.",
+    "doc": "The object's `InitialValue` and `InitialSlope` (zeros if it isn't set) are first guesses, changed until f(t, y, y') = 0. v and s are vectors of ones, for components that stay as they are, and zeros. r is the norm of what is left of f.",
+    "examples": [
+      {
+        "code": "F = ode(ODEFcn=@(t, y, yp) 4*yp - y, InitialValue=6, Solver=\"ode15i\");\nG = consistentInitialConditions(F);\nround(G.InitialSlope, 6)",
+        "expected": "\nans =\n\n    1.5000\n\n"
+      }
+    ],
+    "differs": [
+      "Where several values satisfy the equations, the pages don't say which one MATLAB gives: Sagebrush changes the slopes first, and the values only as far as the slopes don't suffice, both by the smallest change at each step.",
+      "Where none are found it is an error. Only for fully implicit problems, in real numbers."
+    ],
+    "status": "partial",
+    "see_also": [
+      "ode",
+      "solve"
+    ],
+    "tags": [
+      "differential equations"
+    ]
+  }
+]

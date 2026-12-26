@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+// ode, solve, solutionFcn, odeEvent, odeMassMatrix, odeJacobian, odeSensitivity and consistentInitialConditions
+// (lib/_matlab_fn/numeric_odeobj.py): the solutions against closed forms, the rules against the public pages.
+const cli = join(__dirname, "..", "src", "cli.js");
+const run = (src: string) => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-odeobj-"));
+  writeFileSync(join(dir, "main.m"), src);
+  const r = spawnSync(process.execPath, [cli, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return r.stdout;
+};
+const TIGHT = "RelativeTolerance=1e-8, AbsoluteTolerance=1e-10";
+
+test("ode object: properties, defaults, value semantics, display and the solver in use", () => {
+  assert.equal(run(`format compact
+F = ode(ODEFcn=@(t, y) -7*y, InitialValue=[1 2 5])
+G = F; G.InitialTime = 4; fprintf('%g %g\\n', F.InitialTime, G.InitialTime);
+fprintf('%d %d %s\\n', isequal(F, G), isequal(F, F), class(F));
+G.Jacobian = @(t, y) -7*eye(3); disp(class(G.Jacobian)); disp(G.SelectedSolver == "ode15s");
+G.Jacobian = []; disp(string(G.SelectedSolver));
+G.MassMatrix = diag([1 1 0]); disp(string(G.SelectedSolver)); disp(string(G.MassMatrix.Singular));
+G.MassMatrix = []; G.Solver = "ode23"; G.SolverOptions.MaxStep = 0.5; disp(G.SolverOptions.MaxStep);
+G.Solver = "ode15i"; disp(string(G.EquationType));
+`), `F = 
+  ode with properties:
+   Problem definition
+               ODEFcn: @(t,y)-7*y
+          InitialTime: 0
+         InitialValue: [1 2 5]
+         EquationType: standard
+   Solver properties
+    AbsoluteTolerance: 1.0000e-06
+    RelativeTolerance: 1.0000e-03
+               Solver: auto
+       SelectedSolver: ode45
+  Show all properties
+0 4
+0 1 ode
+odeJacobian
+   1
+ode45
+ode15s
+maybe
+    0.5000
+fullyimplicit
+`);
+});
+
+test("solve and solutionFcn: both sides of InitialTime, given times, Refine, single, complex, the slope, Extension", () => {
+  assert.equal(run(`w = 3;
+F = ode(ODEFcn=@(t, y) [y(2); -w^2*y(1)], InitialValue=[1; 0], ${TIGHT});
+ok = @(S) max(abs(S.Solution(1, :) - cos(w*S.Time))) < 1e-6;
+S = solve(F, -1, 2); fprintf('%d %d %d %g %g\\n', ok(S), issorted(S.Time), sum(S.Time == 0), S.Time([1 end]));
+S = solve(F, 1, 2); fprintf('%d %g %g\\n', ok(S), S.Time([1 end]));
+S = solve(F, 2, 0); fprintf('%d %g %g\\n', ok(S), S.Time([1 end]));
+S = F.solve([-1 0 0.25 3]); fprintf('%d %s\\n', ok(S), mat2str(S.Time));
+S = solve(F, 0); disp(S.Solution');
+a = numel(solve(F, 0, 1, Refine=1).Time); b = numel(solve(F, 0, 1, Refine=5).Time); c = numel(solve(F, 0, 1).Time); disp([b - 1, c - 1] / (a - 1));
+fh = solutionFcn(F, 0, 1); [y, d] = fh([0.5 1.5]); fprintf('%d %d %s\\n', abs(d(1) - y(2, 1)) < 1e-4, isnan(y(1, 2)), mat2str(size(y)));
+[fh, S] = solutionFcn(F, 0, 1, OutputVariables=1, Extension="on"); disp(abs(fh([-1 0.5 3]) - cos(w*[-1 0.5 3])) < 1e-5); disp(size(S.Solution, 1)); disp(S.Time(end));
+F = ode(ODEFcn=@(t, y) -y, InitialValue=single(1)); S = solve(F, 0, 1); disp(class(S.Solution));
+F = ode(ODEFcn=@(t, y) 2i*y, InitialValue=1, ${TIGHT}); S = solve(F, 0, 1); disp(abs(S.Solution(end) - exp(2i)) < 1e-6);
+F.Jacobian = 2i; S = solve(F, 0, 1); disp(abs(S.Solution(end) - exp(2i)) < 1e-5);
+F = ode(ODEFcn=@(t, y) double(t >= 0.7), InitialValue=0, Waypoints=0.7); S = solve(F, 0, 1); fprintf('%d %d\\n', any(S.Time == 0.7), abs(S.Solution(end) - 0.3) < 1e-4);
+`), `1 1 1 -1 2
+1 1 2
+1 2 0
+1 [-1 0 0.25 3]
+     1     0
+     5     4
+1 1 [2 2]
+   1   1   1
+     2
+     1
+single
+   1
+   1
+1 1
+`);
+});
+
+test("odeEvent: stop, proceed, vectors, callbacks with a new solution or parameters", () => {
+  assert.equal(run(`E = odeEvent(EventFcn=@(t, y) y - 0.25, Response="stop");
+F = ode(ODEFcn=@(t, y) -y, InitialValue=1, EventDefinition=E, ${TIGHT});
+S = solve(F, 0, 9); fprintf('%.6f %.6f %d %s\\n', S.EventTime, S.Time(end), S.EventIndex, string(S.StopReason));
+F.EventDefinition.Response = "proceed"; S = solve(F, 0, 9); fprintf('%g %.6f %s\\n', S.Time(end), S.EventSolution, string(S.StopReason));
+F.EventDefinition.Direction = "ascending"; S = solve(F, 0, 9); disp(size(S.EventSolution));
+F = ode(ODEFcn=@(t, y) 1, InitialValue=0, EventDefinition=odeEvent(EventFcn=@(t, y) [y - 1; y - 3; y - 3], Response=["proceed" "stop" "stop"]));
+S = solve(F, 0, 5); fprintf('%.6f ', S.EventTime); disp(S.EventIndex);
+F.EventDefinition = odeEvent(EventFcn=@(t, y) y - 1e-7, Response="stop"); S = solve(F, 0, 5); fprintf('%.3g\\n', S.Time(end));
+F = ode(ODEFcn=@(t, y) [y(2); -8], InitialValue=[0 16], EventDefinition=odeEvent(EventFcn=@(t, y) y(1), Direction="descending", Response="callback", CallbackFcn=@back));
+S = solve(F, 0, 6.5); fprintf('%.6f ', S.EventTime); fprintf('%s\\n', string(S.StopReason)); disp(abs(S.Solution(1, end) - (4*0.5 - 4*0.25)) < 1e-6);
+try, S.EventSolution, catch e, disp(e.message(1:13)), end
+F.EventDefinition.CallbackFcn = @(t) t > 1; S = solve(F, 0, 6.5); fprintf('%.6f %s\\n', S.EventTime, string(S.StopReason));
+F = ode(ODEFcn=@(t, y, p) p, InitialValue=0, Parameters=2, EventDefinition=odeEvent(EventFcn=@(t, y, p) t - 1, Response="callback", CallbackFcn=@turn));
+S = solve(F, 0, 3); fprintf('%.6f %d\\n', S.Solution(end), F.Parameters);
+function [stop, y] = back(t, y)
+  stop = false; y = [0; -y(2)/2];
+end
+function [stop, y, p] = turn(t, y, k, p)
+  stop = false; p = -3*p*k;
+end
+`), `1.386294 1.386294 1 event
+9 0.250000 complete
+     1     0
+1.000000 3.000000 3.000000      1     2     3
+1e-07
+4.000000 6.000000 complete
+   1
+EventSolution
+4.000000 event
+-10.000000 2
+`);
+});
+
+test("odeSensitivity and mass matrices, against closed forms", () => {
+  assert.equal(run(`t = [0 1 2];
+F = ode(ODEFcn=@(t, y, p) p(1)*y + p(2), InitialValue=3, Parameters=[-0.4 0], Sensitivity=odeSensitivity, ${TIGHT});
+want = [3*t.*exp(-0.4*t); (1 - exp(-0.4*t))/0.4];
+disp(string(F.SelectedSolver)); S = solve(F, t); disp(size(S.Sensitivity)); disp(max(abs(squeeze(S.Sensitivity) - want), [], 'all') < 1e-6);
+F.Solver = "cvodesstiff"; S = solve(F, t); disp(max(abs(squeeze(S.Sensitivity) - want), [], 'all') < 1e-4);
+F.Sensitivity = odeSensitivity(ParameterIndices=2, InitialValue=1, Jacobian=@(t, y, p) 1); S = solve(F, t); disp(max(abs(squeeze(S.Sensitivity)' - want(2, :) - exp(-0.4*t))) < 1e-4);
+F = ode(ODEFcn=@(t, y) -y, InitialValue=1, ${TIGHT}, MassMatrix=odeMassMatrix(MassMatrix=@(t) 1 + t, StateDependence="none"));
+for s = ["ode45" "ode15s"], F.Solver = s; S = solve(F, [0 1]); disp(abs(S.Solution(end) - 1/2) < 1e-5); end
+F = ode(ODEFcn=@(t, y) [y(2); 2 - y(1) - y(2)], InitialValue=[0 2], MassMatrix=sparse([1 0; 0 0]), ${TIGHT});
+S = solve(F, [0 1]); disp(abs(S.Solution(1, end) - 2*(1 - exp(-1))) < 1e-5);
+`), "cvodesnonstiff\n     1     2     3\n   1\n   1\n   1\n   1\n   1\n   1\n");
+});
+
+test("consistentInitialConditions: free slopes first, fixed components, and an error where there is nothing", () => {
+  assert.equal(run(`F = ode(ODEFcn=@(t, y, yp) yp^3 + yp - 30, InitialValue=7, Solver="ode15i");
+[G, r] = consistentInitialConditions(F); fprintf('%.6f %g %d\\n', G.InitialSlope, G.InitialValue, r < 1e-6);
+F = ode(ODEFcn=@(t, y, yp) [3*yp(1) - y(2); y(1) - 2*y(2)], InitialValue=[4 0], Solver="ode15i");
+G = consistentInitialConditions(F, FixedValueVariables=[1 0]); fprintf('%.6f ', G.InitialValue, G.InitialSlope); disp(' ');
+F = ode(ODEFcn=@(t, y, yp) yp^2 + 1, InitialValue=1, InitialSlope=1, Solver="ode15i");
+try, consistentInitialConditions(F), catch e, disp(e.message(1:58)), end
+`), "3.000000 7 1\n4.000000 2.000000 0.666667 0.000000  \nconsistentInitialConditions: no consistent values were fou\n");
+});
+
+test("ode object: what is wrong or not supported is an error in words", () => {
+  const out = run(`f = @(t, y) -y;
+t = {@() solve(1), @() solve(ode, 0, 1), @() solve(ode(ODEFcn=f, InitialValue=1), []), @() solve(ode(ODEFcn=f, InitialValue=1), 0, NaN), ...
+  @() solve(ode(ODEFcn=f, InitialValue=[1 Inf]), 0, 1), @() solve(ode(ODEFcn=@(t, y) y', InitialValue=[1 2]), 0, 1), @() ode(Nope=1), ...
+  @() ode(Solver="ode46"), @() solve(ode(ODEFcn=f, InitialValue=1, Solver="ode89"), 0, 1), @() ode(InitialValue=int8(1)), @() [ode ode], ...
+  @() solve(ode(ODEFcn=f, InitialValue=1, NonNegativeVariables=1), 0, 1), @() ode(DelayDefinition=1), ...
+  @() solve(ode(ODEFcn=@(t, y) [y(2); y(1) - 1], InitialValue=[0 0], MassMatrix=[1 0; 0 0]), 0, 1), @() solutionFcn(ode(ODEFcn=f, InitialValue=1), 1, 2)};
+for k = 1:numel(t), try, t{k}(); disp('no error'), catch e, disp(e.message), end, end
+F = ode; try, F.SelectedSolver = "ode45"; catch e, disp(e.identifier), end
+try, F.SolverOptions.MaxStep = 1; catch e, disp(e.identifier), end
+`).trim().split("\n");
+  const want = [/only the solve of an ode object/, /ODEFcn is not set/, /t must be a vector/, /tf must be a finite/, /InitialValue must be finite/,
+    /column vector of length 2/, /Unrecognized property 'Nope'/, /Solver must be one of/, /ode89 is not in Sagebrush/, /class double or single/,
+    /Arrays of ode objects/, /NonNegativeVariables is not supported/, /delay differential equations/, /doesn't satisfy the algebraic/,
+    /InitialTime must lie in/, /^MATLAB:class:SetProhibited$/, /^MATLAB:class:SetProhibited$/];
+  assert.equal(out.length, want.length, out.join("\n"));
+  want.forEach((w, i) => assert.match(out[i], w));
+});
