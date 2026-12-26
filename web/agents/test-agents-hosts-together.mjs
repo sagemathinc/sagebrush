@@ -94,6 +94,7 @@ try {
   ok(await until(together, 15_000) && await seen(`${line} === "Connected to dev."`), "HT-on: on again", [H1.peers.list(), await P.ev(line)]);
 
   // ---- signed out, here where the only browser is; both start again
+  const nos = () => said(H1).filter((k) => !k.rec.data.linked).length, before = nos();
   await P.navigate(`${origin}/agents/?speed=20&n=out`);
   await P.until(`document.querySelectorAll("#threads .thost .conn.on").length === 2 && !!document.querySelector("#acctslot .sbacct-btn")`, 20_000);
   await P.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), true)`);
@@ -101,7 +102,7 @@ try {
   await P.ev(`([...document.querySelectorAll(".sbacct-menu button, #acctslot [role=menuitem]")].find((b) => b.textContent === "Sign out").click(), true)`);
   ok(await seen(`(localStorage.getItem("sb-hosts-v1") ?? "[]") === "[]"`) && who === "", "HT-out: signed out: this browser has no host any more");
   await P.send("Page.navigate", { url: "about:blank" });
-  ok(together() && said(H1).every((k) => k.rec.data.linked || k.rec.n < 4), "HT-out-together: the two work together still");
+  ok(together() && nos() === before, "HT-out-together: the two work together still");
   H1.stop(); H2.stop(); await until(() => relay.stats().hosts === 0);
   H1 = mk("lite"); H2 = mk("dev");
   write(H1, "Written after all that");

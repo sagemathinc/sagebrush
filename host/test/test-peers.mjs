@@ -4,9 +4,10 @@
 //   bun host/test/test-peers.mjs
 // ci: checks.1 order=62 runner=bun
 import { webcrypto } from "node:crypto";
+import { utimesSync } from "node:fs";
 import { join } from "node:path";
 import { everTheirs, linkedHosts } from "../src/global/hostword.ts";
-import { COPY_MAX, textOf, trustedKeys } from "../src/global/records.ts";
+import { afterOf, COPY_MAX, textOf, trustedKeys } from "../src/global/records.ts";
 import { HOST_DAY, HOST_HOUR, HOST_SHARE, openShares } from "../src/global/shares.ts";
 import { openCarry } from "../src/global/carry.ts";
 import { theirLine } from "../src/memory/read.ts";
@@ -70,6 +71,10 @@ const browser = async () => {
     ok(g5.add([await A.sign("host", K, data(true), [yes5])]).took.length === 1 && !of(g5, [A.key, B.key]), "…nor does a yes after that one, by who hasn't seen the no");
     const Z = await browser(), g6 = G([A.key, Z.key]), z = [Z.key]; g6.add([yes, no5, await Z.sign("host", K, data(true), [no5, yes])]);
     ok(of(g6, [A.key, Z.key], [], [A.key, B.key]) && !of(g6, [A.key], [], [A.key, B.key, ...z]), "a yes after the no, by a browser that's removed then: it counts for nothing, and the no holds");
+    // (what the page's next yes names: the no itself, though that browser's yes came after it)
+    const { after } = afterOf("host", { key: A.key }, g6.of(K).map((k) => ({ ...k, person: k.rec.by.key === A.key })));
+    g6.add([await A.sign("host", K, data(true), [...g6.all()].map((k) => k.rec).filter((x) => after.includes(idOf(x))))]);
+    ok(after.includes(idOf(no5)) && of(g6, [A.key], [], [A.key, B.key, ...z]), "…till the person says yes once more: that counts", after);
   }
   {
     // (a copy with no room for one more)
@@ -331,6 +336,29 @@ const hello = (c) => c.hello({ kind: "host" });
   G = open();
   const back = G.add(went, "hostD");
   ok(!back.took.length && back.refused.length === 10 && back.refused.every((x) => /make room/.test(x.why)) && G.count() === 192 + 1, "what went isn't taken again, also after a restart", [back, G.count()]);
+  // (two copies that get the same in another order, their clocks days apart)
+  const T2 = "t00000000d2", of1 = (i) => `p${(0xd200 + i).toString(16).padStart(10, "0")}`, same = Array.from({ length: 60 }, (_, i) => ({ ...rec("hostE", "post", T2, { post: of1(i), ...(i ? {} : { title: "x" }), kind: "note", text: `y${i}` }), n: i + 1 }));
+  const left = [same, [same[0], ...same.slice(1).reverse()]].map((l, i) => {
+    let t1 = t + i * 9 * 24 * HOUR;
+    const g = openGlobal({ dir: join(home, `order${i}`), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => (t1 += 1000), share: 60 });
+    g.add(l, "hostE"); g.make("done", T2, {}, { host: "here", name: "here", conversation: "y" }); g.add([rec("hostE")], "hostE");
+    return [same.map((r, k) => (g.get(idOf(r)) ? "" : k)).join(" ").trim(), g.place(T2)?.[0], g.get(idOf(same[59])) !== undefined];
+  });
+  ok(left[0].join() === left[1].join() && left[0].join() === "1 2 3,1,true", "the same goes in each copy, whenever and in whatever order it came there, and a thread stays where it stands", left);
+}
+// ---- the host's clock is put back: what came stays as old, for what more may come and for how much it takes
+{
+  let t = Date.now(), n = 0;
+  const HOUR = 3_600_000, big = (k) => Array.from({ length: k }, () => ({ v: 2, kind: "note", of: `bigbigaa-${(++n).toString(16).padStart(8, "0")}`, after: [], n: 1, by: { host: "hostD", name: "D", conversation: "x" }, data: { kind: "fact", description: `b${n}`, body: "x".repeat(15_000) } }));
+  const open = () => openGlobal({ dir: join(home, "putback"), macKey: new Uint8Array(32).fill(7), signers: () => [], now: () => t }), G = open();
+  const day = G.add(big(700), "hostD").took.length, more = (g, from = "hostD") => { const x = g.add(big(1).map((r) => ({ ...r, by: { ...r.by, host: from } })), from); return x.took.length ? "took" : x.refused[0].why; };
+  t += 20 * HOUR; G.rev(); t -= 10 * 24 * HOUR;
+  const l = [more(G), more(open())];
+  // (what comes after that has its file's time from the clock as it is now)
+  const E = G.add(big(700).map((r) => ({ ...r, by: { ...r.by, host: "hostE" } })), "hostE").took;
+  for (const id of E) utimesSync(join(home, "putback", "records", `${id}.json`), t / 1000, t / 1000);
+  t += HOUR; const g1 = open(); l.push(more(G), more(g1), more(g1, "hostE")); t += 4 * HOUR; const g = open(), age = Math.round(g.age([...g.all()].find((k) => k.from === "hostD")) / HOUR); l.push(more(G), more(g));
+  ok(day < 700 && day > 500 && E.length > 500 && age === 25 && l.slice(0, 5).every((x) => /in a day/.test(x)) && l.slice(5).join() === "took,took", "a clock put back by ten days, also over a restart: what a host gave that day counts for a day, not for ten more, nor for less", [day, E.length, age, l]);
 }
 // ---- a host that gives too much
 {

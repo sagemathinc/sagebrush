@@ -4,8 +4,8 @@
 // Node, no browser here: hashing and signatures are the caller's.
 //
 //   - A record's id is the hash of its content, so nobody can change one and keep its id. Copies merge as sets.
-//   - The person's records are signed with a browser's signing key, which is in the record. An unsigned one is an agent's
-//     (or a host's word that the person said so): information, whoever carried it.
+//   - The person's records are signed with a browser's signing key, which is in the record. An unsigned one is an agent's:
+//     information, whoever carried it and whatever it says.
 //   - `person` on a kept record is the copy's own finding that the key is a browser of the person's (trustedKeys).
 //     Everything else asks that, never the record's own words.
 //   - No clock decides anything between copies. A record names those its maker had seen of the same note, thread or key
@@ -16,9 +16,8 @@ import { BRIEF_NAME, DESC_MAX, HANDLE_RE, ID_RE, type Kind, KINDS, type Note, NO
 
 /** One by the person: the public half of the signing key it's signed with (P-256, uncompressed, base64url). */
 export type Signed = { key: string };
-/** One by an agent, as the place it was made says: that place's id and name, and the agent's conversation and handle.
- *  says: that place says that the person said it. */
-export type Said = { host: string; name: string; conversation?: string; handle?: string; says?: "person" };
+/** One by an agent, as the place it was made says: that place's id and name, and the agent's conversation and handle. */
+export type Said = { host: string; name: string; conversation?: string; handle?: string };
 export type NoteData = {
   kind: Kind; description: string; body: string; triggers?: string[]; name?: string; replaces?: string;
   /** how long there had been such a note as this version of it was made, in ms */
@@ -44,7 +43,8 @@ export type Rec = {
   of: string;
   /** The latest there were of it where this one was made: what it answers. */
   after: string[];
-  /** one above the highest of those (what's counted where one of them is missing) */
+  /** one above the highest there was in the copy it was made in, of any note, thread or key: so of any two, one made by who
+   *  had the other has the higher */
   n: number;
   by: Signed | Said;
   data: Record<string, unknown>;
@@ -61,7 +61,9 @@ export const WORDS_MAX = 1000;
 export const sinceOf = (now: number, age: unknown) => now - (typeof age === "number" && age > 0 && age < now ? Math.floor(age) : 0);
 /** unsigned versions of one note, or records of one thread */
 export const VERSIONS_MAX = 20, THREAD_MAX = 600;
-const N_MAX = 1e9;
+const N_MAX = 1e15;
+/** An agent's record whose number is so far above all that a copy has isn't counted on from. */
+const LEAP = 1_000_000;
 /** how many a record names */
 export const AFTER_MAX = 16;
 export const REC_ID = /^[0-9a-f]{40}$/, KEY = /^B[A-Za-z0-9_-]{86}$/, SIG = /^[A-Za-z0-9_-]{86}$/, HOST_KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -86,13 +88,13 @@ const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).ever
 const count = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
 const opt = (x: unknown, ok: (x: any) => boolean) => x === undefined || ok(x);
 const flag = (x: unknown) => typeof x === "boolean";
-const saidOk = (b: unknown) => obj(b) && only(b, ["host", "name", "conversation", "handle", "says"]) && typeof b.host === "string" && PLACE.test(b.host) && text(b.name, 80, true) && opt(b.conversation, (c) => typeof c === "string" && CONV.test(c)) && opt(b.handle, (h) => typeof h === "string" && HANDLE_RE.test(h)) && opt(b.says, (s) => s === "person");
+const saidOk = (b: unknown) => obj(b) && only(b, ["host", "name", "conversation", "handle"]) && typeof b.host === "string" && PLACE.test(b.host) && text(b.name, 80, true) && opt(b.conversation, (c) => typeof c === "string" && CONV.test(c)) && opt(b.handle, (h) => typeof h === "string" && HANDLE_RE.test(h));
 const DATA: Record<Rec["kind"], { of: RegExp; ok: (d: any) => boolean }> = {
   note: { of: ID_RE, ok: (d) => only(d, ["kind", "description", "body", "age", "triggers", "name", "replaces", "archived", "imported", "upload", "pinned", "confirmed", "approved", "author", "edited", "waits"]) && KINDS.includes(d.kind) && d.kind !== "handoff" && text(d.description, DESC_MAX, true) && !!d.description && text(d.body, NOTE_MAX) && opt(d.age, count) && opt(d.upload, (u) => typeof u === "string" && /^[0-9a-z]{1,40}$/.test(u))
     && opt(d.triggers, (t) => Array.isArray(t) && t.length <= TRIGGERS_MAX && t.every((x) => text(x, 60, true))) && opt(d.name, (n) => typeof n === "string" && BRIEF_NAME.test(n)) && (d.kind === "brief") === (d.name !== undefined) && opt(d.replaces, (r) => typeof r === "string" && ID_RE.test(r))
     && [d.archived, d.imported, d.pinned, d.confirmed, d.waits, d.edited].every((x) => opt(x, flag)) && opt(d.approved, (a) => typeof a === "string" && /^[0-9a-f]{64}$/.test(a)) && opt(d.author, saidOk) },
   post: { of: THREAD_ID, ok: (d) => only(d, ["post", "title", "kind", "text", "until", "ended"]) && typeof d.post === "string" && POST_ID.test(d.post) && opt(d.title, (t) => text(t, 200, true) && !!t) && ["note", "question", "proposal"].includes(d.kind) && text(d.text, NOTE_MAX) && !!d.text.trim() && opt(d.until, (u) => Number.isSafeInteger(u) && u > 0) && opt(d.ended, (e) => e === "withdrawn") },
-  claim: { of: THREAD_ID, ok: (d) => only(d, ["release"]) && opt(d.release, flag) },
+  claim: { of: THREAD_ID, ok: (d) => only(d, ["release", "on"]) && opt(d.release, flag) && opt(d.on, flag) },
   done: { of: THREAD_ID, ok: (d) => only(d, ["open"]) && opt(d.open, flag) },
   decide: { of: THREAD_ID, ok: (d) => only(d, ["post", "how", "note"]) && typeof d.post === "string" && POST_ID.test(d.post) && ["kept", "dropped"].includes(d.how) && opt(d.note, (n) => typeof n === "string" && ID_RE.test(n)) },
   browser: { of: KEY, ok: (d) => only(d, ["mine"]) && flag(d.mine) },
@@ -115,9 +117,11 @@ export function check(x: unknown): { ok: true; rec: Rec } | { ok: false; why: st
 }
 
 // ---- which is later
-/** How far down each of those (all there are of one note, thread or key) stands: one below the lowest of those it names.
- *  Where one that it names isn't here, its own number counts too. */
-function depths(l: Kept[]): Map<string, number> {
+/** The highest number a copy counts on from, with this one in it. */
+export const topOf = (top: number, k: Pick<Kept, "rec" | "person">) => (k.person || k.rec.n <= top + LEAP ? Math.max(top, k.rec.n) : top);
+/** The number each of those (all there are of one note, thread or key) counts with among them: its own, or one above the
+ *  highest it names, if that's more. */
+function numbers(l: Kept[]): Map<string, number> {
   const by = new Map(l.map((k) => [k.id, k])), d = new Map<string, number>(), open = new Set<string>();
   for (const k0 of l) {
     const todo = [k0];
@@ -128,54 +132,99 @@ function depths(l: Kept[]): Map<string, number> {
       open.add(k.id);
       if (left.length) { todo.push(...left); continue; }
       todo.pop();
-      d.set(k.id, Math.max(up.length < k.rec.after.length ? k.rec.n : 1, ...up.map((x) => 1 + (d.get(x.id) ?? 0))));
+      d.set(k.id, Math.max(k.rec.n, ...up.map((x) => 1 + (d.get(x.id) ?? 0))));
     }
   }
   return d;
 }
-/** Those in an order that has each after all it names, and is the same in every copy that has the same ones: by how far
- *  down they stand, then by id. */
-export function inOrder(l: Kept[]): Kept[] {
+/** The place of one record among all others, whatever they're of, as a text to compare: its number, then its id. Whatever
+ *  says which of two is the later asks this. d: the numbers of all there are of what it's of. */
+const placeOf = (k: Kept, d: Map<string, number>) => `${String(d.get(k.id)).padStart(16, "0")} ${k.id}`;
+/** …of the first record of something, and of its last. */
+export type Place = readonly [first: string, last: string];
+/** Those in an order that has each after all it names, and is the same in every copy that has the same ones: by their
+ *  places. all: all there are of the same note, thread or key, if l is only some of them. */
+export function inOrder(l: Kept[], all = l): Kept[] {
   if (l.length < 2) return [...l];
-  const d = depths(l);
-  return [...l].sort((a, b) => d.get(a.id)! - d.get(b.id)! || (a.id < b.id ? -1 : 1));
+  const d = numbers(all), at = new Map(l.map((k) => [k, placeOf(k, d)]));
+  return [...l].sort((a, b) => (at.get(a)! < at.get(b)! ? -1 : 1));
 }
-/** Those that no other of them names, in their order: the last is the one that counts. More than one: made by some who
- *  didn't see each other's. */
-export function tips(l: Kept[]): Kept[] {
-  const named = new Set(l.flatMap((k) => k.rec.after));
-  return inOrder(l).filter((k) => !named.has(k.id));
+/** Those that no other of them comes after, in their order: the last is the one that counts. More than one: made by some
+ *  who didn't see each other's. `all`: of the same, if l is only some of them: one of l may come after another by way of
+ *  one that isn't in it. */
+export function tips(l: Kept[], all = l): Kept[] {
+  const by = new Map(all.map((k) => [k.id, k])), before = new Set<string>(), todo = l.flatMap((k) => k.rec.after);
+  for (let id = todo.pop(); id !== undefined; id = todo.pop()) if (!before.has(id)) { before.add(id); todo.push(...(by.get(id)?.rec.after ?? [])); }
+  return inOrder(l, all).filter((k) => !before.has(k.id));
 }
-const last = (l: Kept[]): Kept | undefined => tips(l).at(-1);
-/** What a record made now names of those there are (l), and its number. The person's: first the latest of the person's
+const last = (l: Kept[], all?: Kept[]): Kept | undefined => tips(l, all).at(-1);
+/** Where each note, thread ("thread") and post ("thread post") stands among all there are, for whoever lists them: the
+ *  places, in the one order, of the record that began it and of the last that changed it (of a thread: the last post or
+ *  end). Of what the person signed only their own records count, so nobody else moves it. */
+export function placesOf(records: Iterable<Kept>): Map<string, Place> {
+  const out = new Map<string, Place>(), own = new Set<string>(), by = new Map<string, Kept[]>();
+  for (const k of records) if (k.rec.kind !== "browser") { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
+  const put = (id: string, at: Place, person?: boolean) => {
+    const was = out.get(id);
+    if (was && own.has(id) && person === false) return;
+    out.set(id, was && (person === undefined || own.has(id) === person) ? [was[0] < at[0] ? was[0] : at[0], was[1] > at[1] ? was[1] : at[1]] : at);
+    if (person) own.add(id);
+  };
+  for (const [of, l] of by) {
+    const d = numbers(l), ends: string[] = [], posts = new Set<string>();
+    for (const k of l) {
+      const p = placeOf(k, d);
+      if (k.rec.kind === "note") put(of, [p, p], k.person);
+      else if (k.rec.kind === "post") { const id = `${of} ${k.rec.data.post}`; posts.add(id); put(id, [p, p], k.person); }
+      else if (k.rec.kind === "done" && counts(k)) ends.push(p);
+    }
+    for (const id of posts) put(of, out.get(id)!);
+    if (out.has(of)) for (const p of ends) put(of, [out.get(of)![0], p]);
+  }
+  return out;
+}
+/** What a record made now names of those there are (l), and its number (top: the highest there is, of all). The person's: first the latest of the person's
  *  own, so theirs hang together whatever others there are, or aren't. In a thread, the latest of all. A version of a note
- *  names those of its own sort: the person's what is signed, an agent's what isn't. */
-export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[]): Pick<Rec, "after" | "n"> {
+ *  names those of its own sort: the person's what is signed, an agent's what isn't. A word on a host names the latest nos
+ *  itself: a yes counts over those it names (hostword.ts). */
+export function afterOf(kind: Rec["kind"], by: Rec["by"], l: Kept[], top = Math.max(0, ...l.map((k) => k.rec.n))): Pick<Rec, "after" | "n"> {
   const signed = isSigned(by), all = kind === "note" ? l.filter((k) => isSigned(k.rec.by) === signed) : l;
   // (named first is what others mustn't be able to crowd out: one's own, the person's, and how the thread stands)
-  const first = [signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => k.rec.kind === "done" && counts(k))]), all];
-  const names = [...new Map(first.flatMap((x) => tips(x).reverse()).map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
-  return { after: names.map((k) => k.id), n: Math.min(N_MAX, 1 + Math.max(0, ...names.map((k) => k.rec.n))) };
+  const first = [signed ? all.filter((k) => k.person) : all.filter((k) => sameAgent(k.rec.by, by)), ...(kind === "note" ? [] : [all.filter((k) => k.person), all.filter((k) => (kind === "host" ? k.rec.data.linked === false : k.rec.kind === "done" && counts(k)))]), all];
+  const names = [...new Map(first.flatMap((x) => tips(x, all).reverse()).map((k) => [k.id, k])).values()].slice(0, AFTER_MAX);
+  return { after: names.map((k) => k.id), n: Math.min(N_MAX, 1 + top) };
 }
+/** Whether an end made now would name all the latest there are in its thread: with more than it can name, it's said in
+ *  several, each after the one before, and the last comes after all. */
+export const namesAll = (l: Kept[]) => tips(l).length <= AFTER_MAX;
 /** (an end signed by a browser nobody here knows is nobody's) */
 const counts = (k: Kept) => k.person || !isSigned(k.rec.by);
 
 /** The keys whose word is the person's: `roots` (this copy's own knowledge), and those one of them vouched for, and so
  *  on. That one isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't seen the no doesn't
- *  undo it. A no counts from every browser that was ever vouched for, so one that is taken back can't bring itself back
- *  through another it vouched for; but not from one that a root itself said isn't the person's. */
+ *  undo it. A no counts from every browser that was ever let in, so one that is taken back can't bring itself back through
+ *  another it vouched for; but not from one that a root itself said isn't the person's, until it's let in after that, nor
+ *  from one that came in only through that one: what they said no to has to be said again, from a browser that stays.
+ *  What comes after what is told by all the words there are on that browser, also by those that don't count themselves. */
 export function trustedKeys(roots: Iterable<string>, all: Iterable<Kept>): Set<string> {
-  const own = new Set(roots), about = new Map<string, Kept[]>();
-  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by)) { const l = about.get(k.rec.of); if (l) l.push(k); else about.set(k.rec.of, [k]); }
+  const own = new Set(roots), about = new Map<string, Map<string, Kept>>();
+  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by)) { const l = about.get(k.rec.of); if (l) l.set(k.id, k); else about.set(k.rec.of, new Map([[k.id, k]])); }
   const signer = (k: Kept) => (k.rec.by as Signed).key, yes = (k: Kept) => k.rec.data.mine === true;
-  /** the roots, and every key that is let in by those already in, until there are no more */
-  const grow = (lets: (key: string, l: Kept[], now: Set<string>) => boolean) => {
+  /** Whether those of one browser's words that count say yes: each of them that no other of them comes after. */
+  const says = (l: Map<string, Kept>, counts: (k: Kept) => boolean) => {
+    const some = [...l.values()].filter(counts), before = new Set<string>(), todo = some.flatMap((k) => k.rec.after);
+    for (let id = todo.pop(); id !== undefined; id = todo.pop()) if (!before.has(id)) { before.add(id); todo.push(...(l.get(id)?.rec.after ?? [])); }
+    return some.length > 0 && some.every((k) => yes(k) || before.has(k.id));
+  };
+  /** the roots, and every key that is let in by those already in, until there are no more: one more in only ever adds a yes,
+   *  so it's the same in whatever order they're looked at */
+  const grow = (lets: (l: Map<string, Kept>, now: Set<string>) => boolean) => {
     const now = new Set(own);
-    for (let more = true; more; ) { more = false; for (const [key, l] of about) if (!now.has(key) && lets(key, l, now)) { now.add(key); more = true; } }
+    for (let more = true; more; ) { more = false; for (const [key, l] of about) if (!now.has(key) && lets(l, now)) { now.add(key); more = true; } }
     return now;
   };
-  const ever = grow((_, l, now) => { const r = tips(l.filter((k) => own.has(signer(k)))); return r.length ? r.every(yes) : l.some((k) => yes(k) && now.has(signer(k))); });
-  return grow((_, l, now) => { const t = tips(l.filter((k) => (yes(k) ? now : ever).has(signer(k)))); return t.length > 0 && t.every(yes); });
+  const ever = grow((l, now) => says(l, (k) => (yes(k) ? now : own).has(signer(k))));
+  return grow((l, now) => says(l, (k) => (yes(k) ? now : ever).has(signer(k))));
 }
 
 /** The agent a version is by, or whose words it has; none: the person's own. */
@@ -183,35 +232,36 @@ const writer = (r: Rec): Said | undefined => (isSigned(r.by) ? (r.data as { auth
 /** Whether two records are by the same agent, as their places say. */
 const sameAgent = (a: Rec["by"], b: Rec["by"]) => !isSigned(a) && !isSigned(b) && a.host === b.host && a.conversation === b.conversation;
 /** The version of a note that is current in this copy: the person's latest, if they have one; else its agent's latest (the
- *  agent of the first version: nobody else's changes it); else, of what says it's the person's, the latest. */
+ *  agent of the first version: nobody else's changes it); else, of those signed by who isn't known here, the latest. */
 export function currentOf(l: Kept[]): Kept | undefined {
-  const theirs = last(l.filter((k) => k.person));
+  const theirs = last(l.filter((k) => k.person), l);
   if (theirs) return theirs;
-  const said = l.filter((k) => !isSigned(k.rec.by)), one = said.length > 1 ? inOrder(said)[0] : said[0];
-  return one ? last(said.filter((k) => sameAgent(k.rec.by, one.rec.by))) : last(l);
+  const said = l.filter((k) => !isSigned(k.rec.by)), one = said.length > 1 ? inOrder(said, l)[0] : said[0];
+  return one ? last(said.filter((k) => sameAgent(k.rec.by, one.rec.by)), l) : last(l);
 }
 /** (as many are shown) */
 const BESIDE_MAX = 3;
 /** The person's other versions of a note that say something else and that the current one doesn't come after: changed in
  *  two browsers at once. The next version comes after both. */
 export function besideOf(l: Kept[]): Kept[] {
-  const t = tips(l.filter((k) => k.person)), c = t.pop(), words = (k: Kept) => JSON.stringify([k.rec.data.description, k.rec.data.body, k.rec.data.archived === true]);
+  const t = tips(l.filter((k) => k.person), l), c = t.pop(), words = (k: Kept) => JSON.stringify([k.rec.data.description, k.rec.data.body, k.rec.data.triggers ?? [], k.rec.data.archived === true]);
   return c ? t.filter((k) => words(k) !== words(c)).slice(-BESIDE_MAX) : [];
 }
 /** The version that says whose a note is: the current one, but for one that says it doesn't know (`waits`): then the
  *  person's latest that does. */
-const whose = (l: Kept[], c: Kept): Kept | undefined => (c.person && c.rec.data.waits === true ? inOrder(l.filter((k) => k.person && k.rec.data.waits !== true)).at(-1) : c);
+const whose = (l: Kept[], c: Kept): Kept | undefined => (c.person && c.rec.data.waits === true ? inOrder(l.filter((k) => k.person && k.rec.data.waits !== true), l).at(-1) : c);
 
 /** The notes the records make, by id, each as whoever reads memory has it (memory/read.ts), its version a number that grows
  *  with each change of it, and as one turns out to be the person's. */
 export function notesOf(records: Iterable<Kept>): Map<string, Note> {
-  const by = new Map<string, Kept[]>(), cur = new Map<string, Said | undefined>(), out = new Map<string, Note>();
+  const by = new Map<string, Kept[]>(), cur = new Map<string, Said | undefined>(), at = new Map<string, string>(), out = new Map<string, Note>();
   for (const k of records) if (k.rec.kind === "note") { const l = by.get(k.rec.of); if (l) l.push(k); else by.set(k.rec.of, [k]); }
   for (const [id, l] of by) {
     const c = currentOf(l)!, d = c.rec.data as unknown as NoteData, person = c.person, by1 = c.rec.by, w = whose(l, c), own = (w ?? c).rec.data as unknown as NoteData, said = w && writer(w.rec), beside = besideOf(l);
     cur.set(id, said);
-    // (what says it's the person's, and this copy can't tell: shown as nobody's word yet)
-    const claims = !w || (!person && (isSigned(by1) || by1.says === "person"));
+    if (d.replaces) at.set(id, placeOf(c, numbers(l)));
+    // (signed, and this copy doesn't know by whom: shown as nobody's word yet)
+    const claims = !w || (!person && isSigned(by1));
     const theirs = person && !!w && !said, edited = person && !!(d.edited || own.edited), approved = d.approved ?? own.approved;
     out.set(id, {
       id, kind: d.kind, scope: "global", description: d.description, body: d.body, created: c.since - (d.age ?? 0), updated: c.since, version: l.length + l.filter((k) => k.person).length,
@@ -230,13 +280,13 @@ export function notesOf(records: Iterable<Kept>): Map<string, Note> {
       ...(edited ? { edits: [{ at: c.since, fields: ["text"] }] } : {}),
       ...(claims ? { claims: true } : {}),
       ...(person ? { signed: true } : {}),
-      ...(beside.length ? { beside: beside.map((k) => ({ description: String(k.rec.data.description), body: String(k.rec.data.body), at: k.since, ...(k.rec.data.archived ? { archived: true } : {}) })) } : {}),
+      ...(beside.length ? { beside: beside.map((k) => ({ description: String(k.rec.data.description), body: String(k.rec.data.body), ...(Array.isArray(k.rec.data.triggers) && k.rec.data.triggers.length ? { triggers: k.rec.data.triggers as string[] } : {}), at: k.since, ...(k.rec.data.archived ? { archived: true } : {}) })) } : {}),
     });
   }
   // (what a newer one stands in for: at once when the newer one is the person's, or they confirmed it; an agent's only
-  //  for one of its own that nobody vouched for, nor changed the words of)
-  for (const n of [...out.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-    const old = n.replaces && n.replaces !== n.id ? out.get(n.replaces) : undefined;
+  //  for one of its own that nobody vouched for, nor changed the words of. Of several the latest)
+  for (const [id] of [...at].sort(([, a], [, b]) => (a > b ? -1 : 1))) {
+    const n = out.get(id)!, old = n.replaces !== n.id ? out.get(n.replaces!) : undefined;
     if (!old || old.superseded_by || old.kind !== n.kind || n.superseded_by === old.id) continue;
     const by = cur.get(n.id), was = cur.get(old.id);
     // (pinned or put away by the person since, it's still that agent's)
@@ -278,7 +328,7 @@ export type GThread = { id: string; title: string; created: number; updated: num
 const byOf = (k: Kept): GBy => (k.person ? "person" : isSigned(k.rec.by) ? { unknown: k.rec.by.key } : k.rec.by);
 const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
 /** The threads the records make, by id. A thread whose first post hasn't come yet isn't among them.
- *  - Its first post is the one with its title; the others follow, each after all that its maker had seen.
+ *  - Its first post is the one with its title; the others follow in the one order, each after all that its maker had seen.
  *  - Only the person's own later version changes or withdraws a post of theirs (one signed with a key that isn't known: a
  *    later one with that key); an agent's post never changes. Of several posts with one id the person's counts, then a signed
  *    one, then the first.
@@ -286,7 +336,10 @@ const agentIs = (a: Said) => `${a.host}/${a.conversation ?? ""}`;
  *    that lapsed is over once another agent claims the thread after it (that agent's place saw it lapse). Two that claimed without seeing each other: the first in the
  *    records' order has it, everywhere the same, and as that one lapses the next.
  *  - An end clears the claims it doesn't come before, and so does the person's opening it again: neither brings one back.
- *  - An end holds unless the person posted there, or opened it again, without its maker having seen that.
+ *  - A claim by one who still has it says so (`on`): it goes on from the first, whose place in the order it keeps, and takes
+ *    the thread from nobody.
+ *  - An end holds unless the person posted there, changed a post that holds, or opened it again, without its maker having
+ *    seen that.
  *  - Done by the person: their posts it comes after no longer hold. An agent's done ends the thread, not those. */
 export function boardOf(records: Iterable<Kept>, now: number, only?: string): Map<string, GThread> {
   const by = new Map<string, Kept[]>(), out = new Map<string, GThread>();
@@ -298,10 +351,10 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
     const posts = new Map<string, Kept[]>();
     for (const k of l) if (k.rec.kind === "post") { const p = k.rec.data.post as string, was = posts.get(p); if (was) was.push(k); else posts.set(p, [k]); }
     const ends = l.filter((k) => k.rec.kind === "done" && counts(k) && (k.person || k.rec.data.open !== true)), opened = ends.filter((k) => k.rec.data.open === true), over1 = ends.filter((k) => k.rec.data.open !== true);
-    const made: GPost[] = [], firsts: Kept[] = [];
+    const made: GPost[] = [], said: Kept[] = [], at = new Map<GPost, number>(), order = new Map(l.map((k, i) => [k.id, i]));
     for (const [pid, v] of posts) {
-      const own = v.filter((k) => k.person), one = (v.find((k) => isSigned(k.rec.by)) ?? v[0]).rec.by, c = last(own) ?? (isSigned(one) ? last(v.filter((k) => isSigned(k.rec.by) && k.rec.by.key === one.key))! : v[0]), d = c.rec.data as unknown as PostData, first = own.length ? own[0] : c;
-      if (own.length) firsts.push(first);
+      const own = v.filter((k) => k.person), one = (v.find((k) => isSigned(k.rec.by)) ?? v[0]).rec.by, c = last(own, l) ?? (isSigned(one) ? last(v.filter((k) => isSigned(k.rec.by) && k.rec.by.key === one.key))! : v[0]), d = c.rec.data as unknown as PostData, first = own.length ? own[0] : c;
+      if (own.length) said.push(d.ended ? first : c);
       const decided = last(l.filter((k) => k.rec.kind === "decide" && k.person && k.rec.data.post === pid)), end = over1.filter((k) => k.person && sees(k, c)).at(-1);
       const over = d.ended ? { how: "withdrawn" as const, at: c.since } : end ? { how: "done" as const, at: end.since } : undefined;
       made.push({
@@ -309,27 +362,30 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
         ...(own.length > 1 && !d.ended ? { changed: c.since } : {}), ...(d.until !== undefined ? { until: d.until } : {}), ...(over && (own.length || (isSigned(one) && d.ended)) ? { ended: over } : {}),
         ...(decided && d.kind === "proposal" ? { decided: { how: decided.rec.data.how as "kept" | "dropped", at: decided.since, ...(decided.rec.data.note ? { note: decided.rec.data.note as string } : {}) } } : {}),
       });
+      at.set(made.at(-1)!, order.get((own[0] ?? v[0]).id)!);
     }
-    // (the first, then as their first records are in order)
+    // (the first, then as their first records are in order: of a post of the person's, their own)
     const top = opener.rec.data.post, begun = made.find((p) => p.id === top)!;
-    made.sort((a, b) => Number(b === begun) - Number(a === begun));
-    const end = over1.filter((k) => [...firsts, ...opened].every((p) => sees(k, p))).at(-1);
+    made.sort((a, b) => Number(b === begun) - Number(a === begun) || at.get(a)! - at.get(b)!);
+    const end = over1.filter((k) => [...said, ...opened].every((p) => sees(k, p))).at(-1);
     // ---- who has it: of each agent the last claim, unless it gave it back, an end cleared it, or another took it once it had lapsed
     const claims: (GClaim & { k: Kept })[] = [], own = new Map<string, Kept[]>();
     if (!end) {
       for (const k of l) if (!isSigned(k.rec.by) && (k.rec.kind === "claim" || k.rec.kind === "post")) { const a = agentIs(k.rec.by), was = own.get(a); if (was) was.push(k); else own.set(a, [k]); }
       const holds = l.filter((k) => k.rec.kind === "claim" && !isSigned(k.rec.by) && k.rec.data.release !== true && ends.every((e) => sees(k, e)));
       for (const [a, words] of own) {
-        const k = words.filter((w) => w.rec.kind === "claim").at(-1);
-        if (!k || !holds.includes(k)) continue;
+        const mine = words.filter((w) => w.rec.kind === "claim"), last1 = mine.at(-1);
+        if (!last1 || last1.rec.data.release === true) continue;
+        const from = mine.findLastIndex((w, i) => w.rec.data.on !== true || !i || mine[i - 1].rec.data.release === true), k = mine[from];
+        if (!holds.includes(k)) continue;
         // (taken: by one who had seen all this agent said there but what it said after hearing of that)
-        if (holds.some((x) => agentIs(x.rec.by as Said) !== a && sees(x, k) && words.every((w) => sees(x, w) || sees(w, x)))) continue;
+        if (holds.some((x) => agentIs(x.rec.by as Said) !== a && x.rec.data.on !== true && sees(x, k) && words.every((w) => sees(x, w) || sees(w, x)))) continue;
         let until = k.since + CLAIM_MS;
-        for (const w of words) if (w.rec.kind === "post" && sees(w, k) && w.since < until) until = Math.max(until, w.since + CLAIM_MS);
-        claims.push({ by: k.rec.by as Said, at: k.since, until, k });
+        for (const w of words) if (sees(w, k) && (w.rec.kind === "claim" || w.since < until)) until = Math.max(until, w.since + CLAIM_MS);
+        claims.push({ by: last1.rec.by as Said, at: last1.since, until, k });
       }
     }
-    const order = new Map(l.map((k, i) => [k.id, i])), plain = ({ k: _k, ...x }: GClaim & { k: Kept }): GClaim => x;
+    const plain = ({ k: _k, ...x }: GClaim & { k: Kept }): GClaim => x;
     const [c, ...beaten] = claims.filter((x) => x.until > now).sort((a, b) => order.get(a.k.id)! - order.get(b.k.id)!);
     out.set(id, {
       id, title: opener.rec.data.title as string, created: begun.at, updated: Math.max(...made.map((p) => p.at), ...ends.map((k) => k.since)), posts: made,

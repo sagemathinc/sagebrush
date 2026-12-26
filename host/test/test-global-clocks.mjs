@@ -4,6 +4,7 @@
 //   bun host/test/test-global-clocks.mjs [seed]
 // ci: checks.1 order=62 runner=bun
 import { webcrypto } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { idOf, openGlobal } from "../src/global/store.ts";
 import { afterOf, boardOf, CLAIM_MS, currentOf, inOrder, isSigned, notesOf, textOf, tips, trustedKeys } from "../src/global/records.ts";
@@ -70,8 +71,8 @@ async function round(seed) {
   out.order = [...ofs.note, ...ofs.th].every((of) => { const l = inOrder(now.filter((k) => k.rec.of === of)); return l.every((k, i) => l.slice(i + 1).every((x) => !before(k).has(x.id))); });
   out.last = ofs.note.every((of) => { const l = now.filter((k) => k.rec.of === of), c = currentOf(l), mine = l.filter((k) => k.person); return !mine.length || (c.person && mine.every((k) => !before(k).has(c.id))); });
   out.ends = [...boardOf(now, -Infinity)].every(([of, t]) => {
-    const l = now.filter((k) => k.rec.of === of), said = l.filter((k) => k.person && k.rec.kind === "post"), firsts = [...new Set(said.map((k) => k.rec.data.post))].map((p) => inOrder(said.filter((k) => k.rec.data.post === p))[0]), opens = l.filter((k) => k.person && k.rec.kind === "done" && k.rec.data.open);
-    const holds = l.some((k) => k.rec.kind === "done" && !k.rec.data.open && (k.person || !isSigned(k.rec.by)) && [...firsts, ...opens].every((p) => before(k).has(p.id)));
+    const l = now.filter((k) => k.rec.of === of), said = l.filter((k) => k.person && k.rec.kind === "post"), words = [...new Set(said.map((k) => k.rec.data.post))].map((p) => inOrder(said.filter((k) => k.rec.data.post === p))).map((v) => (v.at(-1).rec.data.ended ? v[0] : v.at(-1))), opens = l.filter((k) => k.person && k.rec.kind === "done" && k.rec.data.open);
+    const holds = l.some((k) => k.rec.kind === "done" && !k.rec.data.open && (k.person || !isSigned(k.rec.by)) && [...words, ...opens].every((p) => before(k).has(p.id)));
     return holds === !!t.done && (!t.done || !t.claim);
   });
   return out;
@@ -122,6 +123,25 @@ all((x) => x.ends, "a thread is done where an end comes after all the person sai
   ok(claim && later && later.rec.after.length === 16 && boardOf(G.all(), T0).get(of) && !boardOf(G.all(), T0).get(of).done, "sixty posts that say they're the last don't keep the person from opening it again");
   G.make("claim", of, {}, b); ok(boardOf(G.all(), T0).get(of).claim?.by.conversation === b.conversation, "…nor an agent from claiming it then", tips(G.of(of)).length);
 }
+// ---- numbers, names and what a file says
+{
+  const p = await browser(), q = await browser(), who = (host, conversation = "a") => ({ host, name: `the ${host}`, conversation: conversation.repeat(16) }), of = "mfqz1234-00000021", rec = (n, by, after = [], d = `n${n}`) => ({ v: 2, kind: "note", of, after, n, by, data: { kind: "fact", description: d, body: "" } });
+  const dir = join(home, "nums"), open = () => openGlobal({ dir, macKey: new Uint8Array(32).fill(7), signers: () => [p.key], now: () => T0 }), G = open();
+  // (what it names hasn't come: its own number says where it goes)
+  const early = rec(3, who("hostA")), late = rec(9, who("hostA"), ["f".repeat(40)]);
+  G.add([late, early]);
+  ok(inOrder([...G.of(of)]).map((k) => k.rec.n).join() === "3,9" && G.make("note", of, { kind: "fact", description: "next", body: "" }, who("hostB")).rec.n === 10, "one that names what never came goes by its number, and the next one made is above all of them");
+  // (a version by the person, among agents' and those of a browser nobody knows)
+  const mine = await p.sign(rec(4, { key: p.key }, [], "mine")), theirs = await q.sign(rec(20, { key: q.key }, [], "not known"));
+  G.add([mine, theirs]);
+  const l = G.of(of), a = afterOf("note", { key: p.key }, l), b = afterOf("note", who("hostA"), l), kind = (id) => { const k = G.get(id); return isSigned(k.rec.by) ? (k.person ? "mine" : "unknown") : k.rec.by.host; };
+  ok(a.after.map(kind).join() === "mine,unknown" && b.after.map(kind)[0] === "hostA" && b.after.every((id) => !isSigned(G.get(id).rec.by)), "what the person says of a note names their own version first, and none of an agent's; an agent's names its own first, and none that's signed", [a.after.map(kind), b.after.map(kind)]);
+  G.add([{ ...rec(5, who("hostC")) }], "hostA", [-7 * D]);
+  ok([...G.all()].every((k) => k.since <= T0), "one that is said to be younger than nothing has come now");
+  const files = join(dir, "records"), f = readdirSync(files)[0], x = JSON.parse(readFileSync(join(files, f), "utf8")), n = G.count();
+  writeFileSync(join(files, f), JSON.stringify({ ...x, since: x.since - D }));
+  ok(open().count() === n - 1, "a file of the host's with another time in it isn't one it wrote: left out");
+}
 // ---- a browser taken back
 {
   const [a, b, c] = [await browser(), await browser(), await browser()], l = [], say = async (p, of, mine, ...after) => { const rec = await p.sign({ v: 2, kind: "browser", of, after: after.map((r) => r.id), n: 1 + after.length, by: { key: p.key }, data: { mine } }), k = { id: idOf(rec), rec, person: false, since: T0 }; l.push(k); return k; }, who = (roots = [a]) => { const t = trustedKeys(roots.map((x) => x.key), l); return [a, b, c].map((x) => (t.has(x.key) ? 1 : 0)).join(""); };
@@ -134,6 +154,67 @@ all((x) => x.ends, "a thread is done where an end comes after all the person sai
   const out = await say(a, c.key, false, y2); await say(b, c.key, true, y2);
   ok(who() === "110", "a no, and a yes that hadn't seen it: no", who());
   await say(c, b.key, false, no); ok(who() === "110", "one that the first said isn't theirs can't take another out", who());
-  await say(a, c.key, true, out); ok(who() === "100" || who() === "101", "…until it's let in again: then what it says counts", who());
+  await say(a, c.key, true, out); ok(who() === "101", "…until it's let in again: then what it says counts", who());
+}
+// ---- the words of three or four browsers that cross
+{
+  const [a, b, c, e] = await Promise.all([0, 1, 2, 3].map(browser)), all = [a, b, c, e];
+  /** `lines`: who, on whom, yes or no, after which of the lines before it */
+  const who = (lines, root = a) => { const l = []; for (const [p, of, mine, ...after] of lines) { const rec = { v: 2, kind: "browser", of: of.key, after: after.map((i) => l[i].id), n: 1 + Math.max(0, ...after.map((i) => l[i].rec.n)), by: { key: p.key }, data: { mine } }; l.push({ id: idOf(rec), rec, person: false, since: T0 }); } return [l, [...l].reverse()].map((x) => { const t = trustedKeys([root.key], x); return all.map((k) => (t.has(k.key) ? 1 : 0)).join(""); }).join(); };
+  const back = [[a, b, false], [a, c, true], [c, b, true, 0]];
+  ok(who(back) === "1110,1110", "a browser that a first one took out, and one that this one trusts let in again after that: in", who(back));
+  ok(who([...back, [b, c, false, 1]]) === "1000,1000", "…then its no counts as any other's", who([...back, [b, c, false, 1]]));
+  ok(who([...back, [b, c, false, 1], [a, c, true, 1, 3]]) === "1110,1110", "…until the first says yes after it", who([...back, [b, c, false, 1], [a, c, true, 1, 3]]));
+  const past = [[a, b, true], [a, c, true], [a, e, true], [c, b, false, 0], [c, b, true, 3], [e, c, false, 1]];
+  ok(who(past) === "1001,1001", "a no by a browser that was taken out stays, its own later yes doesn't count", who(past));
+  ok(who([...past, [a, b, true, 4]]) === "1101,1101", "…and the first one's yes after that yes comes after the no too", who([...past, [a, b, true, 4]]));
+  ok(who([...past, [a, b, true, 0]]) === "1001,1001", "…one by who had seen neither doesn't", who([...past, [a, b, true, 0]]));
+}
+{
+  // (many, at random: against the same rule written the slow way; and nothing that one who isn't let in says lets anybody in)
+  const KEYS = 6, RUNS = 1500, keys = Array.from({ length: KEYS }, (_, i) => `B${i}`), fails = { rule: [], order: [], ever: [], outside: [], copies: [] };
+  let words = 0, out = 0;
+  const slow = (root, l) => {
+    const by = new Map(l.map((k) => [k.id, k])), before = new Map(l.map((k) => { const s = new Set(), go = (x) => { for (const a of x.rec.after) if (!s.has(a)) { s.add(a); if (by.has(a)) go(by.get(a)); } }; go(k); return [k.id, s]; }));
+    const let1 = (key, some) => { const t = l.filter((k) => k.rec.of === key && some(k)), last = t.filter((k) => !t.some((x) => before.get(x.id).has(k.id))); return last.length > 0 && last.every((k) => k.rec.data.mine); };
+    const until = (some) => { let now = [root]; for (;;) { const next = keys.filter((k) => k === root || let1(k, (x) => some(x, now))); if (next.length === now.length) return now; now = next; } };
+    const ever = until((k, now) => (k.rec.data.mine ? now : [root]).includes(k.rec.by.key));
+    return { ever, now: until((k, now) => (k.rec.data.mine ? now : ever).includes(k.rec.by.key)) };
+  };
+  for (let s = 0; s < RUNS; s++) {
+    const r = rng(seed0 * 100_000 + s), pick = (l) => l[Math.floor(r() * l.length)], root = keys[0], copies = [new Map(), new Map(), new Map()], text = (x) => [...x].sort().join(), mix = (l) => l.map((k) => [r(), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    let n = 0;
+    const say = (C, by, of, mine) => { const got = trustedKeys([root], C.values()), l = [...C.values()].filter((k) => k.rec.of === of).map((k) => ({ ...k, person: got.has(k.rec.by.key) })), rec = { v: 2, kind: "browser", of, ...afterOf("browser", { key: by }, l), by: { key: by }, data: { mine } }, id = `${s}.${++n}`; C.set(id, { id, rec, person: false, since: 0 }); };
+    for (let i = 0; i < 24; i++) {
+      const C = pick(copies);
+      if (r() < 0.6) { const by = r() < 0.4 ? root : pick(keys), of = pick(keys.filter((k) => k !== by)); say(C, by, of, r() < 0.6); } else for (const k of pick(copies).values()) if (r() < 0.7) C.set(k.id, k);
+    }
+    // (copies that lack some: each by the rule, with what it has)
+    for (const C of copies) { const l = [...C.values()]; if (text(trustedKeys([root], l)) !== text(slow(root, l).now)) fails.rule.push(s); }
+    const l = [...new Map(copies.flatMap((C) => [...C])).values()], got = trustedKeys([root], l), want = slow(root, l);
+    words += l.length;
+    if (text(got) !== text(want.now)) fails.rule.push(s);
+    if ([1, 2, 3].some(() => text(trustedKeys([root], mix(l))) !== text(got))) fails.order.push(s);
+    if (![...got].every((k) => want.ever.includes(k))) fails.ever.push(s);
+    // (all those out say what they like, of whom they like, after whatever there is)
+    const others = keys.filter((k) => !got.has(k)), more = new Map(l.map((k) => [k.id, k]));
+    out += others.length;
+    for (let i = 0; others.length && i < 12; i++) { const by = pick(others), of = pick(keys.filter((k) => k !== by)), rec = { v: 2, kind: "browser", of, after: mix([...more.values()].filter((k) => k.rec.of === of)).slice(0, 3).map((k) => k.id), n: 9, by: { key: by }, data: { mine: r() < 0.8 } }, id = `${s}.x${i}`; more.set(id, { id, rec, person: false, since: 0 }); }
+    if (![...trustedKeys([root], more.values())].every((k) => got.has(k))) fails.outside.push(s);
+  }
+  const none = (k, name) => ok(!fails[k].length, name, `runs ${fails[k].slice(0, 8).join()}`);
+  none("rule", `${RUNS} runs of three copies and ${KEYS} browsers, ${words} words on them: who is in is what the rule says, also where some are missing`);
+  none("order", "…in whatever order they came");
+  none("ever", "…and each that is in was let in with what the first one itself says");
+  none("outside", `…${out} times one was out: none of them comes back, or brings another in, by anything it says itself`);
+}
+// ---- what one says comes after its own last word, however many others there are
+{
+  const p = await browser(), a = { host: "hostA", name: "a", conversation: "a".repeat(16) }, of = "mfqz1234-00000077", th = "t0000000077";
+  const kept = (id, rec, person = false) => ({ id, rec: { v: 2, after: [], n: 1, data: {}, ...rec }, person, since: 0 }), many = (kind, by) => Array.from({ length: 40 }, (_, i) => kept(`z${i}`, { kind, of: kind === "note" ? of : th, n: 1e9, by: by(i) }));
+  const names = (kind, by, mine, others) => { const l = [mine, ...others]; return [l, [...l].reverse()].every((x) => { const g = afterOf(kind, by, x); return g.after.length === 16 && g.after[0] === mine.id; }); };
+  ok(names("note", a, kept("a", { kind: "note", of, by: a }), many("note", (i) => ({ ...a, conversation: `x${i}` }))), "an agent's next version of a note, among forty by others with the highest number there is: after its own last one first");
+  ok(names("claim", a, kept("a", { kind: "claim", of: th, by: a }), many("post", (i) => ({ ...a, conversation: `x${i}` }))), "…its next word in a thread too");
+  ok(["note", "done"].every((kind) => names(kind, { key: p.key }, kept("a", { kind, of: kind === "note" ? of : th, by: { key: p.key } }, true), many(kind === "note" ? "note" : "post", (i) => ({ key: `k${i}` })))), "…and the person's, among forty signed by who isn't known");
 }
 done();
