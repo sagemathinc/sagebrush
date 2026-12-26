@@ -203,7 +203,7 @@ Column = namedtuple("Column", "cells width scientific decimals significant")
 # (real and imag: Columns without cells)
 ComplexColumn = namedtuple("ComplexColumn", "cells width real imag")
 # (rows of cells, to be read as cell * 10^scale)
-Matrix = namedtuple("Matrix", "cells width scale")
+FormattedMatrix = namedtuple("FormattedMatrix", "cells width scale")
 
 
 _ALIGN = {"none": 0, "right": 1, "point": 2}
@@ -306,7 +306,7 @@ def _split(blob, sep, n):
 
 def format_matrix(x, *, places=4, low=1e-3, high=1e3, integer_limit=1e9, rounding="half-even", basis="exact", negative_zero=False, zero="0",
                   missing="NaN", nan="NaN", inf="Inf"):
-    """A matrix with one power of ten for all, a Matrix; the defaults are what MATLAB's page of `format short` describes."""
+    """A matrix with one power of ten for all, a FormattedMatrix; the defaults are what MATLAB's page of `format short` describes."""
     a, gone = _doubles(x)
     if a.ndim != 2:
         raise ValueError(f"two dimensions are needed, not {a.ndim}")
@@ -320,7 +320,7 @@ def format_matrix(x, *, places=4, low=1e-3, high=1e3, integer_limit=1e9, roundin
                                   zero is not None, longest))
     cells = _split(blob, sep, row.size)
     columns = a.shape[1]
-    return Matrix([cells[i * columns:(i + 1) * columns] for i in range(a.shape[0])], int(width), int(scale))
+    return FormattedMatrix([cells[i * columns:(i + 1) * columns] for i in range(a.shape[0])], int(width), int(scale))
 
 
 # ---- numbers one by one
