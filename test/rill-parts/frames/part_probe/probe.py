@@ -461,6 +461,23 @@ def take_off(sess, call, args):
     return invisible()
 
 
+def put_made(sess, call, args):
+    """An environment whose enclosure was the global one, put first on the path: the environment itself."""
+    place = new_env()
+    place.label = args[0][1].data[0]
+    sess.path.insert(0, place)
+    return place
+
+
+def first_off(sess, call, args):
+    return sess.path.pop(0)
+
+
+def parent_label(sess, call, args):
+    around = parent_of(args[0][1])
+    return chr_([around.label or ("global" if around is GLOBAL_ENV else "base" if around is BASE_ENV else "none")])
+
+
 def path_set(sess, call, args):
     assign(_place(sess, args[0][1].data[0]), args[1][1].data[0], args[2][1])
     return invisible()

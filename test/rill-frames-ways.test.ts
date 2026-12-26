@@ -300,6 +300,14 @@ test("a call's arguments and note are let go when it ends, however it ends, and 
     ["f <- function(x) { kept_frame('keep'); kept_frame('note') }; f(1); kept_frame('note')", T + over("note")],
     ["f <- function(x) kept_frame('keep'); f(1); kept_frame('set')", over("note")],
   ]);
+  // (also where the call has ended in a refusal, asked in the cells after it)
+  beside((run) => assert.equal(run(`out = []
+_rill.session().write_out = _rill.session().write_err = out.append
+for src in ("start_quiet(); f <- function(x) { kept_frame('keep'); leaving(1); on.exit(2); x }; f(1)", "kept_frame('args')", "kept_frame('note')"):
+    _rill.run_cell(src)
+print("".join(out), end="")
+`),
+    refused("two kinds of on.exit() in one function") + over("arguments") + over("note")));
   const f = (last: string) => `f <- function(x) { k <<- function() x; x <- 0; ${last} }; `;
   const ways = {
     value: f("1") + "f(3)", error: f("stop('e')") + "f(3)", caught: f("stop('e')") + "caught(f(3))", returned: f("return(2)") + "f(3)",
@@ -308,6 +316,7 @@ test("a call's arguments and note are let go when it ends, however it ends, and 
     "exit code": "start_quiet(); " + f("leaving(1); 1") + "f(3)", "error in exit code": "start_quiet(); " + f("leaving(stop('u')); 1") + "f(3)",
     Stop: f("sum(1)") + "f(3)", "Stop and exit code": "start_quiet(); " + f("leaving(1); sum(1)") + "f(3)",
     "a generator closed": f("open_file('a', 'r')") + "closing(f(3))", "a call by Rill": f("1") + "sapply(1, f)", noted: f("1") + "run_noted(f, 3)",
+    "two kinds of exit code": "start_quiet(); " + f("leaving(1); on.exit(2)") + "f(3)",
     "noted, an error": f("note(); stop('e')") + "f(3)", "noted, Stop": f("note(); sum(1)") + "f(3)",
   };
   beside((run) => {

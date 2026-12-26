@@ -13,7 +13,7 @@ NONE = Function(Closure())
 JOINED = {name: NONE for name in ("given", "force_given", "call_shown", "caller_call", "by_program", "note", "path_labels",
                                   "start_leaving", "start_quiet", "stop_leaving", "parents", "read_clock", "same_args", "running",
                                   "calls_running", "defaults", "start_checked", "keep_target", "path_renewed", "beyond_base", "probed",
-                                  "handed", "leap_kept")}
+                                  "handed", "leap_kept", "first_off")}
 JOINED.update({
     "run_noted": Function(Closure("f", DOTS, required=("f",)), evaluated=False),
     "run_plain": Function(Closure("f", DOTS, required=("f",))),
@@ -56,6 +56,8 @@ JOINED.update({
     "print.probed": Function(Closure("x", DOTS, required=("x",))),
     "seen<-": Function(Closure("x", "value", required=("x", "value"))),
     "put_on": Function(Closure("what", "name", "pos", required=("what", "name"))),
+    "put_made": Function(Closure("name", required=("name",))),
+    "parent_label": Function(Closure("env", required=("env",))),
     "take_off": Function(Closure("name", required=("name",))),
     "path_bad": Function(Closure("how", required=("how",))),
     "path_set": Function(Closure("name", "var", "value", required=("name", "var", "value"))),

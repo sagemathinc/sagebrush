@@ -268,15 +268,18 @@ def enter(sess, name, written, e, f, konts):
     return "eval", sess._arg(e, order[0]), None
 
 
-def _order(sess, joined, how, call, plan, generic=None, given=None):
+def _order(sess, joined, how, call, plan, generic=None, given=None, args=None):
     """What Function's `order` says of this call.  It, and what it calls later (Order.after), runs as a part's function
     does: with the helpers, and its errors under the function's name.  given: with an empty argument in the call, the
-    places of those the function is given; the order is asked for a call with these alone."""
+    places of those the function is given; the order is asked for a call with these alone.  args: a method's arguments,
+    of which the call may have written some as `...`: the order sees each as if it had been written out."""
     whole, count = call, len(plan)
+    if args is None:
+        args = call.args
+    if len(call.args) != count or any(w is sym(DOTS) or isinstance(w, _Promise) for _, w in call.args):
+        call = _with(call, [(tag, _written_out(v)) for tag, v in args])
     if given is not None:
-        plan = [plan[j] for j in given]
-        if len(call.args) == count:
-            call = _with(call, [call.args[j] for j in given])
+        plan, call = [plan[j] for j in given], _with(call, [call.args[j] for j in given])
 
     def asked(function, *args):
         now = _began(view(sess), whole, joined, generic)
@@ -297,6 +300,13 @@ def _order(sess, joined, how, call, plan, generic=None, given=None):
     if isinstance(order, Order):
         order.asked = asked
     return None if order is None else _Turn(order, given, count)
+
+
+def _written_out(v):
+    """An argument that came through `...` as its call would have it: its expression, its value where that isn't known."""
+    while isinstance(v, (LazyArg, _Promise)):
+        v = v.expr
+    return MISSING if is_empty(v) else v.value if isinstance(v, _Literal) else v
 
 
 class _Turn(list):
@@ -417,7 +427,8 @@ class View:
 
     def __init__(self, sess):
         object.__setattr__(self, "rill", sess)
-        object.__setattr__(self, "own", {"figure": None, "handlers": [], "marks": [], "leave_frame": None})
+        object.__setattr__(self, "own", {"figure": None, "handlers": [], "marks": [], "leave_frame": None,
+                                         "stopped": False})
 
     def __getattr__(self, name):
         return self.own[name] if name in self.own else getattr(self.rill, name)
@@ -481,6 +492,32 @@ class View:
         now = _began(self, inner.call, None, None)
         now.shown = now.names = None
         return Callback(_driven(steps, now), preserve_visibility=True, jumps=True)
+
+    def leave_stopped(self, konts):
+        """Stop goes through (design section 8.2): each frame of this evaluation whose exit code a part keeps is left,
+        innermost first.  An error there ends that frame's exit code only; a second Stop ends all of it, that of the
+        evaluations around this one too (own["stopped"], until the outermost has ended)."""
+        import _memguard
+        sess, own = self.rill, self.own
+        try:
+            while konts and not own["stopped"]:
+                k = konts[-1]
+                if k[0] == "closure" and k[1].on_exit is not None:
+                    _, sess.frame, caller = k
+                    # (still a running call while its exit code runs)
+                    konts[-1] = ("closure_exit", sess.frame, caller, NULL, False, iter(()), None)
+                    own["stopped"] = True
+                    try:
+                        sess.evaluate(sess.leave_frame(sess.frame, caller, True))
+                    except (RError, NotSupported, Jump, _memguard.SagebrushMemoryError):
+                        pass
+                    own["stopped"] = False
+                sess._discard_one(konts.pop())
+                if k[0] in ("closure", "closure_exit"):
+                    sess.frame = k[2]
+        finally:
+            if len(sess.stacks) == 1:
+                own["stopped"] = False
 
     def clock(self):
         """User, system and elapsed seconds: the first two are measured apart by none of Rill's hosts, so it refuses."""
@@ -729,7 +766,7 @@ def run_matched(joined, sess, call, args, generic=None):
         tags = args
         args = [(name or tag, v) for name, (tag, v) in zip(plan, args)]
     order = how.order and _order(sess, joined, how, call, plan, generic,
-                                 _given_places(zip(plan, args), how, empty or how.empty) if some else None)
+                                 _given_places(zip(plan, args), how, empty or how.empty) if some else None, tags or args)
     if not how.evaluated:
         args, order = _written(sess, call, args, generic), None
     elif how.order is not None and order is None:

@@ -240,6 +240,44 @@ const TAGS: [string, string][] = [
   ["x <- 1:4; f <- function(...) { x[...] <- 9L; x }; f(2); f(-1); f()", "[1] 1 9 3 4\n[1] 1 9 9 9\n[1] 9 9 9 9\n"],
 ];
 
+// (opens.note() wants n by its name, lets its check see the call, and evaluates x alone or, with a, everything)
+const THROUGH: [string, string][] = [
+  // what each call through `...` writes out: a value, a name, an empty argument, `...` before, behind and between others
+  ["f <- function(...) opens(...); f(note(1), 2)", "opens(note(1), 2)"],
+  ["f <- function(...) opens(...); f(n = 2, note(1))", "opens(n = 2, note(1))"],
+  ["f <- function(...) opens(...); f(note(1), , 2)", "opens(note(1), , 2)"],
+  ["f <- function(...) opens(...); f(note(1), n = , 2)", "opens(note(1), n = , 2)"],
+  ["f <- function(...) opens(...); f(note(1), n = 2, a = 3)", "opens(note(1), n = 2, a = 3)"],
+  ["f <- function(...) opens(note(1), ...); f(2)", "opens(note(1), 2)"],
+  ["f <- function(...) opens(note(1), ...); f(n = 2)", "opens(note(1), n = 2)"],
+  ["f <- function(...) opens(note(1), ...); f(n = )", "opens(note(1), n = )"],
+  ["f <- function(...) opens(..., 2); f(note(1))", "opens(note(1), 2)"],
+  ["f <- function(...) opens(n = 2, ..., a = 3); f(note(1))", "opens(n = 2, note(1), a = 3)"],
+  ["f <- function(...) opens(...); g <- function(...) f(...); g(note(1), n = 2)", "opens(note(1), n = 2)"],
+  ["f <- function(...) checked(...); f(1, 2)", "checked(1, 2)"],
+  ["f <- function(...) checked(...); f(1, n = 2)", "checked(1, n = 2)"],
+];
+
+test("a method's check of its arguments sees a call through `...` as if they were written out", { timeout: 240000 }, () => {
+  beside((run) => {
+    const got = outputs(run, THROUGH.flat()), told = (text: string) => text.replace(/^Error in .*? : /, "Error: ").replace(/\nCalls: .*/, "");
+    for (const [i, [through, written]] of THROUGH.entries()) assert.equal(told(got[2 * i]), told(got[2 * i + 1]), through + " and " + written);
+    assert.match(got[0], /'n' without its name\n/);
+    assert.equal(got[2], '[1] "opens.note"  "x=1"         "n=promise 2"\n');
+    // (the arguments themselves, as the check has them)
+    assert.equal(run(`from _rill.parts.wide import joined
+seen, was = [], joined.JOINED["opens.note"].order
+def order(call, plan):
+    seen.append([(tag, type(v).__name__) for tag, v in call.args])
+    return was(call, plan)
+joined.JOINED["opens.note"].order = order
+for src in ("f <- function(...) opens(...); f(note(1), n = 2, a = 'b')", "opens(note(1), n = 2, a = 'b')"):
+    assert _rill.run(src, lambda t: None, lambda t: None) == 0
+print(seen[0] == seen[1], seen[0])
+`), "True [(None, 'Lang'), ('n', 'RVector'), ('a', 'RVector')]\n");
+  });
+});
+
 test("a method gets its arguments in the order and under the names the call has them", { timeout: 240000 }, () => {
   beside((run) => {
     const got = outputs(run, TAGS.map(([src]) => src));

@@ -228,11 +228,17 @@ go("h <- function() { leaving(cat('h')); leaving(stop('no')); leaving(cat('lost'
 stopped("o()")
 go("h <- function() { leaving(cat('h')); leaving(sum(1)); leaving(cat('lost')); f() }")
 stopped("o()")
+# (the second Stop comes from an evaluation inside another: all exit code ends, and that of the next Stop runs again)
+go("start_quiet(); f <- function() { leaving({ cat('f'); sum(2) }); sum(1) }; e <- new.env(); delayedAssign('z', f(), assign.env = e); u <- function(k) { leaving(cat('u')); k() }")
+for inner in ("call_by(f)", "mget('z', envir = e)", "at_once(f())"):
+    stopped("u(function() %s)" % inner)
+    stopped("u(function() call_by(function() { leaving(cat('v')); sum(1) }))")
+stopped("f <- function() { leaving({ cat('f'); u(function() sum(2)) }); sum(1) }; u(f)")
 stopped("stop_leaving(); (function() { on.exit(cat('today')); sum(1) })()")
 print(s.evaluate(parse("k")[0]).data)
 `);
     assert.equal(out, "<passingf1 f2><passingg> 0 0 None\n<passingf1 f2><passingg> 0 0 None\n<passingf1 f2><passingg>closed  0 0 None\n<passingf1 f2><passingg><passingh<passingo> 0 0 None\n"
-      + "<passingf1 f2><passingh 0 0 None\n 0 0 None\n[1.0]\n");
+      + "<passingf1 f2><passingh 0 0 None\n" + "f 0 0 None\nvu 0 0 None\n".repeat(3) + "f 0 0 None\n 0 0 None\n[1.0]\n");
   });
 });
 
@@ -278,6 +284,31 @@ test("an environment a part puts on the path or takes off counts at once for var
     ["put_on(list(zz = 1, sd = 2), 'L', 4); search()[4]; zz; zz <<- 3; zz; sd",
       "[1] \"L\"\n[1] 1\n[1] 3\n" + refused("'sd', which 'L' and R's own packages have, with some of them before it on the search path")],
     ["put_on(list(sd = 2), 'L', 4); sd <<- 3", refused("<<- to 'sd', which 'L' and R's own packages have")],
+  ]);
+});
+
+test("the enclosure of an environment on the path is the next entry, however it is asked for; of one taken off, base's", { timeout: 240000 }, () => {
+  const all = (e: string) => `parent_label(${e}); environmentName(parent.env(${e})); `;
+  const both = (name: string) => `[1] "${name}"\n`.repeat(2);
+  // (observed, R 4.5.3, with attach() and detach())
+  const e = "only_here <- 7; e <- put_made('A'); ";
+  check([
+    [e + "environmentName(e); " + all("e") + "exists('only_here', envir = e); exists('sd', envir = e); get0('only_here', envir = e); mget('only_here', envir = e, ifnotfound = 1, inherits = TRUE)[[1]]; exists('sd', envir = e, inherits = FALSE)",
+      '[1] "A"\n' + both("package:stats") + F + T + "NULL\n[1] 1\n" + F],
+    [e + "e$a <- 1; g <- put_made('B'); g$b <- 2; " + all("g") + all("e") + "exists('a', envir = g); get('a', envir = g); exists('b', envir = e); exists('a', envir = new.env(parent = g))",
+      both("A") + both("package:stats") + T + "[1] 1\n" + F + T],
+    // (an entry put behind it, a package before it and behind it, and what those have that R has too)
+    [e + "put_on(list(b = 1, filter = 'mine'), 'B', 3); search()[2:3]; " + all("e") + "exists('b', envir = e); get('filter', envir = e)", '[1] "A" "B"\n' + both("B") + T + '[1] "mine"\n'],
+    ["library(dplyr, warn.conflicts = FALSE); " + e + all("e") + "exists('mutate', envir = e); g <- put_made('B'); take_off('package:dplyr'); " + all("e") + "exists('mutate', envir = e)", both("package:dplyr") + T + both("package:stats") + F],
+    ["e <- put_made('A'); library(dplyr, warn.conflicts = FALSE); " + all("e") + "exists('mutate', envir = e)", both("package:stats") + F],
+    // (each entry's own enclosure, to the end)
+    ["e <- put_made('A'); for (i in 1:9) { e <- parent.env(e); cat(environmentName(e), '') }", [...PLACES, "base", "R_EmptyEnv"].join(" ") + " "],
+    // (taken off: base's, whichever kind it is)
+    [e + "d <- first_off(); environmentName(d); " + all("d") + "d$a <- 1; exists('a', envir = d); exists('only_here', envir = d)",
+      '[1] "A"\n' + both("base") + T + refused("exists() through base's environment")],
+    ["library(dplyr, warn.conflicts = FALSE); d <- first_off(); environmentName(d); " + all("d"), '[1] "package:dplyr"\n' + both("base")],
+    // (nothing is evaluated in one: what it would find there Rill can't always tell)
+    [e + "local(only_here, envir = e)", refused("evaluating in an environment whose parents end at base or the empty environment")],
   ]);
 });
 
