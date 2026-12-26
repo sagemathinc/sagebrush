@@ -52,9 +52,9 @@ async function recount(hdb) {
   const ctr = rows.find((r) => r.nb === R.SYNC_NB && r.time === "n");
   let measured = ctr ? R.rowCharge([ctr.nb, ctr.time], ctr.v) : 0;
   for (const r of rows) if (r.nb === R.SYNC_NB && r.time.startsWith("d:")) {
-    // (its j row, a synced document's start and slot rows (2c-2), and its pull cursor (2c-3, charged by applyPage))
+    // (its j row, a synced document's start and slot rows (2c-2), its pull cursor (2c-3, charged by applyPage) and what it goes as (goesAs))
     measured += R.rowCharge([r.nb, r.time], { h: r.v.h, meta: r.v.meta });
-    for (const L of ["j", "m", "s", "k"]) { const x = rows.find((y) => y.nb === R.SYNC_NB + r.v.h && y.time === L); if (x) measured += R.rowCharge([x.nb, x.time], x.v); }
+    for (const L of ["j", "m", "s", "k", "w"]) { const x = rows.find((y) => y.nb === R.SYNC_NB + r.v.h && y.time === L); if (x) measured += R.rowCharge([x.nb, x.time], x.v); }
   }
   return { meta, pend, counted, measured };
 }
@@ -2178,6 +2178,64 @@ async function arrivingSays() {
   // (the page reads them from its history module, sagebrush-history.js)
   check(H.arrivingSay === N.arrivingSay && H.STILL_ARRIVING === N.STILL_ARRIVING, "…the page's history module gives the same arrivingSay and words");
 }
+// (a synced notebook that goes as another document (rows.js goesAs): every version again, no debt for one stored already,
+// idempotent; what arrives or is acknowledged leaves the queue, once; another tab's change refuses, marked `moved`)
+async function goesAgain() {
+  const { w, hdb } = await active();
+  await synced(async () => {
+    const { id, st } = await loadNew(w, hdb, [["a", "A"]]);
+    for (const code of ["B", "C"]) await st.save({ ...(await rawGet(w.main, "notebooks", id)), cells: [{ id: "a", code }], baseRev: (await rawGet(w.main, "notebooks", id)).rev });
+    const jtx = async (fn) => { let out, err; const r = await st.patches.queue(() => st.patches.journalTx(async (s) => { try { out = await fn(s); return { j: 0 }; } catch (e) { err = e; throw e; } })); return err ? { refused: err.refusal, moved: err.moved ?? false } : r?.j === 0 ? out : r; };
+    const s0 = await jState(hdb, id), all = [...s0.jOf].map(([time, j]) => ({ time, j })).sort((x, y) => x.j - y.j);
+    await jtx((s) => N.markSent(s, id, { gen: s0.slot.gen, client: s0.slot.client, upTo: 2, fgen: 1, epoch: 1, req: 7 }));
+    await jtx((s) => N.acked(s, id, { gen: s0.slot.gen, client: s0.slot.client, upTo: 2, epoch: 1, req: 7 }));
+    const s1 = await jState(hdb, id), d1 = await N.readDebt(hdb), W = "wire-" + id, C = "c".repeat(16);
+    const n = await jtx((s) => N.goesAs(s, id, { place: "p:1", doc: W, client: C })), s2 = await jState(hdb, id), d2 = await N.readDebt(hdb);
+    check(all.length === 3 && s1.lrows === 1 && n === 2 && s2.lrows === 3 && J(s2.wire) === J({ place: "p:1", doc: W, client: C, last: null }) && s2.cursor === null && s2.slot.again === 2 && J(s2.slot.debt) === J(s1.slot.debt) && d2.count === d1.count && d2.bytes === d1.bytes && d2.n > (d1.n ?? 0), "goes again: every version queued, the two synced before at no debt, its client and slot as they were: " + J({ n, lrows: s2.lrows, again: s2.slot.again }));
+    check((await jtx((s) => N.goesAs(s, id, { place: "p:1", doc: W, client: "d".repeat(16) }))) === 0 && (await jState(hdb, id)).wire.client === C, "goes again: asked twice, nothing more");
+    check(J((await N.unsent(hdb, id)).map((r) => r.time)) === J(all.map((r) => r.time)), "goes again: in its history's order");
+    check((await N.unackedDocs(hdb)).ids.includes(id), "goes again: counted as waiting");
+    const rows = await Promise.all(all.map(async (r) => ({ time: r.time, env: (await rawGet(hdb, "history", [N.syncedKey(id, 1), r.time])).env })));
+    const next = { epoch: 1, after: 1, recv: 1, chain: "c".repeat(64) }, page = (o) => jtx((s) => N.applyPage(s, id, { expect: null, next, rows: rows.slice(0, 1), place: "p:1", wire: W, ...o }));
+    const [r1, r2] = [await page({ wire: null }), await page({ expect: next })];
+    check(r1.refused && r1.moved === true && r2.refused && r2.moved === true && (await jState(hdb, id)).lrows === 3, "goes again: a page of another document, or of an older place in it: refused, `moved`, nothing written: " + J([r1, r2]));
+    const got = await page({}), s3 = await jState(hdb, id);
+    check(got.applied === 0 && got.own === false && s3.lrows === 2 && s3.slot.again === 1, "goes again: one the document has already isn't sent: " + J({ got, lrows: s3.lrows }));
+    check((await jtx((s) => N.carrier(s, id, { place: "p:1", client: C, last: "x" }))) === true && (await jtx((s) => N.carrier(s, id, { place: "p:2", client: C, last: "y" }))) === false && (await jState(hdb, id)).wire.last === "x", "goes again: its last id kept, only for the place it goes to");
+    const left = await N.unsent(hdb, id), to = { place: "p:1", doc: W, client: C };
+    const [late, late2] = [await jtx((s) => N.carried(s, id, left, { ...to, place: "p:0" })), await jtx((s) => N.carried(s, id, left, { ...to, client: "d".repeat(16) }))];
+    check(late === false && late2 === false && (await jState(hdb, id)).lrows === left.length && left.length > 0, "goes again: a late answer, of another place or client: nothing of it taken");
+    const own = await jtx((s) => N.carried(s, id, left, to)), more = await jtx((s) => N.carried(s, id, left, to)), s4 = await jState(hdb, id), d4 = await N.readDebt(hdb);
+    check(own === true && more === false && s4.lrows === 0 && s4.slot.again === 0 && s4.slot.debt.count === 0 && d4.count === d1.count - s1.slot.debt.count && !(await N.unackedDocs(hdb, { place: "p:1" })).ids.includes(id), "goes again: acknowledged, twice: its one unsent edit's debt released once, nothing waits: " + J({ slot: s4.slot, d1, d4 }));
+    check((await N.unackedDocs(hdb, { place: "p:2" })).ids.includes(id), "goes again: for another place, where no server has answered for it, it waits");
+    // (what the server had taken of the document refused, by client: only those of which there is less here are waited for,
+    // until all of them are here; and an answer of the document it was sent to before takes nothing of what goes now)
+    const mine = s0.slot.client, wireOf = async () => (await jState(hdb, id)).wire, X = "x".repeat(16), Z = "z".repeat(16);
+    const again = (taken, doc) => jtx((s) => N.goesAs(s, id, { place: "p:1", doc, client: C, refused: true, taken }));
+    await again({ clients: [[mine, 3]], more: false }, W + "1");
+    const w1 = await wireOf();
+    await again({ clients: [[mine, 3], [X, 2], [Z, 1]], more: true }, W + "2");
+    const w2 = await wireOf(), b2 = await N.unackedDocs(hdb, { place: "p:1" });
+    const before = (await jState(hdb, id)).lrows, slotNow = (await jState(hdb, id)).slot;
+    const lateAck = await jtx((s) => N.acked(s, id, { gen: slotNow.gen, client: mine, upTo: 99 }));
+    check(J(w1.need) === undefined && w1.ask === undefined && J(w2.need) === J([[X, 2], [Z, 1]]) && w2.more === 1 && b2.behind.includes(id) && !b2.unsure.includes(id), "goes again: what another device alone has of the document refused, by client, and never its own: " + J([w1, w2]));
+    check(lateAck === 0 && before === 3 && (await jState(hdb, id)).lrows === 3, "goes again: a late acknowledgement of the old document takes nothing of what is to go: " + J([lateAck, before]));
+    const t = (n, c) => (Date.now() + n).toString(36).padStart(11, "0") + "_" + c, parent = all.at(-1).time, news = [t(1, X), t(2, Z), t(3, X)].map((time) => ({ time, env: { ...rows[0].env, time, parents: [parent] } }));
+    let at = null;
+    const give = async (r, k) => { const to = { epoch: 1, after: k, recv: k, chain: "c".repeat(64) }, out = await jtx((s) => N.applyPage(s, id, { expect: at, next: to, rows: r, place: "p:1", wire: W + "2" })); at = to; return [out.ask, (await wireOf()).need, (await wireOf()).ask]; };
+    const steps = [await give(news.slice(0, 1), 1), await give(news.slice(1, 2), 2), await give(news.slice(2), 3)];
+    check(J(steps) === J([[false, [[X, 2], [Z, 1]], undefined], [false, [[X, 2]], undefined], [true, undefined, 1]]), "goes again: a part of it isn't all of it; and with others unnamed, they are asked for then: " + J(steps));
+    const u3 = await N.unackedDocs(hdb, { place: "p:1" });
+    await jtx((s) => N.tookOf(s, id, { place: "p:1", taken: { clients: [[X, 2]], more: false } }));
+    const u4 = await N.unackedDocs(hdb, { place: "p:1" }), w4 = await wireOf();
+    check(u3.unsure.includes(id) && !u3.behind.includes(id) && !u4.unsure.includes(id) && !u4.behind.includes(id) && w4.ask === undefined && w4.need === undefined, "goes again: and nothing is waited for once it is all here: " + J(w4));
+    await again(undefined, W + "3");
+    check((await wireOf()).ask === 1, "goes again: a server that doesn't say: to be asked");
+    await close(st);
+  });
+  close(w);
+  hdb.close();
+}
 // (the Sync panel's count of notebooks with edits waiting (2c-3, follow-up 3): from each slot's debt, in one
 // transaction, with the namespace's debt row; a notebook acknowledged up to its last patch isn't counted; more registered
 // than `max`: over, no ids)
@@ -2516,7 +2574,7 @@ async function idlessWithHistoryLeft() {
   await close(w);
   hdb.close();
 }
-const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
+const CASES = [syncEmptyTrash, syncReleaseOrder, syncSharedDebt, idlessGetsIdsBeforeHistory, idlessConflictNormalizedAgain, idlessWithHistoryLeft, unknownSlotIsForeign, otherTagNoProof, catchUpMarkedKeepsProof, markedAtProofRead, recordWinsOverOwnOrphans, plainNeverWrites, keptT1Base, arrivingSays, goesAgain, unackedCount, workspaceMade, inactive, saves, heldForSave, replayModel, tracesNormal, tracesPaused, crashPoints, atCapacity, noIntentProducers, catchUpInterleaved, pruneAndConcurrency, oldCodeWrite, budgetsAndDrop, backlogFull, fencedWrites, dropRefused, oneWriter, takeoverRace, killedHolder, noWebLocks, lockOrderings, takeoverRefusesTheViewersState, controls, kindLaw, pageStartHistory, viewerHistoryWrites, takeoverFails, takeoverFailsInRecovery, releaseWaitsForLoad, releaseKeepsOnlyEarlierSaves, lifetimeP1P2, clearCheckedAtItsTurn, reloadFails, fallbackSaves, coalescedVersions, markRule, markTable, lifetimeWithMarks, clearAgainstTheProof, reloadDuringClear, syncStart, syncStartAtomic, syncDebt, syncPausedRemote, syncRotation, syncIdentity, syncGrantDuringLoad, syncWireRows, switchReopenFails, switchReopenOk, switchReopenNoStore, switchReloadState, switchActivationFails, switchReplayOwns, switchReloadQueued,
   // (last: its pull's page writes a cursor row, which the early cases' recount of every row doesn't measure)
   arrivingStarted, startTooLarge, bundleSynced];
 export async function run() {
