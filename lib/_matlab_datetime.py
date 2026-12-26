@@ -2114,10 +2114,6 @@ def dateshift_(nargout, t, where, unit, *rule):
     return Datetime(out, t.shape, t.fmt, t.dateonly)
 
 
-# (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)
-_m._lazy_loaded(__name__)
-
-
 _CAL_UNITS = ("years", "quarters", "months", "weeks", "days", "time")
 
 
@@ -2701,3 +2697,8 @@ def etime_(nargout, *args):
     z = np.zeros(A.shape[0])
     day = _dn_of([A[:, 0], A[:, 1], A[:, 2], z, z, z]) - _dn_of([B[:, 0], B[:, 1], B[:, 2], z, z, z])
     return _column(86400 * day + 3600 * (A[:, 3] - B[:, 3]) + 60 * (A[:, 4] - B[:, 4]) + (A[:, 5] - B[:, 5]))
+
+
+# (loaded lazily, and last here, after every built-in above: wrapped for sparse arguments as the start's built-ins are,
+# if sparse matrices are already active)
+_m._lazy_loaded(__name__)
