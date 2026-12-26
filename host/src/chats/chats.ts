@@ -43,7 +43,7 @@ import { OpenModelDriver, type OpenModelOptions } from "../agents/openmodel/driv
 import type { Account, Emit, Ended, Turn } from "../agents/turn.ts";
 import { b32lower } from "../relay/wire.ts";
 import { filesIn, openFolder } from "../state-file.ts";
-import { CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
+import { AWAY_ID, CHAT_ID_RE, ConversationLog, LOG_FORMAT, validOption, type ChatMeta, type LogEvent } from "./log.ts";
 import { Endings, LATE_STOP } from "./endings.ts";
 import { answerText, dismissedNote, isCommand, MAX_ASK_CALL, MAX_ASK_TURN, MAX_OPEN, Questions, WORK, type Asked, type Question } from "./questions.ts";
 
@@ -52,6 +52,8 @@ export const MAX_MESSAGE = 64_000;
 export const MAX_CHATS = 2000;
 /** how far back a restart reads what became of messages (messageState): longer than anything asks about */
 const FATE_MS = 120_000;
+/** A "dropped" receipt with no reason is the person's Stop. */
+const fellAs = (why: unknown) => (why === undefined || why === "withdrawn" ? "stopped" as const : "dropped" as const);
 
 export type ChatsOptions = {
   /** the host's chats folder */
@@ -82,14 +84,15 @@ export type ChatsOptions = {
   /** a turn given augment's additions reached its agent (it completed, or did something), or didn't (it failed to start, or ended
    *  otherwise): memory counts what it gave as shown only when it did */
   onStarted?: (meta: ChatMeta, ok: boolean) => void;
-  /** a conversation was removed */
+  /** a conversation is about to be removed, and then was; had: the messages its agents had */
+  onRemoving?: (chat: string, had: ReadonlySet<string>) => void;
   onRemove?: (chat: string) => void;
   log?: (s: string) => void;
 };
 
 /** a message for an agent: `text`, what it's given; command: one of Claude Code's own, which goes alone, as it is;
  *  answers: the question it answers (never given, that opens again); host: a wake */
-type Msg = { id: string; text: string; context?: unknown; command?: boolean; answers?: string; host?: boolean; /** the person's own */ person?: boolean };
+type Msg = { id: string; text: string; context?: unknown; command?: boolean; answers?: string; host?: boolean; /** another host's agent's */ away?: boolean; /** the person's own */ person?: boolean };
 /** What of `q` runs as the next turn, and what waits for the one after: a command has a turn of its own, and a wake is
  *  never given with the person's words. */
 const nextTurn = (q: Msg[]): [Msg[], Msg[]] => { const i = q.findIndex((x) => x.command || !x.host !== !q[0].host), n = i < 0 ? q.length : i || 1; return [q.slice(0, n), q.slice(n)]; };
@@ -115,7 +118,7 @@ const msgOf = (id: string, p: Record<string, unknown>, q?: Question, context?: u
   return {
     id, text: p.author === "agent" ? framed(String(p.from), text) : q ? answerText(q, text) : text,
     ...(context !== undefined && p.author === "person" ? { context } : {}), ...(p.command ? { command: true } : {}),
-    ...(typeof p.answers === "string" ? { answers: p.answers } : {}), ...(p.author === "host" ? { host: true } : {}), ...(p.author === "person" ? { person: true } : {}),
+    ...(typeof p.answers === "string" ? { answers: p.answers } : {}), ...(p.author === "host" ? { host: true } : {}), ...(p.author === "agent" && id.startsWith(AWAY_ID) ? { away: true } : {}), ...(p.author === "person" ? { person: true } : {}),
   };
 };
 const newTurnId = () => `t${Date.now().toString(36)}${randomBytes(3).toString("hex")}`;
@@ -132,6 +135,11 @@ export class Chats {
   private seen = new Map<string, Set<string>>();
   private running = new Map<string, Turn>();
   private queued = new Map<string, Msg[]>();
+  /** those that never ran, by conversation: the person stopped or took back the one; the other was dropped for want of a
+   *  disk, a program or a running host */
+  private fell = new Map<string, Map<string, "stopped" | "dropped">>();
+  /** those of other hosts whose turn has begun, and it isn't noted yet that its agent is being given them */
+  private fresh = new Map<string, { turn: string; ids: Set<string> }>();
   /** each conversation's wake whose turn has only begun, with nothing from its agent yet; given: it's noted (synced) as on
    *  its way to the agent, which may have it, so it's never given again by itself (had) */
   private begun = new Map<string, { id: string; turn: string; given?: true }>();
@@ -222,7 +230,7 @@ export class Chats {
     let prep: { turn: string; program: string; failed: boolean } | null = null, stopped: { turn_id: string; agent: unknown } | null = null;
     const stops = new Set<unknown>();
     const said = new Map<string, { p: Record<string, unknown>; turn?: string }>();
-    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; at: number; turn?: string; host?: boolean; why?: unknown; told?: boolean }>();
+    const seen = new Set<string>(), state = new Map<string, { s: "ran" | "waiting" | "unsettled" | "dropped" | "dispatching"; at: number; turn?: string; host?: boolean; away?: boolean; why?: unknown; told?: boolean }>(), turns = new Map<string, string[]>();
     if (!made) {
       const own = new Map<string, string>();
       for (const e of l.after(0, Number.MAX_SAFE_INTEGER)) {
@@ -235,7 +243,10 @@ export class Chats {
           if (ev?.type === "model_prep" && ev.program && (ev.state === "load" || ev.state === "failed")) prep = { turn, program: String(ev.program), failed: ev.state === "failed" };
           else if (!(prep?.failed && prep.turn === turn && ev?.type === "turn_finished")) prep = null;
           const id = own.get(e.params.turn_id as string), r = id === undefined ? undefined : state.get(id), type = (e.params.event as { type: string })?.type;
-          if (r && (r.s === "unsettled" || r.host && r.s === "dispatching") && r.turn === e.params.turn_id && !(r.host && (BEGUN.has(type) || type === "turn_error" && r.s === "unsettled"))) r.s = "ran";
+          if (r && (r.s === "unsettled" || r.host && r.s === "dispatching") && r.turn === e.params.turn_id && !r.away && !(r.host && (BEGUN.has(type) || type === "turn_error" && r.s === "unsettled"))) r.s = "ran";
+          // (another host's that its agent wasn't given: ended by the person, it's over; cut off, it can come again; else what
+          //  went wrong is in the conversation)
+          if (ev?.type === "turn_finished") for (const x of turns.get(turn) ?? []) { const q = state.get(x), v = e.params.event as { outcome?: string; ended?: Ended }; if (q?.s === "unsettled" && q.turn === turn) { q.s = v.outcome === "interrupted" ? "dropped" : "ran"; q.why = v.outcome === "interrupted" && v.ended?.by !== "person" ? "restart" : undefined; } }
           continue;
         }
         const id = e.params.id;
@@ -244,7 +255,9 @@ export class Chats {
           const turn = typeof e.params.turn_id === "string" ? e.params.turn_id : undefined;
           // (sent again: its place is the last one's)
           state.delete(id);
-          state.set(id, { s: "unsettled", at: e.t, turn, host: e.params.author === "host" });
+          const away = e.params.author === "agent" && id.startsWith(AWAY_ID);
+          state.set(id, { s: "unsettled", at: e.t, turn, host: e.params.author === "host", away });
+          if (away && turn) turns.set(turn, [id]);
           if (turn) own.set(turn, id);
           said.set(id, { p: e.params, turn });
         } else if (e.method === "chat.receipt") {
@@ -253,6 +266,9 @@ export class Chats {
           if (!state.has(id)) continue;
           const r = state.get(id)!, st = e.params.state;
           if (st === "started" && typeof e.params.turn_id === "string") said.get(id)!.turn = e.params.turn_id;
+          // (its turn began; that it was given is a receipt of its own, before or after this one)
+          if (r.away && st === "started") { if (r.s !== "ran") { r.s = "unsettled"; r.turn = String(e.params.turn_id); turns.set(r.turn, [...(turns.get(r.turn) ?? []), id]); } continue; }
+          if (r.away && st === "dispatching") { r.s = "ran"; r.at = e.t; continue; }
           r.s = st === "queued" ? "waiting" : st === "dropped" ? "dropped" : st === "dispatching" ? "dispatching"
             : st === "started" || st === "delivered" || st === "possibly_delivered" ? "ran" : r.s;
           if (r.s === "ran") r.at = e.t;
@@ -270,7 +286,7 @@ export class Chats {
       //  kept as the turn began)
       const w = l.waits?.turn?.id === waits.turn ? l.waits.turn : null, its = (id: string) => said.get(id)!.turn === waits.turn;
       for (const [id, r] of state) if (w?.of?.includes(id) && !its(id) && (r.s === "waiting" || r.s === "ran")) { said.get(id)!.turn = waits.turn; r.s = "ran"; late.push(id); }
-      const mine = [...state].filter(([id, r]) => its(id) && (r.s === "ran" || !waits.failed && !!r.host && r.s === "unsettled") && !(waits.failed && said.get(id)!.p.answers && !asked(id)));
+      const mine = [...state].filter(([id, r]) => its(id) && (r.s === "ran" || !waits.failed && (!!r.host || !!r.away) && r.s === "unsettled") && !(waits.failed && said.get(id)!.p.answers && !asked(id)));
       const q = [...state].filter(([, r]) => r.s === "waiting");
       // (one that failed may have been for an answer only, its question closed since: what's behind it still waits)
       if (mine.length || waits.failed && q.length) {
@@ -278,6 +294,7 @@ export class Chats {
         if (!waits.failed) for (const [id, r] of mine) {
           kept.add(id);
           // (a wake: whether its agent had it isn't known until its turn begins, so its watch doesn't give it again)
+          if (r.away) r.s = "ran";
           if (r.host) { r.s = "ran"; this.begun.set(l.meta.id, { id, turn: waits.turn }); }
         }
         for (const [id, r] of q) { r.s = "ran"; kept.add(id); }
@@ -285,11 +302,12 @@ export class Chats {
       }
     }
     this.tidyWaits(l);
-    // (a wake whose turn the person stopped before its agent had it: it isn't given again)
-    const over = [...state].filter(([, r]) => r.host && r.s === "unsettled" && stops.has(r.turn));
+    // (a wake, or another host's message, whose turn the person stopped before its agent had it: it isn't given again)
+    const over = [...state].filter(([, r]) => (r.host || r.away) && r.s === "unsettled" && stops.has(r.turn));
     for (const [, r] of over) { r.s = "dropped"; r.why = undefined; }
     for (const [id, r] of state) if (r.s === "ran" || r.s === "dispatching") seen.add(id);
     this.seen.set(l.meta.id, seen);
+    this.fell.set(l.meta.id, new Map([...state].filter(([id]) => !seen.has(id)).map(([id, r]) => [id, r.s === "dropped" ? fellAs(r.why) : "dropped"])));
     this.gaveUp.set(l.meta.id, new Set([...state].filter(([, r]) => r.host && r.s === "dropped" && r.why !== "restart").map(([id]) => id)));
     delete l.meta.asking; // (an older host's mark: the log says it)
     if (stopped) this.owe(l, { event: { ...stopped as object, event: { type: "turn_finished", outcome: "interrupted", ended: { by: "person", why: "stopped" } } } });
@@ -349,7 +367,7 @@ export class Chats {
   /** Messages that won't run: forgotten as sent (so sending one again runs it), each with a "dropped" receipt. */
   private drop(l: ConversationLog, msgs: { id: string }[], reason?: string) {
     const seen = this.seen.get(l.meta.id);
-    for (const d of msgs) { seen?.delete(d.id); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
+    for (const d of msgs) { seen?.delete(d.id); this.fresh.get(l.meta.id)?.ids.delete(d.id); this.fell.get(l.meta.id)?.set(d.id, fellAs(reason)); this.fate(l.meta.id, d.id, "dropped"); this.receipt(l, { id: d.id, state: "dropped", ...(reason ? { reason } : {}) }); }
     if (msgs.length) this.tidyWaits(l);
   }
   /** What became of a message (started, when; or dropped): the latest few thousand, in memory (a restart reads the
@@ -365,6 +383,15 @@ export class Chats {
   messageState(chat: string, id: string): { state: "queued" | "started" | "dropped"; at?: number } | null {
     if (this.queued.get(chat)?.some((m) => m.id === id)) return { state: "queued" };
     return this.fates.get(`${chat}\0${id}`) ?? null;
+  }
+  /** …and however long ago, for who must know it for sure: it waits; its turn has begun, and its agent isn't given it yet;
+   *  its agent had it, or may have; the person stopped it before that; it was dropped, and can be sent again; null: it never
+   *  came. undefined: the conversation can't be opened now, so nobody can say. */
+  became(chat: string, id: string): "queued" | "starting" | "had" | "stopped" | "dropped" | null | undefined {
+    if (!this.logs.has(chat)) return this.exists(chat) ? undefined : null;
+    if (this.queued.get(chat)?.some((m) => m.id === id)) return "queued";
+    if (this.fresh.get(chat)?.ids.has(id)) return "starting";
+    return this.seen.get(chat)!.has(id) ? "had" : this.fell.get(chat)!.get(id) ?? null;
   }
   /** Whether a conversation is on this host: open, or its folder there even if it couldn't be opened now (unreadable
    *  meta, a log format this host can't read yet): only a removed one is gone. */
@@ -593,7 +620,7 @@ export class Chats {
     // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is, it
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
-    seen.add(m.id);
+    seen.add(m.id); this.fell.get(chat)!.delete(m.id);
     const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
     if (name) { this.names.set(chat, { id: m.id, line: name }); this.o.onList?.(); }
     return r;
@@ -714,11 +741,14 @@ export class Chats {
   }
 
   /** A notice from the host for the person, in a conversation (a guard stopped its agent's messages): logged, shown,
-   *  never given to the agent. */
-  notice(chat: string, text: string) {
+   *  never given to the agent. about: what it's about, and it's on disk when this returns; again: it may have been said, and
+   *  is said once. False: it can't be said now. */
+  notice(chat: string, text: string, about?: string, again = false): boolean {
     const l = this.logs.get(chat);
-    if (!l) return;
-    l.append("chat.notice", { text: text.slice(0, 2000) });
+    if (!l) return !this.exists(chat);
+    if (again && l.after(0, Number.MAX_SAFE_INTEGER).some((e) => e.method === "chat.notice" && e.params.about === about)) return true;
+    l.append("chat.notice", { text: text.slice(0, 2000), ...(about ? { about } : {}) }, about !== undefined);
+    return true;
   }
 
   /** Say that a wake is given up (its host stopped each of the `n` times its turn began), once; false: it can't be said now. */
@@ -830,6 +860,10 @@ export class Chats {
     let lost: string | null = null, t: Turn | null = null, worked = false, ungiven = false, given = false;
     // (a wake: what can't be written before its agent is given it means it isn't, and it goes again when it can be)
     const b = this.begun.get(chat), woke = b?.turn === turnId ? b : null;
+    // (another host's messages: noted as given just before their agent is given them; if that can't be written, it isn't)
+    const theirs = msgs.filter((x) => x.away).map((x) => x.id), fresh = () => { const f = this.fresh.get(chat); return f?.turn === turnId ? f.ids : null; };
+    let unnoted = false, ended: Ended | undefined;
+    if (theirs.length) this.fresh.set(chat, { turn: turnId, ids: new Set(theirs) });
     const notGiven = () => { if (woke && !woke.given && this.begun.get(chat) === woke) this.unhad([[chat, woke]]); };
     // (true: it was written)
     const emit = (event: Record<string, unknown>): boolean => {
@@ -837,7 +871,7 @@ export class Chats {
       if (event.type === "turn_finished") {
         const by = this.enders.get(turnId) ?? (event.outcome === "interrupted" ? { by: "program" } : null);
         this.enders.delete(turnId);
-        if (event.outcome !== "completed" && by) event = { ...event, ended: by };
+        if (event.outcome !== "completed" && by) event = { ...event, ended: (ended = by as Ended) };
       }
       if (WORK.has(String(event.type))) worked = true;
       if (event.type === "model_prep" && event.state === "failed") ungiven = true;
@@ -871,6 +905,11 @@ export class Chats {
       return now + text.slice(was.length);
     };
     const handing = () => {
+      const its = live() && fresh();
+      if (its) {
+        try { if (lost) throw new Error(lost); const owing = this.payOwed(l); if (owing) throw owing; for (const id of its) l.append("chat.receipt", { id, state: "dispatching", turn_id: turnId }, true); } catch (e) { unnoted = true; throw e; }
+        this.fresh.delete(chat);
+      }
       if (!woke || woke.given || !live()) return;
       if (lost) throw new Error(lost);
       try { const owing = this.payOwed(l); if (owing) throw owing; l.append("chat.receipt", { id: woke.id, state: "dispatching", turn_id: turnId }, true); woke.given = true; }
@@ -903,7 +942,7 @@ export class Chats {
       const run = (to: Emit) => (given = true, this.ungiven.delete(chat), this.tidyWaits(l), this.driver(agent).turn(chat, turnId, make(), to, account ?? sub(), make, hands));
       t = ready ? preparedTurn(turnId, agent === "open" ? "" : agentName(agent), emit, ready, run, { again: !!again, held: () => this.hurried }) : run(emit);
     }
-    catch (e) { this.cutSaid.delete(turnId); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
+    catch (e) { if (fresh()) this.fresh.delete(chat); this.cutSaid.delete(turnId); try { this.o.onStarted?.(l.meta, false); } catch {} throw e; }
     for (const x of msgs) { this.fate(chat, x.id, "started"); if (x.id !== own && !again) this.receipt(l, { id: x.id, state: "started", turn_id: turnId }); }
     const mine = t;
     this.running.set(chat, mine);
@@ -917,6 +956,14 @@ export class Chats {
       // (a wake is given again by its watch if the log lost it)
       const u = this.ungiven.get(chat);
       if (u?.turn === turnId && !u.failed) { if (ungiven) Object.assign(u, { failed: true, msgs: msgs.filter((x) => !(lost && x.host)) }); else this.ungiven.delete(chat); }
+      // (another host's that its agent wasn't given: it comes again, unless the person stopped it, and before what that host
+      //  sent after it. Where the turn failed, that's in the conversation, with the message)
+      const its = fresh();
+      if (its) {
+        this.fresh.delete(chat);
+        const q = this.queued.get(chat) ?? [], person = ended?.by === "person";
+        if (live() && (unnoted || outcome === "interrupted")) { this.queued.set(chat, q.filter((x) => !x.away || person)); this.drop(l, [...[...its].map((id) => ({ id })), ...(person ? [] : q.filter((x) => x.away))], person ? undefined : unnoted ? "storage" : "stopped"); }
+      }
       if (!live()) return; // (removed while it ran: its folder is aside, nothing more is written)
       if (mine.limited) { try { this.o.onLimited?.(l.meta); } catch {} }
       // (its last event says which messages its agent had; if that couldn't be written, their receipts do)
@@ -1006,7 +1053,7 @@ export class Chats {
     const dropped = this.queued.get(chat) ?? [];
     this.queued.delete(chat);
     const l = this.logs.get(chat);
-    if (l) this.drop(l, dropped);
+    if (l) this.drop(l, dropped, by.by === "person" ? undefined : "stopped");
     const t = this.running.get(chat), waited = !!this.waiting(chat);
     if (!t) return false;
     this.cutOff(chat, by);
@@ -1025,9 +1072,14 @@ export class Chats {
     // (moved aside first: if that fails, the conversation stays, listed and whole, and removing can be tried again)
     const aside = join(this.o.dir, ".removed");
     mkdirSync(aside, { recursive: true, mode: 0o700 });
+    // (…and before that, what its agents had is told to who keeps it: a host killed here still knows it)
+    const had = new Set(this.seen.get(chat)); for (const id of [...(this.queued.get(chat) ?? []).map((m) => m.id), ...(this.fresh.get(chat)?.ids ?? [])]) had.delete(id);
+    this.o.onRemoving?.(chat, had);
     renameSync(l.dir, join(aside, `${chat}-${Date.now()}`));
     this.logs.delete(chat);
     this.seen.delete(chat);
+    this.fell.delete(chat);
+    this.fresh.delete(chat);
     this.begun.delete(chat);
     this.gaveUp.delete(chat);
     this.owed.delete(chat);
@@ -1080,7 +1132,7 @@ export class Chats {
     //  so it can be sent again)
     for (const l of this.logs.values()) this.payOwed(l);
     // (but for a turn that waits for its program: the next start takes it up, and what's queued behind it)
-    for (const chat of this.running.keys()) if (this.waiting(chat)) { this.waiting(chat)!.leave(); this.queued.delete(chat); this.begun.delete(chat); }
+    for (const chat of this.running.keys()) if (this.waiting(chat)) { this.waiting(chat)!.leave(); this.queued.delete(chat); this.begun.delete(chat); this.fresh.delete(chat); }
     // (and what's behind one whose install failed: it waits to be tried again, as after a kill)
     for (const [chat, u] of this.ungiven) if (u.failed) this.queued.delete(chat);
     for (const [chat, q] of this.queued) { const l = this.logs.get(chat); if (l) this.drop(l, q, "stopped"); }

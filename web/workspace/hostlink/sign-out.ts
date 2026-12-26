@@ -1,7 +1,7 @@
 // Signing out forgets this browser's hosts: every host record (the hosts' pinned keys, hosts.ts), this browser's
 // device key (device-key.ts), this browser's copies of the hosts' chats, and every open host connection, in this tab and in this site's other tabs. The next
 // person to sign in on this browser then can't reach those hosts: there's nothing to find them by, and no key they
-// know. (A host still lists the old key until it's removed there, or let go after 90 days unused; nothing can use it.)
+// know. (A host still lists the old key, as signed out if it was connected and so heard of it, until it's removed there; nothing can use it.)
 // - Light: no Noise code, so a page's account menu can import it without loading the host client.
 // - Every connection host-client.ts opens is tracked here while it's open, so forgetHosts closes it.
 // - The other tabs hear it on a BroadcastChannel (and from a mark of its own in the storage, FORGET_MARK, set and
@@ -319,10 +319,11 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
 
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
- *  or can't read what it has; then the person is asked too. */
-export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown }[]) => l.some((x) => !x.from && !x.there));
-/** Whether this browser has any of what all the person's agents share. Null: as above. */
-export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.count(), (n: number) => n > 0);
+ *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
+ *  itself, and says it again.) */
+export const onlyHere = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { from?: unknown; there?: unknown; rec?: { data?: { linked?: unknown } } }[]) => l.some((x) => !x.from && !x.there && !x.rec?.data?.linked));
+/** Whether this browser has any of what all the person's agents share (which hosts work together isn't that). Null: as above. */
+export const copyKept = (): Promise<boolean | null> => ofCopy(false, (s) => s.getAll(), (l: { rec?: { kind?: unknown } }[]) => l.some((x) => x.rec?.kind !== "host"));
 const ofCopy = <R, T>(nothing: T, ask: (s: IDBObjectStore) => IDBRequest<any>, say: (r: R) => T): Promise<T | null> => within(new Promise<T | null>((done) => {
   try {
     const r = indexedDB.open(GLOBAL_DB);

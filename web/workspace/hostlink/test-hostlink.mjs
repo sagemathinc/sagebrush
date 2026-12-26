@@ -756,8 +756,11 @@ dead.stop(true);
     try { await forgetHosts(); } finally { if (had) Object.defineProperty(globalThis, "localStorage", had); else delete globalThis.localStorage; }
     ok([...m.keys()].join() === "mine", "S: a sign-out leaves nothing of the hosts in this browser's storage, words typed early among it", [...m]);
   }
-  // (the record is still usable afterwards here: the stand-in storage and key aren't the page's)
-  const c = await openHost(r0, so);
+  // (the host was told: that key is no way in any more. The stand-in key isn't the page's, so it's there still to try)
+  const old = await openHost(r0, so), out = H.sessions.list();
+  ok(!("client" in old) && out.left.length === 1 && !out.left[0].idle && !out.devices.some((d) => d.key === out.left[0].key), "S: …the host has this browser as signed out, and lets it in no more", [old, out.left]);
+  const anew = { ...opts, device: await deviceKey(memStore()), storage: memStorage() }, r1 = await pairFromLink(readPairing(pairingUrl("https://sagebrush.example", H.pairing().query)).pairing, anew);
+  const c = r1.ok ? await openHost(r1.record, anew) : r1;
   ok("client" in c, "S: …and a connection opened after it is a new one, not closed by it");
   if ("client" in c) c.client.close();
 }

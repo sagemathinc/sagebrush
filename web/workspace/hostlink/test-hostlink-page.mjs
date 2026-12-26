@@ -351,7 +351,7 @@ try {
     //  host refuses it)
     ok((await A.ev(`h.plant(${JSON.stringify(old)})`)) === true, "S-5: the old record put back by hand");
     const again = await A.ev(`h.open()`);
-    ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
+    ok(again?.failed && (await A.ev(`h.publicKey()`)) !== key && H.sessions.list().devices.length === before - 1, "S-5: …can't reach the host: this browser's device key is new, and the host doesn't know it", again);
     await A.ev(`h.forget()`);
     ok(A.errors.length === 0 && T.errors.length === 0, "S-6: no exceptions in either tab through the sign-out", [A.errors, T.errors]);
   }
@@ -376,9 +376,10 @@ try {
     // (somebody else: this tab still open, its link to the host too)
     ok((await A.ev(`h.open()`))?.open === 1, "E-2: a link to the host open in the first person's tab");
     acct = "acct-2";
-    const asks = [], answer = () => asks.splice(0).forEach((f) => f()); meAnswer = async () => { await new Promise((r) => { asks.push(r); }); // (whose hosts, and the site's relay)
+    let held = true;
+    const asks = [], answer = () => { held = false; asks.splice(0).forEach((f) => f()); }; meAnswer = async () => { if (held) await new Promise((r) => { asks.push(r); }); // (whose hosts, and the site's relay; and what's asked once that is known)
       return Response.json({ account_id: acct, name: "Bob", email: "bob@example.com", usage: 0, limits: null }); };
-    const T = await B.tab(), n0 = H.sessions.list().devices.length; await go(T, pairingUrl(site, H.pairing().query));
+    const T = await B.tab(), were = H.sessions.list().devices.map((d) => d.key), n0 = were.length; await go(T, pairingUrl(site, H.pairing().query));
     ok(await seen(T, `!!${YES}`, 5000), "E-2: somebody else opens their own pairing link here, the site's answer on its way: asked");
     await T.ev(`${YES}.click()`);
     await list(T);
@@ -386,7 +387,7 @@ try {
     const wait = await T.ev(`({ lists: [...document.querySelectorAll("dialog.sb-hosts-dlg .sb-hosts-list")].map((x) => x.textContent).join(), items: document.querySelectorAll("dialog.sb-hosts-dlg .arts-item").length })`);
     ok(/Looking/.test(wait.lists) && wait.items === 0 && H.sessions.list().devices.length === n0, "E-2: …until it comes, no host is shown and nothing is paired", wait);
     answer();
-    ok(await seen(T, `h.records().length === 1`, 10_000) && await until(() => H.sessions.list().devices.length === n0 + 1, 5000) && (await T.ev(`h.publicKey()`)) !== key, "E-2: …then the first person's hosts and key are gone, and the new person's pairing goes on, with a key of its own", await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
+    ok(await seen(T, `h.records().length === 1`, 10_000) && await until(() => { const l = H.sessions.list().devices; return l.length === n0 && l.some((d) => !were.includes(d.key)); }, 5000) && (await T.ev(`h.publicKey()`)) !== key, "E-2: …then the first person's hosts and key are gone, and the new person's pairing goes on, with a key of its own", await T.ev(`document.querySelector("dialog.sb-hosts-dlg .sb-hosts-msg")?.textContent`));
     ok(await seen(A, `h.ended()[0]?.reason === "signed out"`, 5000), "E-2: …and the first person's open link is closed in their tab", await A.ev(`h.ended()`));
     ok(await seen(T, `localStorage.getItem("sb-hosts-owner") === "acct-2"`, 5000), "E-2: …the hosts here are the second person's now", await owner(T));
     ok(await seen(T, `document.querySelectorAll("dialog.sb-hosts-dlg[open] .arts-item").length <= 1`, 5000) && T.errors.length === 0, "E-2: no exceptions", T.errors);
@@ -941,7 +942,8 @@ try {
       ok(r.first?.answered && r.first.at >= 700, `P-10: …(${with_}) and nothing said before it answered`, r);
       await P.ev(`h.forget()`);
       const n = await P.ev(`o.forgetOne(${args}, null)`);
-      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.$/.test(n.said) && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      ok(n.told && /^Forgot lab box here\..* The copies of its chats here go when the Agents page is next opened\.( Your other hosts may still work with it: .*)?$/.test(n.said) && / Your other hosts may still/.test(n.said) === !other && n.left.includes(one.id) && n.first?.at >= 2900, `P-10: …(${with_}) without an answer: said all the same, after 3 s, and when they go`, n);
+      // (the other hosts: this page has no copy of their records to say it in. The second time round it's the classic UI, which has none ever)
       // (and so they do, in the classic UI; in the next one the hosts' own page sees to it (test-host-chats))
       await go(P, site + "/agents/?ui=classic");
       ok(await until(async () => (await P.ev(`o.copies()`)).join() === stays, 5000), `P-10: …(${with_}) the classic page opened next: they're gone, and only they`, await P.ev(`o.copies()`));
@@ -1031,6 +1033,9 @@ try {
   {
     const { query, code } = H.pairing();
     const link = (relay) => { const q = new URLSearchParams(query); q.set("relay", relay); return `${site}/agents/#${q}`; };
+    // (the tabs of before are closed: each asks who is signed in, too)
+    const closeAll = async () => { for (const t of (await B.send("Target.getTargets")).targetInfos) if (t.type === "page" && t.url.startsWith(site)) await B.send("Target.closeTarget", { targetId: t.targetId }); };
+    await closeAll();
     const own = `${site.replace("http:", "ws:")}/relay`;
     const says = (body) => async () => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
     // (the page's account menu asks the site once as the page opens: not counted. Pair takes the answer of a question
@@ -1117,7 +1122,10 @@ try {
     }
     // (Pair on such a link, and while the site is asked: a sign-out in another tab, or Cancel)
     for (const how of ["a sign-out in another tab", "Cancel"]) {
+      await closeAll();
       const A = await B.tab(); await go(A, site + "/agents/"); await A.ev(`h.forget()`);
+      // (what it asks after that, 1.5 s later, isn't counted here)
+      await new Promise((r) => setTimeout(r, 1700)); await A.until(`!h.asking()`, 5000);
       meAnswer = says({ relay: "self" });
       const T = await open(own);
       let go2, first = true; meAnswer = async () => { if (first) { first = false; return says({ relay: "self" })(); } await new Promise((r) => { go2 = r; }); return says({ relay: "self" })(); };

@@ -10,7 +10,10 @@
 //     fingerprint or a late one is refused, and so is one from any device but the one that asked.
 //   - Removing (device.remove): the key is forgotten and refused from then on (a removed key never pairs or is added
 //     again: that device makes a new key); its live connections are ended at once (transport.ts, on `onChange`).
-//   - An idle limit: a device unused for deviceIdleMs is let go (it pairs again); each device's last use is kept.
+//   - Leaving (device.leave): a browser that is signed out says so itself. It has no way in from then on, and stays in the
+//     list, as signed out, until it's removed: what it had signed is still the person's (peers/peers.ts), and a removal
+//     takes that back.
+//   - An idle limit: a device unused for deviceIdleMs is let go the same way (it pairs again); each device's last use is kept.
 //   - At most maxDevices: then pairing and adding are refused, saying why (never by forgetting another device).
 //   - Every operation first lets go of idle devices and expired requests (prune), so what each answers is what
 //     list() would show at that moment; and a change is in memory only once its file is written (commit): a write
@@ -24,11 +27,13 @@ import { readState, writeState, type StateFormat } from "./state-file.ts";
 import { b32lower, unb64u } from "./relay/wire.ts";
 import { CLIENT_KINDS, type ClientKind } from "./verbs.ts";
 
-export type Device = { key: string; kind: ClientKind; name: string; via: "pair" | "device"; added: number; lastUsed: number; addedBy?: string; /** its signing key (verbs/global.ts), once it said it: what it signs is the person's */ signer?: string };
-type SessionsFile = { devices: Device[]; removed: string[] };
+export type Device = { key: string; kind: ClientKind; name: string; via: "pair" | "device"; added: number; lastUsed: number; addedBy?: string; /** its signing key (verbs/global.ts), once it said it: what it signs is the person's */ signer?: string; /** those it had before that one */ before?: string[] };
+/** One with no way in any more, that nobody removed: since when, and whether it was let go as idle. */
+export type Left = Device & { left: number; idle?: true };
+type SessionsFile = { devices: Device[]; removed: string[]; left?: Left[]; /** every signing key a device here has had */ signed?: string[] };
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/, SIGNER_RE = /^B[A-Za-z0-9_-]{86}$/;
-const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer)));
+const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer))) && (d.before === undefined || (Array.isArray(d.before) && d.before.every((k: unknown) => typeof k === "string" && SIGNER_RE.test(k))));
 
 export const SESSIONS: StateFormat<SessionsFile> = {
   name: "sessions",
@@ -47,6 +52,8 @@ export const SESSIONS: StateFormat<SessionsFile> = {
     const f = d as SessionsFile;
     if (!Array.isArray(f?.devices) || !f.devices.every(isDevice)) throw new Error("devices: a list of devices");
     if (!Array.isArray(f.removed) || !f.removed.every((k) => KEY_RE.test(k))) throw new Error("removed: a list of keys");
+    if (f.left !== undefined && (!Array.isArray(f.left) || !f.left.every((d) => isDevice(d) && Number.isSafeInteger(d.left)))) throw new Error("left: a list of devices");
+    if (f.signed !== undefined && (!Array.isArray(f.signed) || !f.signed.every((k) => SIGNER_RE.test(k)))) throw new Error("signed: a list of signing keys");
     return f;
   },
 };
@@ -63,7 +70,7 @@ const normFp = (s: string) => s.toUpperCase().replace(/[^A-Z2-7]/g, "");
 
 export type Refusal = "unknown" | "no-code" | "bad-code" | "locked" | "expired" | "removed" | "full" | "kind";
 export type HelloOutcome = { ok: true; device: Device; paired: "new" | "known" } | { ok: false; reason: Refusal; message: string; fingerprint?: string };
-export type SessionEvent = { type: "added"; device: Device } | { type: "removed"; key: string } | { type: "locked" };
+export type SessionEvent = { type: "added"; device: Device } | { type: "removed" | "left"; key: string } | { type: "locked" };
 
 export type SessionsOptions = {
   path: string;
@@ -95,6 +102,8 @@ export class Sessions {
   private f: SessionsFile;
   private devices = new Map<string, Device>();
   private removed: Set<string>;
+  private left = new Map<string, Left>();
+  private signed: string[] = [];
   private saved = new Map<string, number>(); // (each device's lastUsed as last written)
   private code: { hash: Buffer; expires: number } | null = null;
   private wrong = 0;
@@ -108,15 +117,19 @@ export class Sessions {
     this.f = readState(o.path, SESSIONS);
     for (const d of this.f.devices) { this.devices.set(d.key, d); this.saved.set(d.key, d.lastUsed); }
     this.removed = new Set(this.f.removed);
+    for (const d of this.f.left ?? []) this.left.set(d.key, d);
+    // (a file from before that list was: those its devices have now, and had)
+    this.signed = [...new Set([...(this.f.signed ?? []), ...[...this.f.devices, ...(this.f.left ?? [])].flatMap((d) => [...(d.before ?? []), ...(d.signer ? [d.signer] : [])])])];
   }
 
   private now() { return this.o.now(); }
-  /** Write the next devices and removed keys, and only then take them as this host's (a failed write throws, and
-   *  nothing changes in memory). */
-  private commit(devices: Map<string, Device>, removed: Set<string>) {
-    const f = { devices: [...devices.values()].map((d) => ({ ...d })), removed: [...removed].slice(-DEFAULTS.maxRemembered) };
+  /** Write the next devices, those that left and the removed keys, and only then take them as this host's (a failed write
+   *  throws, and nothing changes in memory). */
+  private commit(devices: Map<string, Device>, removed: Set<string>, left = this.left) {
+    const signed = new Set(this.signed); for (const d of devices.values()) if (d.signer) signed.add(d.signer);
+    const f = { devices: [...devices.values()].map((d) => ({ ...d })), removed: [...removed].slice(-DEFAULTS.maxRemembered), left: [...left.values()].slice(-DEFAULTS.maxRemembered), signed: [...signed].slice(-DEFAULTS.maxRemembered) };
     writeState(this.o.path, SESSIONS, f);
-    this.f = f; this.devices = devices; this.removed = new Set(f.removed);
+    this.f = f; this.devices = devices; this.removed = new Set(f.removed); this.left = new Map(f.left.map((d) => [d.key, d])); this.signed = f.signed;
     for (const d of f.devices) this.saved.set(d.key, d.lastUsed);
   }
   private save() { this.commit(this.devices, this.removed); }
@@ -172,7 +185,7 @@ export class Sessions {
     if (this.devices.size >= this.o.maxDevices) return no("full");
     const now = this.now();
     const dev: Device = { key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now };
-    this.commit(new Map(this.devices).set(key, dev), this.removed);
+    this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key));
     this.code = null;
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
@@ -194,10 +207,25 @@ export class Sessions {
     const d = this.devices.get(key)!;
     if (d.signer === signer) return false;
     if (!SIGNER_RE.test(signer)) throw new DeviceError("a signing key is 65 bytes, base64url");
-    this.commit(new Map(this.devices).set(key, { ...d, signer }), this.removed);
+    this.commit(new Map(this.devices).set(key, { ...d, signer, ...(d.signer ? { before: [...(d.before ?? []), d.signer].slice(-8) } : {}) }), this.removed);
     return true;
   }
   signers(): string[] { this.prune(); return [...this.devices.values()].flatMap((d) => (d.signer ? [d.signer] : [])); }
+  /** …and those that no device here signs with any more, though nobody removed it: it left, or has a newer key. */
+  signersLeft(): string[] { this.prune(); return [...[...this.left.values()].flatMap((d) => (d.signer ? [d.signer] : [])), ...[...this.devices.values(), ...this.left.values()].flatMap((d) => d.before ?? [])]; }
+  /** …and every one there has been, removed or not. */
+  signersEver(): string[] { return this.signed; }
+  /** Whether a key is, or was, a device's here. */
+  knows(key: string): boolean { return this.devices.has(key) || this.left.has(key) || this.removed.has(key); }
+
+  /** A device says that it's signed out: no way in from now on, and it stays in the list. */
+  leave(key: string): void {
+    this.mustBe(key);
+    const devices = new Map(this.devices), d = devices.get(key)!; devices.delete(key);
+    this.commit(devices, this.removed, this.without(key).set(key, { ...d, left: this.now() }));
+    this.emit({ type: "left", key });
+  }
+  private without(key: string) { const l = new Map(this.left); l.delete(key); return l; }
 
   // ---- device.add's two steps, device.remove, device.list (verbs/device.ts); `by` is the calling device's key
 
@@ -228,30 +256,31 @@ export class Sessions {
     if (this.devices.size >= this.o.maxDevices) throw new DeviceError(MSG.full);
     const now = this.now();
     const dev: Device = { key, kind: p.kind, name: p.name, via: "device", added: now, lastUsed: now, addedBy: fingerprint(by) };
-    this.commit(new Map(this.devices).set(key, dev), this.removed);
+    this.commit(new Map(this.devices).set(key, dev), this.removed, this.without(key));
     this.pending.delete(key);
     this.emit({ type: "added", device: dev });
     return dev;
   }
 
-  /** Forget a device and refuse its key from then on. True if it was one of this host's (or waiting to be added). */
+  /** Forget a device and refuse its key from then on. True if it was one of this host's (or had left, or waited to be added). */
   remove(by: string, key: string): boolean { this.mustBe(by); return this.removeHere(key); }
   /** …asked for on the host itself (release/browsers.ts), where no device needs to be left that could ask. */
   removeHere(key: string): boolean {
     if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
-    const was = this.devices.has(key) || this.pending.has(key);
+    const was = this.devices.has(key) || this.left.has(key) || this.pending.has(key);
     const devices = new Map(this.devices); devices.delete(key);
     const removed = new Set(this.removed); removed.delete(key); removed.add(key);
-    this.commit(devices, removed);
+    this.commit(devices, removed, this.without(key));
     this.pending.delete(key);
     this.emit({ type: "removed", key });
     return was;
   }
 
-  list(): { devices: (Device & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {
+  list(): { devices: (Device & { fingerprint: string })[]; left: (Left & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {
     this.prune();
     return {
       devices: [...this.devices.values()].map((d) => ({ ...d, fingerprint: fingerprint(d.key) })),
+      left: [...this.left.values()].map((d) => ({ ...d, fingerprint: fingerprint(d.key) })),
       waiting: [...this.pending].map(([key, p]) => ({ key, fingerprint: p.fingerprint, name: p.name, kind: p.kind, expires: p.expires })),
     };
   }
@@ -264,7 +293,7 @@ export class Sessions {
     const now = this.now();
     for (const [k, p] of this.pending) if (now > p.expires) this.pending.delete(k);
     let gone = false;
-    for (const [k, d] of this.devices) if (this.idle(d)) { this.devices.delete(k); gone = true; }
+    for (const [k, d] of this.devices) if (this.idle(d)) { this.devices.delete(k); this.left.set(k, { ...d, left: now, idle: true }); gone = true; }
     if (gone) { try { this.save(); } catch {} }
   }
 }

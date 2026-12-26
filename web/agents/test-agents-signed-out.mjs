@@ -363,6 +363,11 @@ try {
   who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
   who = "acct-2"; await N.go("&home"); await memory(N); await sleep(2000);
   ok(!(await N.ev(WORDS)) && await count(N) === 0, "another account signs in: never shown to it, and deleted", [await count(N)]);
+  // (which hosts work together is kept with them, and is no note or post)
+  const plant = (kind) => N.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result, t = d.transaction("records", "readwrite"); t.objectStore("records").put({ id: "planted", rec: { id: "planted", kind: ${JSON.stringify(kind)}, data: { linked: false } } }); t.oncomplete = () => { d.close(); r(true); }; t.onabort = () => { d.close(); r(false); }; }; q.onerror = () => r(false); })`);
+  who = null; await N.look(); await seen(N, `document.querySelector("#side-memory").hidden`, 8000);
+  const saw = []; for (const kind of ["host", "note"]) { const put = await plant(kind); await N.go("&home"); saw.push([put, await seen(N, TOLD, kind === "note" ? 5000 : 2000)]); }
+  ok(saw.join("|") === "true,false|true,true", "signed out, and only the word that a host works with the others is kept: nothing is said of notes; with a note it is", saw);
   // (a page that stays, and another tab in which somebody else signs in, whose turn to delete what was the last one's comes
   //  seconds after it has said so: another page has the turn)
   who = "acct-1"; await note();

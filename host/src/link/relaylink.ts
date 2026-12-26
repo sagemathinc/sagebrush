@@ -4,6 +4,7 @@
 // no good at another; its sign-in token goes with the registration (the relay's admission), and only over TLS or to
 // this machine (tokenGoesSafely).
 import { DEFAULTS } from "../defaults.ts";
+import { theirLine } from "../memory/read.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
 import { paced, READS } from "../relay/paced.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
@@ -48,6 +49,8 @@ export type RelayLinkOptions = {
   log: (s: string) => void;
   /** a pipe opened: its raw socket; answer with what to do with its messages and its close */
   accept(raw: RawSock): { message(m: string | Uint8Array): void; closed(): void };
+  /** it's connected to the relay (again) */
+  onUp?(): void;
   /** pipes at once (the relay has its own limit per id too) */
   maxPipes?: number;
 };
@@ -99,19 +102,19 @@ export function relayLink(o: RelayLinkOptions) {
         let m: any; try { m = JSON.parse(String(e.data)); } catch { return; }
         if (m?.t === "challenge" && typeof m.nonce === "string" && !up)
           ws.send(JSON.stringify({ t: "register", pub: b64u(keys.signPub), sig: keys.sign(registerText(origin, m.nonce)), ...(o.token ? { token: o.token } : {}) }));
-        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); }
+        else if (m?.t === "ok" && m.id === keys.id) { up = true; state = "up"; backoff = 1000; o.log(`connected to the relay at ${origin} as ${keys.id}`); o.onUp?.(); }
         else if (m?.t === "open" && up && typeof m.pipe === "string" && PIPE_RE.test(m.pipe)) pipe(m.pipe);
       };
       const c = await closed;
       if (control === ws) control = null;
-      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + c.reason : ""}); reconnecting`);
+      if (up) o.log(`the relay connection closed (${c.code}${c.reason ? " " + theirLine(c.reason) : ""}); reconnecting`);
       up = false;
       if (stopped) break;
       // (another process registered this same host: it wins, and this one stops trying)
       if (c.code === 4409) { state = "replaced"; o.log("another process registered this host at the relay: this one stopped using it"); return; }
       if (c.code === 4403) { state = "not admitted"; o.log("the relay didn't admit this host: sign in (its token), then it tries again"); backoff = Math.max(backoff, 30_000); }
       // (said by the relay itself: too many hosts with this token)
-      else if (c.code === 4429) { state = "refused"; o.log(`the relay refused this host: ${c.reason || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
+      else if (c.code === 4429) { state = "refused"; o.log(`the relay refused this host: ${theirLine(c.reason) || "too many hosts"}`); backoff = Math.max(backoff, 30_000); }
       else if (c.code === 4401) { state = "refused"; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)

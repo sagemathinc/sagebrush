@@ -11,7 +11,7 @@ import { everywhere } from "../../../host/src/global/everywhere";
 import { boardOf, CLAIM_MS, type GBy, type GPost, type GThread, type Kept, type PostData } from "../../../host/src/global/records";
 import type { R } from "../../../host/src/memory/read";
 import { hasCredential } from "../../../host/src/secrets";
-import type { Peer, Reply } from "./carry";
+import type { Peer, Reply } from "../../../host/src/global/carry";
 import type { Copy } from "./copy";
 import type { Notes } from "./notes";
 import type { Out } from "./tools";
