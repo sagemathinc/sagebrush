@@ -1220,6 +1220,26 @@ try {
     await closeTab(p);
   }
 
+  // ---- 64. the account's room in Cloud is used up, or nearly: said, and it goes on by itself once there is some
+  {
+    const p = await newTab("mf-64");
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-64" }))`); await trySend(p);
+    await p.ev(`(() => { const f = window.fetch; window.room = null; window.fetch = async (u, o) => {
+      if (!/\\/pushes$/.test(String(u?.url ?? u)) || !window.room) return f(u, o);
+      if (window.room === "none") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: 50e9 } } }), { status: 507 });
+      const r = await f(u, o);
+      return new Response(JSON.stringify({ ...(await r.json()), stored: 43e9, stored_max: 50e9 }), { status: r.status });
+    }; })()`);
+    await p.ev(`(window.room = "none", put("/full-64.txt", "waits"))`);
+    await quiet(p.until(`view().state === "error"`, 20000));
+    const v = await p.ev(`view()`);
+    ok(v.state === "error" && v.pending === 1 && /the 50 GB this account has in Cloud are used up: what changes here stays here\. Nothing was lost/.test(v.line) && /1 change waiting to sync/.test(v.line) && !/couldn't sync/.test(v.line), "64: no room in Cloud: said, with what waits", v);
+    await p.ev(`(window.room = "some", true)`); await trySend(p); await trySend(a);
+    const w = await p.ev(`view()`);
+    ok(w.state === "saved" && w.pending === 0 && /saved · Cloud is 86 % full/.test(w.line) && (await a.ev(`get("/full-64.txt")`)) === "waits", "64: …with room again it goes up; and nearly full is said", w);
+    await closeTab(p);
+  }
+
   // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
   // bytes, and only once no sync runs in any tab
   {
