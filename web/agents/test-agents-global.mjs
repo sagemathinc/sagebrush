@@ -177,8 +177,11 @@ try {
     const there = H1.board.list(S, ["done"]).length;
     await soon(() => H2.board.list(S, ["done"]).length === there - 1);
     await mouse("#side-board"); await seen(`!!document.querySelector("#board-page .b-chips")`);
-    await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
-    await mouse(`${B}[data-t=done]`);
+    // (the list is drawn anew as more of them come: pressed again where a press found another button's place, or none)
+    for (let i = 0; i < 10 && !(await seen(`/^Done/.test(document.querySelector("#board-page .b-chips [aria-pressed=true]")?.textContent ?? "")`, 500)); i++) {
+      await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
+      await mouse(`${B}[data-t=done]`);
+    }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
     await mouse(`${B}.b-more`);
     ok("G-older-more", await seen(`[...document.querySelectorAll("#board-page")][0].innerText.match(/Chore \\d+/g)?.length >= 60 && !document.querySelector("#board-page .b-more")`, 10000), "…and Show older ones gets to the end", ((await bt()).match(/Chore \d+/g) ?? []).length);
