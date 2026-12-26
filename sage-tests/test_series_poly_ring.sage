@@ -54,7 +54,7 @@ for O1 in (QuadraticField(-1, 'i').ring_of_integers(), ZZ):
 
 # A coefficient O(x^n) above the degree isn't printed, but stays: a later sum shows it.
 for A in (QQ, GF(7)):
-    t = A[['x']].gen(); y = A['x']['y'].gen(); R = A[['x']]['y']; Y = R.gen(); w = O(t^2)
+    S = A[['x']]; t = S.gen(); y = A['x']['y'].gen(); R = S['y']; Y = R.gen(); w = O(t^2)
     for f in (lambda: y + w*y, lambda: R([1, w]) + Y, lambda: R(1)*w + 1, lambda: R(t) - R(t + O(t^3)) + 1, lambda: (Y*(1 + w) - Y).list(), lambda: (w*y).list(), lambda: y*w + y,
               lambda: R([1, w]).degree(), lambda: R([1, w]).list(), lambda: R([1, w]).leading_coefficient(), lambda: R([1, w]).coefficients(), lambda: R([1, w]).dict(), lambda: ZZ(R([1, w]) == 1), lambda: ZZ(R([w]) == 0),
               lambda: ZZ(R([w, w]).is_zero()), lambda: R([w, w]).degree(), lambda: (R([1, w]) - 1).list(), lambda: R([w])*2 + 3, lambda: R([1, w])/2 + Y, lambda: R([1, w])/t + Y, lambda: R([1, w]).reverse(),
@@ -75,3 +75,8 @@ for g in (f, f^2, 2*f, (1 + t)*f, f + 1, (f + 1)*f, t*Y + 1, (t*Y + 1)*f, Y^2 - 
     print(show(lambda: f.gcd(g)), show(lambda: g.gcd(f)), show(lambda: (t*Y + 1).gcd(g)))
 for v in (vector([Y, 1]), vector([Y/(Y + 1), t]), Y, t*Y + 1, 1/f):
     print([show(e) for e in (lambda: v(3), lambda: v(3, 4), lambda: v(3, 4, 5), lambda: v(3, y=4), lambda: v(3, x=0), lambda: v(y=3), lambda: v(y=3, x=0), lambda: v(z=2), lambda: v(y=3, z=2))])
+
+# A discriminant whose derivative is 0.
+for S in (GF(2)[['x']], GF(3)[['x']], LaurentSeriesRing(GF(2), 'x'), GF(2)['x'], GF(3)['x'].fraction_field()):
+    t = S.gen(); Y = S['y'].gen()
+    print([show(lambda: f.discriminant()) for f in (Y^2 + t, Y^3 + t, Y^6 + t, Y^4 + t*Y^2 + 1, t*Y^2 + 1, Y^2 + Y + t)])

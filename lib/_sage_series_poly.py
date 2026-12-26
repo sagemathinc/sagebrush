@@ -782,12 +782,20 @@ class _SeriesPolynomial(_TowerPolynomial):
         return a._ring._base(_det([[zero] * i + p._c[::-1] + [zero] * (m + n - len(p._c) - i) for p, k in ((a, n), (b, m)) for i in range(k)]))
 
     def discriminant(self):
-        """The discriminant, without a division by the leading coefficient."""
+        """The discriminant, without a division by the leading coefficient.
+
+        EXAMPLES::
+
+            sage: t = GF(2)[['x']].gen(); Y = GF(2)[['x']]['y'].gen(); (Y^2 + t).discriminant(), (Y^3 + t).discriminant()
+            (0, x^2)
+        """
         S, n = self._ring._base, self._n - 1
         if n < 1:
             return S(0) if self else self._ring(0)
-        if _exact(self) is not None:
-            return S(_exact(self).discriminant())
+        f = _exact(self)
+        if f is not None:
+            # (derivative 0: Sage's 0 over power series, its ValueError over Laurent series)
+            return S(f.discriminant()) if S._laurent or f.derivative() else S(0)
         _admit((2 * n) ** 4, "The discriminant of a polynomial")
         zero, f = S(0), self._c[:self._n][::-1]
         g = [c * (n - i) for i, c in enumerate(f[:-1])]
