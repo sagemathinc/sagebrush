@@ -25,10 +25,12 @@ Whatever is gone, or on a computer that's off, still shows its lines and says so
 
 **Agents.** They're told nothing of either: no tool, nothing in what they start with, and `memory_search` doesn't look there. **That is not a lock.** On your computers these records are plain files, as your notes are, and an agent that runs commands as you could read them.
 
-**Not in the first version:** notes on a bookmark, sharing, places inside a PDF or a text file, the classic page.
+**Not in the first version:** folders, notes on a bookmark, sharing, places inside a PDF or a text file, the classic page.
 
 **Built in this order:** the record kinds; messages and chats, and the page; files and whiteboards; cells; History.
 
 **Decided by the person** (Dec 26): history is of all their devices, with a setting to show only this one, "just like web browsers like chrome do. And recent shouldn't be too recent": taken to mean that it goes back far.
 
-**Still asked:** (1) one list, or folders too; (2) whether an agent you ask may search your bookmarks.
+Bookmarks are one list, with no folders.
+
+**Still asked:** whether an agent you ask may search your bookmarks. The first version has no tool for it either way.
