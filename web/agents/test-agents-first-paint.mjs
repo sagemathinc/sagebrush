@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,6 +50,10 @@ try {
         const { requestId, request } = m.params;
         if (/\/agents(-[0-9a-f]+)?\.js/.test(request.url)) { if (T.hold) T.held.push(requestId); else void T.send("Fetch.continueRequest", { requestId }); return; }
         if (/sagebrush-math\.js/.test(request.url)) { await sleep(T.mathWait); void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (m.params.resourceType === "Document") {
+          const body = T.page(await (await fetch(request.url)).text());
+          return void T.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }], body: Buffer.from(body).toString("base64") });
+        }
         // (the site's accounts: who is signed in, as T.me says; nobody asked for: 404, as a site without them)
         await sleep(T.meWait);
         const signOut = /logout/.test(request.url);
@@ -66,7 +71,7 @@ try {
     T.click = async (sel) => { const p = await T.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
     T.close = () => fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).then(() => cdp.close());
     await T.send("Runtime.enable");
-    await T.send("Page.enable");
+    await T.send("Page.enable"); await plainBox(T.send);
     await T.send("Network.enable");
     await T.send("Network.setCacheDisabled", { cacheDisabled: true });
     await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
@@ -83,7 +88,7 @@ try {
     const look = () => { requestAnimationFrame(look); if (!document.body || !document.querySelector("#first-note") || F.length > 900) return;
       const log = document.querySelector("#log"), R = log.getBoundingClientRect(), msgs = [...log.querySelectorAll(":scope > .user, :scope > .turn")].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > R.top && r.top < R.bottom; });
       F.push({ t: Math.round(performance.now()), first: !!document.querySelector("#first-box"), words: document.body.innerText, bars: !!box(document.querySelector("#first-log")),
-        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")) },
+        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")), start: [...document.querySelectorAll("#home > *, #home .start > *")].map((e) => [(e.id || e.textContent).slice(0, 20), box(e)]).filter((x) => x[1]) },
         rows: [...document.querySelectorAll("#threads > *")].map((e) => [(e.querySelector(".thread, .thost-name") ?? e).textContent.replace("\\u200b", ""), ...box(e) ?? []]),
         msgs: msgs.map((e) => [e.className, e.textContent.replace(/\\s+/g, " ").slice(0, 30), ...box(e)]),
         lines: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll(".msg > *")].map((x) => [x.tagName, ...box(x) ?? []])) }); };
@@ -239,6 +244,32 @@ try {
     ok("FP-other", early.length > 3 && early.every((f) => f.rows.length === 6 && !f.msgs.length && f.bars && !WRONG.test(f.words) && !/Gamma chat.*in|Question/.test(f.words)) && still(fr, (f) => f.rows).same && fr.at(-1).msgs.length > 0, "another chat's address: the chat list, and grey bars for the chat", { early: early.length, f: early[0]?.rows, msgs: early[0]?.msgs, bars: early[0]?.bars });
     const h = await reload(A, { path: "/agents/?home&ui=next" }), he = h.filter((f) => f.first || !f.at.who);
     ok("FP-home", he.length > 3 && h.every((f) => !f.at.top && !f.msgs.length) && still(h, (f) => f.rows.map((r) => r.slice(0, 5))).same, "Home: no chat in any frame", still(h, (f) => f.rows).was);
+    const hs = still(h, (f) => f.at.start);
+    ok("FP-home-start", he.length > 3 && h[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && hs.same, "…and its buttons are all there from the first frame, where they stay", hs.was);
+    // (a first visit, and one with "Add a host" there)
+    await seed(A, [], {});
+    const v = await reload(A, { path: "/agents/?ui=next" }), vs = still(v, (f) => f.at.start);
+    ok("FP-home-visit", v.length > 3 && v[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && vs.same, "a first visit: the same", vs.was);
+    await seed(A, [], { "sb-hosts-preview": "1" });
+    const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
+    ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Add a host among them, where the page offers it", ws.was);
+    // (a build that names this site's installer has it written into the page: web/build.ts)
+    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
+    let built = "";
+    A.page = (html) => html.replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
+    await seed(A, [], {});
+    await A.send("Fetch.enable", { patterns: [...kept, { urlPattern: "*/agents/?ui=next", resourceType: "Document" }] });
+    const x = await reload(A, { path: "/agents/?ui=next" });
+    await A.send("Fetch.enable", { patterns: kept });
+    ok("FP-home-site", x[0].at.start.some((e) => e[0] === "sb-hosts-home") && !v[0].at.start.some((e) => e[0] === "sb-hosts-home"), "…or where the build says the site has a host's installer, and nowhere else", { built, was: x[0].at.start.map((e) => e[0]) });
+    // (a build without the 3D view says so in the page: its buttons never shown before the page's script is there)
+    let had3d = null;
+    A.page = (html) => html.replace(/(<section id="home" data-3d=")([^"]*)"/, (_, a, sites) => { had3d = sites; return `${a}"`; });
+    await seed(A, [], {});
+    await A.send("Fetch.enable", { patterns: [...kept, { urlPattern: "*/agents/?ui=next", resourceType: "Document" }] });
+    const y = await reload(A, { path: "/agents/?ui=next" }), ye = y.filter((f) => f.first);
+    await A.send("Fetch.enable", { patterns: kept });
+    ok("FP-home-flat", had3d === "*" && ye.length > 3 && ye.every((f) => f.at.start.length > 2 && !f.at.start.some((e) => /3D/.test(e[0]))), "…and where the build has no 3D view, neither of its buttons while the page starts", { had3d, n: ye.length, was: ye[0]?.at.start.map((e) => e[0]) });
     await A.go(URL_("gamma"), REAL); await sleep(1500);
     await seed(A, CHATS, { ...WIDE, "sb-ui": "next" });
     const n = await reload(A, { path: URL_("gamma"), wait: 2500 }), ne = n.filter((f) => f.first);

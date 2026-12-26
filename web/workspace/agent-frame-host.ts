@@ -239,7 +239,9 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const w = o.frame.contentWindow;
     if (!w || e.source !== w || e.origin !== o.origin) return;
     if (oneKey(e.data) !== "hello" || !keysAre(e.data.hello, ["v"]) || e.data.hello.v !== FRAME_PROTOCOL) return;
-    // (the frame loaded again: what ran in the one before is gone)
+    // (the frame loaded again: what ran in the one before is gone, and so is what still waited for it, a turn ended here or
+    //  a word to one: this frame is never given those, only a terminal asked for)
+    if (port) pending.push(...pending.splice(0).filter((m) => !["turn", "steer"].includes(oneKey(m)!)));
     if (port) { steerless(); if (turns.size) { endAll("Linux in this tab restarted; this turn stopped."); o.lost?.(); } try { port.close?.(); } catch {} port = null; }
     const ch = o.channel?.() ?? (new MessageChannel() as unknown as ChannelLike);
     const mine = ch.port1;

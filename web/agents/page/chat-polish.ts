@@ -21,7 +21,7 @@ import { addMarker } from "./sidebar";
 import { chatMemory, setChatMemory } from "./global";
 import { copyPlaces } from "./may-use";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
-import { uiNext } from "./ui-flag";
+import { DEMO, uiNext } from "./ui-flag";
 
 /** Once, as the page starts (the next UI): the copy button over code blocks, and long ones folded. */
 export function mountChatPolish() {
@@ -114,7 +114,7 @@ const settingsWords = (t: Thread): string => {
   return "";
 };
 const agentWords = (t: Thread): string =>
-  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : ranHere(t) ? `${ranHere(t)} in your browser` : "The scripted preview");
+  pageAgent?.label(t.id) ?? (LINUX_PROTO && linuxOf(t.id) ? `${linuxOf(t.id)!.short} in your browser` : session.marked(t) ? `${agentName()} on your computer` : ranHere(t) ? `${ranHere(t)} in your browser` : DEMO ? "The scripted preview" : "None yet");
 
 /** A chat's ⋯ ▸ Clone…: the dialog, then the clone shown. */
 export async function cloneChat(t: Thread) {

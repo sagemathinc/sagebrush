@@ -28,6 +28,7 @@
     "web/agents/global/index.ts",
     "web/agents/fleet/page.ts",
     "web/agents/fleet/host-session.ts",
-    "web/notebook/remote-terminal-view.ts"
+    "web/notebook/remote-terminal-view.ts",
+    "web/notebook/md-editor.ts"
   ]
 }
