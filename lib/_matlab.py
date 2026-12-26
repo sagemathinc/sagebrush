@@ -2440,6 +2440,7 @@ class ValueObj:
     equal = None  # equal(other, nan_equal): isequal, isequaln
     brief = None  # brief(in_cell): v in a cell or a structure
     methods = ()  # the built-ins that v.name(args) calls
+    nameless = False  # the display is the blocks alone, without the variable's name
 
     def stored(self, name):
         """whether v.name is a value although a method has the name (a column named so)"""
@@ -6235,7 +6236,7 @@ def display(name, v, ctx=None):
             if loose:
                 _write("\n")
             return
-    if name is None and not _is_nd(v):
+    if (name is None or isinstance(v, ValueObj) and v.nameless) and not _is_nd(v):
         head, body, _ = _blocks(v)
         loose = _format["spacing"] == "loose" and not _doc_layout()
         _write(("\n\n" if loose else "\n").join(head + body) + ("\n\n" if loose else "\n"))
