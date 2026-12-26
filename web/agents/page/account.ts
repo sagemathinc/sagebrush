@@ -3,7 +3,7 @@
 // has no accounts. The control itself is the notebook page's and the board's (web/workspace/account.ts), in its side
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
-import { myBrowsers, setAccount } from "./my-files";
+import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { watchSignedOut } from "./signed-out";
 
 let mounted = false, signedInName: string | null = null;
@@ -18,13 +18,16 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   let wait = RETRY_MS;
   let now: { destroy(): void } | null = null;
   const read = () => {
-    const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers }));
+    const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers });
+    const off = onMyFiles(() => m.look(browsersLook()));
+    m.look(browsersLook());
+    now = { destroy: () => { off(); m.destroy(); } };
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id, a.email);
       if (a.state !== "none") return;
       let t: ReturnType<typeof setTimeout> | null = null;
-      const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); m.destroy(); read(); };
+      const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); off(); m.destroy(); read(); };
       addEventListener("online", again);
       t = setTimeout(again, wait);
       wait = Math.min(wait * 2, RETRY_MAX_MS);

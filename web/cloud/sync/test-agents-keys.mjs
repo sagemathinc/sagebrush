@@ -3,6 +3,8 @@
 // its own profile and session) against the real /api/cloud/v1 and key chain in Miniflare:
 //   - the first browser: set up without a question, its recovery sheet once, then "saved"; neither the code nor a secret key in
 //     this browser's storage or on a channel, and no passphrase's key made;
+//     the code's last characters typed back; what the list of browsers says there is if this one is lost, the code checked,
+//     and the dot that says when to look;
 //   - its second tab: what is chosen there while the first asks something says where to answer;
 //   - a second one: nothing is answered before Show code; wrong digits add nothing; the right ones, typed in the first and
 //     confirmed in the second, do, and its files are there; after a reload it opens without a question;
@@ -70,6 +72,14 @@ try {
   const has = (P, t, ms = 30000) => P.until(`(${DLG}?.innerText ?? "").includes(${J(t)})`, ms).catch(async (e) => { throw new Error(`the dialog doesn't say ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), P.errors.slice(-3)])}: ${e.message}`); });
   const press = (P, label) => P.ev(`(() => { const b = [...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}); if (!b) throw new Error("no button ${label} in " + ${DLG}.innerText); b.click(); return true; })()`);
   const type = async (P, value) => { await P.until(`!!${DLG}?.querySelector("input:not([type=checkbox])")`, 30000); return P.ev(`(() => { const i = ${DLG}.querySelector("input:not([type=checkbox])"); i.value = ${J(value)}; return true; })()`); };
+  /** The code on the sheet saved, and its last characters typed back. */
+  const savedIt = async (P) => {
+    const end = await P.ev(`${DLG}.querySelector("pre").textContent.slice(-4)`);
+    await press(P, "I saved it");
+    await title(P, "Is it there?");
+    await type(P, end);
+    await press(P, "Go on");
+  };
   const line = (P) => P.ev(`(${PLACE})?.text ?? null`);
   const saved = (P, ms = 40000) => P.until(`/saved/.test((${PLACE})?.text ?? "") && (${PLACE}).label === "My files"`, ms).catch(async (e) => { throw new Error(`not saved: ${J([await line(P), await text(P), await P.ev(NOTE)])}: ${e.message}`); });
   const note = (P, r, ms = 30000) => P.until(`${r}.test(${NOTE})`, ms);
@@ -138,6 +148,22 @@ try {
   const beside = await a.ev(NOTE);
   ok(!/haven't saved/.test(beside), "a: with the sheet up, Files doesn't say as well that no code was saved", beside);
   await press(a, "I saved it");
+  await title(a, "Is it there?");
+  const hidden = await a.ev(`(() => { const all = document.documentElement.outerHTML.toLowerCase().replace(/[^a-z2-7]/g, ""); return !all.includes(${J(code)}.replace(/-/g, "").slice(0, 16)) && !document.querySelector("iframe.mfk-print"); })()`);
+  const tried = [];
+  for (const x of ["", code.slice(0, 4), code.slice(-3), "x" + code.slice(-4)]) {
+    await type(a, x);
+    await press(a, "Go on");
+    tried.push(await has(a, "Those aren't the last 4", 5000).then(() => true, () => false));
+  }
+  ok(hidden && tried.every(Boolean), "a: I saved it: the code goes from the page, and its last 4 characters are asked for; others won't do", { hidden, tried });
+  await press(a, "Show it again");
+  await title(a, "Your recovery sheet");
+  ok((await a.ev(`${DLG}.querySelector("pre").textContent`)) === code, "a: …Show it again shows the same code");
+  await press(a, "I saved it");
+  await title(a, "Is it there?");
+  await type(a, ` ${code.slice(-4).toUpperCase()} `);
+  await press(a, "Go on");
   await saved(a);
   await gone(a);
   ok((await a.ev(NOTE)) === "", "a: My files is on, and nothing is asked any more", await a.ev(NOTE));
@@ -146,6 +172,80 @@ try {
   {
     const all = (await kept(a)).join("\n"), bare = code.replace(/[^A-Za-z0-9]/g, "").toLowerCase();
     ok(!all.toLowerCase().replace(/[^a-z0-9]/g, "").includes(bare) && /CryptoKey\(private, extractable false\)/.test(all) && !/extractable true\)/.test(all.replace(/CryptoKey\(public, extractable true\)/g, "")), "a: the code isn't kept here, and the private keys can't be read out", all.slice(-600));
+  }
+
+  // ---- what there is if this browser is lost, in the list of browsers, and the dot that says when to look
+  const safe = (P) => P.ev(`(() => { const s = ${DLG}?.querySelector(".mfk-safe"); return s && { marks: [...s.querySelectorAll("i")].map((x) => x.className), text: s.innerText.replace(/\\s+/g, " ").trim(), buttons: [...s.querySelectorAll("button")].map((b) => b.textContent).join() }; })()`);
+  const dot = (P) => P.ev(`(() => { const s = document.querySelector("#acctslot"), on = (e) => getComputedStyle(e, "::after").content !== "none", b = s.querySelector(".sbacct-btn").getBoundingClientRect(); return { button: on(s.querySelector(".sbacct-av")), item: on(s.querySelector(".sbacct-browsers")), said: s.querySelector(".sbacct-btn").getAttribute("aria-label").includes("recovery code"), size: [b.x, b.y, b.width, b.height].join() }; })()`);
+  /** this browser's own record of its device changed, as time or another page would; the page loaded again */
+  const DAY = 86_400_000;
+  const record = async (P, i, change) => {
+    await P.ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onerror = () => no(r.error); r.onsuccess = () => { const tx = r.result.transaction("devices", "readwrite"), s = tx.objectStore("devices"), c = s.openCursor(); c.onsuccess = () => { const v = c.result.value; (${change})(v); c.result.update(v); }; tx.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
+    await load(P, i);
+    await saved(P);
+    await P.until(`!!document.querySelector("#acctslot .sbacct-browsers")`, 20000);
+  };
+  {
+    const quiet = await dot(a);
+    await browsersIn(a);
+    const s = await safe(a), today = await a.ev(`new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })`);
+    ok(s.marks.join() === ",ok,none" && /Only this browser can open your files\./.test(s.text) && s.text.includes(`Recovery code saved, last checked ${today}.`) && s.buttons === "Check it", "a: the list of browsers says what there is if this one is lost: no other browser, the code, and when it was last seen", s);
+    ok(/No backup set up\. Cloud keeps your files the same on all your devices; it isn't a backup\./.test(s.text) && !/backed up|backup is on/i.test(s.text), "a: …and that Cloud isn't a backup, and none is set up", s);
+    await press(a, "Close");
+    await gone(a);
+    ok(!quiet.button && !quiet.item && !quiet.said, "a: with the code saved there is no dot, though this is the only browser and nothing is backed up", quiet);
+
+    await record(a, 0, `(v) => { v.savedAt = Date.now() - 179 * ${DAY}; }`);
+    const before = await dot(a);
+    await record(a, 0, `(v) => { v.savedAt = Date.now() - 181 * ${DAY}; }`);
+    await a.until(`document.querySelector("#acctslot").classList.contains("sbacct-look")`, 10000).catch(() => {});
+    const late = await dot(a);
+    ok(!before.button && late.button && late.item && late.said && late.size === before.size && !(await a.ev(`!!${DLG}`)) && (await a.ev(NOTE)) === "", "a: the code not seen for half a year: a dot on the account and in its menu, nothing moved, nothing asked", { before, late, note: await a.ev(NOTE) });
+    await browsersIn(a);
+    const old = await safe(a);
+    await a.ev(`(() => { const real = window.fetch; window.asked = []; window.fetch = (u, o) => { asked.push((o?.method ?? u?.method ?? "GET") + " " + String(u?.url ?? u) + " " + (typeof o?.body === "string" ? o.body : "")); return real(u, o); }; return true; })()`);
+    await press(a, "Check it");
+    await title(a, "Check your recovery code");
+    await type(a, code.slice(-4));
+    await press(a, "Check");
+    await has(a, "That isn't your recovery code");
+    const no = await dot(a);
+    await press(a, "Cancel");
+    await title(a, "Your browsers");
+    await has(a, "These can open your files");
+    await press(a, "Check it");
+    await title(a, "Check your recovery code");
+    await type(a, code);
+    await press(a, "Check");
+    await has(a, `last checked ${today}`);
+    const now = await safe(a), after = await dot(a), sent = await a.ev(`asked`), bare = code.replace(/-/g, "");
+    ok(old.marks[1] === "look" && no.button && now.marks[1] === "ok" && !after.button && !after.item, "a: Check it: a part of the code isn't it; all of it is, and the dot goes", { old, no, now, after });
+    ok(!sent.some((x) => x.toLowerCase().replace(/[^a-z2-7]/g, "").includes(bare.slice(0, 12))) && !(await a.ev(`document.documentElement.outerHTML.toLowerCase().replace(/[^a-z2-7]/g, "").includes(${J(bare.slice(0, 16))})`)), "a: …and the code went nowhere: not to the server, nor is it left in the page", sent);
+    await press(a, "Close");
+    await gone(a);
+    await a.send("Page.reload");
+    await a.until(`document.readyState === "complete" && !!document.querySelector("#acctslot .sbacct-browsers")`, 30000);
+    await saved(a);
+    ok(!(await dot(a)).button, "a: …for good: not there after a reload");
+    const all = (await kept(a)).join("\n").toLowerCase();
+    ok(!all.replace(/[^a-z0-9]/g, "").includes(bare.slice(0, 16)) && !/[^a-z0-9]${code.slice(-4)}[^a-z0-9]/.test(all), "a: …and neither the code nor its last characters are kept here", all.slice(-400));
+
+    // (a browser that doesn't know whether there is a saved code)
+    await record(a, 0, `(v) => { delete v.savedCode; delete v.savedAt; v.created = Date.now() - 6 * ${DAY}; }`);
+    const young = await dot(a);
+    await record(a, 0, `(v) => { v.created = Date.now() - 8 * ${DAY}; }`);
+    await a.until(`document.querySelector("#acctslot").classList.contains("sbacct-look")`, 10000).catch(() => {});
+    const alone = await dot(a);
+    await browsersIn(a);
+    const s2 = await safe(a);
+    ok(!young.button && alone.button && s2.marks[1] === "look" && /doesn't know whether you saved your recovery code/.test(s2.text) && s2.buttons === "Check it", "a: the only browser, not knowing for a week whether the code was saved: a dot, and it says so", { young, alone, s2 });
+    await press(a, "Check it");
+    await title(a, "Check your recovery code");
+    await type(a, code);
+    await press(a, "Check");
+    await has(a, "Recovery code saved");
+    await press(a, "Close");
+    await gone(a);
   }
 
   // ---- another tab of the same browser, while the first one asks
@@ -203,6 +303,15 @@ try {
   await load(b, 1);
   await saved(b);
   ok(!(await b.ev(`!!${DLG}`)) && (await b.ev(NOTE)) === "", "b: after a reload My files opens without a question");
+  {
+    await record(b, 1, `(v) => { v.created = Date.now() - 400 * ${DAY}; }`);
+    const d = await dot(b);
+    await browsersIn(b);
+    const s = await safe(b);
+    ok(s.marks.join() === "ok,,none" && /Another browser can open your files\./.test(s.text) && /doesn't know whether you saved/.test(s.text) && !d.button, "b: approved from a: another browser can open the files, so not knowing about the code puts no dot there", { s, d });
+    await press(b, "Close");
+    await gone(b);
+  }
   await put(b, "/second.txt", "from the second browser");
   await saved(b);
   await a.until(`${W}.stat("/second.txt").then((e) => !!e)`, 30000);
@@ -346,6 +455,7 @@ try {
     const n2 = b.loads;
     await menu(b, "Sign out");
     await title(b, "Sign out?");
+    await b.until(`!!${DLG}.querySelector("input[type=checkbox]")`, 10000);
     await b.ev(`(${DLG}.querySelector("input[type=checkbox]").checked = true)`);
     await press(b, "Sign out");
     await title(b, "Forget this browser too?");
@@ -496,7 +606,7 @@ try {
   await press(c, "Get a new code");
   await title(c, "Your recovery sheet");
   let code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
-  await press(c, "I saved it");
+  await savedIt(c);
   await has(c, "Your new code works now");
   await press(c, "Done");
   ok(code3 !== code2, "c: a new recovery code, in use at once");
@@ -517,7 +627,7 @@ try {
     await has(c, "It replaces the one you have");
     await press(c, "Get a new code");
     await title(c, "Your recovery sheet");
-    await press(c, "I saved it");
+    await savedIt(c);
     await c.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].map((b) => b.textContent).join() === "Close"`, 60000);
     await press(c, "Close");
     await gone(c);
@@ -531,7 +641,7 @@ try {
     await press(c, "I don't have it");
     await title(c, "Your recovery sheet");
     code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
-    await press(c, "I saved it");
+    await savedIt(c);
     await has(c, "Your new code works now");
     await press(c, "Done");
     await gone(c);
@@ -545,7 +655,7 @@ try {
     await press(c, "Get a new code");
     await title(c, "Your recovery sheet");
     code3 = await c.ev(`${DLG}.querySelector("pre").textContent`);
-    await press(c, "I saved it");
+    await savedIt(c);
     await c.until(`[...(${DLG}?.querySelectorAll("button") ?? [])].map((b) => b.textContent).join() === "Close"`, 60000);
     await press(c, "Close");
     await gone(c);
@@ -594,7 +704,7 @@ try {
     await press(a, "Get a new code");
     await title(a, "Your recovery sheet");
     const code4 = await a.ev(`${DLG}.querySelector("pre").textContent`);
-    await press(a, "I saved it");
+    await savedIt(a);
     await has(a, "Your new code works now");
     await press(a, "Done");
     await title(a, "Your other browsers");
@@ -680,7 +790,7 @@ try {
     await title(d, "Your recovery sheet");
     // (what was sent is read back meanwhile, for which the page looks at its keys again)
     await new Promise((r) => setTimeout(r, 7000));
-    await press(d, "I saved it");
+    await savedIt(d);
     await has(d, "Your new code works now");
     await press(d, "Done");
     await d.until(`!/recovery code/.test(${NOTE})`, 30000);
@@ -716,7 +826,7 @@ try {
     await has(e, "It replaces the one you have");
     await press(e, "Get a new code");
     await title(e, "Your recovery sheet");
-    await press(e, "I saved it");
+    await savedIt(e);
     await has(e, "Your new code works now");
     await press(e, "Done");
     await gone(e);
@@ -729,7 +839,7 @@ try {
     const e = await tab(4);
     await title(e, "Your recovery sheet");
     const first = await e.ev(`${DLG}.querySelector("pre").textContent`);
-    await press(e, "I saved it");
+    await savedIt(e);
     await saved(e);
     await gone(e);
     await put(e, "/papers/one.txt", "the first paper");
@@ -761,7 +871,7 @@ try {
     const warned = await text(n);
     await press(n, "I have none");
     await title(n, "Your recovery sheet", 60000);
-    await press(n, "I saved it");
+    await savedIt(n);
     await has(n, "One of them may have to finish");
     const ticked = await n.ev(`[...${DLG}.querySelectorAll("input[type=checkbox]")].map((x) => x.checked)`);
     await press(n, "Keep all");
@@ -862,7 +972,7 @@ try {
       }; }`);
     const state = async () => ({ bound: await x.ev(`localStorage.getItem("sagebrush-myfiles-bound")`), binding: await x.ev(`(async () => { for (const { name } of await indexedDB.databases()) { const v = await new Promise((ok) => { const r = indexedDB.open(name); r.onerror = () => ok(null); r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains("meta")) { d.close(); return ok(null); } const g = d.transaction("meta").objectStore("meta").get("myfiles-keys"); g.onsuccess = () => { d.close(); ok(g.result ?? null); }; }; }); if (v) return v.vid; } return null; })()`), asked: [...new Set(await x.ev(`asked`))], file: await get(x, "/mine.txt"), line: await line(x), note: await x.ev(NOTE) });
     await title(x, "Your recovery sheet", 60000);
-    await press(x, "I saved it");
+    await savedIt(x);
     await gone(x);
     await put(x, "/mine.txt", "made here");
     const seen = {};
