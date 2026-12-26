@@ -23,10 +23,6 @@
   "class": "none",
   "owner": "Sage order and equality"
  },
- "lib/_sage_expr_atoms.py :: _atom_text :: raise NotImplementedError(\"Cannot display this combination of algebraic coefficients. Simplify it first.\") #0": {
-  "class": "coverage",
-  "owner": "Sage order and equality"
- },
  "lib/_sage_expr_atoms.py :: _coefficient_image :: raise NotImplementedError(\"Cannot express this algebraic number in radicals. \" #0": {
   "class": "coverage",
   "owner": "Sage order and equality"
