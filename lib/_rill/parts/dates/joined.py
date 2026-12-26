@@ -58,7 +58,7 @@ for _class in (".Date", ".difftime"):
     for _name in "+ - * / ^ %% %/% & | ! == != < <= > >=".split():
         JOINED[_name + _class] = _PAIR
     JOINED["summary" + _class] = Function(Closure("object", DOTS, required=("object",)))
-    JOINED["rev" + _class] = JOINED["is.numeric" + _class] = _X
+    JOINED["is.numeric" + _class] = _X
     JOINED["sort" + _class] = Function(Closure("x", "decreasing", DOTS, required=("x",)), order=in_order("decreasing x ..."))
     JOINED["diff" + _class] = Function(Closure("x", "lag", "differences", DOTS, required=("x",)), order=True)
     for _name in ("[", "[["):

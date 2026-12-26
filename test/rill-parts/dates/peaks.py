@@ -40,7 +40,7 @@ places = int_(fill(lambda: rnd.randint(1, N)))
 text = lambda t: chr_([t])
 jobs = []
 for name, x in d.items():
-    jobs += [(f, name, [x]) for f in ("as.Date", "format.Date", "as.character.Date", "print.Date", "weekdays", "months", "quarters", "julian", "summary.Date", "rev.Date", "sort.Date",
+    jobs += [(f, name, [x]) for f in ("as.Date", "format.Date", "as.character.Date", "print.Date", "weekdays", "months", "quarters", "julian", "summary.Date", "sort.Date",
                                        "diff.Date", "as.list.Date", "mean.Date", "range.Date", "max.Date", "min.Date", "trunc.Date", "round.Date", "c.Date")]
     jobs += [("format.Date", name + " letters", [x, ("format", text("%A, %d %B %Y"))]), ("trunc.Date", name + " month", [x, text("month")]), ("mean.Date", name + " na.rm", [x, ("na.rm", lgl([True]))]),
              ("diff.Date", name + " twice", [x, ("differences", dbl([2.0]))]), ("diff.Date", name + " weeks", [x, ("units", text("weeks"))]), ("sort.Date", name + " down", [x, ("decreasing", lgl([True]))]),
@@ -51,7 +51,7 @@ for name, x in d.items():
     jobs += [(op + ".Date", name + " number", [x, k]) for op in "+-"] + [("-.Date", name + " date", [x, x]), ("-.Date", name + " span", [x, hour]), ("+.Date", name + " spans", [x, s["spans"]]), ("+.Date", name + " numbers", [dbl(x.data), x])]
     jobs += [(op + ".Date", name + " " + kind, [x, y]) for op in ("==", "<") for kind, y in (("date", x), ("one", one), ("text", text("2020-01-01")), ("texts", texts))]
 for name, x in s.items():
-    jobs += [(f + ".difftime", name, [x]) for f in ("format", "print", "summary", "rev", "sort", "diff", "as.list", "mean", "range", "max", "min", "sum", "trunc", "round", "floor", "abs", "c", "as.double", "-")]
+    jobs += [(f + ".difftime", name, [x]) for f in ("format", "print", "summary", "sort", "diff", "as.list", "mean", "range", "max", "min", "sum", "trunc", "round", "floor", "abs", "c", "as.double", "-")]
     jobs += [("units", name, [x]), ("units<-", name, [x, ("value", text("days"))]), ("round.difftime", name + " 2", [x, k]), ("signif.difftime", name, [x, k]), ("format.difftime", name + " digits", [x, ("digits", k)]),
              ("as.double.difftime", name + " mins", [x, ("units", text("mins"))]), ("[.difftime", name, [x, places]), ("[<-.difftime", name, [x, places, ("value", hour)]), ("[<-.difftime", name + " many", [x, places, ("value", span(dbl(fill(lambda: 1.5)), "days"))]),
              ("[[.difftime", name, [x, k]), ("c.difftime", name + " two", [x, span(x.__class__(x.type, x.data), "mins")]), ("sum.difftime", name + " na.rm", [x, ("na.rm", lgl([True]))])]

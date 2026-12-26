@@ -100,9 +100,9 @@ def print_method(sess, value):
     return True
 
 
-def _one_part(f, g):
-    """Whether two methods are one part's (a Date's and a time difference's): it knows what the pair means."""
-    return getattr(f, "joined", False) and getattr(g, "joined", False) and f.part == g.part
+def _dates_pair(f, g):
+    """Whether both methods are the dates part's (a Date's and a time difference's): it knows what the pair means."""
+    return getattr(f, "part", None) == getattr(g, "part", None) == "dates"
 
 
 def ops_method(sess, op, e1, e2, call):
@@ -110,7 +110,7 @@ def ops_method(sess, op, e1, e2, call):
     both have one and they differ, R warns "Incompatible methods" and uses the internal operator (None)."""
     m1 = method_for(sess, op, e1) or method_for(sess, "Ops", e1)
     m2 = (method_for(sess, op, e2) or method_for(sess, "Ops", e2)) if e2 is not None else None
-    if m1 is not None and m2 is not None and m1 is not m2 and not _one_part(m1, m2):
+    if m1 is not None and m2 is not None and m1 is not m2 and not _dates_pair(m1, m2):
         from .eval import NotSupported
         raise NotSupported("an operator on two values whose classes have different methods")
     return m1 or m2

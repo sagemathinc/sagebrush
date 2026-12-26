@@ -44,7 +44,7 @@ for (const [where, own, odd] of [["engine", GROUPS, []], ["engine", [], ["extrem
 
 for (const where of ["engine", "python3"] as const) {
   test(`the join: the order of evaluation, today's date, the first argument of seq(), labels (${where})`, { timeout: 300000 }, async () => {
-    assert.equal(await run(where, "test_joined.py"), "the join: 284 of 284 pass\n");
+    assert.equal(await run(where, "test_joined.py"), "the join: 283 of 283 pass\n");
   });
 }
 
@@ -63,7 +63,7 @@ print(json.dumps(["\\n".join(line.rstrip() for line in (r["stdout"] + r["stderr"
 test("§8.5: the measured peak of each call stays within its reservation, and one byte short is refused before it runs", { timeout: 300000 }, async () => {
   const shares = await Promise.all(["1/2", "2/2"].map((share) => run("python3", "peaks.py", share)));
   const got = shares.flatMap((out) => JSON.parse(out) as [string, string, number, number, string, number][]);
-  assert.equal(got.length, 467);
+  assert.equal(got.length, 458);
   for (const [name, how, peak, need, short, open] of got) {
     assert.equal(how, "ran", name);
     assert.ok(peak <= need, `${name}: held ${peak} bytes of ${need} reserved`);

@@ -1423,15 +1423,6 @@ def sides(v):
     return [int(k) for k in v.attrs["dim"].data]
 
 
-def reverse(sess, call, args):
-    got, _ = fit(args, "x")
-    x = need_class(need(got, "x"), "rev()")
-    numbers(x)
-    if not x.data and extent(x) < 2:
-        return x
-    return take(x, range(len(x.data) - 1, -1, -1))
-
-
 def sort_values(sess, call, args):
     got, _ = fit(args, "x", "decreasing", "na.last", "...")
     x = need_class(need(got, "x"), "sort()")
@@ -2135,7 +2126,7 @@ FUNCTIONS = {
 }
 for _class in ("Date", "difftime"):
     FUNCTIONS.update({name + "." + _class: f for name, f in {
-        "summary": summarize, "rev": reverse, "sort": sort_values, "diff": lagged, "as.list": as_list, "is.numeric": never,
+        "summary": summarize, "sort": sort_values, "diff": lagged, "as.list": as_list, "is.numeric": never,
         **{name: undefined(name) for name in ("any", "all") + NO_MATH + (("abs", "sign", "floor", "ceiling") if _class == "Date" else ())},
         **{name: subset(name) for name in ("[", "[[")}, **{name + "<-": replace(name + "<-") for name in ("[", "[[")},
         **{op: operator(op) for op in OPERATORS},

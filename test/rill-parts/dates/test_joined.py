@@ -81,6 +81,9 @@ ok("the longest step", shows(D + 'print(as.numeric(seq(d, by = "2147483647 month
 ok("the last day", shows(D + "c(format(as.Date(784351576776)), weekdays(as.Date(784351576776)))"), '[1] "2147483647-12-31" "Tuesday"         ')
 ok("a day later", shows(D + 'print(as.numeric(seq(as.Date(784351576776), by = "day", length.out = 2)), digits = 15)'), "[1] 784351576776 784351576777")
 
+# J9: rev() is Rill's own
+ok("rev", shows(D + 'x <- rev(c(a = d, b = NA)); x; rev(as.difftime(c(1, 3), units = "hours"))'), '           b            a \n          NA "2020-01-31" \nTime differences in hours\n[1] 3 1')
+
 # joined.py and the part's table have the same names, and each is found
 ok("names", set(joined.JOINED), set(rdates.FUNCTIONS))
 for name in joined.JOINED:
