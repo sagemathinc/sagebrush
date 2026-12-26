@@ -423,7 +423,8 @@ async function ensure(l: Live): Promise<boolean> {
 }
 /** the page has drawn its first chat: before that (it still opens its files) only the list is drawn here */
 let up = false;
-const redraw = () => { for (const f of panels) f(); renderSidebar(); if (!up) return; const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+// (nothing at all while the page's modules still load (left.ts ran): what draws isn't there yet, and the start draws it)
+const redraw = () => { if (!ran) return; for (const f of panels) f(); renderSidebar(); if (!up) return; const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -1457,23 +1458,27 @@ if (typeof window !== "undefined" && uiNext()) {
     for (const e of ["pointerdown", "keydown", "popstate"]) window.addEventListener(e, (x) => { if (!(x instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(x.key))) wanted = null; }, { capture: true, once: false });
   });
   onOurs.add(() => {
+    // (while the page's modules still load: the start does it, by whose the hosts are then)
+    if (!ran) return;
     // (signed out: hidden, all that's kept left as it is)
     if (hostsHidden()) { if (begun) putAway(); return; }
     if (begun) changed();
     else if (opening) opened();
     else if (ownerSettled()) { begin(); earlyDrafts(isHere); }
   });
-  // (while the page's modules still load no chat is shown yet)
-  const changed = () => { sync(); if (ran) settle(); };
+  // (while the page's modules still load no chat is here yet, and none of the hosts: the start reads them)
+  const changed = () => { if (!ran) return; sync(); settle(); };
   window.addEventListener(HOSTS_CHANGED, changed);
   // (a sign-out, here or in another tab: the hosts' section, their chats shown and the copies of them go)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
     signedOut = sends;
     if ((e as CustomEvent).detail === "other") dropOwnEarly();
     wanted = null; sought = soughtSaid = ""; setOpening(null);
-    out = true;
-    try { sync(); } finally { out = false; }
-    if (ran) settle(false);
+    if (ran) {
+      out = true;
+      try { sync(); } finally { out = false; }
+      settle(false);
+    }
     // (words shown a moment before, as the records went: not left on the screen either)
     for (const d of document.querySelectorAll("dialog.host-gone-dlg, dialog.host-page-dlg, dialog.host-chat-dlg, dialog.new-where, .tmenu")) d.remove();
   });
