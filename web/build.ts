@@ -701,7 +701,7 @@ mkdirSync(join(DIST, "fallback"), { recursive: true });
   const MARK = "/*SB:widget-modules*/{}";
   if (page.split(MARK).length !== 2) throw new Error("web/fallback/index.html: the widget modules' mark isn't there exactly once");
   const libDir = join(here, "..", "lib");
-  const files = ["_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
+  const files = ["_figures.py", "_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
   const modules = Object.fromEntries(files.map((file) => [file, readFileSync(join(libDir, file), "utf8")]));
   // (as a JSON literal: no </script> can end the page's script early)
   const json = JSON.stringify(modules).replace(/</g, "\\u003c");
