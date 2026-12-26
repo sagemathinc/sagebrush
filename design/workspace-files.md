@@ -52,7 +52,7 @@
 | A board's pictures | IndexedDB `sagebrush-board-images` | the picture's name | web/board/images.ts:28 |
 | Slow code outputs (a cache) | IndexedDB `sagebrush-outputs` | | web/board/outcache.ts:164 |
 | Remote and CoCalc boards (a cache) | IndexedDB, `IdbDocCache` | | web/board/cached.ts:82-95; bounded open in web/board/idb-open.ts |
-| The last notebook, its language | localStorage `sagebrush-current`, `sagebrush-mode` | | web/index.html:1950-2049 |
+| The last notebook, its language (each tab's own notebook, which its reload opens) | localStorage `sagebrush-current`, `sagebrush-mode` (sessionStorage `sagebrush-tab-notebook`) | | web/index.html:1950-2049 |
 | Shared collections | R2 and D1 on the server; served from the configured files origin (`web/content-domains.mts`) at `/c/<collection>/<sha256>` | collection id and version hash | design/sharing.md; web/share/, web/files/ |
 
 **One rule from stores.js:47-52 carries over:** an existing database is never upgraded, because an older tab or the installed app would block the upgrade. Every new store therefore goes in a **new database**.
