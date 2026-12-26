@@ -1576,62 +1576,132 @@ class _NewtonPolygonParent:
     def __repr__(self):
         return "Parent for Newton polygons"
 
+    def __call__(self, data, last_slope=None):
+        if isinstance(data, _NewtonPolygon):
+            return data
+        if isinstance(data, int):
+            if data not in (0, 1):
+                raise NotImplementedError("only zero and one have a constant Newton polygon here")
+            return _NewtonPolygon([(0, 0)] if data else [])
+        data = list(data)
+        if data and not isinstance(data[0], (list, tuple)):
+            points = [(0, 0)]
+            for slope in sorted(data):
+                points.append((len(points), points[-1][1] + slope))
+            data = points
+        return _NewtonPolygon(data, last_slope)
+
+    def zero(self):
+        return self(0)
+
+    def one(self):
+        return self(1)
+
 
 _NEWTON_PARENT = _NewtonPolygonParent()
 
 
 class _NewtonPolygon:
-    """Lower convex hull of the valuations of a p-adic polynomial."""
-
-    def __init__(self, f):
-        # Include lower bounds for unknown coefficients. If one is a
-        # vertex, its actual height (possibly infinity) matters.
-        hull = _lower_hull((_sa().Integer(i), c.valuation()) for i, c in enumerate(f._c)
-                           if c is not None and not c._x.is_exact_zero())
-        if not hull:
-            raise IndexError("list index out of range")  # (Sage's, for the zero polynomial)
-        for i, _ in hull:
-            if f._c[i].is_zero():
-                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (f._R._name, i))
-        self._vertices = hull
+    def __init__(self, points, last_slope=None):
+        from _sage_polyops import _lower_hull
+        bottom = {}
+        for x, y in points:
+            x, y = _F(x), _F(y)
+            if x not in bottom or y < bottom[x]:
+                bottom[x] = y
+        hull = _lower_hull(sorted(bottom.items()))
+        self._tail = None
+        if hull and last_slope is not None and last_slope is not _sa().infinity:
+            self._tail = _F(last_slope)
+            while len(hull) > 1:
+                (a, b), (c, d) = hull[-2:]
+                if d - b < (c - a) * self._tail:
+                    break
+                hull.pop()
+        self._points = tuple(hull)
 
     def __repr__(self):
-        n = len(self._vertices)
-        return "Finite Newton polygon with %d %s: %s" % (
-            n, "vertex" if n == 1 else "vertices", ", ".join(map(str, self._vertices)))
+        n = len(self._points)
+        if not n:
+            return "Empty Newton polygon"
+        points = ", ".join(map(str, self.vertices()))
+        if self._tail is None:
+            return "Finite Newton polygon with %d %s: %s" % (n, "vertex" if n == 1 else "vertices", points)
+        if n == 1:
+            return "Newton Polygon consisting of a unique infinite line of slope %s starting at %s" % (self._tail, points)
+        return "Infinite Newton polygon with %d vertices: %s ending by an infinite line of slope %s" % (
+            n, points, self._tail)
 
     def parent(self):
         return _NEWTON_PARENT
 
     def __eq__(self, other):
-        return isinstance(other, _NewtonPolygon) and self._vertices == other._vertices
+        return isinstance(other, _NewtonPolygon) and self._points == other._points and self._tail == other._tail
 
     def vertices(self, copy=True):
-        """Vertices from left to right."""
-        return list(self._vertices)
+        Q = _sa().QQ
+        return [(Q(i), Q(v)) for i, v in self._points]
 
     def last_slope(self):
-        """The final ray of a finite polygon is vertical."""
-        return _sa().infinity
+        return _sa().infinity if self._tail is None else _sa().QQ(self._tail)
+
+    def _common_tail(self, other):
+        return min((s for s in (self._tail, other._tail) if s is not None), default=None)
 
     def slopes(self, repetition=True):
-        """Edge slopes, repeated according to their horizontal lengths."""
-        out = []
-        for (a, u), (b, v) in zip(self._vertices, self._vertices[1:]):
-            out.extend([_sa().QQ(v - u) / (b - a)] * (b - a if repetition else 1))
-        return out
+        from _sage_polyops import _hull_slopes
+        result = []
+        for slope, width in _hull_slopes(self._points):
+            if repetition and width.denominator != 1:
+                raise ValueError("repeated slopes require integral widths")
+            count = int(width) if repetition else 1
+            _check_padic_memory("Listing Newton slopes", 32 * (len(result) + count))
+            result.extend([_sa().QQ(slope)] * count)
+        return result
 
     def __call__(self, x):
-        """Height at a rational abscissa, infinity outside the polygon."""
-        x = _sa().QQ(x)
-        a, u = self._vertices[0]
-        if x == a:
-            return _sa().QQ(u)
-        for b, v in self._vertices[1:]:
-            if a < x <= b:
-                return u + (x - a) * (v - u) / (b - a)
-            a, u = b, v
-        return _sa().infinity
+        x = _F(x)
+        pts = self._points
+        if not pts or x < pts[0][0]:
+            return _sa().infinity
+        if x > pts[-1][0]:
+            if self._tail is None:
+                return _sa().infinity
+            a, b = pts[-1]
+            return _sa().QQ(b + (x - a) * self._tail)
+        for (a, b), (c, d) in zip(pts, pts[1:]):
+            if x <= c:
+                return _sa().QQ(b + (x - a) * (d - b) / (c - a))
+        return _sa().QQ(pts[-1][1])
+
+    def __add__(self, other):
+        other = self.parent()(other)
+        return _NewtonPolygon(self._points + other._points, self._common_tail(other))
+
+    __radd__ = __add__
+
+    def __mul__(self, other):
+        from _sage_polyops import _hull_slopes
+        other = self.parent()(other)
+        a, b = self._points, other._points
+        if not a or not b:
+            return self.parent().zero()
+        x, y = a[0][0] + b[0][0], a[0][1] + b[0][1]
+        points = [(x, y)]
+        for slope, width in sorted(_hull_slopes(a) + _hull_slopes(b)):
+            x, y = x + width, y + slope * width
+            points.append((x, y))
+        return _NewtonPolygon(points, self._common_tail(other))
+
+    __rmul__ = __mul__
+
+    def __pow__(self, n):
+        n = int(_sa().ZZ(n))
+        if n < 0:
+            raise ValueError("Newton polygon powers must be nonnegative")
+        if not n:
+            return self.parent().one()
+        return _NewtonPolygon(((n * x, n * y) for x, y in self._points), self._tail)
 
 
 class Polynomial_padic:
@@ -1776,11 +1846,23 @@ class Polynomial_padic:
         return self[self._top()] if self._top() >= 0 else self._R._base(0)
 
     def newton_polygon(self):
-        """The lower convex hull of the coefficient valuations."""
-        return _NewtonPolygon(self)
+        if self._is_exact_zero():
+            raise IndexError("list index out of range")
+        points, uncertain = [], []
+        for i, c in enumerate(self._c):
+            if c is None or c._x.is_exact_zero():
+                continue
+            if c.is_zero():
+                uncertain.append((i, c.precision_absolute()))
+            else:
+                points.append((i, c.valuation()))
+        polygon = _NewtonPolygon(points)
+        for i, precision in uncertain:
+            if not points or i < points[0][0] or i > points[-1][0] or polygon(i) > precision:
+                raise PrecisionError("The coefficient of %s^%d has not enough precision" % (self._R._name, i))
+        return polygon
 
     def newton_slopes(self, repetition=True):
-        """Root valuations, the negatives of the Newton polygon slopes."""
         return [-s for s in self.newton_polygon().slopes(repetition)]
 
     def is_eisenstein(self, secure=False):

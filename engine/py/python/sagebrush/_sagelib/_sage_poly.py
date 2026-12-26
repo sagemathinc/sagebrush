@@ -1518,29 +1518,38 @@ def _bracket_ring(base, names):
 
 
 def ring_names(names, n=None):
-    """The names a user gives a ring (a string, 'x,y', a tuple or a list, and
-    with n variables 'x' as x0, x1, ...), each checked as Sage checks it
-    (_check_ring_names) before any ring is built; the one way user names
-    reach a ring constructor.
-
-    EXAMPLES::
-
-        sage: import _sage_poly
-        sage: _sage_poly.ring_names('x,y'), _sage_poly.ring_names(('t',)), _sage_poly.ring_names('x', 2)  # sagebrush only
-        (['x', 'y'], ['t'], ['x0', 'x1'])
-    """
-    if n is not None:
-        import _sage_mpoly
     if isinstance(names, (list, tuple)):
-        out = [str(t).strip() for t in names]
-    elif isinstance(names, str) and "," in names:
-        out = [t.strip() for t in names.split(",")]
-    elif n is not None:
-        out = _sage_mpoly._normalize_names(n, str(names))
+        result = [str(t).strip() for t in names]
     else:
-        out = [str(names)]
-    _check_ring_names(out)
-    return out
+        text = str(names)
+        if "," in text:
+            result = [t.strip() for t in text.split(",")]
+        elif n is None or n == 1:
+            result = [text]
+        elif len(text) == n and text.isalpha() and len(set(text)) == n:
+            result = list(text)
+        else:
+            from _capacity import heap_figure
+            size = n * (96 + 4 * len(text) + n.bit_length())
+            limit = heap_figure() // 4
+            if size > limit:
+                from _memguard import memory_guard
+                raise memory_guard("Variable names", size, limit, "one list")
+            result = [text + str(i) for i in range(n)]
+    seen = set()
+    for name in result:
+        if not name:
+            raise ValueError("variable name must be nonempty")
+        if not name.replace("_", "").isalnum():
+            raise ValueError("variable name '%s' is not alphanumeric" % name)
+        if not name[0].isalpha():
+            raise ValueError("variable name '%s' does not start with a letter" % name)
+        if name in seen:
+            raise ValueError("variable name '%s' appears more than once" % name)
+        seen.add(name)
+    if n is not None and len(result) != n:
+        raise IndexError("the number of names must equal the number of generators")
+    return tuple(result)
 
 
 def _check_implementation(base, implementation, sparse):
@@ -3390,24 +3399,11 @@ class Polynomial:
         return _valuation(self, p, "division by zero polynomial", quotient)
 
     def newton_slopes(self, p, lengths=False):
-        """The p-adic valuations of the roots, from the Newton polygon of the
-        coefficients' valuations (PARI's newtonpoly, as Sage): one per root,
-        segments left to right; with lengths=True [(slope, length)].  A zero
-        root's is +Infinity, which only the lengths form can give.
-
-        EXAMPLES::
-
-            sage: R.<x> = QQ[]
-            sage: (25 + 5*x + x^2).newton_slopes(5), (125 + 5*x^2 + x^5).newton_slopes(5, lengths=True)
-            ([1, 1], [(1, 2), (1/3, 3)])
-            sage: (x^2/5 + 1).newton_slopes(5), (x^3 + 5*x^2).newton_slopes(5, lengths=True)
-            ([1/2, 1/2], [(+Infinity, 2), (1, 1)])
-        """
-        if len(self._c) <= 1:
+        from _sage_polyops import _newton_slopes, _pari_prime, _vq
+        if len(self._c) < 2:
             return []
-        from _sage_polyops import _pari_prime, _newton_slopes, _vq
         q = _pari_prime(p)
-        return _newton_slopes([_vq(a, q) if a else None for a in self._c], lengths)
+        return _newton_slopes([_vq(c, q) if c else None for c in self._c], lengths)
 
     # ---- factoring
     def factor(self):

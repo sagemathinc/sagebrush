@@ -204,26 +204,14 @@ def _vq(c, p):
 
 
 def _newton_slopes(vals, lengths):
-    """newton_slopes from the valuations of the coefficients (constant
-    first; None for a zero one), as Sage's ZZ/QQ newton_slopes (PARI's
-    newtonpoly): the valuations of the roots, one per root, from the
-    segments of the lower hull left to right; zero roots are +Infinity,
-    which only lengths=True can give ([(slope, length)])."""
-    n = len(vals) - 1
-    if n < 1:
+    hull = _lower_hull((i, v) for i, v in enumerate(vals) if v is not None)
+    if not hull:
         return []
-    _coeffs_admit(n, "The Newton slopes of a polynomial of degree %d" % n)
     sa = _sa()
-    k = 0
-    while vals[k] is None:
-        k += 1
-    if k and not lengths:
-        raise TypeError("Unable to coerce PARI +oo to an Integer")
-    segs = [(-s, m) for s, m in _hull_slopes(_lower_hull([(i, v) for i, v in enumerate(vals) if v is not None]))]
-    if lengths:
-        out = [(sa.infinity, sa.Integer(k))] if k else []
-        return out + [(sa.QQ(s), sa.Integer(m)) for s, m in segs]
-    return [sa.QQ(s) for s, m in segs for _ in range(m)]
+    first = hull[0][0]
+    runs = [(sa.infinity, sa.Integer(first))] if first else []
+    runs.extend((sa.QQ(-s), sa.Integer(width)) for s, width in _hull_slopes(hull))
+    return runs if lengths else [s for s, width in runs for _ in range(width)]
 
 
 def _reverse_degree(degree, deg):

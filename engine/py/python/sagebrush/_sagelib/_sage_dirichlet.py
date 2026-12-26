@@ -300,17 +300,19 @@ class DirichletCharacter:
         _no_coercion("*", self, other)
 
     def __pow__(self, n):
-        lam = self._G._lam
-        ff = _sys.modules.get("_sage_ff")
-        if ff is not None and isinstance(n, ff.IntegerMod) and n.modulus() % lam == 0:
-            n = int(n)
-        if not isinstance(n, int):
-            from _sage_ff import _parent_name
-            from sage_all import is_prime
-            space = "Vector space of dimension" if is_prime(lam) else "Ambient free module of rank"
-            raise TypeError("unsupported operand parent(s) for *: '%s' and '%s %d over Ring of integers modulo %d'"
-                            % (_parent_name(n), space, len(self._e), lam))
-        return DirichletCharacter(self._G, [a * n for a in self._e])
+        from _sage_ff import IntegerMod
+        import sage_all as sa
+        modulus = self._G._lam
+        if isinstance(n, IntegerMod):
+            modulus = _gcd(modulus, int(n.parent().characteristic()))
+        if isinstance(n, int) or (isinstance(n, IntegerMod) and modulus > 1):
+            power = int(n) % modulus
+            return DirichletCharacter(self._G, [(power * e) % modulus for e in self._e])
+        if type(n).__name__ == "Expression":
+            raise TypeError("Unable to coerce entries (=%s) to coefficients in Symbolic Ring" % list(self._e))
+        modulus = self._G._lam
+        module = "Ambient free module of rank %d over Ring of integers modulo %d" % (len(self._e), modulus)
+        raise TypeError("unsupported operand parent(s) for *: '%s' and '%s'" % (sa.parent(n), module))
 
     def __invert__(self):
         return self ** -1

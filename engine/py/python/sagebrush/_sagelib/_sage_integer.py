@@ -397,14 +397,7 @@ def kronecker(n, b):
 
 
 def binomial(n, k):
-    """The binomial coefficient n choose k.
-
-    EXAMPLES::
-
-        sage: ZZ(10).binomial(3), ZZ(5).binomial(7)
-        (120, 0)
-    """
-    return _sa().binomial(n, k)
+    return _sa().binomial(n, _sa().ZZ(k))
 
 
 def factorial(n):

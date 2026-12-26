@@ -630,25 +630,30 @@ SR = _expr
 
 
 def _py_number(s):
-    """The Python value of an exact rational or a float expression, or None."""
-    if _atom(s) is not None:
-        return _atom(s)
-    r = _call("number", s)
-    if r[0] == "q":
-        p, q = r[1].split("/")
-        import sage_all as sa
-        return sa._intdiv(int(p), int(q)) if q != "1" else sa.Integer(int(p))
-    if r[0] == "f" and r[3:4] == ["RDF"]:
-        import _sage_rdf
-        return _sage_rdf.RDF(float(r[1]))
-    if r[0] == "f" and r[3:4] in (["RR"], []):
-        from _sage_lang import RealNumber
-        return RealNumber(float(r[1]))
-    if r[0] == "m":
-        return _mp_value(r[1])
-    if r[0] == "w":
-        return _mpc_value(r[1])
-    return None
+    tag = s[:1]
+    if tag == "z":
+        from sage_all import QuadraticField
+        return QuadraticField(-1, "I")([_Fraction(t) for t in s[1:-1].split(";")])
+    if tag not in ("n", "f", "d", "g", "h", "m", "w"):
+        return None
+    import sage_all as sa
+    body = s[1:-1]
+    if tag == "n":
+        a, b = body.split("/")
+        return sa.Integer(int(a)) if b == "1" else sa._intdiv(int(a), int(b))
+    if tag == "m":
+        return _mp_value(body)
+    if tag == "w":
+        return _mpc_value(body)
+    import struct
+
+    def unpack(t):
+        return struct.unpack("<d", struct.pack("<Q", int(t, 16)))[0]
+
+    if tag in ("f", "d"):
+        return (sa.RR if tag == "f" else sa.RDF)(unpack(body))
+    a, b = body.split(",")
+    return (sa.CC if tag == "g" else sa.CDF)(unpack(a), unpack(b))
 
 
 _INFINITIES = {"+Infinity": 1, "-Infinity": -1, "Infinity": 0}
@@ -1295,95 +1300,33 @@ def _eq_sign(e):
 
 
 def _rel_arith(op, a, b, rev):
-    """a op b (b op a if rev) with a relation among them: the operation on
-    both sides, as Sage ((x + 1 == 3) - 1 is x == 2, 2*(x < 3) is 2*x < 6).
-
-    == and != follow Sage exactly.  An inequality does where the result is
-    true: adding or subtracting a value, multiplying or dividing by a
-    positive constant, adding an inequality of the same direction.  Sage
-    keeps the direction even where that is false (-(x < 3) is -x < -3 in
-    Sage); Sagebrush flips it for a negative constant (-x > -3), and raises
-    ValueError for a factor of unknown sign, a power, a reciprocal and the
-    difference of two inequalities, whose direction is not determined.
-    None: no rule applies, the operation is left to the engine (2^(x == 3)
-    stays, as in Sage)."""
-    if op not in _REL_OPS:
-        return None
-    sa, sb = _rel_sides(a), _rel_sides(b)
     if rev:
-        # b op a with a the relation: as a binary operation in operand order
-        sa, sb, a, b = sb, sa, b, a
-    if op == "pow":
-        if sa is None:
-            # (a relation as an exponent stays inside the power, as Sage:
-            # y^(x == 3) was y^x == y^3)
-            return None
-        if sb is None:
-            if b._s in _INFINITE:
-                # ((x == 1)^oo: Sage's ValueError)
-                raise ValueError("the power of a relation to an infinite exponent is not defined")
-            if _call("is_zero", b._s)[0] == "1" and not b.variables():
-                # (to the power 0, an inexact 0.0 too: 1 == 1, as Sage; it
-                # was x^0.000000000000000 == 1.00000000000000; of an
-                # infinite side Sage's ValueError)
-                if sa[1]._s in _INFINITE or sa[2]._s in _INFINITE:
-                    raise ValueError("0th power of an infinite relation side is not defined")
-                if sa[0] in _REL_FLIP:
-                    raise ValueError("(%s)^%s: the direction of the inequality is not determined (Sage keeps it, which can be false)" % (a, b))
-                return _one("rel", _relop(sa[0]), _to_s(1), _to_s(1))
-    if sa is not None and sb is not None:
-        if op == "pow":
-            # (a relation as the exponent is a value: (x == 3)^(x == 1) is
-            # x^(x == 1) == 3^(x == 1) in Sage)
-            sb = None
-        else:
-            tag = _rel_combine(sa[0], sb[0])
-            if tag is None:
-                raise TypeError("incompatible relations: %s %s %s" % (a, _REL_OPS[op], b))
-            if tag in _REL_FLIP:
-                if op == "sub":
-                    if sa[0] == "Eq":
-                        # a == b and c < d: a - c > b - d
-                        tag = _REL_FLIP[tag]
-                    elif sb[0] != "Eq":
-                        raise ValueError("the difference of two inequalities (%s) - (%s) has no determined direction" % (a, b))
-                elif op != "add":
-                    # an inequality times or over an equation whose sides
-                    # share a constant value of known sign: multiplied by
-                    # that value ((x < 3)*(y == 2) is x*y < 6, as Sage;
-                    # flipped for a negative one); else not determined
-                    eq = b if sa[0] in _REL_FLIP and sb[0] == "Eq" else (a if sb[0] in _REL_FLIP and sa[0] == "Eq" and op == "mul" else None)
-                    sg = _eq_sign(eq) if eq is not None else None
-                    if sg is None:
-                        raise ValueError("%s of %s and %s: the direction is not determined (Sage keeps it, which can be false)" % ({"mul": "the product", "div": "the quotient"}[op], a, b))
-                    if sg < 0:
-                        tag = _REL_FLIP[tag]
-            return _one("rel", _relop(tag), _side(op, sa[1], sb[1])._s, _side(op, sa[2], sb[2])._s)
-    if sa is not None:
-        tag, l, r = sa
-        c = b
-        side = lambda s: _side(op, s, c)
+        a, b = b, a
+    left = _rel_sides(a)
+    right = None if op == "pow" else _rel_sides(b)
+    if not left and not right:
+        return None
+    if left and right:
+        tag = _rel_combine(left[0], right[0])
+        if tag is None:
+            raise TypeError("incompatible relations")
     else:
-        tag, l, r = sb
-        c = a
-        side = lambda s: _side(op, c, s)
-    if tag in _REL_FLIP and op != "add" and not (op == "sub" and sa is not None):
-        # c - (x < 3), c*(x < 3), (x < 3)/c, (x < 3)^c, c/(x < 3)
-        if op == "pow" or (op == "div" and sa is None):
-            raise ValueError("%s %s %s: the direction of the inequality is not determined (Sage keeps it, which can be false)" % ("(%s)" % a if sa is not None else a, _REL_OPS[op], "(%s)" % b if sb is not None else b))
-        if op == "sub":
-            sg = -1
-        else:
-            if _call("is_zero", c._s)[0] == "1":
-                if op == "div":
-                    raise ZeroDivisionError("division of an inequality by zero")
-                raise ValueError("multiplying the inequality %s by 0 (Sage gives 0 < 0 and the like, which can be false)" % (a if sa is not None else b))
-            sg = _sign_const(c)
-            if sg is None:
-                raise ValueError("%s by %s, whose sign is not known: the direction of the inequality is not determined (Sage keeps it, which can be false)" % ("multiplying" if op == "mul" else "dividing", c))
-        if sg < 0:
+        tag = (left or right)[0]
+    if tag in _REL_FLIP:
+        flip = op == "sub" and (not left or left[0] == "Eq")
+        if op in ("mul", "div"):
+            if not right:
+                flip = _sign_const(b) == -1
+            elif right[0] == "Eq":
+                flip = _eq_sign(b) == -1
+            elif op == "mul":
+                flip = (_eq_sign(a) if left and left[0] == "Eq" else
+                        _sign_const(a) if not left else None) == -1
+        if flip:
             tag = _REL_FLIP[tag]
-    return _one("rel", _relop(tag), side(l)._s, side(r)._s)
+    u, v = left[1:] if left else (a, a)
+    s, t = right[1:] if right else (b, b)
+    return _one("rel", _relop(tag), _side(op, u, s)._s, _side(op, v, t)._s)
 
 
 # ------------------------------------------------------------------ Expression
@@ -9885,18 +9828,15 @@ for _name in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__
 
 
 def _put_back(r, back):
-    """r (a solution, a list of them, or a dict) with each symbol of back
-    replaced by its function value."""
-    if isinstance(r, (list, tuple)):
-        return type(r)(_put_back(t, back) for t in r)
-    if isinstance(r, _SolutionDict):
-        # (its conditions too, with the function values put back: {y(x): r1} if x == 0)
-        return _SolutionDict({back.get(k, k): _put_back(v, back) for k, v in r.items()},
-                             [_put_back(c, back) for c in r._conds], r._params)
-    if isinstance(r, dict):
-        return type(r)((back.get(k, k), _put_back(v, back)) for k, v in r.items())
     if isinstance(r, Expression):
         return r.subs(back)
+    if isinstance(r, dict):
+        items = {_put_back(k, back): _put_back(v, back) for k, v in r.items()}
+        if isinstance(r, _SolutionDict):
+            return _SolutionDict(items, _put_back(r._conds, back), r._params)
+        return items
+    if isinstance(r, (list, tuple)):
+        return type(r)(_put_back(v, back) for v in r)
     return r
 
 
@@ -13154,8 +13094,7 @@ _LATEX_MACROS = (
 
 
 def _bold_macro():
-    """The \\Bold macro as latex.blackboard_bold() has it."""
-    return "\\newcommand{\\Bold}[1]{\\%s{#1}}" % ("mathbb" if latex._bb else "mathbf")
+    return r"\newcommand{\Bold}[1]{\%s{#1}}" % ("mathbb" if latex._bb else "mathbf")
 
 
 def latex_extra_preamble():
@@ -13173,24 +13112,23 @@ def latex_extra_preamble():
 
 
 class MathJaxExpr:
-    """The HTML of a MathJax display, as MathJax()(x) returns it: it shows
-    as that HTML, and + joins two of them (or one and a string) into one
-    (sage.misc.html.MathJaxExpr)."""
-
-    def __init__(self, y):
-        self._y = str(y)
+    def __init__(self, text):
+        self._text = str(text)
 
     def __repr__(self):
-        return self._y
+        return self._text
 
-    def __str__(self):
-        return self._y
+    __str__ = __repr__
 
     def __add__(self, other):
-        return MathJaxExpr(self._y + str(other))
+        if not isinstance(other, (str, MathJaxExpr)):
+            return self._text + other
+        return MathJaxExpr(self._text + str(other))
 
     def __radd__(self, other):
-        return MathJaxExpr(str(other) + self._y)
+        if not isinstance(other, (str, MathJaxExpr)):
+            return other + self._text
+        return MathJaxExpr(str(other) + self._text)
 
 
 def _verb(s):
@@ -13248,8 +13186,8 @@ def _verb_texts(body):
 
 
 def _mathjax_body(x):
-    """x as MathJax's LaTeX: its latex(), with the strings in it as \\verb
-    pieces."""
+    if isinstance(x, MathJaxExpr):
+        x = str(x)
     return _verb_texts(str(latex(x)))
 
 
@@ -13281,38 +13219,16 @@ _MATHJAX_MODES = {"display": "<html>\\[%s\\]</html>", "inline": "<html>\\(%s\\)<
 
 
 class MathJax:
-    """MathJax()(x): x's LaTeX as HTML for MathJax, \\[...\\] in <html>,
-    after the macros it uses (Sage's standard macros, \\Bold) and the extra
-    macros, with < written &lt; (sage.misc.html.MathJax).  eval(x, mode=...)
-    also gives inline (\\(...\\)), display_left and plain (the LaTeX alone);
-    combine_all=True writes a tuple's entries side by side.
-
-    EXAMPLES::
-
-        sage: from sage.misc.html import MathJax
-        sage: mj = MathJax()
-        sage: mj(QQ)
-        <html>\\[\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\Bold{Q}\\]</html>
-        sage: mj('a string')
-        <html>\\[\\verb|a|\\verb| |\\verb|string|\\]</html>
-        sage: mj.eval(Zmod(6), mode='inline')
-        <html>\\(\\newcommand{\\ZZ}{\\Bold{Z}}\\newcommand{\\Bold}[1]{\\mathbf{#1}}\\ZZ/6\\ZZ\\)</html>
-    """
-
     def __call__(self, x, combine_all=False):
         return self.eval(x, combine_all=combine_all)
 
-    def eval(self, x, globals=None, locals=None, mode="display", combine_all=False):
+    def eval(self, x, combine_all=False, mode="display"):
         if mode not in _MATHJAX_MODES:
             raise ValueError("mode must be either 'display', 'inline', 'display_left' or 'plain'")
-        if combine_all and type(x) is tuple:
-            body = " ".join(_mathjax_body(t) for t in x)
-        else:
-            body = _mathjax_body(x)
-        text = (_mathjax_macros(body) + body).replace("<", "&lt;")
-        if mode == "plain":
-            return text
-        return MathJaxExpr(_MATHJAX_MODES[mode] % text)
+        parts = x if combine_all and isinstance(x, tuple) else (x,)
+        body = " ".join(_mathjax_body(item) for item in parts)
+        text = _MATHJAX_MODES[mode] % (_mathjax_macros(body) + body)
+        return text if mode == "plain" else MathJaxExpr(text)
 
 
 class _LatexExample:

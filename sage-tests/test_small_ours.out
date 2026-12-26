@@ -1,0 +1,8 @@
+1.6666666666666667*I
+-2*x > -6 -1/2*x >= (-3/2) -x + 2 <= -1
+[+Infinity, +Infinity]
+-2*u 3*v
+-2/3*u v
+-3*u v
+6
+NotImplementedError finite sign classes in the infinity ring are unavailable

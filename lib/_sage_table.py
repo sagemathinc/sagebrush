@@ -117,47 +117,29 @@ class table:
     """
 
     def __init__(self, rows=None, columns=None, header_row=False, header_column=False, frame=False, align="left"):
-        if rows is not None and columns is not None:
-            raise ValueError("do not set both 'rows' and 'columns' when defining a table")
-        if columns is not None:
-            rows = [list(r) for r in zip(*columns)] or None
-        # (no rows at all: a TypeError, as Sage's)
-        if rows is None:
-            raise TypeError("a table needs its rows, or its columns")
-        rows = list(rows)
-        # (a row is a list or a tuple; anything else, a range included, makes the one row it is in: Sage's; and
-        # an empty table is its IndexError, as Sage's)
+        if columns:
+            if rows:
+                raise ValueError("do not set both 'rows' and 'columns' when defining a table")
+            rows = list(zip(*columns))
+        if header_row and not isinstance(header_row, bool):
+            rows = [header_row] + rows
+        if header_column and not isinstance(header_column, bool):
+            rows = [[h] + list(r) for h, r in zip(header_column, rows)]
         if not isinstance(rows[0], (list, tuple)):
             rows = [rows]
-        rows = [list(r) for r in rows]
-        # (a list of headers: a row, or a column, put before the others; Sage's order: the row first)
-        if header_row is not True and header_row is not False:
-            rows = [list(header_row)] + rows
-            header_row = True
-        if header_column is not True and header_column is not False:
-            rows = [[h] + r for h, r in zip(header_column, rows)]
-            header_column = True
-        self._rows = rows
-        self._options = {"header_row": header_row, "header_column": header_column, "frame": frame, "align": align}
+        self._rows = [list(row) for row in rows]
+        self._options = dict(header_row=bool(header_row), header_column=bool(header_column),
+                             frame=frame, align=align)
 
     def options(self, **kwds):
-        """The table's options (header_row, header_column, frame, align), or
-        with keywords, set them (header_row and header_column: True or False).
-
-        EXAMPLES::
-
-            sage: t = table([[1, 2]]); t.options(align='right'); t.options()['align']
-            'right'
-        """
         if not kwds:
-            return dict(self._options)
-        for k, v in kwds.items():
-            # (an unknown one ignored, as Sage's)
-            if k not in _OPTIONS:
-                continue
-            if k in ("header_row", "header_column") and v is not True and v is not False:
-                raise TypeError("%s should be either True or False." % k)
-            self._options[k] = v
+            return self._options
+        for key in _OPTIONS:
+            if key in kwds:
+                value = kwds[key]
+                if key.startswith("header_") and not isinstance(value, bool):
+                    raise TypeError("%s should be either True or False." % key)
+                self._options[key] = value
 
     def transpose(self):
         """The table with rows and columns exchanged (its options kept).

@@ -1,0 +1,19 @@
+┌────╥───┬────┐
+│ id ║ a │  b │
+╞════╫═══╪════╡
+│  x ║ 1 │ 33 │
+├────╫───┼────┤
+│  y ║ 2 │  4 │
+└────╨───┴────┘
+{'header_row': True, 'header_column': True, 'frame': True, 'align': 'right'}
+None
+{'header_row': False, 'header_column': True, 'frame': False, 'align': 'center'}
+  id │ a   b
+  x  │ 1   33
+  y  │ 2   4
+  1   2   3
+  1 │
+  3 │
+TypeError header_column should be either True or False.
+ValueError do not set both 'rows' and 'columns' when defining a table
+IndexError list index out of range
