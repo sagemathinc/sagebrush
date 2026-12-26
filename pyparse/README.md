@@ -79,6 +79,52 @@ python3 test/compare_errors.py ~/data/cpython-src/Lib/test/test_syntax.py
 Upgrading to a new CPython release means re-vendoring four files and
 regenerating; the hand-ported parts change rarely.
 
+## Sage's syntax: a second grammar
+
+`parseSage` in `src/sage.ts` reads Sage's syntax (`2^3`, `R.<x> = QQ[]`, `f(x) = x^2`, `[1..n]`, `x.0`, and `2x` with
+implicit multiplication) as a grammar of its own. Nothing is rewritten before parsing, so every node and every error has
+its place in the typed text. The rules come from Sage's manual and from printed answers of Sage 10.10.
+
+```ts
+import { parseSage, lowerSage } from "./src/sage";
+const tree = parseSage("r = 2^3/z\n");            // Python's nodes, and SageNumber, SageGen, SageRange, ...
+const python = lowerSage(tree, { hoist: true });  // Python's nodes only; hoist: a file's numbers are made once, at its top
+```
+
+`gen/sage.gram` is laid over CPython's `python.gram` by the same `gen/build.py`. A rule in it takes the place of Python's
+rule of that name, and `PYTHON` in it stands for Python's own alternatives. The result, `src/sage-parser.gen.ts`, is a
+subclass of Python's parser that holds only the rules that differ. Python's own generated files don't depend on it.
+
+| File | What it is |
+|---|---|
+| `gen/sage.gram` | the rules |
+| `src/lexer.ts` | the tokens (`..`, `.<`, `x.0`, Sage's numbers, prompts), only with the option `syntax` |
+| `src/sage-actions.ts` | the rules' actions |
+| `src/sage-choices.ts` | what we refuse by our own choice, with the messages |
+| `src/sage.ts` | the nodes, `parseSage` and `lowerSage` |
+
+Where we differ from Sage, and why: `design/sage-syntax-differences.md`. Its tables are printed by
+`node dist/test/sage-table.js`, run in `pyparse/` after compiling.
+
+| (2026-12-25, Node 24.22) | Python's parser | Sage's parser |
+|---|---|---|
+| Size of the generated parser, minified / gzipped | 154 KB / 17.2 KB | 17.3 KB / 2.7 KB more |
+| Size with everything it needs, without the Unicode names | | 26.4 KB / 6.2 KB more than Python alone |
+| `_pydecimal.py` (6,500 lines), warm | 40 ms | 44 ms, and 2 ms for the lowering |
+| `typing.py` (3,900 lines), warm | 25 ms | 28 ms, and 1 ms |
+| `inspect.py` (3,400 lines), warm | 25 ms | 28 ms, and 1 ms |
+
+The checks are a test of the repository, run from its top after compiling (about 4 s):
+
+```sh
+node --test dist/test/pyparse-sage.test.js
+SAGE_SYNTAX_LIBRARY=/usr/lib/python3.14 node --test dist/test/pyparse-sage.test.js   # and a whole library, about 13 s
+```
+
+They compare about 3,500 printed answers of Sage 10.10 with our trees (`test/fixtures/pyparse-sage/`), and Python files
+read by both parsers, which must give the same tree apart from numbers and `^`. An answer that differs has to be listed
+in `differences.json`, with our meaning. Speed: `node dist/test/bench.js [--sage] FILE...`, in `pyparse/`.
+
 ## Bugs the corpora found
 
 - **Null sequences:** C's `NULL` for an empty sequence had to become `[]`.
@@ -92,4 +138,4 @@ regenerating; the hand-ported parts change rarely.
 - Warnings: invalid escape sequences and numeric literals followed by keywords.
 - The `-X` byte-offset quirks of non-UTF-8 source encodings.
 - Performance work. The obvious candidates are allocating fewer closures in lookahead, decoding token text lazily, and specializing `expect` for keywords.
-- A Sage dialect grammar (from sagejs's tree-sitter-sage) and Magma, in the same pegen notation.
+- Magma, in the same pegen notation.

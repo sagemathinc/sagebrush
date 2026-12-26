@@ -1,0 +1,1706 @@
+{
+ "about": "Faulty Sage programs and the traceback wanted for each. Columns count characters from 1; end_col is one past the end. frames: the person's own files only, outermost first (a library's frames are left out here). twin: a Python program, line by line as wide as the typed one, that fails at the same place; its positions and carets come from CPython 3.14 itself. sage_text_checked: type and message are Sage 10.10's printed ones (PROBES/probe3_messages.out).",
+ "python": "3.14",
+ "cases": [
+  {
+   "id": "pow-no-right",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 2^\n"
+   },
+   "twin": {
+    "prog.sage": "r = 2*\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program (here the end of the line)",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 7,
+     "end_line": 1,
+     "end_col": 8,
+     "name": null,
+     "source": [
+      "r = 2^"
+     ],
+     "caret": [
+      "      ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = 2^\n          ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "pow-star",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 2^*3\n"
+   },
+   "twin": {
+    "prog.sage": "r = 2/*3\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 7,
+     "end_line": 1,
+     "end_col": 8,
+     "name": null,
+     "source": [
+      "r = 2^*3"
+     ],
+     "caret": [
+      "      ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = 2^*3\n          ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "three-carets",
+   "form": "^^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = a ^^^ 2\n"
+   },
+   "twin": {
+    "prog.sage": "r = a //* 2\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program; '^^^' reads as '^^' '^'",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 9,
+     "end_line": 1,
+     "end_col": 10,
+     "name": null,
+     "source": [
+      "r = a ^^^ 2"
+     ],
+     "caret": [
+      "        ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = a ^^^ 2\n            ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "paren-open",
+   "form": "^",
+   "where": "over several lines",
+   "typed": {
+    "prog.sage": "r = (2^3\ns = 1\n"
+   },
+   "twin": {
+    "prog.sage": "r = (2*3\ns = 1\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "'(' was never closed",
+   "rule": "SyntaxError, bracket never closed: one '^' at the bracket",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 5,
+     "end_line": 1,
+     "end_col": 6,
+     "name": null,
+     "source": [
+      "r = (2^3"
+     ],
+     "caret": [
+      "    ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = (2^3\n        ^\nSyntaxError: '(' was never closed\n"
+  },
+  {
+   "id": "two-numbers",
+   "form": "number",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 2 + 3 4\n"
+   },
+   "twin": {
+    "prog.sage": "r = 2 + 3 4\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 11,
+     "end_line": 1,
+     "end_col": 12,
+     "name": null,
+     "source": [
+      "r = 2 + 3 4"
+     ],
+     "caret": [
+      "          ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = 2 + 3 4\n              ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "if-colon",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "if 2^3 > 1\n    r = 1\n"
+   },
+   "twin": {
+    "prog.sage": "if 2*3 > 1\n    r = 1\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "expected ':'",
+   "rule": "SyntaxError, expected token: the token found instead",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 11,
+     "end_line": 1,
+     "end_col": 12,
+     "name": null,
+     "source": [
+      "if 2^3 > 1"
+     ],
+     "caret": [
+      "          ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    if 2^3 > 1\n              ^\nSyntaxError: expected ':'\n"
+  },
+  {
+   "id": "number-letters",
+   "form": "number",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "x = 1\nr = 2x\n"
+   },
+   "twin": {
+    "prog.sage": "x = 1\nr = 2x\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid decimal literal",
+   "rule": "SyntaxError of the tokenizer: one '^' where the token breaks",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 5,
+     "end_line": 2,
+     "end_col": 6,
+     "name": null,
+     "source": [
+      "r = 2x"
+     ],
+     "caret": [
+      "    ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 2\n    r = 2x\n        ^\nSyntaxError: invalid decimal literal\n"
+  },
+  {
+   "id": "print-statement",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "print 2^3\n"
+   },
+   "twin": {
+    "prog.sage": "print 2*3\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "Missing parentheses in call to 'print'. Did you mean print(...)?",
+   "rule": "SyntaxError, legacy statement: the whole statement",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 1,
+     "end_line": 1,
+     "end_col": 10,
+     "name": null,
+     "source": [
+      "print 2^3"
+     ],
+     "caret": [
+      "^^^^^^^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    print 2^3\n    ^^^^^^^^^\nSyntaxError: Missing parentheses in call to 'print'. Did you mean print(...)?\n"
+  },
+  {
+   "id": "backslash-solve",
+   "form": "\\",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "u = A \\ b\n"
+   },
+   "twin": {
+    "prog.sage": "u = A \\ b\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "unexpected character after line continuation character",
+   "rule": "SyntaxError of the tokenizer: one '^' where the token breaks (the character after the backslash)",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 8,
+     "end_line": 1,
+     "end_col": 9,
+     "name": null,
+     "source": [
+      "u = A \\ b"
+     ],
+     "caret": [
+      "       ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    u = A \\ b\n           ^\nSyntaxError: unexpected character after line continuation character\n"
+  },
+  {
+   "id": "gens-open",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<x> = QQ[\n"
+   },
+   "twin": {
+    "prog.sage": "Rrrrr = QQ[\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "'[' was never closed",
+   "rule": "SyntaxError, bracket never closed: one '^' at the bracket",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 11,
+     "end_line": 1,
+     "end_col": 12,
+     "name": null,
+     "source": [
+      "R.<x> = QQ["
+     ],
+     "caret": [
+      "          ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    R.<x> = QQ[\n              ^\nSyntaxError: '[' was never closed\n"
+  },
+  {
+   "id": "gens-tail",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<x> = QQ[] + + \n"
+   },
+   "twin": {
+    "prog.sage": "Rrrrr = QQ() + + \n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 18,
+     "end_line": 1,
+     "end_col": 19,
+     "name": null,
+     "source": [
+      "R.<x> = QQ[] + +"
+     ],
+     "caret": [
+      "                 ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    R.<x> = QQ[] + +\n                     ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "gens-empty",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<> = QQ[]\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 4,
+     "end_line": 1,
+     "end_col": 5,
+     "name": null,
+     "source": [
+      "R.<> = QQ[]"
+     ],
+     "caret": [
+      "   ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    R.<> = QQ[]\n       ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "gens-in-expression",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 1 + R.<x>\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program; '.<' is one token",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 10,
+     "end_line": 1,
+     "end_col": 12,
+     "name": null,
+     "source": [
+      "r = 1 + R.<x>"
+     ],
+     "caret": [
+      "         ^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = 1 + R.<x>\n             ^^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "gens-value-sum",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<x> = f() + 1\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "the right side of 'R.<x> = ...' must be a name, a call or an index",
+   "rule": "SyntaxError with a range, as Python's 'cannot assign to ...': the whole offending expression",
+   "own_words": true,
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 9,
+     "end_line": 1,
+     "end_col": 16,
+     "name": null,
+     "source": [
+      "R.<x> = f() + 1"
+     ],
+     "caret": [
+      "        ^^^^^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    R.<x> = f() + 1\n            ^^^^^^^\nSyntaxError: the right side of 'R.<x> = ...' must be a name, a call or an index\n"
+  },
+  {
+   "id": "func-pow",
+   "form": "f(x) =",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "f(x, y) = x + y^\n"
+   },
+   "twin": {
+    "prog.sage": "f[x, y] = x + y*\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program (here the end of the line)",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 17,
+     "end_line": 1,
+     "end_col": 18,
+     "name": null,
+     "source": [
+      "f(x, y) = x + y^"
+     ],
+     "caret": [
+      "                ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    f(x, y) = x + y^\n                    ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "func-number-arg",
+   "form": "f(x) =",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "f(2) = 1\n"
+   },
+   "twin": {
+    "prog.sage": "f(2) = 1\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "cannot assign to function call here. Maybe you meant '==' instead of '='?",
+   "rule": "SyntaxError, invalid target: the whole target",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 1,
+     "end_line": 1,
+     "end_col": 5,
+     "name": null,
+     "source": [
+      "f(2) = 1"
+     ],
+     "caret": [
+      "^^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    f(2) = 1\n    ^^^^\nSyntaxError: cannot assign to function call here. Maybe you meant '==' instead of '='?\n"
+  },
+  {
+   "id": "func-in-def",
+   "form": "f(x) =",
+   "where": "inside a function, tabs",
+   "typed": {
+    "prog.sage": "def g(t):\n\tif t:\n\t\th(x) = x^2 x\n\treturn h\n"
+   },
+   "twin": {
+    "prog.sage": "def g(t):\n\tif t:\n\t\th[x] = x*2 x\n\treturn h\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program; tabs before the line are kept",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 3,
+     "col": 14,
+     "end_line": 3,
+     "end_col": 15,
+     "name": null,
+     "source": [
+      "\t\th(x) = x^2 x"
+     ],
+     "caret": [
+      "\t\t           ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 3\n    \t\th(x) = x^2 x\n    \t\t           ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "range-mismatch",
+   "form": "[a..b]",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = [1..5)\n"
+   },
+   "twin": {
+    "prog.sage": "r = [1, 5)\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "closing parenthesis ')' does not match opening parenthesis '['",
+   "rule": "SyntaxError of the tokenizer: one '^' where the token breaks (the bracket)",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 10,
+     "end_line": 1,
+     "end_col": 11,
+     "name": null,
+     "source": [
+      "r = [1..5)"
+     ],
+     "caret": [
+      "         ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = [1..5)\n             ^\nSyntaxError: closing parenthesis ')' does not match opening parenthesis '['\n"
+  },
+  {
+   "id": "range-three-dots",
+   "form": "[a..b]",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = [1...3]\n"
+   },
+   "twin": {
+    "prog.sage": "r = [a...3]\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax. Perhaps you forgot a comma?",
+   "rule": "SyntaxError, two expressions side by side in brackets: both; '...' is Python's Ellipsis",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 6,
+     "end_line": 1,
+     "end_col": 10,
+     "name": null,
+     "source": [
+      "r = [1...3]"
+     ],
+     "caret": [
+      "     ^^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = [1...3]\n         ^^^^\nSyntaxError: invalid syntax. Perhaps you forgot a comma?\n"
+  },
+  {
+   "id": "range-in-set",
+   "form": "[a..b]",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = {1..3}\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program; '..' is one token",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 7,
+     "end_line": 1,
+     "end_col": 9,
+     "name": null,
+     "source": [
+      "r = {1..3}"
+     ],
+     "caret": [
+      "      ^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = {1..3}\n          ^^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "range-no-start",
+   "form": "[a..b]",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = [..5]\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program; '..' is one token",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 6,
+     "end_line": 1,
+     "end_col": 8,
+     "name": null,
+     "source": [
+      "r = [..5]"
+     ],
+     "caret": [
+      "     ^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = [..5]\n         ^^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "range-comprehension",
+   "form": "[a..b]",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = [1..3 for i in L]\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 11,
+     "end_line": 1,
+     "end_col": 14,
+     "name": null,
+     "source": [
+      "r = [1..3 for i in L]"
+     ],
+     "caret": [
+      "          ^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = [1..3 for i in L]\n              ^^^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "range-for-colon",
+   "form": "[a..b]",
+   "where": "non-ASCII before the error",
+   "typed": {
+    "prog.sage": "é = 7\nfor i in [é..9]\n    print(i)\n"
+   },
+   "twin": {
+    "prog.sage": "é = 7\nfor i in [é, 9]\n    print(i)\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "expected ':'",
+   "rule": "SyntaxError, expected token: the token found instead",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 16,
+     "end_line": 2,
+     "end_col": 17,
+     "name": null,
+     "source": [
+      "for i in [é..9]"
+     ],
+     "caret": [
+      "               ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 2\n    for i in [é..9]\n                   ^\nSyntaxError: expected ':'\n"
+  },
+  {
+   "id": "literal-target",
+   "form": "number",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "1 = 2\n"
+   },
+   "twin": {
+    "prog.sage": "1 = 2\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "cannot assign to literal here. Maybe you meant '==' instead of '='?",
+   "rule": "SyntaxError, invalid target: the whole target",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 1,
+     "end_line": 1,
+     "end_col": 2,
+     "name": null,
+     "source": [
+      "1 = 2"
+     ],
+     "caret": [
+      "^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    1 = 2\n    ^\nSyntaxError: cannot assign to literal here. Maybe you meant '==' instead of '='?\n"
+  },
+  {
+   "id": "del-literal",
+   "form": "number",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "del 5\n"
+   },
+   "twin": {
+    "prog.sage": "del 5\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "cannot delete literal",
+   "rule": "SyntaxError, invalid target: the whole target",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 5,
+     "end_line": 1,
+     "end_col": 6,
+     "name": null,
+     "source": [
+      "del 5"
+     ],
+     "caret": [
+      "    ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    del 5\n        ^\nSyntaxError: cannot delete literal\n"
+  },
+  {
+   "id": "gen-target",
+   "form": "x.0",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "x = 1; y.0 = 5\n"
+   },
+   "twin": null,
+   "type": "SyntaxError",
+   "message": "cannot assign to generator here. Maybe you meant '==' instead of '='?",
+   "rule": "SyntaxError, invalid target: the whole target; 'generator' is our name of the form",
+   "own_words": true,
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 8,
+     "end_line": 1,
+     "end_col": 11,
+     "name": null,
+     "source": [
+      "x = 1; y.0 = 5"
+     ],
+     "caret": [
+      "       ^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    x = 1; y.0 = 5\n           ^^^\nSyntaxError: cannot assign to generator here. Maybe you meant '==' instead of '='?\n"
+  },
+  {
+   "id": "fstring-pow",
+   "form": "f-string",
+   "where": "in an f-string, non-ASCII before the error",
+   "typed": {
+    "prog.sage": "r = f\"é {2^}\"\n"
+   },
+   "twin": {
+    "prog.sage": "r = f\"é {2*}\"\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "f-string: expecting '=', or '!', or ':', or '}'",
+   "rule": "SyntaxError, f-string: the token found instead",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 11,
+     "end_line": 1,
+     "end_col": 12,
+     "name": null,
+     "source": [
+      "r = f\"é {2^}\""
+     ],
+     "caret": [
+      "          ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    r = f\"é {2^}\"\n              ^\nSyntaxError: f-string: expecting '=', or '!', or ':', or '}'\n"
+  },
+  {
+   "id": "return-outside",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "x = 1\nreturn x^2\n"
+   },
+   "twin": {
+    "prog.sage": "x = 1\nreturn x*2\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "'return' outside function",
+   "rule": "SyntaxError of the compiler: the whole statement's node",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 1,
+     "end_line": 2,
+     "end_col": 11,
+     "name": null,
+     "source": [
+      "return x^2"
+     ],
+     "caret": [
+      "^^^^^^^^^^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 2\n    return x^2\n    ^^^^^^^^^^\nSyntaxError: 'return' outside function\n"
+  },
+  {
+   "id": "prompt-pow",
+   "form": "prompt",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "sage: r = 2^\n"
+   },
+   "twin": {
+    "prog.sage": "sage: r = 2*\n"
+   },
+   "twin_setup": "",
+   "type": "SyntaxError",
+   "message": "invalid syntax",
+   "rule": "SyntaxError, generic: the first token that cannot continue the program; the prompt counts, since the line is shown as typed",
+   "sage_text_checked": false,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 13,
+     "end_line": 1,
+     "end_col": 14,
+     "name": null,
+     "source": [
+      "sage: r = 2^"
+     ],
+     "caret": [
+      "            ^"
+     ]
+    }
+   ],
+   "shown": "  File \"prog.sage\", line 1\n    sage: r = 2^\n                ^\nSyntaxError: invalid syntax\n"
+  },
+  {
+   "id": "div-zero",
+   "form": "number",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "x = 1\n\ny = 2^3 + 1/0\n"
+   },
+   "twin": {
+    "prog.sage": "x = 1\n\ny = 2*3 + 1/0\n"
+   },
+   "twin_setup": "",
+   "type": "ZeroDivisionError",
+   "message": "rational division by zero",
+   "rule": "traceback, binary operation: '~' under the whole operation, '^' under the operator",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 3,
+     "col": 11,
+     "end_line": 3,
+     "end_col": 14,
+     "name": "<module>",
+     "source": [
+      "y = 2^3 + 1/0"
+     ],
+     "caret": [
+      "          ~^~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 3, in <module>\n    y = 2^3 + 1/0\n              ~^~\nZeroDivisionError: rational division by zero\n"
+  },
+  {
+   "id": "pow-name",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 2 + qq^2\n"
+   },
+   "twin": {
+    "prog.sage": "r = 2 + qq*2\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'qq' is not defined",
+   "rule": "traceback, name: '^' under the name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 9,
+     "end_line": 1,
+     "end_col": 11,
+     "name": "<module>",
+     "source": [
+      "r = 2 + qq^2"
+     ],
+     "caret": [
+      "        ^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = 2 + qq^2\n            ^^\nNameError: name 'qq' is not defined\n"
+  },
+  {
+   "id": "pow-str",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = \"a\"^2\n"
+   },
+   "twin": {
+    "prog.sage": "r = \"a\"/2\n"
+   },
+   "twin_setup": "",
+   "type": "TypeError",
+   "message": "unsupported operand type(s) for ** or pow(): 'str' and 'int'",
+   "rule": "traceback, binary operation: '~' under the whole operation, '^' under the operator",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 5,
+     "end_line": 1,
+     "end_col": 10,
+     "name": "<module>",
+     "source": [
+      "r = \"a\"^2"
+     ],
+     "caret": [
+      "    ~~~^~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = \"a\"^2\n        ~~~^~\nTypeError: unsupported operand type(s) for ** or pow(): 'str' and 'int'\n"
+  },
+  {
+   "id": "pow-then-div",
+   "form": "^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "z = 0\nr = 2^3/z\n"
+   },
+   "twin": {
+    "prog.sage": "z = 0\nr = 2*3/z\n"
+   },
+   "twin_setup": "",
+   "type": "ZeroDivisionError",
+   "message": "rational division by zero",
+   "rule": "traceback, binary operation: '~' under the whole operation, '^' under the operator that failed ('/'; Python's own reading of the text would mark '^')",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 5,
+     "end_line": 2,
+     "end_col": 10,
+     "name": "<module>",
+     "source": [
+      "r = 2^3/z"
+     ],
+     "caret": [
+      "    ~~~^~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 2, in <module>\n    r = 2^3/z\n        ~~~^~\nZeroDivisionError: rational division by zero\n"
+  },
+  {
+   "id": "xor-type",
+   "form": "^^",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "a = {}\nr = a ^^ 2\n"
+   },
+   "twin": {
+    "prog.sage": "a = {}\nr = a // 2\n"
+   },
+   "twin_setup": "",
+   "type": "TypeError",
+   "message": "unsupported operand parent(s) for xor: '<class 'dict'>' and 'Integer Ring'",
+   "rule": "traceback, binary operation: '~' under the whole operation, '^' under the operator (two characters)",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 5,
+     "end_line": 2,
+     "end_col": 11,
+     "name": "<module>",
+     "source": [
+      "r = a ^^ 2"
+     ],
+     "caret": [
+      "    ~~^^~~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 2, in <module>\n    r = a ^^ 2\n        ~~^^~~\nTypeError: unsupported operand parent(s) for xor: '<class 'dict'>' and 'Integer Ring'\n"
+  },
+  {
+   "id": "sum-lines",
+   "form": "number",
+   "where": "over several lines",
+   "typed": {
+    "prog.sage": "r = (2^3 +\n     \"é\")\n"
+   },
+   "twin": {
+    "prog.sage": "r = (2*3 +\n     \"é\")\n"
+   },
+   "twin_setup": "",
+   "type": "TypeError",
+   "message": "unsupported operand parent(s) for +: 'Integer Ring' and '<class 'str'>'",
+   "rule": "traceback, operation over several lines: every line marked, '^' under the operator",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 6,
+     "end_line": 2,
+     "end_col": 9,
+     "name": "<module>",
+     "source": [
+      "r = (2^3 +",
+      "     \"é\")"
+     ],
+     "caret": [
+      "     ~~~~^",
+      "     ~~~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = (2^3 +\n         ~~~~^\n         \"é\")\n         ~~~\nTypeError: unsupported operand parent(s) for +: 'Integer Ring' and '<class 'str'>'\n"
+  },
+  {
+   "id": "continuation",
+   "form": "\\",
+   "where": "over several lines",
+   "typed": {
+    "prog.sage": "r = 1 + \\\n    qq^2\n"
+   },
+   "twin": {
+    "prog.sage": "r = 1 + \\\n    qq*2\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'qq' is not defined",
+   "rule": "traceback, name: '^' under the name; a joined line keeps its own number",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 5,
+     "end_line": 2,
+     "end_col": 7,
+     "name": "<module>",
+     "source": [
+      "qq^2"
+     ],
+     "caret": [
+      "^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 2, in <module>\n    qq^2\n    ^^\nNameError: name 'qq' is not defined\n"
+  },
+  {
+   "id": "int-method",
+   "form": "5.foo()",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 5.foo()\n"
+   },
+   "twin": {
+    "prog.sage": "r = p.foo()\n"
+   },
+   "twin_setup": "p = 1",
+   "type": "AttributeError",
+   "message": "'sage.rings.integer.Integer' object has no attribute 'foo'",
+   "rule": "traceback, attribute: '^' under object and attribute name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 5,
+     "end_line": 1,
+     "end_col": 10,
+     "name": "<module>",
+     "source": [
+      "r = 5.foo()"
+     ],
+     "caret": [
+      "    ^^^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = 5.foo()\n        ^^^^^\nAttributeError: 'sage.rings.integer.Integer' object has no attribute 'foo'\n"
+  },
+  {
+   "id": "real-method",
+   "form": "5.foo()",
+   "where": "non-ASCII before the error",
+   "typed": {
+    "prog.sage": "é = 2; r = 2.5.foo()\n"
+   },
+   "twin": {
+    "prog.sage": "é = 2; r = pqr.foo()\n"
+   },
+   "twin_setup": "pqr = 1",
+   "type": "AttributeError",
+   "message": "'sage.rings.real_mpfr.RealLiteral' object has no attribute 'foo'",
+   "rule": "traceback, attribute: '^' under object and attribute name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 12,
+     "end_line": 1,
+     "end_col": 19,
+     "name": "<module>",
+     "source": [
+      "é = 2; r = 2.5.foo()"
+     ],
+     "caret": [
+      "           ^^^^^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    é = 2; r = 2.5.foo()\n               ^^^^^^^\nAttributeError: 'sage.rings.real_mpfr.RealLiteral' object has no attribute 'foo'\n"
+  },
+  {
+   "id": "gen-call",
+   "form": "x.0",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<x> = QQ[]\nr = R.0(3).foo\n"
+   },
+   "twin": {
+    "prog.sage": "Rrrrr = QQ()\nr = R_0(3).foo\n"
+   },
+   "twin_setup": "QQ = dict\nR_0 = lambda n: n",
+   "type": "AttributeError",
+   "message": "'sage.rings.rational.Rational' object has no attribute 'foo'",
+   "rule": "traceback, attribute: '^' under object and attribute name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 5,
+     "end_line": 2,
+     "end_col": 15,
+     "name": "<module>",
+     "source": [
+      "r = R.0(3).foo"
+     ],
+     "caret": [
+      "    ^^^^^^^^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 2, in <module>\n    r = R.0(3).foo\n        ^^^^^^^^^^\nAttributeError: 'sage.rings.rational.Rational' object has no attribute 'foo'\n"
+  },
+  {
+   "id": "gens-name",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<x> = foo[]\n"
+   },
+   "twin": {
+    "prog.sage": "Rrrrr = foo()\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'foo' is not defined",
+   "rule": "traceback, name: '^' under the name; the names= we add has no place of its own",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 9,
+     "end_line": 1,
+     "end_col": 12,
+     "name": "<module>",
+     "source": [
+      "R.<x> = foo[]"
+     ],
+     "caret": [
+      "        ^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    R.<x> = foo[]\n            ^^^\nNameError: name 'foo' is not defined\n"
+  },
+  {
+   "id": "gens-count",
+   "form": "R.<x>",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "R.<x,y> = QQ[\"u\"]\n"
+   },
+   "twin": null,
+   "type": "ValueError",
+   "message": "not enough values to unpack (expected 2, got 1)",
+   "rule": "traceback, unpacking: '^' under the targets",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 4,
+     "end_line": 1,
+     "end_col": 7,
+     "name": "<module>",
+     "source": [
+      "R.<x,y> = QQ[\"u\"]"
+     ],
+     "caret": [
+      "   ^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    R.<x,y> = QQ[\"u\"]\n       ^^^\nValueError: not enough values to unpack (expected 2, got 1)\n"
+  },
+  {
+   "id": "func-value",
+   "form": "f(x) =",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "f(x) = x + 1/0\n"
+   },
+   "twin": {
+    "prog.sage": "f[x] = x + 1/0\n"
+   },
+   "twin_setup": "x = 1\nf = {}",
+   "type": "ZeroDivisionError",
+   "message": "rational division by zero",
+   "rule": "traceback, binary operation: '~' under the whole operation, '^' under the operator",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 12,
+     "end_line": 1,
+     "end_col": 15,
+     "name": "<module>",
+     "source": [
+      "f(x) = x + 1/0"
+     ],
+     "caret": [
+      "           ~^~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    f(x) = x + 1/0\n               ~^~\nZeroDivisionError: rational division by zero\n"
+  },
+  {
+   "id": "func-bound-name",
+   "form": "f(x) =",
+   "where": "inside a function",
+   "typed": {
+    "prog.sage": "def g(x):\n    f(x) = x^2\n    return f\ng(3)\n"
+   },
+   "twin": null,
+   "type": "TypeError",
+   "message": "must construct a function with symbolic variables as arguments, got (3,).",
+   "rule": "traceback, a call made by syntax: '^' under the form that makes it, here 'f(x)'",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 4,
+     "col": 1,
+     "end_line": 4,
+     "end_col": 5,
+     "name": "<module>",
+     "source": [
+      "g(3)"
+     ],
+     "caret": [
+      "~^^^"
+     ]
+    },
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 5,
+     "end_line": 2,
+     "end_col": 9,
+     "name": "g",
+     "source": [
+      "f(x) = x^2"
+     ],
+     "caret": [
+      "^^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 4, in <module>\n    g(3)\n    ~^^^\n  File \"prog.sage\", line 2, in g\n    f(x) = x^2\n    ^^^^\nTypeError: must construct a function with symbolic variables as arguments, got (3,).\n"
+  },
+  {
+   "id": "range-name",
+   "form": "[a..b]",
+   "where": "inside a function, a tab",
+   "typed": {
+    "prog.sage": "def g(n):\n\treturn [1..n] + [1..qq]\n\ng(3)\n"
+   },
+   "twin": {
+    "prog.sage": "def g(n):\n\treturn [1, n] + [1, qq]\n\ng(3)\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'qq' is not defined",
+   "rule": "traceback, name: '^' under the name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 4,
+     "col": 1,
+     "end_line": 4,
+     "end_col": 5,
+     "name": "<module>",
+     "source": [
+      "g(3)"
+     ],
+     "caret": [
+      "~^^^"
+     ]
+    },
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 22,
+     "end_line": 2,
+     "end_col": 24,
+     "name": "g",
+     "source": [
+      "return [1..n] + [1..qq]"
+     ],
+     "caret": [
+      "                    ^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 4, in <module>\n    g(3)\n    ~^^^\n  File \"prog.sage\", line 2, in g\n    return [1..n] + [1..qq]\n                        ^^\nNameError: name 'qq' is not defined\n"
+  },
+  {
+   "id": "range-no-end",
+   "form": "[a..b]",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = [1..]\n"
+   },
+   "twin": {
+    "prog.sage": "r = p.abc\n"
+   },
+   "twin_setup": "p = 1",
+   "type": "IndexError",
+   "message": "ellipsis range must have an endpoint, use (n..) for infinite sequence",
+   "rule": "traceback, a call made by syntax: '^' under the form that makes it",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 5,
+     "end_line": 1,
+     "end_col": 10,
+     "name": "<module>",
+     "source": [
+      "r = [1..]"
+     ],
+     "caret": [
+      "    ^^^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = [1..]\n        ^^^^^\nIndexError: ellipsis range must have an endpoint, use (n..) for infinite sequence\n"
+  },
+  {
+   "id": "nested",
+   "form": "[a..b]",
+   "where": "nested, wide characters",
+   "typed": {
+    "prog.sage": "def g(n):\n    return [k^2/(k - n) for k in [1..n]]\n\ndef h(变):\n    return sum(g(变))\n\nr = h(3)\n"
+   },
+   "twin": {
+    "prog.sage": "def g(n):\n    return [k*2/(k - n) for k in [1, n]]\n\ndef h(变):\n    return sum(g(变))\n\nr = h(3)\n"
+   },
+   "twin_setup": "",
+   "type": "ZeroDivisionError",
+   "message": "rational division by zero",
+   "rule": "traceback, binary operation: '~' under the whole operation, '^' under the operator; calls: traceback, call: '~' under the callee, '^' from '(' to ')'",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 7,
+     "col": 5,
+     "end_line": 7,
+     "end_col": 9,
+     "name": "<module>",
+     "source": [
+      "r = h(3)"
+     ],
+     "caret": [
+      ""
+     ]
+    },
+    {
+     "file": "prog.sage",
+     "line": 5,
+     "col": 16,
+     "end_line": 5,
+     "end_col": 20,
+     "name": "h",
+     "source": [
+      "return sum(g(变))"
+     ],
+     "caret": [
+      "           ~^^^^"
+     ]
+    },
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 13,
+     "end_line": 2,
+     "end_col": 24,
+     "name": "g",
+     "source": [
+      "return [k^2/(k - n) for k in [1..n]]"
+     ],
+     "caret": [
+      "        ~~~^^~~~~~~"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 7, in <module>\n    r = h(3)\n  File \"prog.sage\", line 5, in h\n    return sum(g(变))\n               ~^^^^\n  File \"prog.sage\", line 2, in g\n    return [k^2/(k - n) for k in [1..n]]\n            ~~~^^~~~~~~\nZeroDivisionError: rational division by zero\n"
+  },
+  {
+   "id": "fstring-method",
+   "form": "f-string",
+   "where": "in a nested f-string, non-ASCII before the error",
+   "typed": {
+    "prog.sage": "r = f\"é{f'{5.foo()}'}\"\n"
+   },
+   "twin": {
+    "prog.sage": "r = f\"é{f'{p.foo()}'}\"\n"
+   },
+   "twin_setup": "p = 1",
+   "type": "AttributeError",
+   "message": "'sage.rings.integer.Integer' object has no attribute 'foo'",
+   "rule": "traceback, attribute: '^' under object and attribute name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 12,
+     "end_line": 1,
+     "end_col": 17,
+     "name": "<module>",
+     "source": [
+      "r = f\"é{f'{5.foo()}'}\""
+     ],
+     "caret": [
+      "           ^^^^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = f\"é{f'{5.foo()}'}\"\n               ^^^^^\nAttributeError: 'sage.rings.integer.Integer' object has no attribute 'foo'\n"
+  },
+  {
+   "id": "inline-tab",
+   "form": "^^",
+   "where": "tabs before the error",
+   "typed": {
+    "prog.sage": "r =\t1 +\tqq^^2\n"
+   },
+   "twin": {
+    "prog.sage": "r =\t1 +\tqq//2\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'qq' is not defined",
+   "rule": "traceback, name: '^' under the name; inside the line Python puts one blank for a tab",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 9,
+     "end_line": 1,
+     "end_col": 11,
+     "name": "<module>",
+     "source": [
+      "r =\t1 +\tqq^^2"
+     ],
+     "caret": [
+      "        ^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r =\t1 +\tqq^^2\n            ^^\nNameError: name 'qq' is not defined\n"
+  },
+  {
+   "id": "implicit-name",
+   "form": "2x",
+   "where": "top level",
+   "typed": {
+    "prog.sage": "r = 2qq\n"
+   },
+   "twin": {
+    "prog.sage": "r = -qq\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'qq' is not defined",
+   "rule": "traceback, name: '^' under the name",
+   "implicit_multiplication": true,
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 1,
+     "col": 6,
+     "end_line": 1,
+     "end_col": 8,
+     "name": "<module>",
+     "source": [
+      "r = 2qq"
+     ],
+     "caret": [
+      "     ^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 1, in <module>\n    r = 2qq\n         ^^\nNameError: name 'qq' is not defined\n"
+  },
+  {
+   "id": "load-file",
+   "form": "load",
+   "where": "in a loaded file",
+   "typed": {
+    "prog.sage": "x = 1\nload(\"b.sage\")\n",
+    "b.sage": "# é\ny = 2^3\nz = y + qq^2\n"
+   },
+   "twin": {
+    "prog.sage": "x = 1\nload(\"b.sage\")\n",
+    "b.sage": "# é\ny = 2*3\nz = y + qq*2\n"
+   },
+   "twin_setup": "",
+   "type": "NameError",
+   "message": "name 'qq' is not defined",
+   "rule": "traceback, call: '~' under the callee, '^' from '(' to ')', then traceback, name: '^' under the name, each file under its own name",
+   "sage_text_checked": true,
+   "frames": [
+    {
+     "file": "prog.sage",
+     "line": 2,
+     "col": 1,
+     "end_line": 2,
+     "end_col": 15,
+     "name": "<module>",
+     "source": [
+      "load(\"b.sage\")"
+     ],
+     "caret": [
+      "~~~~^^^^^^^^^^"
+     ]
+    },
+    {
+     "file": "b.sage",
+     "line": 3,
+     "col": 9,
+     "end_line": 3,
+     "end_col": 11,
+     "name": "<module>",
+     "source": [
+      "z = y + qq^2"
+     ],
+     "caret": [
+      "        ^^"
+     ]
+    }
+   ],
+   "shown": "Traceback (most recent call last):\n  File \"prog.sage\", line 2, in <module>\n    load(\"b.sage\")\n    ~~~~^^^^^^^^^^\n  File \"b.sage\", line 3, in <module>\n    z = y + qq^2\n            ^^\nNameError: name 'qq' is not defined\n"
+  }
+ ]
+}
