@@ -13,11 +13,17 @@ import { crc32, deflateSync } from "node:zlib";
 import { devtoolsPort } from "../../test-port.mjs";
 import { startHost } from "../../../host/src/main.ts";
 import { check } from "../../../host/test/kit.mjs";
-import { startSyncServer } from "../portable/sync-server.ts";
 import { PortableDiskBucket } from "../portable/r2-disk.ts";
 import { PortableAssets } from "../portable/assets.ts";
 import { buildAssetManifest } from "../portable/asset-manifest.ts";
 import { insertAccount, issueSession, SESSION } from "../portable/auth/store.ts";
+
+// (the site's build-id.ts is written by the site's build, which this suite's job doesn't run: a stub, as signer-harness has)
+Bun.plugin({ name: "build-id", setup(b) {
+  b.onResolve({ filter: /\/build-id\.ts$/ }, () => ({ path: "build-id", namespace: "stub" }));
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: 'export const BUILD = "test-build";', loader: "ts" }));
+} });
+const { startSyncServer } = await import("../portable/sync-server.ts");
 
 const { ok, done } = check("hostdrive-page"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DIST = new URL("../../dist/", import.meta.url).pathname, STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
