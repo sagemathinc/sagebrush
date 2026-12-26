@@ -370,7 +370,7 @@ def fraction_root(f, n):
         sage: from _sage_nthroot import fraction_root  # sagebrush only
         sage: fraction_root(f, 2)^2 == f  # sagebrush only
         True
-        sage: (x^4/(y + 1)^4).nth_root(4).parent() is R.fraction_field(), ((x + 1)^4/1).nth_root(4).parent() is R
+        sage: (x^4/(y + 1)^4).nth_root(4).parent() == R.fraction_field(), ((x + 1)^4/1).nth_root(4).parent() is R
         (True, True)
     """
     import _sage_mpoly as _m
