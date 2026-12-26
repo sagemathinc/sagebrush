@@ -84,7 +84,7 @@ export type HostAgents = {
   doubt(id: string, message: string): import("../../workspace/agent-chat/view").Unsent["doubt"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; model: string; host: string; state: "on" | "wait" | ""; words: string } | null;
+  label(id: string): { agent: string; model: string; /** its thinking level, if known */ effort: string; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean): void;
@@ -98,7 +98,7 @@ export type HostAgents = {
   ids(): string[];
   /** the chats with a turn running, on the computers connected now */
   running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
-  /** a turn whose agent's program couldn't be installed on its host, tried again */
+  /** a turn whose agent's program couldn't be installed on its host, or isn't signed in there, tried again */
   retry(id: string, turn: string): Promise<void>;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
@@ -107,6 +107,8 @@ export type HostAgents = {
   resend(id: string, text: string): Promise<void>;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
+  /** its host's sign-in for its agent, opened in a terminal there; what waited for it runs by itself after */
+  signIn(id: string, which: { agent: "claude" | "codex"; id: string }): void;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
   /** the hosts to search with Search chats (host-search.ts), and that its box closed */
@@ -134,8 +136,8 @@ export type HostAgents = {
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "updates"): void;
+  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
+  panel(host: string, view?: "main" | "signins" | "updates"): void;
   create(host: string): void;
   rename(id: string, title: string): void;
   pin(id: string): void;

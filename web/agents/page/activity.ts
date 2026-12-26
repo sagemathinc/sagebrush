@@ -23,7 +23,7 @@ type Where = import("../activity/view").Where;
 let view: View | null = null, opening: Promise<View | null> | null = null;
 let side: HTMLButtonElement, mine: HTMLButtonElement, strip: HTMLElement, wakes: HTMLButtonElement;
 const activity = openActivity({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), changed: () => changed() });
-/** the notebooks and whiteboards there are (page/open-things.ts) */
+/** the notebooks, terminals and whiteboards there are (page/open-things.ts) */
 const things = openThings({ call: activity.call, changed: () => changed() });
 
 const running = () => [

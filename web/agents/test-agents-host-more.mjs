@@ -201,16 +201,17 @@ try {
 
   // ---- a choice whose answer was lost, then the default: the default it is
   const pickIn = (label, at) => ev(`(() => { const s = ${select(label)}; s.selectedIndex = ${at}; s.dispatchEvent(new Event("change")); return s.value; })()`);
+  const pickTo = (label, v) => ev(`(() => { const s = ${select(label)}; s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return s.value; })()`);
   const refuse = (first) => { at["chat.set"] = async (raw) => { if (first) await call0.call(line.table, "chat.set", raw, line.ctx); return { error: { code: -32000, message: "not now" } }; }; };
   const settle = async (words) => { await say(words); await until(`${inBox}.includes(${JSON.stringify(words)}) && !${log}.includes(${JSON.stringify(words)})`, 8000); await sleep(300); delete at["chat.set"]; };
   const newest = () => H.chats.list().reduce((a, b) => (b.created > a.created ? b : a)).id;
   await newThere();
   await click("#who"); await until(`(${select("Thinking")}?.options.length ?? 0) > 1`, 8000);
-  await pickIn("Thinking", 1); await done();
+  await pickTo("Thinking", "high"); await done();
   refuse(true); await settle("think as usual");
   const T0 = newest(), took = H.chats.get(T0).meta.effort;
   await click("#who"); await until(`(${select("Thinking")}?.options.length ?? 0) > 1`, 8000);
-  await pickIn("Thinking", 0); await done();
+  await pickTo("Thinking", ""); await done();
   await box(); await enter();
   const T = await made();
   ok("HM-lost-default", T === T0 && !!took && !H.chats.get(T).meta.effort && said(T).join() === "think as usual", "a choice the host took without saying so, then the default: the message runs with the default", { T, T0, took, effort: H.chats.get(T).meta.effort });
@@ -289,12 +290,12 @@ try {
   ok("HM-effort", early === "high" && other === "high" && late === "high" && H.chats.get(A).meta.effort === "high", "the settings opened before the host's choices came: the thinking level set is shown and stays, another model chosen too", { early, other, late, there: H.chats.get(A).meta.effort });
 
   // ---- the host's own page: who is paired with it, and its chats as they work
-  at["device.list"] = async (raw) => { const r = await call0.call(line.table, "device.list", raw, line.ctx); r.result.devices.push({ name: "Firefox on Linux", lastUsed: Date.UTC(2026, 10, 3, 12) }); return r; };
+  at["host.facts"] = async (raw) => { const r = await call0.call(line.table, "host.facts", raw, line.ctx); r.result.devices.push({ name: "Firefox on Linux", lastUsed: Date.UTC(2026, 10, 3, 12) }); return r; };
   await click(`#threads .thost[data-key="host:${ID}"] .thost-name`);
   await ev(`(document.querySelector("dialog.host-page-dlg[open] details.hp-details").open = true)`);
   const page = text("dialog.host-page-dlg[open]");
   ok("HM-paired-with", await seen(`/\\(this browser\\)/.test(${page}) && /Firefox on Linux, last used/.test(${page})`, 5000), "the host's page names the browsers paired with it", await ev(page));
-  delete at["device.list"];
+  delete at["host.facts"];
   ok("HM-idle", !/working now/.test(await ev(page)), "(nothing runs)");
   await ev(`(window.__forget = [...document.querySelectorAll("dialog.host-page-dlg button")].find((b) => /^Forget/.test(b.textContent)), window.__forget.focus(), true)`);
   await there("chat.send", { conversation: A, id: "fromelsewhere", text: "slow and long" });

@@ -73,6 +73,23 @@ function setup(over = {}) {
   ok(early.steer("x") === false, "no steer before the frame says the turn takes one");
 }
 
+// ---- the look: after the grant, before anything asked for; again when it changes, and to a frame that loads again
+{
+  let look = { light: false, colors: { background: "#0e1116" } }, dressed = 0;
+  const t = setup({ look: () => look, dressed: () => dressed++ });
+  t.host.relook();
+  t.host.terminal();
+  t.hello(); await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === '["grant","look","terminal"]' && JSON.stringify(t.seen[1].look) === JSON.stringify(look), "the look goes right after the grant, before what was asked for", t.seen);
+  look = { light: true, colors: { background: "#ffffff" } };
+  t.host.relook(); await tick();
+  ok(t.seen.at(-1).look?.light === true && t.seen.length === 4, "  ...and again when it changes");
+  t.fromFrame({ dressed: {} }); t.fromFrame({ dressed: { x: 1 } }); await tick();
+  ok(dressed === 1 && t.log.dropped.join() === "malformed dressed", "  ...the frame's answer to it, and no other", [dressed, t.log.dropped]);
+  t.seen.length = 0; t.hello(); await tick();
+  ok(t.seen[1]?.look?.light === true, "  ...a frame that loads again is told it");
+}
+
 // ---- the port: malformed messages refused, never acted on
 {
   const t = setup();

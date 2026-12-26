@@ -93,8 +93,8 @@ conversations themselves, and their verbs, are in `src/chats/` and `src/verbs/ch
 | `src/clones/clones.ts`, `src/verbs/clone.ts`, `src/tools/clone-tools.ts` | cloning an agent: the person's own clones, and what an agent may only ask for (exactly what the person saw is approved, or less; a tag the asking agent hasn't, and a clone that may do more than that agent, only when named) |
 | `src/tools/` | the agents' tools over MCP: the table, the loopback endpoint (a conversation's own token), the MCP server the agents start, how each program is told, `ask_person` ([docs/tools.md](docs/tools.md)) |
 | `src/agents/accounts.ts` | which subscription a turn runs on: the pool (`src/pool.ts`), sticky per conversation, a limited one left for another; adding, signing out and removing sign-ins |
-| `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, and the `accounts.changed` notification: never a credential, a folder or a program's output |
 | `src/drive/`, `src/verbs/drive.ts` | the host's folder saved to the person's cloud, encrypted, off until they turn it on ([docs/drive.md](docs/drive.md)) |
+| `src/verbs/accounts.ts` | `accounts.list`, `accounts.add`, `accounts.signout`, `accounts.remove`, `host.facts` (all a host's own window shows, at once, as last heard), and the `accounts.changed` notification: never a credential, a folder or a program's output |
 | `src/main.ts` | `sagebrush host` assembled: transport, verbs, conversations, tools; the pairing link (in the fragment) in its own terminal |
 | `test/stubs/` | stand-in programs (no model) for the suites |
 
@@ -133,12 +133,13 @@ local (on a shared computer every agent and every user is local).
   fingerprint, the person compares it with the one the new device shows, and only a second call with that
   fingerprint adds it. A new device is announced to the connected ones (`device.added`) and in the host's log.
 - **Removing** (`device.remove`, or `sagebrush-host browsers remove` on the host itself) ends that key's connections at
-  once, with the notebooks only it uses, and the key is refused from then on (that device makes a new key to come back).
-  The others are told (`device.removed`); agents' work goes on.
+  once, with the notebooks only it uses, and the key is refused from then on, with a good code too. The others are told
+  (`device.removed`); agents' work goes on. A browser has a key for each host: it deletes that host's as the person
+  forgets the host, and makes a new one when the host says it was removed, so a new pairing link always pairs it again.
 - A device unused for 90 days is let go (it pairs again); each device's last use is in `device.list`. A connection
   that sends nothing for 30 minutes is closed.
 - **Sign out** in the site's account menu forgets the browser's paired hosts (`web/workspace/hostlink/sign-out.ts`):
-  its host records, its device key, its open host connections and any pairing under way, in every tab. The host lists
+  its host records, its device keys, its open host connections and any pairing under way, in every tab. The host lists
   the old key until it's removed there or let go, but nothing can use it. Only that menu's Sign out forgets hosts: a
   browser that wasn't signed out there stays paired, so on a shared computer choose it when you're done.
 

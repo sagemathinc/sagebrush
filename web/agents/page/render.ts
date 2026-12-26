@@ -400,6 +400,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
   for (const el of node.querySelectorAll<HTMLElement>(".inline-steer[data-steer]")) {

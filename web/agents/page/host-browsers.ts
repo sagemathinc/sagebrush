@@ -37,7 +37,7 @@ export function pairedBrowsers(link: HostLink, facts: HostFacts): { el: HTMLElem
     const said = typeof r.error?.message === "string" ? r.error.message.replace(/\p{C}/gu, " ").trim().slice(0, 300) : "";
     note.textContent = r.result ? ((r.result as { removed?: unknown }).removed === false ? `${nameOf(d)} was already removed.` : `Removed ${nameOf(d)}.`) : r.error ? `Not removed: ${said || "the host refused"}.` : `${host} didn't answer, so ${nameOf(d)} may not be removed yet: look at the list again once it's connected.`;
     draw();
-    await facts.ask();
+    await facts.changed();
   }
   function draw() {
     const ds = facts.devices, on = !!link.client, words = ds ? "" : on ? "…" : `shown when ${host} is connected`;

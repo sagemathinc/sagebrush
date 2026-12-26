@@ -1018,4 +1018,103 @@ await part("chats without a title", async () => {
   ok(title(o) === "Plan the trip", "…and still after a restart", title(o));
   C.stopAll();
 });
+
+// ================= what a turn used, kept
+await part("what a turn came to", async () => {
+  // (what a turn used is kept with what it came to, where the program didn't say)
+  const D = make(), last = (l) => l.after(0, 1e9).filter((e) => e.params.event?.type === "turn_usage").at(-1)?.params.event.models[0];
+  const run = async (agent, model) => { const c = D.create(agent, "priced"); D.set(c.id, { model }); D.send(c.id, { id: `p-${agent}`, text: "hello" }); await until(() => finishedTurns(D.get(c.id)).length === 1); return last(D.get(c.id)); };
+  const u = await run("codex", "gpt-6.2-sol"), usd = u && (u.input_tokens * 2 + (u.cache_read_tokens ?? 0) * 0.1 + (u.cache_write_tokens ?? 0) * 2.5 + u.output_tokens * 10) / 1e6;
+  ok(u?.model === "gpt-6.2-sol" && usd > 0 && Math.abs(u.est_usd - usd) < 1e-8 && /^\d{4}-\d\d-\d\d$/.test(u.prices), "a Codex turn's record: its tokens, and their cost by the price table, with which table", u);
+  const c = await run("claude", "claude-sonnet-5-6");
+  ok(c?.cost_usd > 0 && c.est_usd === undefined, "…Claude Code's own cost: kept as it said it", c);
+  D.stopAll();
+});
+
+// ================= an agent that isn't signed in on this host
+for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on this host`, async () => {
+  const sign = join(home, "signed-out"), out = () => writeFileSync(sign, ""), heard = [];
+  process.env.STUB_OUT = sign;
+  const d3 = join(home, `out-${agent}`), open = () => new Chats({
+    dir: d3,
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => ({ id: "work", configDir: join(home, `out-home-${agent}`) }), onSignedOut: (m) => heard.push(m.id),
+  });
+  out();
+  let C3 = open(); const a = C3.create(agent), b = C3.create(agent), n = agent === "claude" ? "Claude Code" : "Codex";
+  const evs = (id) => C3.get(id).after(0, 1e9).filter((e) => e.method === "turn.event").map((e) => ({ turn: e.params.turn_id, ...e.params.event }));
+  const ends = (id, k) => until(() => evs(id).filter((e) => e.type === "turn_finished").length >= k && !C3.isRunning(id));
+  const replies = (id) => evs(id).filter((e) => e.type === "text_delta").map((e) => e.text).join("");
+  const say = `${agent} first words`;
+  C3.send(a.id, { id: "a1", text: say }); C3.send(b.id, { id: "b1", text: "taken back" });
+  await ends(a.id, 1); await ends(b.id, 1);
+  const errs = evs(a.id).filter((e) => e.type === "turn_error");
+  ok(errs.length === 1 && errs[0].code === "host_not_signed_in" && errs[0].message === `${n} isn't signed in on this host.` && errs[0].agent === agent && errs[0].account === "work" && errs[0].waits === true, `${n} not signed in: said once, with the sign-in it needs`, errs);
+  ok(!/login|401/i.test(JSON.stringify(evs(a.id))) && replies(a.id) === "", "…and nothing of the program's own words for it", evs(a.id));
+  ok(heard.includes(a.id), "…the host asks that sign-in again");
+  C3.withdraw(b.id, "b1");
+  C3.signedIn(agent === "claude" ? "codex" : "claude");
+  ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
+  // (signed in after the host started again: what waited is in the log)
+  C3.stopAll(); await sleep(100); C3 = open();
+  ok(!C3.isRunning(a.id), "the host started again: it goes on waiting");
+  execFileSync("rm", [sign]);
+  C3.signedIn(agent); C3.signedIn(agent);
+  ok(await ends(a.id, 2) && replies(a.id).includes(`reply to: ${say}`) && evs(a.id).filter((e) => e.type === "turn_started").length === 2, "signed in: its message runs by itself, once", evs(a.id));
+  ok(!C3.isRunning(b.id) && evs(b.id).filter((e) => e.type === "turn_started").length === 1, "…and one taken back meanwhile doesn't");
+  C3.signedIn(agent); await sleep(200);
+  ok(!C3.isRunning(a.id) && evs(a.id).filter((e) => e.type === "turn_started").length === 2, "signed in again later: nothing is left to run");
+  // (signed out while the chat's process lives on, and the person's own Try again)
+  out(); C3.send(a.id, { id: "a2", text: `${agent} later words` }); await ends(a.id, 3);
+  const last = evs(a.id).at(-1).turn;
+  ok(evs(a.id).filter((e) => e.type === "turn_error").length === 2, "its sign-in gone since: said again");
+  execFileSync("rm", [sign]);
+  ok(C3.retry(a.id, last) && await ends(a.id, 4) && replies(a.id).includes(`${agent} later words`), "Try again gives it the message");
+  // (what isn't a sign-in on this host is said as the program says it, and nothing waits)
+  out(); C3.send(a.id, { id: "a3", text: agent === "claude" ? "apikey is wrong" : "elsewhere it fails" }); await ends(a.id, 5);
+  ok(evs(a.id).findLast((e) => e.type === "turn_error").code === agent && !C3.retry(a.id, evs(a.id).at(-1).turn), "a key or a service of the person's own refused: its own words, and nothing waits", evs(a.id).slice(-3));
+  if (agent === "claude") {
+    C3.send(a.id, { id: "a4", text: "begun words" }); await ends(a.id, 6);
+    const e = evs(a.id).findLast((x) => x.type === "turn_error");
+    ok(e.code === "host_not_signed_in" && !e.waits && !C3.retry(a.id, evs(a.id).at(-1).turn), "a turn that had begun its work: said, but never run again by itself", e);
+  }
+  // ---- signed in while the host takes no messages, for an update: they go once it takes them again, or has started again
+  const inn = () => execFileSync("rm", ["-f", sign]), begun = (id) => evs(id).filter((e) => e.type === "turn_started").length;
+  for (const how of ["the update given up", "the update made"]) {
+    out(); const c = C3.create(agent); C3.send(c.id, { id: "c1", text: `${agent} while updating` }); await ends(c.id, 1);
+    C3.paused = "the host is restarting"; inn(); C3.signedIn(agent); await sleep(100);
+    ok(begun(c.id) === 1, "signed in as the host is about to restart: nothing begins", evs(c.id));
+    if (how === "the update given up") C3.paused = null; else { C3.stopAll(); await sleep(100); C3 = open(); C3.resume(); }
+    ok(await ends(c.id, 2) && replies(c.id).includes(`${agent} while updating`) && begun(c.id) === 2, `…${how}: its message goes then, with nothing more asked`, evs(c.id));
+    C3.stopAll(); await sleep(100); C3 = open(); C3.resume(); await sleep(200);
+    ok(begun(c.id) === 2, "…and once", evs(c.id));
+  }
+  // ---- what waited for a sign-in for a day: not sent any more, as the host runs on or as it starts again
+  const clock = Date.now, DAY = 24 * 3_600_000, dropped = (id) => C3.get(id).after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").map((e) => `${e.params.id}:${e.params.reason}`).join();
+  try {
+    for (const again of [false, true]) {
+      const start = async () => { if (!again) return; C3.stopAll(); await sleep(100); C3 = open(); C3.resume(); };
+      Date.now = clock; out();
+      const d = C3.create(agent), e = C3.create(agent), where = again ? "started again" : "running on";
+      C3.send(d.id, { id: "d1", text: `${agent} long ago` }); C3.send(e.id, { id: "e1", text: `${agent} the day before` }); await ends(d.id, 1); await ends(e.id, 1);
+      Date.now = () => clock() + DAY - 60_000; await start();
+      ok(dropped(d.id) === "" && begun(d.id) === 1, `${where}, just under a day: it still waits`, dropped(d.id));
+      // (one sent just now, to the program that still isn't signed in, takes what waited with it)
+      C3.send(e.id, { id: "e2", text: `${agent} only now` }); await ends(e.id, 2);
+      Date.now = () => clock() + DAY + 60_000; await start(); inn(); C3.signedIn(agent);
+      ok(await ends(e.id, 3) && replies(e.id).includes(`${agent} only now`) && !replies(e.id).includes("the day before") && dropped(e.id) === "e1:late", `${where}, over a day, then signed in: only what was sent since goes`, { r: replies(e.id), d: dropped(e.id) });
+      if (!again) {
+        // (signed in elsewhere, so nobody said so here: the person's next message goes alone)
+        Date.now = clock; out(); const g = C3.create(agent); C3.send(g.id, { id: "g1", text: `${agent} the week before` }); await ends(g.id, 1); inn();
+        Date.now = () => clock() + DAY + 60_000;
+        ok(C3.send(g.id, { id: "g2", text: `${agent} a new start` }) === "started" && await ends(g.id, 2) && replies(g.id).includes("a new start") && !replies(g.id).includes("the week before") && dropped(g.id) === "g1:late", "…nor does it go with the next message", { r: replies(g.id), d: dropped(g.id) });
+      }
+      const l = evs(d.id).at(-1);
+      ok(begun(d.id) === 1 && replies(d.id) === "" && dropped(d.id) === "d1:late" && l.type === "model_prep" && l.step === "back" && /wasn't signed in here within a day/.test(l.text) && !C3.retry(d.id, l.turn), "…a turn with nothing else is dropped, said, and not to be tried again", { l, d: dropped(d.id) });
+      ok(C3.send(d.id, { id: "d1", text: `${agent} long ago` }) === "started" && await ends(d.id, 2) && replies(d.id).includes("long ago"), "…the person can send it again", evs(d.id));
+    }
+  } finally { Date.now = clock; }
+  C3.stopAll(); delete process.env.STUB_OUT; execFileSync("rm", ["-f", sign]);
+});
 await done();

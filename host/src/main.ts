@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
+import { claudeModel } from "./agents/claude-models.ts";
 import { agentFolders } from "./agents/folder.ts";
 import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
@@ -31,6 +32,8 @@ import { installs } from "./agents/prepare.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
 import { Chats } from "./chats/chats.ts";
 import { claudeMcpConfig, claudeQuiet, codexMcpEnv, codexMcpOverrides, codexQuiet, defaultServer, type ServerCommand } from "./tools/agent-config.ts";
+import { UsageBook } from "./chats/usage-book.ts";
+import { registerUsageVerbs } from "./verbs/usage.ts";
 import { ChatIndex } from "./chats/search-index.ts";
 import { registerChatTools } from "./tools/chat-tools.ts";
 import { registerFileTools } from "./tools/file-tools.ts";
@@ -63,6 +66,7 @@ import { readConfig, relayTokenFile, useStarter } from "./release/service.ts";
 import { RESTART_CODE, Updater, endTrial, keepOlder, markHealthy, onTrial, readFailed, readNote, recount, settleMs, startFailed, startupCheck, trialWaits } from "./release/upgrade.ts";
 import { VERSION } from "./release/version.ts";
 import { registerAccountVerbs } from "./verbs/accounts.ts";
+import { devicesFor } from "./verbs/device.ts";
 import { registerChatVerbs } from "./verbs/chat.ts";
 import { registerMemoryVerbs } from "./verbs/memory.ts";
 import { registerMemoryTools } from "./tools/memory-tools.ts";
@@ -170,17 +174,21 @@ export function startHost(o: HostOptions) {
   const log = o.log ?? ((s: string) => console.log(s));
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   mkdirSync(o.work, { recursive: true });
-  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => transport?.notify("accounts.changed", {}) });
+  const programs = agentPrograms({ dir: o.dir, log, given: o.given, ...o.programs, installed: () => { choices.stale(); transport?.notify("accounts.changed", {}); } });
   // (never a program the host didn't check. A turn whose program is missing waits while the pinned one is installed
   //  (agents/prepare.ts); anything else that would run it (the model menu's catalog) goes without)
   const bin = (k: AgentKind) => () => { const f = programs.find(k); if (!f) throw new Error(`${agentName(k)} isn't installed here yet`); return f.bin; };
+  /** …once it's known, however long the program takes to say its version */
   const binSoon = (k: AgentKind) => async () => { await programs.findAsync(k); return bin(k)(); };
   const dirs = (k: AgentKind) => () => programs.find(k)?.pathDirs ?? [];
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
-    changed: () => transport?.notify("accounts.changed", {}),
+    changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
+  // (what may be chosen for a chat, and what it runs on when nothing is: the programs say it, asked behind what's known)
+  const signIn = (k: AgentKind) => { const at = accounts.accounts().find((a) => a.agent === k)?.configDir; return { ...agentEnv(), DISABLE_AUTOUPDATER: "1", ...(at ? { [k === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]: at } : {}) }; };
+  const choices = modelChoices({ codexBin: binSoon("codex"), claudeBin: binSoon("claude"), env: signIn, cwd: o.work, file: join(o.dir, "models.json"), changed: (m) => transport?.notify("chat.models", m), log });
   const models = new ModelStore(o.dir, { openRouterBase: o.openModels?.openRouterBase });
   // (open models are strict unless the person turned run on for that model; this host may refuse run to all of them)
   const hostStrict = () => !!o.openModels?.strict;
@@ -216,7 +224,7 @@ export function startHost(o: HostOptions) {
   // (what a host killed outright left running of its agents': ended, before anything runs)
   const running = runningPrograms(join(o.dir, "programs"), log);
   running.endLeft();
-  let chats: Chats | null = null, chatIndex: ChatIndex | null = null, transport: ReturnType<typeof startTransport> | null = null;
+  let chats: Chats | null = null, chatIndex: ChatIndex | null = null, usage: UsageBook | null = null, transport: ReturnType<typeof startTransport> | null = null;
   // (memory (P6): notes as files under the host's folder; checks of a note's PR, run or file through the one checker, a
   //  file's path only under the agents' working folder, its real path too (a link out of it isn't followed))
   const work = realpathSync(o.work), hostDir = realpathSync(o.dir);
@@ -256,8 +264,19 @@ export function startHost(o: HostOptions) {
   const standingGiven = new Map<string, string>();
   /** each conversation's agent when it was last given anything */
   const givenTo = new Map<string, ChatAgent>();
+  // (which model and thinking level an agent runs as: said with its first message, and again when it's another, or its
+  //  context was compacted. An open model is told in its instructions)
+  const runsSaid = new Map<string, string>(), runsGiven = new Map<string, string>();
+  const runsNote = (meta: { id: string; agent: ChatAgent; model?: string; effort?: string }): string => {
+    if (meta.agent === "open") return "";
+    const r = choices.runs(meta.agent, meta.agent === "claude" ? claudeModel(meta.model) : meta.model, meta.effort), had = runsSaid.get(meta.id);
+    const as = [r.model && (r.name && r.name !== r.model ? `${r.name} (${r.model})` : r.model), r.effort && `thinking level ${r.effort}`].filter(Boolean).join(", ");
+    if (!as || had === as) return "";
+    runsGiven.set(meta.id, as);
+    return `\n\n---\n[You ${had === undefined ? "" : "now "}run as ${as}.]`;
+  };
   // (text: the messages as sent, for memory to match; given: with each one's context note, what the agent gets)
-  const augment = (meta: { id: string; agent: ChatAgent; model?: string }, text: string, given: string) => {
+  const augment = (meta: { id: string; agent: ChatAgent; model?: string; effort?: string }, text: string, given: string) => {
     // (another agent now: it starts from a new context)
     if ((givenTo.get(meta.id) ?? meta.agent) !== meta.agent) compacted(meta.id);
     givenTo.set(meta.id, meta.agent);
@@ -269,10 +288,10 @@ export function startHost(o: HostOptions) {
         pre = st ? `[The person's standing notes from memory, as they are now (quoted, theirs):]${st}\n\n---\n` : "[The person's standing notes from memory: none now; the ones given before no longer stand.]\n\n---\n";
       }
     }
-    return pre + (clones?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent);
+    return pre + (clones?.brief(meta.id) ?? "") + given + memory.forTurn(meta.id, text, scopesOf(meta.id), { handle: messages?.handleOf(meta.id), index: meta.agent !== "open", open: meta.agent === "open" }) + board.forTurn(meta.id, boardScopes(meta.id), messages?.handleOf(meta.id), meta.agent === "open", meta.agent === "open" ? `open ${meta.model ?? ""}` : meta.agent) + runsNote(meta);
   };
   // (what was given with a message may be gone from an agent's context once it's compacted: given again)
-  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); };
+  const compacted = (chat: string) => { memory.compacted(chat); board.compacted(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); };
   // (the tool endpoint first: the drivers give each conversation its address and token; anything that fails after it
   //  started stops it again, and whatever else had started)
   const endpoint = startToolEndpoint({ tools, known: (c) => !!chats?.get(c), log });
@@ -323,30 +342,32 @@ export function startHost(o: HostOptions) {
       },
       account: (meta) => accounts.account(meta),
       onLimited: (meta) => accounts.limited(meta),
-      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); },
+      onSignedOut: (meta) => accounts.signedOut(meta),
+      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       augment,
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
-      onStarted: (meta, ok) => { clones?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); },
-      onRemove: (chat) => { chatIndex?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
+      onStarted: (meta, ok) => { clones?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
+      onRemove: (chat) => { chatIndex?.removed(chat); usage?.removed(chat); accounts.forget(chat); memory.forget(chat); board.forget(chat); standingSent.delete(chat); standingGiven.delete(chat); runsSaid.delete(chat); runsGiven.delete(chat); givenTo.delete(chat); clones?.forget(chat); messages?.forget(chat); xchat?.forget(chat); watches?.forget(chat); sensors?.forget(chat); },
       log,
     });
     registerChatTools(tools, chats);
-    registerChatVerbs(verbs, chats, modelChoices({ codexBin: binSoon("codex"), env: () => agentEnv(), log }), workIn(o.home ?? homedir(), work), () => chatIndex);
-    registerAccountVerbs(verbs, accounts, log);
+    registerChatVerbs(verbs, chats, choices, workIn(o.home ?? homedir(), work), () => chatIndex);
+    registerAccountVerbs(verbs, accounts, log, (ctx) => (transport ? devicesFor(transport.sessions, ctx) : []));
     // (this host's files: the person's clients (fs.*) and the agents' tools; the host's own folder is never reachable)
     place = new Place({ home, dir: o.dir });
     const placeName = () => placeOf(o.name);
     files = registerFsVerbs(verbs, { place, placeName, log, moved: (from, to) => kernels?.moved(from, to) });
     registerFileTools(tools, { place, placeName });
     // (the person's terminals, for their paired browsers only: no agent's tool opens one)
-    terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id) });
+    terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });
     registerTermVerbs(verbs, terms);
     // (this host's folder in the person's cloud, off until they turn it on: for their clients only, no agent's tool)
     drive = new Drive({ dir: o.dir, host: hostKeys.id, home, log, changed: (s) => transport?.notify("drive.changed", s), ...o.drive });
     registerDriveVerbs(verbs, drive);
     const ch = chats;
     chatIndex = new ChatIndex({ dir: join(o.dir, "search"), ids: () => ch.ids(), get: (id) => ch.get(id), log });
+    registerUsageVerbs(verbs, (usage = new UsageBook({ dir: join(o.dir, "usage"), chatsDir: join(o.dir, "chats"), ids: () => ch.ids(), get: (id) => ch.get(id), log })));
     // (notebooks run here (P5), for the person's browsers: none starts while an upgrade is about to restart the host)
     const ks = (kernels = openKernels({ dir: o.dir, home, place, log, paused: () => ch.paused, ...o.kernels }));
     registerKernelVerbs(verbs, ks);
@@ -464,6 +485,7 @@ export function startHost(o: HostOptions) {
     try { kernels?.stopAll(); } catch {}
     try { chats?.stopAll(); } catch {}
     try { chatIndex?.stop(); } catch {}
+    try { usage?.stop(); } catch {}
     endpoint.stop();
     throw e;
   }
@@ -480,7 +502,7 @@ export function startHost(o: HostOptions) {
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
-    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); endpoint.stop(); },
+    stop() { garden.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 

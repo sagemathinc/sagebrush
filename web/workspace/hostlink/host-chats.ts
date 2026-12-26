@@ -54,8 +54,15 @@ export type ChatSummary = {
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
 };
-export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean };
-export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; codex: { models: ModelChoice[] } };
+/** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
+export const LIST_KEPT = 400_000;
+export function keptList(all: readonly ChatSummary[]): ChatSummary[] {
+  let left = LIST_KEPT;
+  return [...all].sort((a, b) => b.updated - a.updated).slice(0, 500).filter((c) => { const n = JSON.stringify(c).length + 1; if (n > left) return false; left -= n; return true; });
+}
+export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean; /** its thinking level when none is chosen */ defaultEffort?: string };
+/** `default`: what Codex runs on there when no model is chosen (an older host doesn't say) */
+export type Models = { claude: { models: ModelChoice[]; efforts: string[] }; codex: { models: ModelChoice[]; default?: { model: string; name: string; effort?: string } } };
 /** A Claude model the host offers by its exact ID (chat.list's claudeModels, the default first): a Claude
  *  conversation's model is always one of their ids */
 export type ClaudeModel = { id: string; label: string; line?: string };

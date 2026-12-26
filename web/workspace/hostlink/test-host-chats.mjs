@@ -10,9 +10,21 @@ import { join } from "node:path";
 import { startHost, workIn } from "../../../host/src/main.ts";
 import { newDevice, pairedClient } from "../../../host/test/client.mjs";
 import { check, tempHome, until } from "../../../host/test/kit.mjs";
-import { HostChats, inShort, wokenBy } from "./host-chats.ts";
+import { HostChats, inShort, keptList, LIST_KEPT, wokenBy } from "./host-chats.ts";
+import { modelsFrom } from "../../agents/page/runs-on.ts";
 
 const { ok, done } = check("host-chats");
+// ---- what a browser keeps of a host's answers: only so much
+{
+  const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
+  const all = Array.from({ length: 600 }, (_, i) => row(i)), big = keptList([...all, row(1000, "x".repeat(3e6)), ...Array.from({ length: 50 }, (_, i) => row(700 + i, "y".repeat(20_000)))]);
+  ok(keptList(all).length === 500 && keptList(all)[0].id === "c599" && all[0].id === "c0", "a host's list: its latest 500 chats are kept");
+  ok(JSON.stringify(big).length <= LIST_KEPT + 2 && big.length > 15 && !big.some((c) => c.id === "c1000"), "…and no more than so many characters, however long their titles: one too long alone takes no other's place", { rows: big.length, chars: JSON.stringify(big).length });
+  const m = { claude: { models: [{ slug: "a", name: "A", isDefault: true, defaultEffort: "low", efforts: ["low", "high"] }], efforts: ["low", "high"] }, codex: { models: [{ slug: "b", name: "B", efforts: ["low"] }], default: { model: "b", name: "B", effort: "low" } } };
+  ok(JSON.stringify(modelsFrom(m)) === JSON.stringify({ ...m, claude: { ...m.claude, models: [{ slug: "a", name: "A", efforts: ["low", "high"], isDefault: true, defaultEffort: "low" }] } }), "what a host's agents run on: kept as it says it", modelsFrom(m));
+  const x = "x".repeat(1e6), odd = modelsFrom({ claude: { models: [{ slug: "a", name: "A", x, efforts: x }], efforts: Array(1e5).fill("low"), x }, codex: { models: [{ slug: "b", name: "B", efforts: [x, 7, ...Array(1e5).fill("low")] }], default: { model: "b", name: x, effort: x, x } }, x });
+  ok(JSON.stringify(odd).length < 2000 && !odd.claude.models[0].efforts && odd.codex.default.name === "b", "…nothing else that's in it", JSON.stringify(odd).slice(0, 300));
+}
 const home = tempHome();
 const STUBS = new URL("../../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");

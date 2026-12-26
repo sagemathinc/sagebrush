@@ -848,6 +848,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const ac = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "activity", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "activity.js", target: "browser", format: "esm", minify: true });
   if (!ac.success) { for (const l of ac.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's activity (agents/activity.js)", ac]);
+  // (what they used and what it costs, the next UI's window: as the one above)
+  const us = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "usage", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "usage.js", target: "browser", format: "esm", minify: true });
+  if (!us.success) { for (const l of us.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's usage (agents/usage.js)", us]);
   // (the memory of the person's computers, the next UI's window: as the two above)
   const me = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "memory", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "memory.js", target: "browser", format: "esm", minify: true });
   if (!me.success) { for (const l of me.logs) console.error(l); process.exit(1); }
@@ -1094,6 +1098,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
+  copyFileSync(join(DIST, ".agents-om", "usage.js"), join(DIST, "agents", "usage.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
@@ -1140,7 +1145,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The service worker, once every page it keeps is written
@@ -1157,7 +1162,7 @@ const { agentsPagePolicy, machinePagePolicy, pagePolicy, frameOptions } = await 
 // page, by its first script.
 // (not the open models' two chunks: they are of use only with a model, gigabytes the browser keeps by itself or not)
 const PAGES: Record<string, string[]> = {
-  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
+  "agents/": [...readdirSync(join(DIST, "agents")).filter((f) => /^agents-[0-9a-f]{16}\.js$|^(activity|board|global|md-editor|memory|usage)\.js$/.test(f)).sort().map((f) => "agents/" + f), "sagebrush-notebook.js"],
   "board/": ["board/board.js"],
   ...(existsSync(join(DIST, "sagebrush-latex.js")) ? { "sagebrush-latex.js": readdirSync(DIST).filter((f) => /^sagebrush-latex-[a-z-]+\.js$/.test(f)).sort() } : {}),
 };

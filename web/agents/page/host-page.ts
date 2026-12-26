@@ -1,8 +1,8 @@
-// A host's own window: how it is, its version, and what can be done with it. Nothing in it moves once it's drawn: each
-// line has its place and its height from the start, whatever comes to be in it, and is filled from what was last known
-// here (host-facts.ts), then corrected in place.
-//   - Its sign-ins (host-accounts.ts) and the version with its updates are shown in its place, as large as it is, with a
-//     way back; what's longer scrolls in there.
+// A host's own window: how it is, who its Claude Code and Codex are signed in as, its version, and what can be done with
+// it. Nothing in it moves once it's drawn: each line has its place and its height from the start, whatever comes to be in
+// it, and is filled from what was last known here (host-facts.ts), then corrected in place.
+//   - Its longer parts, the list of sign-ins and the version with its updates, are shown in its place, as large as it is,
+//     with a way back; what's longer scrolls in there.
 //   - "Details" (its id, how it's reached, the browsers it's paired with (host-browsers.ts), forgetting it) is closed: opened by the person,
 //     it makes the window longer below everything else.
 import type { ChatSummary } from "../../workspace/hostlink/host-chats";
@@ -11,8 +11,8 @@ import { signIns } from "./host-accounts";
 import { asYou, NOT_KNOWN } from "../../workspace/hostlink/deployment";
 import { pairedBrowsers } from "./host-browsers";
 import { factsOf } from "./host-facts";
-import { hooks, saysWaits } from "./hooks";
 import { updatesOf, versionLine } from "./host-update";
+import { hooks, saysWaits } from "./hooks";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
@@ -34,12 +34,12 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     back.hidden = v === "main";
     for (const k of Object.keys(views) as HostView[]) { views[k].inert = k !== v; views[k].classList.toggle("on", k === v); }
     if (!d.open) return;
-    signInsNow();
     if (v === "main") { came?.focus(); came = null; } else back.focus();
   }
 
   const dot = el("span"), state = el("span", { className: "hp-v" }), again = button("Reconnect now", () => { void openLink(r, link); draw(); }, "hp-act");
   state.setAttribute("role", "status");
+  const si = signIns(link, () => show("signins"));
   let words = "";
   const none = el("p", { className: "muted" });
   const version = el("span", { className: "hp-v" }), up = button("Updates…", () => show("updates"), "hp-act"), whole = versionLine(link, d, (t) => { words = t; drawVersion(); });
@@ -51,8 +51,6 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     none.textContent = words ? "" : link.client ? "Asking…" : `Shown when ${r.name} is connected.`;
   }
 
-  // (its sign-ins are asked for when they're shown: the host asks each program, which may take it a while)
-  const si = signIns({ record: r, client: () => link.client }), signInsNow = () => { if (at === "signins") si.refresh(); }, told = (m: string, p?: unknown) => { if (at === "signins") si.told(m, p); };
   const id = el("dd", { textContent: r.id }), reached = el("dd", { textContent: r.relay ? `through the relay ${r.relay.replace(/^wss?:\/\//, "")}, encrypted end to end` : `on this device, port ${r.port}` }), paired = pairedBrowsers(link, facts), down = el("p", { className: "muted" });
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
     el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el), paired.note,
@@ -63,12 +61,13 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
 
   views.main = el("section", { className: "hp-main" },
     el("div", { className: "hp-row hp-state" }, dot, state, again),
+    el("div", { className: "hp-row hp-h" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
+    ...si.rows,
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
-    el("div", { className: "hp-row hp-in" }, el("span", { className: "hp-v", textContent: "Sign-ins" }), button("Manage…", () => show("signins"), "hp-act")),
     el("div", { className: "hp-reach" }, plain, other),
     el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
     details);
-  views.signins = el("section", { className: "hp-over" }, si.el);
+  views.signins = el("section", { className: "hp-over" }, si.view);
   views.updates = el("section", { className: "hp-over" }, whole, none);
   const x = Object.assign(button("✕", () => d.close(), "hp-x"), { title: "Close" });
   x.setAttribute("aria-label", "Close");
@@ -87,13 +86,11 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostView = "m
     plain.classList.toggle("on", facts.deployment === "account");
     other.classList.toggle("on", !!facts.deployment && facts.deployment !== "account");
     down.textContent = why ? `Not connected: ${why}` : "";
-    paired.draw();
-    drawVersion();
+    paired.draw(); si.draw(); drawVersion();
   }
-  link.state.add(draw); link.state.add(signInsNow); link.notify.add(told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
-  d.addEventListener("close", () => { link.state.delete(draw); link.state.delete(signInsNow); link.notify.delete(told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
+  link.state.add(draw); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
+  d.addEventListener("close", () => { link.state.delete(draw); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
   show(first); draw();
   d.showModal();
-  signInsNow();
-  if (link.client) void facts.ask(); else { void openLink(r, link); draw(); }
+  if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }
 }

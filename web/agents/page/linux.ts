@@ -24,6 +24,7 @@ import { renderHeader } from "./header";
 import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalTools, isGlobalTool, setChatMemory } from "./global";
 import { hooks } from "./hooks";
 import { linuxAgents } from "./linux-frame";
+import { ownTerminal, terminalIcon } from "./host-term";
 import { linuxBegun, linuxOff } from "./linux-may";
 import { openLocationFile } from "./location-file";
 import { renderComposer } from "./render";
@@ -126,7 +127,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, pictures: picturesOf, more: globalContext, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), may: linuxOpen, begun: linuxBegun, off: linuxOff }));
     renderComposer();
     renderHeader(); // (after the composer: its placeholder names the agent, "Message Codex…")
   } catch (e) {

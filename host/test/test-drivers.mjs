@@ -201,7 +201,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   ok((await within(t.done)) === "completed", "a Codex turn completes");
   ok([...textOf(a.ev).values()].includes("codex reply to: hello codex"), "its reply as text");
   const u = a.ev.find((e) => e.type === "turn_usage")?.usage;
-  ok(u?.input_tokens === 6 && u.cache_read_tokens === 4 && u.output_tokens === 3, "token use: cached input counted once, as cache reads", u);
+  ok(u?.input_tokens === 5 && u.cache_read_tokens === 4 && u.cache_write_tokens === 1 && u.output_tokens === 3, "token use: cached input counted once, as cache reads or writes", u);
   ok(limits.some(([acc, i]) => acc === "cx" && i.rateLimitType === "five_hour" && i.utilization === 0.42 && i.status === "allowed") && limits.some(([, i]) => i.rateLimitType === "seven_day"), "rate limits: the 5-hour window and the week, as the pool reads Claude's", limits);
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");

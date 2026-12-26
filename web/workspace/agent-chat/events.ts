@@ -10,6 +10,7 @@
 
 import { isWebTool, webSummary } from "../agent-egress";
 import { messageKey } from "./preface";
+import { modelsOf, type ModelUse, type Paid, paidOf } from "./usage";
 
 export type TurnOutcome = "completed" | "interrupted" | "error";
 
@@ -36,7 +37,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
     }
   | { type: "attention"; id: string; kind: string; state: "open" | "approved" | "denied"; title: string; summary?: string; detail?: string; instance?: string }
   | { type: "artifact"; id: string; kind: "markdown" | "code" | "diff" | "notebook" | "board"; title: string; lang?: string; body: string; path?: string; /** on a host, in a folder of the chat's own: its whole path there */ file?: string }
-  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number } }
+  | { type: "turn_usage"; usage: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number }; models?: ModelUse[]; paid?: Paid; duration_ms?: number }
   // (a model getting ready on this browser's GPU (WebLLM): its download, its load onto the GPU, its shaders; then ready
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
@@ -50,7 +51,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
   //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
   | { type: "turn_meta"; subject?: string; priority?: string }
-  | { type: "turn_error"; code: string; message: string }
+  // (`agent`, `account`, `waits`: a host's program that isn't signed in there, which sign-in, and that it had nothing of its
+  //  message yet)
+  | { type: "turn_error"; code: string; message: string; agent?: string; account?: string; waits?: boolean }
   | { type: "turn_finished"; outcome: TurnOutcome; code?: string }
 );
 export type PrepState = "download" | "load" | "shaders" | "ready" | "failed";
@@ -183,11 +186,15 @@ export interface Turn {
   tools: Record<string, ToolCall>;
   attention: Record<string, Attention>;
   outcome?: TurnOutcome;
-  error?: { code: string; message: string };
+  /** `signIn`: the sign-in that isn't good on its host; `waits`: its agent had nothing of its message, which the host keeps
+   *  for it */
+  error?: { code: string; message: string; signIn?: { agent: "claude" | "codex"; id: string }; waits?: true };
   /** (a chat on one of the person's hosts) who ended a turn that was cut off, as the host's log says: the person (Stop), the
    *  host, the agent's program, or nobody (the host was killed); `why` for the middle two */
   cut?: { by: "person" | "host" | "program" | "nobody"; why?: string };
   usage?: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; cost_usd?: number; prefill_tps?: number; decode_tps?: number };
+  /** what each model it used took of that (usage.ts), and how it was paid for: only of a turn whose agent says */
+  models?: ModelUse[]; paid?: Paid;
   /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
   prep_ms?: number;
   /** the Working line's live figures (turn_speed), while it runs */
@@ -533,6 +540,9 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         const usd = typeof e.usage.cost_usd === "number" && Number.isFinite(e.usage.cost_usd) && e.usage.cost_usd >= 0 && e.usage.cost_usd < 1e4 ? e.usage.cost_usd : undefined;
         const pt = count(e.usage.prefill_tps), dt = count(e.usage.decode_tps);
         turn.usage = { input_tokens: count(e.usage.input_tokens) ?? 0, output_tokens: count(e.usage.output_tokens)!, ...(cr !== undefined ? { cache_read_tokens: cr } : {}), ...(cw !== undefined ? { cache_write_tokens: cw } : {}), ...(usd !== undefined ? { cost_usd: usd } : {}), ...(pt && pt < 1e6 ? { prefill_tps: pt } : {}), ...(dt && dt < 1e6 ? { decode_tps: dt } : {}) };
+        const models = modelsOf(e.models), paid = paidOf(e.paid);
+        if (models.length) turn.models = models; else delete turn.models;
+        if (paid) turn.paid = paid; else delete turn.paid;
       }
       break;
     case "model_prep": {
@@ -563,6 +573,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     }
     case "turn_error":
       turn.error = { code: e.code, message: e.message };
+      if (e.code === "host_not_signed_in" && (e.agent === "claude" || e.agent === "codex") && typeof e.account === "string" && e.account.length <= 128) Object.assign(turn.error, { signIn: { agent: e.agent, id: e.account } }, e.waits === true ? { waits: true } : {});
       break;
     case "turn_finished":
       turn.outcome = OUTCOMES.includes(e.outcome) ? e.outcome : "error";

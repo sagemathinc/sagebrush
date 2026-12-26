@@ -84,15 +84,16 @@ export function readMeta(path: string): ChatMeta | null {
 export const validOption = (s: string) => OPT_RE.test(s);
 
 /** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
- *  started with; and what was open beside the chat as each message was sent (by the message's id). */
-export type Waits = { turn?: { id: string; model?: string; effort?: string }; context: Record<string, unknown> };
+ *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); and what was
+ *  open beside the chat as each message was sent (by the message's id). */
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
   name: "waiting messages",
   version: 1,
   initial: () => null,
   check(d: any) {
     const t = d?.turn ?? { id: "" };
-    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || !["undefined", "string"].includes(typeof d.go) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
     return d;
   },
 };
@@ -244,6 +245,20 @@ export class ConversationLog {
       if (e?.seq !== n) throw new Error(`event ${n} isn't in its log`);
       return e;
     });
+  }
+
+  /** Events after `n` whose line has one of `words`, a chunk's at a time, each with the number of the last event looked at
+   *  (only those lines are parsed: a long log's few events of one kind, cheaply). */
+  *having(n: number, words: readonly string[]): Generator<{ events: LogEvent[]; upto: number }> {
+    const has = (l: string) => words.some((w) => l.includes(w));
+    let upto = n;
+    // (by its number, not its place: chunks are added while this is read)
+    for (let c; (c = this.chunks.find((c) => c.b > upto));) {
+      const text = readFileSync(c.file, "utf8"), events = has(text) ? text.split("\n").filter(has).map((l) => JSON.parse(l) as LogEvent).filter((e) => e.seq > upto) : [];
+      upto = c.b;
+      yield { events, upto };
+    }
+    if (this.last > upto) yield { events: this.live.filter((e) => e.seq > upto && has(JSON.stringify(e))), upto: this.last };
   }
 
   /** Events after `n`, in order, at most `max` of them and about `maxBytes` of JSON (always at least one): the rest
