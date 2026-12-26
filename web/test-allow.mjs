@@ -6,11 +6,11 @@
 // (an expression's value, promises awaited).
 export async function allowFiles(send, ev) {
   if (await ev("window.sagebrush?.permissions?.()?.files === true")) return;
-  // (each is clicked once it's there, in its place, with nothing over it: what the click before it opened)
+  // (each is clicked once it's there, in its place, with nothing over it, and takes a click: what the click before it opened)
   const click = async (sel) => {
     let r = null, was = "";
     for (const end = Date.now() + 5000; ; ) {
-      r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return b.width && at && (e.contains(at) || at.contains(e) || !!e.labels && [...e.labels].some((l) => l.contains(at))) ? { x, y } : null; })()`);
+      r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, at = document.elementFromPoint(x, y); return b.width && !e.disabled && at && (e.contains(at) || !!e.labels && [...e.labels].some((l) => l.contains(at))) ? { x, y } : null; })()`);
       const now = JSON.stringify(r);
       if (r && now === was) break;
       if (Date.now() > end) throw new Error("allowFiles: no " + sel);
