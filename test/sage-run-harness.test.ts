@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +10,7 @@ import { join } from "node:path";
 // beside a stand-in for dist/src/cli.js that runs each .sage file as JavaScript.
 const RUN = join(__dirname, "..", "..", "sage-tests", "run.py");
 
-function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}, args = ["test_"]) {
+function harness(programs: Record<string, [string, string]>, env: Record<string, string> = {}, args = ["test_"], log?: string) {
   const dir = mkdtempSync(join(tmpdir(), "sage-run-"));
   try {
     mkdirSync(join(dir, "sage-tests"));
@@ -22,7 +22,8 @@ function harness(programs: Record<string, [string, string]>, env: Record<string,
       writeFileSync(join(dir, "sage-tests", `${name}.out`), expected);
     }
     // no -v: what ended a run is printed without it
-    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+    const out = log === undefined ? "pipe" : openSync(log, "w");
+    return spawnSync("python3", [join(dir, "sage-tests", "run.py"), ...args], { encoding: "utf8", env: { ...process.env, ...env }, stdio: ["ignore", out, "pipe"] });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -76,16 +77,30 @@ test("sage-tests/run.py --shard K/N: each file in exactly one shard, a filter fi
   const ran = (args: string[]) => {
     const r = harness(programs, {}, args);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    return r.stdout.split("\n").filter((l) => / ok /.test(l)).map((l) => l.split(".sage")[0]);
+    return r.stdout.split("\n").filter((l) => / ok /.test(l)).map((l) => l.split(".sage")[0]).sort(); // (they come as they end)
   };
   assert.deepEqual(ran(["--shard", "1/2"]), ["test_10", "test_12", "test_14", "test_16"]);
   assert.deepEqual(ran(["-v", "--shard", "2/2"]), ["test_11", "test_13", "test_15", "test_other"]);
   assert.deepEqual([1, 2, 3].flatMap((k) => ran(["--shard", `${k}/3`])).sort(), ran([]));
   assert.deepEqual(ran(["--shard", "2/2", "test_1"]), ["test_11", "test_13", "test_15"]);
-  for (const bad of [["--shard"], ["--shard", "0/2"], ["--shard", "3/2"], ["--shard", "1"], ["--shard", "-v"], ["--shard=1/2"], ["--shard", "1/2", "--shard", "2/2"], ["--shard", "1/2", "--regen"]]) {
+  // (test_10 left out by the filter, before its first match: split first, the halves would be the other way round)
+  assert.deepEqual(ran(["--shard", "1/2", "test_11", "test_12", "test_13"]), ["test_11", "test_13"]);
+  for (const bad of [["--shard"], ["--shard", "0/2"], ["--shard", "3/2"], ["--shard", "1"], ["--shard", "-v"], ["--shard=1/2"], ["--shard", "1/2", "--shard", "2/2"], ["--shard", "1/2", "--shard=2/2"], ["--shard=2/2", "--shard", "1/2"], ["--shard", "1/2", "--regen"]]) {
     const r = harness(programs, {}, bad);
     assert.equal(r.status, 1, bad.join(" "));
     assert.match(r.stderr, /--shard takes K\/N/, bad.join(" "));
     assert.equal(r.stdout, "", bad.join(" "));
+  }
+});
+
+test("sage-tests/run.py: a file's line comes when it ends, not behind a slow one before it", { skip: process.platform === "win32" }, () => {
+  // (test_a ends only once test_b's line is out: the runner's output goes to a file that test_a reads)
+  const dir = mkdtempSync(join(tmpdir(), "sage-run-order-")), log = join(dir, "log");
+  try {
+    const wait = `const fs = require("fs"), end = Date.now() + 20000; (function look() { if (fs.readFileSync(${JSON.stringify(log)}, "utf8").includes("test_b.sage")) console.log(1); else if (Date.now() < end) setTimeout(look, 50); else console.log("test_b's line never came"); })()`;
+    const r = harness({ test_a: [wait, "1\n"], test_b: ["console.log(1)", "1\n"] }, { SAGEBRUSH_CPUS: "2" }, ["test_"], log);
+    assert.equal(r.status, 0, readFileSync(log, "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

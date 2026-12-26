@@ -13,7 +13,7 @@ A file that differs because its run ended badly (a nonzero exit status, a
 signal, the time limit) or printed nothing also gets how it ended, how long
 it ran and the last lines of its stderr, with or without -v.
 
-Each line ends with the file's seconds, and the 20 slowest files come once
+Each file's line comes as it ends, with its seconds, and the 20 slowest files come once
 more at the end (wall time, with several files running at once).
 
 --shard K/N takes every Nth file from the Kth on, in the files' sorted order:
@@ -28,7 +28,7 @@ shard = None
 if "--shard" in given:
     at = given.index("--shard")
     m = re.fullmatch(r"([1-9][0-9]*)/([1-9][0-9]*)", (given[at + 1:at + 2] or [""])[0])
-    if not m or int(m[1]) > int(m[2]) or "--regen" in given or "--shard" in given[at + 2:]:
+    if not m or int(m[1]) > int(m[2]) or "--regen" in given or any(a.startswith("--shard") for a in given[:at] + given[at + 2:]):
         sys.exit("--shard takes K/N, with K from 1 to N, once and without --regen")
     shard = int(m[1]), int(m[2])
     del given[at:at + 2]
@@ -98,7 +98,8 @@ def one(f):
 
 bad, took = 0, []
 with cf.ThreadPoolExecutor(workers) as ex:
-    for f, ref, got in ex.map(one, files):
+    for done in cf.as_completed([ex.submit(one, f) for f in files]):    # (each as it ends, not behind a slow one)
+        f, ref, got = done.result()
         ok = got[0] == 0 and ref == got[1]
         took.append((got[3], f))
         # (flushed: a run that CI cuts off shows how far it got)
