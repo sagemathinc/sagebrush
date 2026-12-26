@@ -43,17 +43,6 @@ def _pt(x):
     return i
 
 
-def _group_point(x):
-    """A point of a group's domain as an int: 1.5 and '1' are none."""
-    if isinstance(x, (str, bytes)):
-        raise ValueError("%r is not part of the domain" % (x,))
-    try:
-        return _pt(x)
-    except (TypeError, ValueError):
-        hash(x)  # (a list is a TypeError, as in Sage)
-        raise ValueError("%s is not part of the domain" % (x,)) from None
-
-
 def _domain_points(domain):
     """A supplied domain as a set of int points, None when a point is not an
     integer (1.5 is no point of the group; 1.0 is 1, as in Sage)."""
@@ -493,6 +482,21 @@ def _position(x, n, table):
     return k - 1 if k is not None and 1 <= k <= n else None
 
 
+_integers = {}
+
+
+def _found(x, n, table):
+    """The position of a point that is looked up, not read: any number equal to one of 1, ..., n will
+    do, also one without int(), like CC(1) or a constant polynomial."""
+    p = _position(x, n, table)
+    if p is None and table is None and (isinstance(x, complex) or callable(getattr(x, "parent", None))):
+        if len(_integers) < n:
+            _admit("The integers up to %d" % n, 128 * n)
+            _integers.update((k, k - 1) for k in range(len(_integers) + 1, n + 1))
+        p = _integers.get(x)
+    return p if p is None or p < n else None
+
+
 def _outside(x, table, text, first=0):
     """The error for a point that isn't in the domain: a KeyError with the
     point itself, but on 1, ..., n a TypeError for what is no number, an
@@ -592,7 +596,7 @@ def _pair_images(pairs, n, table=None, named=False):
     """
     im = list(range(n))
     for x, y in pairs:
-        p, q = _position(x, n, table), _position(y, n, table)
+        p, q = _found(x, n, table), _found(y, n, table)
         if p is None or q is None:
             x = x if p is None else y
             raise KeyError(x) if named else _outside(x, table, _BAD_DATA)
@@ -803,10 +807,11 @@ def _given_domain(domain):
 
 
 def _is_standard(domain):
-    """Whether the points are 1, 2, ..., n in this order."""
+    """Whether the points are 1, 2, ..., n in this order, and print so (1.0 is kept as it is given)."""
     if type(domain) is range:
         return not domain or domain == range(1, len(domain) + 1)
-    return all(not isinstance(x, (str, tuple)) and bool(x == i) for i, x in enumerate(domain, 1))
+    return all(x == i if isinstance(x, int) else not isinstance(x, (str, tuple)) and bool(x == i) and str(x) == str(i)
+               for i, x in enumerate(domain, 1))
 
 
 def _domain_table(domain):
@@ -1203,28 +1208,35 @@ class PermutationGroupElement:
             return NotImplemented
         return self * other.inverse()
 
-    def __call__(self, i):
-        """The image of a point.
+    def __call__(self, x):
+        """The image of a point, or a list, tuple or text with its entries permuted.
 
         EXAMPLES::
 
             sage: g = SymmetricGroup(5)('(1,2,3)(4,5)')
             sage: [g(i) for i in range(1, 6)]
             [2, 3, 1, 5, 4]
+            sage: g([5, 6, 7, 8, 9]), g('abcde'), g(1.0)
+            ([6, 7, 5, 9, 8], 'bcaed', 2)
         """
-        if self._parent is not None and self._parent._labels is not None:
+        labels = self._labels()
+        if labels is None and type(x) is int:
+            p = x - 1 if 0 < x <= len(self._im) else None
+        else:
             try:
-                return self._parent._point(self._im[self._parent._positions[i]])
-            except (KeyError, TypeError):
-                pass
-            if isinstance(i, int):
-                return i
-            if isinstance(i, (list, tuple, str)):
-                values = [i[j] for j in self._im] + list(i[len(self._im):])
-                return "".join(values) if isinstance(i, str) else type(i)(values)
-            raise ValueError("must be in the domain or a list, tuple or string")
-        i = _pt(i)
-        return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
+                p = _found(x, len(self._im), None if labels is None else self._parent._positions)
+            except TypeError:
+                p = None  # (not hashable: a list)
+        if p is not None:
+            return self._point(self._im[p])
+        if isinstance(x, int):
+            return _Int(x) if type(x) is int else x
+        if isinstance(x, str):
+            return "".join([x[j] for j in self._im]) + str(x[len(self._im):])
+        kind = tuple if isinstance(x, tuple) else list
+        if _is_list(x, kind) and not callable(getattr(x, "universe", None)):
+            return kind([x[j] for j in self._im]) + kind(x[len(self._im):])
+        raise ValueError("must be in the domain or a list, tuple or string")
 
     def __eq__(self, other):
         if not isinstance(other, PermutationGroupElement):
@@ -1821,12 +1833,12 @@ class PermutationGroup:
         cycles, images = form
         return _list_images(images, n, table) if cycles is None else _cycle_images(cycles, n, table)
 
-    def _position(self, point):
-        if self._labels is None:
-            return _group_point(point) - 1
-        if point not in self._positions:
-            raise ValueError("%r does not belong to the domain" % (point,))
-        return self._positions[point]
+    def _position(self, point, text="%r does not belong to the domain"):
+        hash(point)  # (a list is a TypeError, as in Sage)
+        p = _found(point, self._n, None if self._labels is None else self._positions)
+        if p is None:
+            raise ValueError(text % (point,))
+        return p
 
     def _point(self, i):
         return _Int(i + 1) if self._labels is None else self._labels[i]
@@ -2537,9 +2549,7 @@ class PermutationGroup:
         if action != "OnPoints":
             from _sage_permgroup_more import orbit
             return orbit(self, point, action)
-        pos = self._position(point)
-        if not 0 <= pos < self._n:
-            raise ValueError("%s is not part of the domain" % (point,))
+        pos = self._position(point, "%s is not part of the domain")
         if self._labels is None:
             # (Sage's order in a group whose stabilizer chain has not been
             # computed yet; there it can change after a call of order())
