@@ -16,19 +16,25 @@ const AMS = /^ams(art|proc|book)$/;
  * \usepackage{geometry} or \geometry, in order), or null without geometry. */
 export function pageOf(cls, clsOpt, geom, geometry = null) {
   const ams = AMS.test(cls), co = String(clsOpt || "").split(",").map((x) => x.trim());
-  let pt = 10, paper = /^scr/.test(cls) ? "a4" : "letter", land = false, two = false, side2 = ams || /^(book|amsbook)$/.test(cls);
+  const papers = new Set(), scr = /^scr/.test(cls), last = /^(scr|memoir|revtex|aastex)/.test(cls); let iso;
+  let pt = 10, paper = scr ? "a4" : "letter", land = false, two = false, side2 = ams || /^(book|amsbook)$/.test(cls);
   for (let o of co) {
     let m;
     // (KOMA's own: paper=letter, paper=landscape, paper=portrait)
-    if (/^scr/.test(cls) && (m = /^paper=(\w+)$/.exec(o))) { if (m[1] === "portrait") land = false; o = m[1] === "landscape" ? m[1] : m[1] + "paper"; }
+    if (scr && (m = /^paper=(\w+)$/.exec(o))) { if (m[1] === "portrait") land = false; o = m[1] === "landscape" ? m[1] : (Object.hasOwn(PAPER, m[1]) && (paper = m[1]), ""); }
     if ((m = /^(\d+)pt$/.exec(o))) pt = +m[1];
     // (the AMS classes know a4paper and letterpaper only: another leaves their page Letter)
-    else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) paper = m[1];
+    else if ((m = /^(a4|a5|b5|letter|legal|executive)paper$/.exec(o)) && (!ams || /^(a4|letter)$/.test(m[1]))) scr && /\d/.test(m[1]) ? iso = m[1] : last ? paper = m[1] : papers.add(m[1]);
     else if (o === "landscape") land = true;
     // (over onecolumn, whichever comes first; not KOMA's classes or llncs, whose two columns are their own, nor letter and acmart, which have none)
     else if (o === "twocolumn") two = !/^(scr|llncs|letter|acmart)/.test(cls);
     else if (o === "twoside") side2 = true; else if (o === "oneside") side2 = false;
   }
+  // (of several papers the last the class declares, in whatever order they are given: letterpaper,a4paper is Letter;
+  //  KOMA's: the last a4paper, a5paper or b5paper given, else the last paper given; memoir's and REVTeX's: the last
+  //  given; IEEEtran's, mnras's and Tufte's: a4paper, given anywhere)
+  if (/^(IEEEtran|mnras|tufte)/.test(cls) && papers.has("a4")) paper = "a4";
+  else paper = ["a4", "a5", "b5", "letter", "legal", "executive"].findLast((x) => papers.has(x)) ?? iso ?? paper;
   const base = ams ? 360 : ({ 10: 345, 11: 360, 12: 390 }[pt] ?? 345);
   // (the class's head, foot and marginal notes, in pt: [headheight, headsep, footskip, marginparsep])
   const bk = /^book$/.test(cls), k = pt - 10;
@@ -55,6 +61,7 @@ export function pageOf(cls, clsOpt, geom, geometry = null) {
   //  the option landscape is geometry's too, KOMA's paper=landscape the class's alone: a paper named to geometry stands upright)
   const g = geom && geometry ? geometry({ geom, co, pt, hf, land: co.includes("landscape"), side2, par: cls === "amsart" ? 12 : 18, known: ams || /^(article|report|book)$/.test(cls), pw, ph, tw, left, th, top, mp: () => mpw(cpw, cw(cpw), cs2) }) : null;
   if (g) ({ pw, ph, tw, left, th, top } = g);
+  // (the paper to 0.0001 mm, for its size's limits; unread: it has a length geometry's chunk couldn't read)
   const mm = (x) => Math.round((x / MM) * 100) / 100;
-  return { paper: [mm(pw), mm(ph)], margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base: two ? cw(cpw) : base };
+  return { paper: [pw, ph].map((x) => Math.round((x / MM) * 1e4) / 1e4), ...(g?.unread ? { unread: true } : {}), margins: [mm(left), mm(pw - left - tw), mm(top), mm(ph - top - th)], textwidth: Math.round(tw * 1000) / 1000, ptsize: pt, base: two ? cw(cpw) : base };
 }

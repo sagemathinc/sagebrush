@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { algorithmPlugins } from "./latex/algorithm-build.mjs";
 import { latexModeName } from "./latex/build-mode.mjs";
 import { bundledPackageDir } from "./build-package-dir.mjs";
+import { UPDATE_MAX_BYTES } from "../src/output-cost";
 import { checkWire, distribution, publishSources } from "../scripts/octave-sources.mjs";
 import { wheels } from "./fallback/wheels.js";
 import { builtAt } from "./build-time.mjs";
@@ -58,26 +59,32 @@ const LATEX_BUNDLES = [
   ["engine/algorithms.mjs", "sagebrush-latex-algorithms.js"],
   ["engine/beamer.mjs", "sagebrush-latex-beamer.js"],
   ["bib.ts", "sagebrush-latex-bib.js"],
+  ["engine/boxes.mjs", "sagebrush-latex-boxes.js"],
   ["comments-doc.ts", "sagebrush-latex-comments-doc.js"],
   ["comments.ts", "sagebrush-latex-comments.js"],
   ["doc.ts", "sagebrush-latex-doc.js"],
   ["engine/docnames.mjs", "sagebrush-latex-docnames.js"],
+  ["engine/exam.mjs", "sagebrush-latex-exam.js"],
   ["engine/figures.mjs", "sagebrush-latex-figures.js"],
   ["engine/frontmatter.mjs", "sagebrush-latex-frontmatter.js"],
   ["engine/geometry.mjs", "sagebrush-latex-geometry.js"],
   ["hl.ts", "sagebrush-latex-hl.js"],
   ["interact.ts", "sagebrush-latex-interact.js"],
   ["engine/journals.mjs", "sagebrush-latex-journals.js"],
+  ["engine/lists.mjs", "sagebrush-latex-lists.js"],
+  ["engine/internals.mjs", "sagebrush-latex-internals.js"],
   ["engine/mathfix.mjs", "sagebrush-latex-math.js"],
   ["names.ts", "sagebrush-latex-names.js"],
   ["engine/natbib.mjs", "sagebrush-latex-natbib.js"],
   ["engine/refnames.mjs", "sagebrush-latex-refnames.js"],
   ["engine/sageshow.mjs", "sagebrush-latex-sageshow.js"],
   ["present.ts", "sagebrush-latex-present.js"],
+  ["engine/programming.mjs", "sagebrush-latex-programming.js"],
   ["engine/pythontex.mjs", "sagebrush-latex-pythontex.js"],
   ["run-core.mjs", "sagebrush-latex-run.js"],
   ["share.ts", "sagebrush-latex-share.js"],
   ["engine/tables.mjs", "sagebrush-latex-tables.js"],
+  ["engine/lengths.mjs", "sagebrush-latex-lengths.js"],
   ["tools.ts", "sagebrush-latex-tools.js"],
   ["view.ts", "sagebrush-latex-view.js"],
   ["worker.ts", "sagebrush-latex-worker.js"],
@@ -147,6 +154,8 @@ const STARTS: Record<string, string[]> = {
   // but a python session given limits does at its start, and the sage
   // group's fetch would cost it ~0.3 s: kept in core, plan-coldstart-limits)
   py: ["-c", "import json, re, math, fractions, collections, random, itertools, functools, _limits"],
+  // Record ipywidgets here for its precompiled code and the shared _interact in core.
+  // Outside MODE_FAMILIES.sci it gets its own mod-ipywidgets group, fetched on import.
   // Leave the separate scipy.io package to compile on import, like other on-demand packages.
   sci: ["-c", "import numpy, matplotlib.pyplot, scipy, k3d, ipywidgets"],
   sage: ["--sage", "-c", "pass"],
@@ -329,7 +338,7 @@ const result = await Bun.build(<any>{
   ],
 });
 for (const f of Object.keys(result.metafile.inputs)) {
-  if (/(^|\/)jit\/(?!dispatch\.ts$|state\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
+  if (/(^|\/)jit\/(?!(?:dispatch|matlab-dispatch|state|auto|watch|types)\.ts$)/.test(f)) throw new Error(`compiler linked into worker: ${f}`);
 }
 // The console (xterm.js), loaded only when it is opened.
 const consoleResult = await Bun.build(<any>{
@@ -392,6 +401,9 @@ const graphResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(he
 // The 3D viewer's headset mode (web/viewer3d-xr.js, with web/xr-input.js), loaded by the viewer only when "Enter VR"
 // is pressed: never precached, and not an engine file (a page's own asset, as the notebook asks for it)
 const viewerXrResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "viewer3d-xr.js")], outdir: DIST, naming: "sagebrush-viewer3d-xr.js", target: "browser", format: "esm", minify: true });
+// The new Markdown editor in a notebook's cell (web/notebook/md-editor.ts), an option: fetched when one first writes in a
+// Markdown cell with it on; like the headset mode, never precached
+const mdEditorResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "md-editor.ts")], outdir: DIST, naming: "sagebrush-mdeditor.js", target: "browser", format: "esm", minify: true });
 // The notebook as a component (web/notebook), for other pages: web/embed.
 const notebookResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "index.js")], outdir: DIST, naming: "sagebrush-notebook.js", target: "browser", format: "esm", minify: true });
 // TimeTravel's history (web/notebook/history.js, with patchflow), loaded after the notebook
@@ -456,10 +468,8 @@ const cloudResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(he
 // the page goes, it goes too (the site; the CLI's embedded page, scripts/build-cli.mjs and src/notebook.ts; the
 // app, app/build-frontend.mjs), but the service worker doesn't precache it.
 const remoteResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "remote-ui.js")], outdir: DIST, naming: "sagebrush-remote.js", target: "browser", format: "esm", minify: true });
-// A terminal on one of your computers (web/notebook/remote-terminal-view.ts, terminals T-3: xterm and the relay's terminal
-// page leg): loaded only when ⋯ ▸ Terminal on your computer… is chosen (offered on the site when the account can use
-// it); on the site and in the app only (the CLI's page can't reach a relay: web/test-cli-assets.mjs SITE_ONLY), and not
-// precached
+// A terminal on one of your hosts (web/notebook/remote-terminal-view.ts: xterm over a stream the page hands it): loaded
+// only when one is opened; on the site and in the app only (web/test-cli-assets.mjs SITE_ONLY), and not precached
 const remoteTermResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "notebook", "remote-terminal-view.ts")], outdir: DIST, naming: "sagebrush-remote-terminal.js", target: "browser", format: "esm", minify: true });
 // The Storage panel's "Export all current files (.zip)" (web/workspace/export, export plan E1 r2c): a chunk of its
 // own and its worker, fetched only when the button is clicked, so the page's start doesn't carry them
@@ -493,7 +503,7 @@ const gradescopeResult = await Bun.build(<any>{ metafile: true, entrypoints: [jo
 // the code page (1a, web/code/page.ts): a .py, .sage, .m, .mag, .js, .json or .txt file at /?code=<fid>, fetched only there
 const codePageResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "code", "page.ts")], outdir: DIST, naming: "sagebrush-code.js", target: "browser", format: "esm", minify: true });
 const builds: [string, any][] = [["Plotly", plotlyResult], ["PDF previews", pdfResult], ["PDF previews' worker (copied)", pdfWorkerResult], ["the worker", result], ["the console", consoleResult], ["math", mathResult], ["MyST", mystResult], ["the graph view", graphResult], ["the 3D viewer's headset mode", viewerXrResult], ["the notebook component", notebookResult], ["TimeTravel", historyResult], ["the analyzer", analyzeResult], ["the shared collection page", shareResult], ["the reader's own copy", shareCopyResult], ["the Share dialog's analysis", shareDepsResult], ["Share folder's dialog", shareFolderResult], ["Your shares' dialog", shareMineResult], ["the agent connection", agentResult], ["the cloud drive", cloudResult], ["the GPU kernel's preview", remoteResult], ["the terminal on your computer", remoteTermResult], ["the app self-test's COI diagnosis", selftestResult], ["the desktop app's own module", desktopResult], ["the export", exportResult], ["the export's worker", exportWorkerResult], ["Push to GitHub", gitpushResult], ["Push to GitHub's worker", gitpushWorkerResult], ["the Examples… panel", examplesPanelResult], ["PDF for Gradescope", gradescopeResult], ["the code page", codePageResult]];
-for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pdfResult, pdfWorkerResult, graphResult, viewerXrResult, notebookResult, historyResult, analyzeResult, shareResult, shareCopyResult, shareDepsResult, shareFolderResult, shareMineResult, agentResult, cloudResult, remoteResult, remoteTermResult, selftestResult, desktopResult, exportResult, exportWorkerResult, gitpushResult, gitpushWorkerResult, examplesPanelResult, gradescopeResult, codePageResult]) {
+for (const r of [result, consoleResult, mathResult, mystResult, plotlyResult, pdfResult, pdfWorkerResult, graphResult, viewerXrResult, mdEditorResult, notebookResult, historyResult, analyzeResult, shareResult, shareCopyResult, shareDepsResult, shareFolderResult, shareMineResult, agentResult, cloudResult, remoteResult, remoteTermResult, selftestResult, desktopResult, exportResult, exportWorkerResult, gitpushResult, gitpushWorkerResult, examplesPanelResult, gradescopeResult, codePageResult]) {
   if (!r.success) {
     for (const m of r.logs) console.error(m);
     process.exit(1);
@@ -552,7 +562,7 @@ if (LATEX) {
   // the agent tools' work, tools.ts, a third, fetched on an agent's first latex_check or latex_render; the presenter,
   // present.ts, a fourth, fetched when Present is pressed; and beamer's code, engine/beamer.mjs, the worker's, fetched
   // when a document first needs it: the class beamer, or an overlay command; TikZ's drawing, engine/figures.mjs, the worker's too,
-  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; algorithms.mjs on a pseudocode or algorithm package; the math fix-ups,
+  // fetched when a document has a tikzpicture; the tables', engine/tables.mjs, when it has a table; the lengths', engine/lengths.mjs, when it has lengths of its own; algorithms.mjs on a pseudocode or algorithm package; exam.mjs for the exam class; boxes.mjs for framed and tcolorbox; the math fix-ups,
   // engine/mathfix.mjs, when it has a formula KaTeX can't draw as written; PythonTeX's results pass,
   // engine/pythontex.mjs, the worker's too, fetched when a document has a PythonTeX result to read back; a .bib's
   // reading, bib.ts, the worker's too, fetched when a document has a .bib read)
@@ -674,7 +684,19 @@ mkdirSync(join(DIST, "runner"), { recursive: true });
 copyFileSync(join(here, "runner", "index.html"), join(DIST, "runner", "index.html"));
 // (the fallback runtimes' page, prototype: web/fallback/index.html, the notebook's CPython, GNU R and GNU Octave)
 mkdirSync(join(DIST, "fallback"), { recursive: true });
-copyFileSync(join(here, "fallback", "index.html"), join(DIST, "fallback", "index.html"));
+// (with Sagebrush's own widget modules inlined (lib/ipywidgets and its helpers): the Python
+//  (CPython) runtime's widgets, drawn by the page; inlined so the frame fetches nothing more, its CSP unchanged)
+{
+  const page = readFileSync(join(here, "fallback", "index.html"), "utf8");
+  const MARK = "/*SB:widget-modules*/{}";
+  if (page.split(MARK).length !== 2) throw new Error("web/fallback/index.html: the widget modules' mark isn't there exactly once");
+  const libDir = join(here, "..", "lib");
+  const files = ["_graphics.py", "_interact.py", "_sage_interact.py", "ipywidgets/__init__.py"];
+  const modules = Object.fromEntries(files.map((file) => [file, readFileSync(join(libDir, file), "utf8")]));
+  // (as a JSON literal: no </script> can end the page's script early)
+  const json = JSON.stringify(modules).replace(/</g, "\\u003c");
+  writeFileSync(join(DIST, "fallback", "index.html"), page.replace("/*SB:update-max*/0", String(UPDATE_MAX_BYTES)).replace(MARK, () => json));
+}
 // The optional Octave distribution is prepared separately (scripts/vendor-octave.mjs).
 // Ordinary builds stay offline.
 {
@@ -815,6 +837,22 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(DIST, ".agents-om"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's open models (agents/open-models.js)", r]);
+  // (the new Markdown editor as the message box, fetched when the person starts to write: agents/page/md-composer.ts)
+  const e = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "md-editor.ts")], outdir: join(DIST, ".agents-om"), naming: "md-editor.js", target: "browser", format: "esm", minify: true });
+  if (!e.success) { for (const l of e.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's Markdown editor (agents/md-editor.js)", e]);
+  // (the message board of the person's computers, the next UI's: a file of its own, fetched when it's first opened)
+  const bd = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "board", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "board.js", target: "browser", format: "esm", minify: true });
+  if (!bd.success) { for (const l of bd.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's message board (agents/board.js)", bd]);
+  // (what can wake the person's agents, the next UI's window: a file of its own, fetched when it's first opened)
+  const ac = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "activity", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "activity.js", target: "browser", format: "esm", minify: true });
+  if (!ac.success) { for (const l of ac.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's activity (agents/activity.js)", ac]);
+  // (the memory of the person's computers, the next UI's window: as the two above)
+  const me = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "memory", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "memory.js", target: "browser", format: "esm", minify: true });
+  if (!me.success) { for (const l of me.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's memory (agents/memory.js)", me]);
   // (WebLLM, for a model on this browser's GPU: its worker, a file of its own (/agents/webllm-worker.js, ~6 MB), fetched
   //  only when a chat uses such a model; never in agents.js or open-models.js. __dirname, which Bun inlines as the
   //  package's absolute directory in this checkout: undefined, as for the engine worker above; only Node would use it)
@@ -1060,11 +1098,14 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (the relays the page may reach hosts through: the same exact origins the page's policy names, and the hosts on which
   //  its own origin's relay is one too (DEV's), csp-policy.mts)
   const { RELAY_ORIGINS, RELAY_SELF_HOSTS } = await import("./csp-policy.mts");
+  // (where "Add a host" installs a host from; not set: the page says hosts can't be added from it)
+  const { hostReleasesFrom } = await import("./workspace/hostlink/install-line.ts");
   // (the page's build id (agents/page/page-version.ts): a placeholder in agents.js, then the hash of the page's own files
-  //  (agents.js with the placeholder, index.html, chats-early.js) in its place and in build.json beside it, so an open
+  //  (agents.js with the placeholder, index.html, chats-early.js, first-paint.js) in its place and in build.json beside it, so an open
   //  page can tell a newer one is there; the same sources, the same id)
   const PAGE_BUILD_TOKEN = "sbpagebuild00000";
-  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS) } });
+  let agentsNamed = "";
+  const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page.ts")], outdir: join(DIST, "agents"), naming: "agents.js", target: "browser", format: "esm", minify: true, define: { ...LATEX_DEFINE, ...SPACE_DEFINE, __SB_PAGE_BUILD__: JSON.stringify(PAGE_BUILD_TOKEN), __SB_RELAYS__: JSON.stringify(RELAY_ORIGINS), __SB_RELAY_SELF_HOSTS__: JSON.stringify(RELAY_SELF_HOSTS), __SB_HOST_RELEASE__: JSON.stringify(hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE)) } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
@@ -1073,14 +1114,24 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     const js = join(DIST, "agents", "agents.js"), text = readFileSync(js, "utf8");
     if (!text.includes(PAGE_BUILD_TOKEN)) throw new Error("agents.js: the page's build id placeholder isn't in it (agents/page/page-version.ts)");
     const h = new Bun.CryptoHasher("sha256");
-    for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8")]) h.update(part);
+    for (const part of [text, readFileSync(join(here, "agents", "index.html"), "utf8"), readFileSync(join(here, "agents", "chats-early.js"), "utf8"), readFileSync(join(here, "agents", "first-paint.js"), "utf8")]) h.update(part);
     const pageBuild = h.digest("hex").slice(0, PAGE_BUILD_TOKEN.length);
     writeFileSync(js, text.replaceAll(PAGE_BUILD_TOKEN, pageBuild));
+    // (the file the page asks for: the same script by its build's name, which a browser keeps for good (_headers), so a
+    //  reload of the page asks for no script at all. A name of its own, not a ?h= of agents.js: a page of another build
+    //  never gets this one's script by its own name, it's not found)
+    agentsNamed = `agents-${pageBuild}.js`;
+    for (const f of readdirSync(join(DIST, "agents"))) if (/^agents-[0-9a-f]+\.js$/.test(f)) rmSync(join(DIST, "agents", f));
+    copyFileSync(js, join(DIST, "agents", agentsNamed));
     writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
+  copyFileSync(join(DIST, ".agents-om", "md-editor.js"), join(DIST, "agents", "md-editor.js"));
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
+  copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
+  copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
+  copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
   // index so that every host serves it without a .html: the site's assets and the preview Worker alike)
@@ -1088,6 +1139,19 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
   for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
+  {
+    const page = join(DIST, "agents", "index.html");
+    writeFileSync(page, readFileSync(page, "utf8").replace(/<script src="\/agents\/(chats-early|first-paint)\.js"(?: async)?><\/script>/g, (_, f) => {
+      const js = readFileSync(join(here, "agents", `${f}.js`), "utf8");
+      if (/<\/script|<!--/i.test(js)) throw new Error(`agents/${f}.js: can't be put into the page`);
+      return `<script>\n${js}</script>`;
+    }).replaceAll('"/agents/agents.js"', `"/agents/${agentsNamed}"`)
+      // (the 3D view's buttons on Home, there from the first paint: the sites this build has it on, none in one without it)
+      .replace('id="home" data-3d', `id="home" data-3d="${!SPACE ? "" : SPACE_HOSTS === "*" ? "*" : SPACE_HOSTS.join(" ")}"`)
+      // (Home's "Add a host", there from the first paint where this build has an installer: the sites it has one for)
+      .replace('id="sb-hosts-home"', `id="sb-hosts-home" data-at="${hostReleasesFrom(process.env.SAGEBRUSH_HOST_RELEASE).map((x) => (x.includes("=") ? x.slice(0, x.indexOf("=")) : "*")).join(" ")}"`));
+  }
   // (the reviewed sagebrush-agent tarball the help box points to: not committed; placed in web/agents by the publisher)
   for (const f of readdirSync(join(here, "agents"))) if (/^sagebrush-agent-\d+\.\d+\.\d+\.tgz$/.test(f)) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
   // (the person's Autonomous fleet, read only: /agents/fleet/, a page and a script of its own, so none of the fleet
@@ -1112,7 +1176,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "connect"), { recursive: true });
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
-    for (const f of ["index.html", "agents.js", "build.json", "chats-early.js", "open-models.js", "webllm-worker.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["index.html", "agents.js", agentsNamed, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "memory.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // a space in 3D (web/space, /space/): the viewer, its page and the format's description. Its code loads only there:
@@ -1226,7 +1290,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // the GitHub push were, until Nov 2).
 // (the 3D view's workspace module, in a build with it only; kept out of the list literal below, which tests read)
 const SPACE_FILES = SPACE ? ["sagebrush-space3d.js"] : [];
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-cloud.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", ...SPACE_FILES, "sagebrush-viewer3d-xr.js", "sagebrush-mdeditor.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-cloud.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "fallback/index.html", ...fallbackFiles, "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-cloud-core.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js", "sagebrush-ipc-probe.js", "sagebrush-terminal-probe.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {

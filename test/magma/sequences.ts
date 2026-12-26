@@ -39,6 +39,7 @@ test("cat of two sequences already over one finite field is not counted against 
   assert.equal(out.trim(), "Finite field of size 2^2 [ F.1, F.1 ] [ 1, undef, 1 ] [ 0, undef, 1 ] [ 1, undef, 1, 1, undef, 1 ] true 1 1200000 true continued");
   // Start below the load-heap budget's 20000-element floor. The first four
   // doublings fit comfortably. The last two must fit or refuse in words.
+  // (104 MiB: at 96 the libraries alone leave so little that the fourth doubling fits in one run and not in the next)
   const dbl = [
     "F := GF(4); a := F.1; S := [F | a : i in [1..15000]];",
     "S := S cat S;\n".repeat(4),
@@ -46,7 +47,7 @@ test("cat of two sequences already over one finite field is not counted against 
     "print #((S cat S) cat (S cat S));",
     '"continued";',
   ].join("\n") + "\n";
-  const d = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
+  const d = spawnSync(process.execPath, ["--max-old-space-size=104", CLI, "--magma"], { input: dbl, encoding: "utf8", timeout: WALL(120000) });
   assert.equal(d.signal, null, d.stdout + d.stderr);
   assert.equal(d.status, 0, d.stdout + d.stderr);
   const dout = d.stdout.trim().replace(/\s+/g, " ");
@@ -104,18 +105,40 @@ test("finite field cat:= with 7 saved copies at 96 MiB completes or refuses in w
 test("finite field cat:= with 24 saved copies at 96 MiB completes or refuses in words", () => savedCopies(5, 24, 96));
 test("finite field cat:= with 24 saved copies at 128 MiB completes or refuses in words", () => savedCopies(5, 24, 128));
 
-test("finite field cat:= overwriting a saved copy 24 times at 96 MiB completes", () => {
+test("finite field cat:= overwriting a saved copy 40 times at 128 MiB completes, and reads the live heap only a few times", () => {
   const { spawnSync } = require("node:child_process");
-  const src = [
-    "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
-    "S := S cat S;\n".repeat(5),
-    "for i in [1..24] do S cat:= [F!i]; T := S; end for;",
-    "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
-    '"continued";',
-  ].join("\n") + "\n";
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  // Sized for margin. At 96 MiB the CLI alone fills about three quarters of the heap, where a heap reading also counts
+  // garbage (src/runtime/modules.ts), so this ran out at 95 MiB, and a smaller sequence gained nothing. The program
+  // completes with 6 readings at every size tried from 96 to 128 MiB. A cat:= that keeps its copies runs out of memory
+  // here. One charged for all its slots again, or for every saved copy, only reads the heap more often: 10 readings
+  // or more. So the readings are counted. A copy let go at once shows in neither, so the last line checks that
+  // assigning a cat:='s result keeps that very sequence.
+  const py = [
+    "import sys, _magma",
+    "read = sys._sagebrush_heap_used",
+    "reads = 0",
+    "def counted():",
+    "    global reads",
+    "    reads += 1",
+    "    return read()",
+    "sys._sagebrush_heap_used = counted",
+    magmaToPython([
+      "F := GF(4); a := F.1; S := [F | a : j in [1..15000]];",
+      "S := S cat S;\n".repeat(5),
+      "for i in [1..40] do S cat:= [F!i]; T := S; end for;",
+      "S[#S] := F!1; print #S, #T, S[#S], T[#T];",
+    ].join("\n")),
+    "print(reads)",
+    "one = _magma.MSeq([S[1]], S.universe)",
+    "t = _magma._cat(one, one)",
+    'print(type(t) is _magma.MSeq, _magma._own(t, "S", cat=True) is t, _magma._own(t, "S") is t)',
+  ].join("\n");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", CLI, "-c", py], { encoding: "utf8", timeout: WALL(180000) });
   assert.equal(r.status, 0, r.error?.message ?? r.stdout + r.stderr);
-  assert.equal(r.stdout.trim().replace(/\s+/g, " "), "480024 480024 1 0 continued");
+  const [result, count, kept] = r.stdout.trim().split("\n");
+  assert.equal(result, "480040 480040 1 0", r.stdout);
+  assert.ok(Number(count) >= 2 && Number(count) <= 7, r.stdout);
+  assert.equal(kept, "True True False", r.stdout);
 });
 
 test("finite field cat checks both the collection allowance and the free heap before copying slots", () => {
@@ -141,6 +164,28 @@ test("finite field cat checks both the collection allowance and the free heap be
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const what = "A concatenation of 32768 finite field entries";
   assert.equal(r.stdout, `32768 True True\n${what} ${need} ${need - 1}\n${what} ${need} ${need - 1024}\n`.repeat(2));
+});
+
+test("a growing cat:= leaves the heap's last 4 MiB free, where V8 already ends the process", () => {
+  const { spawnSync } = require("node:child_process");
+  const need = 32769 * 48, reserve = 4 * 1024 * 1024;
+  const py = [
+    "import sys, _capacity, _magma as m",
+    "F = m.GF(4)",
+    "x = F.K.gen()",
+    "S, one = m.MSeq([x] * 32768, F), m.MSeq([x], F)",
+    `for replacing, free in [(True, ${need + reserve}), (True, ${need + reserve - 1}), (False, ${need})]:`,
+    "    sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
+    "    m._cat_credit = None",
+    "    try:",
+    "        print(len(m._cat(S, one, replacing=replacing)), m._cat_credit[1])",
+    "    except m.MagmaError as e:",
+    "        print(e.what, e.need_bytes, e.limit_bytes)",
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  // (the credit left never counts the reserve: one set of slots for a saved copy)
+  assert.equal(r.stdout, `32769 ${32769 * 8}\nA concatenation of 32769 finite field entries ${need + reserve} ${need + reserve - 1}\n32769 0\n`);
 });
 
 test("growing a finite field sequence with cat:= reads the live heap only logarithmically", () => {
@@ -173,9 +218,11 @@ test("growing a finite field sequence with cat:= reads the live heap only logari
 
 test("a for loop takes its collection's value without copying it: a shared one in a small heap, and one past the copy limit", () => {
   const { spawnSync } = require("node:child_process");
-  // Each case runs in its own 96 MiB session, as master runs each: the values one case keeps would otherwise
-  // crowd the next one's heap.
-  const cases: [string[], string][] = [
+  // Each case runs in its own session: the values one case keeps would otherwise crowd the next one's heap. The
+  // three that share one value have room to spare at 96 MiB, where a copy doesn't fit. The four that hold 90000
+  // pairs need about 95 MiB themselves, most of it the CLI's, and a loop that records every pair only 10 more. So
+  // they get 128 MiB, and the next test counts what a loop records.
+  const cases: [string[], string, number?][] = [
     // 4096 references to one 4096-element sequence: a copy would be 16.7 million slots. The loop shares it.
     [["S := [i : i in [1..4096]];", "for x in [S : j in [1..4096]] do print #x; break; end for;"], "4096\n"],
     // 1000 references to one sequence of 1000 rows: a copy would be a million containers. The loop copies only
@@ -186,21 +233,54 @@ test("a for loop takes its collection's value without copying it: a shared one i
     // A pair can itself contain a writable sequence in either slot.
     [["S := [1]; for x in [* <S, 0>, <0, S> *] do S[1] := 9; print x; end for;"], "<[ 1 ], 0>\n<0, [ 1 ]>\n"],
     // 90000 distinct pairs in 300 rows: a loop that only reads them keeps no record of them.
-    [["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;"], "90000\n"],
+    [["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;"], "90000\n", 128],
     // Built by rows (assigning the whole value would hit the copy limit before the loop starts). Even after the
     // first write, the loop sees the original last row.
     [["R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for;",
-      "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];"], "<300, 1> <0, 0>\n"],
+      "for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];"], "<300, 1> <0, 0>\n", 128],
     // A write to an unrelated accumulator, in a loop over 90000 distinct small sequences: the writable containers
     // are listed only within a bounded budget, so the first write costs no more than that.
-    [["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];"], "90000\n"],
-    [["Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;"], "90000\n"],
+    [["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];"], "90000\n", 128],
+    [["Y := [0]; n := 0; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n +:= #row; Y[1] := n; end for; print n;"], "90000\n", 128],
   ];
-  for (const [lines, expected] of cases) {
-    const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: lines.join("\n"), encoding: "utf8", timeout: WALL(120000) });
+  for (const [lines, expected, heap = 96] of cases) {
+    const r = spawnSync(process.execPath, [`--max-old-space-size=${heap}`, CLI, "--magma"], { input: lines.join("\n"), encoding: "utf8", timeout: WALL(120000) });
     assert.equal(r.status, 0, lines.join("\n") + "\n" + (r.error?.message ?? r.stdout + r.stderr));
     assert.equal(r.stdout, expected, lines.join("\n") + "\n" + r.stdout + r.stderr);
   }
+});
+
+test("a for loop records nothing of its collection until a write, and then its containers within the budget, never each pair", () => {
+  const { spawnSync } = require("node:child_process");
+  // For each loop: its result, the containers recorded (at most, for a loop running), and the parts looked at to
+  // find them. 90000 pairs, or 90000 small sequences, in 300 rows.
+  const cases: [string, string][] = [
+    // A loop that only reads.
+    ["n := 0; for row in [[<i, j> : j in [1..300]] : i in [1..300]] do n +:= #row; end for; print n;", "90000\n0 0"],
+    // A write to a row: the collection and its rows, none of the pairs.
+    ["R := []; for i in [1..300] do R[i] := [<i, j> : j in [1..300]]; end for; for row in R do R[300][1] := <0, 0>; last := row[1]; end for; print last, R[300][1];", "<300, 1> <0, 0>\n301 300"],
+    // A write elsewhere. The level of 90000 sequences doesn't fit the budget of 2^14: looked at up to there.
+    ["n := [0]; for row in [[[i, j] : j in [1..300]] : i in [1..300]] do n[1] +:= #row; end for; print n[1];", "90000\n301 16384"],
+  ];
+  const py = [
+    "import _magma as m",
+    "loop, parts = m._loop_iter, m._parts_to_look_at",
+    "def spied_loop(*a):",
+    "    global recorded",
+    "    for x in loop(*a):",
+    "        yield x",
+    "        recorded = max([recorded] + [len(e[1]) for e in m._ACTIVE if e[1] is not None])",
+    "def spied_parts(x):",
+    "    global looked",
+    "    for y in parts(x):",
+    "        looked += 1",
+    "        yield y",
+    "m._loop_iter, m._parts_to_look_at = spied_loop, spied_parts",
+    ...cases.map(([src]) => ["recorded = looked = 0", magmaToPython(src), "print(recorded, looked)"].join("\n")),
+  ].join("\n");
+  const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, cases.map(([, out]) => out + "\n").join(""));
 });
 
 test("successive loops over large temporary sequences fit a 96 MiB heap", () => {
@@ -391,15 +471,16 @@ test("finite field cat spends measured space and refreshes before refusing a cop
     "attempt()",
     // The peak is already reserved. Its unused copy slots cover 256
     // new elements (32768 * 8 / 1024). One byte short for the 257th.
+    // (a growing cat keeps the reserve, 4 MiB, free besides)
     "m._COLLECT_MAX = 4096",
-    "free = need + 1023",
+    "free = need + 1023 + m._CAT_RESERVE",
     "attempt(n, n - 1)",
-    "free = need + 257 * 48 - 1",
+    "free = need + 257 * 48 - 1 + m._CAT_RESERVE",
     "attempt(n + 257, n)",
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n1585200 1585199\n");
+  assert.equal(r.stdout, "ok\n1572864 1571840\nok\nok\n1572864 1572863\nok\nok\n5779504 5779503\n");
 });
 
 test("finite field cat:= charges saved slots until the heap credit runs out", () => {
@@ -411,7 +492,7 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
     "F = m.GF(4)",
     "n = 32768",
     "S = m.MSeq([F.K.gen()] * n, F)",
-    "free = n * 48 + 1024",
+    "free = n * 48 + 1024 + m._CAT_RESERVE",
     "sys._sagebrush_heap_used = lambda: _capacity.heap_figure() - free",
     "m._admit_field_cat(n, n - 1)",
     "free = 0",
@@ -426,5 +507,5 @@ test("finite field cat:= charges saved slots until the heap credit runs out", ()
   ].join("\n");
   const r = spawnSync(process.execPath, [CLI, "-c", py], { encoding: "utf8", timeout: WALL(120000) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48} 0\n`);
+  assert.equal(r.stdout, `A concatenation of 32770 finite field entries ${32770 * 48 + 4 * 1024 * 1024} 0\n`);
 });

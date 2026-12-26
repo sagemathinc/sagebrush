@@ -7,6 +7,11 @@
   "owner": "python",
   "reason": "plot3d page temporaries' GC (Ctrl-C plan r2 item 2, the SIZE review's COST-1): one pass's time budget at a session's start, protecting the start; refuses nothing and stops no computation; the rest is the next pass's, from its cursor, and the pass's log says when it stopped with entries left"
  },
+ "lib/sage_plot3d.py :: _color_number :: raise ValueError(\"a color needs finite numbers, and '\" + _color_text(x) + \"' is too large\") from None #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "an int past the doubles (10^400) as a color entry: it has no float; Sage reduces it to 0; bounds no work"
+ },
  "lib/sage_plot3d.py :: _gc_temps :: (a directory has no random access); a pass whose budget runs out in its #0": {
   "class": "1",
   "disposition": {

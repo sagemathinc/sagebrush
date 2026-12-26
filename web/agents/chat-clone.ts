@@ -7,6 +7,7 @@
 // the chat's last few exchanges, given to the clone with its first message (the preamble a switch of agents uses).
 // A host's chat is cloned by its host (chat.clone, autohost src/main.ts cloneChat); a browser's here. Plain DOM.
 import { sinceClear, type Artifact, type Thread, type Turn, type UserEntry } from "../workspace/agent-chat/events";
+import { messageKey } from "../workspace/agent-chat/preface";
 
 /** `tags`, `coordinator`: the authority the person left ticked (all of the source's, by default) */
 export type CloneOpts = { summary: number; sensors: boolean; handle?: string; title: string; tags?: string[]; coordinator?: boolean };
@@ -65,13 +66,29 @@ export function openFilesOf(t: Thread): Artifact[] {
 /** A chat's last `n` exchanges, as Markdown: the person's messages and the agent's words; never a note, nor a message
  *  still waiting in the queue (neither was sent), nor anything from before the last "Context cleared" line. */
 export function lastExchanges(t: Thread, n: number): string {
-  const ex: string[][] = [];
-  for (const e of sinceClear(t.entries)) {
-    if (e.kind === "user") { const from = (e as UserEntry & { from?: { handle: string } }).from; if (e.mode !== "note" && e.mode !== "queued" && e.text.trim()) ex.push([`**${from ? `@${from.handle}` : "Person"}:** ${e.text}`]); continue; }
-    const text = (e as Turn).parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
-    if (text) (ex.at(-1) ?? (ex[0] = [])).push(`**Agent:** ${text}`);
+  // (a turn goes with the message it says it answers, one queued behind others too; one that says none, with the last. In
+  //  the order they were answered: a message sent before one that waited is answered before it.
+  //  A message may stand below its first turn here, stopped before others ran and tried again after them (sinceClear))
+  type Ex = { said: string[]; order: number };
+  const es = sinceClear(t.entries), ex: Ex[] = [], of = new Map<string, Ex>();
+  const said = new Map(es.flatMap((e) => (e.kind === "user" && e.mode !== "note" && e.mode !== "queued" && e.text.trim() ? [[messageKey(e.id), e as UserEntry & { from?: { handle: string } }] as const] : [])));
+  const begin = (k: string, order: number): Ex | undefined => {
+    const e = said.get(k);
+    if (!e || of.has(k)) return of.get(k);
+    const x: Ex = { said: [`**${e.from ? `@${e.from.handle}` : "Person"}:** ${e.text}`], order };
+    ex.push(x);
+    of.set(k, x);
+    return x;
+  };
+  let i = 0;
+  for (const e of es) {
+    i++;
+    if (e.kind === "user") { begin(messageKey(e.id), i); continue; }
+    const text = e.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
+    if (text) { const x = begin(messageKey(e.answers ?? ""), i) ?? ex.at(-1) ?? (ex[0] = { said: [], order: i }); x.said.push(`**Agent:** ${text}`); x.order = i; }
   }
-  const s = ex.slice(-Math.max(1, n)).map((x) => x.join("\n\n")).join("\n\n");
+  ex.sort((a, b) => a.order - b.order);
+  const s = ex.slice(-Math.max(1, n)).map((x) => x.said.join("\n\n")).join("\n\n");
   return s.length > 24_000 ? "(earlier parts left out)\n\n" + s.slice(-24_000) : s;
 }
 /** The clone's preamble, from its source's last exchanges (never its title, which can be a note's first line). */

@@ -255,7 +255,15 @@ export async function openIn3D(ws: Workspace, folder: string, enter?: string): P
 }
 
 /** What the Agents chat keeps of a shown space: its text to copy, and how to let it go. */
-export type SpaceHost = { dirty: () => boolean; copy: () => string; dispose: () => Promise<void> };
+export type SpaceHost = {
+  dirty: () => boolean;
+  /** Whether anything here isn't in the file: edits in the view, or the last selection. */
+  unsaved: () => boolean;
+  /** The last selection written now, not a moment later; whether everything here is then in the file. */
+  leave: () => Promise<boolean>;
+  copy: () => string;
+  dispose: () => Promise<void>;
+};
 
 // A .space.json in the Agents chat: the viewer in a frame, sent the file now and again each time it is written (by the
 // agent, or in another tab). What the person selects there is written to the file as "selected" (an object's id, or
@@ -320,29 +328,46 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
   const selectable = (id: unknown): id is string | null =>
     id === null || (typeof id === "string" && id.length <= SPACE_SELECT_ID && Array.isArray(space?.nodes) && (space!.nodes as unknown[]).some((n) => (n as { id?: unknown } | null)?.id === id));
   // (the selection, written a moment after the last click, on the revision read: a conflict rereads and tries again)
-  let timer = 0, want: string | null = null;
-  const writeSelection = async (tries = 2): Promise<void> => {
-    if (!alive || writing || !space || (space.selected ?? null) === want || !selectable(want)) return;
+  let timer = 0, want: string | null = null, picked = false; // (picked: `want` isn't in the file yet)
+  let selecting: Promise<void> = Promise.resolve();
+  const writePicked = () => {
+    clearTimeout(timer);
+    return (selecting = selecting.then(async () => {
+      while (alive && picked && !writing) {
+        const id = want;
+        if (!(await writeSelection())) return;
+        if (want === id) picked = false;
+      }
+    }));
+  };
+  /** Whether the file has `want`, written now if need be (or it is no longer one to write). */
+  const writeSelection = async (tries = 2): Promise<boolean> => {
+    if (!alive || writing) return false;
+    if (!space || (space.selected ?? null) === want || !selectable(want)) return true;
     // (the text and its revision taken together: the write is on that revision, whatever was read since)
     const next = { ...space, selected: want }, base = rev, baseFid = fid;
     // Even a selection alone can put a space past the reader's limits.
-    try { checkSpace(next); } catch (err) { return say(`Selection not saved: ${(err as Error).message}`); }
+    try { checkSpace(next); } catch (err) { say(`Selection not saved: ${(err as Error).message}`); return false; }
     const value = JSON.stringify(next);
     await SPACE3D_TESTING.beforeSelectionWrite?.();
-    if (!alive) return;
+    if (!alive) return false;
     try {
       const r = await ws.write(path, value, { base, ...(baseFid ? { fid: baseFid } : {}) });
       rev = r.rev;
       text = value;
       space = next;
+      return true;
     } catch (e) {
       if ((e as { code?: string }).code === "conflict" && tries > 1) {
         await reread();
         return writeSelection(tries - 1);
       }
       say(`Selection not saved: ${(e as Error).message}`);
+      return false;
     }
   };
+  const viewUnsaved = () => !!(frame.contentWindow as any)?.space3d?.unsaved;
+  let saving: Promise<void> = Promise.resolve(); // (the view's own Save, under way)
   const onMessage = (e: MessageEvent) => {
     const m = e.data;
     if (e.source !== frame.contentWindow || e.origin !== location.origin || m?.version !== 1) return;
@@ -358,7 +383,7 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
       if (writing || !space || m.revision !== generation) return reply("The file changed. Save a copy to keep your edits.");
       clearTimeout(timer);
       writing = true;
-      void (async () => {
+      saving = (async () => {
         try {
           const next = checkSpace(m.space);
           if (!Array.isArray(next.nodes)) throw new Error("Missing objects");
@@ -377,20 +402,27 @@ export function mountSpace(ws: Workspace, path: string, el: HTMLElement): SpaceH
           reply((err as Error).message);
         } finally {
           writing = false;
-          if (alive) void reread().catch(() => {});
+          if (alive) void reread().catch(() => {}).then(writePicked); // (a selection made meanwhile)
         }
       })();
     } else if (m.sagebrush === "space-select") {
       const id = m.selection === null || m.selection === undefined ? null : m.selection?.id;
       if (!selectable(id)) return;
       want = id;
+      picked = true;
       clearTimeout(timer);
-      timer = window.setTimeout(() => void writeSelection(), 500);
+      timer = window.setTimeout(() => void writePicked(), 500);
     }
   };
   addEventListener("message", onMessage);
   return {
-    dirty: () => writing || !!(frame.contentWindow as any)?.space3d?.unsaved,
+    dirty: () => writing || viewUnsaved(),
+    unsaved: () => writing || picked || viewUnsaved(),
+    async leave() {
+      while (writing) await saving;
+      await writePicked();
+      return !writing && !picked && !viewUnsaved();
+    },
     copy: () => text,
     dispose: async () => {
       alive = false;

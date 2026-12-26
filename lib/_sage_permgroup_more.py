@@ -1,12 +1,9 @@
 """More of Sage's permutation groups (sage_permgroup): cosets, orbits and
-stabilizers of tuples and sets, subgroups, intersections, and the memory
-admission of a group's generators.
+stabilizers of tuples and sets, subgroups and intersections.
 
 Permutations are tuples of 0-based images here, and x*y applies x first:
 (x*y)[i] = y[x[i]].
 """
-
-import re
 
 
 def admission(what):
@@ -791,60 +788,3 @@ def normal_subgroups(G):
 
 
 # ------------------------------------------------- a group's own admission
-
-def _point_bound(x):
-    """The point x as an int; 0 for what is no point (refused later)."""
-    try:
-        return 0 if isinstance(x, (str, bytes)) else int(x)
-    except (TypeError, ValueError, OverflowError):
-        return 0
-
-
-def _measure(g):
-    """(the entries of a generator, the last point it can move)."""
-    if hasattr(g, "_im"):
-        return len(g._im), len(g._im)
-    if isinstance(g, str):
-        # (int() reads 1_0 as 10)
-        words = (w.group().replace("_", "") for w in re.finditer(r"[\d_]+", g))
-        return len(g), max((int(w) if len(w) < 18 else 10 ** 18 for w in words if w), default=0)
-    if not isinstance(g, (list, tuple)):
-        return 0, 0
-    if not (g and isinstance(g[0], (list, tuple))):
-        # (a list is the images of 1, ..., n)
-        return len(g), len(g) if isinstance(g, list) else max(map(_point_bound, g), default=0)
-    size = top = 0
-    for c in g:
-        if not isinstance(c, (str, bytes)):
-            size += len(c)
-            top = max(top, max(c[0], c[-1]) if isinstance(c, range) and c else max(map(_point_bound, c), default=0))
-    return size, top
-
-
-def admit_generators(gens, domain):
-    """The generators as a list or tuple, and the domain as a list or None.
-    The memory for the images (a tuple of the degree for each generator) is
-    admitted before any is made, and a domain's points as they are read."""
-    admit = _Admission("The generators of a permutation group")
-    if not isinstance(gens, (list, tuple)):
-        out = []
-        for g in gens:
-            out.append(g)
-            if not len(out) % 1024:
-                admit(64 * len(out))
-        gens = out
-    points = None
-    if domain is not None:
-        points = []
-        for x in domain:
-            points.append(x)
-            admit(96 * len(points))
-    fixed = 96 * len(points or ())
-    degree, scratch = max(1, len(points or ())), 0
-    for g in gens:
-        size, top = _measure(g)
-        scratch = max(scratch, size)
-        if points is None:
-            degree = max(degree, top)
-        admit(fixed + 48 * degree + len(gens) * (128 + 48 * degree) + 128 * scratch)
-    return gens, points

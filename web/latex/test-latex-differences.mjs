@@ -26,7 +26,7 @@ const rows = (text) => text.split("\n").filter((l) => l.startsWith("| ") && !/^\
 
 // ---- Supported: a snippet for every name (syntax and file names, not names, are in NOT_NAMES)
 const NOT_NAMES = new Set(["$…$", "\\[…\\]", "[n]", "<2->", ".sty", ".tex", "../", "@interact"]);
-const PRE = String.raw`\newtheorem{theorem}{Theorem}\newcounter{c}\newcommand{\mine}[1]{#1}\renewcommand{\mine}[1]{#1}\def\other{o}\newenvironment{env}{[}{]}\definecolor{dark}{rgb}{0,0,0}`;
+const PRE = String.raw`\usepackage{xcolor,framed,tcolorbox}\definecolor{shadecolor}{gray}{0.9}\newtcolorbox{answer}[1]{title=#1}\newtheorem{theorem}{Theorem}\newcounter{c}\newcommand{\mine}[1]{#1}\renewcommand{\mine}[1]{#1}\def\other{o}\newenvironment{env}{[}{]}\definecolor{dark}{rgb}{0,0,0}`;
 const S = {
   "\\newcommand": "\\mine{a}", "\\renewcommand": "\\mine{b}", "\\def": "\\other", "\\newenvironment": "\\begin{env}x\\end{env}",
   "\\input": "\\input{part}", "\\include": "\\include{part}",
@@ -37,7 +37,7 @@ const S = {
   itemize: "\\begin{itemize}\\item x\\end{itemize}", enumerate: "\\begin{enumerate}\\item x\\end{enumerate}", description: "\\begin{description}\\item[a] x\\end{description}",
   equation: "\\begin{equation}x\\end{equation}", align: "\\begin{align}x&=1\\tag{A}\\\\\\intertext{and}y&=\\text{t}\\boxed{z}\\cancel{w}\\end{align}", gather: "\\begin{gather}x\\end{gather}",
   multline: "\\begin{multline}x\\\\y\\end{multline}", split: "\\[\\begin{split}x\\end{split}\\]", aligned: "\\[\\begin{aligned}x\\end{aligned}\\]", cases: "\\[\\begin{cases}x\\end{cases}\\]",
-  alignat: "\\begin{alignat}{1}x\\end{alignat}", flalign: "\\begin{flalign}x\\end{flalign}",
+  alignat: "\\begin{alignat}{1}x\\end{alignat}", flalign: "\\begin{flalign}x\\end{flalign}", subequations: "\\begin{subequations}\\begin{equation}x\\end{equation}\\end{subequations}",
   "\\tag": "", "\\intertext": "", "\\text": "", "\\boxed": "", "\\cancel": "",
   "\\DeclareMathOperator": "\\DeclareMathOperator{\\rk}{rk}$\\rk A$",
   "\\newtheorem": "\\begin{theorem}x\\end{theorem}", "\\theoremstyle": "\\theoremstyle{plain}", proof: "\\begin{proof}x\\end{proof}",
@@ -48,6 +48,8 @@ const S = {
   "\\multicolumn": "", "\\hline": "", "\\cline": "", "\\toprule": "", "\\midrule": "", "\\bottomrule": "", "\\cmidrule": "",
   "\\url": "\\url{https://example.org}", "\\href": "\\href{https://example.org}{x}", "\\hyperref": "\\hyperref[l]{x}", "\\textcolor": "\\textcolor{red}{x}", "\\color": "{\\color{red}x}",
   "\\colorbox": "\\colorbox{yellow}{x}", "\\definecolor": "\\textcolor{dark}{x}",
+  framed: "\\begin{framed}x\\end{framed}", shaded: "\\begin{shaded}x\\end{shaded}", snugshade: "\\begin{snugshade}x\\end{snugshade}", leftbar: "\\begin{leftbar}x\\end{leftbar}",
+  tcolorbox: "\\begin{tcolorbox}[colback=yellow!10]x\\end{tcolorbox}", "\\tcbox": "\\tcbox{x}", "\\newtcolorbox": "\\begin{answer}{Title}x\\end{answer}",
   lstlisting: "\\begin{lstlisting}\nx\n\\end{lstlisting}", minted: "\\begin{minted}{python}\nx\n\\end{minted}", Verbatim: "\\begin{Verbatim}\nx\n\\end{Verbatim}",
   "\\lstinline": "\\lstinline|x|",
   "\\cite": "\\cite{k}", "\\citet": "\\citet{k}", "\\citep": "\\citep{k}", thebibliography: "\\begin{thebibliography}{9}\\bibitem{k} K.\\end{thebibliography}", "\\bibitem": "",
@@ -82,15 +84,16 @@ const U = {
   "\\SI": "\\SI{3}{m}", "\\si": "\\si{m}", "\\num": "\\num{3}", "\\qty": "\\qty{3}{m}", "\\unit": "\\unit{m}", "\\ang": "\\ang{30}",
   "\\autocite": "\\autocite{k}", "\\textcite": "\\textcite{k}", "\\parencite": "\\parencite{k}", "\\footcite": "\\footcite{k}", "\\citeauthor": "\\citeauthor{k}", "\\citeyear": "\\citeyear{k}",
   "\\selectlanguage": "\\selectlanguage{french}", "\\foreignlanguage": "\\foreignlanguage{french}{x}", otherlanguage: "\\begin{otherlanguage}{french}x\\end{otherlanguage}", "\\enquote": "\\enquote{x}",
-  subfigure: "\\begin{subfigure}{3cm}x\\end{subfigure}", subequations: "\\begin{subequations}\\begin{equation}x\\end{equation}\\end{subequations}",
-  algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}", tcolorbox: "\\begin{tcolorbox}x\\end{tcolorbox}",
-  mdframed: "\\begin{mdframed}x\\end{mdframed}", framed: "\\begin{framed}x\\end{framed}", landscape: "\\begin{landscape}x\\end{landscape}",
+  subfigure: "\\begin{subfigure}{3cm}x\\end{subfigure}",
+  algorithm: "\\begin{algorithm}x\\end{algorithm}", algorithmic: "\\begin{algorithmic}x\\end{algorithmic}",
+  mdframed: "\\begin{mdframed}x\\end{mdframed}", landscape: "\\begin{landscape}x\\end{landscape}",
   tikzpicture: "\\begin{tikzpicture}\\pic {x};\\end{tikzpicture}",
 };
 const UNOT = new Set(["\\bibliography", ".bib", "\\cite", "\\usepackage"]);
 const uns = rows(section("Not supported, and what you see instead")).flatMap((l) => ticks(l.split(" | ")[0])).filter((t) => !UNOT.has(t));
 const umiss = uns.filter((t) => !(t in U));
-ok(uns.length > 30 && umiss.length === 0, "Not supported: every name the page lists has a snippet here", { n: uns.length, umiss });
+// (the count only shows that the page's table was read: a name that becomes supported leaves the list)
+ok(uns.length > 25 && umiss.length === 0, "Not supported: every name the page lists has a snippet here", { n: uns.length, umiss });
 for (const [name, snip] of Object.entries(U)) {
   const f = "u-" + name.replace(/\W/g, "") + ".tex";
   writeFileSync(join(dir, f), "\\documentclass{article}\n\\begin{document}\n" + snip + "\n\\end{document}\n");

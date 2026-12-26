@@ -17,6 +17,33 @@ Pinned by `test/scipy-special.test.ts` ("real log Gamma near both zeros within t
 
 Ruling: December 21, 2026, as a general rule. Where the reference's numeric answer is wrong by more than its own working precision, Sagebrush returns the correct value. The case is recorded here as an intentional divergence, with the high-precision value as proof, not as a mismatch. Found by the algorithm-atlas audit of area 11.
 
+## scipy.signal: extending a signal of one sample or none
+
+`upfirdn`'s compiled loop, which `resample_poly` and `decimate` use too, extends a signal at its ends without checking
+that it has the samples the mode needs. Where SciPy 1.18.1 divides by 0 the process ends (SIGFPE); where it reads
+outside the signal the result is whatever is in memory. Sagebrush gives the only sample there is, as `numpy.pad` does
+in its mode `reflect`, and refuses to extend an empty signal. (Mode `constant` works on an empty signal in both, and
+`line` with one sample is NaN in both: its slope is 0/0.)
+
+| Input | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `upfirdn([1, 2, 3], [2], mode='reflect')`, or `'antireflect'` | the process ends with SIGFPE | `[12., 12., 12.]` |
+| `upfirdn([1, 2, 3], [2], mode='smooth')` | undefined | `[12., 12., 12.]` |
+| `resample_poly([7.], 2, 3, padtype='reflect')` | the process ends with SIGFPE | as with `padtype='edge'` |
+| `upfirdn([1, 2, 3], [], mode='wrap')`, or `'symmetric'`, `'antisymmetric'` | the process ends with SIGFPE | `ValueError` |
+| `upfirdn([1, 2, 3], [], mode='edge')`, or `'smooth'`, `'reflect'`, `'antireflect'`, `'line'` | undefined | `ValueError` |
+| `resample_poly([], 2, 3, padtype='wrap')` | the process ends with SIGFPE | `[]` |
+
+Two more results that SciPy leaves undefined:
+
+- `axis=True` in `upfirdn` when another axis has fewer than the n samples of the output: SciPy makes every axis n long
+  (it sets the shape through a boolean index) and fills the rows past the input's from memory outside the input.
+  Sagebrush raises `ValueError`. With n samples or more along the other axes the result is defined, and the same.
+- `lfilter` with a recursive filter, `zi` and no samples along the axis: SciPy never writes the final state. Sagebrush
+  returns `zi`, which no sample has changed.
+
+Pinned by `test/scipy-deviations.test.ts`.
+
 ## `BPoly.construct_fast` evaluates in the Bernstein basis
 
 `BPoly(c, x)` and `BPoly.construct_fast(c, x)` are documented as the same object, the second without checks of its arguments. In SciPy 1.18.1 the object that `construct_fast` returns reads its coefficients as powers of $x - x_i$, although it is a `BPoly`. Its derivative, antiderivative and integrals follow the same wrong reading.
@@ -34,3 +61,50 @@ Proof. On $[0, 1]$ the Bernstein polynomial of degree 1 with coefficients $1$ an
 Pinned by `test/scipy-interpolate.test.ts` ("BPoly.construct_fast is the Bernstein polynomial of its constructor").
 
 Ruling: December 23, 2026 (project ruling), under the general rule of December 21, 2026: the reference contradicts its own constructor.
+
+## `solve_ivp` with `RK23`: the first step on a fast decay
+
+SciPy 1.18.1's RK23 can accept a first step that is wrong by about 100 tolerances, with status 0. For $y' = -Ly$, $y(0) = 1$, `t_span = (0, 15/L)` and the default tolerances:
+
+| $L$ | | First step $hL$ | Its value, and $e^{-hL}$ | Worst error of the run, in tolerances |
+|---|---|---|---|---|
+| $10^3$ | SciPy 1.18.1 and Sagebrush | `0.2155` | `0.80604`, `0.80614` | 14 |
+| $10^5$, $10^6$, $10^8$ | SciPy 1.18.1 | `1.0000` | `0.33333`, `0.36788` | 98 |
+| $10^5$, $10^6$, $10^8$ | Sagebrush | `0.2764` | `0.75826`, `0.75850` | 14 |
+
+A tolerance is `rtol * exp(-L t) + atol`.
+
+Proof. One step of the Bogacki-Shampine pair on $y' = \lambda y$, with $z = h\lambda$, has the error estimate $-z^3(1+z)/48$ times $y$. It is $0$ at $z = -1$, whatever the error is. The rule for the first step limits it to $100 h_0$ with $h_0 = 0.01\,\lVert y\rVert/\lVert y'\rVert$, which is $h = 1/L$ exactly, so $z = -1$. There the pair gives $1 - 1 + \frac12 - \frac16 = \frac13$, not $e^{-1}$.
+
+Sagebrush looks for this case in the slopes $k_1, \dots, k_4$ that the first step has already computed, when the user gave no `first_step`. On $y' = \lambda(y - c)$, with $d = k_2 - k_1$:
+
+$$k_3 - k_1 = \left(\tfrac32 + \tfrac34 z\right) d, \qquad k_4 - k_1 = \left(2 + z + \tfrac13 z^2\right) d, \qquad y - c = \frac{2h}{z^2}\, d.$$
+
+The first relation gives $z$, and the second must confirm it, both to within one tolerance. Then the error of the step is known, not estimated: $\left(e^z - 1 - z - \frac{z^2}{2} - \frac{z^3}{6}\right)(y - c)$. If it is above the tolerance and $-2 < z < 0$, where the pair's estimate is too small, the step is repeated with a smaller $h$ by the usual rule. The relations also hold for a system in which one component decays fast and the others hardly change.
+
+Any other first step continues with SciPy's numbers, bit for bit. If the smaller step would be below the smallest one allowed (10 spacings of the floating-point numbers at $t$, or `MinStep` in `ode23`), the smallest is tried. If the pair refuses that one too, or the step was already the smallest, SciPy's step is taken after all: this check never ends a run.
+
+What changes elsewhere: none of the RK23 values recorded in `scipy-tests/` and `test/scipy_rk_native_cases.expected`. On 10,800 random problems of nine kinds, with SciPy's own RK23, the check refuses 269 first steps, and every one of them was off by more than the tolerance, up to 345 times. Of the 10,531 it keeps, 290 were off by more than the tolerance too, as in SciPy: they are nonlinear problems or larger systems, up to 136 times on the logistic equation.
+
+`RK45` and `DOP853` are as in SciPy: RK45's estimate on $y' = \lambda y$ is $-z^5(5z^2 - 39z + 97)/120000$, with no real zero but $0$, and DOP853 combines two estimates. A `first_step` given by the user is not questioned. Later steps are SciPy's too; the errors of about 14 tolerances in the table come from them.
+
+Pinned by `test/scipy-deviations.test.ts` ("RK23's first step on a fast decay"). MATLAB's `ode23` in Sagebrush uses the same pair and the same check (`design/matlab.md`).
+
+Ruling: December 23, 2026 (project ruling, #23445), under the general rule of December 21, 2026.
+
+## A residual function that returns one buffer from every call
+
+`root` and `least_squares` in SciPy 1.18.1 keep the array that the residual function returns, not a copy. A function that fills one buffer and returns it then overwrites the values SciPy kept. The differences between two evaluations are zero, and SciPy reports convergence at the starting point. Sagebrush copies each result.
+
+With `buf = np.zeros(1)` and `def f(x): buf[0] = x[0] - 2; return buf`:
+
+| Call | SciPy 1.18.1 | Sagebrush |
+|---|---|---|
+| `least_squares(f, [1.], jac='3-point')` | `x = [1.]`, `jac = [[0.]]`, success | `x` within $10^{-6}$ of $2$, success |
+| `least_squares(f, [1.], jac='3-point', method='lm')` | the same | the same |
+
+Proof. The residual is $x - 2$, so its only zero is $x = 2$, its derivative is $1$ everywhere, and $x = 1$ is neither a solution nor a stationary point of $\frac12(x-2)^2$. The results here equal those for `lambda x: f(x).copy()`, in value and in the number of evaluations; SciPy agrees with them for that function.
+
+Pinned by `test/scipy-optimize.test.ts` ("a residual function that reuses its buffer converges").
+
+Ruling: under the general rule of December 21, 2026: the reference reports success at a point that isn't a solution.

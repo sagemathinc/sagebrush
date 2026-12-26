@@ -208,7 +208,8 @@ try {
   paused.length = 0;
   await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-share-copy.js*", requestStage: "Request" }] });
   await edit("print('raced')");
-  const held = await until("true", 1).then(async () => { for (let i = 0; i < 200 && !paused.length; i++) await sleep(100); return paused.length > 0; });
+  for (let i = 0; i < 200 && !paused.length; i++) await sleep(100);
+  const held = paused.length > 0;
   ok(held, "(the edit's copy is being made: its chunk is held)");
   await ev("document.querySelector('#mine').click()");
   await sleep(500);

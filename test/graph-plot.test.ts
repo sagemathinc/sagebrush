@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-// Graph.plot (lib/_sage_graph.py): named graphs at their positions, others
+// Graph.plot (lib/_sage_graph_plot.py): named graphs at their positions, others
 // at lib/_graph_spring.py's layout (web/graph/spring.ts's, bit for bit),
 // scaled; arrows that stop at their head's marker; Sage's colour options;
 // every option it does not have refused (test/graph_plot_cases.sage

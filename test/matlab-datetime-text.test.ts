@@ -11,11 +11,11 @@ import { tmpdir } from "node:os";
 
 const CLI = join(__dirname, "..", "src", "cli.js");
 
-function lines(code: string): string[] {
+function lines(code: string, env: Record<string, string> = {}): string[] {
   const dir = mkdtempSync(join(tmpdir(), "sb-dt3-"));
   try {
     writeFileSync(join(dir, "main.m"), code + "\n");
-    const r = spawnSync(process.execPath, [CLI, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000 });
+    const r = spawnSync(process.execPath, [CLI, "--matlab", "main.m"], { cwd: dir, encoding: "utf8", timeout: 120000, env: { ...process.env, ...env } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   } finally {
@@ -139,6 +139,91 @@ test("split refuses a remainder that no unit asked for holds", () => {
   ]);
 });
 
+test("date text joined with datetimes, or assigned into them, is read as datetime reads it (horzcat's, vertcat's and cat's pages)", () => {
+  assert.deepEqual(lines([
+    "c = '2016-03-24'; s = \"2016-04-19\"; t = datetime('2016-05-10','InputFormat','yyyy-MM-dd');",
+    "disp([c,s,t]), disp(horzcat(c,s,t)), disp(size(vertcat(c,s,t))), disp(size(cat(3,t,c)))",
+    "disp([t; \"2016-05-11\"; \"NaT\"])",
+    "disp([t, [\"2016-05-11\" \"2016-05-12\"]])",
+    "t.Format = 'dd/MM/yyyy'; disp([t, '11/05/2016'])",
+    "t = datetime(2016,1,1:3); t(2) = '2016-05-10'; t(5) = \"2016-05-11\"; disp(t)",
+    "try, [t, 'no date'], catch e, disp(e.message), end",
+    "try, [t, 5], catch e, disp(e.message), end",
+  ].join("\n")), [
+    "24-Mar-2016   19-Apr-2016   10-May-2016", "24-Mar-2016   19-Apr-2016   10-May-2016", "3     1", "1     1     2",
+    "10-May-2016", "11-May-2016", "NaT",
+    "10-May-2016   11-May-2016   12-May-2016",
+    "10/05/2016   11/05/2016",
+    "01-Jan-2016   10-May-2016   03-Jan-2016   NaT           11-May-2016",
+    "Could not recognize the date/time format of 'no date': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "All inputs must be datetimes or date/time character vectors or date/time strings.",
+  ]);
+});
+
+test("a string array shows a tab as an arrow (compose's page)", () => {
+  const code = "s = compose([\"Name\\tBorn\"; \"Jones\\t2015\"])\nx = \"a\" + char(9) + \"b\"; disp(double(char(x)))";
+  assert.deepEqual(lines(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" }), ["s = 2×1 string", "\"Name→Born\"", "\"Jones→2015\"", "97     9    98"]);
+  assert.deepEqual(lines(code).slice(0, 3), ["s =", "2×1 string array", "\"Name→Born\""]);
+});
+
+test("text joined with datetimes: weekdays alone are refused, fractions kept, relative days read", () => {
+  assert.deepEqual(lines([
+    "t = datetime(2016,5,10,'Format','eeee');",
+    "try, [t,'Monday','Friday'], catch e, disp(e.message), end",
+    "try, t(2) = 'Monday', catch e, disp(e.message), end",
+    "try, datetime('Monday 12:30','InputFormat','eeee HH:mm'), catch e, disp(e.message), end",
+    "disp(datetime('Tuesday, 10 May 2016','InputFormat','eeee, d MMMM yyyy'))",
+    "t = datetime(2016,5,10,'Format','uuuu-MM-dd HH:mm:ss'); s = \"2016-05-11 12:34:56.123\"; x = [t,s]; disp(x), disp(second(x(2)))",
+    "t(3) = char(s); disp(second(t(3)))",
+    "t = datetime(2016,5,10); x = [t,'today',\"tomorrow\",'yesterday']; disp(isequal(x(2:4), datetime('today') + caldays([0 1 -1])))",
+    "t(2) = \"tomorrow\"; disp(t(2) == datetime('tomorrow'))",
+    "x = [t(1),'now']; disp(abs(seconds(x(2) - datetime('now'))) < 60)",
+    "try, datetime([\"2016-05-11\",\"bad\"]), catch e, disp(e.message), end",
+    "z = cat(3,t(1),t(1)); disp(size(z(:,:,2))), disp(z(:,:,2))",
+  ].join("\n")), [
+    "Could not recognize the date/time format of 'Monday': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "Could not recognize the date/time format of 'Monday': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "The input format 'eeee HH:mm' has a day of the week but no date.",
+    "10-May-2016",
+    "2016-05-10 00:00:00   2016-05-11 12:34:56", "56.1230", "56.1230",
+    "1", "1", "1",
+    "Could not recognize the date/time format of 'bad': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "1     1", "10-May-2016",
+  ]);
+});
+
+test("text with a fraction of a second that the display format lacks: the ordinary error, joined, assigned or converted", () => {
+  const setup = "t = datetime(2025,12,30,'Format','dd.MM.yyyy HH:mm:ss'); s = '31.12.2025 13:20:45.125';";
+  const error = "Could not recognize the date/time format of '31.12.2025 13:20:45.125': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.";
+  assert.deepEqual(lines([
+    setup,
+    "try, x = [t,s], catch e, disp(e.message), disp(e.identifier), end",
+    "try, t(2) = s, catch e, disp(e.message), end",
+    "try, x = datetime(s,'Format','dd.MM.yyyy HH:mm:ss'), catch e, disp(e.message), end",
+    "try, x = [t,[\"31.12.2025 13:20:45\",string(s)]], catch e, disp(e.message), end",
+    "x = [t,'31.12.2025 13:20:45']; disp(x(2))",
+    "x = datetime(s,'InputFormat','dd.MM.yyyy HH:mm:ss.SSS'); disp(second(x))",
+    "try, x = datetime('bad','Format','yyyy-MM-dd HH:mm:ss.SSS'), catch e, disp(e.message), end",
+    "try, x = datetime([\"11/05/2016\",\"bad\"],'Format','dd/MM/yyyy'), catch e, disp(e.message), end",
+    "try, x = datetime([\"11/05/2016\",\"bad\"]), catch e, disp(e.message), end",
+  ].join("\n")), [
+    error, "MATLAB:datetime:UnrecognizedDateStringSuggestLocale", error, error, error,
+    "31.12.2025 13:20:45", "45.1250",
+    "Could not recognize the date/time format of 'bad': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "Could not recognize the date/time format of 'bad': give it, as in 'InputFormat','dd.MM.uuuu HH:mm'.",
+    "Could not tell the month from the day in '11/05/2016': give the format, as in 'InputFormat','MM/dd/uuuu'.",
+  ]);
+});
+
+test("the pages of an N-D string array show tabs as arrows, a page of one string too", () => {
+  const code = "a = reshape(compose([\"a\\tb\" \"c\\td\"]),1,1,2)\nb = reshape(compose([\"a\\tb\" \"c\" \"d\" \"e\"]),1,2,2)";
+  assert.deepEqual(lines(code, { SAGEBRUSH_MATLAB_DISPLAY: "doc" }), [
+    "a = 1×1×2 string", "a(:,:,1) =", "\"a→b\"", "a(:,:,2) =", "\"c→d\"",
+    "b = 1×2×2 string", "b(:,:,1) =", "\"a→b\"    \"c\"", "b(:,:,2) =", "\"d\"    \"e\"",
+  ]);
+  assert.deepEqual(lines(code).slice(0, 4), ["a =", "1×1×2 string array", "a(:,:,1) =", "\"a→b\""]);
+});
+
 test("split of negative and NaN calendar durations", () => {
   const out = lines([
     "t = [calmonths(-14)+caldays(-3), calmonths(NaN), calmonths(14)+caldays(3)+hours(-1.5)];",
@@ -146,4 +231,22 @@ test("split of negative and NaN calendar durations", () => {
     "[y,m] = split(calmonths(-14),{'years','months'}); disp([y m]), [w,d] = split(caldays(-17),{'weeks','days'}); disp([w d])",
   ].join("\n"));
   assert.deepEqual(out.map((l) => l.split(/\s+/).map(Number)), [[-14, NaN, 14], [-3, NaN, 3], [0, NaN, -1.5], [-1, -2], [-2, -3]]);
+});
+
+test("a fraction of a second is read and kept before AM or PM, and beside a display format without one", () => {
+  assert.deepEqual(lines([
+    "t = datetime('12/25/2024 01:30:15.5 PM','Format','preserveinput'); disp(t), disp(t.Format), disp(isequal(t,datetime(char(t))))",
+    "t = datetime('25/12/2024 12:00:01.250 am','Format','preserveinput'); disp(t), disp([hour(t) second(t)])",
+    "t = datetime({'12/25/2024 01:30:15 PM','12/26/2024 01:30:15.25 PM'},'Format','preserveinput'); disp(char(t(1))), disp(char(t(2)))",
+    "t = datetime('12/25/2024 01:30:15 PM','Format','preserveinput'); disp(t.Format)",
+    "t = datetime('2024-12-25 13:30:15.5','Format','uuuu-MM-dd HH:mm:ss'); disp(t), disp(second(t))",
+    "t = datetime('12/25/2024 13:30:15.5','Format','MM/dd/uuuu HH:mm:ss'); disp(t), disp(second(t))",
+  ].join("\n")), [
+    "12/25/2024 01:30:15.5 PM", "MM/dd/uuuu hh:mm:ss.S a", "1",
+    "25/12/2024 12:00:01.250 AM", "0    1.2500",
+    "12/25/2024 01:30:15.00 PM", "12/26/2024 01:30:15.25 PM",
+    "MM/dd/uuuu hh:mm:ss a",
+    "2024-12-25 13:30:15", "15.5000",
+    "12/25/2024 13:30:15", "15.5000",
+  ]);
 });

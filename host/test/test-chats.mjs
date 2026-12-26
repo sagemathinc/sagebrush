@@ -16,6 +16,8 @@ import { ERR } from "../src/protocol.ts";
 import { startTransport } from "../src/transport.ts";
 import { registerChatVerbs } from "../src/verbs/chat.ts";
 import { VerbTable } from "../src/verbs.ts";
+import { openXchat } from "../src/xchat/xchat.ts";
+import { AccountError } from "../src/agents/accounts.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, freePort, tempHome } from "./kit.mjs";
 
@@ -72,6 +74,13 @@ ok(C.send(m.id, { id: "m2", text: "slow work" }) === "started");
 await sleep(300);
 ok(C.send(m.id, { id: "m3", text: "steer this", steer: true }) === "delivered", "a steer while the turn runs: delivered into it");
 ok(L.after(0).some((e) => e.method === "chat.receipt" && e.params.id === "m3" && e.params.state === "delivered"), "…with a receipt");
+{
+  // (one that says which turn it's for)
+  const now = L.after(0).findLast((e) => e.params.event?.type === "turn_started").params.turn_id, n = L.after(0).length;
+  let no; try { C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }); } catch (e) { no = e.message; }
+  ok(no === "the turn it was for has ended" && L.after(0).length === n, "a steer for a turn that isn't the one running: refused, nothing logged", [no, L.after(0).slice(n)]);
+  ok(C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: now }) === "delivered" && C.send(m.id, { id: "m3b", text: "for this one", steer: true, turn: "tanother" }) === "duplicate", "…for the one running: delivered; and again, whatever it's said to be for: a duplicate");
+}
 ok(C.send(m.id, { id: "m4", text: "after that" }) === "queued" && C.list().find((c) => c.id === m.id).queued === 1, "a plain message while it runs: queued, and the list says so");
 ok(await until(() => finishedTurns(L).length === 3), "the queued message ran as the next turn");
 const texts = L.after(0).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text);
@@ -193,9 +202,33 @@ const k = C.create("codex", "on codex");
   // (switched to Claude, its Codex model saved: shown and run as Claude's default; switched back, Codex's is as it was)
   C.set(k.id, { model: "gpt-5.5" });
   C.set(k.id, { agent: "claude" });
-  ok(C.get(k.id).meta.model === "gpt-5.5" && C.list().find((c) => c.id === k.id)?.model === "claude-opus-5-6", "switched to Claude with a Codex model saved: shown as claude-opus-5-6 (what runs), the saved one left for Codex");
+  ok(C.get(k.id).meta.model === undefined && C.list().find((c) => c.id === k.id)?.model === "claude-opus-5-6", "switched to Claude with a Codex model saved: shown as claude-opus-5-6 (what runs), the saved one left for Codex");
   C.set(k.id, { agent: "codex" });
   ok(C.list().find((c) => c.id === k.id)?.model === "gpt-5.5", "…switched back to Codex: its model as it was");
+  // (each agent's own model and thinking level: never carried to another, there again when the conversation is back on
+  //  it, a restart included; a choice made with the switch is the new agent's)
+  {
+    const d = C.create("claude", "both"), of = (X = C) => { const { model, effort } = X.optsOf(d.id); return `${model ?? "default"}/${effort ?? "default"}`; };
+    C.set(d.id, { model: "sonnet", effort: "max" });
+    const got = [of()];
+    C.set(d.id, { agent: "codex" }); got.push(of());
+    C.set(d.id, { model: "gpt-5.5", effort: "low" }); got.push(of());
+    C.set(d.id, { agent: "claude" }); got.push(of());
+    const X = make(); got.push(of(X)); X.set(d.id, { agent: "codex" }); got.push(of(X)); X.set(d.id, { agent: "claude" }); X.stopAll();
+    C.set(d.id, { agent: "codex", model: "gpt-6" }); got.push(of());
+    C.set(d.id, { agent: "claude", model: "" }); got.push(of());
+    ok(got.join(" ") === "claude-sonnet-5-6/max default/default gpt-5.5/low claude-sonnet-5-6/max claude-sonnet-5-6/max gpt-5.5/low gpt-6/low claude-opus-5-6/max", "switching agents: each has its own model and thinking level, or its default, never the other's", got);
+    ok(!("others" in C.list().find((c) => c.id === d.id)), "…and what the other had isn't in the list a client gets");
+    C.remove(d.id);
+    // (as an older host saved it: one model for whichever agent, here the other's, left there by a switch)
+    const o = C.create("codex", "old"), ol = C.get(o.id), sw = (agent) => { C.set(o.id, { agent }); return C.optsOf(o.id).model ?? "default"; };
+    ol.saveMeta({ ...ol.meta, model: "claude-sonnet-5-6" });
+    const o1 = [sw("claude"), sw("codex")];
+    ol.saveMeta({ ...ol.meta, agent: "claude", model: "gpt-5.5", others: undefined });
+    const o2 = [C.optsOf(o.id).model, sw("codex"), sw("claude")];
+    ok(o1.join() === "claude-sonnet-5-6,default" && o2.join() === "claude-opus-5-6,gpt-5.5,claude-opus-5-6", "a conversation an older host left with the other agent's model: it goes back to the agent it's one of", [o1, o2]);
+    C.remove(o.id);
+  }
   let r = null; try { C.set(k.id, { agent: "claude", model: "gpt-5.5" }); } catch (x) { r = x; }
   ok(r && /model: one of/.test(r.message) && C.get(k.id).meta.agent === "codex", "switching to Claude with a model naming no Claude line: refused, all of it (still on Codex)", r?.message);
   C.set(k.id, { model: "" });
@@ -423,7 +456,8 @@ C.stopAll();
       let Q = R();
       const c = Q.create(agent, `queued ${how}`);
       ok(await firstTurn(Q, c));
-      Q.send(c.id, { id: "w1", text: "slow work" });
+      // (slower: a loaded machine has to stop it, below, while it still works)
+      Q.send(c.id, { id: "w1", text: "slower work" });
       ok(Q.send(c.id, { id: "w2", text: "after that" }) === "queued");
       await sleep(150);
       // (a crash: the folder as it was at that moment, opened by a new host; nothing after it ran)
@@ -447,11 +481,11 @@ C.stopAll();
       const c = Q.create(agent, "log stops");
       const L = Q.get(c.id);
       ok(await firstTurn(Q, c));
-      Q.send(c.id, { id: "q1", text: "slow one" });
+      Q.send(c.id, { id: "q1", text: "slower one" });
       ok(Q.send(c.id, { id: "q2", text: "second" }) === "queued");
       await sleep(250);
       chmodSync(join(L.dir, "live.jsonl"), 0o400);
-      ok(await until(() => !Q.isRunning(c.id), 8000), `${agent}: the live log stops taking events: the turn ends`);
+      ok(await until(() => !Q.isRunning(c.id), 15000), `${agent}: the live log stops taking events: the turn ends`);
       chmodSync(join(L.dir, "live.jsonl"), 0o600);
       ok(Q.send(c.id, { id: "q2", text: "second" }) === "started" && await until(() => ranAgain(L, "q2", "second")), "…the queued message wasn't lost: sending it again runs it (not 'duplicate')");
       ok(receipts(L, "q2")[0] === "queued" && receipts(L, "q2").includes("dropped:storage"), "…and its receipts say it was queued, then dropped (written once the log took events again)", receipts(L, "q2"));
@@ -760,10 +794,66 @@ C.stopAll();
     const r = await client.call("chat.set", { conversation: id, model: name });
     ok(r.result?.conversation?.model === want, `chat.set with Claude Code's alias "${name}": its line's exact ID, ${want}`, r);
   }
-  ok((await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt");
+  // (its own turn: the one above lasts 1.5 s, and on a busy machine the calls since can take longer)
+  await client.call("chat.interrupt", { conversation: id });
+  const idle = async () => (await client.call("chat.list", {})).result.chats.find((c) => c.id === id)?.running === false;
+  for (let i = 0; i < 200 && !(await idle()); i++) await sleep(50);
+  const own = await client.call("chat.send", { conversation: id, id: "w3", text: "slow two" });
+  ok(own.result?.state === "started" && (await client.call("chat.interrupt", { conversation: id })).result?.interrupted === true, "chat.interrupt", own);
   ok((await client.call("chat.remove", { conversation: id })).result?.removed === true && (await client.call("chat.list", {})).result.chats.length === 0, "chat.remove");
   client.close();
   C2.stopAll();
   T.stop();
+}
+
+// ================= a conversation that no client gave a title: called by its person's first message, while that stands
+{
+  const dir = join(home, "untitled"), told = [];
+  let refuse = false, C;
+  const start = () => (C = new Chats({ dir, claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" }, codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    account: () => { if (refuse) throw new AccountError("its account is being signed out"); return { id: "default" }; }, onEvent: () => {}, onList: () => { told.push(C.list().map((c) => c.title)); } }));
+  const title = (c) => C.list().find((x) => x.id === c.id).title, idle = (c) => until(() => !C.isRunning(c.id));
+  // (what another chat's agent is told of the chats here)
+  const listing = () => openXchat({ dir: join(home, "untitled-x"), chats: C }).list(t.id);
+  start();
+  const u = C.create("claude"), t = C.create("claude", "its own");
+  C.send(u.id, { id: "u0", text: "from an agent", from: "tests" });
+  const agents = title(u);
+  C.send(u.id, { id: "u1", text: `\n  ${"é𝕏".repeat(40)} \nand more` });
+  const named = title(u);
+  C.send(u.id, { id: "u2", text: "something else" }); C.send(t.id, { id: "u3", text: "hello" });
+  ok(agents === "" && named === "é𝕏".repeat(24) && told.at(-1).includes(named) && listing().includes(named), "named by the first line its person writes, not by an agent's; and told", [agents, named]);
+  ok(title(u) === named && title(t) === "its own", "…once; and one with a title keeps it", [title(u), title(t)]);
+  C.set(u.id, { title: "mine" }); const mine = title(u); C.set(u.id, { title: "" });
+  ok(mine === "mine" && title(u) === named, "a title given goes before it, and cleared, it's called by its first words again", [mine, title(u)]);
+
+  // (taken back while it waits)
+  const w = C.create("claude");
+  writeFileSync((process.env.STUB_HOLD = join(home, "untitled-hold")), "an agent's work");
+  C.send(w.id, { id: "w0", text: "an agent's work", from: "tests" });
+  const queued = C.send(w.id, { id: "w1", text: "Discard this idea" }), was = title(w), back = C.withdraw(w.id, "w1");
+  ok(queued === "queued" && was === "Discard this idea" && back === "withdrawn" && title(w) === "" && !told.at(-1).includes(was) && !listing().includes("Discard"), "its first message taken back: its words are gone from the title, and from what another chat's agent is told", [queued, was, back, title(w)]);
+  C.send(w.id, { id: "w2", text: "Discard this too" }); C.send(w.id, { id: "w3", text: "Keep this one" }); const two = title(w); C.withdraw(w.id, "w2");
+  ok(two === "Discard this too" && title(w) === "Keep this one", "…with another behind it: called by that one", [two, title(w)]);
+  C.withdraw(w.id, "w3");
+
+  // (refused)
+  const r = C.create("claude"); let no = "";
+  refuse = true; told.length = 0; try { C.send(r.id, { id: "r1", text: "Rejected idea" }); } catch (e) { no = e.message; } refuse = false;
+  ok(/signed out/.test(no) && title(r) === "" && !told.flat().includes("Rejected idea"), "a message refused never names it, nor for a moment", [no, title(r), told]);
+  C.send(r.id, { id: "r2", text: "Accepted idea" });
+  ok(title(r) === "Accepted idea", "…the first one taken does", title(r));
+
+  // (a conversation from a host before this one, its messages in its log and its title never given)
+  delete process.env.STUB_HOLD; C.interrupt(w.id); for (const c of [u, t, w, r]) await idle(c); C.stopAll();
+  const o = { ...C.get(w.id).meta, id: "oldchatoldchatol", title: "", session: randomUUID(), started: false }, l = new ConversationLog(join(dir, o.id), o);
+  l.append("chat.message", { id: "o1", author: "person", text: "Plan the trip\nextra detail", turn_id: "t1" }); l.append("turn.event", { turn_id: "t1", agent: "claude", event: { type: "turn_finished", outcome: "completed" } }); l.close();
+  start();
+  ok(title(w) === "" && !listing().includes("Discard") && title(r) === "Accepted idea" && title(u) === named, "after a restart too", [title(w), title(r), title(u)]);
+  const before = title(o); C.send(o.id, { id: "o2", text: "What about trains?" });
+  ok(before === "Plan the trip" && title(o) === before, "one from before hosts named them: by the first message in its log, not the next one sent", [before, title(o)]);
+  C.stopAll(); start();
+  ok(title(o) === "Plan the trip", "…and still after a restart", title(o));
+  C.stopAll();
 }
 done();

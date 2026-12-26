@@ -6,7 +6,7 @@ import { icon as panelIcon } from "../../workspace/files-toggle";
 import { entryUrl } from "../../workspace/entry-url";
 import { mountBrowser } from "../../workspace/browser";
 import type { FileLocation, LocationEntry } from "../../workspace/locations";
-import { openLocationFile } from "./location-file";
+import { oneTab, openLocationFile } from "./location-file";
 import { mountFilesTree } from "./files";
 import { uiNext } from "./ui-flag";
 import { $, toast } from "./dom";
@@ -14,8 +14,10 @@ import { draftsPending, readDrafts } from "./drafts";
 import { mayLeaveThread, renderArtifacts } from "./pane";
 import { renderAll } from "./render";
 import { current, isRunning, save, session, state } from "./session";
+import { hasPlaces } from "./may-use";
 import { FILES, fileMode, leaveFiles, paneOf, saveHome } from "./home";
-import { delegateUi, editor, pairing, setOpenArtifact, workspace } from "./state";
+import { agentChosen } from "./linux-frame";
+import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -126,24 +128,36 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   const title = e.path.split("/").pop()!;
   const art: import("../../workspace/agent-chat/events").Artifact = e.kind === "notebook" ? { id: e.path, kind: "notebook", title, path: e.path, body, turn_id: "" } : e.kind === "board" ? { id: e.path, kind: "board", title, path: e.path, body: "board", turn_id: "" } : TEXT_KINDS[ext] ? { id: e.path, kind: "markdown", title, path: e.path, body, turn_id: "" } : { id: e.path, kind: "code", title, path: e.path, body, turn_id: "", lang: ext };
   // (the next UI: a tab as VS Code has it, a single click in Files a preview: page/tabs.ts)
-  if (uiNext()) return addTab(thread, art, tab);
-  if (!thread.artifacts.some((a) => a.id === e.path)) {
+  // (one tab of it, whichever way it was opened)
+  const id = await oneTab(thread, e.path);
+  if (uiNext()) return addTab(thread, thread.artifacts.find((a) => a.id === id) ?? art, tab);
+  if (thread !== paneOf()) return;
+  if (!thread.artifacts.some((a) => a.id === id)) {
     thread.artifacts.push(art);
     if (thread !== FILES) save();
   }
   if (thread === FILES) saveHome();
-  fileOpened(thread, e.path);
-  setOpenArtifact(e.path);
+  fileOpened(thread, id);
+  setOpenArtifact(id);
   renderArtifacts();
 }
+/** Whether somebody was chosen for this chat: an open model, Claude or Codex in the browser, a host's agent. A new chat
+ *  asked for is never this one: its first message would go to them. */
+const picked = (id: string) => !!pageAgent?.has(id) || !!agentChosen(id) || !!hostAgents?.has(id);
+/** The chat shown, a first visit's own: this browser's only one, and nobody has used it yet: nothing said in it, no file,
+ *  no agent, name or places of its own, and nothing in its box. */
+export function shownUnused(): boolean {
+  const t = state.threads.find((x) => x.id === state.current);
+  return !!t && state.threads.length === 1 && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+}
 // (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say, with no draft in its composer), rather than a second empty one beside it; `starting`: asked for
+//  own fresh chat, say, with no draft in its composer and nobody chosen for it), rather than a second empty one beside it; `starting`: asked for
 //  by the address the page opened with)
 export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
   const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  if (delegateUi.showing() === null && current().entries.length === 0 && !draft) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id)) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
   // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
   //  before it and Back goes to where the person came from)
   if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }
@@ -163,17 +177,54 @@ export function mountSideToggle() {
   }
   // (the next UI: Home's own corner button, for the top bar's, which Home hides: one click shows the chat list, also where
   //  it is the narrow window's overlay)
-  if (homeSide) homeSide.onclick = () => {
+  const { classList: is } = document.body, nav = $("nav.side"), small = matchMedia("(max-width: 900px)");
+  /** the list is an overlay here; and it's on the page */
+  const overlay = () => small.matches || is.contains("side-collapsed"), shown = () => !hidden() && (!overlay() || is.contains("nav-open"));
+  let from: HTMLElement | null = null; // (where the keyboard was as it opened the overlay)
+  const show = (byKey: boolean) => {
+    const was = document.activeElement;
     if (hidden()) set(false);
-    if (matchMedia("(max-width: 900px)").matches || document.body.classList.contains("side-collapsed")) document.body.classList.add("nav-open");
+    if (!overlay()) return;
+    is.add("nav-open");
+    if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
+  if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);
   try { if (localStorage.getItem(SIDE_KEY) === "1") document.body.classList.add("side-hidden"); } catch {}
-  $("#sidetoggle").onclick = () => { if (document.body.classList.contains("nav-open")) document.body.classList.remove("nav-open"); else set(true); };
-  $("#menu").onclick = () => { if (hidden()) set(false); else document.body.classList.toggle("nav-open"); };
+  const shut = () => { if (is.contains("nav-open")) is.remove("nav-open"); else set(true); };
+  $("#sidetoggle").onclick = shut;
+  $("#menu").onclick = (e) => { if (shown()) shut(); else show(e.detail === 0); };
+  // (closed, by whatever closes it, a narrower window too, with the keyboard in it: nothing in it takes the keyboard from
+  //  then on, and that goes back to where it opened the list from, or to the button that opens it; under a file that
+  //  covers the page, to that file's own)
+  let had = false, put: Element | null = null, sliding = 0;
+  nav.addEventListener("focusin", () => { had = true; });
+  nav.addEventListener("focusout", () => { if (shown()) had = false; });
+  const inSight = (e: HTMLElement) => {
+    const b = e.getBoundingClientRect();
+    if (!b.width || !b.height) return false;
+    const top = document.elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2).find((x) => !nav.contains(x));
+    return !!top && (e.contains(top) || top.contains(e) && top.id !== "artifacts");
+  };
+  const back = () => {
+    if (shown()) { nav.inert = false; put = null; had = nav.contains(document.activeElement); return; }
+    const on = document.activeElement;
+    if (!(had && (on === document.body || nav.contains(on))) && !(put && on === put && !inSight(put as HTMLElement))) return;
+    had = false;
+    put = [from, ...document.querySelectorAll<HTMLElement>(".sb-side-toggle, #artifacts :is(button, a[href], textarea, [tabindex='0'])")].find((e) => !!e && e.isConnected && !nav.contains(e) && inSight(e)) ?? null;
+    from = null;
+    (put as HTMLElement | null)?.focus();
+    // (while it slides out; then it's hidden. Not a dialog of its own that's open)
+    if (nav.querySelector("dialog[open]")) return;
+    nav.inert = true;
+    clearTimeout(sliding);
+    sliding = window.setTimeout(() => { nav.inert = false; }, 300);
+  };
+  new MutationObserver(back).observe(document.body, { attributeFilter: ["class"] });
+  small.addEventListener("change", back);
   addEventListener("keydown", (ev) => {
     if (ev.defaultPrevented || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "b") return;
     if ((ev.target as HTMLElement | null)?.closest?.("[contenteditable=''],[contenteditable='true']")) return;
     ev.preventDefault();
-    set(!hidden());
+    if (shown()) shut(); else show(true);
   });
 }

@@ -34,7 +34,7 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64url = (b) => Buffer.from(b).toString("base64url");
 
 // (bundled with bun, which the web build uses too)
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 // (no AUTH_PROVIDER: no sign-in provider; DEV's /auth/dev signs in, and the accounts' plans are the test's own, through
 // the test entry's plan seam: plan() below)
 const bindings = { SESSION_KEY: "session-key", FILES_ORIGIN: FILES, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
@@ -852,7 +852,7 @@ async function purgeStatus(rid) {
     if (!newClient) console.log("SKIP S11: the page client here predates /api/share/first-upload (the rollout's server-first phase)");
     else if (!dir) console.log("SKIP S11: no git history for 07b50cf5 here (a shallow clone); U5 in test-upload.mjs covers the client against the old routes");
     else {
-      const oldScript = execFileSync("bun", ["build", join(dir, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+      const oldScript = execFileSync("bun", ["build", join(dir, "test-entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
       const m3 = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "old-share", modules: true, script: oldScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"], bindings }] }));
       const d3 = await m3.getD1Database("SHARE_DB");
       for (const { name, path: m } of migrations()) if (name < "0005")

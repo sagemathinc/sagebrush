@@ -9,8 +9,10 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import { packageCommands, IMPLIED as IMPLIED_TABLE } from "./engine/implied.mjs";
 import { setImplied, registerPackageCommands, URL_CLASSES, URL_PACKAGES } from "./engine/demo-machine.mjs";
-import { setKatex, installTables } from "./engine/render.mjs";
+import { installBoxes, setKatex, installTables, installLengths, installInternals } from "./engine/render.mjs";
+installInternals(await import("./engine/internals.mjs"));
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
 import { SUPPORTED, HARMLESS, ENV_PACKAGE, needsNames, unclassified } from "./engine/packages.mjs";
 import { classify } from "./engine/classify.mjs";
 import * as NAMES from "./tex-names.ts";
@@ -18,6 +20,7 @@ import { place } from "./diags.ts";
 import { checkResult } from "./check.ts";
 import { admitInput, includedCount, engineInputs } from "./inputs.ts";
 
+installBoxes(await import("./engine/boxes.mjs"));
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 let checks = 0;
 const fails = [];
@@ -146,8 +149,17 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
   const pl = place(text, [{ kind: "nopkg", name: "fubar", at: text.indexOf("  {fubar}") }, { kind: "undefined", name: "sectoin", at: text.indexOf("\\verb") }, { kind: "undefined", name: "sectoin", at: 0, file: "/sec.tex" }]);
   check(JSON.stringify(pl.map((p) => [p.line, text.slice(p.from, p.to)])) === JSON.stringify([[2, "fubar"], [5, "\\sectoin"]]),
     "R1 7: \\usepackage and its name on two lines; the command, not its \\verb or commented text; an \\input file's problem not marked here", pl.map((p) => [p.line, text.slice(p.from, p.to)]));
-  const r10 = render(doc("\\usepackage{tcolorbox}\n", "\\begin{tcolorbox}Boxed content.\\end{tcolorbox}"));
-  check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (tcolorbox) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
+  const boxes = render(doc("\\usepackage{framed,tcolorbox}\n", "\\begin{framed}A\\end{framed}\\tcbox[enhanced]{B}"));
+  check(kinds(boxes.problems).join() === "unsupported-option:tcolorbox enhanced", "boxes report the unsupported key alone", kinds(boxes.problems));
+  // (check's own words for the two kinds, not the raw "kind: name" fallback)
+  const bmsg = checkResult("b.tex", "x", { outcome: "ok", beamer: false, frames: [], sage: [], problems: [
+    { kind: "unsupported-option", name: "tcolorbox enhanced", at: 0 }, { kind: "unsupported-library", name: "tcbuselibrary{skins,breakable}", at: 0 }] }, []).problems;
+  check(JSON.stringify(bmsg.map((p) => [p.severity, p.message])) === JSON.stringify([
+    ["warning", "The preview draws the box without tcolorbox enhanced"],
+    ["warning", "The preview draws the box without \\tcbuselibrary{skins,breakable}"]]),
+    "check words unsupported tcolorbox options and libraries as warnings", bmsg);
+  const r10 = render(doc("\\usepackage{mdframed}\n", "\\begin{mdframed}Boxed content.\\end{mdframed}"));
+  check(r10.html.includes("Boxed content.") && !r10.html.includes("placeholder"), "R1 10: a box of text (mdframed) keeps its content in a plain box, as the differences page says", r10.html.slice(0, 300));
 }
 
 // ---- the Codex review's final round (f2de21f0): each as pdfLaTeX has it
@@ -400,6 +412,9 @@ check(NAMES.COMMANDS.has("c" + "up") && NAMES.COMMANDS.has("usepackage") && NAME
     return { text: h.replace(/<math[\s\S]*?<\/math>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), red: /cc0000|katex-error/.test(h), problems: r.problems };
   };
   const t = (what, got, want) => check(got.text.includes(want) && !got.red, what, got.text.slice(0, 120));
+  for (const pkg of ["framed", "tcolorbox"]) {
+    t("local " + pkg, run("\\myname", { ["/p/" + pkg + ".sty"]: "\\ProvidesPackage{" + pkg + "}\\newcommand{\\myname}{HELLO}" }, "\\usepackage{" + pkg + "}"), "HELLO");
+  }
   t("@ is other again after a package", run("\\hello@example", { "/p/mydefs.sty": "\\def\\hello@example{WRONG}" }, "\\usepackage{mydefs}\\def\\hello{Hi}"), "Hi@example");
   t("\\let\\saved\\Delta\\let\\Delta\\saved: no loop", run("$\\Delta$", {}, "\\let\\saved\\Delta\\let\\Delta\\saved"), "Δ");
   t("\\let\\Delta\\Delta: no loop", run("$\\Delta$", {}, "\\let\\Delta\\Delta"), "Δ");

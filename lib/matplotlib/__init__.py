@@ -355,10 +355,14 @@ def _v_fontsize(key, v):
         _bad(key, "%s is not a valid font size. Valid font sizes are %s." % (s, ", ".join(_FONTSIZES)))
 
 
+# (font_manager's weight_dict; here, so that matplotlib.text loads when a text is made, not with rcParams)
+_WEIGHTS = {"ultralight": 100, "light": 200, "normal": 400, "regular": 400, "book": 400, "medium": 500, "roman": 500,
+            "semibold": 600, "demibold": 600, "demi": 600, "bold": 700, "heavy": 800, "extra bold": 800, "black": 900}
+
+
 def _v_fontweight(key, v):
     """A font weight as matplotlib's validate_fontweight reads it: a name (its case kept), or a whole number.  Ported
     from Matplotlib 3.11.1 (rcsetup.validate_fontweight), Matplotlib License (PSF-based)."""
-    from matplotlib.text import _WEIGHTS
     try:
         return v if v in _WEIGHTS else int(v)
     except (TypeError, ValueError):
@@ -715,11 +719,11 @@ def __getattr__(name):
     if name == "colormaps":
         from matplotlib.cm import _colormaps
         return _colormaps
-    # (matplotlib.text, as an attribute of the package, as matplotlib's pyplot imports it: networkx subclasses
-    # mpl.text.Text; imported when first read, so a start that only imports pyplot doesn't load it)
-    if name == "text":
-        import matplotlib.text
-        return matplotlib.text
+    # (the modules matplotlib's pyplot imports, as attributes of the package: networkx subclasses mpl.text.Text;
+    # each imported when first read, so a start that only imports pyplot doesn't load it)
+    if name in ("text", "patches", "lines", "collections", "axes", "figure", "gridspec", "image", "legend", "cm",
+                "container", "path", "table", "transforms"):
+        return __import__("matplotlib." + name, None, None, ["*"])
     msg = "module 'matplotlib' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 

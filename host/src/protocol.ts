@@ -21,6 +21,13 @@
 /** The protocol versions this host speaks. 1: the prototype's (Dec 2026). */
 export const PROTOCOL = { min: 1, max: 1 } as const;
 
+/** How a host is deployed, which is what its agents can reach. "account": the host program and its agents run as the
+ *  person's own user on that machine, and can do what that user can. It's the only way there is; another gets a name of
+ *  its own here. The host says it in its answer to hello, so that a page can tell the person: it's the host's word, and
+ *  nobody is given a right by it. */
+export type Deployment = "account";
+export const DEPLOYMENT: Deployment = "account";
+
 export type VersionRange = { min: number; max: number };
 
 /** A client's `hello.protocol`: a range, or one version as a bare number (the prototype's form). */
@@ -50,6 +57,8 @@ export const ERR = {
   /** a file operation that couldn't be done: data.reason says why (not_found, exists, conflict, not_a_folder,
    *  is_a_folder, not_empty, denied, too_large, refused) */
   FILE: -32004,
+  /** a call that came after the time its client gave it (`by`, beat.ts): not begun; data {reason: "late", beat} */
+  LATE: -32005,
   INTERNAL: -32603,
 } as const;
 
@@ -57,6 +66,7 @@ export const ERR = {
 //      refused by the verb registry (verbs.ts), so a new family is added here first, in its slice's PR.
 export const FAMILIES = {
   hello: "P1", // the handshake on a paired channel
+  ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
   "chat.": "P2", // conversations, turns, steering
@@ -70,6 +80,7 @@ export const FAMILIES = {
   "kernel.": "P5", // notebooks on hosts
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
+  "board.": "P6",
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",

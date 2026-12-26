@@ -36,3 +36,12 @@ for name, G, H in [('S4 by S([2,3,4])', S4, A), ('S([2,3,4]) by S3', A, S3), ('S
         row('%s cosets of %s' % (side, name), lambda: as_sets(G.cosets(H, side=side)))
 P = PermutationGroup([(_sage_const_2 ,_sage_const_3 ),(_sage_const_1 ,_sage_const_2 )])
 row('generators are sorted, and so are the labels of the Cayley graph', lambda: (P.gens(), P.cayley_graph(side='twosided').edge_label(P('(1,3)'), P('(1,3,2)'))))
+def labelled(graph): return sorted('%s -> %s by %s, %s' % (u, v, l, type(l).__name__) for u, v, l in graph.edges(sort=False))
+def named(types): return [t.replace('Integer', 'int') for t in types]
+for name, G in [("['a','b','c']", B), ('[2,3,4]', A), ('[3,1,2]', N), ('[0,1,2]', Z), ('1, 2, 3', S3)]:
+    d = list(G.domain()); s, t = G([(d[_sage_const_0 ],d[_sage_const_1 ])]), G([(d[_sage_const_1 ],d[_sage_const_2 ])])
+    row('edges and labels of the two-sided Cayley graph on ' + name, lambda: named(labelled(G.cayley_graph(side='twosided'))))
+    row('edges and labels of the Cayley graph on ' + name, lambda: named(labelled(G.cayley_graph())))
+    row('edges and labels of the Cayley graph from the left on ' + name, lambda: named(labelled(G.cayley_graph(side='left'))))
+    row('edges and labels between three elements on ' + name, lambda: named(labelled(G.cayley_graph(elements=[G.one(), s, t]))))
+row('a generator given twice, two-sided', lambda: S3.cayley_graph(side='twosided', generators=[S3((_sage_const_1 ,_sage_const_2 )), S3((_sage_const_1 ,_sage_const_2 ))]).size())

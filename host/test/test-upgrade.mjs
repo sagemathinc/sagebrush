@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { join } from "node:path";
 import { startAdmin } from "../src/release/admin.ts";
 import { adminCall, checkDone, checkStatus, makePrivateFolder, oldHost, socketFolders } from "../src/release/ask.ts";
-import { PRODUCTION, PROTOTYPE_KEY, builtInChannel, builtInKeys } from "../src/release/key.ts";
+import { PRODUCTION, PROTOTYPE_KEY, builtInKeys } from "../src/release/key.ts";
 import { startFailed, trialWaits } from "../src/release/upgrade.ts";
 import {
   Drain, FORMAT, KEYS_FORMAT, MAX_ATTEMPTS, acceptStatement, acceptedKeys, savedStatement, verifyKeyStatement, RESTART_CODE, Updater, compareVersions, downloadVerified, exeOf, installedVersions, isInstalled, layout,
@@ -38,7 +38,7 @@ ok(compareVersions("0.1.0-dev", "0.1.0") < 0 && compareVersions("0.1.1", "0.1.0-
 ok(Number.isNaN(compareVersions("0.1", "0.1.0")) && Number.isNaN(compareVersions("v0.1.0", "0.1.0")), "something that isn't a version compares as NaN");
 ok(platformKey("linux", "x64") === "linux-x64" && platformKey("win32", "x64") === "windows-x64" && platformKey("darwin", "arm64") === "darwin-arm64", "platform keys");
 const bk = builtInKeys();
-ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery && builtInChannel() === "dev", "a source run has the production keys and the dev channel");
+ok(bk.active === PRODUCTION.active && bk.recovery === PRODUCTION.recovery, "a source run has the production keys");
 ok(bk.active !== PROTOTYPE_KEY && bk.recovery !== PROTOTYPE_KEY, "the prototype's key is never a built-in key");
 const installSh = readFileSync(new URL("../install.sh", import.meta.url), "utf8");
 ok(installSh.includes('\nACTIVE_KEY=""\n') && installSh.includes('\nRECOVERY_KEY=""\n') && !installSh.includes(PROTOTYPE_KEY), "the repository's install.sh has no keys (a release fills in the production ones)");
@@ -163,10 +163,11 @@ ok(await drain.wait() === "cancelled", "a drain can be cancelled");
 
 // ---- downloads and the updater, from a local release folder
 const release = {};
-let served = 0, slow = false;
+let served = 0, slow = false, gate = null;
 const srv = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const name = new URL(req.url).pathname.slice(1);
   served++;
+  if (gate && name.startsWith("sagebrush-host")) { gate.asked(); await gate.go; }
   if (slow && name.startsWith("sagebrush-host")) return new Response(new ReadableStream({ async start(c) { c.enqueue(new Uint8Array(4)); await Bun.sleep(400); c.close(); } }));
   return name in release ? new Response(release[name]) : new Response("no", { status: 404 });
 } });
@@ -218,6 +219,68 @@ const CV = join(tempHome("sbchan-"), "h");
 st = await new Updater({ dir: CV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).check();
 ur = new Updater({ dir: CV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "stable" });
 ok(ur.ready === undefined && !existsSync(join(CV, "versions", "0.1.3")), "a version kept for another channel isn't ready for this one");
+{
+  // (the channel read again at each check, as an install changes it under a running host)
+  let channel = "dev";
+  const d = join(tempHome("sbchan-"), "h"), there = () => existsSync(join(d, "versions", "0.1.3"));
+  const u = new Updater({ dir: d, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: () => channel });
+  await u.check();
+  ok(u.ready === "0.1.3" && u.releasable("0.1.3"), "(a dev release downloaded)");
+  // (a config that can't be read: no channel, which is never taken for dev, and nothing is thrown away for it)
+  channel = null;
+  st = await u.check();
+  ok(/^error .*can't be read/.test(st.status) && !st.ready && !u.releasable("0.1.3") && there(), "no channel known: nothing is ready or looked for, and what was downloaded stays", st);
+  channel = "dev";
+  ok((await u.check()).ready === "0.1.3", "…and is ready again once it is known");
+  channel = "stable";
+  ok(!u.releasable("0.1.3"), "the host switched to stable: the dev release can't be installed any more");
+  st = await u.check();
+  ok(/dev channel, not this host's stable/.test(st.status) && !st.ready && !there(), "…and is gone at the next check, which refuses the dev folder's manifest", st);
+}
+{
+  // (as a host has it: the address and the channel both from config.json)
+  let conf = { url: base, channel: "dev" };
+  const mk = (d, o = {}) => new Updater({ dir: d, version: "0.1.2", url: () => conf?.url, keys: { active: K.raw, recovery: R.raw }, channel: () => conf?.channel ?? null, ...o });
+  const d = join(tempHome("sbconf-"), "h"), there = (v = "0.1.3") => existsSync(exeOf(d, v)), u = mk(d);
+  await u.check();
+  conf = null;
+  st = await u.check();
+  ok(/^error .*can't be read/.test(st.status) && !st.ready && there(), "a config that can't be read, the address in it too: said, nothing offered, the download kept", st);
+  conf = { url: base, channel: "dev" };
+  ok((await u.check()).ready === "0.1.3", "…offered again once it can be");
+  conf = { channel: "stable" };
+  st = await u.check();
+  ok(st.status === "no update URL" && !st.ready && !there(), "another channel and no address any more: the other channel's download is dropped", st);
+
+  // (the config changed while a download is under way)
+  const during = async (u, then) => { let asked; const on = new Promise((r) => { asked = r; }); let go; gate = { asked, go: new Promise((r) => { go = r; }) }; const p = u.check(); await on; then(); const q = u.check(); gate = null; go(); return [await p, await q]; };
+  conf = { url: base, channel: "dev" };
+  let [a, b] = await during(u, () => { conf = { url: base, channel: "stable" }; });
+  ok([a, b].every((x) => !x.ready && /dev channel, not this host's stable/.test(x.status)) && !there(), "the channel changed during a download: it isn't offered, and the check goes on for the new channel", { a, b });
+  // (0.1.3 ready, and then 0.1.4 on its way as the config breaks)
+  conf = { url: base, channel: "dev" };
+  await u.check();
+  const exe4 = Buffer.from("#!/bin/sh\necho 0.1.4\n"), n = `sagebrush-host-${platformKey()}`, m4 = manifest("0.1.4", { [platformKey()]: entry(n, exe4) });
+  Object.assign(release, { "manifest.json": m4, "manifest.sig": signed(m4), [n]: exe4 });
+  [a, b] = await during(u, () => { conf = null; });
+  ok([a, b].every((x) => !x.ready && /^error .*can't be read/.test(x.status)) && there() && there("0.1.4"), "the config unreadable during a download: nothing is offered, and nothing downloaded before is removed", { a, b });
+  conf = { url: base, channel: "dev" };
+  ok((await u.check()).ready === "0.1.4" && !there("0.1.3"), "…and once it can be read, the newest is offered");
+  Object.assign(release, { "manifest.json": m3, "manifest.sig": signed(m3), [n]: exe3 });
+
+  // (the version an install has just put there, and is waiting to start: with the other channel's manifest, or none)
+  for (const kept of [true, false]) {
+    const d = join(tempHome("sbinst-"), "h"), u = mk(d, { installed: () => "0.1.3" });
+    await u.check();
+    if (!kept) for (const x of ["manifest.json", "manifest.sig"]) rmSync(join(d, "versions", "0.1.3", x));
+    conf = { url: base, channel: "stable" };
+    st = await u.check();
+    ok(!st.ready && existsSync(exeOf(d, "0.1.3")), `the version being installed, ${kept ? "downloaded from the channel before" : "with no manifest of its own"}: not offered, and not removed`, st);
+    u.prune();
+    ok(existsSync(exeOf(d, "0.1.3")), "…nor pruned");
+    conf = { url: base, channel: "dev" };
+  }
+}
 const NV = join(tempHome("sbnos-"), "h");
 mkdirSync(join(NV, "versions", "0.1.3"), { recursive: true }); writeFileSync(exeOf(NV, "0.1.3"), exe3, { mode: 0o755 });
 ok(new Updater({ dir: NV, version: "0.1.2", url: () => base, keys: { active: K.raw, recovery: R.raw }, channel: "dev" }).ready === undefined, "a version without its kept manifest isn't ready");
@@ -266,7 +329,7 @@ putA("0.1.2"); putA("0.1.3"); switchTo(A, "0.1.2");
 const chats = { n: 1, interrupted: 0, paused: null, busy() { return this.n; }, interruptAll() { this.interrupted++; this.n = 0; } };
 let releasable = true;
 const ready = { ready: "0.1.3", snapshot: () => ({ version: "0.1.2", status: "ready 0.1.3", ready: "0.1.3", url: true }), check: async () => {}, recheck: () => "0.1.3", releasable: () => releasable };
-const exits = [];
+const exits = [], logsN = [];
 const call = async (adm, path, body, auth) => {
   const a = JSON.parse(readFileSync(layout(A).admin, "utf8"));
   const res = await fetch(`http://host/admin/${path}`, { unix: a.socket, method: "POST", headers: { authorization: auth ?? `Bearer ${a.token}` }, body: JSON.stringify(body ?? {}) });
@@ -291,6 +354,47 @@ a = await call(adm, "upgrade", { when: "idle" });
 ok(a.json.ok && a.json.to === "0.1.3" && a.json.waiting === 1 && /restarting/.test(chats.paused), "under a service: the upgrade starts, waits for the running turn, and takes no new messages", a.json);
 a = await call(adm, "upgrade", { cancel: true });
 ok(a.json.ok && a.json.cancelled && chats.paused === null && linkVersion(layout(A).current) === "0.1.2", "cancelled: messages are taken again, nothing switched");
+// (notebooks that hold variables: waited for first, while messages are still taken)
+{
+  adm.stop();
+  let nbs = 2;
+  const logsU = [];
+  chats.n = 0;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, notebooks: () => nbs, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c), log: (l) => logsU.push(l) });
+  a = await call(adm, "upgrade", { when: "idle" });
+  await new Promise((r) => setTimeout(r, 700));
+  let st = (await call(adm, "status")).json;
+  ok(a.json.notebooks === 2 && st.notebooks === 2 && st.draining?.paused === false && chats.paused === null, "idle, with notebooks that hold variables: it waits, says how many, and messages are still taken", st);
+  const { adminCall } = await import("../src/release/ask.ts");
+  st = await adminCall(A, "status");
+  a = { json: await adminCall(A, "upgrade", { when: "idle" }) };
+  ok(st?.notebooks === 2 && st.draining?.paused === false && a.json?.notebooks === 2, "and the command line is told so too", [st, a.json]);
+  nbs = 0; chats.n = 1;
+  ok(!!(await until(() => chats.paused, 3000)) && (await call(adm, "status")).json.draining?.waiting === 1, "once they're closed: no new messages, and it waits for the running turn");
+  // (one given something to run meanwhile)
+  nbs = 1; chats.n = 0;
+  ok(!!(await until(() => chats.paused === null, 3000)) && (await call(adm, "status")).json.notebooks === 1, "a notebook given something to run while the last turns end: waited for too, and messages are taken again");
+  await new Promise((r) => setTimeout(r, 700));
+  ok(!logsU.some((l) => /no longer checks out/.test(l)), "…and the restart doesn't go on without it", logsU);
+  nbs = 0;
+  ok(!!(await until(() => logsU.some((l) => /no longer checks out/.test(l)), 4000)), "…but does once it's closed", logsU);
+  nbs = 1;
+  await call(adm, "upgrade", { when: "idle" });
+  const free = chats.paused === null;
+  await call(adm, "upgrade", { when: "now" });
+  ok(free && /restarting/.test(chats.paused ?? ""), "now: it no longer waits for notebooks, and takes no new messages at once");
+  await until(() => chats.paused === null, 5000);
+  adm.stop();
+  chats.n = 0;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, notebooks: () => 1, notebooksMs: 300, updater: { ...ready, releasable: () => false }, service: true, exit: (c) => exits.push(c), log: (l) => logsN.push(l) });
+  await call(adm, "upgrade", { when: "idle" });
+  ok(!!(await until(() => logsN.some((l) => /no new messages/.test(l)), 3000)), "it doesn't wait for them forever");
+  await until(() => chats.paused === null, 3000);
+  adm.stop();
+  ok(exits.length === 0, "(nothing was restarted)");
+  chats.n = 1; chats.interrupted = 0; chats.paused = null;
+  adm = startAdmin({ dir: A, version: "0.1.2", chats, updater: ready, service: true, exit: (c) => exits.push(c) });
+}
 releasable = false;
 a = await call(adm, "upgrade", { when: "now" });
 await until(() => chats.paused === null, 5000);
@@ -368,10 +472,32 @@ chats.paused = null;
   let ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: (c) => ex.push(c) });
   let res = ad.upgrade({ when: "idle" });
   publishV("0.1.3"); await u2.check();
+  let not = ad.upgrade({ when: "now", expect: "0.1.3" });
+  ok(!not.ok && /0\.1\.2 is under way/.test(not.error) && ch.n === 1 && ad.upgrading?.when === "idle", "one under way, and another version meant: refused, no turn stopped", not);
   ok(res.ok && res.to === "0.1.2" && u2.ready === "0.1.3" && existsSync(exeOf(H, "0.1.2")), "an upgrade waiting for a turn: a newer download meanwhile doesn't prune its target", { res, ready: u2.ready });
   ch.n = 0;
   await until(() => ex.length > 0, 5000);
   ok(ex[0] === RESTART_CODE && linkVersion(layout(H).current) === "0.1.2", "…and once the turn ends, the host restarts into the version it accepted", ex);
+  ad.stop();
+
+  // (the version the person was shown isn't the one ready any more: refused; the one that is, taken)
+  H = host("meant"); u2 = upd(H); publishV("0.1.2"); await u2.check(); publishV("0.1.3"); await u2.check();
+  ch = busyChats();
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: ch, updater: u2, service: true, exit: () => {} });
+  res = ad.upgrade({ when: "now", expect: "0.1.2" });
+  ok(!res.ok && /0\.1\.3 is the version ready there now, not 0\.1\.2/.test(res.error) && ad.upgrading === null && ch.n === 1 && ch.paused === null, "another version than the one meant is ready: refused, nothing stopped", res);
+  res = ad.upgrade({ when: "idle", expect: "0.1.3" });
+  ok(res.ok && res.to === "0.1.3", "…and the one meant is installed", res);
+  // (more turns run than the person agreed to stop: none is, whether it waits already or not)
+  ch.n = 2;
+  res = ad.upgrade({ when: "now", expect: "0.1.3", turns: 1 });
+  ok(!res.ok && res.more === 2 && ch.n === 2 && ad.upgrading?.when === "idle", "now, while it waits, with more turns running than agreed to: none stopped, it goes on waiting", res);
+  ad.upgrade({ cancel: true });
+  res = ad.upgrade({ when: "now", expect: "0.1.3", turns: 1 });
+  ok(!res.ok && res.more === 2 && ch.n === 2 && ad.upgrading === null && ch.paused === null, "…and nothing begun when nothing is under way", res);
+  res = ad.upgrade({ when: "now", expect: "0.1.3", turns: 2 });
+  ok(res.ok && ch.n === 0, "…as many as agreed to: stopped", res);
+  ad.upgrade({ cancel: true });
   ad.stop();
 
   // (10) a rollback asked for while an upgrade drains (or the other way round): refused, never turned into the other
@@ -490,6 +616,18 @@ chats.paused = null;
   const code = process.exitCode;
   process.exitCode = 0;
   ok(Date.now() - t0 < 10_000 && code === 1 && said.some((l) => /didn't go ahead/.test(l)), "the upgrade cancelled while `upgrade` waits: it says so within seconds and exits 1, not at its timeout", { ms: Date.now() - t0, code, said });
+  ad.stop();
+
+  // (notebooks that hold variables: `upgrade` says it waits for them; with --now, how many it ends)
+  H = host("nbsay"); u2 = upd(H); publishV("0.1.2"); await u2.check();
+  ad = startAdmin({ dir: H, version: "0.1.1", chats: busyChats(), notebooks: () => 2, updater: u2, service: true, exit: () => {} });
+  const says = async (...x) => { said.length = 0; console.log = (...y) => said.push(y.join(" ")); try { await upgradeCli(["--dir", H, "--no-wait", ...x]); } finally { console.log = log0; } ad.upgrade({ cancel: true }); return said.join("\n"); };
+  const idleSays = await says(), nowSays = await says("--now");
+  ok(/waiting, at most a day, for 2 notebook\(s\) that hold variables.*--now/s.test(idleSays) && /Upgrading 0\.1\.1 → 0\.1\.2\. 2 notebook\(s\) lose their variables\.$/.test(nowSays), "`upgrade` says it waits for notebooks that hold variables, and with --now how many it ends", [idleSays, nowSays]);
+  said.length = 0; console.log = (...y) => said.push(y.join(" "));
+  const exitCode = process.exitCode;
+  try { await upgradeCli(["--dir", H, "--wait", "1"]); } finally { console.log = log0; process.exitCode = exitCode; }
+  ok(/Not restarted yet: it still will, once 2 notebook\(s\) that hold variables are closed/.test(said.join("\n")), "…and when it stops waiting, what the restart still waits for", said);
   ad.stop();
 
   // (backlog) `upgrade --check` that fails exits non-zero

@@ -2,21 +2,31 @@
 // (dist/sagebrush-latex-beamer.js, web/build.ts), fetched only by a document that needs it (the class beamer, or an
 // overlay command): a document without slides never pays for it. The CLI and the tests install it at once.
 // It imports nothing, so the chunk has no copy of the renderer: what it needs of render.mjs comes in install()'s
-// arguments, the Renderer's prototype, its command table and {esc, OV_STEPS_MAX}.
+// arguments, the Renderer's prototype, its command table and {esc, OV_STEPS_MAX, labelFill, charNode}.
 // a beamer slide's box (style.ts .slide): the class's aspectratio (beamer's paper sizes, in mm) and its type size as a share
 // of the slide's width (--sfs, in cqw: the slide is a size container); 11pt and 4:3 (128 x 96 mm) unless given
 const ASPECTS = { "1610": [160, 100], "169": [160, 90], "149": [140, 90], "141": [148.5, 105], "54": [125, 100], "43": [128, 96], "32": [135, 90] };
+const slidePaper = (opt) => { const m = /aspectratio\s*=\s*(\d+)/.exec(opt || ""); return ASPECTS[m && Object.hasOwn(ASPECTS, m[1]) ? m[1] : "43"]; };
+const slideType = (opt) => { const m = /(^|,)\s*(8|9|10|11|12|14|17|20)pt\s*(,|$)/.exec(opt || ""); return m ? +m[2] : 11; };
 function slideStyle(opt) {
-  const m = /aspectratio\s*=\s*(\d+)/.exec(opt || ""), [w, h] = ASPECTS[m && Object.hasOwn(ASPECTS, m[1]) ? m[1] : "43"];
-  const pt = /(^|,)\s*(8|9|10|11|12|14|17|20)pt\s*(,|$)/.exec(opt || ""), size = pt ? +pt[2] : 11;
+  const [w, h] = slidePaper(opt);
+  const size = slideType(opt);
   // (--spx: one pixel of a plot as a share of the slide's width, in cqw (a plot's SVG is 100 px to the inch, figsize's
   //  unit): a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in Present alike
   //  (William's L1, Nov 10; style.ts, page.ts))
   return "aspect-ratio:" + w + "/" + h + ";--sfs:" + (size * 0.3528 / w * 100).toFixed(3) + ";--spx:" + (25.4 / 100 / w * 100).toFixed(4);
 }
-let esc, OV_STEPS_MAX;
+// (a millimetre in points; and Computer Modern Sans's em, in points, at the sizes of each class option's \tiny ... \Huge, as
+//  pdfLaTeX gives them: a hex digit of TYPE says which of EMS)
+const MM = 2.84528, EMS = [5.313, 6.375, 7.438, 8.5, 9.25, 10, 10.95, 11.75, 14.1, 16.25, 19.5, 23.4, 28.08, 33.69, 40.43, 48.51];
+const TYPE = { 8: "0012356789", 9: "0123456789", 10: "02345789ab", 11: "13456789ab", 12: "1356789abb", 14: "135789abcd", 17: "35789abcde", 20: "5789abcdef" };
+let esc, OV_STEPS_MAX, colWidth, SIZE_EM, labelFill, charNode;
+// (a number in a format: a letter or a Roman numeral below 1 is nothing)
+const fill = (g, v) => (v < 1 && g !== "arabic" ? "" : labelFill("\\" + g + "*", v));
 export function install(proto, CMDS, deps) {
-  ({ esc, OV_STEPS_MAX } = deps);
+  // (beamer's column alignments: the last of t, T, b, c in the options)
+  const colAlign = (op) => { let a = ""; for (const x of op.split(",")) if (/^\s*[tTbc]\s*$/.test(x)) a = x.trim(); return a; };
+  ({ esc, OV_STEPS_MAX, colWidth, SIZE_EM, labelFill, charNode } = deps);
   Object.assign(proto, {
     // a beamer frame as a slide: \begin{frame}<spec>[options]<spec>{title}{subtitle}, or \frametitle / \framesubtitle
     // at its top level. Its overlays are all shown (every step at once). The slide's size is the class's aspectratio
@@ -65,7 +75,7 @@ export function install(proto, CMDS, deps) {
       const saved = this.ov; this.ov = { max: 1, plus: 0 };
       // (a standout frame's text: \Large, bold, as metropolis sets it; a \normalsize in it the slide's own size)
       // (the frame a group: a \setbeamercolor in it is its own; its furniture drawn in the colours at its end)
-      const bctx = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
+      const bctx = Object.assign({}, ctx, { slide: true, st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
       this.walk(body, bctx, flow);
       this.bfr[n - 1].col = bctx.bcol; this.bfr[n - 1].f = this.fields();
       const steps = Math.min(OV_STEPS_MAX, Math.max(1, this.ov.max));
@@ -101,6 +111,49 @@ export function install(proto, CMDS, deps) {
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
     // (its colour each title page's own: a marker, replaced in the order the title pages come (ruleCol))
+    // (an enumerate's [template], \begin{enumerate}[(a)])
+    enumOpt(lead, L) {
+      const [o, j] = this.opt(lead, -1);
+      if (!o || (o.length && this.isChar(o[0], 60))) return lead;
+      L.mini = { o, f: o.map((n) => this.enumFmt(n)).findLast(Boolean) ?? null };
+      const f = L.mini.f; if (f) L.ref = () => (L.n < 1 && f !== "arabic" ? "" : labelFill("\\" + f + "*", L.n));   // (\theenumi and what \ref gives)
+      return lead.slice(j + 1);
+    },
+    // (a [template]'s token, 1, a, A, i or I outside braces: its counter's format. Every one of them is the number, in the
+    //  last one's format, as beamer has it)
+    enumFmt(n) { return { 1: "arabic", a: "alph", A: "Alph", i: "roman", I: "Roman" }[[..."1aAiI"].find((c) => this.isChar(n, c.codePointAt(0)))]; },
+    // (a label's own nodes with the numbers in it filled in, drawn as any text is: \insertenumlabel and the levels above,
+    //  \theenumi, \arabic{enumi}; a [template]'s tokens as n in the format f)
+    enumNodes(nodes, Ls, f, n) {
+      const lvl = { enumi: 0, enumii: 1, enumiii: 2, insertenumlabel: 0, insertsubenumlabel: 1, insertsubsubenumlabel: 2, theenumi: 0, theenumii: 1, theenumiii: 2 }, out = [];
+      const put = (g, v) => { for (const c of fill(g, v)) out.push(charNode(c)); };
+      // (under a [template] of the outer list: its template at every number, the item's; \theenumi in its format)
+      const outer = (k) => k < Ls.length - 1 && Ls[k]?.mini;
+      for (let i = 0; i < nodes.length; i++) {
+        const x = nodes[i], c = this.csName(x), of = nodes[i + 1]?.t === "g" ? this.str(nodes[i + 1].kids).trim() : "";
+        if (f && this.enumFmt(x)) put(f, n);
+        else if (c && Object.hasOwn(lvl, c) && !c.startsWith("enum")) {
+          const k = lvl[c], M = outer(k);
+          if (M && c.startsWith("insert")) out.push({ t: "g", kids: this.enumNodes(M.o, [], "arabic", Ls[Ls.length - 1].n) }); else put(c.startsWith("the") && Ls[k]?.mini?.f || "arabic", Ls[k]?.n ?? 0);
+        }
+        else if (/^(arabic|alph|Alph|roman|Roman)$/.test(c ?? "") && /^enumi{1,3}$/.test(of)) { put(c, Ls[lvl[of]]?.n ?? 0); i++; }
+        else out.push(x.t === "g" ? { ...x, kids: this.enumNodes(x.kids, Ls) } : x);
+      }
+      return out;
+    },
+    // (an item's number as beamer sets it: 1., 1.1, 1.1.1; the item's alone where the theme or \setbeamertemplate{enumerate
+    //  items}[circle] draws it in a shape; a template of the document's own; under a [template], the item's number in
+    //  that template: (1).1)
+    enumLabel(ctx) {
+      const Ls = this.lists.filter((x) => x.kind === "enum"), d = Ls.length, L = Ls[d - 1], T = ctx.btpl ?? {};
+      const html = (nodes) => this.inline([{ t: "g", kids: nodes }], ctx), num = (x) => fill(x.mini?.f ?? "arabic", x.n);
+      if (L.mini) return html(this.enumNodes(L.mini.o, Ls, L.mini.f, L.n));
+      const own = T["enumerate " + ["item", "subitem", "subsubitem"][d - 1]] ?? T["enumerate items"];
+      if (own?.code) return html(this.enumNodes(own.code, Ls));
+      if (own ? own.opt !== "default" : this.enumOwn) return String(L.n);
+      const M = Ls.findLast((x) => x.mini)?.mini;
+      return d === 1 ? L.n + "." : Ls.map((x, k) => (k || !M ? esc(num(x)) : html(this.enumNodes(M.o, Ls, "arabic", L.n)))).join(".");
+    },
     titleRule() { return this.cls === "beamer" && this.bmetro ? '<div class="mrule" style="background:\u0001RC\u0002"></div>' : ""; },
     ruleCol() { const k = (this.rcAt = (this.rcAt ?? -1) + 1); return (this.ruleCols ?? [])[k] ?? "#eb811b"; },
     // metropolis' furniture: its progress bar (under the frame title, at the head or the foot, as its progressbar=
@@ -160,6 +213,112 @@ export function install(proto, CMDS, deps) {
       if (a.some((x) => x.t === "e" || this.csName(x) === "par" || x.t === "V")) { const b = flow.open("div", attrs); this.walk(a, ctx, flow); flow.close(b); }
       else flow.html("<span" + attrs + ">" + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st);
     },
+    // (beamer: columns side by side, each a minipage of its width)
+    //  [t] aligns their first lines' baselines, [T] their tops, [b] their last lines' baselines, [c] their middles (the
+    //  last of these given wins; none: the class's [t], else [c]); an overlay spec and the row's width (onlytextwidth,
+    //  totalwidth=) are beamer.mjs's, columnsRow. Each column a column environment or beamer's short
+    //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
+    //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
+    columnEnv(n, c2, flow) {
+      if (n.env === "column") { const [js, spec, act] = this.ovSpec(n.kids, -1), [po, j] = this.opt(n.kids, js), [w, j2] = this.arg(n.kids, j); this.column(n.kids.slice(j2 + 1), po, w, spec, act, c2, flow); return; }
+      const [o, j0, attrs = ' class="bcols"'] = this.columnsRow ? this.columnsRow(n.kids, c2) : this.opt(n.kids, this.spec(n.kids, -1));
+      const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
+      const b = flow.open("div", attrs);
+      c2.colAl = al;
+      const kids = n.kids.slice(j0 + 1), at = [];
+      for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
+      if (!at.length) this.walk(kids, c2, flow);
+      else {
+        this.walk(kids.slice(0, at[0]), c2, flow);
+        at.forEach((k, q) => {
+          const [js, spec, act] = this.ovSpec(kids, k), [po, j] = this.opt(kids, js), [w, j2] = this.arg(kids, j);
+          this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, act, Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
+        });
+      }
+      flow.close(b); return;
+    },
+    // a beamer column: a minipage of its width; its [pos], if given, its alignment in the row (else the row's)
+    // (its alignment its [pos], else the row's (an inline block on a line: [t] its first line's baseline, [b] its last
+    //  one's, so a [t] column beside a [b] one shares one baseline, as in beamer). An overlay spec: only@ takes the column
+    //  (its room too) on those steps only; alert@ and structure@ leave it shown (their highlighting not drawn); invisible@
+    //  hides its content then; any other uncovers its content, its room kept: a block of its own, so a \centering in it
+    //  centres its lines)
+    column(kids, po, w, spec, act, ctx, flow) {
+      const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
+      const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="' + (ctx.colCss ? ctx.colCss(this.str(w), ctx, flow) : "width:" + colWidth(this.str(w), (x) => this.dim(x, ctx))) + '"');
+      ctx.boxw = this.boxw(w, ctx); ctx.pctw = undefined;
+      if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
+      else this.walk(kids, ctx, flow);
+      flow.close(bc);
+    },
+    // a row of columns, \begin{columns}<spec>[options] (or the options first): [its options, their last index, the row's
+    // attributes]. With a width (totalwidth=, or onlytextwidth: the text's; the last given) the row is that wide and the
+    // columns shown on a step share its free width. An outer \centering is not the columns' own
+    columnsRow(kids, ctx) {
+      let [j, spec, act] = this.ovSpec(kids, -1), o, w = null;
+      [o, j] = this.opt(kids, j);
+      if (o && !spec) [j, spec, act] = this.ovSpec(kids, j);
+      for (const [k, v] of optList(o ? this.str(o) : "")) if (k === "onlytextwidth") w = "\\textwidth"; else if (k === "totalwidth" && v) w = v;
+      const row = this.columnCss(w, ctx);
+      const mode = act === "only" || act === "invisible" ? act : "uncover", ov = spec && act !== "alert" && act !== "structure";
+      if (ov && mode === "only") ctx.only = spec;
+      ctx.st.al = "";
+      return [o, j, ' class="bcols' + (row ? " spread" : "") + (ov ? ' ov" data-ov="' + esc(spec) + '" data-ovm="' + mode : "") + '"' + (row ? ' style="width:' + row + '"' : "")];
+    },
+    // the width of a slide's text, the paper less 1 cm a side, in points; another class's, article's
+    textPt() { return this.cls === "beamer" ? (slidePaper(this.clsOpt)[0] - 20) * MM : 345; },
+    // (\paperwidth and \paperheight in a sum, for lengths.mjs: shares of that text, so they scale with the slide; null of
+    //  another length or class)
+    paperLen(nm) { const i = ["\\paperwidth", "\\paperheight"].indexOf(nm); return i < 0 || this.cls !== "beamer" ? null : { line: slidePaper(this.clsOpt)[i] * MM / this.textPt() }; },
+    // The lengths of columns and minipages, as pdfLaTeX has them: pt(s), the length s in points, a part of the text one of
+    // ctx.box (the width of the column or minipage around, in points; none: the text's); part(s), that part, or null of
+    // another length (a bare number a part too, colWidth's own rule; one that can't be read, all of it); css(x, of), x points
+    // as a share of the slide's width (cqw), whatever they are in: the text is the slide less its padding (style.ts
+    // .slide-body, 1.1em a side); outside a frame, with no slide, one of what it is in. A number and a unit or a register is
+    // read here, as most are; the document's own lengths and sums by the lengths' code (lengths.mjs len), asked for if need be
+    lengths(ctx) {
+      const [pw, ph] = slidePaper(this.clsOpt).map((x) => x * MM), type = slideType(this.clsOpt), text = this.textPt();
+      const ems = (size) => EMS[parseInt(TYPE[type][Object.keys(SIZE_EM).indexOf(size)] ?? TYPE[type][4], 16)], em = ems(ctx.st.size === "=" ? ctx.st.inh : ctx.st.size || "");
+      const units = { __proto__: null, pt: 1, bp: 1.00375, px: 1.00375, pc: 12, dd: 1.07, cc: 12.84, sp: 1 / 65536, mm: MM, cm: 10 * MM, in: 72.27, em, ex: em * 0.444,
+        "\\paperwidth": pw, "\\paperheight": ph, "\\textheight": ph - 4 };
+      const line = ctx.box ?? text, seen = new Map();
+      const read1 = (s) => {
+        const m = /^([-+\s]*)(\d*[.,]?\d*)\s*(?:true\s*)?(\\[a-z]+|[a-z]{2})?\s*(?:\\relax\s*)?$/i.exec(s), k = units[m?.[3]?.replace(/^\w+/, (x) => x.toLowerCase())];
+        if (m && (k || !m[3] || /^\\(textwidth|linewidth|columnwidth|hsize)$/.test(m[3]))) {
+          const n = m[1].split("-").length % 2 ? m[2] ? parseFloat(m[2].replace(",", ".")) || 0 : 1 : 0;
+          return k ? [null, Math.min(16384, n * k)] : [Math.min(100, n)];
+        }
+        const x = this.len?.(s, ctx);
+        if (!x || x.bad) { this.dimText(s, ctx); return [1]; }
+        const pts = Math.max(0, Math.min(16384, (x.line || 0) * text + (x.own || 0) * line + (x.pt || 0) + (x.em || 0) * ems("") + (x.page || 0) * (ph - 4)));
+        return x.pt || x.em || x.page || !line ? [null, pts] : [pts / line];
+      };
+      const read = (s) => seen.get(s) ?? (seen.set(s, read1(s)), seen.get(s));
+      return {
+        line, part: (s) => read(s)[0], pt: (s) => { const [n, x] = read(s); return x ?? n * line; },
+        css: (x, of) => ctx.slide ? (x / text * (100 - 220 * type * 0.3528 * MM / pw)).toFixed(3) + "cqw" : of ? (x / of * 100).toFixed(3) + "%" : x.toFixed(3) + "pt",
+      };
+    },
+    // a minipage's width in a frame, or a column's in a row with none (outside a frame, as it was); ctx.box set to it for the
+    // lengths in it. In a box as wide as its text (\fbox, ctx.pctw) no part is a %: the slide's share
+    miniCss(s, ctx) {
+      const { part, pt, css } = this.lengths(ctx), n = part(s); ctx.box = pt(s);
+      return ctx.slide && (n == null || (ctx.pctw && ctx.pctw !== "cell") ? css(ctx.box) : (n * 100).toFixed(2) + "%");
+    },
+    // The width of a row given w, or null; ctx.colCss is then its columns' style: a part of the text a % of what the row is
+    // in, and a column's of the row's. The space before a column has no width of its own: a justified line (style.ts
+    // .spread) gives it its part of the free width, and none is left where a column is not shown
+    columnCss(w, ctx) {
+      const { line, part, pt, css } = this.lengths(ctx), row = w && part(w), least = ctx.slide ? 0 : 1; // (outside a frame, a width a % is of is not 0)
+      const rowPt = Math.max(least, w ? pt(w) : 0), pc = (x) => (x * 100).toFixed(3) + "%";
+      ctx.colCss = (s, c, flow) => {
+        if (!w) return "width:" + (this.miniCss(s, c) || colWidth(s, (x) => this.dim(x, c)));
+        const n = part(s), x = c.box = Math.max(least, pt(s));
+        flow.block('<span style="font-size:0"> </span>');
+        return "width:" + (row && n != null ? pc(n / row) : css(x, rowPt));
+      };
+      return w && (row ? pc(row) : css(rowPt, line));
+    },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {
       const [j0, spec] = this.ovSpec(nodes, i); const [a, j] = this.arg(nodes, j0);
@@ -173,6 +332,7 @@ export function install(proto, CMDS, deps) {
       this.noamsthm = opts.includes("noamsthm");
       if (this.noamsthm || opts.includes("notheorems")) return;
       const within = opts.includes("envcountsect") ? "section" : null;
+      if (within) (this.subs[within] ??= []).push("theorem");
       for (const name of ["theorem", "corollary", "fact", "lemma", "problem", "solution", "definition", "definitions", "example", "examples"]) {
         const style = name.startsWith("example") ? "example" : name.startsWith("definition") ? "definition" : "plain";
         this.thms[name] = { title: name[0].toUpperCase() + name.slice(1), style, shared: "theorem", within };
@@ -195,7 +355,7 @@ export function install(proto, CMDS, deps) {
         if (th.style === "example") kind = "exampleblock";
         id = ' id="' + target.id + '"';
         const template = ctx.btpl?.theorems, ams = template === "ams style";
-        const number = (ams || template === "numbered") && target.num ? " " + esc(target.num) : "";
+        const number = (ams || template === "numbered") && target.num ? " " + this.numHtml(target.num) : "";
         title = esc(th.title) + number + (title ? " (" + title + ")" : "") + (ams ? "." : "");
         ctx.st.i = th.style === "plain";
       } else if (th?.proof) {
@@ -282,7 +442,7 @@ export function install(proto, CMDS, deps) {
     },
     // (a title's or an author's \thanks mark: on the title page only, not in the furniture)
     // eslint-disable-next-line no-control-regex
-    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\ufdd0\d+\ufdd0<\/sup>/g, ""); },
+    furnish(w, n) { return (this.bcache?.get(w + n) ?? "").replace(/<sup>\ufdd0-?\d+\ufdd0<\/sup>/g, ""); },
   });
   Object.assign(CMDS, {
     // (beamer's overlays: every step is shown, so \only, \uncover, \visible and \onslide show their content; \alt its first)
@@ -317,21 +477,36 @@ export function install(proto, CMDS, deps) {
     return j;
   };
   // (metropolis (its manual's options): progressbar=none|head|frametitle|foot, numbering=counter|fraction|none)
+  // (the themes whose enumerate numbers are the item's alone, in a circle, a square or a ball, as pdflatex sets each)
+  const OWN = new Set("AnnArbor Antibes Bergen Berkeley Berlin Boadilla CambridgeUS Copenhagen Darmstadt EastLansing Frankfurt Hannover Ilmenau JuanLesPins Luebeck Madrid PaloAlto Pittsburgh Rochester Warsaw circles rectangles rounded".split(" "));
+  const inner = (f) => function (nodes, i, ctx, flow) {
+    const [, j0] = this.opt(nodes, i), [a] = this.arg(nodes, j0);
+    // (a theme's templates replace the document's before it; one without its own, default, leaves what an earlier one set)
+    if (this.str(a).split(",").some((t) => OWN.has(t.trim()))) {
+      this.enumOwn = true;
+      if (ctx.btpl) { ctx.btpl = Object.assign(Object.create(null), ctx.btpl); for (const k of ["items", "item", "subitem", "subsubitem"]) delete ctx.btpl["enumerate " + k]; }
+    }
+    return f.call(this, nodes, i, ctx, flow);
+  };
   const metro = function (nodes, i) {
     const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
     if (this.str(a).split(",").some((t) => t.trim() === "metropolis")) {
       // (an option given twice: its last value, as keyval reads them)
-      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=\\s*([a-z]+)", "g"))].pop()?.[1] ?? d;
+      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=[\\s{]*([a-z]+)", "g"))].pop()?.[1] ?? d;
       this.bmetro = { bar: op("progressbar", "none"), num: op("numbering", "counter") };
       this.itemLbls = ["•", "•", "•", "•"];   // (its items' marks: a round bullet at every level)
       return j;
     }
     return th.call(this, nodes, i);
   };
-  const th = theme(THEMES); CMDS.usetheme = metro; CMDS.useoutertheme = theme(OUTER);
+  const th = theme(THEMES); CMDS.usetheme = inner(metro); CMDS.useinnertheme = inner(function (nodes, i) { const [, j0] = this.opt(nodes, i); return this.arg(nodes, j0)[1]; }); CMDS.useoutertheme = theme(OUTER);
   CMDS.setbeamertemplate = function (nodes, i, ctx) {
-    const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim();
-    let [o, j] = this.opt(nodes, j0); if (!o) [, j] = this.arg(nodes, j0);
+    const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim().replace(/^items$/, "enumerate items");
+    let [o, j] = this.opt(nodes, j0), code; if (!o) [code, j] = this.arg(nodes, j0);
+    if (/^enumerate (items|item|subitem|subsubitem)$/.test(nm)) {
+      const v = o ? { opt: this.str(o).trim() } : { code: code ?? [] }, B = ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: v });
+      if (nm === "enumerate items") for (const k of ["item", "subitem", "subsubitem"]) delete B["enumerate " + k];
+    }
     // (kept in the group's context, as colours are: a template set in a group or frame is its own)
     if (nm === "theorems" || nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
     return j;
@@ -348,6 +523,7 @@ export function install(proto, CMDS, deps) {
     for (const kv of this.str(b).split(",")) {
       const m = /^\s*(fg|bg)\s*=\s*(.*?)\s*$/.exec(kv);
       if (!m) continue;
+      m[2] = m[2].replace(/^\{\s*([^{}]*?)\s*\}$/, "$1");
       if (!m[2]) c[m[1]] = m[1] === "bg" ? "transparent" : "inherit";
       else { const v = this.colorOf(m[2], null); if (v) c[m[1]] = v; }
     }

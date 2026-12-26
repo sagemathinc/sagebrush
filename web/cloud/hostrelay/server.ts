@@ -10,10 +10,12 @@
 // The token routes are the site's: signed in, same origin, an allowed account (HOST_RELAY_ACCOUNTS).
 // A host's relay URL is this site's origin plus /relay (wss://dev.sagebrush.space/relay); hosts sign for the origin
 // (host/src/relay/wire.ts relayOrigin), so a signature made for another relay fails here.
-// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB (migration 0023) and HOST_RELAY_ACCOUNTS. Sockets
-// are limited per IP by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
+// Inert, 404, until bound: HOST_RELAY (the Durable Object), SHARE_DB and HOST_RELAY_ACCOUNTS; bound without migration
+// 0023, the token routes answer 503 and no socket is admitted. Sockets
+// are limited per IP (an IPv6 address by its /64) by HOST_RELAY_PREAUTH (opens per minute) and registrations by HOST_RELAY_REG, when bound.
 // It logs nothing about a socket: no token, no address, no payload.
 import { relayOrigin, ID_RE, PIPE_RE } from "../../../host/src/relay/wire.ts";
+import { sourceOf } from "../share/source.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { accountAllowed, MAX_REVOKED, MAX_TOKENS, newToken, PRUNE_HOSTS, PRUNE_TOKENS, tokenHash, type HostRelayEnv } from "./tokens.ts";
 
@@ -47,7 +49,10 @@ export async function handleHostRelay(req: Request, env: HostRelayServerEnv, ctx
   if (!p.startsWith("/relay/v1/") && !p.startsWith("/api/relay/v1/")) return null;
   if (!bound(env)) return null;
   if (p.startsWith("/relay/v1/")) return socket(req, env, ctx, url);
-  return tokens(req, env, ctx, url);
+  try { return await tokens(req, env, ctx, url); }
+  // (the relay is bound, but its tables aren't there yet: migration 0023 not applied to this site's database.  The
+  // sockets need no such line: relay.ts admits nobody when a token can't be looked up)
+  catch (e) { if (/no such table: relay_/i.test(String((e as Error)?.message))) return err(503, "the relay isn't ready on this site yet"); throw e; }
 }
 
 async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL): Promise<Response> {
@@ -56,7 +61,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   const id = url.searchParams.get("host") ?? "";
   if (!["host", "accept", "connect"].includes(leg) || !ID_RE.test(id)) return err(404, "not found");
   if (leg === "accept" && !PIPE_RE.test(url.searchParams.get("pipe") ?? "")) return err(404, "not found");
-  const ip = req.headers.get("cf-connecting-ip") ?? "?";
+  // (an IPv6 client by its /64, as one connection is given: it can use any address in it)
+  const ip = sourceOf(req.headers.get("cf-connecting-ip"));
   if (env.HOST_RELAY_PREAUTH && !(await env.HOST_RELAY_PREAUTH.limit({ key: ip })).success) return err(429, "too many connections");
   if (leg === "host" && env.HOST_RELAY_REG && !(await env.HOST_RELAY_REG.limit({ key: ip })).success) return err(429, "too many registrations");
   // (only headers set here reach the object: a client's own x-hr-* are never copied)
@@ -68,8 +74,8 @@ async function socket(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
     if (s === "unavailable") return err(503, "sign-in can't be checked right now; try again soon");
     if (s && accountAllowed(env, s.id)) {
       headers["x-hr-account"] = s.id;
-      // (only a self-hosted site ends a session's pipes, and only there does the object keep which session it was)
-      if (env.HOST_RELAY_SELF) headers["x-hr-session"] = s.session;
+      // (which session it was, by its token's hash: the pipe ends with it)
+      headers["x-hr-session"] = s.session;
     }
   }
   const q = leg === "accept" ? `?pipe=${url.searchParams.get("pipe")}` : "";
@@ -130,10 +136,29 @@ async function tokens(req: Request, env: HostRelayServerEnv, ctx: Ctx, url: URL)
   return err(404, "not found");
 }
 
+/** What an account has open at the hosted relay ends now: the pipes these sessions of it admitted (signed out), or, without
+ *  `sessions`, all its hosts' registrations and all its pipes (disabled, deleted). Every host its tokens list is asked.
+ *  Best effort, a few seconds at most: one that isn't reached ends by itself, a pipe within recheckMs, a host's link with
+ *  no pipe within hostRecheckMs (relay.ts). A self-hosted site ends its own (HOST_RELAY_SELF). */
+export async function endHostRelay(env: ShareEnv, account: string, reason: string, sessions?: string[]): Promise<void> {
+  const { HOST_RELAY: ns, HOST_RELAY_SELF: self, SHARE_DB: db } = env as HostRelayServerEnv;
+  if (!ns || !db || self || sessions?.length === 0) return;
+  let failed = 0;
+  try {
+    const rows = await db.prepare("SELECT DISTINCT host FROM relay_token_hosts WHERE account_id = ?1").bind(account).all<{ host: string }>();
+    const body = JSON.stringify({ which: sessions ? { sessions } : { account }, reason });
+    await Promise.all(((rows as { results?: { host: string }[] }).results ?? []).filter((h) => ID_RE.test(h.host)).map((h) =>
+      ns.get(ns.idFromName(h.host)).fetch("https://relay/end", { method: "POST", body, headers: { "x-hr-id": h.host }, signal: AbortSignal.timeout(5000) }).then((r) => { if (!r.ok) failed++; }, () => { failed++; })));
+  } catch (e) { if (!/no such table/i.test(String((e as Error)?.message))) failed++; }
+  if (failed) console.log(JSON.stringify({ code: "host_relay_end_failed", count: failed }));
+}
+
 /** An account's relay rows, for its deletion (share/server.ts's purge); nothing where migration 0023 isn't applied. */
 export async function purgeHostRelay(env: ShareEnv, account: string): Promise<void> {
   const db = env.SHARE_DB;
   if (!db) return;
+  // (what it has open first, while its hosts are still listed; the account is marked as being deleted, so none comes back)
+  await endHostRelay(env, account, "this account's data was deleted");
   try {
     await db.batch([
       db.prepare("DELETE FROM relay_tokens WHERE account_id = ?1").bind(account),

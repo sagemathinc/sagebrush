@@ -14,10 +14,12 @@ import { RemoteClient, GatewayError, NotSentError, AmbiguousError, StreamError, 
 import { RemoteKernel, NOTES, outcomeNote } from "./remote-kernel.js";
 import { FakeGateway } from "./remote-fake.js";
 
-// (the whole file is bounded: a hang is a failure, never a stuck CI job). CI's budget is 120 s: there the
-// suite takes 43-56 s (five runs, Nov 2026). Elsewhere it is 600 s, because the chain runs on real timers and on a
-// loaded shared host it passes in 120 s or more, so it would end on the deadline with no failed check.
-const BUDGET_S = process.env.CI ? 120 : 600;
+// (the whole file is bounded: a hang is a failure, never a stuck CI job). CI's budget is 240 s: there the suite takes
+// 83-97 s (four master runs, Dec 24 2026; 43-56 s in Nov), and a slow machine once took over 120, the budget then,
+// with no failed check. About 45 s are one control, "the run output cache's bound": after each of its 5,000 runs the
+// notebook sorts every live cell again (recheckModules). Elsewhere it is 600 s, because the chain runs on real timers
+// and a loaded shared host is slower still.
+const BUDGET_S = process.env.CI ? 240 : 600;
 setTimeout(() => { console.log(`FAIL the tests did not finish within ${BUDGET_S} s`); process.exit(1); }, BUDGET_S * 1000).unref?.();
 
 let fails = 0;

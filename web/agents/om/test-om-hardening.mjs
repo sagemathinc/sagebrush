@@ -1,4 +1,4 @@
-// ci: web-artifacts.1 order=23 runner=bun chrome
+// ci: web-runner-sync.1 order=42 runner=bun chrome
 // The next UI's open models in the Agents page, against a stand-in for OpenRouter (and for an endpoint of one's own)
 // on this computer: no real key, no network. A provider's error is shown and kept without any key in it; a key stays
 // with the endpoint it was typed or kept for, and as the person said to keep it; the picker gives the model on the tab
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
+import { plainBox } from "../plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -93,7 +94,7 @@ try {
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
 
   const open = async (query, setup = "") => {
@@ -384,6 +385,6 @@ try {
   server?.kill("SIGKILL");
   stub.close();
   await sleep(200);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 process.exit(code);

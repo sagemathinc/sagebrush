@@ -765,17 +765,22 @@ try {
       ok(!r.btn && /can open your machines until/.test(r.t) && undo.test(r.t) && r.rows === 1 && heard === 1, "A-7: the machine list can't be read (503) after an unconfirmed Allow the device list shows: allowed, how to undo it, the machines as they were, and a waiting notebook is told", { r, heard });
     }
     {
-      // (the report turns stale, and the view is drawn again by itself, within the 3 s before the second read)
-      const P = await at({ bind: null, then: "failed" }, `#host/${HOST}`, async (v) => { await v.withHost(); v.stateBody = () => { const t = v.t ??= Date.now() - 27_000; return { host: { reported_at_ms: t, last_seen_ms: t, health: "ok", health_reasons: [] }, agents: {} }; }; });
-      await P.ev(`(window.__card = document.querySelector("#allow"), window.__log = [], true)`);
-      const left = service.t + 30_000 + 250 - Date.now() - 1000;
-      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      // (the report turns stale, and the view is drawn again by itself, before the second read: the page's timers for the
+      //  two are kept and run here, each once what comes before it is seen, however long the keys page's window takes)
+      const P = await at({ bind: null, then: "failed" }, "#hosts", async (v) => { await v.withHost(); v.stateBody = () => { const t = Date.now() - (v.old ?? 0); return { host: { reported_at_ms: t, last_seen_ms: t, health: "ok", health_reasons: [] }, agents: {} }; }; });
+      await P.ev(`{ const set = window.setTimeout; window.setTimeout = (f, ms, ...a) => ms > 25_000 && ms <= 30_250 ? (window.__stale = f, 0) : ms === 3000 ? (window.__second = f, 0) : set(f, ms, ...a); location.hash = "#host/${HOST}"; true; }`);
+      await P.until(`typeof window.__stale === "function"`, 20000);
+      await P.ev(`(window.__card = document.querySelector("#allow"), true)`);
       await P.ev(click, { userGesture: true });
+      await P.until(`typeof window.__second === "function"`, 20000);
+      service.old = 31_000;
+      await P.ev(`(window.__stale(), true)`);
       await P.until(`!!document.querySelector("#allow") && document.querySelector("#allow") !== window.__card`, 20000);
       const mid = await seenNow(P);
+      await P.ev(`(window.__second(), true)`);
       await P.until(settled, 20000);
       const r = await seenNow(P);
-      ok(mid.off === true && /Checking your fleet's device list/.test(mid.t) && r.btn && !r.off && /Not confirmed: .*doesn't show this browser so far/.test(r.t) && /reload this page/.test(r.t), "A-8: the view drawn again by itself during the check: the button stays off and the check is still said, then \"Not confirmed\"", { mid, r });
+      ok(mid.off === true && /\(stale\)/.test(mid.t) && /Checking your fleet's device list/.test(mid.t) && r.btn && !r.off && /Not confirmed: .*doesn't show this browser so far/.test(r.t) && /reload this page/.test(r.t), "A-8: the view drawn again by itself during the check: the button stays off and the check is still said, then \"Not confirmed\"", { mid, r });
     }
     {
       // (the first request's write lands only during the second one)

@@ -2,7 +2,7 @@
 // Used by the Web Worker (worker.mjs) and by the node CLI (tools/render-file.mjs).
 import { coldRun, incremental } from "./incremental-demo.mjs";
 import { render, installStale, algorithms, docNames, frontmatter } from "./render.mjs";
-import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved } from "./demo-machine.mjs";
+import { setPosEpoch, setInputResolver, setPyResults, Machine, BoundError, setLocalSty, localStyRead, newClock, setClock, clockMoved, INTERNALS, hasInternals } from "./demo-machine.mjs";
 import { itemOf, itemKey, isPy, isCodeEnv, STALE_TITLE } from "./sagetex.mjs";
 
 const LIMITS = { B0: 1e8, B1: 5e7, k: 1e6, ku: 1e6, safetyWork: 3e8 };   // bounded: a runaway document stops with a bound error
@@ -24,19 +24,29 @@ function hash32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h 
 // A result that needs beamer's code (needBeamer: engine/beamer.mjs, the worker's chunk of its own): load() it, then
 // again(), the same text rendered with it. If it can't be loaded, the result without it, saying why at its top and that
 // a reload tries again (a browser keeps a module that failed to load as failed: the correctness review, #637)
-// (a source that declares the class beamer as its first content, read from its first KiB only (the coordinator's ruling on
+// (a source that declares beamer or exam as its first content, read from its first KiB only (the coordinator's ruling on
 //  the hardening review's BEAMER641-DECL-1 and the correctness review's BEAMER641-SCAN-1): blank and % lines skipped, and \RequirePackage[..]{..}
-//  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer. Not a
+//  and \PassOptionsToClass{..}{..} lines; then \documentclass at a line's start, its class exactly beamer or exam. Not a
 //  declaration quoted or stored before (a \verb, a verbatim, a macro's body) or after a \\: false, as is anything
-//  else, and needBeamer finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)
+//  else, and needBeamer or needExam finds those (an overlay command, an \input). Each pattern's repeats don't overlap, on 1 KiB)
 const SKIP = /[ \t\r\ufeff]*(?:%[^\n]*)?\n|[ \t]*\\(?:RequirePackage|PassOptionsToClass)[ \t]*(?:\[[^\]\n]*\][ \t]*)?\{[^}\n]*\}(?:\{[^}\n]*\})?[ \t]*(?:%[^\n]*)?\n/y;
-const DECL = /[ \t\ufeff]*\\documentclass[ \t]*(?:\[[^\]]*\][ \t]*)?\{beamer\}/y;
-export function declaresBeamer(text) {
+const DECL = /[ \t\ufeff]*\\documentclass[ \t]*(?:\[[^\]]*\][ \t]*)?\{(beamer|exam)\}/y;
+function declaredClass(text) {
   const head = text.slice(0, 1024);
   let p = 0;
   for (SKIP.lastIndex = 0; SKIP.test(head); ) p = SKIP.lastIndex;
   DECL.lastIndex = p;
-  return DECL.test(head);
+  return DECL.exec(head)?.[1];
+}
+export const declaresBeamer = (text) => declaredClass(text) === "beamer";
+export const declaresExam = (text) => declaredClass(text) === "exam";
+// A package declaration in the first KiB is a hint. A package reached later or by expansion sets needBoxes.
+export function declaresBoxes(text) {
+  const head = text.slice(0, 1024).replace(/%[^\n]*/g, "").split("\\begin{document}")[0];
+  for (const m of head.matchAll(/(?:^|\})[ \t]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)(?=\})/gm)) {
+    if (m[1].split(",").some((s) => /^(tcolorbox|framed)$/.test(s.trim()))) return true;
+  }
+  return false;
 }
 // (load(), once: the same promise for every caller, a failed one too)
 export function once(load) { let p = null; return () => (p ??= load()); }
@@ -45,6 +55,8 @@ export const withBeamer = async (r, load, again) => (r.needBeamer ? withChunk(r,
 export const withFigures = async (r, load, again) => (r.needFigures ? withChunk(r, "TikZ's pictures", "figures", load, again) : r);
 /** The same for geometry's options (engine/geometry.mjs, the page's margins): a result that needs it (needGeometry). */
 export const withGeometry = async (r, load, again) => (r.needGeometry ? withChunk(r, "geometry's page", "geometry", load, again) : r);
+/** The same for the lists' code (engine/lists.mjs): a result that needs it (needLists). */
+export const withLists = async (r, load, again) => (r.needLists ? withChunk(r, "The lists and counters", "lists", load, again) : r);
 /** The same for natbib's citations (engine/natbib.mjs): a result that needs it (needNatbib). */
 export const withNatbib = async (r, load, again) => (r.needNatbib ? withChunk(r, "natbib's citations", "natbib", load, again) : r);
 // (a document that loads geometry in its first 4,096 characters: its chunk fetched before the first render, so the
@@ -54,8 +66,13 @@ export const withNatbib = async (r, load, again) => (r.needNatbib ? withChunk(r,
 //  one; then \usepackage or \RequirePackage, its options, and geometry exactly among its names)
 const PKG_DECL = /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}/g;
 export const declaresGeometry = (text) => declaresPkg(text, "geometry");
-// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle)
-export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle)\s*\}/);
+// (natbib by \usepackage, or by a class that cites with it: aastex, elsarticle, REVTeX, acmart)
+export const declaresNatbib = (text) => declaresPkg(text, "natbib", /\\documentclass\s*(?:\[[^\]]*\]\s*)?\{\s*(?:aastex\w*|elsarticle|revtex4(?:-[12])?|acmart)\s*\}/);
+/** The same for the lists' code (engine/lists.mjs): enumitem, enumerate, calc, or mathtools, which loads calc. */
+export const declaresLists = (text) => ["enumitem", "enumerate", "calc", "mathtools"].some((n) => declaresPkg(text, n))
+  || /\\(?:(?:number|counter)within|(?:re)?newcommand\*?\s*\{?\s*\\(?:the|label)|numexpr|value|captionof|addcontentsline|def\\p@)|\{subequations\}/.test(text);
+/** The same for LaTeX's own programming commands (engine/internals.mjs): one of their names in the text. */
+export const declaresInternals = (text) => new RegExp("\\\\(?:mainmatter|frontmatter|" + INTERNALS.join("|") + ")").test(text);
 function declaresPkg(text, name, cls) {
   const head = text.slice(0, 4096).replace(/\\verb(?![a-zA-Z])\*?[ \t]*(\S)[^\n]*?\1|(\\[^])|%[^\n]*(?:\n[ \t]*)?/g, "$2");
   for (const m of head.matchAll(PKG_DECL)) if (m[1].split(",").some((n) => n.trim() === name)) return true;
@@ -69,6 +86,17 @@ export const withJournals = async (r, load, again) => (r.needJournals ? withChun
 //  sign, \\% a line break and then a comment.  Only a hint: a picture it misses is needFigures', one render later.
 //  Each line is scanned once, however many pictures it has)
 export const declaresFigures = (text) => has(text, "\\begin{tikzpicture}") || has(text, "\\begin{picture}");
+// (TeX programming, engine/programming.mjs, a lazy chunk: what ifthen or etoolbox loaded asks for, an undefined name of these,
+//  or LaTeX's scratch counters read anywhere: in a number or a test they leave no trace of their own)
+const SCRATCH = ["@tempcnta", "@tempcntb", "count@", "@ne", "tw@", "thr@@", "m@ne"], PROGRAMMING = ["ifmmode", "ensuremath", "newcount", "newtoks", "loop", "uppercase", "lowercase", "MakeUppercase", "MakeLowercase"];
+export const declaresProgramming = (text) => declaresPkg(text, "ifthen") || declaresPkg(text, "etoolbox") || new RegExp("\\\\(?:" + PROGRAMMING.concat(SCRATCH).join("|") + ")(?![A-Za-z])").test(text);
+let programming = false;
+export function installProgramming(m) { m.install(Machine.prototype); programming = true; }
+function wantsProgramming(events, intern) {
+  if (programming) return false;
+  const toks = new Set(PROGRAMMING.filter((n) => intern.ids.has(n)).map((n) => intern.tok(n)));
+  return SCRATCH.some((n) => intern.ids.has(n)) || events.some((e) => (typeof e === "number" ? toks.has(e) : e.k === "pkg" && e.names.some((n) => /^(ifthen|etoolbox)$/.test(n))));
+}
 // (the same for the tables' chunk: a tabular, tabular*, tabularx or longtable written in the document's body, not in a
 //  comment, a \verb or a verbatim listing. A preamble's macro may never be used: a table it makes is needTables', one render later)
 export const declaresTables = (text) => {
@@ -81,8 +109,10 @@ export const declaresTables = (text) => {
   }
   return false;
 };
-/** The same for cleveref's and \nameref's texts (engine/refnames.mjs), and for how code items are shown (sageshow.mjs). */
-export const declaresRefNames = (text) => /\\(?:[cC]ref|nameref)(?![A-Za-z])/.test(text);
+// (and the lengths': a length made, an expression or a bare TeX space)
+export const declaresLengths = (text) => /\\(?:new(?:length|dimen|skip)|(?:dim|glue)expr|[hv]skip|kern)(?![A-Za-z@])/.test(text);
+/** The same for cleveref's and \nameref's texts and footnotes' own formats (engine/refnames.mjs), and for how code items are shown (sageshow.mjs). */
+export const declaresRefNames = (text) => /\\(?:[cC]ref|nameref|the(?:mp)?footnote)(?![A-Za-z])/.test(text);
 export const declaresSage = (text) => /\\(?:begin *\{)?(?:sage|py|magma)/.test(text);
 function has(text, begin) {
   let start = 0, end = -1, scanned = 0, slashes = 0;
@@ -106,16 +136,17 @@ function has(text, begin) {
 }
 /** The same for the math fix-ups (engine/mathfix.mjs): a result that needs them (needMath), after every chunk that can make a formula. */
 export const withMath = async (r, load, again) => (r.needMath ? withChunk(r, "The math fix-ups", "mathfix", load, again) : r);
-// (a document whose text uses a command or column specification the fix-ups are for: their chunk fetched before its
+// (a document whose text uses a command or column specification the fix-ups are for, or has a tabular (it may be in a
+//  formula; the chunk is small): their chunk fetched before its
 //  first render, as a declared beamer class is, so its formulas aren't drawn red first; any other is needMath's, after
 //  one render. A cheap look, not a parse: a match in a comment only fetches it early)
-const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|toprule|midrule|bottomrule)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]/;
+const MATH_FIX = /\\(?:ensuremath|mathds|mathbbm|Tilde|normalfont|xspace|intertext|shortintertext|DeclareMathSymbol|toprule|midrule|bottomrule|[dp]?dv|dd|comm|expval|qty|textsc|nicefrac)(?![A-Za-z@])|\\mbox\s*\{[^}]*\$|\\begin\s*\{array\}\s*\{[^}]*[@!<>*]|\\begin\s*\{tabular/;
 export const declaresMath = (text) => MATH_FIX.test(text);
 /** The same for journal classes' front matter (engine/frontmatter.mjs): a result that needs it (needFrontmatter). */
 export const withFrontmatter = async (r, load, again) => (r.needFrontmatter ? withChunk(r, "The journal class's title block", "frontmatter", load, again) : r);
 // (a document whose \documentclass is one of those classes: the chunk fetched before its first render, as beamer's is)
 //  (comments dropped first: a commented-out \documentclass declares nothing)
-export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
+export const declaresFrontmatter = (text) => /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:revtex4-[12]|aastex\d*|elsarticle|IEEEtran)\s*\}/.test(text.slice(0, 20000).replace(/(^|[^\\])((?:\\\\)*)%.*$/gm, "$1$2"));
 /** The same for PythonTeX's results pass (engine/pythontex.mjs): a result that needs it (needPy). */
 export const withPythontex = async (r, load, again) => (r.needPy ? withChunk(r, "PythonTeX's results", "pythontex", load, again) : r);
 // (a chunk that failed to load: its notice at the front and its problem, once, on this result and on every result the
@@ -139,7 +170,7 @@ async function withChunk(r, what, kind, load, again) {
   return r2;
 }
 /** Every chunk a result needs, in the one order that loses nothing: beamer's (the class decides the rest), a journal
- *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), the tables', then the
+ *  class's front matter (the class decides it; it makes no result or picture), algorithms (definitions can change the items), PythonTeX's results pass (a result can make a table or a picture), exam's questions, boxes, the tables', the lengths', then the
  *  figures' (TikZ's drawing; nothing it draws makes a result or a class), natbib's, the references' names, then the math fix-ups', then geometry's
  *  and the journals'. Each loads once and renders the same text again (again()); a failed one's notice stays on what follows. */
 // (whether the document needs the names chunk, docnames.mjs: it uses \figurename or its like or \sectionautorefname, loads
@@ -151,31 +182,50 @@ export async function withChunks(r, {
   frontmatter,
   pythontex,
   algorithms: loadAlgorithms,
+  exam,
+  boxes,
+  programming: loadProgramming,
   tables,
+  lengths,
   figures,
   geometry,
   journals,
+  lists,
+  internals,
   docnames,
   math,
   natbib,
   sageshow,
   refnames,
 }, again) {
+  // (LaTeX's own programming commands before all others: a definition they make can use any of those; and once more after the
+  //  chunks that make definitions)
+  const kernel = async () => { if (r && r.needInternals && internals && !r.failed?.some((f) => f.kind === "internals")) r = await withChunk(r, "LaTeX's programming commands", "internals", internals, again); };
+  await kernel();
+  // (programming first: it can choose the packages, or make anything else)
+  if (r && r.needProgramming && loadProgramming) r = await withChunk(r, "TeX programming (counters, loops, tests)", "programming", loadProgramming, again);
+  await kernel();
   r = await withBeamer(r, beamer, again);
   // (again after the pseudocode, whose commands can decide what the document loads)
   const names = async () => { if (r && r.needDocNames && docnames) r = await withChunk(r, "The names of figures, tables and sections", "docnames", docnames, again); };
   await names();
   if (r && r.needFrontmatter && frontmatter) r = await withFrontmatter(r, frontmatter, again);
   if (r && r.needAlgorithms && loadAlgorithms) r = await withChunk(r, "Algorithms", "algorithms", loadAlgorithms, again);
+  if (r && r.needLists && lists) r = await withLists(r, lists, again);
   await names();
   // (before PythonTeX's pass, which reads the results' states)
   if (r && r.needSageShow && sageshow) r = await withChunk(r, "The code's results", "sageshow", sageshow, again);
   if (r && r.needPy) r = await withPythontex(r, pythontex, again);
+  if (r && r.needExam) r = await withChunk(r, "Exam questions", "exam", exam, again);
+  // (the boxes' before the tables' and the figures': its definitions expand the text again)
+  if (r && r.needBoxes) r = await withChunk(r, "LaTeX boxes", "boxes", boxes, again);
+  await kernel();
   // (the tables' before the figures': a cell can hold a picture)
   if (r && r.needTables && tables) r = await withChunk(r, "The tables", "tables", tables, again);
+  if (r && r.needLengths && lengths) r = await withChunk(r, "The document's lengths", "lengths", lengths, again);
   if (r && r.needFigures) r = await withFigures(r, figures, again);
   if (r && r.needNatbib && natbib) r = await withNatbib(r, natbib, again);
-  if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names", "refnames", refnames, again);
+  if (r && r.needRefNames && refnames) r = await withChunk(r, "The references' names and footnotes' marks", "refnames", refnames, again);
   // (the math fix-ups after those: a formula another chunk's code makes is fixed too, and they make nothing the others need)
   if (r && r.needMath && math) r = await withMath(r, math, again);
   // (geometry's and the journals' text last: neither changes anything the others decide)
@@ -204,12 +254,18 @@ export class Engine {
     if (this.docNames !== docNames) { this.docNames = docNames; cold = true; this.rp = null; }
     if (this.frontmatter !== frontmatter) { this.frontmatter = frontmatter; cold = true; this.rp = null; }
     if (this.algorithms !== algorithms) { this.algorithms = algorithms; cold = true; this.rp = null; }
+    if (this.programming !== programming) { this.programming = programming; cold = true; this.rp = null; }
     if (sage !== undefined) this.opts = Object.assign({}, this.opts, { sage });
     if (inputs !== undefined) {
       // (the host's version of what it read changes whenever any of it does; without one, the files' fingerprints)
       const key = !inputs ? "" : inputs.version !== undefined ? "v" + inputs.version : JSON.stringify([...inputs.files].map(([k, v]) => [k, v.length, hash32(v)]));
       if (key !== this.inputsKey) { this.inputsKey = key; cold = true; }
       this.inputs = inputs;
+    }
+    // A late boxes import adds package definitions. Refresh both expansions once on installation.
+    if (this.boxes !== Machine.prototype.boxPackage) {
+      this.boxes = Machine.prototype.boxPackage;
+      this.prev = this.rp = null;
     }
     const t0 = now();
     setPosEpoch(++this.epoch);
@@ -221,6 +277,9 @@ export class Engine {
     //  the next update, from the start (the edit may have removed the package, or made another fail))
     setLocalSty(true);
     if (this.fellBack) cold = true;
+    // (calc's expressions come with a chunk, installed since the last run: expanded again)
+    if (this.calc !== (this.calc = !!Machine.prototype.calcInt)) cold = true;
+    if (this.internals !== (this.internals = hasInternals())) cold = true;
     // (one clock for a whole result: a minute or a day later, a document that prints it is expanded again)
     if (this.clock && clockMoved(this.clock)) cold = true;
     if (!this.clock || cold) this.clock = newClock();
@@ -268,7 +327,8 @@ export class Engine {
     }
     // (only the package exclusion flags reach the renderer, for unsupported options/customizations; it retains no
     //  source text and neither this option nor the renderer's opts participates in an expansion or chunk-cache key)
-    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events) };
+    // (src: the text and its files, read during the render only, for a heading's afterskip given by a length: lengths.mjs)
+    const renderOpts = { ...this.opts, algorithmExcluded: algorithms?.exclusions(events), src: () => [...files.values()].join("\n") };
     let out = render(events, res.intern, renderOpts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
@@ -308,13 +368,17 @@ export class Engine {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
       frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer,
       needBeamer: !!out.needBeamer,
+      needExam: !!out.needExam,
+      needBoxes: !!out.needBoxes,
       needFigures: !!out.needFigures,
-      needTables: !!out.needTables,
+      needProgramming: wantsProgramming(events, res.intern),
+      needTables: !!out.needTables, needLengths: !!out.needLengths,
       needFrontmatter: !!out.needFrontmatter,
       needAlgorithms: !!out.needAlgorithms,
       page: out.page ?? null,
       needGeometry: !!out.needGeometry,
       needJournals: !!out.needJournals,
+      needLists: !!out.needLists, needInternals: !!out.needInternals,
       needDocNames: wantsNames(res.intern, events, [...files.values()]),
       needMath: !!out.needMath,
       needNatbib: !!out.needNatbib,

@@ -6,6 +6,7 @@ import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
 import * as render from "./engine/render.mjs";
 render.installTables(await import("./engine/tables.mjs"));
+render.installLengths(await import("./engine/lengths.mjs")); render.installLists(await import("./engine/lists.mjs"));
 import { htmlText } from "../../bench/latex/fidelity.mjs";
 import { safePreviewHtml } from "../safe-preview.ts";
 import { installRefNames, installSageShow } from "./engine/render.mjs";
@@ -244,7 +245,8 @@ guard("line set before the list", px, tex`\setcounter{ALG@line}{9}` + alg(tex`\S
 guard("line set, every second", px, alg(tex`\State a\setcounter{ALG@line}{9}\State b\State c`, "[2]"), "a 10: b c");
 guard("line set to a counter's value", px + tex`\newcounter{q}\setcounter{q}{4}`, alg(tex`\State a\setcounter{ALG@line}{\value{q}}\State b`), "1: a 5: b");
 guard("line set, every second, by rows", px, alg(tex`\setcounter{ALG@line}{5}\State a\State b\State c\State d`, "[2]"), "a 7: b c 9: d");
-guard("line set to what isn't read", px, alg(tex`\State a\setcounter{ALG@line}{\numexpr 3+4\relax}\State b`), "1: a \\numexpr 3+4 2: b", "command:numexpr");
+guard("line set to an expression", px, alg(tex`\State a\setcounter{ALG@line}{\numexpr 3+4\relax}\State b\addtocounter{ALG@line}{\numexpr-2\relax}\State c`), "1: a 8: b 7: c");
+guard("line set to what isn't read", px, alg(tex`\State a\setcounter{ALG@line}{\foo}\State b`), "1: a \\foo 2: b", "command:foo");
 guard("own words", px + input, alg(tex`\Require a\Ensure b\If{x}\State b\EndIf`), "Input: a Ensure: b 1: if x then 2: b 3: end if");
 guard("own words, algorithmic", cl + input + tex`\renewcommand{\algorithmicensure}{\textbf{Output:}}`, alg(tex`\REQUIRE a\ENSURE b\STATE b`), "Input: a Output: b 1: b");
 guard("own words, \\algrenewcommand", px + tex`\algrenewcommand\algorithmicrequire{\textbf{Input:}}`, alg(tex`\Require a\State b`), "Input: a 1: b");

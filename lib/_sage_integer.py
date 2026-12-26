@@ -234,7 +234,7 @@ def prime_divisors(n):
         sage: ZZ(360).prime_divisors(), ZZ(-12).prime_divisors()
         ([2, 3, 5], [2, 3])
     """
-    return [p for p, _ in _sa().factor(_b.abs(n))]
+    return _sa().prime_divisors(n)
 
 
 prime_factors = prime_divisors
@@ -546,11 +546,16 @@ def nth_root(n, k, truncate_mode=False):
     k = int(k)
     if k < 1:
         raise ValueError("k=%d must be positive" % k)
+    if k >= 1 << 31:
+        raise OverflowError("the index %d doesn't fit a C int" % k)
     if n < 0 and k % 2 == 0:
         raise ValueError("cannot take even root of negative number")
     a = _b.abs(int(n))
     if a < 2 or k == 1:
         c = a
+    elif k >= a.bit_length():
+        # (1 < a < 2^k; the powers below would be huge)
+        c = 1
     else:
         c = 1 << -(-a.bit_length() // k)
         while True:
@@ -570,15 +575,22 @@ def nth_root(n, k, truncate_mode=False):
 
 # ------------------------------------------------------------------ digits and bits
 
-def digits(n, base=10, digits=None):
-    """The digits of n in the given base, least significant first; digits=: the symbols for 0, 1, ...
+def odd_part(n):
+    """Remove all factors of two, preserving the sign and zero."""
+    n = int(n)
+    return _sa().Integer(n // (n & -n) if n else 0)
+
+
+def digits(n, base=10, digits=None, padto=0):
+    """Signed digits of n, least significant first, padded to at least padto
+    places. With digits=, use the given symbols for 0, 1, ...
 
     EXAMPLES::
 
         sage: ZZ(1234).digits(), ZZ(10).digits(2), ZZ(41943).digits(base=16, digits="0123456789ABCDEF")
         ([4, 3, 2, 1], [0, 1, 0, 1], ['7', 'D', '3', 'A'])
     """
-    return _sa().digits(n, base, digits)
+    return _sa().digits(n, base, digits, padto)
 
 
 def bits(n):
@@ -678,6 +690,10 @@ def is_odd(n):
         (True, True, False)
     """
     return n % 2 == 1
+
+
+def prime_to_m_part(n, m):
+    return _sa().prime_to_m_part(n, m)
 
 
 def is_one(n):
@@ -811,8 +827,9 @@ METHODS = {name: globals()[name] for name in (
     "is_even", "is_odd", "is_one", "is_zero", "is_unit", "is_integral",
     "sqrt", "isqrt", "nth_root", "digits", "ndigits", "divisors", "number_of_divisors",
     "prime_divisors", "prime_factors", "next_prime", "previous_prime", "next_probable_prime",
-    "binomial", "factorial", "binary", "str", "nbits", "bits", "popcount", "abs",
+    "binomial", "factorial", "binary", "str", "nbits", "bits", "odd_part", "popcount", "abs",
     "inverse_mod", "powermod", "gcd", "lcm", "xgcd", "mod", "quo_rem", "valuation",
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
     "perfect_power", "is_perfect_power", "is_power_of", "divides", "radical", "trial_division", "rational_reconstruction",
+    "prime_to_m_part",
     "floor", "ceil", "round", "squarefree_part", "kronecker")}

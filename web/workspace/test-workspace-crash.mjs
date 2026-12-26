@@ -33,6 +33,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -124,6 +125,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
 } });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (a call that writes or reads the whole workspace, a quarter of a gigabyte: a busy disk may need more than a call's 30 s)
+const LONG_MS = 120_000;
 const profile = mkdtempSync(join(tmpdir(), "sb-ws-crash-"));
 let chrome = null;
 const fails = [];
@@ -171,15 +174,15 @@ async function start() {
   let targets;
   for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (targets.some((t) => t.type === "page")) break; } catch {} await sleep(100); }
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  await socketOpen(ws);
   let n = 0;
   const waiting = new Map();
   ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 800)); return r.result?.value; };
+  const send = (method, params = {}, ms) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); }, ms);
+  const ev = async (expression, ms) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, ms); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 800)); return r.result?.value; };
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
-  for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(notYet)); i++) await sleep(50);
   return { ev, ws };
 }
 /** The browser killed (SIGKILL, its whole process group), and only once every process of it has exited and
@@ -213,7 +216,7 @@ function forensics() {
 let code = 1;
 try {
   let t = await start();
-  check(await t.ev("window.setup()"), "(a version 1 workspace of 125 data files, 2 MB each, kept the old way)");
+  check(await t.ev("window.setup()", LONG_MS), "(a version 1 workspace of 125 data files, 2 MB each, kept the old way)");
   let last = -1, wipes = 0;
   // killed while it moves them, at several points, each time started again and the whole state checked
   for (const [round, ms] of [[1, 120], [2, 200], [3, 200], [4, 250], [5, 250], [6, 300]]) {
@@ -221,7 +224,7 @@ try {
     await sleep(ms);
     await kill(t);
     t = await start();
-    const r = await t.ev("window.check()");
+    const r = await t.ev("window.check()", LONG_MS);
     const gone = r.problems.some((p) => p.startsWith("files listed: "));
     // the origin's data gone because Chrome deleted it as corrupt: known browser behaviour, said loudly (a CI
     // warning, counted, with what was there), not a failure; the workspace seeded again for the rounds after
@@ -229,7 +232,7 @@ try {
       wipes++;
       console.log(`round ${round}: Chrome deleted the origin's IndexedDB as corrupt after the kill (known browser behaviour, not a failure): ${forensics()}`);
       console.log(`::warning title=workspace-crash: Chrome deleted a corrupt IndexedDB::round ${round} of ${process.pid}: Chrome's log says "IndexedDB recovering from a corrupted (and deleted) database" for this origin after a SIGKILL; counted, not failed (design/workspace-durability.md)`);
-      check(await t.ev("window.reseed()"), "(the workspace seeded again after Chrome's deletion)");
+      check(await t.ev("window.reseed()", LONG_MS), "(the workspace seeded again after Chrome's deletion)");
       last = -1;
       continue;
     }
@@ -243,7 +246,7 @@ try {
   // then left to finish
   await t.ev("window.migrate()");
   for (let i = 0; i < 600 && !(await t.ev("window.migDone === true")); i++) await sleep(100);
-  const r = await t.ev("window.check()");
+  const r = await t.ev("window.check()", LONG_MS);
   check(r.problems.length === 0 && r.moved === 125 && r.oldLeft === 0 && r.state.done === true, `finally: done, every file moved, the old stores empty: ${JSON.stringify({ moved: r.moved, oldLeft: r.oldLeft, state: r.state, problems: r.problems.slice(0, 5) })}`);
   t.ws.close();
   // (how often Chrome deleted the origin as corrupt, to watch the rate)
@@ -255,7 +258,7 @@ try {
   try { process.kill(-pgid, "SIGKILL"); } catch {}
   server.stop(true);
   await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(site, { recursive: true, force: true });
 }
 if (fails.length) {

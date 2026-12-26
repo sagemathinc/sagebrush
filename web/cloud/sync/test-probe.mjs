@@ -31,7 +31,7 @@ function ok(cond, what) {
 }
 const TOKEN = "dev-probe-token";
 const VERSION = "test-version-0001";
-const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const fixtureCode = execFileSync("bun", ["build", join(here, "size-fixture.mts"), "--format", "esm", "--target", "node"], { encoding: "utf8" });
 const tmp = mkdtempSync(join(tmpdir(), "test-probe-"));
 writeFileSync(join(tmp, "size-fixture.mjs"), fixtureCode);

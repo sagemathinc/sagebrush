@@ -4,15 +4,18 @@
 // the session and a switch's handover), and the models.* verbs over the real transport (a key never comes back).
 //   bun host/test/test-openmodel.mjs
 // ci: checks.1 order=58 runner=bun
+import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
-import { textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
+import { STEER_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
-import { notebookText } from "../src/agents/openmodel/notebook-text.ts";
+import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
+import { handoverOf } from "../src/agents/openmodel/driver.ts";
+import { cutLine, LATE_STOP } from "../src/chats/endings.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -25,6 +28,11 @@ const STUBS = new URL("./stubs/", import.meta.url).pathname;
 
 // ================= words, prompts, the loop's helpers
 ok(scrub(`key ${KEY} and sk-ant-${"x".repeat(30)} and mine-secret-123`, ["mine-secret-123"]) === "key [key] and [key] and [key]", "scrub: a known secret, and anything shaped like a provider's key, out of text");
+// (one key the start of the other, either way round: none of the longer one's end is left)
+for (const keys of [["k7Qp-2xZ", "k7Qp-2xZw9Rt_4m"], ["k7Qp-2xZw9Rt_4m", "k7Qp-2xZ"]]) {
+  const s = scrub("long k7Qp-2xZw9Rt_4m, short k7Qp-2xZ.", new Set(keys));
+  ok(s === "long [key], short [key].", `scrub: two keys, one the start of the other, the ${keys[0].length === 8 ? "shorter" : "longer"} given first: both whole`, s);
+}
 ok(isBatchId("openai/gpt-oss-20b:batch") && !isBatchId("openai/gpt-oss-20b"), "a :batch id is known as one");
 const names = new Map([["write", new Set(["path", "content"])], ["turn_meta", new Set(["subject", "priority"])], ["read", new Set(["path", "offset", "limit"])], ["ls", new Set(["path"])]]);
 ok(JSON.stringify(textToolCall('{"turn_meta": {"subject": "x"}}', names)) === '{"name":"turn_meta","args":{"subject":"x"}}' && textToolCall('{"name": "write", "arguments": "{\\"path\\": \\"a\\"}"}', names)?.args.path === "a" && textToolCall('{"name": "rm", "arguments": {}}', names) === null && textToolCall("Hello there", names) === null, "a tool call written as text is recognized only for a tool the model has");
@@ -35,6 +43,14 @@ ok(JSON.stringify(trimSession(sess, 200)) === JSON.stringify(sess.slice(2)) && t
 ok(isSmall({ model: "qwen/qwen3.5-4b" }) && !isSmall({ model: "deepseek/deepseek-v4.1-flash" }) && isSmall({ model: "x" }, 8192), "a small model: a few billion parameters by its id, or a small context");
 const big = systemFor({ identity: "I", standing: "S", small: false, strict: false }), lean = systemFor({ identity: "I", standing: "S", small: true, strict: true });
 ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/.test(big) && /\\newcommand/.test(big) && lean.length < big.length * 0.75 && !/newcommand/.test(lean) && /strict mode/.test(lean), "the prompt: the rules learned in use; a lean one for small models; strict mode said", { big: big.length, lean: lean.length });
+
+{
+  // (the host's line on a turn that was cut off isn't part of what the person said, nor of its length)
+  const said = "notes ".repeat(650) + "Do not delete the original.", h = handoverOf([{ role: "user", content: cutLine({ by: "person" }, true) + said }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(h.includes("Do not delete the original.") && !h.includes("From this host"), "a handover carries all of a message that came after the host's line, without the line", h.slice(0, 200));
+  const late = handoverOf([{ role: "user", content: "a wake" }, { role: "user", content: STEER_PREFIX + LATE_STOP }, { role: "user", content: `${LATE_STOP}\n\nand look at this` }, { role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  ok(late.includes("Person: a wake") && late.includes("Person: and look at this") && !late.includes("From this host"), "nor does it have the host's word of a late Stop", late);
+}
 
 // ================= the model store: keys stay here
 {
@@ -188,6 +204,25 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
     got18.push([how, e.isError ? e.text : JSON.parse(readFileSync(join(cwd, "twins.ipynb"), "utf8")).cells.filter((c) => c.cell_type === "code").map((c) => `${c.id === "one" || c.id === "two" ? c.id : "new"}:${c.execution_count}:${(c.outputs ?? []).map((o) => o.text.join("").trim()).join()}:${c.metadata.tags ?? ""}`).join(" ")]);
   }
   ok(JSON.stringify(got18) === JSON.stringify([["edit", "one:null::one two:2:2:two"], ["write", "one:null::one two:2:2:two"], ["write the second", "one:1:1:one two:null::two"], ["edit between", "new:null:: one:1:1:one two:2:2:two"]]), "(18) of two cells with the same code, the one an edit (or a whole write) leaves alone keeps its own id, metadata, count and output; the other, never", got18);
+  // (18b) a cell an edit or a whole write leaves alone keeps its attachments, a raw cell's as a Markdown one's; so does
+  // one whose own text changed
+  {
+    const files = { "note.txt": { "text/plain": "keep me" } }, pic = { "p.png": { "image/png": "AAAA" } };
+    const book = JSON.stringify({ cells: [{ cell_type: "markdown", id: "h", metadata: {}, source: ["# Old"] }, { cell_type: "raw", id: "r", metadata: {}, attachments: files, source: ["raw text"] }, { cell_type: "markdown", id: "m", metadata: {}, attachments: pic, source: ["![](attachment:p.png)"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+    const plain = notebookText("att.ipynb", book), kept = [];
+    for (const [name, args] of [["edit", { old_string: "# Old", new_string: "# New" }], ["write", { content: plain.replace("# Old", "# New") }], ["edit", { old_string: "raw text", new_string: "raw words" }]]) {
+      writeFileSync(join(cwd, "att.ipynb"), book);
+      const r = await tools.call("read", { path: "att.ipynb" }, sig), rev = /revision (sha256:[0-9a-f]+)/.exec(r.text)?.[1];
+      const e = await tools.call(name, { path: "att.ipynb", expected_revision: rev, ...args }, sig);
+      const cells = e.isError ? [] : JSON.parse(readFileSync(join(cwd, "att.ipynb"), "utf8")).cells;
+      const changed = /# New|raw words/.test(JSON.stringify(cells));
+      kept.push(changed && JSON.stringify(cells.map((c) => [c.id, c.cell_type, c.attachments ?? null])) === JSON.stringify([["h", "markdown", null], ["r", "raw", files], ["m", "markdown", pic]]) ? "kept" : e.isError ? e.text : cells);
+    }
+    // (a number JavaScript's JSON rounds, in attachments: written back as it was)
+    const big = book.replace('"keep me"', '{"id": 9007199254740993, "x": 1e400}').replace('"AAAA"', '{"id": 9007199254740995}'), back = notebookFromText("att.ipynb", notebookText("att.ipynb", big).replace("# Old", "# New"), big);
+    ok(back.includes("# New") && /"id": 9007199254740993,\s*"x": 1e400/.test(back) && back.includes('"id": 9007199254740995') && !back.includes("sagebrush-number") && !/"numbers"/.test(back), "(18b) …their numbers digit for digit, past 2^53 too", back);
+    ok(kept.join() === "kept,kept,kept", "(18b) an edit or a whole write of a notebook keeps the attachments of its raw and Markdown cells", kept);
+  }
   // (19) a whole write that drops one of two cells with the same code: the one kept keeps its own results, whichever it is
   {
     const md = (id, t) => ({ cell_type: "markdown", id, metadata: {}, source: [t] });
@@ -429,6 +464,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   script = () => ({ text: "second answer" });
   H.chats.send(id, { id: "i2", text: "again" });
   ok(await until(() => finished(L).length === 2) && finished(L)[1].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && e.text === "second answer") && !events(L).some((e) => e.type === "text_delta" && e.text === "late"), "the next turn runs, and the interrupted turn's late reply is never delivered");
+  ok(finished(L)[0].ended?.by === "person" && /\[From this host, not the person's words: the person stopped your last turn\./.test(lastUser(seen.at(-1).body)), "…and is told, first, that the person stopped the one before", lastUser(seen.at(-1).body));
 }
 {
   // (the same call again and again: the run ends, saying why)
@@ -653,6 +689,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const setOn = await client.call("models.set", { id: add.result.model.id, run: true });
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
   ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
+  // (what's left on its key: as it was, and asked for now)
+  const store = H.models, asks = store.refreshKey; let asked = [];
+  store.refreshKey = async (id) => { asked.push(id); };
+  await client.call("models.list", {}); const quiet = asked.length, fresh = await client.call("models.list", { fresh: add.result.model.id }), badId = await client.call("models.list", { fresh: "x" });
+  store.refreshKey = asks;
+  ok(quiet === 0 && asked.join() === add.result.model.id && fresh.result?.models.length === list.result.models.length && !!badId.error, "models.list fresh: that model's key asked about first; without it none is", [asked, badId]);
   const rm = await client.call("models.remove", { id: add.result.model.id });
   ok(rm.result?.removed === true && !H.models.get(add.result.model.id), "models.remove");
   client.close?.();
@@ -747,6 +789,18 @@ H.stop();
     W.models.set(wm.id, { ghReads: false });
     appendFileSync(join(box, "log.txt"), "UNSAID own\n");
     ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
+
+    // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
+    const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;
+    let copied = false;
+    mkdirSync(join(opts.dir, "chats", id5, "agent"), { recursive: true }); writeFileSync(join(opts.dir, "chats", id5, "agent", "openmodel-session.json"), "not a session"); // (its turn says so before the request: that isn't its answer)
+    script = (b) => { if (/wake KILL/.test(lastUser(b)) && !copied) { copied = true; cpSync(opts.dir, D5, { recursive: true }); } return { text: "ok" }; };
+    W.watches.wake(id5, "wake KILL");
+    await until(async () => { await step(id5); return asked() === 1; }, 20_000); await idle(id5); W.stop();
+    W = startHost({ ...opts, dir: D5 });
+    await new Promise((r) => setTimeout(r, 300)); await step(id5); await step(id5);
+    const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
+    ok(copied && asked() === 1 && notes.length === 1 && /may not have been answered/.test(notes[0]), "an open model: the host killed as the provider got a wake's request: the next start doesn't ask again, and says so", { copied, asked: asked(), notes });
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 }
 server.stop(true);

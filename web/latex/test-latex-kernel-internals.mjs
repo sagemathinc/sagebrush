@@ -7,8 +7,11 @@
 //   bun web/latex/test-latex-kernel-internals.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installTables } from "./engine/render.mjs";
+import { setKatex, installTables, installLists, installLengths, installInternals } from "./engine/render.mjs";
+installInternals(await import("./engine/internals.mjs"));
 installTables(await import("./engine/tables.mjs"));
+installLengths(await import("./engine/lengths.mjs"));
+installLists(await import("./engine/lists.mjs"));
 import { safePreviewHtml } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
@@ -120,7 +123,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
 // ---- the glue scanner: a kern takes no stretch, a skip one plus and one minus, a scaled register a dimension
 //      (Codex #13718 round 1, items 1 and 10)
 {
-  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5 plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
+  check(text(doc("", "Pay 5\\kern0pt plus2 dollars.")) === "Pay 5plus2 dollars.", "Pay 5\\kern0pt plus2 dollars.: plus2 kept", text(doc("", "Pay 5\\kern0pt plus2 dollars.")));
   const two = text(doc("", "A.\\vskip 2pt plus 1pt plus3 points."));
   check(/^A\.\s*plus3 points\.$/.test(two), "\\vskip 2pt plus 1pt plus3 points.: the second plus kept", two);
   for (const [src, what] of [["A.\\makeatletter\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip\\makeatother\\par B.", "\\vskip\\z@\\@plus .5\\baselineskip\\@minus .25\\baselineskip"],
@@ -180,7 +183,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const cm = doc("", "\\makeatletter\\@startsection{paragraph}{4}{0pt}{1ex}{0,5em}{}{Title}\\makeatother Body.");
   check(/<h5[^>]*>Title<\/h5>/.test(cm), "afterskip 0,5em (a comma for the point): a heading of its own", cm);
   // (a kern takes no stretch even with a unit; an amount without a unit is not read)
-  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5 plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
+  check(text(doc("", "Pay 5\\kern0pt plus2pt dollars.")) === "Pay 5plus2pt dollars.", "\\kern0pt plus2pt: plus2pt kept", text(doc("", "Pay 5\\kern0pt plus2pt dollars.")));
   check(text(doc("", "A.\\hskip 3 cats.")) === "A. 3 cats." || text(doc("", "A.\\hskip 3 cats.")) === "A.3 cats.", "\\hskip 3 cats.: no unit, the 3 not read as an amount", text(doc("", "A.\\hskip 3 cats.")));
 }
 // ---- Codex #13718 final round: a counter of its own printed by \the<counter>, reset within sections
@@ -240,7 +243,7 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
   const g1 = sh(doc("\\newcounter{ex}" + R, "\\section{X}{\\refstepcounter{ex}}\\label{e}[\\ref{e}]")), g2 = sh(doc("\\newcounter{ex}" + R, "\\section{X}\\begin{center}\\refstepcounter{ex}\\end{center}\\label{e}[\\ref{e}]"));
   check(g1.includes("[1]") && g2.includes("[1]"), "a \\refstepcounter in a group or an environment: the label after it the section's", [g1, g2]);
   const en = sh(doc("", "\\begin{enumerate}\\item A\\item B\\refstepcounter{enumi}\\label{e}\\item C\\end{enumerate}[\\ref{e}]"));
-  check(en.includes("1.A2.B3.C[2]"), "\\refstepcounter{enumi}: the items' numbering left to the renderer, as before", en);
+  check(en.includes("1.A2.B4.C[3]"), "\\refstepcounter{enumi}: a number passed over, the label its own, as pdflatex", en);
   const ng = sh(doc("\\newcounter{ex}", "\\setcounter{ex}{-2}" + E + "[\\ref{e}]"));
   check(ng.includes("[-1]") && !ng.includes("arabic"), "a negative value: -1", ng);
   const mt = sh(doc("\\newcounter{ex}", "$" + E + "x$[\\ref{e}]"));
@@ -340,6 +343,20 @@ const hrefs = (h) => (h.match(/ href="#h[tl]-[^"]*"/g) ?? []).map((x) => x.slice
     ["article", TA + "\\newcommand{\\updated}[1][\\today]{Updated #1}\\date{\\updated}\\renewcommand{\\today}{June 1, 2025}", "\\maketitle", "T A Updated June 1, 2025"],
   ]) { const g = page1(cls, pre, body); check(g === want, "\\today in " + cls + "'s title: " + pre + " " + body, [want, g]); }
 }
-
+// ---- an itemize's marks, \labelitemi to \labelitemiv: the document's own, in a group only there; pdflatex's outputs
+{
+  const L = (b) => "\\begin{itemize}" + b + "\\end{itemize}";
+  for (const [pre, body, want] of [
+    ["\\renewcommand{\\labelitemi}{--}", L("\\item a\\item b"), "– a – b"],
+    ["\\def\\labelitemi{*}", L("\\item a" + L("\\item b")), "* a – b"],
+    ["\\renewcommand{\\labelitemii}{\\textbullet}\\renewcommand{\\labelitemi}{\\textendash}", L("\\item a" + L("\\item b")), "– a • b"],
+    ["\\renewcommand\\labelitemi{\\textbf{+}}", L("\\item a\\item[x] b") + "{\\renewcommand\\labelitemi{o}" + L("\\item c") + "}" + L("\\item d"), "+ a x b o c + d"],
+    ["\\renewcommand{\\labelitemi}{\\labelitemii}", L("\\item a"), "– a"],
+    ["", L("\\item a"), "• a"],
+  ]) { const g = text(doc(pre, body).replace(/<\/(li|p|div|span)>/g, " ")); check(g === want, "itemize marks: " + pre + " " + body, [want, g]); }
+  const m = doc("\\renewcommand{\\labelitemi}{$\\star$}", L("\\item a")); check(/katex/.test(m) && /⋆/.test(m) && !/•/.test(m), "an itemize mark in math", text(m));
+  const r = new Engine({}).update("\\documentclass{article}\\renewcommand{\\labelitemi}{\\ding{43}}\\begin{document}" + L("\\item a") + "\\end{document}", {});
+  check(/•/.test(r.chunks.join("")) && r.problems.some((p) => p.name === "ding"), "a mark with a command not drawn: LaTeX's, and said", r.problems);
+}
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: the kernel's internals in a preamble, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

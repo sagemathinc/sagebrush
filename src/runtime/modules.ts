@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
@@ -12,6 +12,7 @@ import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
 import * as Ty from "./types";
 import { builtins, stdout, stderr, stdin, sysRef } from "./builtins";
+import { readSource } from "./source-coding";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
 import * as PG from "./pygamma";
@@ -28,6 +29,11 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
   load: (name: string) => any | null;
+  // Notebook import dependencies, including negative searches and sys.modules hits.
+  search?: (base: string, isPackage: boolean) => void;
+  cached?: (module: any, name?: string) => void;
+  // A module file found on sys.path, about to run (raises to refuse it: web/worker.ts, the notebook's import rule).
+  admit?: (name: string, file: string, source: string) => void;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean; warned?: boolean; optimize?: number; future?: boolean }) => any;
   graded: (name: string, m: any) => void;
   astTree: (src: string, filename: string, mode: "exec" | "eval" | "single" | "func_type", featureVersion?: number) => any;
@@ -66,6 +72,11 @@ export function isBuiltinModule(name: string): boolean {
 }
 
 export const mathIntrinsics = new WeakMap<object, string>();
+// Math's functions as compiled code calls them (src/jit/python-ops.ts): the module's own kernels on plain numbers. A
+// result that is not finite means only that the module's function has to answer (an infinite or NaN argument or
+// result, and every error). The key is the name and the number of arguments the kernel takes, "hypot/2": a kernel
+// would ignore one more.
+export const mathKernels = new Map<string, (...xs: number[]) => number>();
 export function newBuiltinModule(name: string, fill: (m: any) => void) {
   factories[name] = fill;
 }
@@ -86,7 +97,7 @@ function fn(m: any, name: string, f: any) {
 // are the runtime's own, called only by its Python-written modules.
 export const ARITY: Record<string, Record<string, [number, number]>> = {
   // (os's functions are written (...a) to pass their errors through oserr)
-  os: { getcwd: [0, 0], chdir: [1, 1], listdir: [0, 1], mkdir: [1, 2], makedirs: [1, 3], remove: [1, 1], unlink: [1, 1], rmdir: [1, 1], rename: [2, 2], replace: [2, 2], stat: [1, 1], lstat: [1, 1], open: [2, 3], chmod: [2, 2], utime: [1, 2] },
+  os: { getcwd: [0, 0], chdir: [1, 1], listdir: [0, 1], mkdir: [1, 2], makedirs: [1, 3], remove: [1, 1], unlink: [1, 1], rmdir: [1, 1], rename: [2, 2], replace: [2, 2], stat: [1, 1], lstat: [1, 1], open: [2, 3], chmod: [2, 2], utime: [1, 2], },
   sys: { audit: [1, Infinity], getsizeof: [1, 2] },
   gc: { set_threshold: [1, 3] },
 };
@@ -193,6 +204,7 @@ export function importModule(name: string): any {
     // (an import while a grading allowance is armed: a module already loaded is checked too, not only one
     // being loaded; bit 3 read as src/compile.ts reads it, not an interrupt poll; the hardening review's Q7 ruling on #628)
     if (Atomics.load(INTR, 0) & INTR_GRADING) loader.graded(name, existing);
+    loader.cached?.(existing, name);
     return existing;
   }
   const dot = name.lastIndexOf(".");
@@ -336,6 +348,13 @@ newBuiltinModule("_pyjs_ast", (m) => {
     if (typeof src !== "string" || typeof filename !== "string" || typeof version !== "number" || !["exec", "eval", "single", "func_type"].includes(mode)) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec', 'eval', 'single' or 'func_type', feature_version: int)");
     return loader.astTree(src, filename, mode, version < 0 ? undefined : version);
   }, "tree");
+  // (the str that compile() reads a bytes source as: its BOM, coding declaration or UTF-8, and their SyntaxErrors)
+  m.source = builtin((src: any, filename: any) => {
+    // (a str subclass is its value, as CPython's compile() takes one)
+    const name = typeof filename === "string" ? filename : isinstance(filename, T.str) ? unbox(filename) : undefined;
+    if (!(src instanceof PyBytes) || typeof name !== "string") raise(T.TypeError, "source(source: bytes, filename: str)");
+    return readSource(src.a.subarray(0, src.n), name, "string");
+  }, "source");
 });
 
 // builtins.__import__, and the import statements, which call a replaced
@@ -503,7 +522,11 @@ export function importFrom(m: any, name: string): any {
     raise(T.ImportError, `cannot import name '${name}' from '${typeName(m)}' object`);
   }
   const v = m[name];
-  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) {
+    // A previously imported child can already be bound on the package.
+    loader.cached?.(v);
+    return v;
+  }
   // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
   if (m[NS_LAZY] !== undefined) {
     const lv = lazyName(m[NS_LAZY], name);
@@ -758,7 +781,7 @@ newBuiltinModule("sys", (m) => {
     if (mro.includes(T.tuple)) {
       // (set, not spread into a call: a long tuple is past the JavaScript engine's argument limit)
       e.args = code;
-      e.code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
+      e.$code = code.length === 0 ? null : code.length === 1 ? code[0] : code;
     }
     throw raiseExc(e);
   });
@@ -771,8 +794,8 @@ newBuiltinModule("sys", (m) => {
     if (!isType(t)) raise(T.TypeError, `_clear_type_descriptors() argument must be type, not ${typeName(t)}`);
     // (a builtin type, object's among them, as CPython's: immutable)
     if ((t as any).$heap !== true) raise(T.TypeError, "argument is immutable");
-    t.$dict.delete("__dict__");
-    t.$dict.delete("__weakref__");
+    classDelete(t, "__dict__");
+    classDelete(t, "__weakref__");
     // (and the __dict__ descriptor the class's __dict__ view shows for the first class giving a __dict__: types.ts)
     (t as any).$dictDescrCleared = true;
     bumpVersion(t);
@@ -1183,7 +1206,8 @@ newBuiltinModule("math", (m) => {
     const xb = Ty.asDoubleBits(x) ?? raise(T.TypeError, `must be real number, not ${typeName(x)}`);
     return { v: O.fv(xb)! as number, nan: () => O.floatFromBits(O.floatBits(xb, O.fv(xb)!)) };
   };
-  const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) =>
+  const unary = (name: string, f: (x: number) => number, ok: (x: number) => boolean = () => true, msg: string | null = null) => {
+    mathKernels.set(name + "/1", f);
     fn(m, name, (x: any) => {
       const v = F(x);
       if (v !== v && QUIET_NAN.has(name)) return O.mkfloat(v + v);
@@ -1197,6 +1221,22 @@ newBuiltinModule("math", (m) => {
       }
       return O.mkfloat(r);
     });
+  };
+  const finite = (x: number, y: number) => x - x === 0 && y - y === 0;
+  const K = (name: string, f: (...xs: number[]) => number) => mathKernels.set(name, f);
+  K("log2/1", (x) => (x > 0 ? CR.log2(x) : NaN));
+  K("log10/1", (x) => (x > 0 ? FD.log10(x) : NaN));
+  K("degrees/1", (x) => x * (180 / Math.PI));
+  K("radians/1", (x) => x * (Math.PI / 180));
+  K("log/1", (x) => (x > 0 ? glibcLog(x) : NaN));
+  K("log/2", (x, base) => (x > 0 && base > 0 ? glibcLog(x) / glibcLog(base) : NaN));
+  K("pow/2", (x, y) => (finite(x, y) ? glibcPow(x, y) : NaN));
+  K("atan2/2", (y, x) => (finite(x, y) ? CR.atan2(y, x) : NaN));
+  K("hypot/2", (x, y) => (finite(x, y) ? CR.hypotN([x, y]) : NaN));
+  K("fmod/2", (x, y) => (finite(x, y) ? x % y : NaN));
+  K("copysign/2", (x, y) => (y !== y ? NaN : y < 0 || Object.is(y, -0) ? -Math.abs(x) : Math.abs(x)));
+  K("gamma/1", (x) => (x > 0 ? PG.tgamma(x) : NaN));
+  K("lgamma/1", (x) => (x > 0 ? PG.lgamma(x) : NaN));
   m.pi = Math.PI;
   m.e = Math.E;
   m.tau = 2 * Math.PI;
@@ -1998,6 +2038,58 @@ newBuiltinModule("math", (m) => {
     if (r === 0n) return a < 0 || Object.is(a, -0) ? -0 : 0;
     return fromOrd(r);
   };
+  // math.fma(x, y, z), Python 3.13's: x*y + z rounded once. Exact in integers: each float is an integer times a power
+  // of two, so is the sum, whose leading bits are then rounded half to even
+  const parts = (x: number): [bigint, number] => {
+    bitsF[0] = x;
+    const b = bitsI[0];
+    const e = Number((b >> 52n) & 0x7ffn), f = b & 0xfffffffffffffn;
+    const m = e === 0 ? f : f | 0x10000000000000n;
+    return [x < 0 ? -m : m, (e === 0 ? 1 : e) - 1075];
+  };
+  // (a NaN with its sign and payload, quiet)
+  const quiet = (x: number): number => {
+    bitsF[0] = x;
+    bitsI[0] |= 0x8000000000000n;
+    return bitsF[0];
+  };
+  const fmaOf = (x: number, y: number, z: number): number => {
+    // (of several NaNs y's, then x's, then z's: what CPython's gives on x86-64, whose instruction chooses so)
+    for (const v of [y, x, z]) if (Number.isNaN(v)) return quiet(v);
+    // (a zero product or an infinity: no rounding of the product to avoid)
+    if (x === 0 || y === 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return Number.isFinite(x) && Number.isFinite(y) ? (Number.isFinite(z) ? x * y + z : z) : x * y + z;
+    const [mx, ex] = parts(x), [my, ey] = parts(y), [mz, ez] = parts(z);
+    const ep = ex + ey, e = z === 0 ? ep : Math.min(ep, ez);
+    const s = ((mx * my) << BigInt(ep - e)) + (z === 0 ? 0n : mz << BigInt(ez - e));
+    if (s === 0n) return 0;
+    const a = s < 0n ? -s : s;
+    // (drop: the bits below the last place of the result, a subnormal's 2^-1074 at least)
+    const drop = Math.max(a.toString(2).length - 53, -1074 - e);
+    let q = a, k = e;
+    if (drop > 0) {
+      const d = BigInt(drop), half = 1n << (d - 1n), rest = a & ((1n << d) - 1n);
+      q = a >> d;
+      if (rest > half || (rest === half && (q & 1n) === 1n)) q++;
+      k += drop;
+    }
+    // (q at most 2^53, k at least -1074: exact, in two steps where 2^k is no double)
+    let r = Number(q);
+    if (k > 1000) (r *= 2 ** 1000), (k -= 1000);
+    if (k > 1023) return s < 0n ? -Infinity : Infinity;
+    if (k < -1000) (r *= 2 ** -74), (k += 74);
+    r *= 2 ** k;
+    return s < 0n ? -r : r;
+  };
+  fn(m, "fma", (...args: any[]) => {
+    if (args.length !== 3) raise(T.TypeError, `fma expected 3 arguments, got ${args.length}`);
+    const [a, b, c] = args;
+    const x = F(a), y = F(b), z = F(c), r = fmaOf(x, y, z);
+    if (Number.isNaN(r) && !Number.isNaN(x) && !Number.isNaN(y) && !Number.isNaN(z)) raise(T.ValueError, "invalid operation in fma");
+    if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) raise(T.OverflowError, "overflow in fma");
+    return O.mkfloat(r);
+  });
+  m.fma.$argRange = [3, 3]; // (its own check, with CPython's message)
+  m.fma.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "math.fma() takes no keyword arguments") : m.fma(...pos));
   m.nextafter = builtin((x: any, y: any, steps: any) => {
     let n = 1n;
     if (steps !== undefined && steps !== null) {
@@ -2037,13 +2129,16 @@ export const cFunctions = new WeakMap<object, Set<number>>();
 // frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
 // Python function of functools, singledispatch's wrapper, whose frame CPython has)
 export const cHelperModules = new WeakSet<object>();
+// (the wrappers of Python functions that NumPy has no frame for, lib/numpy's _keeps_matrix: only their own frame is
+// skipped, not those of the function they call)
+export const wrapperFunctions = new WeakMap<object, Set<number>>();
 export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
-function standsForC(f: any, helpers = false): void {
+function standsForC(f: any, helpers = false, table = cFunctions): void {
   if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
   const ns = ownNamespace(f.$globals);
   if (helpers) cHelperModules.add(ns);
-  let lines = cFunctions.get(ns);
-  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  let lines = table.get(ns);
+  if (lines === undefined) table.set(ns, (lines = new Set()));
   lines.add(f.$line);
 }
 // (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
@@ -2187,9 +2282,11 @@ newBuiltinModule("_pyjs_types", (m) => {
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
   // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
-  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it;
+  // helpers=None: a wrapper, only its own frame skipped)
   m.stands_for_c = builtin((f: any, helpers: any = false) => {
-    standsForC(f, helpers === true);
+    if (helpers === null) standsForC(f, false, wrapperFunctions);
+    else standsForC(f, helpers === true);
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
@@ -2332,9 +2429,12 @@ export class MT {
   }
   seed(x: any) {
     let v: bigint;
+    // (an int subclass, an IntEnum's member say, is its own value, as CPython's PyLong_Check: not its hash, which is
+    // another number below 0 and from 2^61 - 1 up; NumPy's integers and bools, ints only here, are hashed as there)
+    if (isinstance(x, T.int) && lookupType(typeOf(x), "_pyjs_numpy_scalar") !== true) x = O.index(x);
     // seed(None): 256 bits of os.urandom, as CPython (it was the clock)
     if (x === null || x === undefined) v = [...(require("crypto").randomBytes(32) as Uint8Array)].reduce((a, b) => (a << 8n) | BigInt(b), 0n);
-    else if (O.isPyInt(x)) v = BigInt(typeof x === "boolean" ? +x : x);
+    else if (O.isPyInt(x)) v = BigInt(x);
     // (anything else, a float say: its hash cast to unsigned, as CPython's random_seed; the exact hash, never a
     // double's rounding of it: hash(1.5) is 2^60 + 1)
     else v = BigInt.asUintN(64, BigInt(O.hashExact(x)));
@@ -2369,29 +2469,82 @@ export class MT {
   }
 }
 
+// _random.Random's instances: the generator behind a `$` name, so an attribute a subclass's instance sets (`mt`,
+// `random`) is the instance's own, never the runtime's.
+export class PyRandom {
+  // (a class over it adds no JS layout: bases together, and __class__ assignment; object.ts's objectType)
+  static $joins = true;
+  $g = new MT();
+}
 newBuiltinModule("_random", (m) => {
-  const RandomType = Ty.builtinTypeFor("Random", MT, "_random", (x: any = undefined) => {
-    const r = new MT();
-    r.seed(x === undefined ? null : x);
+  // (random_seed's argument: one, positional; none is None)
+  const seed = (r: PyRandom, what: string, args: any[]): null => {
+    if (args.length > 1) raise(T.TypeError, `${what} expected at most 1 argument, got ${args.length}`);
+    r.$g.seed(args.length ? args[0] : null);
+    return null;
+  };
+  // (made with an all-zero state, then seeded by __init__, as CPython's PyType_GenericNew and random_init: a subclass
+  // whose __init__ never seeds draws zeros, as there. One word of the zeroed state is index 0, not "never seeded")
+  const make = (cls: any): PyRandom => {
+    const r = new PyRandom();
+    r.$g.mti = 0;
+    if (cls !== RandomType) Object.setPrototypeOf(r, cls.$ctor!.prototype);
+    return r;
+  };
+  const RandomType = Ty.builtinTypeFor("Random", PyRandom, "_random", (...args: any[]) => {
+    const r = make(RandomType);
+    seed(r, "Random", args);
     return r;
   });
-  Ty.method(RandomType, "seed", (r: MT, x: any = null) => (r.seed(x), null));
-  Ty.method(RandomType, "random", (r: MT) => O.mkfloat(r.random()));
+  (RandomType as any).$tpName = "_random.Random";
+  Ty.subclassable(RandomType, PyRandom);
+  Ty.allocator(RandomType, (cls: any, ..._args: any[]) => make(cls), (pos) => make(pos[0]));
+  const noKeywords = (names: string[]) => {
+    if (names.length) raise(T.TypeError, "Random() takes no keyword arguments");
+  };
+  (RandomType as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), RandomType(...pos));
+  // (the methods' own help, CPython's __doc__ and __text_signature__)
+  const documented = (f: any, signature: string, doc: string) => ((f.__text_signature__ = signature), (f.__doc__ = doc), f);
+  const init = Ty.method(RandomType, "__init__", (r: PyRandom, ...args: any[]) => seed(r, "Random", args));
+  (init as any).$kw = (pos: any[], names: string[], _values: any[]) => (noKeywords(names), init(...pos));
+  documented(Ty.method(RandomType, "seed", (r: PyRandom, ...args: any[]) => seed(r, "seed", args)), "($self, n=None, /)",
+    "seed([n]) -> None.\n\nDefaults to use urandom and falls back to a combination\nof the current time and the process identifier.");
+  // (a wrong count named as CPython's METH_O and METH_NOARGS do, "Random.random() takes no arguments")
+  const counted = (name: string, signature: string, doc: string, f: any) => documented(Ty.method(RandomType, name, f, null, undefined, `Random.${name}`), signature, doc);
+  counted("random", "($self, /)", "random() -> x in the interval [0, 1).", (r: PyRandom) => O.mkfloat(r.$g.random()));
   // (k an index, as CPython's uint64_t argument: a float or a str a TypeError, a negative one or one past 64 bits a
   // ValueError or OverflowError in its words; a large one a MemoryError, getrandbits's admission)
-  Ty.method(RandomType, "getrandbits", (r: MT, k: any) => {
+  counted("getrandbits", "($self, k, /)", "getrandbits(k) -> x.  Generates an int with k random bits.", (r: PyRandom, k: any) => {
     const i = O.index(k);
     if (i < 0) raise(T.ValueError, "Cannot convert negative int");
     if (BigInt(i) >= 1n << 64n) raise(T.OverflowError, "Python int too large for C uint64_t");
-    return r.getrandbits(Number(i), String(i));
+    return r.$g.getrandbits(Number(i), String(i));
   });
-  Ty.method(RandomType, "getstate", (r: MT) => tuple([3, tuple([...r.mt, r.mti]), null]));
-  Ty.method(RandomType, "setstate", (r: MT, st: any) => {
-    const inner = O.toArray(st[1]);
-    r.mt = Uint32Array.from(inner.slice(0, 624).map(Number));
-    r.mti = Number(inner[624]);
+  // (random_getstate and random_setstate: a flat tuple of the 624 words and the index, checked whole before any of the
+  // state changes; a word is a C unsigned long, its low 32 bits kept)
+  counted("getstate", "($self, /)", "getstate() -> tuple containing the current state.", (r: PyRandom) => tuple([...r.$g.mt, r.$g.mti]));
+  counted("setstate", "($self, state, /)", "setstate(state) -> None.  Restores generator state.", (r: PyRandom, st: any) => {
+    if (!isinstance(st, T.tuple)) raise(T.TypeError, "state vector must be a tuple");
+    if (st.length !== 625) raise(T.ValueError, "state vector is the wrong size");
+    const mt = new Uint32Array(624);
+    for (let i = 0; i < 624; i++) {
+      const x = unbox(st[i]);
+      // (a NumPy integer, an int only here, is refused as there)
+      if (!O.isPyInt(x) || lookupType(typeOf(st[i]), "_pyjs_numpy_scalar") === true) raise(T.TypeError, "an integer is required");
+      const w = BigInt(x);
+      if (w < 0n) raise(T.OverflowError, "can't convert negative value to unsigned int");
+      if (w >= 1n << 64n) raise(T.OverflowError, "Python int too large to convert to C unsigned long");
+      mt[i] = Number(w & 0xffffffffn);
+    }
+    const at = BigInt(O.index(st[624]));
+    if (at >= 1n << 63n || at < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C long");
+    if (at < 0n || at > 624n) raise(T.ValueError, "invalid state");
+    r.$g.mt = mt;
+    r.$g.mti = Number(at);
     return null;
   });
+  RandomType.$dict.set("__doc__", "Random() -> create a random number generator with its own internal state.");
+  m.__doc__ = "Module implements the Mersenne Twister random number generator.";
   m.Random = RandomType;
 });
 
@@ -2484,7 +2637,16 @@ newBuiltinModule("gc", (m) => {
 let virtualCwd: string | null = null;
 const cwd = (): string => virtualCwd ?? process.cwd();
 const atCwd = (p: any): any => (virtualCwd !== null && typeof p === "string" && !p.startsWith("/") ? (p === "." || p === "" ? virtualCwd : virtualCwd.replace(/\/$/, "") + "/" + p) : p);
-const at = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+const pathAt = (p: any): any => (confineRoots === null ? atCwd(p) : confined(atCwd(p)));
+// (a name that isn't UTF-8, its odd bytes as os.fsdecode's surrogates: the bytes themselves, which node would write as
+// U+FFFD, one file for all such names. A browser's names are strings)
+const ODD_NAME = /[\udc80-\udcff]/u;
+const at = (p: any): any => {
+  const q = pathAt(p);
+  if (typeof q !== "string" || !ODD_NAME.test(q) || typeof require("fs").seekFd === "function") return q;
+  const B = (globalThis as any).Buffer;
+  return B.concat(q.split(/([\udc80-\udcff]+)/u).map((t: string, i: number) => (i % 2 ? B.from([...t].map((c) => c.charCodeAt(0) - 0xdc00)) : B.from(t))));
+};
 
 // ------------------------------------------------------------------ confinement (`notebook run --confine`)
 // A run confined to its roots (an agent's Delegate task: its work folder and its run's temporary folder).  Every path
@@ -2573,13 +2735,13 @@ export function confinedPath(roots: string[], base: string, p: string): string {
   return inRoot(end) ? end : refuse(p);
 }
 // (open(F, M).write(S)'s native step, file-once.ts, opens the path _fs would)
-export const hostPath = (p: string): string => at(p);
+export const hostPath = (p: string): any => at(p);
 // (a path as this working directory resolves it: the importer's too,
 // compile.ts, so that sys.path's relative entries follow os.chdir)
-export const cwdPath = (p: string): string => at(p);
+export const cwdPath = (p: string): string => pathAt(p);
 function chdir(p: string) {
   try {
-    process.chdir(at(p));
+    process.chdir(pathAt(p));
     if (virtualCwd !== null) virtualCwd = process.cwd();
   } catch (e: any) {
     if (e?.code !== "ERR_WORKER_UNSUPPORTED_OPERATION") throw e;
@@ -2625,11 +2787,323 @@ export const oserr = (e: any, path: string): never => {
   throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, e.code === "ENOENT" ? "No such file or directory" : STRERROR[e.code] ?? String(e.message), path]));
 };
 
+// (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes at the
+// position, an O_APPEND descriptor's writes at the end, as the kernel puts them: os.open's, and open()'s of one of them)
+interface FdPos { pos: number; append: boolean }
+const cliPos = new Map<number, FdPos>();
+
+// open()'s files that can write (lib/_pyjs_open.py's FileIO): each holds a descriptor from its open to its close, or
+// until it is collected, as CPython's do, so a rename, a removal or a change of permissions leaves it its file (#14444).
+// A program that drops thousands of them before any is collected would run out of descriptors: past HELD_MAX, the one used
+// longest ago is closed while its path still names its file, and opened again at its next use
+interface HeldFile {
+  fd: number;
+  path: any;
+  flags: number;
+  key: [number, number, number] | null; // (device, inode, permissions; null for what isn't a regular file)
+  at: FdPos | null; // (null: a stream, no position)
+  seq: boolean; // (a descriptor another program or the host opened: its position is the kernel's until a seek)
+  lent: boolean;
+  owner: WeakRef<any>;
+  own: boolean; // (collected unclosed, it closes its descriptor: false with closefd=False, and once that is closed)
+}
+// (below the 1024 a system usually gives a program; Node raises its own to the most allowed)
+const HELD_MAX = 800;
+const heldFiles = new Map<number, HeldFile>();
+const heldOpen = new Set<number>(); // (the handles with a descriptor that may be closed and opened again, by last use)
+let nextHeld = 1;
+const heldLent = new Set<HeldFile>(); // (the files on a descriptor the program gave)
+// (nothing is raised here, between cells: no code asked for it)
+const heldGone = new FinalizationRegistry<number>((h) => { try { letGo(h, heldFiles.get(h)?.own ?? false); } catch {} });
+// (descriptor fd is closed: a file still on it closes nothing when it is collected, as the number may be another file's by
+// then)
+function fdGone(fd: number): void {
+  for (const f of heldLent) if (f.fd === fd) f.own = false;
+}
+function letGo(h: number, close: boolean): any {
+  const f = heldFiles.get(h);
+  heldFiles.delete(h);
+  heldOpen.delete(h);
+  if (f !== undefined) heldLent.delete(f);
+  if (f === undefined || f.fd < 0 || (f.lent && !close)) return null;
+  if (f.lent) fdGone(f.fd);
+  cliPos.delete(f.fd);
+  checkedFds.delete(f.fd);
+  require("fs").closeSync(f.fd);
+  return null;
+}
+// (lib/_pyjs_open.py's _waiting: writes what waits in a file's buffers, before its descriptor is put away and its path may
+// come to name another file or none)
+let heldWaiting: any = null;
+// (lib/_pyjs_open.py's _touching: os cuts a file that a program's unclosed files may have written, as CPython's reference
+// counting has closed the dropped ones by then: (its (device, inode), None before and the size it is cut to after, the
+// descriptor given, null for os.open's O_TRUNC). What was cut and not told would be written again when the program ends)
+let heldTouching: any = null;
+function touching<R>(st: any, fd: number | null, size: number, f: () => R): R {
+  const key = heldTouching !== null && st?.isFile() ? tuple([st.dev, st.ino]) : null;
+  if (key !== null && fd !== null) callObj(heldTouching, [key, null, fd]);
+  const r = f();
+  if (key !== null) callObj(heldTouching, [key, size, fd]);
+  return r;
+}
+function lendDescriptors(most: number): void {
+  const fs = require("fs");
+  for (const h of heldOpen) {
+    if (heldOpen.size <= most) return;
+    const f = heldFiles.get(h)!;
+    heldOpen.delete(h);
+    let st: any;
+    try {
+      const o = f.owner.deref();
+      if (o !== undefined && heldWaiting !== null) callObj(heldWaiting, [o]);
+      st = fs.statSync(f.path);
+    } catch { continue; } // (no name for it now, or its bytes can't be written: kept open)
+    if (st.dev !== f.key![0] || st.ino !== f.key![1] || st.mode !== f.key![2]) continue;
+    fs.closeSync(f.fd);
+    f.fd = -1;
+  }
+}
+function openHeld(path: any, flags: number): number {
+  const fs = require("fs");
+  if (heldOpen.size >= HELD_MAX) lendDescriptors(HELD_MAX - 1);
+  try {
+    return fs.openSync(path, flags, 0o666);
+  } catch (e: any) {
+    if ((e?.code !== "EMFILE" && e?.code !== "ENFILE") || heldOpen.size === 0) throw e;
+    lendDescriptors(heldOpen.size >> 1);
+    return fs.openSync(path, flags, 0o666);
+  }
+}
+function heldFile(h: any): HeldFile {
+  const n = Number(h), f = heldFiles.get(n);
+  if (f === undefined) throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+  if (f.fd < 0) {
+    const fs = require("fs"), c = fs.constants;
+    const fd = openHeld(f.path, f.flags & ~(c.O_CREAT | c.O_EXCL | c.O_TRUNC));
+    const st = fs.fstatSync(fd);
+    if (st.dev !== f.key![0] || st.ino !== f.key![1]) {
+      fs.closeSync(fd);
+      throw Object.assign(new Error("EBADF"), { code: "EBADF", errno: -9 });
+    }
+    f.fd = fd;
+    heldOpen.add(n);
+  } else if (heldOpen.size > HELD_MAX / 2 && heldOpen.delete(n)) heldOpen.add(n);
+  return f;
+}
+// (a failed read or write of an open file: no name in it, as CPython's)
+const fderr = (e: any): never => {
+  if (e?.$cls !== undefined) throw e;
+  if (e?.memory) raise(T.MemoryError);
+  if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0]]));
+  if (e?.code === undefined || e.errno === undefined) throw e;
+  throw markRaised(callObj(e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : T.OSError, [-e.errno, STRERROR[e.code] ?? String(e.message)]));
+};
+
 newBuiltinModule("_fs", (m) => {
   const fs = require("fs");
+  const shim = typeof fs.seekFd === "function";
+  // (the file a path names, (device, inode), or None)
+  fn(m, "ident", (path: any) => {
+    try {
+      const st = fs.statSync(at(typeof path === "string" ? path : unbox(path)));
+      return tuple([st.dev, st.ino]);
+    } catch (e: any) {
+      if (e?.$cls !== undefined) throw e;
+      return null;
+    }
+  });
+  // (s's size in UTF-8; -1 when a lone surrogate leaves it none)
+  fn(m, "utf8_size", (s: string) => {
+    let n = s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) continue;
+      if (c < 0x800) n += 1;
+      else if (c < 0xd800 || c > 0xdfff) n += 2;
+      else if (c < 0xdc00 && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) (n += 2), i++;
+      else return -1;
+    }
+    return n;
+  });
+  const op = (name: string, f: (h: HeldFile, ...a: any[]) => any) =>
+    fn(m, name, (h: any, ...a: any[]) => {
+      try {
+        return f(heldFile(h), ...a);
+      } catch (e: any) {
+        return fderr(e);
+      }
+    });
+  // (file opened as mode says, owner the Python file that has it, own whether it closes a descriptor given to it: its handle, whether it seeks, whether it is a terminal,
+  // and its (device, inode), None for what isn't a regular file)
+  fn(m, "hold", (file: any, mode: string, owner: any, own: any) => {
+    if (isinstance(file, T.str)) file = unbox(file);
+    const lent = typeof file !== "string";
+    try {
+      const up = mode.includes("+"), k = mode.includes("r") ? "r" : mode.includes("w") ? "w" : mode.includes("a") ? "a" : "x";
+      // (the browser's takes Linux's numbers)
+      const c = shim ? { O_RDONLY: 0, O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128, O_TRUNC: 512, O_APPEND: 1024 } : fs.constants;
+      const flags = (up ? c.O_RDWR : k === "r" ? c.O_RDONLY : c.O_WRONLY) | (k === "r" ? 0 : c.O_CREAT | (k === "w" ? c.O_TRUNC : k === "a" ? c.O_APPEND : c.O_EXCL));
+      const p = at(lent ? Number(O.index(file)) : file), B = (globalThis as any).Buffer;
+      // (the path as the program wrote it, from the current folder: "link/../f" is the system's to follow, and "f/" to
+      // refuse. A browser's has no links)
+      const path = lent ? null : typeof p !== "string" ? (p[0] === 47 ? p : B.concat([B.from(cwd() + "/"), p])) : p.startsWith("/") || p === "" ? p : cwd() + "/" + p;
+      if (shim && !lent && fs.existsSync(path) && fs.statSync(path).isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+      // (opening to append or to update changes nothing yet, so a browser's file the document may not change is refused
+      // here, as CPython's open is, not at a write that a dropped file never makes)
+      if (shim && !lent && (k === "a" || (k === "r" && up)) && fs.existsSync(path)) fs.accessSync(path, 2);
+      // (opened to update and not there: what the notebook waits for, as a read of a missing file is, fs.ts's readData)
+      if (shim && !lent && k === "r" && !fs.existsSync(path)) fs.existsRead(path);
+      const fd: number = lent ? p : openHeld(path, flags);
+      if (shim && !lent) fs.holdFd(fd);
+      let st: any = null;
+      try { st = fs.fstatSync(fd); } catch (e: any) {
+        if (!shim || fd > 2) throw e; // (the page's standard streams have no stat)
+      }
+      // (a folder's descriptor is no file: the error names what open() was given, and closes nothing)
+      if (lent && st !== null && st.isDirectory()) throw markRaised(callObj(T.IsADirectoryError, [21, "Is a directory", getattr(owner, "name")]));
+      // (an os.open descriptor becomes a file's: as those opened here)
+      if (shim && lent && st !== null && fd > 2) fs.holdFd(fd);
+      const file1 = st !== null && st.isFile(), chr = st !== null && !!st.isCharacterDevice?.();
+      const tty = chr && isatty(fd);
+      const known = lent ? cliPos.get(fd) : undefined;
+      // (opened to append, a descriptor starts at the end, whether its own writes append or not)
+      if (known !== undefined && k === "a" && file1) known.pos = st.size;
+      const h = nextHeld++;
+      heldFiles.set(h, {
+        fd, path, flags, lent, owner: new WeakRef(owner), own: O.truth(own), key: file1 ? [st.dev, st.ino, st.mode] : null, seq: lent && known === undefined,
+        at: file1 || (chr && !tty) ? known ?? { pos: k === "a" || (lent && !shim) ? st.size : 0, append: k === "a" } : null,
+      });
+      if (file1 && !lent && !shim) heldOpen.add(h);
+      heldGone.register(owner, h, owner);
+      const f = heldFiles.get(h)!;
+      if (lent) heldLent.add(f);
+      if (shim && f.at !== null && k === "a") fs.seekFd(fd, 0, 2);
+      return tuple([h, f.at !== null, tty, file1 ? tuple([st.dev, st.ino]) : null]);
+    } catch (e: any) {
+      return lent ? fderr(e) : oserr(e, file);
+    }
+  });
+  fn(m, "on_put_away", (f: any) => {
+    heldWaiting = f;
+    return null;
+  });
+  fn(m, "on_touch", (f: any) => {
+    heldTouching = f;
+    return null;
+  });
+  // (a standard stream that is a file, read whole by open(0): closed; a page's stays)
+  fn(m, "close_standard", (fd: any) => {
+    if (shim) return null;
+    try {
+      fdGone(fd);
+      fs.closeSync(fd);
+    } catch (e: any) {
+      return fderr(e);
+    }
+    return null;
+  });
+  fn(m, "unhold", (h: any, close: any) => {
+    try {
+      return letGo(Number(h), O.truth(close));
+    } catch (e: any) {
+      return fderr(e);
+    }
+  });
+  // (its descriptor's number, asked for: the program's to use from now on, so it is never put away, and os's calls on it
+  // share this file's position; as a descriptor the program gave, it is not closed again once the program has closed it)
+  fn(m, "hfileno", (h: any) => {
+    try {
+      const f = heldFile(h);
+      heldOpen.delete(Number(h));
+      f.lent = true;
+      heldLent.add(f);
+      if (!shim) {
+        checkedFds.add(f.fd);
+        if (f.at !== null && !f.seq) cliPos.set(f.fd, f.at);
+      }
+      return f.fd;
+    } catch (e: any) {
+      return fderr(e);
+    }
+  });
+  // (all of b at pos, or at the file's position; how much was written: less than all only when the rest failed)
+  const put = (f: HeldFile, b: Uint8Array, pos: number | null): number => {
+    let k = 0;
+    while (k < b.length) {
+      try {
+        const n = fs.writeSync(f.fd, b, k, b.length - k, pos === null ? null : pos + k);
+        if (!(n > 0)) throw Object.assign(new Error("EIO"), { code: "EIO", errno: -5 });
+        k += n;
+      } catch (e: any) {
+        // (a pipe or a terminal that is full, its descriptor non-blocking: waited for, as a blocking one is)
+        if (e?.code === "EAGAIN" && f.at === null) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2);
+        else if (k > 0) return k;
+        else throw e;
+      }
+    }
+    return k;
+  };
+  op("hwrite", (f, data: any) => {
+    const b = O.bufferOf(data)!, c = f.at;
+    // (no bytes: an appender's position stays too)
+    if (b.length === 0) return 0;
+    if (shim) return fs.writeSync(f.fd, b), b.length;
+    const n = put(f, b, c === null || c.append || f.seq ? null : c.pos);
+    if (c !== null) c.pos = c.append ? fs.fstatSync(f.fd).size : f.key === null ? 0 : c.pos + n;
+    return n;
+  });
+  // (data at pos, the file's position as it was)
+  op("hput", (f, data: any, pos: any) => {
+    const b = O.bufferOf(data)!, o = Number(pos);
+    if (shim) {
+      const was = fs.seekFd(f.fd, 0, 1);
+      fs.seekFd(f.fd, o, 0);
+      try { fs.writeSync(f.fd, b); } finally { fs.seekFd(f.fd, was, 0); }
+    } else put(f, b, o);
+    return null;
+  });
+  // (at most n bytes from the position, -1: all that are left)
+  op("hread", (f, n: any) => {
+    const c = f.at, size = fs.fstatSync(f.fd).size, want = Number(n);
+    const pos = shim ? fs.seekFd(f.fd, 0, 1) : c === null ? 0 : c.pos;
+    // (a file of size 0 may still have bytes, as /proc's do)
+    const most = want < 0 || want > size - pos ? Math.max(size - pos, want < 0 ? 4096 : Math.min(want, 4096)) : want;
+    if (shim) return new PyBytes(fs.readFd(f.fd, most));
+    const buf = new Uint8Array(most);
+    const got = fs.readSync(f.fd, buf, 0, most, c === null || f.seq ? null : c.pos);
+    if (c !== null && f.key !== null) c.pos += got;
+    return new PyBytes(got === most ? buf : buf.slice(0, got));
+  });
+  op("hseek", (f, off: any, whence: any) => {
+    if (f.at === null) throw Object.assign(new Error("ESPIPE"), { code: "ESPIPE", errno: -29 });
+    const o = Number(off), w = Number(whence), c = f.at;
+    if (w !== 0 && w !== 1 && w !== 2) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    // (the program may have closed its descriptor)
+    if (f.lent && !shim) fs.fstatSync(f.fd);
+    if (shim) return fs.seekFd(f.fd, o, w);
+    if (f.key === null) return 0; // (a device, always at 0)
+    if (w === 1 && o === 0) return c.pos;
+    const to = o + (w === 0 ? 0 : w === 1 ? c.pos : fs.fstatSync(f.fd).size);
+    if (to < 0 || !Number.isSafeInteger(to)) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    f.seq = false;
+    return (c.pos = to);
+  });
+  op("htruncate", (f, size: any) => {
+    const n = Number(size);
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    fs.ftruncateSync(f.fd, n);
+    return null;
+  });
+  // (what tells that the file has been written since: its size and time of change. now: as the page has it, in a
+  // workspace)
+  op("stamp", (f, now: any = false) => {
+    if (shim) return fs.stampFd(f.fd, O.truth(now));
+    const st = fs.fstatSync(f.fd, { bigint: true });
+    return `${st.size}:${st.mtimeNs}`;
+  });
   fn(m, "read", (path: string) => {
     try {
-      return new PyBytes(new Uint8Array(fs.readFileSync(at(path))));
+      return new PyBytes(new Uint8Array((fs.readData ?? fs.readFileSync)(at(path))));
     } catch (e: any) {
       return oserr(e, path);
     }
@@ -2717,7 +3191,10 @@ newBuiltinModule("_fs", (m) => {
       if (k > 0 && !O.truth(close)) lentFds.set(f, k);
       else lentFds.delete(f);
     }
-    if (O.truth(close)) try { fs.closeSync(f); } catch {}
+    if (O.truth(close)) {
+      fdGone(f);
+      try { fs.closeSync(f); } catch {}
+    }
     return null;
   });
   fn(m, "write", (path: string, data: any, append: any) => {
@@ -2730,6 +3207,12 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
+  // (importlib.reload's source, about to run in a module's namespace: as an import's, loader.admit may refuse it. Its
+  // bytes are read as an import reads them, so both name a source alike)
+  fn(m, "admit_module", (name: any, path: any, source: PyBytes) => {
+    loader.admit?.(String(name), require("path").resolve(String(at(path))), readSource(source.a.subarray(0, source.n), path, "string"));
+    return null;
+  });
   // Denied by a sandbox counts as absent, as os.path.exists does for EACCES.
   const quiet = (f: () => boolean) => {
     try {
@@ -2740,7 +3223,7 @@ newBuiltinModule("_fs", (m) => {
       return false;
     }
   };
-  fn(m, "exists", (path: string) => quiet(() => fs.existsSync(at(path))));
+  fn(m, "exists", (path: string) => quiet(() => (fs.existsRead ?? fs.existsSync)(at(path))));
   // (open()'s "a": whether an existing file may be written, before its first flush writes it; one not there yet is
   // made at that flush, its error raised there)
   fn(m, "may_append", (path: string) => {
@@ -2751,7 +3234,7 @@ newBuiltinModule("_fs", (m) => {
     }
     return null;
   });
-  fn(m, "isdir", (path: string) => quiet(() => fs.existsSync(at(path)) && fs.statSync(at(path)).isDirectory()));
+  fn(m, "isdir", (path: string) => quiet(() => fs.statSync(at(path)).isDirectory()));
   // (CPython's path_converter, for os.path (lib/posixpath.py): a path argument
   // of stat ("stat", allowFd), lstat ("lstat"), or posix._path_normpath and
   // _path_splitroot_ex (not strict). In its order: a str or bytes, a
@@ -2892,19 +3375,20 @@ newBuiltinModule("posix", (m) => {
 newBuiltinModule("os", (m) => {
   const fs = require("fs");
   const nodeOs = require("os");
-  const oserr = (e: any, path: any): never => {
+  // (to: the second path, os.rename's and os.replace's, "'a' -> 'b'")
+  const oserr = (e: any, path: any, to?: any): never => {
     // (an exception the file system raised as Python's own, a Stop's KeyboardInterrupt in a Terminal command: as it is)
     if (e?.$cls !== undefined) throw e;
     if (e?.name === "NotCapable" || e?.name === "PermissionDenied" || e?.code === "ERR_ACCESS_DENIED") throw markRaised(callObj(T.PermissionError, [13, String(e.message).split("\n")[0], path]));
     const cls = e.code === "ENOENT" ? T.FileNotFoundError : e.code === "EEXIST" ? T.FileExistsError : e.code === "EACCES" || e.code === "EPERM" ? T.PermissionError : e.code === "EISDIR" ? T.IsADirectoryError : e.code === "ENOTDIR" ? T.NotADirectoryError ?? T.OSError : T.OSError;
-    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path]));
+    throw markRaised(callObj(cls, [e.errno ? -e.errno : 0, STRERROR[e.code] ?? String(e.message).replace(/^[A-Z]+: /, "").replace(/, .*$/, ""), path, ...(to === undefined ? [] : [null, to])]));
   };
   const wrap = (name: string, f: (...a: any[]) => any) =>
     fn(m, name, (...a: any[]) => {
       try {
         return f(...a);
       } catch (e: any) {
-        if (e && e.code && e.errno !== undefined) return oserr(e, a[0]);
+        if (e && e.code && e.errno !== undefined) return oserr(e, a[0], name === "rename" || name === "replace" ? a[1] : undefined);
         throw e;
       }
     });
@@ -2932,18 +3416,43 @@ newBuiltinModule("os", (m) => {
     const r = m.fspath(p);
     return isinstance(r, T.bytes) ? callObj(getattr(r, "decode"), ["utf-8", "surrogateescape"]) : String(unbox(r));
   };
+  const shimFs = typeof fs.seekFd === "function";
+  const noDirFd = (dir_fd: any) => {
+    if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
+  };
   wrap("getcwd", () => cwd());
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
-    const names: string[] = fs.readdirSync(at(pathStr(p === null ? "." : p)));
+    const dir = at(pathStr(p === null ? "." : p));
+    let names: string[] = fs.readdirSync(dir);
+    // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
+    if (!shimFs && names.some((n) => n.includes("\ufffd"))) {
+      names = fs.readdirSync(dir, "buffer").map((b: Uint8Array) => callObj(getattr(new PyBytes(new Uint8Array(b)), "decode"), ["utf-8", "surrogateescape"]));
+    }
     // (a bytes path lists bytes names, as CPython's)
     return p !== null && isinstance(m.fspath(p), T.bytes) ? names.map((n) => callObj(getattr(n, "encode"), ["utf-8", "surrogateescape"])) : names;
   });
-  wrap("mkdir", (p: any, _mode: any = 0o777) => (fs.mkdirSync(at(pathStr(p))), null));
-  wrap("makedirs", (p: any, _mode: any = 0o777, exist_ok: any = false) => {
-    const q = at(pathStr(p));
-    if (fs.existsSync(q) && !O.truth(exist_ok)) fs.mkdirSync(q);
-    fs.mkdirSync(q, { recursive: true });
+  wrap("mkdir", (p: any, mode: any = 0o777, dir_fd: any = null) => {
+    noDirFd(dir_fd);
+    const q = pathStr(p), md = cInt(mode);
+    fs.mkdirSync(at(q), { mode: md });
+    return null;
+  });
+  m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };
+  // (mode is the last folder's, those above it as mkdir makes them: two steps in the CLI, whose recursive one gives it to
+  // all. A browser's gives it to the last one only, and must be asked once: whether a document may make a folder is asked
+  // for the one it names, never for those above it, which it may not be allowed to change)
+  wrap("makedirs", (p: any, mode: any = 0o777, exist_ok: any = false) => {
+    const q = at(pathStr(p)), md = cInt(mode);
+    const last = typeof q === "string" ? /^(.*?)\/+([^/]+)\/*$/.exec(q) : null;
+    if (fs.existsSync(q)) {
+      if (!O.truth(exist_ok)) fs.mkdirSync(q);
+    } else if (!shimFs && last !== null && last[2] !== "." && last[2] !== "..") {
+      if (last[1] !== "") fs.mkdirSync(last[1], { recursive: true });
+      fs.mkdirSync(q, { mode: md });
+      return null;
+    }
+    fs.mkdirSync(q, { recursive: true, mode: md });
     return null;
   });
   m.makedirs.$sig = { args: ["name", "mode", "exist_ok"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
@@ -2998,14 +3507,21 @@ newBuiltinModule("os", (m) => {
   });
   // (P3b-2, the design note the correctness and hardening reviews cleared: file descriptors, chmod, utime, access and the terminal's size,
   // which shutil needs. In the browser worker they are web/shims/fs.ts's own (its descriptor table, its live write
-  // checks, metadata kept for the session only); in the CLI, node's on the host's files. No call takes a descriptor in
-  // place of a path, or dir_fd: supports_fd and supports_dir_fd are empty, as on a platform without them)
-  m.supports_fd = callObj(T.set, [[]]);
+  // checks, metadata kept for the session only); in the CLI, node's on the host's files. Only truncate takes a descriptor in
+  // place of a path, and none dir_fd: supports_dir_fd is empty, as on a platform without it)
+  // (made at its first read, as supports_follow_symlinks)
+  const settleFd = (value: any) => Object.defineProperty(m, "supports_fd", { value, writable: true, enumerable: true, configurable: true });
+  Object.defineProperty(m, "supports_fd", {
+    enumerable: true,
+    configurable: true,
+    get: () => {
+      const v = callObj(T.set, [[m.truncate]]);
+      settleFd(v);
+      return v;
+    },
+    set: settleFd,
+  });
   m.supports_dir_fd = callObj(T.set, [[]]);
-  const shimFs = typeof fs.seekFd === "function";
-  const noDirFd = (dir_fd: any) => {
-    if (dir_fd !== null) raise(T.NotImplementedError, "dir_fd unavailable on this platform");
-  };
   // (an operation the browser's file system doesn't do: NotImplementedError, raised before any effect)
   const fdCall = <R>(f: () => R): R => {
     try {
@@ -3040,21 +3556,20 @@ newBuiltinModule("os", (m) => {
     if (i > 9223372036854775807n || i < -9223372036854775808n) raise(T.OverflowError, `Python int too large to convert to C ${c}`);
     return i;
   };
-  // (the CLI's descriptors are the host's; their positions are kept here, as node has no lseek: reads and writes
-  // at the position, an O_APPEND descriptor's writes at the end, as the kernel puts them)
-  const cliPos = new Map<number, { pos: number; append: boolean }>();
   wrap("open", (p: any, flags: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), fl = cInt(flags), md = cInt(mode);
+    let was: any = null;
+    if (heldTouching !== null && (fl & 512) !== 0) try { was = fs.statSync(at(q)); } catch {}
     if (shimFs) {
       try {
-        return fs.openSync(at(q), fl, md);
+        return touching(was, null, 0, () => fs.openSync(at(q), fl, md));
       } catch (e: any) {
         if (e?.unsupported) raise(T.NotImplementedError, String(e.message));
         throw e;
       }
     }
-    const fd = fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md);
+    const fd = touching(was, null, 0, () => fs.openSync(at(q), hostOpenFlags(fl, fs.constants), md));
     cliPos.set(fd, { pos: 0, append: (fl & 1024) !== 0 });
     checkedFds.add(fd);
     return fd;
@@ -3063,6 +3578,7 @@ newBuiltinModule("os", (m) => {
   fn(m, "close", (fd: any) => fdCall(() => {
     const n = cInt(fd);
     fs.closeSync(fdOpen(n));
+    fdGone(n);
     cliPos.delete(n);
     checkedFds.delete(n);
     return null;
@@ -3112,6 +3628,97 @@ newBuiltinModule("os", (m) => {
     c.pos = base + off;
     return c.pos;
   }));
+  // (CPython's os.fdopen, Lib/os.py: open() of a descriptor)
+  m.fdopen = builtin((fd: any, ...rest: any[]) => m.fdopen.$kw([fd, ...rest], [], []), "fdopen");
+  m.fdopen.$kw = (pos: any[], names: string[], values: any[]): any => {
+    if (pos.length === 0 && names.includes("fd")) {
+      const i = names.indexOf("fd");
+      pos = [values[i]];
+      names = names.filter((_, k) => k !== i);
+      values = values.filter((_, k) => k !== i);
+    }
+    if (pos.length === 0 || pos[0] === undefined) raise(T.TypeError, "fdopen() missing 1 required positional argument: 'fd'");
+    if (!isinstance(pos[0], T.int)) raise(T.TypeError, `invalid fd type (${callObj(T.str, [typeOf(pos[0])])}, expected integer)`);
+    return callKw(getattr(importModule("_pyjs_open"), "open"), pos, names, values);
+  };
+  // (os's function name with CPython's argument parsing: each of args given once, by place or by name)
+  const clinic = (name: string, args: string[]) => {
+    const f = m[name];
+    const call = (pos: any[], names: string[], values: any[]): any => {
+      const n = pos.length + names.length;
+      if (n > args.length) raise(T.TypeError, `${name}() takes at most ${args.length} argument${args.length === 1 ? "" : "s"} (${n} given)`);
+      const a = args.map((k, i) => {
+        if (i < pos.length) return pos[i];
+        const j = names.indexOf(k);
+        return j >= 0 ? values[j] : raise(T.TypeError, `${name}() missing required argument '${k}' (pos ${i + 1})`);
+      });
+      return f(...a);
+    };
+    fn(m, name, (...a: any[]) => call(a, [], []));
+    m[name].$kw = call;
+    m[name].$argRange = [args.length, args.length];
+  };
+  // (the file cut or extended to n bytes)
+  const cutTo = (f: number, n: number): null => {
+    if (n < 0) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    touching(fs.fstatSync(f), f, n, () => fs.ftruncateSync(f, n));
+    return null;
+  };
+  wrap("truncate", (p: any, length: any) => {
+    // (CPython's path_converter with a descriptor allowed)
+    const isPath = isinstance(p, T.str) || isinstance(p, T.bytes);
+    if (!isPath && getattr(p, "__index__", null) !== null) {
+      const f = BigInt(O.index(p)), n = Number(cWide(length, "long"));
+      if (f > 2147483647n) raise(T.OverflowError, "fd is greater than maximum");
+      if (f < -2147483648n) raise(T.OverflowError, "fd is less than minimum");
+      if (f === -1n) throw markRaised(callObj(T.OSError, [14, "Bad address", p]));
+      return fdCall(() => cutTo(fdOpen(Number(f)), n));
+    }
+    if (!isPath && getattr(p, "__fspath__", null) === null) raise(T.TypeError, `truncate: path should be string, bytes, os.PathLike or integer, not ${typeName(p)}`);
+    const q = pathStr(p), n = Number(cWide(length, "long"));
+    if (q.includes("\0")) raise(T.ValueError, "truncate: embedded null character in path");
+    // (a FIFO's open would wait for its reader: only a regular file can be cut)
+    const st = fs.statSync(at(q));
+    if (st.isDirectory()) throw Object.assign(new Error("EISDIR"), { code: "EISDIR", errno: -21 });
+    if (n < 0 || !st.isFile()) throw Object.assign(new Error("EINVAL"), { code: "EINVAL", errno: -22 });
+    const fd = fs.openSync(at(q), shimFs ? 1 : fs.constants.O_WRONLY | (fs.constants.O_NONBLOCK ?? 0));
+    try {
+      return cutTo(fd, n);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+  clinic("truncate", ["path", "length"]);
+  // (written to the disk itself: a browser's file is written when its write returns)
+  for (const name of ["fsync", "fdatasync"] as const) {
+    const sync = (fd: any) => fdCall(() => {
+      // (CPython's PyObject_AsFileDescriptor)
+      if (!isinstance(fd, T.int)) {
+        const fileno = getattr(fd, "fileno", null);
+        if (fileno === null) raise(T.TypeError, "argument must be an int, or have a fileno() method.");
+        fd = callObj(fileno, []);
+        if (!isinstance(fd, T.int)) raise(T.TypeError, "fileno() returned a non-integer");
+      }
+      const f = cInt(fd);
+      if (f < 0) raise(T.ValueError, `file descriptor cannot be a negative integer (${f})`);
+      fdOpen(f);
+      if (shimFs) fs.fstatSync(f);
+      else fs[`${name}Sync`](f);
+      return null;
+    });
+    fn(m, name, sync);
+    clinic(name, ["fd"]);
+  }
+  fn(m, "ftruncate", (...a: any[]) => {
+    if (a.length !== 2) raise(T.TypeError, `ftruncate expected 2 arguments, got ${a.length}`);
+    return fdCall(() => {
+      const f = cInt(a[0]);
+      const n = Number(cWide(a[1], "long"));
+      return cutTo(fdOpen(f), n);
+    });
+  });
+  m.ftruncate.$argRange = [2, 2];
+  m.ftruncate.$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, "posix.ftruncate() takes no keyword arguments") : m.ftruncate(...pos));
   fn(m, "fstat", (fd: any) => fdCall(() => statResult(fs.fstatSync(fdOpen(cInt(fd))))));
   wrap("chmod", (p: any, mode: any, dir_fd: any = null, _follow_symlinks: any = true) => {
     noDirFd(dir_fd);
@@ -3205,7 +3812,19 @@ newBuiltinModule("os", (m) => {
   m.system.$sig = { args: ["command"], posonly: 0, vararg: null, kwonly: [], kwarg: null };
   fn(m, "getpid", () => process.pid);
   fn(m, "cpu_count", () => nodeOs.cpus().length);
-  fn(m, "urandom", (n: any) => new PyBytes(new Uint8Array(require("crypto").randomBytes(Number(n)))));
+  fn(m, "urandom", (n: any) => {
+    const i = BigInt(O.index(n));
+    if (i >= 1n << 63n || i < -(1n << 63n)) raise(T.OverflowError, "Python int too large to convert to C ssize_t");
+    const size = Number(i);
+    if (size < 0) raise(T.ValueError, "negative argument not allowed");
+    admitHeap(size, `urandom(${i})`);
+    // (in parts: node's randomBytes makes at most 2^31 - 1 at once)
+    const { randomBytes } = require("crypto"), most = 2 ** 26;
+    if (size <= most) return new PyBytes(new Uint8Array(randomBytes(size)));
+    const out = new Uint8Array(size);
+    for (let at = 0; at < size; at += most) out.set(randomBytes(Math.min(most, size - at)), at);
+    return new PyBytes(out);
+  });
   fn(m, "fspath", (p: any) => {
     // (a str or bytes, subclasses included, as it is; a bytearray is neither)
     if (isinstance(p, T.str) || isinstance(p, T.bytes)) return p;

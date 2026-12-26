@@ -891,16 +891,45 @@ const busyOf = async (f) => { try { await f(); return "ok"; } catch (e) { return
 const once = (phase, f) => { let done = false; return async (p, m) => { if (p === phase && !done) { done = true; await f(m); } }; };
 
 async function frozenRevision() {
-  // (r6 §2: a sender path that skipped the pause (a test seam: the intent revision moved during validation): the
-  // publication refuses, the plan dropped, the replay stable, said; nothing visible changed)
-  const { a, o } = await replaySetup([["A", "/a", "/b"], ["B", "/b", "/a"]], ["/a", "/b"]);
+  // (r6 §2: the intent revision moved during validation, as by a look at this device's changes begun before the pause: the
+  // publication refuses, the plan dropped; made again, it completes by itself)
+  const swap = () => replaySetup([["A", "/a", "/b"], ["B", "/b", "/a"]], ["/a", "/b"]);
+  let rev = 1e9, tries = 0;
+  const moved = (w, ns) => new Promise((ok, no) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(rev++, `sync:${ns}:intentRev`); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  {
+    const { a, o } = await swap();
+    const first = once("validate", () => moved(a.w, a.ns)), second = [];
+    W.REPLAY.before = async (p, m) => { if (p === "pass" && m.again) second.push([W.SENDER_HOLD.has(a.ns), m.closure ?? null, m.validation ?? null]); await first(p, m); };
+    let err;
+    try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; }
+    W.REPLAY.before = null;
+    await oneTransactionView(o.w, o.ns, o.gp, [...new Set((await raw(o.w.ws, "syncIndex")).map((r) => r.id))]);
+    check(!err && !(await W.replayOf(a.w, a.ns)) && J(await tree(a.w)) === J(await tree(o.w)), `a changed intent revision at publication, once: planned again, completed, equal to the oracle (${err?.message?.slice(0, 80) ?? "no error"})`);
+    check(second.length > 0 && J(second[0]) === J([true, null, null]), `…the sender paused from the one plan to the next, which begins with nothing read: ${J(second[0])}`);
+    check(!W.SENDER_HOLD.has(a.ns), "…the sender's pause released");
+    a.w.close(); o.w.close();
+  }
+  {
+    // (the time of the plan dropped counts towards the pause)
+    const { a, o } = await swap(), pauseMs = W.D11.pauseMs, first = once("validate", () => moved(a.w, a.ns));
+    let slow = true, err;
+    W.D11.pauseMs = 1000;
+    W.REPLAY.before = first;
+    W.REPLAY.cut = (p) => { if (p !== "validate" || !slow) return; slow = false; for (const t = Date.now(); Date.now() - t < 1100; ); };
+    try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; } finally { W.REPLAY.before = null; W.REPLAY.cut = null; W.D11.pauseMs = pauseMs; }
+    const m = await W.replayOf(a.w, a.ns);
+    check(!slow && err instanceof W.ReplayHalted && /than its pause/.test(m?.failed ?? ""), `a changed intent revision after a validation as long as the pause: stopped, said (${J([slow, m?.failed?.slice(0, 70), m?.times])})`);
+    a.w.close(); o.w.close();
+  }
+  // (…changed every time: the replay stable, said; nothing visible changed)
+  const { a, o } = await swap();
   const before = await tree(a.w);
-  W.REPLAY.before = once("validate", () => new Promise((ok, no) => { const tx = a.w.ws.transaction("meta", "readwrite"); const st = tx.objectStore("meta"); st.put(1e9, `sync:${a.ns}:intentRev`); tx.oncomplete = ok; tx.onerror = () => no(tx.error); }));
+  W.REPLAY.before = async (p) => { if (p === "validate") { tries++; await moved(a.w, a.ns); } };
   let err;
   try { await W.runReplay(a.w, a.ns); } catch (e) { err = e; }
   W.REPLAY.before = null;
   const m = await W.replayOf(a.w, a.ns);
-  check(err instanceof W.ReplayHalted && /inputs change/.test(m?.failed ?? ""), `a changed intent revision at publication: stable failed, said (${J({ err: err?.message?.slice(0, 80), failed: m?.failed?.slice(0, 60) })})`);
+  check(tries === 6 && err instanceof W.ReplayHalted && /inputs change/.test(m?.failed ?? ""), `…changed each time: stable failed after ${tries} plans, said (${J({ err: err?.message?.slice(0, 80), failed: m?.failed?.slice(0, 60) })})`);
   check(J(await tree(a.w)) === J(before) && !(await a.w.rewriteState())?.published, "…nothing visible changed, the plan not published");
   check(!W.SENDER_HOLD.has(a.ns), "…the sender's pause released");
   let again;
@@ -908,9 +937,11 @@ async function frozenRevision() {
   check(again instanceof W.ReplayHalted, "…held: the same page doesn't try again");
   // (a reload tries once more: inputs steady now, it completes)
   W.REPLAY.reload();
-  await W.runReplay(a.w, a.ns);
+  let fresh;
+  W.REPLAY.before = async (p, m) => { if (p === "pass") fresh ??= [m.closure ?? null, m.validation ?? null]; };
+  try { await W.runReplay(a.w, a.ns); } finally { W.REPLAY.before = null; }
   await oneTransactionView(o.w, o.ns, o.gp, [...new Set((await raw(o.w.ws, "syncIndex")).map((r) => r.id))]);
-  check(J(await tree(a.w)) === J(await tree(o.w)), "…a reload: tried once more, completed, equal to the oracle");
+  check(J(await tree(a.w)) === J(await tree(o.w)) && J(fresh) === J([null, null]), `…a reload: tried once more, with nothing of the plans before counted, completed, equal to the oracle (${J(fresh)})`);
   a.w.close(); o.w.close();
 }
 
@@ -1459,6 +1490,33 @@ async function localDuringRebuildView() {
   w.close();
 }
 
+/** A folder with many folders in it, renamed again before its first rename's echo is replayed: where it goes is asked by all that
+ * is in it, and that must not read all of its folders again for each page. */
+async function renamedOnReads(n = 60, d11 = { ...SMALL, planPage: 10 }) {
+  const big = hex(16), rows = [[big, "/mid", "folder"]];
+  for (let i = 0; i < n; i++) { rows.push([hex(16), `/mid/a${i}`, "folder"]); rows.push([hex(16), `/mid/a${i}/in`, "folder"]); }
+  const { w, ns, gp } = await seeded(d11, rows, rows);
+  await w.rename("/mid", "/end");
+  await w.rewriteSettled(60_000);
+  const want = await tree(w), now = Date.now();
+  await new Promise((ok, no) => {
+    const tx = w.ws.transaction(["meta", "entries"], "readwrite");
+    tx.objectStore("meta").put({ gen: gp, rid: "c0ffee01", kind: "debts", ranges: ["/mid"], phase: "pass", start: now, deadline: now + 900_000, times: {} }, W.markerKey(ns));
+    tx.objectStore("entries").put({ path: W.RW, rid: "c0ffee01", kind: "reserved", published: false, rev: 1, n: 0, fails: 0, at: now });
+    tx.oncomplete = ok; tx.onerror = () => no(tx.error);
+  });
+  let lists = 0, pages = 0;
+  const all = IDBIndex.prototype.getAll;
+  IDBIndex.prototype.getAll = function (...x) { if (this.name === "byParent" && this.objectStore.name === "syncIndex") lists++; return all.apply(this, x); };
+  W.REPLAY.before = async () => { pages++; };
+  try { await W.runReplay(w, ns); } finally { IDBIndex.prototype.getAll = all; W.REPLAY.before = null; }
+  const ms = Date.now() - now, folders = 2 * n + 1;
+  check(!(await W.replayOf(w, ns)) && J(await tree(w)) === J(want), `renamed on, ${folders} folders: replayed, all of it still at its last place`);
+  // (its own listing and its destination's, for the pass, the placement, and once more for its own view in each)
+  check(pages > 8 && lists <= 8 * folders, `renamed on, ${folders} folders: its folders read a few times in all, not once a page (${lists} listings, ${pages} pages, ${ms} ms)`);
+  w.close();
+}
+
 export async function run(only = "") {
   const fixtures = { local: () => fixtureLocal(false), "local-wide": () => fixtureLocal(true), confirmed: () => fixtureConfirmed(false), "confirmed-wide": () => fixtureConfirmed(true), forget: () => fixtureConfirmed(false, "forget"), "forget-wide": () => fixtureConfirmed(true, "forget"), flat: fixtureFlat, plan: () => fixtureMaxPlan(false), "plan-wide": () => fixtureMaxPlan(true), "plan-chain": () => fixtureChain(false), "plan-chain-wide": () => fixtureChain(true), "plan-chain-small": () => fixtureChain(true, 5) };
   if (only && !String(only).startsWith("case:")) {
@@ -1471,7 +1529,7 @@ export async function run(only = "") {
   W.configureD11(SMALL);
   // (WIDE=case:<name>,<name>: those cases alone)
   const pick = String(only).startsWith("case:") ? String(only).slice(5).split(",") : null;
-  for (const t of [astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
+  for (const t of [renamedOnReads, astraIndependent, astraNestedSettled, astraParentFile, astraConfirmedParent, astraMappedParent, n8MovesOn, n8Stays, n8StaysY, n8Nfc, n8Folder, n8Planned, n8Unobstructed, n8Vacate, n8Caps, n8CapsNames, n8CapsTx, n8Meter, n8Crashes, n8Legacy, n8EqualDepth, localLarge, localStuckAndReload, localPreflightAbandoned, fenceParticipation, confirmedRename, confirmedHalfMoved, swap, cycle3, nested, deep, direct1, destNested, siblings, mixed, nestedRestoreRename, disjointRestore, writeInRestored, secondRefused, confirmedReload, frozenRevision, fencedAndUnplanned, deadlines, caps, debtsReplayed, capDuringSweeps, stagedIndexed, localTakeover, persistentFailure, forgetPlain, forgetMovedOut, forgetMovedBetweenPages, forgetProducerComplete, localDuringRebuildView]) {
     if (pick && !pick.includes(t.name)) continue;
     // (each case at most 2 minutes: one that hangs is named, and the rest go on)
     let timer;

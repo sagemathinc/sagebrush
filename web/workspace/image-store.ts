@@ -34,6 +34,8 @@ export function imageType(u: Uint8Array): ImageType | null {
   if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return TYPES[3];
   return null;
 }
+/** A file name the images above go by. */
+export const IMAGE_NAME = /\.(png|jpe?g|gif|webp)$/i;
 /** Whether `u` starts as a PNG, JPEG, GIF or WebP file does: by its bytes alone, never its name. */
 export const isRaster = (u: Uint8Array): boolean => imageType(u) !== null;
 

@@ -1,13 +1,15 @@
 // ci: checks.3 order=141
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
+import { createServer as httpServer } from "node:http";
+import { createRequire } from "node:module";
 import { once } from "node:events";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deadline, runChild, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
+import { browserCall, clearDatabases, deadline, notYet, runChild, socketOpen, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
 import { until } from "../web/test-broker-lib.mjs";
 import { waitForPort } from "./wait-for-port.mjs";
 
@@ -26,6 +28,115 @@ await assert.rejects(waitFor("waitFor", "bar visible", () => false, 30), /waitFo
 await assert.rejects(until(() => new Promise(() => {}), 30, "hung evaluation"), /broker.until\(hung evaluation\) timed out/);
 // An explicitly longer legitimate operation succeeds.
 assert.equal(await deadline("evaluate", "slow but legitimate", () => new Promise(r => setTimeout(() => r(7), 60)), 250), 7);
+
+// browserCall: a suite's DevTools call. Sent at once; one Chrome never answers (an evaluated promise that never settles,
+// an indexedDB.deleteDatabase without an event) fails naming the method and the expression, and one nobody waits for
+// (`void send(…)`) isn't an unhandled rejection when it expires.
+{
+  const sent = [], asks = [], send = (method, params = {}) => browserCall(method, params, (r) => { sent.push(method); asks.push(r); }, 30);
+  const answered = send("Page.enable");
+  assert.deepEqual(sent, ["Page.enable"]);
+  asks[0]({ ok: 1 });
+  assert.deepEqual(await answered, { ok: 1 });
+  await assert.rejects(send("Runtime.evaluate", { expression: "never()" }), e => e instanceof TestTimeout && /^send\(Runtime\.evaluate never\(\)\) timed out after/.test(e.message));
+  await assert.rejects(send("Page.navigate", { url: "http://x/" }), /^TestTimeout: send\(Page\.navigate http:\/\/x\/\) timed out/);
+  void send("Page.reload");
+  await new Promise(r => setTimeout(r, 60));
+  // (what waits for an answer goes as its call expires, not before; and one that can't be sent fails at once)
+  const waiting = new Map(), kept = (method) => browserCall(method, {}, (r) => { const id = waiting.size + 1; waiting.set(id, r); return () => waiting.delete(id); }, 30);
+  const three = ["a", "b", "c"].map(kept);
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal(waiting.size, 3);
+  for (const x of three) await assert.rejects(x, TestTimeout);
+  assert.equal(waiting.size, 0);
+  await assert.rejects(browserCall("Page.enable", {}, () => { throw new Error("the socket is closed"); }, 5000), /^Error: the socket is closed/);
+  // (a poll goes on after a probe that failed, and ends at one never answered)
+  assert.equal(await Promise.reject(new Error("no such element")).catch(notYet), false);
+  await assert.rejects(send("Runtime.evaluate", { expression: "window.ready" }).catch(notYet), /^TestTimeout: send\(Runtime\.evaluate window\.ready\) timed out/);
+  // (a socket refused, and one never answered)
+  const held = [], web = httpServer((q, a) => { a.statusCode = 404; a.end(); }).on("upgrade", (q, sock) => { held.push(sock); if (q.url === "/no") sock.end("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"); });
+  web.listen(0, "127.0.0.1"); await once(web, "listening");
+  const at = `ws://127.0.0.1:${web.address().port}`;
+  await assert.rejects(socketOpen(new WebSocket(`${at}/no`), 5000), /^Error: open\(ws:.*\/no\): refused, or closed before it was open/);
+  const never = new WebSocket(`${at}/never`);
+  await assert.rejects(socketOpen(never, 100), /^TestTimeout: open\(ws:.*\/never\) timed out/);
+  never.onerror = null; for (const x of held) x.destroy(); web.close();
+  let asked;
+  await clearDatabases(async (method, params) => { asked = [method, params]; return {}; }, "http://x");
+  assert.deepEqual(asked, ["Storage.clearDataForOrigin", { origin: "http://x", storageTypes: "indexeddb,file_systems" }]);
+  await assert.rejects(clearDatabases(async () => ({ code: -32601, message: "not found" }), "http://x"), /clearDataForOrigin http:\/\/x: not found/);
+  // (a suite that has a page delete a database, which Chrome may never answer, makes no call without a limit)
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const suites = execFileSync("git", ["ls-files", "web/*test-*.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n").map(f => [f, readFileSync(join(root, f), "utf8")]).filter(([, src]) => /\bdeleteDatabase\(|\bclearDatabases\(/.test(src));
+  assert(suites.length > 20, `${suites.length} suites`);
+  // (by its syntax: a call sent, `x.send(JSON.stringify({ …method… }))`, in a promise made there, whatever its names and
+  //  line breaks, unless it's one browserCall or deadline waits for, or one with a timer of its own)
+  const acorn = createRequire(import.meta.url)("./vendor/acorn-8.19.0/acorn.js");
+  const unbounded = (src) => {
+    const found = [], named = (n, name) => n?.type === "Identifier" && n.name === name;
+    const isCall = (n) => n.type === "CallExpression" && n.callee.type === "MemberExpression" && named(n.callee.property, "send") && n.arguments[0]?.type === "CallExpression"
+      && n.arguments[0].callee.type === "MemberExpression" && named(n.arguments[0].callee.property, "stringify") && !!n.arguments[0].arguments[0]?.properties?.some((p) => named(p.key, "method"));
+    const timed = (n) => !!n && typeof n === "object" && ((n.type === "CallExpression" && named(n.callee, "setTimeout")) || Object.keys(n).some((k) => k !== "loc" && timed(n[k])));
+    const walk = (n, promised) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { for (const x of n) walk(x, promised); return; }
+      if (promised !== null && n.type === "NewExpression" && named(n.callee, "Promise")) promised = timed(n.arguments) ? null : true;
+      if (n.type === "CallExpression" && (named(n.callee, "browserCall") || named(n.callee, "deadline"))) { for (const x of n.arguments) walk(x, null); return; }
+      if (promised && isCall(n)) found.push(n.loc.start.line);
+      for (const k of Object.keys(n)) if (k !== "loc") walk(n[k], promised);
+    };
+    walk(acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true }), false);
+    return found;
+  };
+  for (const [f, src] of suites) assert.deepEqual(unbounded(src), [], `${f}: a browser call sent there has no limit (browserCall, web/test-deadline.mjs)`);
+  const ask = "{ const id = ++n; waiting.set(id, RESOLVE); cdp.send(JSON.stringify({ id, method, params })); }";
+  for (const bare of [`const send = (method, params = {}) => new Promise((r) => ${ask.replace("RESOLVE", "r")});`, `const send = (method, params = {}) => new Promise((resolve) => ${ask.replace("RESOLVE", "resolve")});`,
+    `function call(method, params) {\n  return new Promise(\n    function (done) ${ask.replace("RESOLVE", "done")},\n  );\n}`]) assert.equal(unbounded(bare).length, 1, bare);
+  assert.deepEqual(unbounded(`const send = (method, params = {}) => browserCall(method, params, (r) => ${ask.replace("RESOLVE", "r")}); cdp.onmessage = () => cdp.send(JSON.stringify({ id: 1, method: "Page.handleJavaScriptDialog" }));`), []);
+  // (and a suite whose calls have that limit doesn't throw it away: what waits for one (send, ev, until, and whatever in the
+  //  suite calls these, by name) has no `.catch(() => …)`, `.then(…, () => …)` or `catch { … }` round it that doesn't look at
+  //  the error, where notYet lets a TestTimeout through)
+  const swallowed = (src) => {
+    const found = [], fns = [], held = new Set(), waits = new Set(["browserCall"]), isFn = (n) => /Function/.test(n?.type ?? "");
+    const last = (n) => (n?.type === "MemberExpression" && !n.computed ? n.property.name : n?.type === "ChainExpression" ? last(n.expression) : n?.type === "Identifier" ? n.name : null);
+    const memo = (f) => { const m = new Map(); return (n) => { if (!m.has(n)) m.set(n, f(n)); return m.get(n); }; };
+    const kids = memo((n) => Object.keys(n).filter((k) => k !== "loc").flatMap((k) => n[k]).filter((x) => x?.type));
+    const each = (n, f) => { f(n); for (const x of kids(n)) each(x, f); };
+    const ast = acorn.parse(src, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true });
+    const bound = (n) => (n.type === "VariableDeclarator" ? [n.id, n.init] : n.type === "AssignmentExpression" ? [n.left, n.right] : n.type === "FunctionDeclaration" ? [n.id, n] : n.type === "Property" ? [n.key, n.value] : []);
+    each(ast, (n) => { const [id, f] = bound(n), calls = new Set(); if (!isFn(f) || !last(id)) return; each(f.body, (x) => { if (x.type === "CallExpression") calls.add(last(x.callee)); }); fns.push([last(id), calls]); });
+    for (let was = 0; was !== waits.size;) { was = waits.size; for (const [name, calls] of fns) if ([...calls].some((c) => waits.has(c))) waits.add(name); }
+    // (does this value come from such a call: one made here, chained on, among several, or made by a function called here)
+    const asks = memo((n) => n.type === "Identifier" ? held.has(n.name) : n.type === "AwaitExpression" ? asks(n.argument) : n.type === "ChainExpression" ? asks(n.expression)
+      : n.type === "ArrayExpression" ? n.elements.some((x) => !!x && asks(x)) : n.type === "ConditionalExpression" ? asks(n.consequent) || asks(n.alternate) : n.type === "LogicalExpression" ? asks(n.left) || asks(n.right)
+      : n.type === "CallExpression" && (waits.has(last(n.callee)) || (isFn(n.callee) && asked(n.callee.body)) || (n.callee.type === "MemberExpression"
+        && ((["then", "catch", "finally"].includes(last(n.callee)) && asks(n.callee.object)) || (last(n.callee.object) === "Promise" && n.arguments.some(asks)) || (last(n.callee) === "map" && isFn(n.arguments[0]) && asked(n.arguments[0].body))))));
+    const asked = memo((n) => asks(n) || kids(n).some(asked));
+    const awaited = (n) => !isFn(n) && ((n.type === "AwaitExpression" && asked(n.argument)) || kids(n).some(awaited));
+    const uses = (param, body) => { let used = false; if (param) each(body, (x) => { used ||= param.type !== "Identifier" || (x.type === "Identifier" && x.name === param.name); }); return used; };
+    const blind = (h) => (isFn(h) ? !uses(h.params[0], h.body) : !h || h.type === "Literal" || h.name === "undefined");
+    each(ast, (n) => { if (n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init && n.init.type !== "AwaitExpression" && !isFn(n.init) && asks(n.init)) held.add(n.id.name); });
+    const quiet = new Set(); // (`p.catch(() => {});` by itself: only says p is waited for later)
+    each(ast, (n) => {
+      if (n.type === "ExpressionStatement" && n.expression.type === "CallExpression" && n.expression.callee.object?.type === "Identifier") quiet.add(n.expression);
+      if (n.type === "TryStatement" && n.handler && awaited(n.block) && !uses(n.handler.param, n.handler.body)) found.push(n.handler.loc.start.line);
+      if (n.type !== "CallExpression" || n.callee.type !== "MemberExpression" || quiet.has(n) || !asks(n.callee.object)) return;
+      const at = last(n.callee) === "catch" ? 0 : last(n.callee) === "then" && n.arguments.length > 1 ? 1 : -1;
+      if (at >= 0 && blind(n.arguments[at])) found.push(n.arguments[at]?.loc.start.line ?? n.loc.start.line);
+    });
+    return found;
+  };
+  const limited = execFileSync("git", ["ls-files", "web/*test-*.mjs"], { cwd: root, encoding: "utf8" }).trim().split("\n").filter((f) => f !== "web/test-deadline.mjs").map((f) => [f, readFileSync(join(root, f), "utf8")]).filter(([, src]) => /\bbrowserCall\(/.test(src));
+  assert(limited.length > 20, `${limited.length} suites with limited calls`);
+  assert.deepEqual(limited.flatMap(([f, src]) => swallowed(src).map((line) => `${f}:${line}`)), [], "a TestTimeout is thrown away there: let it through (notYet, web/test-deadline.mjs)");
+  const has = `const send = (method, params) => browserCall(method, params, (r) => {}), ev = async (x) => (await send("Runtime.evaluate", { expression: x })).result;
+    const until = async (x) => { while (!(await ev(x).catch(notYet))) await sleep(50); return true; }, P = {}; P.until = (x) => until(x);\n`;
+  for (const bad of ["await until(x).then(() => true, () => false);", "const no = await P.until(x).then(() => false,\n  function () { return true; });", "await ev(x).catch(() => null);", "await until(x).then((v) => v).catch((_) => {});",
+    "let ok = true; try { await until(x); } catch { ok = false; }", "try { if (await ev(x)) go(); } catch (e) { ok = false; }", "await Promise.all([sleep(5), ev(x)]).catch(() => {});", "const soon = (x) => until(x); await soon(x).catch(() => 0);",
+    "const late = ev(x); const v = await late.catch(() => null);", "await until(x).catch();"]) assert.equal(swallowed(has + bad).length, 1, bad);
+  for (const good of ["await until(x).then(() => true, notYet);", "await until(x).catch((e) => notYet(e) || again());", "try { await until(x); } catch (e) { fails.push(e.message); }", "await fetch(x).catch(() => null);", "const late = ev(x); late.catch(() => {}); await late;",
+    "try { JSON.parse(x); } catch { bad = true; }", "await ev(x).then((v) => v);"]) assert.deepEqual(swallowed(has + good), [], good);
+}
 
 const server = createServer();
 server.listen(0, "127.0.0.1"); await once(server, "listening");
@@ -118,10 +229,10 @@ try {
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 for (const line of ci.split("\n").filter(l => l.includes("node --test "))) assert(line.includes("--test-timeout=300000"), line);
 const servers = [...ci.matchAll(/python3 web\/serve\.py 8765 &[\s\S]*?kill -0 "\$server_pid"/g)];
-assert.equal(servers.length, 9);
+assert.equal(servers.length, 10);
 for (const [block] of servers) {
   assert(block.indexOf("trap cleanup_server EXIT") < block.indexOf("node scripts/wait-for-port.mjs 8765"));
   assert(block.includes("node scripts/wait-for-port.mjs 8765"));
   assert(!block.includes("sleep 1"));
 }
-console.log("test-test-timeouts: deadlines, hung polls, awaited children, readiness, node per-test override and CI wiring pass");
+console.log("test-test-timeouts: deadlines, browser calls, hung polls, awaited children, readiness, node per-test override and CI wiring pass");

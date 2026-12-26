@@ -31,6 +31,9 @@ export interface SafeOptions {
    * "click": each shown only when clicked (a document not written in this
    * browser: a remote picture can't be measured before it is decoded) */
   remote?: boolean | "click";
+  /** a picture with an address of the page's own (a file's path): its blob: URL and size if the page has it, else null
+   * (its alt text instead). Asked only for an address no rule here shows. */
+  picture?: (src: string) => Shown | null;
   /** the document's pictures' pixels (image-size.ts): the data: pictures shown here are counted in it; none, each on its own */
   pixels?: PixelBudget;
   /** an attachment that refers to a workspace image file ({"sagebrush/file": path}, image-store.ts): its blob: URL and
@@ -125,7 +128,33 @@ export function loadRemotePicture(e: Event): void {
   if (!b || !(e.currentTarget as Node | null)?.contains?.(b) || !/^https?:\/\/[^\s"'<>\\]+$/i.test(src)) return;
   e.preventDefault();
   e.stopPropagation();
-  b.replaceWith(Object.assign(document.createElement("img"), { src, alt: b.dataset.alt ?? "" }));
+  // (asked for with CORS first: on a cross-origin isolated page that is how a picture whose site lets every other one
+  //  read it is shown; then without, which shows one whose site only says Cross-Origin-Resource-Policy)
+  const img = Object.assign(document.createElement("img"), { alt: b.dataset.alt ?? "" });
+  img.dataset.loadSrc = src;
+  if (new URL(src).origin !== location.origin) {
+    img.crossOrigin = "anonymous";
+    img.addEventListener("error", () => { img.removeAttribute("crossorigin"); img.src = src; }, { once: true });
+  }
+  img.src = src;
+  b.replaceWith(img);
+}
+/** The remote pictures of `root`, buttons and loaded ones, each by its address and which of that address's it is. */
+const remotePictures = (root: ParentNode): Map<string, HTMLElement> => {
+  const n = new Map<string, number>(), all = new Map<string, HTMLElement>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-load-src]")) {
+    const src = el.dataset.loadSrc!, i = n.get(src) ?? 0;
+    n.set(src, i + 1);
+    all.set(`${i} ${src}`, el);
+  }
+  return all;
+};
+/** `from` drawn again as `to`: the pictures loaded in it stay, instead of their buttons. */
+export function keepRemotePictures(from: ParentNode, to: ParentNode): void {
+  const loaded = [...remotePictures(from)].filter(([, el]) => el instanceof HTMLImageElement);
+  if (!loaded.length) return;
+  const now = remotePictures(to);
+  for (const [k, img] of loaded) now.get(k)?.replaceWith(img);
 }
 
 export function safeImage(src: string, o: SafeOptions = {}): string | null {
@@ -153,7 +182,9 @@ export function safeImage(src: string, o: SafeOptions = {}): string | null {
   }
   if (DATA_IMG.test(s)) return shownSize(s, o) ? s : null;
   if (o.remote !== false && /^https?:\/\/[^\s"'<>\\]+$/i.test(s)) return s;
-  return null;
+  if (/^https?:/i.test(s)) return null;
+  const own = o.picture?.(s);
+  return own && /^blob:/.test(own.url) && (o.pixels ?? new PixelBudget(Infinity)).take(own, "own\n" + s) === null ? own.url : null;
 }
 
 
