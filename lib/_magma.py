@@ -16669,7 +16669,7 @@ def _mod_result(r, op, a, b=None):
     matrix it is the algebra's); -B, B^n, B / c of one."""
     if isinstance(r, _MNFElt) and any(isinstance(x, (_MOrderElt, _MOrderFraction)) for x in (a, b)):
         return _order_result(r, op, a, b)
-    if type(r) is _sffmat.FFMatrix and isinstance(a, _smat.Matrix):
+    if isinstance(a, _smat.Matrix) and not isinstance(r, _smat.Matrix) and type(r) is _sffmat.FFMatrix:
         r = _nf_matrix(r, a.base_ring())  # (a power over a number field, which that class computes)
     if not isinstance(r, _smat.Matrix) or r.nrows() != r.ncols():
         return r

@@ -814,7 +814,7 @@ def beside_scalar(op, a, b, pos):
         R = M.base_ring()
         if op.endswith(":=") and algebra and (isinstance(c, MReal) or isinstance(c, _m._MResElt) and R is _sa.ZZ):
             return _beside(op, M, c, first, algebra, J, pos, a, b)
-        if o == "*" and not (ff or isinstance(c, MReal) or isinstance(_number(c), (_m._sp.Polynomial, _m._NFElt))):
+        if o == "*" and not (ff or isinstance(c, (MReal, _m._NFElt)) or isinstance(_number(c), _m._sp.Polynomial)):
             return None
         ring = isinstance(c, (_m._sp.Polynomial, _m._NFElt))
         if not (ff or ring or isinstance(c, (_m._MResElt, MReal)) or _m._num(c) and not isinstance(c, bool)):
@@ -851,7 +851,7 @@ def beside_scalar(op, a, b, pos):
         k = None if mutate and ff or isinstance(v, _m._NFElt) else _m._into_zq(R, v)
     if k is not None and (not mutate or type(c) is int or R is _sa.QQ):
         if o == "*":
-            return _m._scaled(M, _m._qelt(k), pos) if isinstance(c, MReal) else None
+            return _m._scaled(M, _m._qelt(k), pos) if isinstance(c, (MReal, _m._NFElt)) else None
         if o == "/":
             if not k or R is _sa.ZZ and k not in (1, -1):
                 raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
