@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=51 chrome
+// ci: web-sync.12 order=143 chrome
 // My files' keys on the Agents page, end to end: the built page (web/dist) in three browsers (headless Chromiums, each
 // its own profile and session) against the real /api/cloud/v1 and key chain in Miniflare:
 //   - the first browser: set up without a question, its recovery sheet once, then "saved"; neither the code nor a secret key in
