@@ -220,7 +220,8 @@ export function mountPlus(button: HTMLButtonElement, d: PlusDeps) {
       menu!.append(b);
     };
     item("Attach files…", "", d.attach);
-    const back = () => button.focus();
+    // (the sheet says that it closed a moment after it did: whoever is in the message box by then stays there)
+    const back = () => { const at = document.activeElement; if (!at || at === document.body) button.focus(); };
     if (host) item("What it may do…", host.words, () => hostSheet(chat, host, back));
     else item("What it may use…", placesWords(chat), () => placesSheet(chat, back));
     button.after(menu);

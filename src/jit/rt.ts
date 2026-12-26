@@ -258,6 +258,7 @@ export const H = {
     const f = Number(x);
     return Number.isFinite(f) ? f : bail("int too large for float");
   },
+  narrow: (x: number | bigint): number => typeof x === "bigint" ? bail("an int past 2**53 beside an np.int64") : x,
   compareInt(x: number | bigint, numpy: boolean) {
     if (typeof x === "bigint" && (numpy || !Number.isFinite(Number(x)))) bail("wide integer comparison");
     return x;
@@ -353,11 +354,11 @@ export const H = {
     return b === 0 ? bail("float modulo by zero") : O.floatDivmod(a, b)[1];
   },
   /** float ** float, as the runtime's floatPow: what raises or is complex deopts. */
-  fpow(x: number, y: number): number {
+  fpow(x: number, y: number, pow = glibcPow): number {
     if (!Number.isFinite(x) || !Number.isFinite(y)) bail("a non-finite float power");
     if (x === 0 && y < 0) bail("zero to a negative power");
     if (x < 0 && !Number.isInteger(y)) bail("a complex power");
-    const r = glibcPow(x, y);
+    const r = pow(x, y);
     return Number.isFinite(r) ? r : bail("a float power out of range");
   },
   // np.float64 results: finite, as the runtime's fast path computes them; else the interpreter (its warnings)
@@ -395,9 +396,9 @@ export const H = {
     return b === 0 ? bail("np.float64 modulo by zero") : H.F(O.floatDivmod(a, b)[1]);
   },
   /** np.float64 ** np.float64, where the runtime's fast path answers without a warning. */
-  Fpow(x: number, y: number): number {
+  Fpow(x: number, y: number, pow = glibcPow): number {
     if (x !== x || y !== y || (x < 0 && !Number.isInteger(y))) bail("an np.float64 power that is NaN");
-    const r = glibcPow(x, y);
+    const r = pow(x, y);
     return okNpPow(x, y, r) ? r : bail("an np.float64 power the interpreter answers");
   },
   /** int(x) of a float: the truncation, finite and within ±(2^53-1). */

@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let server;
 const sitePort = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const url = `http://127.0.0.1:${sitePort}/agents/?ui=next&speed=20&chat`;
-const B = await browser();
+const B = await browser({ plain: true });
 const click = (P, sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`);
 const seen = (P, expr, ms = 8000) => P.until(expr, ms).then(() => true, () => false);
 const BTN = `document.querySelector('#to-end')`, SHOWN = `(${BTN}?.getClientRects().length > 0)`, NEW = `(${BTN}?.classList.contains('new') ?? false)`;

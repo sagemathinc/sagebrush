@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import { devtoolsPort, launchChrome } from "../test-port.mjs";
 import { deadline, waitFor, WAIT_MS } from "../test-deadline.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const KEY = "sb-agent-reload-v1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -214,7 +215,8 @@ const RECORD_KEYS = "agent,grant,leftAt,page,pairingId,port,session,v,workspace"
 
 // ---- a browser: one Chrome, its CDP over the browser socket, pages attached in flat sessions
 // (Chrome ended on every way out, a signal included: launchChrome, web/test-port.mjs)
-export async function browser({ args = [] } = {}) {
+/** `plain`: the message box is the plain one (plain-box.mjs). */
+export async function browser({ args = [], plain = false } = {}) {
   const { chrome, profile, close } = launchChrome("sb-a14-", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", "--window-size=1280,900", ...args, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let ws;
   try {
@@ -229,7 +231,7 @@ export async function browser({ args = [] } = {}) {
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
       else for (const h of handlers) h(m);
     };
-    const B = { inputs: 0, handlers };
+    const B = { inputs: 0, handlers, plain };
     B.send = (method, params = {}, sessionId, ms = WAIT_MS) => {
       const id = ++n;
       return deadline("A14.send", `${method} ${params.expression ?? params.url ?? ""}`, () => new Promise((r) => {
@@ -259,6 +261,7 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
   });
   P.send = (method, params = {}, ms) => { if (/^Input\./.test(method)) B.inputs++; return B.send(method, params, sessionId, ms); };
   await P.send("Page.enable");
+  if (B.plain) await plainBox(P.send);
   await P.send("Runtime.enable");
   await P.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   if (clock) await P.send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
@@ -292,18 +295,20 @@ async function attach(B, targetId, { clock = false, retry = false } = {}) {
     await P.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: vk, ...(key === "Enter" ? { text: "\r" } : {}), ...extra });
     await P.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: vk, ...extra });
   };
-  /** Text in the composer, typed (the editor's textarea comes on a click into its block). */
+  /** Text in the composer, typed at its end (the plain box's textarea comes on a click into its block; the Markdown
+   *  editor, where the page has it, takes the box over). */
   P.draft = async (text) => {
+    const box = `(document.querySelector('#editor textarea') ?? document.querySelector('#editor [contenteditable="true"]'))`;
     // (found in one step: the page may give the composer its textarea by itself between a look and a click (its boot
     //  focuses the composer, so the block it would click is gone); then there is nothing to click)
     for (const end = Date.now() + WAIT_MS; Date.now() < end; ) {
-      const at = await P.ev(`(() => { if (document.querySelector('#editor textarea')) return "typing"; const b = document.querySelector('#editor .mb-block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      const at = await P.ev(`(() => { if (${box}) return "typing"; const b = document.querySelector('#editor .mb-block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (at === "typing") break;
       if (at) for (const type of ["mousePressed", "mouseReleased"]) await P.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
-      await P.until(`!!document.querySelector('#editor textarea')`, 2000).catch(() => {});
+      await P.until(`!!${box}`, 2000).catch(() => {});
     }
-    await P.until(`!!document.querySelector('#editor textarea')`);
-    await P.ev(`document.querySelector('#editor textarea').focus()`);
+    await P.until(`!!${box}`);
+    await P.ev(`(() => { const b = ${box}; b.focus(); if (b.isContentEditable) { const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd(); } })()`);
     await P.send("Input.insertText", { text });
   };
   P.composer = () => P.ev(`(document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor').textContent).trim()`);
@@ -389,7 +394,7 @@ export async function runA14({ site, ok, want = () => true }) {
     let B = null, A = null;
     try {
       A = fakeAgent();
-      B = await browser();
+      B = await browser({ plain: true });
       await body(B, A);
     } catch (e) {
       ok(false, `${id}: the case ran to its end: ${String(e?.stack ?? e).slice(0, 900)}`);

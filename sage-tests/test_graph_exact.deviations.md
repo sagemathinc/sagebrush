@@ -29,5 +29,5 @@ Its expected output is Sagebrush's own; each row's comment has the argument.
   as `edges()` lists them; Sage's `size()` leaves out loops its `edges()` has. (An immutable graph counts them in both.)
 - Equal immutable graphs have equal hashes, as Python requires; Sage's differ if the vertices were given in another order.
 - `copy(data_structure='dense')` and `sparse=False` keep the edges' labels; Sage drops them.
-- `Graph(matrix, format='rule')` is a ValueError (Sage: TypeError), as a vector is something one can call here; so is
-  the format `igraph`, for which there is no such package (Sage: AttributeError unless it is given an igraph graph).
+- The neighbors in a dictionary may be a tuple, a set, a range or an iterator; Sage takes a list only (else ValueError).
+- An igraph graph can't be read: there is no such package here.

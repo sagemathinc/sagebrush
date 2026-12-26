@@ -3,7 +3,7 @@
 // has no accounts. The control itself is the notebook page's and the board's (web/workspace/account.ts), in its side
 // panel form (`side`, the prototype's): its menu opens upward.
 import { mountAccount } from "../../workspace/account";
-import { setAccount } from "./my-files";
+import { myBrowsers, setAccount } from "./my-files";
 
 let mounted = false, signedInName: string | null = null;
 /** The account in the sidebar's foot (#acctslot), once. */
@@ -16,10 +16,10 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
   //  My files starts once it can, with what was made here meanwhile)
   let wait = RETRY_MS;
   const read = () => {
-    const m = mountAccount(slot, { side: true, beforeNavigate, stayed });
+    const m = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers });
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
-      if (a.state === "in" && a.id) setAccount(a.id);
+      if (a.state === "in" && a.id) setAccount(a.id, a.email);
       if (a.state !== "none") return;
       let t: ReturnType<typeof setTimeout> | null = null;
       const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); m.destroy(); read(); };

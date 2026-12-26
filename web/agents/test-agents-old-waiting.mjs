@@ -1,6 +1,6 @@
 // ci: web-artifacts.1 order=53 runner=bun chrome
 // A chat as the page before this one wrote it, with two messages waiting (their queue was in that page's memory alone):
-// opened in this one, on the classic page and the next UI (?ui=next), connected and not, each says "Not sent" with Send and
+// opened in this one, on the old page (?ui=old) and the new one, connected and not, each says "Not sent" with Send and
 // Remove. And the keyboard: after Send or Remove the focus is on the next waiting message's button, or in the message box,
 // never on the page's body, nor on the buttons of a turn's question below; and Enter held down presses the one button
 // only: it answers no question and sends no draft. The built page (SAGEBRUSH_AGENTS=1), served by web/serve.py.
@@ -38,7 +38,7 @@ for (const next of [false, true]) for (const [paired, held] of [[false, false], 
   //  connection, or its database half made, and the next page would wait for it; that isn't what this test is about)
   const B = await browser({ args: ["--disable-features=BackForwardCache"] }), A = fakeAgent({ features: ["chat.resume"], log: "b".repeat(16) }), at = `${next ? "the next UI" : "the classic page"}, ${held ? "a turn asking, Enter held down" : paired ? "connected" : "not connected"}`;
   try {
-    const P = await B.tab({ retry: paired }), url = `${site}/agents/${next ? "?ui=next&chat" : ""}`;
+    const P = await B.tab({ retry: paired }), url = `${site}/agents/${next ? "?chat" : "?ui=old"}`;
     await P.navigate(url);
     if (paired) await pair(P, A, site, "3600000", true);
     await sleep(1000);

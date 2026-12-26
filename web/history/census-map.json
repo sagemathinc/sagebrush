@@ -193,7 +193,7 @@
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
-  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", \"syncIndex\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes (no entry names them) deleted"
   },
@@ -305,7 +305,7 @@
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
-  "workspace/sync-outbox.ts|2|await inTx(this.w.ws, [\"outbox\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-outbox.ts|1|await inTx(this.w.ws, [\"outbox\", \"adoptJournal\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
@@ -385,9 +385,13 @@
    "class": "EXEMPT",
    "why": "a finished run's note in its agent's branch (noteBranchRun): its runs in meta, merged in the transaction; entries only read (the root, by fid and name, and the run's file): no document, no content"
   },
-  "workspace/sync-reset.ts|1|const done = await inTx(w.ws, [\"meta\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
-   "class": "NOT-SOURCE",
-   "why": "a sync reset's last step: meta's sync keys and the sync-only stores cleared, what fences kept, the marker written; no source store in scope"
+  "workspace/sync-reset.ts|1|const done = await inTx(w.ws, [\"meta\", \"entries\", \"ops\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "a sync reset's last step: meta's sync keys and the sync-only stores cleared, what fences kept, the marker written; entries only read (each file's hash), but for the record of a large move's plan that was never published, deleted: no document, no content"
+  },
+  "workspace/sync-reset.ts|1|await inTx(w.ws, [\"meta\", \"entries\", \"ops\", ...SYNC_ONLY_STORES], \"readwrite\", async (tx) => {": {
+   "class": "EXEMPT",
+   "why": "some namespaces' sync state forgotten, the others' kept: their meta keys and their records in the sync-only stores deleted, the marker written; entries only read (each file's hash), but for the record of a large move's plan that was never published, deleted: no document, no content"
   },
   "workspace/sync-reset.ts|1|const more = await inTx(w.ws, [...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",

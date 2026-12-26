@@ -38,7 +38,7 @@ function endChrome(entry) {
 }
 /** Every descendant of `pid` (Linux /proc; none where it can't be read).
  * @param {number} pid */
-function descendants(pid) {
+export function descendants(pid) {
   /** @type {Map<number, number[]>} */
   const children = new Map();
   try {

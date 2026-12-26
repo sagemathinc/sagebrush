@@ -433,7 +433,7 @@ await suite(async () => {
     ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
       "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
     event(t, { type: "turn_finished", outcome: "completed" });
-    await ev(`(localStorage.removeItem("sb-ui"), true)`);
+    await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     await freshPage();
   }
 

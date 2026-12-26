@@ -1054,6 +1054,13 @@ await section("notebooks synced in the clear, one deleted for good before the ke
   n = (await hello(desk, "desktop-1")).next_dseq;
   const theirs = await desk.ask({ t: "ops", ops: [op({ op: "create", path: "/d.ipynb", ref: NAMED.desktopGone }), op({ op: "remove", path: "/d.ipynb", ref: NAMED.desktopGone }), op({ op: "forget", path: TRASH + "/d.ipynb", ref: NAMED.desktopGone })] });
   ok(more?.ops?.length === 4 && theirs?.ops?.length === 3 && [...more.ops, ...theirs.ops].every((o) => Number.isInteger(o.seq)), "(and three more: two only in the index, one deleted by a device with a name for its id)", { more, theirs });
+  // (and one whose stored changes are still in an earlier version's tables: 2,500 clients' of it)
+  const OLD = "f0f0f0f0f0b4", docs = await mf.getDurableObjectNamespace("SYNC_DOC", "on"), old = docs.get(docs.idFromName(`doc:${hashOf(ND)}:${OLD}`));
+  await old.testV2Schema();
+  ok((await old.init({ owner_account: ND, owner_hash: hashOf(ND), doc: OLD, kind: "notebook", fence_rows: 8, expires: Date.now() + 60_000 }))?.ok?.made === true, "(and one an earlier version stored)");
+  await old.testSeedV2({ n: 2500 });
+  const named = await desk.ask({ t: "ops", ops: [op({ op: "create", path: "/old.ipynb", ref: OLD })] });
+  ok(Number.isInteger(named?.ops?.[0]?.seq), "(which the index names)", named);
   desk.ws.close();
   ok((await post(s, ND, "/api/sync/v1/e2e/chain", (await account(ND).genesis()).body)).status === 201, "(the key chain)");
   for (const [which, doc] of Object.entries({ ...DOCS, ...NAMED })) {
@@ -1061,6 +1068,17 @@ await section("notebooks synced in the clear, one deleted for good before the ke
     for (const [what, m] of everyPath(doc, seqs[doc] ?? 1)) { const r = await ws.ask(m); got.push([what, r?.code, r?.detail?.reason ?? null, r?.detail?.message ?? r?.message ?? null, r?.detail?.head ?? null]); }
     ok(got.length === 10 && got.every(([, code, reason, , head]) => code === "unknown_doc" && reason === (gone ? null : "plain_doc") && head === (gone ? null : seqs[doc] ?? 0)), { alone: "deleted for good", folder: "deleted for good with its folder", trash: "in Trash", kept: "kept", again: "taken out of Trash", named: "only in the index", namedGone: "only in the index, deleted for good", desktopGone: "deleted for good by a device with a name for its id" }[which] + ": on every path " + (gone ? "a deleted document, never plain_doc" : "plain_doc"), got);
   }
+  // (what it had taken of each client, said with the refusal of a pull: not known when that can't be read, busy while the
+  // document is being brought to this version, then each client's)
+  const said = async (doc) => { const r = await ws.ask({ t: "pull", doc, epoch: 1, after: 0 }); return [r?.code, r?.detail?.reason ?? null, r?.detail?.clients ?? null, r?.detail?.more ?? null]; };
+  ok(J(await said(DOCS.kept)) === J(["unknown_doc", "plain_doc", [["clientE001", 1]], null]), "a pull's refusal says how much was taken of each client: " + J(await said(DOCS.kept)));
+  await old.testFailNextMigratePage();
+  const faulty = await said(OLD), upgrading = await said(OLD);
+  ok(J(faulty) === J(["unknown_doc", "plain_doc", null, null]), "where that can't be read, it is refused all the same, and what it had taken left unsaid: " + J(faulty));
+  ok(upgrading[0] === "busy" && upgrading[1] === null, "one still being brought to this version: busy, to be asked again: " + J(upgrading));
+  let last = upgrading;
+  for (let i = 0; i < 50 && last[0] === "busy"; i++) { await new Promise((r) => setTimeout(r, 200)); last = await said(OLD); }
+  ok(last[1] === "plain_doc" && last[2]?.length === 200 && last[2].every(([, n]) => n === 1) && last[3] === true, "then what was taken of the first 200, and that there are more: " + J([last[0], last[1], last[2]?.length, last[3]]));
   ws.ws.close();
 });
 

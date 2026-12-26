@@ -319,7 +319,8 @@ export async function computerSurface(site, page, opts = {}) {
         // (the page, signed in)
         const [cn, cv] = cookie.split(/=(.*)/s);
         await page.send("Network.setCookie", { name: cn, value: cv, url: base + "/", path: "/", secure: true, httpOnly: true, sameSite: "Lax" });
-        await page.navigate(base + "/agents/");
+        // (the old page: its Connect dialog is where the person's computers are, with Chat here)
+        await page.navigate(base + "/agents/?ui=old");
         live();
         if (!(await page.until(`!!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 60000))) throw new Error("the Agents page didn't open");
         const listed = `[...document.querySelectorAll('.sbag-box .runner')].some((r) => r.textContent.includes(${JSON.stringify(computer)}) && [...r.querySelectorAll('button')].some((b) => b.textContent === 'Chat here'))`;

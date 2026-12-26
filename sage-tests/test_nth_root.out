@@ -1,0 +1,1059 @@
+
+## 1. polynomials in one variable
+Univariate Polynomial Ring in x over Integer Ring
+(27*(x+3)^6).nth_root(3)  ->  3*x^2 + 18*x + 27  ::  Univariate Polynomial Ring in x over Integer Ring
+(4*(x-1)^2).nth_root(2)  ->  -2*x + 2  ::  Univariate Polynomial Ring in x over Integer Ring
+(4*(1-x)^2).nth_root(2)  ->  -2*x + 2  ::  Univariate Polynomial Ring in x over Integer Ring
+((2*x-3)^4).nth_root(4)  ->  -2*x + 3  ::  Univariate Polynomial Ring in x over Integer Ring
+((x-3)^2).nth_root(2)  ->  -x + 3  ::  Univariate Polynomial Ring in x over Integer Ring
+(-(x-3)^2).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+(-(x-3)^3).nth_root(3)  ->  -x + 3  ::  Univariate Polynomial Ring in x over Integer Ring
+(x^2*(x-3)^2).nth_root(2)  ->  -x^2 + 3*x  ::  Univariate Polynomial Ring in x over Integer Ring
+(x^4*(-x-3)^2).nth_root(2)  ->  x^3 + 3*x^2  ::  Univariate Polynomial Ring in x over Integer Ring
+(2*(x+1)^2).nth_root(2)  -> ! ValueError : 2 is not a 2nd power
+(x^3).nth_root(2)  -> ! ValueError : not a 2nd power
+(4*x^2).nth_root(2)  ->  2*x  ::  Univariate Polynomial Ring in x over Integer Ring
+(-4*x^2).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+(x^2+1).nth_root(2)  -> ! ValueError : not a 2nd power
+(x+1).nth_root(1)  ->  x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(x+1).nth_root(0)  -> ! ValueError : n (=0) must be positive
+((x+1)^2).nth_root(-2)  -> ! ValueError : n (=-2) must be positive
+((x+1)^2).nth_root(4/2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+R(0).nth_root(3)  ->  0  ::  Univariate Polynomial Ring in x over Integer Ring
+R(0).nth_root(0)  -> ! ValueError : n (=0) must be positive
+R(1).nth_root(5)  ->  1  ::  Univariate Polynomial Ring in x over Integer Ring
+R(1).nth_root(-2)  -> ! ValueError : n (=-2) must be positive
+R(4).nth_root(2)  ->  2  ::  Univariate Polynomial Ring in x over Integer Ring
+R(-4).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+R(-8).nth_root(3)  ->  -2  ::  Univariate Polynomial Ring in x over Integer Ring
+R(2).nth_root(2)  -> ! ValueError : 2 is not a 2nd power
+((x-1)^6).nth_root(6)  ->  -x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+((x-1)^6).nth_root(3)  ->  x^2 - 2*x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+((x-1)^6).nth_root(2)  ->  -x^3 + 3*x^2 - 3*x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(x^5+1).nth_root(2^70)  -> ! ValueError : not a 1180591620717411303424th power
+((x+1)^2).nth_root(True)  ->  x^2 + 2*x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(x+2).nth_root(2)  -> ! ValueError : not a 2nd power
+(2*x^3).nth_root(2)  -> ! ValueError : not a 2nd power
+(2*x^2+x).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^2+2).nth_root(2)  -> ! ValueError : 2 is not a 2nd power
+(-x).nth_root(2)  -> ! ValueError : not a 2nd power
+(-x^2+1).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^4+3*x^2).nth_root(2)  -> ! ValueError : 3 is not a 2nd power
+(x+1).nth_root(11)  -> ! ValueError : not a 11th power
+(x+1).nth_root(21)  -> ! ValueError : not a 21st power
+(x+1).nth_root(112)  -> ! ValueError : not a 112th power
+(4*x^2+4*x+9).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^2)^(1/2)  ->  x  ::  Univariate Polynomial Ring in x over Integer Ring
+((x-1)^2)^(3/2)  ->  -x^3 + 3*x^2 - 3*x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(x+1)^(1/2)  -> ! ValueError : not a 2nd power
+R(2)^(1/2)  -> ! ValueError : not a 2nd power
+(x+1).nth_root(1/2)  -> ! TypeError : ...
+((x+1)^2).nth_root('a')  -> ! TypeError : ...
+((x+1)^2).nth_root(None)  -> ! TypeError : ...
+((x+1)^2).nth_root(2.0)  ->  x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+((x+1)^2).nth_root(2.5)  -> ! TypeError : ...
+Univariate Polynomial Ring in x over Rational Field
+(1/4*(x/7+3/2)^2).nth_root(2)  ->  1/14*x + 3/4  ::  Univariate Polynomial Ring in x over Rational Field
+((x-3)^2).nth_root(2)  ->  -x + 3  ::  Univariate Polynomial Ring in x over Rational Field
+(4/9*(x-1)^4).nth_root(2)  ->  2/3*x^2 - 4/3*x + 2/3  ::  Univariate Polynomial Ring in x over Rational Field
+(2*(x+1)^2).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+(-8/27*(x-1)^3).nth_root(3)  ->  -2/3*x + 2/3  ::  Univariate Polynomial Ring in x over Rational Field
+R(4/9).nth_root(2)  ->  2/3  ::  Univariate Polynomial Ring in x over Rational Field
+R(-4/9).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+R(2/3).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+R(0).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Rational Field
+(x^2+x).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^7).nth_root(7)  ->  x  ::  Univariate Polynomial Ring in x over Rational Field
+((x-1)^2*x^2).nth_root(2)  ->  -x^2 + x  ::  Univariate Polynomial Ring in x over Rational Field
+((-x-1)^4*x^2).nth_root(2)  ->  x^3 + 2*x^2 + x  ::  Univariate Polynomial Ring in x over Rational Field
+(x^2+2).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+(x^2+x+1/4).nth_root(2)  ->  x + 1/2  ::  Univariate Polynomial Ring in x over Rational Field
+(x^2+x+1/3).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+Finite Field of size 2
+((x+1)^2).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((2*x+1)^2).nth_root(2)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((x-1)^3).nth_root(3)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((x-2)^4).nth_root(4)  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((x-2)^6).nth_root(6)  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((x+3)^5).nth_root(5)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((3*x+3)^10).nth_root(10)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+((x+2)^12).nth_root(12)  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(3*(x+1)^2).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(-(x+1)^2).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(2*(x+1)^3).nth_root(3)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^3+x).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+1).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^2+x+1).nth_root(3)  -> ! ValueError : not a 3rd power
+R(0).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+R(1).nth_root(6)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+R(2).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+R(4).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+R(3).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x+1).nth_root(0)  -> ! ValueError : n (=0) must be positive
+(x^2*(x+2)^2).nth_root(2)  ->  x^2  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(4*x^2).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^7+3).nth_root(14)  -> ! ValueError : not a 14th power
+(x^14+3).nth_root(14)  -> ! ValueError : not a 14th power
+(x^7+x).nth_root(7)  -> ! ValueError : not a 7th power
+Finite Field of size 3
+((x+1)^2).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((2*x+1)^2).nth_root(2)  ->  2*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((x-1)^3).nth_root(3)  ->  x + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((x-2)^4).nth_root(4)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((x-2)^6).nth_root(6)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((x+3)^5).nth_root(5)  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((3*x+3)^10).nth_root(10)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+((x+2)^12).nth_root(12)  ->  2*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(3*(x+1)^2).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(-(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(2*(x+1)^3).nth_root(3)  ->  2*x + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^3+x).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+1).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^2+x+1).nth_root(3)  -> ! ValueError : not a 3rd power
+R(0).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+R(1).nth_root(6)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+R(2).nth_root(2)  -> ! ValueError : no nth root
+R(4).nth_root(2)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+R(3).nth_root(3)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x+1).nth_root(0)  -> ! ValueError : n (=0) must be positive
+(x^2*(x+2)^2).nth_root(2)  ->  2*x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(4*x^2).nth_root(2)  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^7+3).nth_root(14)  -> ! ValueError : not a 14th power
+(x^14+3).nth_root(14)  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^7+x).nth_root(7)  -> ! ValueError : not a 7th power
+Finite Field of size 5
+((x+1)^2).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((2*x+1)^2).nth_root(2)  ->  2*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((x-1)^3).nth_root(3)  ->  x + 4  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((x-2)^4).nth_root(4)  ->  2*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((x-2)^6).nth_root(6)  ->  4*x + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((x+3)^5).nth_root(5)  ->  x + 3  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((3*x+3)^10).nth_root(10)  ->  2*x + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+((x+2)^12).nth_root(12)  ->  3*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(3*(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(-(x+1)^2).nth_root(2)  ->  2*x + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(2*(x+1)^3).nth_root(3)  ->  3*x + 3  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^3+x).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+1).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^2+x+1).nth_root(3)  -> ! ValueError : not a 3rd power
+R(0).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+R(1).nth_root(6)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+R(2).nth_root(2)  -> ! ValueError : no nth root
+R(4).nth_root(2)  ->  2  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+R(3).nth_root(3)  ->  2  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x+1).nth_root(0)  -> ! ValueError : n (=0) must be positive
+(x^2*(x+2)^2).nth_root(2)  ->  x^2 + 2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(4*x^2).nth_root(2)  ->  2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^7+3).nth_root(14)  -> ! ValueError : not a 14th power
+(x^14+3).nth_root(14)  -> ! ValueError : no nth root
+(x^7+x).nth_root(7)  -> ! ValueError : not a 7th power
+Finite Field of size 7
+((x+1)^2).nth_root(2)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((2*x+1)^2).nth_root(2)  ->  2*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((x-1)^3).nth_root(3)  ->  x + 6  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((x-2)^4).nth_root(4)  ->  6*x + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((x-2)^6).nth_root(6)  ->  3*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((x+3)^5).nth_root(5)  ->  x + 3  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((3*x+3)^10).nth_root(10)  ->  4*x + 4  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+((x+2)^12).nth_root(12)  ->  4*x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(3*(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(-(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(2*(x+1)^3).nth_root(3)  -> ! ValueError : no nth root
+(x^3+x).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+1).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^2+x+1).nth_root(3)  -> ! ValueError : not a 3rd power
+R(0).nth_root(2)  ->  0  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+R(1).nth_root(6)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+R(2).nth_root(2)  ->  4  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+R(4).nth_root(2)  ->  2  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+R(3).nth_root(3)  -> ! ValueError : no nth root
+(x+1).nth_root(0)  -> ! ValueError : n (=0) must be positive
+(x^2*(x+2)^2).nth_root(2)  ->  x^2 + 2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(4*x^2).nth_root(2)  ->  2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(x^7+3).nth_root(14)  -> ! ValueError : not a 14th power
+(x^14+3).nth_root(14)  -> ! ValueError : no nth root
+(x^7+x).nth_root(7)  -> ! ValueError : not a 7th power
+Finite Field in z of size 2^2
+((x+z)^2).nth_root(2)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((z*x+z+1)^3).nth_root(3)  ->  (z + 1)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((x-z)^5).nth_root(5)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((x+z)^6).nth_root(6)  ->  (z + 1)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((z*x+z)^12).nth_root(12)  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((z*x+1)^15).nth_root(15)  ->  z*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(z*(x+1)^2).nth_root(2)  ->  (z + 1)*x + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(z*(x+1)^3).nth_root(3)  -> ! ValueError : no nth root
+(z*x^3).nth_root(3)  -> ! ValueError : no nth root
+R(z).nth_root(2)  ->  z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+R(z^3).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+R(1).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(x^2+x+z).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^3+z).nth_root(3)  -> ! ValueError : no nth root
+(x^4+z).nth_root(4)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+Finite Field in z of size 2^3
+((x+z)^2).nth_root(2)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((z*x+z+1)^3).nth_root(3)  ->  z*x + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((x-z)^5).nth_root(5)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((x+z)^6).nth_root(6)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((z*x+z)^12).nth_root(12)  ->  z*x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((z*x+1)^15).nth_root(15)  ->  z*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*(x+1)^2).nth_root(2)  ->  (z^2 + z)*x + z^2 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*(x+1)^3).nth_root(3)  ->  (z^2 + z + 1)*x + z^2 + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*x^3).nth_root(3)  ->  (z^2 + z + 1)*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+R(z).nth_root(2)  ->  z^2 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+R(z^3).nth_root(3)  ->  z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+R(1).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(x^2+x+z).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^3+z).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^4+z).nth_root(4)  ->  x + z^2  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+Finite Field in z of size 3^2
+((x+z)^2).nth_root(2)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((z*x+z+1)^3).nth_root(3)  ->  z*x + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((x-z)^5).nth_root(5)  ->  x + 2*z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((x+z)^6).nth_root(6)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((z*x+z)^12).nth_root(12)  ->  z*x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((z*x+1)^15).nth_root(15)  ->  z*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(z*(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(z*(x+1)^3).nth_root(3)  ->  (2*z + 1)*x + 2*z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(z*x^3).nth_root(3)  ->  (2*z + 1)*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+R(z).nth_root(2)  -> ! ValueError : no nth root
+R(z^3).nth_root(3)  ->  z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+R(1).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(x^2+x+z).nth_root(2)  -> ! ValueError : no nth root
+(x^3+z).nth_root(3)  ->  x + 2*z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(x^4+z).nth_root(4)  -> ! ValueError : no nth root
+Finite Field in z of size 2^4
+((x+z)^2).nth_root(2)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+((z*x+z+1)^3).nth_root(3)  ->  (z^3 + z^2)*x + z^3 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+((x-z)^5).nth_root(5)  ->  (z^3 + z)*x + z^2 + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+((x+z)^6).nth_root(6)  ->  (z^2 + z)*x + z^3 + z^2  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+((z*x+z)^12).nth_root(12)  ->  (z^3 + z^2)*x + z^3 + z^2  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+((z*x+1)^15).nth_root(15)  ->  z*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+(z*(x+1)^2).nth_root(2)  ->  (z^2 + 1)*x + z^2 + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+(z*(x+1)^3).nth_root(3)  -> ! ValueError : no nth root
+(z*x^3).nth_root(3)  -> ! ValueError : no nth root
+R(z).nth_root(2)  ->  z^2 + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+R(z^3).nth_root(3)  ->  z^3 + z^2  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+R(1).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+(x^2+x+z).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^3+z).nth_root(3)  -> ! ValueError : no nth root
+(x^4+z).nth_root(4)  ->  x + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^4
+Finite Field in z of size 5^2
+((x+z)^2).nth_root(2)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((z*x+z+1)^3).nth_root(3)  ->  (3*z + 1)*x + 2  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((x-z)^5).nth_root(5)  ->  x + 4*z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((x+z)^6).nth_root(6)  ->  (2*z + 1)*x + 3*z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((z*x+z)^12).nth_root(12)  ->  (4*z + 3)*x + 4*z + 3  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((z*x+1)^15).nth_root(15)  ->  z*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(z*(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(z*(x+1)^3).nth_root(3)  -> ! ValueError : no nth root
+(z*x^3).nth_root(3)  -> ! ValueError : no nth root
+R(z).nth_root(2)  -> ! ValueError : no nth root
+R(z^3).nth_root(3)  ->  3*z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+R(1).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(x^2+x+z).nth_root(2)  -> ! ValueError : no nth root
+(x^3+z).nth_root(3)  -> ! ValueError : no nth root
+(x^4+z).nth_root(4)  -> ! ValueError : no nth root
+Finite Field in z of size 7^2
+((x+z)^2).nth_root(2)  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+((z*x+z+1)^3).nth_root(3)  ->  2*z*x + 2*z + 2  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+((x-z)^5).nth_root(5)  ->  x + 6*z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+((x+z)^6).nth_root(6)  ->  4*x + 4*z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+((z*x+z)^12).nth_root(12)  ->  4*z*x + 4*z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+((z*x+1)^15).nth_root(15)  ->  z*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+(z*(x+1)^2).nth_root(2)  -> ! ValueError : no nth root
+(z*(x+1)^3).nth_root(3)  -> ! ValueError : no nth root
+(z*x^3).nth_root(3)  -> ! ValueError : no nth root
+R(z).nth_root(2)  -> ! ValueError : no nth root
+R(z^3).nth_root(3)  ->  4*z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+R(1).nth_root(3)  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 7^2
+(x^2+x+z).nth_root(2)  -> ! ValueError : no nth root
+(x^3+z).nth_root(3)  -> ! ValueError : no nth root
+(x^4+z).nth_root(4)  -> ! ValueError : no nth root
+((x-1)^2).nth_root(2)  -> ! ValueError : n-th root of polynomials over rings with zero divisors not implemented
+((x-QQbar(2).sqrt())^2).nth_root(2)  ->  -1.000000000000000?*x + 1.414213562373095?  ::  Univariate Polynomial Ring in x over Algebraic Field
+
+## 1. polynomials in several variables
+Multivariate Polynomial Ring in x, y over Integer Ring
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((y-x)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((x-1)^2).nth_root(2)  ->  -x + 1  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((x-y+1)^4).nth_root(4)  ->  x - y + 1  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((x-y-1)^2).nth_root(2)  ->  -x + y + 1  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+(4*(x*y-3)^2).nth_root(2)  ->  -2*x*y + 6  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+(27*(x-y)^3).nth_root(3)  ->  3*x - 3*y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+(-(x-y)^3).nth_root(3)  ->  -x + y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+(-(x-y)^2).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+(2*(x-y)^2).nth_root(2)  -> ! ValueError : 2 is not a 2nd power
+(x^2+y).nth_root(2)  -> ! ValueError : not a 2nd power
+(x*y).nth_root(2)  -> ! ValueError : not a 2nd power
+(x^2*y^2).nth_root(2)  ->  x*y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+R(0).nth_root(2)  ->  0  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+R(1).nth_root(2)  ->  1  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+R(4).nth_root(2)  ->  2  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+R(-4).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+R(-8).nth_root(3)  ->  -2  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+R(2).nth_root(2)  -> ! ValueError : 2 is not a 2nd power
+(x+y).nth_root(1)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+(x+y).nth_root(0)  -> ! ValueError : n (=0) must be positive
+R(0).nth_root(-1)  -> ! ValueError : n (=-1) must be positive
+((x^2-y)^2).nth_root(2)  ->  x^2 - y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((y^2-x)^2).nth_root(2)  ->  -y^2 + x  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((x*y-x-y)^2).nth_root(2)  ->  -x*y + x + y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+((x*y-x+y)^2).nth_root(2)  ->  -x*y + x - y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+(x+y).nth_root(1/2)  -> ! TypeError : ...
+((x+y)^2).nth_root('a')  -> ! TypeError : ...
+((x+y)^2).nth_root(4/2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Integer Ring
+Multivariate Polynomial Ring in x, y, z over Rational Field
+(1/4*(x-y)^2).nth_root(2)  ->  1/2*x - 1/2*y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-z)^2).nth_root(2)  ->  y - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  x*y - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((z^3-x)^2).nth_root(2)  ->  -z^3 + x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-2*y+3*z-5)^2).nth_root(2)  ->  -x + 2*y - 3*z + 5  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-2*y+3*z-5)^6).nth_root(3)  ->  x^2 - 4*x*y + 4*y^2 + 6*x*z - 12*y*z + 9*z^2 - 10*x + 20*y - 30*z + 25  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+(3125*(x*y+2)^5*(x-y+z)^5).nth_root(5)  ->  5*x^2*y - 5*x*y^2 + 5*x*y*z + 10*x - 10*y + 10*z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+(x+2*y+3*z).nth_root(42)  -> ! ValueError : not a 42nd power
+(2*(x-y)^2).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+R(4/9).nth_root(2)  ->  2/3  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+R(2/3).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+(-x^2+y^2).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+(x*y^2*z^4).nth_root(2)  -> ! ValueError : not a 2nd power
+(9/4*x^2*z^4).nth_root(2)  ->  3/2*x*z^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+(2*x*y).nth_root(2)  -> ! ValueError : not a 2nd power
+(2*x^2+y).nth_root(2)  -> ! ValueError : not a 2nd power
+((x-y)^2)^(1/2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x+y)^2)^(-1/2)  ->  1/(x + y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y)^2)^(3/2)  ->  x^3 - 3*x^2*y + 3*x*y^2 - y^3  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x+y)^2)^0.5  ->  x + y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+R(0)^(1/2)  ->  0  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+(x+y)^(1/2)  -> ! ValueError : not a 2nd power
+R(0)^(-1/2)  -> ! ZeroDivisionError : ...
+lex
+((x-y^2)^2).nth_root(2)  ->  x - y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-z)^2).nth_root(2)  ->  x - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*z-y^2)^2).nth_root(2)  ->  -x*z + y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y+1)^2).nth_root(2)  ->  x - y + 1  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-1)^2).nth_root(2)  ->  -x + 1  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x^2-y-z)^2).nth_root(2)  ->  x^2 - y - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  x*y - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-x^2+3)^4).nth_root(4)  ->  -x^2 + y + 3  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+deglex
+((x-y^2)^2).nth_root(2)  ->  -y^2 + x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-z)^2).nth_root(2)  ->  x - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*z-y^2)^2).nth_root(2)  ->  -x*z + y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y+1)^2).nth_root(2)  ->  x - y + 1  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-1)^2).nth_root(2)  ->  -x + 1  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x^2-y-z)^2).nth_root(2)  ->  x^2 - y - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  x*y - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-x^2+3)^4).nth_root(4)  ->  -x^2 + y + 3  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+invlex
+((x-y^2)^2).nth_root(2)  ->  y^2 - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-z)^2).nth_root(2)  ->  z - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*z-y^2)^2).nth_root(2)  ->  -x*z + y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y+1)^2).nth_root(2)  ->  -y + x + 1  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-1)^2).nth_root(2)  ->  -x + 1  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x^2-y-z)^2).nth_root(2)  ->  z + y - x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  z - x*y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-x^2+3)^4).nth_root(4)  ->  y - x^2 + 3  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+neglex
+((x-y^2)^2).nth_root(2)  ->  y^2 - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-z)^2).nth_root(2)  ->  z - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*z-y^2)^2).nth_root(2)  ->  y^2 - x*z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y+1)^2).nth_root(2)  ->  1 - y + x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-1)^2).nth_root(2)  ->  1 - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x^2-y-z)^2).nth_root(2)  ->  z + y - x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  z - x*y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-x^2+3)^4).nth_root(4)  ->  3 + y - x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+negdegrevlex
+((x-y^2)^2).nth_root(2)  ->  x - y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-z)^2).nth_root(2)  ->  x - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*z-y^2)^2).nth_root(2)  ->  y^2 - x*z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y+1)^2).nth_root(2)  ->  1 + x - y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-1)^2).nth_root(2)  ->  1 - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x^2-y-z)^2).nth_root(2)  ->  -y - z + x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  -z + x*y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-x^2+3)^4).nth_root(4)  ->  3 + y - x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+negdeglex
+((x-y^2)^2).nth_root(2)  ->  x - y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-z)^2).nth_root(2)  ->  x - z  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*z-y^2)^2).nth_root(2)  ->  -x*z + y^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-y+1)^2).nth_root(2)  ->  1 + x - y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x-1)^2).nth_root(2)  ->  1 - x  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x^2-y-z)^2).nth_root(2)  ->  -y - z + x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((x*y-z)^2).nth_root(2)  ->  -z + x*y  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+((y-x^2+3)^4).nth_root(4)  ->  3 + y - x^2  ::  Multivariate Polynomial Ring in x, y, z over Rational Field
+Finite Field of size 2
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((x-y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((a*x+y+1)^2).nth_root(2)  ->  x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((a*x-y)^3).nth_root(3)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((a*x+y)^4).nth_root(4)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((x+a*y)^6).nth_root(6)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((x+a*y+1)^5).nth_root(5)  ->  x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((x+a*y+1)^12).nth_root(12)  ->  x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+((x+a*y+a)^12).nth_root(12)  ->  x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+(a*(x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+(a*(x+y)^3).nth_root(3)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+(a*x^2).nth_root(2)  ->  x  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+R(a).nth_root(2)  ->  1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+R(1).nth_root(4)  ->  1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 2
+(x^2+x*y+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+Finite Field of size 3
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((a*x+y+1)^2).nth_root(2)  ->  -x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((a*x-y)^3).nth_root(3)  ->  -x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((a*x+y)^4).nth_root(4)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((x+a*y)^6).nth_root(6)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((x+a*y+1)^5).nth_root(5)  ->  x - y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((x+a*y+1)^12).nth_root(12)  ->  x - y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+((x+a*y+a)^12).nth_root(12)  ->  -x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+(a*(x+y)^2).nth_root(2)  -> ! ValueError : no nth root
+(a*(x+y)^3).nth_root(3)  ->  -x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+(a*x^2).nth_root(2)  -> ! ValueError : no nth root
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+R(a).nth_root(2)  -> ! ValueError : no nth root
+R(1).nth_root(4)  ->  -1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+(x^2+x*y+y^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 3
+Finite Field of size 5
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((a*x+y+1)^2).nth_root(2)  ->  2*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((a*x-y)^3).nth_root(3)  ->  2*x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((a*x+y)^4).nth_root(4)  ->  x - 2*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((x+a*y)^6).nth_root(6)  ->  x + 2*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((x+a*y+1)^5).nth_root(5)  ->  x + 2*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((x+a*y+1)^12).nth_root(12)  ->  x + 2*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+((x+a*y+a)^12).nth_root(12)  ->  -2*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(a*(x+y)^2).nth_root(2)  -> ! ValueError : no nth root
+(a*(x+y)^3).nth_root(3)  ->  -2*x - 2*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(a*x^2).nth_root(2)  -> ! ValueError : no nth root
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+R(a).nth_root(2)  -> ! ValueError : no nth root
+R(1).nth_root(4)  ->  2  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(x^2+x*y+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+Finite Field of size 7
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((a*x+y+1)^2).nth_root(2)  ->  3*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((a*x-y)^3).nth_root(3)  ->  -x - 2*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((a*x+y)^4).nth_root(4)  ->  -3*x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((x+a*y)^6).nth_root(6)  ->  x + 3*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((x+a*y+1)^5).nth_root(5)  ->  x + 3*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((x+a*y+1)^12).nth_root(12)  ->  x + 3*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+((x+a*y+a)^12).nth_root(12)  ->  -2*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+(a*(x+y)^2).nth_root(2)  -> ! ValueError : no nth root
+(a*(x+y)^3).nth_root(3)  -> ! ValueError : no nth root
+(a*x^2).nth_root(2)  -> ! ValueError : no nth root
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+R(a).nth_root(2)  -> ! ValueError : no nth root
+R(1).nth_root(4)  ->  -1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 7
+(x^2+x*y+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+Finite Field in a of size 2^2
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((x-y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((a*x+y+1)^2).nth_root(2)  ->  a*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((a*x-y)^3).nth_root(3)  ->  x + (a + 1)*y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((a*x+y)^4).nth_root(4)  ->  a*x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((x+a*y)^6).nth_root(6)  ->  x + a*y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((x+a*y+1)^5).nth_root(5)  ->  x + a*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((x+a*y+1)^12).nth_root(12)  ->  x + a*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+((x+a*y+a)^12).nth_root(12)  ->  (a + 1)*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+(a*(x+y)^2).nth_root(2)  ->  (a + 1)*x + (a + 1)*y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+(a*(x+y)^3).nth_root(3)  -> ! ValueError : no nth root
+(a*x^2).nth_root(2)  ->  (a + 1)*x  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+R(a).nth_root(2)  ->  (a + 1)  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+R(1).nth_root(4)  ->  1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+(x^2+x*y+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+Finite Field in a of size 3^2
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((a*x+y+1)^2).nth_root(2)  ->  a*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((a*x-y)^3).nth_root(3)  ->  a*x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((a*x+y)^4).nth_root(4)  ->  a*x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((x+a*y)^6).nth_root(6)  ->  x + a*y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((x+a*y+1)^5).nth_root(5)  ->  x + a*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((x+a*y+1)^12).nth_root(12)  ->  x + a*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+((x+a*y+a)^12).nth_root(12)  ->  x + a*y + a  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+(a*(x+y)^2).nth_root(2)  -> ! ValueError : no nth root
+(a*(x+y)^3).nth_root(3)  ->  (-a + 1)*x + (-a + 1)*y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+(a*x^2).nth_root(2)  -> ! ValueError : no nth root
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+R(a).nth_root(2)  -> ! ValueError : no nth root
+R(1).nth_root(4)  ->  (a + 1)  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+(x^2+x*y+y^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+Finite Field of size 13
+((x+y)^2).nth_root(2)  ->  x + y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((a*x+y+1)^2).nth_root(2)  ->  2*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((a*x-y)^3).nth_root(3)  ->  5*x + 4*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((a*x+y)^4).nth_root(4)  ->  3*x - 5*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((x+a*y)^6).nth_root(6)  ->  x + 2*y  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((x+a*y+1)^5).nth_root(5)  ->  x + 2*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((x+a*y+1)^12).nth_root(12)  ->  x + 2*y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+((x+a*y+a)^12).nth_root(12)  ->  -6*x + y + 1  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+(a*(x+y)^2).nth_root(2)  -> ! ValueError : no nth root
+(a*(x+y)^3).nth_root(3)  -> ! ValueError : no nth root
+(a*x^2).nth_root(2)  -> ! ValueError : no nth root
+(x^3+y).nth_root(3)  -> ! ValueError : not a 3rd power
+(x^2+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+R(a).nth_root(2)  -> ! ValueError : no nth root
+R(1).nth_root(4)  ->  -5  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+R(0).nth_root(3)  ->  0  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 13
+(x^2+x*y+y^2).nth_root(2)  -> ! ValueError : not a 2nd power
+Multivariate Polynomial Ring in no variables over Rational Field
+R(4).nth_root(2)  ->  2  ::  Multivariate Polynomial Ring in no variables over Rational Field
+R(2).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+((t*x+y)^2).nth_root(2)  ->  t*x + y  ::  Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+((x-t)^2).nth_root(2)  ->  -1*x + t  ::  Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+(t*x^2).nth_root(2)  -> ! ValueError : not a 2nd power
+((x-i*y)^2).nth_root(2)  ->  x + (-i)*y  ::  Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+(-(x-y)^2).nth_root(2)  ->  i*x + (-i)*y  ::  Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
+(i*(x-y)^2).nth_root(2)  -> ! ValueError : ...
+((x-y)^2).nth_root(2)  -> ! ValueError : n-th root of polynomials over rings with zero divisors not implemented
+(x^2).nth_root(2)  ->  x  ::  Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+(2*x^2).nth_root(2)  -> ! ValueError : not a 2nd power
+((x-y)^2).nth_root(2)  ->  x - y  ::  Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+
+## 1. checks: r^n = f, and the choice among the roots
+2 True
+3 True
+4 True
+5 True
+7 True
+8 True
+9 True
+13 True
+16 True
+25 True
+27 True
+49 True
+
+## 4. rational numbers
+(25/4).nth_root(2)  ->  5/2  ::  Rational Field
+(125/8).nth_root(3)  ->  5/2  ::  Rational Field
+(-125/8).nth_root(3)  ->  -5/2  ::  Rational Field
+(25/4).nth_root(-2)  ->  2/5  ::  Rational Field
+(-125/8).nth_root(-3)  ->  -2/5  ::  Rational Field
+(9/2).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+(-25/4).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+(-25/4).nth_root(-2)  -> ! ValueError : cannot take even root of negative number
+QQ(0).nth_root(2)  ->  0  ::  Rational Field
+QQ(0).nth_root(-2)  -> ! ZeroDivisionError : rational division by zero
+QQ(0).nth_root(0)  -> ! ValueError : n cannot be zero
+QQ(1).nth_root(0)  -> ! ValueError : n cannot be zero
+QQ(1).nth_root(-5)  ->  1  ::  Rational Field
+QQ(-1).nth_root(3)  ->  -1  ::  Rational Field
+QQ(-1).nth_root(2)  -> ! ValueError : cannot take even root of negative number
+QQ(-1).nth_root(-1)  ->  -1  ::  Rational Field
+(3/4).nth_root(1)  ->  3/4  ::  Rational Field
+(-3/4).nth_root(-1)  ->  -4/3  ::  Rational Field
+(9/4).nth_root(4/2)  ->  3/2  ::  Rational Field
+(9/4).nth_root(2.0)  ->  3/2  ::  Rational Field
+(9/4).nth_root('2')  -> ! TypeError : an integer is required
+(9/4).nth_root(None)  -> ! TypeError : an integer is required
+(9/4).nth_root(n=2)  ->  3/2  ::  Rational Field
+(9/4).nth_root(True)  ->  9/4  ::  Rational Field
+(9/4).nth_root(2^31-1)  -> ! ValueError : not a perfect 2147483647th power
+QQ(1).nth_root(2^31-1)  ->  1  ::  Rational Field
+(4/3).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+(3/4).nth_root(2)  -> ! ValueError : not a perfect 2nd power
+(4/3).nth_root(-2)  -> ! ValueError : not a perfect 2nd power
+(2/3).nth_root(11)  -> ! ValueError : not a perfect 11th power
+(2/3).nth_root(21)  -> ! ValueError : not a perfect 21st power
+((3/7)^50).nth_root(50)  ->  3/7  ::  Rational Field
+((10^40+1)^7/(10^30+3)^7).nth_root(7)  ->  10000000000000000000000000000000000000001/1000000000000000000000000000003  ::  Rational Field
+((10^40+1)^7/(10^30+3)^7+1).nth_root(7)  -> ! ValueError : not a perfect 7th power
+(9/4).nth_root(2^31)  -> ! OverflowError : ...
+(9/4).nth_root(2^70)  -> ! OverflowError : ...
+(9/4).nth_root(-2^31)  -> ! ValueError : ...
+(9/4).nth_root(2.7)  ->  3/2  ::  Rational Field
+(9/4).nth_root(1/2)  -> ! ValueError : ...
+(9/4).nth_root(I)  -> ! TypeError : ...
+
+## 5. real numbers
+R(2).nth_root(2)  ->  1.41421356237310  ::  Real Field with 53 bits of precision
+R(2).nth_root(3)  ->  1.25992104989487  ::  Real Field with 53 bits of precision
+R(-2).nth_root(3)  ->  -1.25992104989487  ::  Real Field with 53 bits of precision
+R(-2).nth_root(2)  -> ! ValueError : taking an even root of a negative number
+R(8).nth_root(3)  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(0).nth_root(2)  ->  0.000000000000000  ::  Real Field with 53 bits of precision
+R(0).nth_root(3)  ->  0.000000000000000  ::  Real Field with 53 bits of precision
+(-R(0)).nth_root(2)  ->  -0.000000000000000  ::  Real Field with 53 bits of precision
+(-R(0)).nth_root(3)  ->  -0.000000000000000  ::  Real Field with 53 bits of precision
+R('+inf').nth_root(2)  ->  +infinity  ::  Real Field with 53 bits of precision
+R('-inf').nth_root(3)  ->  -infinity  ::  Real Field with 53 bits of precision
+R('-inf').nth_root(2)  -> ! ValueError : taking an even root of a negative number
+R('nan').nth_root(2)  ->  NaN  ::  Real Field with 53 bits of precision
+R('nan').nth_root(1)  ->  NaN  ::  Real Field with 53 bits of precision
+R(5).nth_root(1)  ->  5.00000000000000  ::  Real Field with 53 bits of precision
+R(5).nth_root(0)  -> ! ValueError : n must be positive
+R(5).nth_root(-3)  -> ! ValueError : n must be positive
+R('nan').nth_root(0)  -> ! ValueError : n must be positive
+R(10).nth_root(5)  ->  1.58489319246111  ::  Real Field with 53 bits of precision
+R(1/3).nth_root(7)  ->  0.854751399907152  ::  Real Field with 53 bits of precision
+R(1/3).nth_root(1000)  ->  0.998901990964878  ::  Real Field with 53 bits of precision
+R(1/3).nth_root(10^9)  ->  0.999999998901388  ::  Real Field with 53 bits of precision
+R(-2).nth_root(2^31-1)  ->  -1.00000000032277  ::  Real Field with 53 bits of precision
+(R(2)^100000).nth_root(1000)  ->  1.26765060022823e30  ::  Real Field with 53 bits of precision
+(R(3)^100000).nth_root(1001)  ->  4.61807530989176e47  ::  Real Field with 53 bits of precision
+(R(3)^-100000).nth_root(999)  ->  1.73825962443765e-48  ::  Real Field with 53 bits of precision
+(R(10)^400).nth_root(3)  ->  2.15443469003188e133  ::  Real Field with 53 bits of precision
+(R(10)^-400).nth_root(3)  ->  4.64158883361278e-134  ::  Real Field with 53 bits of precision
+(R(3)^100000).nth_root(7)  ->  1.04213640311636e6816  ::  Real Field with 53 bits of precision
+(R(3)^-100000).nth_root(7)  ->  9.59567286019030e-6817  ::  Real Field with 53 bits of precision
+R(8).nth_root(3.7)  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(0.5)  -> ! ValueError : n must be positive
+R(8).nth_root(7/2)  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(-1/2)  -> ! ValueError : n must be positive
+R(8).nth_root(4/2)  ->  2.82842712474619  ::  Real Field with 53 bits of precision
+R(8).nth_root('3')  -> ! TypeError : an integer is required
+R(8).nth_root(None)  -> ! TypeError : an integer is required
+R(8).nth_root(pi)  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(sqrt(10))  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(True)  ->  8.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(3, algorithm=1)  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(3, 2)  ->  2.00000000000000  ::  Real Field with 53 bits of precision
+R(8).nth_root(3, algorithm='x')  -> ! TypeError : an integer is required
+1.5.nth_root(2)  ->  1.22474487139159  ::  Real Field with 53 bits of precision
+R(8).nth_root(R('inf'))  -> ! ValueError : ...
+R(8).nth_root(R('nan'))  -> ! ValueError : ...
+R(2).nth_root(2^31)  -> ! OverflowError : ...
+R(2).nth_root(2^70)  -> ! OverflowError : ...
+R(8).nth_root(I)  -> ! TypeError : ...
+True 337783496249242654648155850
+2 True 177486172699271771792731643
+3 True 436416698199869582505324033
+24 True 286590197563462514115782361
+53 True 602493943275902260591835593
+100 True 14183223498721290127580453
+200 True 438381110159904246019607545
+
+## 6. fractions
+Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)^2/(x-1)^2))^(1/2)  ->  (-x - 1)/(x - 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)^2/(x-1)^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F((x+1)^2/(x-1)^2))^(3/2)  ->  (-x^3 - 3*x^2 - 3*x - 1)/(x^3 - 3*x^2 + 3*x - 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)^2/(x-1)^2))^(-1/2)  ->  (-x + 1)/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)^2/(x-1)^2))^(4/2)  ->  (x^4 + 4*x^3 + 6*x^2 + 4*x + 1)/(x^4 - 4*x^3 + 6*x^2 - 4*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)^2/(x-1)^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)^2/(x-1)^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F((x+1)^2/(x-1)^2))^(QQ(-1))  ->  (x^2 - 2*x + 1)/(x^2 + 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x-1)^2))^(1/2)  ->  -x + 1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x-1)^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F((x-1)^2))^(3/2)  ->  -x^3 + 3*x^2 - 3*x + 1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x-1)^2))^(-1/2)  ->  -1/(x - 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x-1)^2))^(4/2)  ->  x^4 - 4*x^3 + 6*x^2 - 4*x + 1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x-1)^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x-1)^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F((x-1)^2))^(QQ(-1))  ->  1/(x^2 - 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)/(x-1)))^(1/2)  -> ! ValueError : not a 2nd power
+(F((x+1)/(x-1)))^(1/3)  -> ! ValueError : not a 3rd power
+(F((x+1)/(x-1)))^(3/2)  -> ! ValueError : not a 2nd power
+(F((x+1)/(x-1)))^(-1/2)  -> ! ValueError : not a 2nd power
+(F((x+1)/(x-1)))^(4/2)  ->  (x^2 + 2*x + 1)/(x^2 - 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)/(x-1)))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F((x+1)/(x-1)))^(-2/3)  -> ! ValueError : not a 3rd power
+(F((x+1)/(x-1)))^(QQ(-1))  ->  (x - 1)/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(4))^(1/2)  ->  2  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(4))^(1/3)  -> ! ValueError : not a perfect 3rd power
+(F(4))^(3/2)  ->  8  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(4))^(-1/2)  ->  1/2  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(4))^(4/2)  ->  16  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(4))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(4))^(-2/3)  -> ! ValueError : not a perfect 3rd power
+(F(4))^(QQ(-1))  ->  1/4  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(0))^(1/2)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(0))^(1/3)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(0))^(3/2)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(0))^(-1/2)  -> ! ZeroDivisionError : fraction field element division by zero
+(F(0))^(4/2)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(0))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(0))^(-2/3)  -> ! ZeroDivisionError : fraction field element division by zero
+(F(0))^(QQ(-1))  -> ! ZeroDivisionError : fraction field element division by zero
+(F(1))^(1/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(1/3)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(3/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(-1/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(-2/3)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1))^(QQ(-1))  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(2))^(1/2)  -> ! ValueError : not a perfect 2nd power
+(F(2))^(1/3)  -> ! ValueError : not a perfect 3rd power
+(F(2))^(3/2)  -> ! ValueError : not a perfect 2nd power
+(F(2))^(-1/2)  -> ! ValueError : not a perfect 2nd power
+(F(2))^(4/2)  ->  4  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(2))^(-2/3)  -> ! ValueError : not a perfect 3rd power
+(F(2))^(QQ(-1))  ->  1/2  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-1))^(1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-1))^(1/3)  ->  -1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-1))^(3/2)  -> ! ValueError : cannot take even root of negative number
+(F(-1))^(-1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-1))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-1))^(-2/3)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-1))^(QQ(-1))  ->  -1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-4*(x+1)^2/x^2))^(1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*(x+1)^2/x^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F(-4*(x+1)^2/x^2))^(3/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*(x+1)^2/x^2))^(-1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*(x+1)^2/x^2))^(4/2)  ->  (16*x^4 + 64*x^3 + 96*x^2 + 64*x + 16)/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-4*(x+1)^2/x^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(-4*(x+1)^2/x^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F(-4*(x+1)^2/x^2))^(QQ(-1))  ->  -1/4*x^2/(x^2 + 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(9/4*x^6/(x-2)^6))^(1/2)  ->  -3/2*x^3/(x^3 - 6*x^2 + 12*x - 8)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(9/4*x^6/(x-2)^6))^(1/3)  -> ! ValueError : not a perfect 3rd power
+(F(9/4*x^6/(x-2)^6))^(3/2)  ->  -27/8*x^9/(x^9 - 18*x^8 + 144*x^7 - 672*x^6 + 2016*x^5 - 4032*x^4 + 5376*x^3 - 4608*x^2 + 2304*x - 512)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(9/4*x^6/(x-2)^6))^(-1/2)  ->  (-2/3*x^3 + 4*x^2 - 8*x + 16/3)/x^3  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(9/4*x^6/(x-2)^6))^(4/2)  ->  81/16*x^12/(x^12 - 24*x^11 + 264*x^10 - 1760*x^9 + 7920*x^8 - 25344*x^7 + 59136*x^6 - 101376*x^5 + 126720*x^4 - 112640*x^3 + 67584*x^2 - 24576*x + 4096)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(9/4*x^6/(x-2)^6))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(9/4*x^6/(x-2)^6))^(-2/3)  -> ! ValueError : not a perfect 3rd power
+(F(9/4*x^6/(x-2)^6))^(QQ(-1))  ->  (4/9*x^6 - 16/3*x^5 + 80/3*x^4 - 640/9*x^3 + 320/3*x^2 - 256/3*x + 256/9)/x^6  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1/x^2))^(1/2)  ->  1/x  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1/x^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F(1/x^2))^(3/2)  ->  1/x^3  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1/x^2))^(-1/2)  ->  x  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1/x^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+(F(1/x^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F(1/x^2))^(QQ(-1))  ->  x^2  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F(x^2/(x+1)^2)^(2^70/2^71)  ->  x/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F(x^2/(x+1)^2)^(1/10^20)  -> ! ValueError : not a 100000000000000000000th power
+F(x^2/(x-1)^2).nth_root(2)  ->  -x/(x - 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F(x/(x-1)^2).nth_root(2)  -> ! ValueError : not a 2nd power
+F(x).nth_root(0)  -> ! ValueError : n (=0) must be positive
+F(x^2).nth_root(4/2)  ->  x  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F(x^2)^0.5  -> ! TypeError : ...
+F(x^2)^2.0  ->  x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Rational Field
+F(x^2)^'1/2'  -> ! TypeError : ...
+F(x^2)^SR(1/2)  -> ! TypeError : ...
+F(x^2)^QQbar(1/2)  -> ! TypeError : ...
+F(x^2).nth_root(1/2)  -> ! TypeError : ...
+Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)^2/(x-1)^2))^(1/2)  ->  (x + 1)/(-x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)^2/(x-1)^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F((x+1)^2/(x-1)^2))^(3/2)  ->  (x^3 + 3*x^2 + 3*x + 1)/(-x^3 + 3*x^2 - 3*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)^2/(x-1)^2))^(-1/2)  ->  (-x + 1)/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)^2/(x-1)^2))^(4/2)  ->  (x^4 + 4*x^3 + 6*x^2 + 4*x + 1)/(x^4 - 4*x^3 + 6*x^2 - 4*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)^2/(x-1)^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)^2/(x-1)^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F((x+1)^2/(x-1)^2))^(QQ(-1))  ->  (x^2 - 2*x + 1)/(x^2 + 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x-1)^2))^(1/2)  ->  -x + 1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x-1)^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F((x-1)^2))^(3/2)  ->  -x^3 + 3*x^2 - 3*x + 1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x-1)^2))^(-1/2)  ->  1/(-x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x-1)^2))^(4/2)  ->  x^4 - 4*x^3 + 6*x^2 - 4*x + 1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x-1)^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x-1)^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F((x-1)^2))^(QQ(-1))  ->  1/(x^2 - 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)/(x-1)))^(1/2)  -> ! ValueError : not a 2nd power
+(F((x+1)/(x-1)))^(1/3)  -> ! ValueError : not a 3rd power
+(F((x+1)/(x-1)))^(3/2)  -> ! ValueError : not a 2nd power
+(F((x+1)/(x-1)))^(-1/2)  -> ! ValueError : not a 2nd power
+(F((x+1)/(x-1)))^(4/2)  ->  (x^2 + 2*x + 1)/(x^2 - 2*x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)/(x-1)))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F((x+1)/(x-1)))^(-2/3)  -> ! ValueError : not a 3rd power
+(F((x+1)/(x-1)))^(QQ(-1))  ->  (x - 1)/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(4))^(1/2)  ->  2  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(4))^(1/3)  -> ! ValueError : 4 is not a 3rd power
+(F(4))^(3/2)  ->  8  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(4))^(-1/2)  ->  1/2  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(4))^(4/2)  ->  16  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(4))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(4))^(-2/3)  -> ! ValueError : 4 is not a 3rd power
+(F(4))^(QQ(-1))  ->  1/4  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(0))^(1/2)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(0))^(1/3)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(0))^(3/2)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(0))^(-1/2)  -> ! ZeroDivisionError : fraction field element division by zero
+(F(0))^(4/2)  ->  0  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(0))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(0))^(-2/3)  -> ! ZeroDivisionError : fraction field element division by zero
+(F(0))^(QQ(-1))  -> ! ZeroDivisionError : fraction field element division by zero
+(F(1))^(1/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(1/3)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(3/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(-1/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(-2/3)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1))^(QQ(-1))  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(2))^(1/2)  -> ! ValueError : 2 is not a 2nd power
+(F(2))^(1/3)  -> ! ValueError : 2 is not a 3rd power
+(F(2))^(3/2)  -> ! ValueError : 2 is not a 2nd power
+(F(2))^(-1/2)  -> ! ValueError : 2 is not a 2nd power
+(F(2))^(4/2)  ->  4  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(2))^(-2/3)  -> ! ValueError : 2 is not a 3rd power
+(F(2))^(QQ(-1))  ->  1/2  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-4*(x+1)^2/x^2))^(1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*(x+1)^2/x^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F(-4*(x+1)^2/x^2))^(3/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*(x+1)^2/x^2))^(-1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*(x+1)^2/x^2))^(4/2)  ->  (16*x^4 + 64*x^3 + 96*x^2 + 64*x + 16)/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-4*(x+1)^2/x^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-4*(x+1)^2/x^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F(-4*(x+1)^2/x^2))^(QQ(-1))  ->  x^2/(-4*x^2 - 8*x - 4)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(9/4*x^6/(x-2)^6))^(1/2)  ->  3*x^3/(-2*x^3 + 12*x^2 - 24*x + 16)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(9/4*x^6/(x-2)^6))^(1/3)  -> ! ValueError : 9 is not a 3rd power
+(F(9/4*x^6/(x-2)^6))^(3/2)  ->  27*x^9/(-8*x^9 + 144*x^8 - 1152*x^7 + 5376*x^6 - 16128*x^5 + 32256*x^4 - 43008*x^3 + 36864*x^2 - 18432*x + 4096)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(9/4*x^6/(x-2)^6))^(-1/2)  ->  (-2*x^3 + 12*x^2 - 24*x + 16)/(3*x^3)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(9/4*x^6/(x-2)^6))^(4/2)  ->  81*x^12/(16*x^12 - 384*x^11 + 4224*x^10 - 28160*x^9 + 126720*x^8 - 405504*x^7 + 946176*x^6 - 1622016*x^5 + 2027520*x^4 - 1802240*x^3 + 1081344*x^2 - 393216*x + 65536)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(9/4*x^6/(x-2)^6))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(9/4*x^6/(x-2)^6))^(-2/3)  -> ! ValueError : 9 is not a 3rd power
+(F(9/4*x^6/(x-2)^6))^(QQ(-1))  ->  (4*x^6 - 48*x^5 + 240*x^4 - 640*x^3 + 960*x^2 - 768*x + 256)/(9*x^6)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1/x^2))^(1/2)  ->  1/x  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1/x^2))^(1/3)  -> ! ValueError : not a 3rd power
+(F(1/x^2))^(3/2)  ->  1/x^3  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1/x^2))^(-1/2)  ->  x  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1/x^2))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(1/x^2))^(-2/3)  -> ! ValueError : not a 3rd power
+(F(1/x^2))^(QQ(-1))  ->  x^2  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-8*x^3/(27*(x-1)^3)))^(1/2)  -> ! ValueError : not a 2nd power
+(F(-8*x^3/(27*(x-1)^3)))^(1/3)  ->  -2*x/(3*x - 3)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-8*x^3/(27*(x-1)^3)))^(3/2)  -> ! ValueError : not a 2nd power
+(F(-8*x^3/(27*(x-1)^3)))^(-1/2)  -> ! ValueError : not a 2nd power
+(F(-8*x^3/(27*(x-1)^3)))^(4/2)  ->  64*x^6/(729*x^6 - 4374*x^5 + 10935*x^4 - 14580*x^3 + 10935*x^2 - 4374*x + 729)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-8*x^3/(27*(x-1)^3)))^(0)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-8*x^3/(27*(x-1)^3)))^(-2/3)  ->  (9*x^2 - 18*x + 9)/(4*x^2)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-8*x^3/(27*(x-1)^3)))^(QQ(-1))  ->  (27*x^3 - 81*x^2 + 81*x - 27)/(-8*x^3)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+F(-1)^(1/2)  -> ! ValueError : cannot take even root of negative number
+F(-1)^(1/3)  ->  -1  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+F(4*x^2/(9*(x-1)^2)).nth_root(2)  ->  2*x/(-3*x + 3)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(-x^2)/F(-(x+1)^2))^(1/2)  ->  x/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+(F(x^2)/F(-(x+1)^2))^(1/2)  -> ! ValueError : cannot take even root of negative number
+Finite Field of size 2
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : Only integral powers defined.
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : Only integral powers defined.
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2
+(F(1/x^2))^(1/2)  -> ! TypeError : Only integral powers defined.
+(F(1/x^2))^(-2/3)  -> ! TypeError : Only integral powers defined.
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2
+(F(1))^(1/2)  -> ! TypeError : Only integral powers defined.
+(F(1))^(-2/3)  -> ! TypeError : Only integral powers defined.
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2
+Finite Field of size 3
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  (x^4 + x^3 + x + 1)/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 3
+(F(1/x^2))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F(1/x^2))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 3
+(F(1))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F(1))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 3
+Finite Field of size 7
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  (x^4 + 4*x^3 + 6*x^2 + 4*x + 1)/(x^4 + 5*x^3 + 5*x^2 + 3*x + 4)  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+(F(1/x^2))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F(1/x^2))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+(F(1))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F(1))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+Finite Field of size 46337
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  (x^4 + 4*x^3 + 6*x^2 + 4*x + 1)/(x^4 + 12*x^3 + 54*x^2 + 108*x + 81)  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 46337
+(F(1/x^2))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F(1/x^2))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 46337
+(F(1))^(1/2)  -> ! TypeError : unable to convert rational 1/2 to an integer
+(F(1))^(-2/3)  -> ! TypeError : unable to convert rational -2/3 to an integer
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 46337
+Finite Field of size 46349
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  (x^4 + 4*x^3 + 6*x^2 + 4*x + 1)/(x^4 + 12*x^3 + 54*x^2 + 108*x + 81)  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 46349
+(F(1/x^2))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F(1/x^2))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 46349
+(F(1))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F(1))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 46349
+Finite Field in z of size 2^2
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(F(1/x^2))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F(1/x^2))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(F(1))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F(1))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+Finite Field in z of size 3^2
+(F((x+1)^2/(x+3)^2))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F((x+1)^2/(x+3)^2))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F((x+1)^2/(x+3)^2))^(4/2)  ->  (x^4 + x^3 + x + 1)/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(F(1/x^2))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F(1/x^2))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F(1/x^2))^(4/2)  ->  1/x^4  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(F(1))^(1/2)  -> ! TypeError : no conversion of this rational to integer
+(F(1))^(-2/3)  -> ! TypeError : no conversion of this rational to integer
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+Finite Field of size 2
+F((x+1)^6/x^6).nth_root(3)  ->  (x^2 + 1)/x^2  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2
+F((x+1)^6/x^6).nth_root(6)  ->  (x + 1)/x  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 2
+F(1/x).nth_root(2)  -> ! ValueError : not a 2nd power
+F(1/x).nth_root(-1)  -> ! ValueError : n (=-1) must be positive
+Finite Field in z of size 2^2
+F((x+1)^6/x^6).nth_root(3)  ->  (x^2 + 1)/x^2  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+F((x+1)^6/x^6).nth_root(6)  ->  (x + 1)/x  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+F(1/x).nth_root(2)  -> ! ValueError : not a 2nd power
+F(1/x).nth_root(-1)  -> ! ValueError : n (=-1) must be positive
+Finite Field in z of size 3^2
+F((x+1)^6/x^6).nth_root(3)  ->  (x^2 + 2*x + 1)/x^2  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+F((x+1)^6/x^6).nth_root(6)  ->  (x + 1)/x  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+F(1/x).nth_root(2)  -> ! ValueError : not a 2nd power
+F(1/x).nth_root(-1)  -> ! ValueError : n (=-1) must be positive
+F((x-1)^2/(x+1)^2).nth_root(2)  ->  (6*x + 1)/(x + 1)  ::  Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((x-y)^2/(x+y)^2))^(1/2)  ->  (x - y)/(x + y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((x-y)^2/(x+y)^2))^(-1/2)  ->  (x + y)/(x - y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((x-y)^2/(x+y)^2))^(2/3)  -> ! ValueError : not a 3rd power
+(F((x-y)^2/(x+y)^2))^(4/2)  ->  (x^4 - 4*x^3*y + 6*x^2*y^2 - 4*x*y^3 + y^4)/(x^4 + 4*x^3*y + 6*x^2*y^2 + 4*x*y^3 + y^4)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((x-y)^2/(x+y)^2))^(0.5)  ->  (x - y)/(x + y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((x-y)^2/(x+y)^2))^(2.0)  ->  (x^4 - 4*x^3*y + 6*x^2*y^2 - 4*x*y^3 + y^4)/(x^4 + 4*x^3*y + 6*x^2*y^2 + 4*x*y^3 + y^4)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((y-1)^6/x^6))^(1/2)  ->  (-y^3 + 3*y^2 - 3*y + 1)/x^3  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((y-1)^6/x^6))^(-1/2)  ->  x^3/(-y^3 + 3*y^2 - 3*y + 1)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((y-1)^6/x^6))^(2/3)  ->  (y^4 - 4*y^3 + 6*y^2 - 4*y + 1)/x^4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((y-1)^6/x^6))^(4/2)  ->  (y^12 - 12*y^11 + 66*y^10 - 220*y^9 + 495*y^8 - 792*y^7 + 924*y^6 - 792*y^5 + 495*y^4 - 220*y^3 + 66*y^2 - 12*y + 1)/x^12  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((y-1)^6/x^6))^(0.5)  ->  (-y^3 + 3*y^2 - 3*y + 1)/x^3  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F((y-1)^6/x^6))^(2.0)  ->  (y^12 - 12*y^11 + 66*y^10 - 220*y^9 + 495*y^8 - 792*y^7 + 924*y^6 - 792*y^5 + 495*y^4 - 220*y^3 + 66*y^2 - 12*y + 1)/x^12  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(x/y))^(1/2)  -> ! ValueError : not a 2nd power
+(F(x/y))^(-1/2)  -> ! ValueError : not a 2nd power
+(F(x/y))^(2/3)  -> ! ValueError : not a 3rd power
+(F(x/y))^(4/2)  ->  x^2/y^2  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(x/y))^(0.5)  -> ! ValueError : not a 2nd power
+(F(x/y))^(2.0)  ->  x^2/y^2  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(0))^(1/2)  ->  0  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(0))^(-1/2)  -> ! ZeroDivisionError : fraction field element division by zero
+(F(0))^(2/3)  ->  0  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(0))^(4/2)  ->  0  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(0))^(0.5)  ->  0  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(0))^(2.0)  ->  0  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1))^(1/2)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1))^(-1/2)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1))^(2/3)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1))^(4/2)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1))^(0.5)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1))^(2.0)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(2))^(1/2)  -> ! ValueError : not a perfect 2nd power
+(F(2))^(-1/2)  -> ! ValueError : not a perfect 2nd power
+(F(2))^(2/3)  -> ! ValueError : not a perfect 3rd power
+(F(2))^(4/2)  ->  4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(2))^(0.5)  -> ! ValueError : not a perfect 2nd power
+(F(2))^(2.0)  ->  4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(-1))^(1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-1))^(-1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-1))^(2/3)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(-1))^(4/2)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(-1))^(0.5)  -> ! ValueError : cannot take even root of negative number
+(F(-1))^(2.0)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(-4*x^2/y^2))^(1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*x^2/y^2))^(-1/2)  -> ! ValueError : cannot take even root of negative number
+(F(-4*x^2/y^2))^(2/3)  -> ! ValueError : not a 3rd power
+(F(-4*x^2/y^2))^(4/2)  ->  16*x^4/y^4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(-4*x^2/y^2))^(0.5)  -> ! ValueError : cannot take even root of negative number
+(F(-4*x^2/y^2))^(2.0)  ->  16*x^4/y^4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1/y^2))^(1/2)  ->  1/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1/y^2))^(-1/2)  ->  y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1/y^2))^(2/3)  -> ! ValueError : not a 3rd power
+(F(1/y^2))^(4/2)  ->  1/y^4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1/y^2))^(0.5)  ->  1/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(1/y^2))^(2.0)  ->  1/y^4  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(4/9))^(1/2)  ->  2/3  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(4/9))^(-1/2)  ->  1/(2/3)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(4/9))^(2/3)  -> ! ValueError : not a perfect 3rd power
+(F(4/9))^(4/2)  ->  16/81  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(4/9))^(0.5)  ->  2/3  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+(F(4/9))^(2.0)  ->  16/81  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+F(x^2/y^2).nth_root(2)  ->  x/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+F(x/y).nth_root(3)  -> ! ValueError : not a 3rd power
+(F(2*x^2)/F(2*y^2))^(1/2)  ->  x/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+(F((x-y)^2/(x+y)^2))^(1/2)  ->  (x - y)/(x + y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+(F((x-y)^2/(x+y)^2))^(-1/2)  ->  (x + y)/(x - y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+(F((x-y)^2/(x+y)^2))^(2/3)  -> ! ValueError : not a 3rd power
+(F(4*x^2/(9*y^2)))^(1/2)  ->  2*x/(3*y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+(F(4*x^2/(9*y^2)))^(-1/2)  ->  3*y/(2*x)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+(F(4*x^2/(9*y^2)))^(2/3)  -> ! ValueError : not a 3rd power
+(F(x/y))^(1/2)  -> ! ValueError : not a 2nd power
+(F(x/y))^(-1/2)  -> ! ValueError : not a 2nd power
+(F(x/y))^(2/3)  -> ! ValueError : not a 3rd power
+(F(-x^2)/F(-y^2))^(1/2)  ->  x/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(F((x-y)^2/(x+y)^2))^(1/2)  ->  (x - y)/(x + y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(F((x-y)^2/(x+y)^2))^(-1/2)  ->  (x + y)/(x - y)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(F((x-y)^2/(x+y)^2))^(2/3)  -> ! ValueError : not a 3rd power
+(F((x-y)^10/y^10))^(1/2)  ->  (x^5 - y^5)/y^5  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(F((x-y)^10/y^10))^(-1/2)  ->  y^5/(x^5 - y^5)  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(F((x-y)^10/y^10))^(2/3)  -> ! ValueError : not a 3rd power
+(F(2*x^2/y^2))^(1/2)  -> ! ValueError : no nth root
+(F(2*x^2/y^2))^(-1/2)  -> ! ValueError : no nth root
+(F(2*x^2/y^2))^(2/3)  -> ! ValueError : not a 3rd power
+F(4)^(1/2)  ->  -2  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F(1)^(1/2)  ->  1  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F(4)^(1/2) == F(-2)  ->  True  ::  <class 'bool'>
+F(4).nth_root(2)  ->  -2  ::  Multivariate Polynomial Ring in x, y over Finite Field of size 5
+(F(2*x^2)/F(2*y^2))^(1/2)  ->  x/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 5
+F(1/(2*x-1)^2)^(1/2) == F(1/(2*x-1))  ->  True  ::  <class 'bool'>
+F(x^2)^(1/2)  -> ! TypeError : non-integral exponents not supported
+F(x^2)^(1/2)  -> ! TypeError : non-integral exponents not supported
+
+## the edges: indices, constants, orders of the terms
+Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+((x-y)^2).nth_root(2)  ->  -y + x  ::  Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+((x-y)^2).nth_root(2)  ->  -y + x  ::  Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+Real Field with 53 bits of precision: constant 2  ->  0  ::  Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+Real Field with 53 bits of precision: constant 0  ->  0  ::  Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+Complex Field with 53 bits of precision: constant 2  ->  0  ::  Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+Complex Field with 53 bits of precision: constant 0  ->  0  ::  Multivariate Polynomial Ring in x, y over Complex Field with 53 bits of precision
+Real Double Field: constant 2  ->  0  ::  Multivariate Polynomial Ring in x, y over Real Double Field
+Real Double Field: constant 0  ->  0  ::  Multivariate Polynomial Ring in x, y over Real Double Field
+Complex Double Field: constant 2  ->  0  ::  Multivariate Polynomial Ring in x, y over Complex Double Field
+Complex Double Field: constant 0  ->  0  ::  Multivariate Polynomial Ring in x, y over Complex Double Field
+Multivariate Polynomial Ring in x, y over Ring of integers modulo 9
+R(4).nth_root(2)  ->  2  ::  Multivariate Polynomial Ring in x, y over Ring of integers modulo 9
+(x^2).nth_root(1)  -> ! ValueError : ...
+(x^2).nth_root(2)  -> ! ValueError : ...
+Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+F(x^2).nth_root(2)  ->  x  ::  Multivariate Polynomial Ring in x, y over Rational Field
+F(x^2/y^2).nth_root(2)  ->  x/y  ::  Fraction Field of Multivariate Polynomial Ring in x, y over Rational Field
+F(4).nth_root(2)  ->  2  ::  Multivariate Polynomial Ring in x, y over Rational Field
+Fraction Field of Multivariate Polynomial Ring in x, y over Integer Ring
+F(x^2/4).nth_root(2)  ->  1/2*x  ::  Multivariate Polynomial Ring in x, y over Rational Field
+(9/4).nth_root(5/2)  ->  3/2  ::  Rational Field
+(9/4).nth_root(-5/2)  ->  2/3  ::  Rational Field
+(9/4).nth_root(2^31)  -> ! OverflowError : ...
+RealField(24,rnd='RNDU')(3).nth_root(2^31-1).exact_rational()  ->  8388609/8388608  ::  Rational Field
+RealField(24,rnd='RNDD')(3).nth_root(2).exact_rational()  ->  14529495/8388608  ::  Rational Field
+RealField(24,rnd='RNDZ')(-3).nth_root(3).exact_rational()  ->  -6049233/4194304  ::  Rational Field
+RealField(24,rnd='RNDU')(-3).nth_root(3).exact_rational()  ->  -6049233/4194304  ::  Rational Field
+RealField(24)(9).nth_root(2,algorithm=1)  ->  3.00000  ::  Real Field with 24 bits of precision
+RealField(24)(2).nth_root(2^31)  -> ! OverflowError : ...
+RR(9).nth_root(2,algorithm=2^31)  -> ! OverflowError : ...
+RR(9).nth_root(2^31)  -> ! OverflowError : ...
+ZZ['x'](2).nth_root(2^31-1)  -> ! ValueError : ...
+ZZ['x'](2).nth_root(2^31)  -> ! OverflowError : ...
+ZZ['x'](1).nth_root(2^31-1)  ->  1  ::  Univariate Polynomial Ring in x over Integer Ring
+ZZ(2).nth_root(2^31-1)  -> ! ValueError : ...
+ZZ(-1).nth_root(2^31-1)  ->  -1  ::  Integer Ring

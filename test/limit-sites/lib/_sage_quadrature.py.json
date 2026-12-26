@@ -39,6 +39,16 @@
   "owner": "Sage numerics",
   "reason": "The subdivision count and convergence thresholds are quadrature parameters."
  },
+ "lib/_sage_quadrature.py :: _ball_value :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "a sample whose rounding error has no bound: NaN tells the caller, _held_sample, to evaluate it another way; refuses nothing"
+ },
+ "lib/_sage_quadrature.py :: _digits_after :: q = Fraction(v).limit_denominator(1000) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "the simple fraction a double was rounded from, for the digits after it; any other double has no such digits"
+ },
  "lib/_sage_quadrature.py :: _integrate :: def _integrate(f, a, b, eps_abs, eps_rel, limit, rule, algorithm, checked=False, ends=None): #0": {
   "class": "none",
   "owner": "Sage numerics",
@@ -68,5 +78,15 @@
   "class": "none",
   "owner": "Sage numerics",
   "reason": "Quadrature arguments, their reference types and convergence tests."
+ },
+ "lib/_sage_quadrature.py :: _on_parts.adapted :: for limit in (6, 12, 24): #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "when to look whether finer parts still help; the last computation has the limit of the others"
+ },
+ "lib/_sage_quadrature.py :: _on_parts.adapted :: part = _adaptive(kept, lo, hi, small, goal, limit, rule, True) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "one of those looks"
  }
 }

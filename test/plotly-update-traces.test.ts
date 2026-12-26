@@ -95,6 +95,8 @@ f.update_traces(mode="lines+markers", line_width=5, marker_color="rgb(1, 2, 3)")
 print([(type(p).__name__, p.options) for p in f._scene()._primitives])
 f.update_traces(mode="markers", marker_size=3, marker_color="green")
 print([(type(p).__name__, p.options) for p in f._scene()._primitives])
+f.update_traces(marker_color=" #F00 ")
+print([p.color() for p in f._scene()._primitives])
 f.update_traces(visible="legendonly")
 print(f._scene()._primitives)
 g = px.line_3d(dict(x=[0, 1, 2, 3], y=[0, 1, 2, 3], z=[0, 1, 2, 3], c=list("aabb")), x="x", y="y", z="z", color="c")
@@ -105,7 +107,8 @@ print([p.options.get("legend_label") or type(p).__name__ for p in g._scene()._pr
   assert.equal(out, [
     // (rgb(...) isn't parsed by the SVG: the trace's own color)
     `[('Lines', {'color': ${blue}, 'thickness': 5, 'legend_label': None}), ('Points3', {'color': ${blue}, 'size': 8})]`,
-    "[('Points3', {'color': (0, 0.5, 0), 'size': 3})]",
+    "[('Points3', {'color': (0.0, 0.5019607843137255, 0.0), 'size': 3})]",
+    "[(1.0, 0.0, 0.0)]",
     "[]",
     // (a hidden trace has no label: only b's)
     "['b', 'Text3'] ['b']",

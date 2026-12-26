@@ -15,9 +15,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { inParts } from "./test-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mine = await inParts(import.meta.url, 4, 83);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -460,10 +462,8 @@ try {
     },
     async undo() {
       await register({ ...FILES, "/a.md": "A\n" }); await press("a.md"); await edit();
-      const ta = `(${shown}.querySelector('.mb textarea'))`;
-await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${shown}.querySelector('.mb .mb-block').click(), true)`);
-      await until(`!!${ta}`, 5000);
-      await type(ta, "B"); await until(`window.__t.text("/a.md") === "AB\\n"`, 6000);
+      await until(`document.activeElement === ${shown}.querySelector('.me-c')`, 5000);
+      await key("End", "End", 35); await send("Input.insertText", { text: "B" }); await until(`window.__t.text("/a.md") === "AB\\n"`, 6000);
       await key("Backspace", "Backspace", 8);
       await until(`window.__t.text("/a.md") === "A\\n"`, 4000).catch(() => {}); await sleep(200);
       const said = await ev(`${shown}.querySelector('.saved').textContent`);
@@ -558,7 +558,7 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
       ok("FE-binary", s.dl && !s.edit, "bytes 0 1 2: Download, no ✎ Edit", s);
     },
     async large() {
-      const field = `!!${shown}?.querySelector('.lf-edit, .mb')`, reload = () => ev(`(() => { const b = ${shown}.querySelector('.place-reload'); b?.click(); return !!b && !b.hidden; })()`);
+      const field = `!!${shown}?.querySelector('.lf-edit, .mb, .me')`, reload = () => ev(`(() => { const b = ${shown}.querySelector('.place-reload'); b?.click(); return !!b && !b.hidden; })()`);
       const now = () => ev(`({ said: /Too large to open here \\(70 MB\\)/.test(${shown}?.querySelector('.place-body')?.textContent ?? ""), download: [...${shown}?.querySelectorAll('.host-dl') ?? []].filter((b) => b.offsetParent).length, field: ${field}, held: (() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })() })`);
       const right = (s) => s.said && s.download === 1 && !s.field && !s.held;
       for (const [id, name] of [["code", "rows.csv"], ["md", "a.md"]]) {
@@ -607,7 +607,8 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
     },
   };
   const want = process.argv.slice(2);
-  for (const [name, f] of Object.entries(cases)) {
+  for (const [i, [name, f]] of Object.entries(cases).entries()) {
+    if (!mine(i)) continue;
     if (want.length && !want.includes(name)) continue;
     try { await fresh(1440, "&ui=next"); await register(); await f(); if (exceptions.length) ok("FE-" + name + "-errors", false, "no page exceptions", exceptions.slice(0, 2)); }
     catch (e) { ok("FE-" + name + "-ran", false, "the case ran to its end", String(e?.message ?? e)); }

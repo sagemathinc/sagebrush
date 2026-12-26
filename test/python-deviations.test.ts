@@ -320,3 +320,24 @@ test("SciPy: moments of Booleans, and of narrow truncated normal distributions",
     7.0983198582735555e-23, 7.0983198582735555e-23, 1.0584498964091390e-92, -1.2, 1, 1];
   out.map(Number).forEach((v, i) => assert.ok(Math.abs(v - exact[i]) < 1e-9 * Math.abs(exact[i]), `${i}: ${v}`));
 });
+
+test("sin and cos give the float nearest to the exact value, also where glibc and NumPy do not", () => {
+  const out = run([
+    "import math, numpy as np",
+    "from fractions import Fraction",
+    "def exact(x, sine):",
+    "    X, s, n = Fraction(x), Fraction(0), int(sine)",
+    "    t = X if sine else Fraction(1)",
+    "    while abs(t) > Fraction(1, 2**140):",
+    "        s += t",
+    "        t = Fraction(round(-t * X * X / ((n + 1) * (n + 2)) * 2**200), 2**200)",
+    "        n += 2",
+    "    return float(s)",
+    "for f, x in ((np.cos, 1.31), (math.cos, 1.31), (np.sin, -6.501), (math.sin, -6.501), (math.cos, -1.764)):",
+    "    print(float(f(x)), float(f(x)) == exact(x, f in (np.sin, math.sin)))",
+  ].join("\n")).split("\n");
+  assert.deepEqual(out, [ // CPython and NumPy: 0.2578500325326696, -0.21609646799079418, -0.19200394107242125
+    "0.25785003253266964 True", "0.25785003253266964 True",
+    "-0.2160964679907942 True", "-0.2160964679907942 True", "-0.19200394107242127 True",
+  ]);
+});

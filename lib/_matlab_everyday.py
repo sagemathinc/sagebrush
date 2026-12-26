@@ -856,3 +856,6 @@ def hsv2rgb_(c):
             x = np.where(i == k, row[k], x)
         out.append(x)
     return back(np.stack(out, axis=1))
+
+
+_m._lazy_loaded(__name__)

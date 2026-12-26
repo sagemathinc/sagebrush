@@ -1613,6 +1613,41 @@ try {
     const s = await d.sb.sync();
     ok(s.state === "idle" && d.b.text("x") === "three", "and with the right one again, in sync: " + JSON.stringify(s));
   }
+  // (…nor on a device that let go of its copies since (`forget`), once or twice, whatever it still has here: files, only a
+  //  removal to send, or nothing. Nor is a volume with nothing in it taken for what it had)
+  for (const [has, wiped, left] of [["files", [], "x,y,z"], ["only a removal to send", ["x", "y", "z"], ""], ["nothing", ["x", "y", "z", "r"], ""]]) for (const times of [1, 2]) {
+    const mem = memClient(), old = { ...mem }, d = await pair("memory", { clients: [mem, old] }), key = `sagebrush-cloud-volume:${d.v}:dev-b`;
+    d.a.put("x", "one");
+    d.a.put("r", "one");
+    d.a.put("z", "z");
+    await d.sa.sync();
+    const first = await mem.head();
+    d.a.put("x", "two");
+    d.a.put("r", "two");
+    d.a.put("y", "new");
+    await d.sa.sync();
+    await d.sb.sync();
+    const all = d.sb.agreed().files, now = await mem.head(), gone = has !== "nothing";
+    if (gone) d.b.del("r");
+    for (let i = 0; i < times; i++) await d.open().forget(new Map(i ? [] : wiped.map((p) => [p, all[p]])));
+    for (const p of wiped) d.b.del(p);
+    const base = d.store.get(key), trash = d.b.trash.length;
+    for (const [what, head] of [["the first commit again", { ...first, generation: now.generation + 1 }], ["one with nothing in it", { ...first, generation: 0, snapshot: null, index: [] }]]) {
+      old.head = async () => head;
+      for (const sync of [d.open(), d.open()]) {
+        const s = await sync.sync();
+        ok(s.state === "error" && /older version/.test(s.message) && d.b.names() === left && (left === "" || (d.b.text("x") === "two" && d.b.text("y") === "new")) && d.b.trash.length === trash && d.store.get(key) === base && (await mem.head()).generation === now.generation,
+          `copies let go of (${times}), ${has} left here, and HEAD is ${what}: an error, nothing changed here or there, and the record as it was: ` + JSON.stringify(s) + " " + d.b.names());
+      }
+    }
+    // (the right one again, or a later one)
+    old.head = mem.head;
+    if (times === 2) { d.a.put("z", "later"); await d.sa.sync(); }
+    const s = await d.open().sync();
+    await d.sa.sync();
+    ok(s.state === "idle" && d.b.names() === (gone ? "x,y,z" : "r,x,y,z") && d.a.names() === d.b.names() && d.b.text("x") === "two" && d.b.text("y") === "new" && d.b.text("z") === (times === 2 ? "later" : "z") && !("seen" in JSON.parse(d.store.get(key))),
+      `…and with the right one, in sync, ${gone ? "the removal sent" : "all of it here again"}: ` + JSON.stringify(s) + " " + d.a.names() + " " + d.b.names());
+  }
   for (const clock of ["behind", "behind, as an older version commits"]) {
     const mem = memClient(), d = await pair("memory", { clients: [mem, mem] });
     const repo = await VolumeSync.open(mem, mockCore, d.v, pass), edit = repo.edit.bind(repo), times = [];

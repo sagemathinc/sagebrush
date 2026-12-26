@@ -141,6 +141,8 @@ def value_member(R, x):
             return False
         if parent_of(x) is R:
             return True
+        if symbolic and _over_series(x):
+            return False
         kind, c = _layer(x)
         if kind is not None and _characteristic(x):
             return False
@@ -188,6 +190,44 @@ def _all_in(cs, B):
     return all(c in B for c in cs)
 
 
+def _over_series(x):
+    return type(getattr(x, "_num", x)).__name__ == "_SeriesPolynomial"
+
+
+def _over_series_member(R, x):
+    """Whether x, a polynomial over a ring of series or a fraction of such,
+    is in R: a ring in one variable has the zero alone (one over the reals
+    every number), a ring of Laurent series the constants, any other ring
+    what it converts to an equal element.
+
+    EXAMPLES::
+
+        sage: T = QQ['x']['y']; y = T.gen(); t = QQ[['x']].gen(); u = y + t; c = u - u + 3
+        sage: [z in R for z in (u, c, 1/u, u + O(t^2)) for R in (T, QQ['x,y'], QQ['x,y,z'], T.fraction_field(), QQ['x'], QQ[['x']])]
+        [True, True, True, True, False, False, True, True, True, True, False, False, False, False, False, True, False, False, True, True, True, True, False, False]
+    """
+    f = getattr(x, "_num", x)
+    if hasattr(R, "_laurent"):
+        if f is not x or not R._laurent or not x.is_constant():
+            return False
+    elif len(_names(getattr(R, "_R", R))) == 1 and not hasattr(getattr(R, "_R", R), "_inner"):
+        if f is not x or not x.is_constant() or _names(getattr(R, "_R", R)).isdisjoint((x._ring._name, x._ring._base._name)):
+            return False
+        return not x or _inexact(R.base_ring()) and _over_series_member(R.base_ring(), x)
+    if f is not x and x._den == 1:
+        return _over_series_member(R, f)
+    try:
+        r = R(x)
+        if type(R).__name__ == "MPolynomialRing_" and len(_names(R)) > 2:
+            # (QQ['x,y,z'] has what QQ['x,y'] has)
+            from _sage_poly import PolynomialRing
+            S = PolynomialRing(R.base_ring(), [x._ring._base._name, x._ring._name])
+            return set(S.variable_names()) <= _names(R) and not x._ring._base._laurent and _over_series_member(S, f)
+        return bool(r == x)
+    except (TypeError, ValueError, ArithmeticError):
+        return False
+
+
 def polynomial_member(R, x, B=None):
     """Whether x is in the polynomial ring R: a polynomial in R's variables
     with its coefficients in R's base ring, or an element of the base ring.
@@ -216,6 +256,8 @@ def polynomial_member(R, x, B=None):
         return False
     if parent_of(x) is R:
         return True
+    if _over_series(x):
+        return _over_series_member(R, x)
     if _apart(R, x):
         return False
     if type(x).__name__ == "QuotientRingElement":
@@ -615,6 +657,13 @@ def fraction_member(F, x):
         return False
     if parent_of(x) is F:
         return True
+    if type(R).__name__ == "_SeriesPolynomialRing":
+        try:
+            return bool(F(x) == x)
+        except (TypeError, ValueError, ArithmeticError):
+            return False
+    if _over_series(x):
+        return _over_series_member(F, x)
     if type(x).__name__ == "QuotientRingElement":
         return False  # (Q(3) of Q = QQ[x,y]/I is in QQ[x,y], not in its field of fractions, as in Sage)
     p = _characteristic(x)
@@ -716,7 +765,11 @@ def series_member(R, x):
         return False
     if type(x).__name__ == "QuotientRingElement":
         return False
+    if _over_series(x):
+        return _over_series_member(R, x)
     if _is_a(x, _SERIES):
+        if x._R._name == name and type(x._R._base).__name__ == "SeriesRing_" and type(B).__name__.startswith("PolynomialRing_"):
+            return False  # (a conversion takes them, no coercion does)
         if x._R is R or x._R._name == name:
             return member(R, x)
         kind, c = _layer(x)

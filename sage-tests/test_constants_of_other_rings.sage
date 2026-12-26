@@ -74,7 +74,7 @@ for S in (GF(7)['x'], GF(7)['s,t'], A['x'], QQ['x'], QQ['s,t']):
     for K in (S, S.fraction_field()):
         for c in (0, 2, 3, 4):
             v = is_square(K(c), root=True)
-            print(K, c, v[0], v[1] is None or v[1]^2 == c)
+            print(K, c, v[0], v[1]^2 == c if v[0] else v[1])
 for K in (CyclotomicField(3), CyclotomicField(8), QuadraticField(-1), NumberField(q^3 - 2, 'c', embedding=1.26)):
     for c in (RR(1.5), RR('1.125'), RR(0.1), RR(2)):
         t('%s(%s)' % (K, c), lambda: K(SR(c)))

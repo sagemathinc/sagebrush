@@ -73,8 +73,9 @@ export function isAccountFolder(p: string): boolean {
 /** What's known of a sign-in is asked again after this long: signed in, and not. */
 const ASK_IN_MS = 10 * 60_000, ASK_OUT_MS = 60_000;
 
-/** A sign-in as the person's clients see it. `key`: which sign-in it is, whatever its name: one added under a removed one's name has another. */
-export type AccountView = { id: string; key: string; signedIn: boolean; who?: string; removable: boolean; inUse: boolean };
+/** A sign-in as the person's clients see it. `unknown`: the program couldn't say whether it's signed in (it failed, or was
+ *  too slow), and nothing was known of it before. `key`: which sign-in it is, whatever its name: one added under a removed one's name has another. */
+export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
 export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[] };
@@ -270,8 +271,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       return Promise.all(AGENT_KINDS.map(async (agent) => {
         const f = (await o.programs?.findAsync(agent)) ?? null, managed = f?.how !== "given";
         const accounts = await Promise.all(listed(agent).map(async (s): Promise<AccountView> => {
-          const st = f ? await ask(s) : { signedIn: false };
-          return { id: s.id, key: keyOf(s), signedIn: st.signedIn, ...(st.signedIn && st.who ? { who: st.who } : {}), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: inUse(s) };
+          const st: SignInStatus = f ? await ask(s) : { signedIn: false };
+          return { id: s.id, key: keyOf(s), signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: inUse(s) };
         }));
         return { agent, name: agentName(agent), installed: !!f, managed, accounts };
       }));
@@ -344,11 +345,13 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (argv) ready(s);
       return argv && { argv, env: envOf(s) };
     },
-    /** A sign-in terminal ended: ask again now, and tell the clients. */
+    /** A sign-in terminal ended: ask again now, and tell the clients. It may be signed in with another account than before:
+     *  Codex's processes, which keep the one before in memory, are let go (one in a turn once that ends), at once, for the
+     *  person's next message may come before the answer, or the program can't say. Claude Code reads it again by itself. */
     async refresh(agent: AgentKind, id: string): Promise<void> {
       const s = spec(agent, id);
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
-      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); } await ask(s); }
+      if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } await ask(s); }
       o.changed?.();
     },
   };

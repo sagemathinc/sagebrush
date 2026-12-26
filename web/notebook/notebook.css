@@ -214,6 +214,9 @@
 .sbnb :is(.mdout, .mb) code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: .92em ui-monospace, Menlo, monospace; }
 .sbnb :is(.mdout, .mb) pre.code { background: var(--code); padding: 8px 12px; border-radius: 6px; overflow: auto; }
 .sbnb :is(.mdout, .mb) pre.code code { background: none; padding: 0; font-size: 13.5px; }
+/* (its lines as high on every page, and as high where the cell is written in: md-editor.ts) */
+.sbnb :is(.mdout, .mb) pre.code, .sbnb .cell .me-cb pre { font: 13.5px/1.5 ui-monospace, Menlo, monospace; } .sbnb :is(.mdout, .mb) pre.code code { font: inherit; }
+.sbnb .mdout pre.code { margin-bottom: .5em; } .sbnb .mdout pre.code:not(:first-child) { margin-top: .5em; }
 .sbnb :is(.mdout, .mb) blockquote { border-left: 3px solid var(--line); margin-left: 0; padding-left: 12px; color: var(--muted); }
 .sbnb :is(.mdout, .mb) table { border-collapse: collapse; } .sbnb :is(.mdout, .mb) :is(th, td) { border: 1px solid var(--line); padding: 3px 9px; }
 .sbnb :is(.mdout, .mb) img { max-width: 100%; } .sbnb :is(.mdout, .mb) hr { border: 0; border-top: 1px solid var(--line); }

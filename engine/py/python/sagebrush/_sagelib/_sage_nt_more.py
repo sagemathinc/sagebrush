@@ -15,6 +15,128 @@ def is_pseudoprime(n):
     """
     return is_prime(ZZ(n), proof=False)
 
+def _square_root_by_terms(f):
+    """(True, a root) or (False, None) for f != 0 in several variables over a field.
+
+    With g the root, f - (the first terms of g)^2 has twice the product of g's
+    leading term and its next one as leading term, in the lexicographic order.
+    In characteristic 2 a square has only squares of monomials.
+
+    EXAMPLES::
+
+        sage: from _sage_nt_more import _square_root_by_terms
+        sage: K.<i> = QuadraticField(-1); R.<s,t> = K[]
+        sage: _square_root_by_terms(-(s + i*t + 2)^2), _square_root_by_terms(s^2 + t)
+        ((True, i*s - t + 2*i), (False, None))
+        sage: k.<b> = GF(8); S.<s,t> = k[]; _square_root_by_terms(b*s^2 + t^4)
+        (True, (b^2 + b)*s + t^2)
+    """
+    no = False, None
+    R, B, d = f.parent(), f.base_ring(), f.dict()
+    n = R.ngens()
+    if B.characteristic() == 2:
+        if any(a % 2 for e in d for a in e):
+            return no
+        return True, R({tuple(a // 2 for a in e): c.sqrt() for e, c in d.items()})
+    top = max(d)
+    half = [max(e[i] for e in d) for i in range(n)]
+    if any(a % 2 for a in half) or any(a % 2 for a in top) or any(a % 2 for a in min(d)):
+        return no
+    half = [a // 2 for a in half]
+    # (a value of a square is a square: most others are found out here, at once)
+    for k in range(1, 6):
+        v = B(0)
+        for e, c in d.items():
+            for i, a in enumerate(e):
+                c = c * B(k ** (i + 1) + i) ** a
+            v = v + c
+        if not v.is_square():
+            return no
+    ok, u = _sa.is_square(d[top], True)
+    if not ok:
+        return no
+    first = tuple(a // 2 for a in top)
+    g, rest, two = {first: u}, dict(d), u + u
+    del rest[top]
+    while rest:
+        e = max(rest)
+        t = tuple(a - b for a, b in zip(e, first))
+        if any(a < 0 or a > h for a, h in zip(t, half)):
+            return no
+        c = rest[e] / two
+        for w, z in [(w, z + z) for w, z in g.items()] + [(t, c)]:
+            w = tuple(a + b for a, b in zip(w, t))
+            v = rest.get(w, 0) - c * z
+            if v:
+                rest[w] = v
+            else:
+                rest.pop(w, None)
+        g[t] = c
+    return True, R(g)
+
+def gaussian_square_root(a, b):
+    """The rational numbers (x, y) with (x + y*I)^2 = a + b*I and x > 0, or x = 0 <= y; None if there are none.
+
+    x^2 + y^2 is the root c of the norm a^2 + b^2, and x^2 - y^2 = a.
+    """
+    from sage_all import is_square
+    ok, c = is_square(a*a + b*b, root=True)
+    if not ok:
+        return None
+    (ok, x), (ko, y) = is_square((c + a)/2, root=True), is_square((c - a)/2, root=True)
+    return (x, -y if b < 0 else y) if ok and ko else None
+
+
+def polynomial_is_square(f, root=False):
+    """Whether the polynomial f is a square in its ring; with root=True also a root, or None.
+
+    Its square-free parts have to have even exponents, and its unit a root in
+    the ring of the coefficients (over ZZ by Gauss's lemma: the parts are
+    primitive). Over an inexact ring only a constant is decided: rounding
+    would decide the others.
+
+    EXAMPLES::
+
+        sage: R.<x> = ZZ[]; is_square(4*(x + 1)^2, root=True), is_square(2*x^2), is_square(R(4), root=True)[1].parent() is R
+        ((True, 2*x + 2), False, True)
+        sage: S.<s,t> = GF(7)[]; is_square(2*(s + t)^4), is_square(3*s^2)
+        (True, False)
+        sage: is_square(CC['x'](-4), root=True)
+        (True, 2.00000000000000*I)
+        sage: is_square(RR['x'].gen()^2)
+        Traceback (most recent call last):
+        ...
+        TypeError: whether x^2 is a square in Univariate Polynomial Ring in x over Real Field with 53 bits of precision is not available in sagebrush
+    """
+    R = f.parent()
+    B = R.base_ring()
+    if not f:
+        ok, r = True, f
+    elif f.is_constant():
+        ok, r = _sa.is_square(_sa._own_constant(f), True)
+        r = R(r) if ok else None
+    elif type(f).__name__ == "PolynomialInexact" or not B.is_exact() or not (B is ZZ or B.is_field()):
+        raise TypeError("whether %s is a square in %s is not available in sagebrush" % (f, R))
+    else:
+        low = 0
+        if type(f).__name__ != "MPolynomial":
+            # (x^low apart: the decomposition of a high power of x is slow)
+            c = f.list()
+            low = next(i for i, a in enumerate(c) if a)
+            f = R(c[low:])
+        elif not (B is ZZ or B is QQ or B.characteristic() and B.degree() == 1):
+            ok, r = _square_root_by_terms(f)
+            return (ok, r) if root else ok
+        parts = f.squarefree_decomposition() if low % 2 == 0 else ()
+        ok, r = low % 2 == 0 and all(m % 2 == 0 for _, m in parts), None
+        if ok:
+            ok, r = polynomial_is_square(R(parts.unit()), True)
+        if ok and root:
+            r = r * prod(g**(m // 2) for g, m in parts)
+            if low:
+                r = R([0] * (low // 2) + r.list())
+    return (ok, r) if root else ok
+
 def next_probable_prime(n):
     """Least probable prime strictly greater than n.
 

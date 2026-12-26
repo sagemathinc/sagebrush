@@ -12,7 +12,8 @@ import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts } from "./pane";
-import { renderAll, scrollToEnd } from "./render";
+import { keepPlace, toPlace } from "./read-place";
+import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
@@ -146,6 +147,7 @@ export async function goHome(push = true, file?: string | null) {
   if (!fileMode) {
     if (delegateUi.showing() !== null) delegateUi.close();
     if (!(await mayLeaveThread())) return;
+    keepPlace();
     fileMode = true; setFullscreen(false);
     setOpenArtifact(homeTab(homeOpen));
   }
@@ -258,7 +260,7 @@ export async function showChat(id: string) {
     save();
   }
   renderAll();
-  scrollToEnd(true);
+  toPlace(id);
   document.body.classList.remove("nav-open");
 }
 
@@ -273,7 +275,7 @@ async function toTask(id: string, task: string, pop: number) {
       setOpenArtifact(lastOpen(current()));
       save();
       renderAll();
-      scrollToEnd(true);
+      toPlace(id);
     }
     // (gone on to another entry meanwhile)
     if (pop !== pops) return;

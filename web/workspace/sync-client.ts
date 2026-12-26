@@ -38,7 +38,7 @@ import { bytesFor } from "./sync-pins";
 import { cursorOf, applyOps, genPrefix, genKey, idbStore, drainConfirmed, sealedPullKey, sealedPage, addrKey } from "./sync-confirmed";
 import { capture as captureAdoption } from "./sync-adopt";
 import { makeNoCopies } from "./sync-nocopy";
-import { KEPT_OUT, keptOut, tellKept } from "./sync-kept";
+import { KEPT_OUT, offAccount, tellKept } from "./sync-kept";
 import { SENDER_HOLD, ReplayHalted, runReplay } from "./sync-replay";
 import { Halt } from "./sync-overlay";
 import { ReleaseHalt, RELEASE_OP as RELEASE, REFS, addRow, duePairs, heldAs, refusalVerdict, type RefPair } from "./sync-refs";
@@ -46,7 +46,7 @@ import { rewriting } from "./sync-rewrite";
 import { DOC_KEY_OP, DocKeyError, currentDecl, docKeyOp, exactDecl, isDeclaration, type DocDeclarations, type DocKeyVerdict, type KeyDeclaration } from "./sync-dockeys";
 import { REBUILD, passOf, passCursor, cleanStep, stage, stageEchoes, stageHeld, logDone, readsLog, captureStep, done, viewStep, retireStep, acked as rebuiltAcked, announceInvalid, passSealedKey, logBroken, type Verified } from "./sync-rebuild";
 import type { Outcome, SyncOp } from "./sync-reduce";
-import { queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
+import { AWAY, queued, keepUrl, finalize, install, pauseKey, CANONICAL_LENGTH, type FetchItem, noteFetchFailed, makeRoom, NoRoom } from "./sync-fetch";
 import { reserve } from "./reserve";
 import { accountHash, Bucket, VERSION } from "../sync-protocol/protocol";
 import type { DocSync } from "./doc-sync";
@@ -331,6 +331,9 @@ type Conn = {
   sweepBackoff?: number;
   /** (r5, CORR-D11-R4-1) a pull or an ops run asked for while the announce was pending: run once it is settled */
   deferPull?: boolean;
+  /** a pull, or a send run, that found CLIENT.inflight requests out: gone on with once an answer makes room (room) */
+  fullPull?: boolean;
+  fullOps?: boolean;
   deferOps?: boolean;
   /** what the server holds, what it doesn't, and what can't go up, by hash (this connection's) */
   have: Set<string>;
@@ -868,7 +871,7 @@ export class SyncClient {
       };
       ws.onmessage = (ev) => {
         c.heard = this.clock.now();
-        c.chain = c.chain.then(async () => { await this.message(c, ev.data); }).catch(async (e) => {
+        c.chain = c.chain.then(async () => { await this.message(c, ev.data); this.room(c); }).catch(async (e) => {
           if (e instanceof Fenced) return c.end("fenced");
           if (this.conn !== c) return; // (it ended already: nothing of it reaches the connection after it)
           // (the key chain read again has something this version doesn't know: connecting again would end the same way.
@@ -975,6 +978,7 @@ export class SyncClient {
     }
     // (the server has decided dseqs this device never allocated: its log isn't this namespace's any more, as after
     // a restore of an older copy of the workspace; nothing more is sent until the rebuild, step 4)
+    await c.ob.startedOver(m.next_dseq);
     const st = await c.ob.status();
     if (m.next_dseq > st.nextDseq) await this.halt(c, "diverged", `the server has decided up to dseq ${m.next_dseq - 1}; this device allocated up to ${st.nextDseq - 1}`);
     else {
@@ -1006,8 +1010,9 @@ export class SyncClient {
       console.warn("sync: an end-to-end client was given notebooks' sync without keys: not connected");
     } else if (this.opts.docs && c.writable && !c.halted) void this.opts.docs.connected({
       owner: c.account,
+      place: c.ns,
       reserve: () => ++c.req,
-      kept: (id) => inTx(this.w.ws, KEPT_OUT, "readonly", async (tx) => (await keptOut(tx, c.ns)).has(id)),
+      kept: (id) => inTx(this.w.ws, KEPT_OUT, "readonly", (tx) => offAccount(tx, c.ns, id)),
       ask: (req, msg) => new Promise((answer) => {
         if (this.conn !== c || !c.writable || (c.halted && !DOCS_UNDER_HALT.has(c.halted))) return answer({ t: "error", code: "busy", detail: { message: "not connected" } });
         c.pending.set(req, { kind: "doc", answer });
@@ -1308,7 +1313,7 @@ export class SyncClient {
     if (this.dk.size) await this.dkSettle(c);
     // (the view may have queued fetches; and a page is a moment to look at the queue anyway)
     this.fetchKick(c);
-    if (this.opts.onIndex && ops.length) this.textsKick(c);
+    if (this.opts.onIndex && ops.length) { this.textsKick(c); void this.opts.docs?.listRead?.().catch(() => {}); }
     // (kept, but its connection is over: the place is the next one's)
     if (this.conn !== c) return;
     this.cursor = last;
@@ -1374,6 +1379,16 @@ export class SyncClient {
     else c.deferOps = true;
     this.stats.deferred++;
   }
+  /** After each message: what found the requests in flight at their cap goes on, now that an answer made room.  Most of
+   * those may be the notebooks' (a page with many asks for all of them as it connects), whose answers ask for nothing
+   * here: without this, the log would be read on only at the next notice, or the idle pull. */
+  private room(c: Conn) {
+    if (this.conn !== c || c.pending.size >= CLIENT.inflight) return;
+    const pull = c.fullPull, ops = c.fullOps;
+    c.fullPull = c.fullOps = false;
+    if (pull) this.pull(c);
+    if (ops) this.kick();
+  }
   /** The announce settled (answered, refused, or its handling threw): what waited for it runs, once. */
   private settle(c: Conn) {
     const pull = c.deferPull, ops = c.deferOps;
@@ -1411,7 +1426,7 @@ export class SyncClient {
         this.pull(c);
       }));
     }
-    if (c.pending.size >= CLIENT.inflight) return;
+    if (c.pending.size >= CLIENT.inflight) return void (c.fullPull = true);
     // (the index timer, however the pull was asked for (a page, an ack, a reconnect): woken at its end, when the
     // timer is checked again, so a prolonged one waits on, CORR-PR58-3)
     const left = this.left(c.ns, "index");
@@ -1721,11 +1736,14 @@ export class SyncClient {
       this.showWaiting(c, st0.count);
       return;
     }
+    // (the server has changes of this device's, and nothing here says which envelope was the last, as a reset of this browser
+    // leaves it: the next one must name it, so the log is read first.  Its last page kicks)
+    if (this.opts.e2e && (c.serverNext ?? 1) > 1 && this.unread(c) && !(await c.ob.sealedLast())) return this.showWaiting(c, (await c.ob.status()).count);
     // (a committed journal first (a rebuild's reissue, C3/D6): drained into records as the outbox has room; the scan
     // stays idle until it has drained, so what it makes for ops after W1 comes after the journal's)
     // (one page a run, then what it made is sent: the drain goes on on the next run (kicked again below), so the
     // first records go up at once rather than after the outbox fills)
-    const d = await c.ob.drainJournal(!this.opts.onIndex || !!c.largeHalt || !this.unread(c));
+    const d = await c.ob.drainJournal(!this.opts.onIndex || !!c.largeHalt || !this.unread(c), !!this.opts.onIndex && !c.largeHalt);
     // (never "synced" while some of it is still to go, though nothing waits in the outbox just now)
     c.draining = d.more;
     // (one that waits for the index goes on after the page that ends it, which kicks)
@@ -1748,7 +1766,10 @@ export class SyncClient {
       if (this.conn !== c || c.resync || c.halted || !c.writable) return;
       if (this.announcing(c)) return this.defer(c, "ops");
       const opsInFlight = [...c.pending.values()].filter((p) => p.kind === "ops").length;
-      if (c.pending.size >= CLIENT.inflight) return;
+      if (c.pending.size >= CLIENT.inflight) {
+        c.fullOps = true;
+        return this.showWaiting(c, (await c.ob.status()).count);
+      }
       // (sealed: one message at a time.  The first op of the next would name the last one's envelope, and if that op were
       // refused the server, which can't read the name, would take this one all the same: no device could verify the log
       // from there on.  The answer kicks)
@@ -2268,7 +2289,8 @@ export class SyncClient {
         at = await find();
       }
       if (!at || typeof at.address !== "string" || !A1.test(at.address) || !Number.isSafeInteger(at.epoch)) {
-        await finalize(this.w, c.ns, it, "no encrypted copy of this file is known here");
+        // (`at` there, and not one a verified op gives: set apart all the same)
+        await finalize(this.w, c.ns, it, AWAY, at ? [] : [addrKey(genPrefix(c.ns, (await this.metaGet<number>(genKey(c.ns))) ?? 0), it.sha256), addrKey(c.ns, it.sha256)]);
         return "done";
       }
       sealed = { address: at.address, epoch: at.epoch as number };

@@ -426,6 +426,17 @@ __all__ = [
     "disk",
     "arrow",
     "arrow2d",
+    "ellipse",
+    "arc",
+    "histogram",
+    "scatter_plot",
+    "plot_step_function",
+    "list_plot_loglog",
+    "list_plot_semilogx",
+    "list_plot_semilogy",
+    "plot_loglog",
+    "plot_semilogx",
+    "plot_semilogy",
     "bar_chart",
     "show",
     "graphics_array",
@@ -509,6 +520,9 @@ def show(obj, *more, **options):
         # (a picture is an instance of a plot module's class only once that
         # module is loaded: show(1) doesn't load them)
         p3, p2 = _sys0.modules.get("sage_plot3d"), _sys0.modules.get("sage_plot")
+        graphs_module = _sys0.modules.get("_sage_graph")
+        if graphs_module is not None and isinstance(obj, graphs_module.GenericGraph):
+            return obj.show(**options)
         if p3 is not None and isinstance(obj, p3.Graphics3d):
             return obj.show(**options)
         if p2 is not None and isinstance(obj, (p2.Graphics, p2.GraphicsArray, p2.Animation)):
@@ -1884,29 +1898,21 @@ class Rational(_Fraction):
         n, d = self._numerator, self._denominator
         return n >= 0 and _math.isqrt(n) ** 2 == n and _math.isqrt(d) ** 2 == d
 
+
     def nth_root(self, n):
-        """The rational n-th root; ValueError when there is none.
+        """The n-th root in QQ, for n < 0 that of 1/self.
 
         EXAMPLES::
 
-            sage: (9/4).nth_root(2), (-8/27).nth_root(3), (4/9).nth_root(-2)
-            (3/2, -2/3, 3/2)
-            sage: (4/3).nth_root(2)
+            sage: (49/9).nth_root(2), (-1/32).nth_root(-5)
+            (7/3, -2)
+            sage: (5/9).nth_root(2)
             Traceback (most recent call last):
             ...
             ValueError: not a perfect 2nd power
         """
-        n = int(n)
-        if n == 0:
-            raise ValueError("n cannot be zero")
-        if n < 0:
-            return Rational(1) / self.nth_root(-n)
-        a, exact = Integer(self._numerator).nth_root(n, truncate_mode=True)
-        b, exact2 = Integer(self._denominator).nth_root(n, truncate_mode=True)
-        if not (exact and exact2):
-            sfx = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
-            raise ValueError("not a perfect %d%s power" % (n, sfx))
-        return Rational._from_coprime_ints(int(a), int(b))
+        import _sage_nthroot
+        return _sage_nthroot.rational_root(self, n)
 
     def sqrt(self, prec=None, extend=True, all=False):
         """The square root: a Rational for a square (also 4/1 and 0: it
@@ -4154,31 +4160,51 @@ def is_square(n, root=False):
         (True, False, True)
         sage: is_square(4/9, root=True), is_square(-1, root=True)
         ((True, 2/3), (False, None))
+
+    A polynomial or a constant is tested in its own ring::
+
+        sage: R.<s,t> = ZZ[]; is_square(s^2 + 2*s*t + t^2, root=True), is_square(-s^2), is_square(GF(7)['x'](2))
+        ((True, s + t), False, True)
+        sage: is_square(SR(2), root=True), is_square(CC(-4))
+        ((True, sqrt(2)), True)
+        sage: is_square(I), is_square(2*I, root=True), is_square(SR(I))
+        (False, (True, I + 1), True)
     """
+    if n is None or isinstance(n, str):
+        raise TypeError("is_square takes a number or an element of a ring, not %r" % (n,))
     if _real_kind(n):
         ok = n >= 0
         if not root:
             return ok
         return ok, (n.sqrt() if hasattr(n, "sqrt") else _math.sqrt(n)) if ok else None
-    if isinstance(n, _Polynomial) and n.base_ring() is QQ:
-        if not n:
-            return (True, n) if root else True
-        parts = n.squarefree_decomposition()
-        ok, r = is_square(parts.unit(), True)
-        ok = ok and all(e % 2 == 0 for _, e in parts)
-        if not root:
-            return ok
-        return ok, n.parent()(r) * prod(f**(e//2) for f, e in parts) if ok else None
+    if isinstance(n, _Polynomial) or type(n).__name__ in ("Polynomial_nf", "PolynomialInexact", "MPolynomial"):
+        return _residues().polynomial_is_square(n, root)
+    if type(n).__name__ == "Expression" or _inexact_number(n):
+        # (a constant of SR and a complex number have a square root there)
+        if type(n).__name__ == "Expression" and (n.variables() or n.is_relational()):
+            raise NotImplementedError("whether %s is a square in the Symbolic Ring is not decided for an expression with variables or a relation" % n)
+        if type(n).__name__ == "Expression" and n._s in ("c+", "c-", "cu"):
+            raise NotImplementedError("whether %s is a square is not decided" % n)
+        if getattr(n, "_gaussian", False):
+            # (I as typed, and what is made of it with rational numbers, is in QQ(I), as in Sage; SR(I) is not)
+            r = _residues().gaussian_square_root(_QQ(n.real()), _QQ(n.imag()))
+            return (r is not None, None if r is None else r[0] + r[1]*I) if root else r is not None
+        if isinstance(n, complex) and not hasattr(n, "parent"):
+            from _sage_rdf import CDF
+            n = CDF(n)
+        return (True, sqrt(n)) if root else True
     if isinstance(n, _Fraction):
         ok = is_square(n.numerator) and is_square(n.denominator)
         if not root:
             return ok
         return ok, _QQ(_math.isqrt(n.numerator), _math.isqrt(n.denominator)) if ok else None
     if not isinstance(n, int) and hasattr(n, "is_square"):
+        if any(t.__name__ == "NumberFieldElement" for t in type(n).__mro__):
+            return n.is_square(root)  # (sqrt() may leave the field, for a symbolic root)
         ok = n.is_square()
         return (ok, n.sqrt() if ok else None) if root else ok
     if _other_ring(n):
-        # (a constant of k[x] or k(x) is a square there when it is one in k: 2 = 3^2 in GF(7), no square in ZZ)
+        # (a constant of k(x) is a square there when it is one in k: 2 = 3^2 in GF(7), no square in ZZ)
         c = _own_constant(n)
         if not root:
             return is_square(c)

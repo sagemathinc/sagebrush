@@ -1,6 +1,6 @@
 // ci: web-artifacts.1 order=21 runner=bun chrome
-// The Agents page's smoke test, run for each UI: the next one (?ui=next, page/ui-flag.ts) and the classic one (the
-// default). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
+// The Agents page's smoke test, run for each UI: the new page (the default, page/ui-flag.ts; "next" here) and the old one
+// (?ui=old; "classic" here). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
 // second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
 // S2 (the chat view): a tool row the person opened stays open as the chat is drawn again (the next UI; the classic page
 // draws it closed, as before), and math with a macro defined in the chat renders (the next UI; the classic page as before).
@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sb-agents-layout-v1";
@@ -64,7 +65,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
 
   /** A fresh page at `width`: chats and the stored layout cleared, then `stored` (a raw string) put back if given. */
   // (speed: the scripted preview's pace; 20 by default, so its replies are over at once; a case that needs a turn still
@@ -90,6 +91,15 @@ try {
     await sleep(300);
   };
   /** A message sent through the composer (the editor focused, the text typed, Ctrl+Enter), and its turn waited out. */
+  /** Words in the box of a first visit's own chat: in use then, so that New chat makes a second. */
+  const use = async () => {
+    await until(`!!document.querySelector("#editor .mb-block, #editor textarea")`, 5000);
+    await ev(`(document.querySelector("#editor .mb-block")?.click(), true)`);
+    await until(`!!document.querySelector("#editor textarea")`, 5000);
+    await ev(`(document.querySelector("#editor textarea").focus(), true)`);
+    await send("Input.insertText", { text: "kept words" });
+    await sleep(200);
+  };
   const say = async (text, wait) => {
     if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
       const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
@@ -219,10 +229,10 @@ try {
     return pane.getBoundingClientRect().width >= 320 && tab?.checkVisibility({ visibilityProperty: true }) &&
       tab.offsetWidth && tab.offsetHeight ? tab.dataset.tab : null;
   })()`);
-  // One pass per UI: the next (?ui=next) and the classic (the default). In each: a chat with the in-tab scripted agent
+  // One pass per UI: the next (the default) and the classic (?ui=old). In each: a chat with the in-tab scripted agent
   // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
   // (the next UI opens on Home (N1, page/home.ts): ?chat, the current chat, is where these cases chat)
-  for (const [ui, query] of [["next", "&ui=next&chat"], ["classic", ""]]) {
+  for (const [ui, query] of [["next", "&chat"], ["classic", "&ui=old"]]) {
     await fresh(1600, { query });
     ok(`SM-${ui}-mode`, (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), `the ${ui} UI is the one shown`);
     // (a chat that opens a file in a tab: the scripted agent's code artifact)
@@ -320,7 +330,7 @@ try {
     let bn = 0; const bw = new Map();
     b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
     const bsend = (method, params = {}) => new Promise((r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
-    await bsend("Page.enable");
+    await bsend("Page.enable"); await plainBox(bsend);
     await bsend("Page.navigate", { url: `${origin}/agents/?speed=0.1&ui=next&chat` });
     await send("Page.bringToFront");
     // (watched as it runs: the turn is never seen ended as interrupted, stored or drawn, while the first tab runs it)
@@ -484,7 +494,7 @@ try {
       b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
       const bsend = (method, params = {}) => new Promise((r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); });
       const bev = async (expression) => (await bsend("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
-      await bsend("Page.enable");
+      await bsend("Page.enable"); await plainBox(bsend);
       await bsend("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&home` });
       for (let i = 0; i < 200 && !(await bev(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${other}"]')`)); i++) await sleep(100);
       await sleep(300);
@@ -543,6 +553,7 @@ try {
   //  screen); the place menu's "3D view"; a newer build said by the side panel's toggles; the chats read early
   {
     await fresh(1600, { query: "&ui=next&chat" });
+    await use();
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`document.querySelectorAll('#threads .trow').length >= 2`, 5000);
     await sleep(300);
@@ -605,6 +616,7 @@ try {
       await press("Enter");
     };
     const rows = () => ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.dataset.thread)`);
+    await use();
     for (let k = 2; k <= 4; k++) { await click("#new"); await until(`document.querySelectorAll("#threads .thread").length >= ${k}`, 5000); await sleep(200); }
     const [a, b, c] = await rows();
     await keyed(b, "Rename");
@@ -699,10 +711,10 @@ try {
   }
   // ---- N1: the classic page as it was: no Home, the address left alone, the Agents title and its switch, the wordmark
   {
-    await fresh(1600, { query: "" });
+    await fresh(1600, { query: "&ui=old" });
     const k = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { next: document.body.classList.contains('ui-next'), home: document.body.classList.contains('file-main'), search: location.search, brand: d('#brand'), agents: d('nav.side .brand > span.brand-name'), sw: !!document.querySelector('nav.side .sb-mode'), wordmark: d('.top .wordmark'), homeSec: d('#home'), x: d('#chat-close'), arts: document.getElementById('arts-top').hidden, main: document.querySelector('main').getBoundingClientRect().width }; })()`);
     ok("N1b-classic", await ev(`window.__sbChatsEarly === undefined && window.__sbPageBuild === undefined && document.getElementById('page-reload').hidden && document.getElementById('stop').textContent.startsWith('Stop ') && document.getElementById('stop').textContent !== 'Stop '`), "the classic page: no early chats' read, no build check, its Stop named after the agent, as before");
-    ok("N1-classic", !k.next && !k.home && k.search === "?speed=20" && k.brand === "none" && k.agents !== "none" && k.sw && k.wordmark !== "none" && k.homeSec === "none" && k.x === "none" && k.arts && k.main > 600, "the classic page: no Home, its address left alone, Agents and its switch, the wordmark; none of the next UI's header", k);
+    ok("N1-classic", !k.next && !k.home && k.search === "?speed=20&ui=old" && k.brand === "none" && k.agents !== "none" && k.sw && k.wordmark !== "none" && k.homeSec === "none" && k.x === "none" && k.arts && k.main > 600, "the classic page: no Home, its address left alone, Agents and its switch, the wordmark; none of the next UI's header", k);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

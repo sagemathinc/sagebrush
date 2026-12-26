@@ -30,6 +30,7 @@ const GROUND = {
   "web-hosts.1": {},
   "web-sync-ops": {},
   "web-browser/notebook": {},
+  "web-browser/reactive": {},
   "web-browser/preload": {},
   "web-browser/space": {},
   // (its first-paint gate is off on a shared runner, as in its own job)

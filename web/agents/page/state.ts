@@ -37,6 +37,7 @@ type LinuxAgents = {
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
+  tell(chat: string, text: string): boolean;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
   close?(why?: string): void;

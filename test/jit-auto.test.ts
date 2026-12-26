@@ -210,6 +210,122 @@ big = np.float64(5); print(largest(a, big) is big, largest(a, np.float64(0)))
   assert.doesNotMatch(out, /False/);
 });
 
+test("a tiny loop that gains nothing is left to the interpreter, and one that gains stays compiled", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  const make = (id: string) => C.execModule(`
+def tiny(n):
+    s = 0
+    for i in range(n): s += i
+    return s
+def longer(n):
+    s = 0.5
+    for i in range(n): s = s * 0.5 + i
+    return s
+def mixed(n):
+    s = 0.5
+    for i in range(n): s = s * 0.5 + i
+    return s
+def run(f, n, times):
+    for k in range(times): f(n)
+def in_turn(f, times):
+    for k in range(times):
+        for i in range(50): f(3)
+        f(100000)
+`, `<auto ${id}>`, "auto_" + id);
+  const says = (h: any) => `${h.checks} checks, ${h.d.jit} compiled calls`;
+  auto.on = true;
+  try {
+    const m = make("sizes");
+    // (it takes 2,000 to 40,000 calls to find out)
+    // (more on a busy machine, where a check can say nothing)
+    for (let i = 0; i < 4 && (!i || m.tiny.$hot.on); i++) m.run(m.tiny, 3, 200_000);
+    m.run(m.longer, 400, 30_000);
+    m.in_turn(m.mixed, 400);
+    const [tiny, longer, mixed] = [m.tiny.$hot, m.longer.$hot, m.mixed.$hot];
+    assert.ok(tiny.checks > 0 && !tiny.on && tiny.differs === null, says(tiny));
+    assert.ok(longer.checks > 0 && longer.on && longer.d.jit > 20_000, says(longer));
+    assert.ok(mixed.checks > 2 && mixed.on, "small calls decided for the large ones: " + says(mixed));
+  } finally { auto.on = false; }
+});
+
+test("a clock that moves in steps, as a browser's, does not end the compiling of a loop that gains", () => {
+  const r = spawnSync(process.execPath, ["-e", `
+const real = performance.now.bind(performance), step = Number(process.argv[1]);
+performance.now = () => Math.floor(real() / step) * step;
+const C = require(process.argv[2] + "/compile"), { auto } = require(process.argv[2] + "/jit/state");
+C.initParser().then(() => {
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  const m = C.execModule("def longer(n):\\n    s = 0.5\\n    for i in range(n): s = s * 0.5 + i\\n    return s\\ndef run(times):\\n    for k in range(times): longer(400)\\n", "<steps>", "steps");
+  m.run(100000);
+  const h = m.longer.$hot;
+  console.log(h.on, h.checks, h.d.jit);
+});`, "0.02", join(__dirname, "..", "src")], { encoding: "utf8" });
+  const [on, checks, compiled] = r.stdout.trim().split(" ");
+  assert.equal(on, "true", r.stdout + r.stderr);
+  // (not nearly every call, as when a time of 0 allowed a check)
+  assert.ok(Number(checks) > 0 && Number(checks) < 1000 && Number(compiled) > 80_000, r.stdout);
+});
+
+test("calls that a check makes to time them are not counted", async () => {
+  await C.initParser();
+  C.R.importModule("sys").path.push(C.libDir());
+  auto.on = true;
+  try {
+    const m = C.execModule(`
+import numpy as np
+def tiny(n):
+    s = 0
+    for i in range(n): s += i
+    return s
+def local(n):
+    a = np.zeros(n)
+    for i in range(n): a[i] = i
+    return float(a[n - 1])
+`, "<auto counts>", "auto_counts");
+    for (const f of [m.tiny, m.local]) {
+      const h = f.$hot;
+      let most = 0;
+      for (let i = 0; i < 100_000; i++) {
+        const had = h.d.jit;
+        f(3);
+        most = Math.max(most, h.d.jit - had);
+      }
+      assert.ok(h.checks > 1, `${h.checks} checks`);
+      assert.equal(most, 1);
+    }
+  } finally { auto.on = false; }
+});
+
+test("the checks change nothing: the same random numbers after a seed, and the same arrays, with the switch on", () => {
+  // (many short calls: each check of one that draws nothing repeats it, src/jit/auto.ts)
+  const out = both(`
+import numpy as np
+def walk(n):
+    s = 0.0
+    for i in range(n): s += np.random.random() - 0.5
+    return s
+def store(a, n):
+    for i in range(n): a[i] += 1.0
+    return n
+counts = np.zeros(4)
+def count(i):
+    counts[i] += 1.0
+    return i
+def calls(n):
+    s = 0
+    for i in range(n): s += count(i)
+    return s
+np.random.seed(17)
+a = np.zeros(4); t = 0.0
+for k in range(40000):
+    t += walk(3); store(a, 4); calls(3)
+print(repr(t), a, counts, np.random.random(3))
+`);
+  assert.match(out, /\[40000\. 40000\. 40000\. 40000\.\] \[40000\. 40000\. 40000\. +0\.\]/);
+});
+
 test("a function whose compiled form was wrong is not called by compiled code either, and a check runs nothing compiled", async () => {
   await C.initParser();
   C.R.importModule("sys").path.push(C.libDir());

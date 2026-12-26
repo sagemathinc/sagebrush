@@ -4,8 +4,8 @@
 // database and stores thread-store.ts opens; the connection closed once read, and never kept by a page gone into the
 // back/forward cache (an upgrade still running aborted). What other tabs write from here on (a chat deleted while the bundle
 // is on its way) is heard from before the read, and kept for the store, which goes on with this same channel.
-// Only for the next UI (as page/ui-flag.ts decides; said here for first-paint.js too, window.__sbNext): the classic page
-// keeps its chats in localStorage, and opens no database.
+// Not for the old page (as page/ui-flag.ts decides; said here for first-paint.js too, window.__sbNext): it keeps its chats
+// in localStorage, and opens no database.
 (() => {
   const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])$/;
   // (a whole pairing link of a host's, with its code: what workspace/hostlink/pair-url.ts readPairing takes, which this
@@ -21,8 +21,9 @@
     return !["host", "key", "relay"].some((k) => q.has(k)) && is("pair", /^[A-Z2-7]{26}$/) && is("host", /^[a-z2-7]{26}$/) && is("key", /^[\w-]{43}$/)
       && (port !== null || relay !== null) && (port === null || (/^\d{1,5}$/.test(port) && port >= 1 && port <= 65535)) && (relay === null || relayed(relay));
   };
-  const linked = () => { try { return link(); } catch { return false; } }, kept = () => { try { return localStorage.getItem("sb-ui") === "next"; } catch { return false; } };
-  window.__sbNext = q.get("ui") === "next" || (q.get("ui") !== "classic" && (kept() || linked()));
+  const linked = () => { try { return link(); } catch { return false; } }, kept = () => { try { return localStorage.getItem("sb-ui") === "classic"; } catch { return false; } };
+  const ui = q.get("ui"), old = ui === "old" || ui === "classic", now = ui === "next" || ui === "new";
+  window.__sbNext = !old && (now || !kept() || linked());
   if (!window.__sbNext) return;
   performance.mark("sb-chats-early");
   try {

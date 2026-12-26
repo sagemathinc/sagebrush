@@ -949,12 +949,12 @@ class Figure:
         def color(*choices):
             # (the first the SVG parses: a CSS rgb(...) or hsl(...) falls back to the trace's own color)
             for c in choices:
-                try:
-                    rgb = _rgb(c, None)
-                except ValueError:
+                if c is None:
                     continue
-                if rgb is not None:
-                    return rgb
+                try:
+                    return _rgb(c.strip().lower() if isinstance(c, str) else c)  # (Plotly takes any case, and spaces around)
+                except (ValueError, TypeError):
+                    continue
             return None
         # (each axis typed and converted as the notebook's Plotly.js does, so the points sit where it draws them)
         axes, ticks = [], {}

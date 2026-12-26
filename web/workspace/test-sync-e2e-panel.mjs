@@ -10,13 +10,17 @@
 //     lost, and nothing is deleted without it; another browser's device: the words, no Reset;
 //   - a genesis the server refuses over plaintext says to delete the synced data first, and nothing is turned on;
 //   - the recovery code: replaced (saved first, finished later), used in a browser with no keys, and the lost one removed;
-//   - the E2E routes off: no section at all.
+//   - the E2E routes off: no section at all;
+//   - the Sync panel around it (sync-panel.ts), whole: one "Turn on sync…", which is the encrypted setup; asked once,
+//     with what will be uploaded; then a client with this browser's keys; no readable sync anywhere, whatever the
+//     account or this browser synced before.
 //   CHROME=google-chrome node web/workspace/test-sync-e2e-panel.mjs
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { execFileSync } from "node:child_process";
 import { dispatch } from "../miniflare-dispatch.mjs";
@@ -29,7 +33,7 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 const J = JSON.stringify;
 const SITE = "https://sagebrush.test";
-const IDS = { ONA: "e2e0a000-0001-4e2e-8e2e-e2e2e2e2e201", UNC: "e2e0a000-0002-4e2e-8e2e-e2e2e2e2e202", FRK: "e2e0a000-0003-4e2e-8e2e-e2e2e2e2e203", ESC: "e2e0a000-0004-4e2e-8e2e-e2e2e2e2e204", NEW1: "e2e0a000-0005-4e2e-8e2e-e2e2e2e2e205", SLOW: "e2e0a000-0006-4e2e-8e2e-e2e2e2e2e206", SWA: "e2e0a000-0007-4e2e-8e2e-e2e2e2e2e207", N1A: "e2e0a000-0008-4e2e-8e2e-e2e2e2e2e208", P3: "e2e0a000-0009-4e2e-8e2e-e2e2e2e2e209", RST: "e2e0a000-000a-4e2e-8e2e-e2e2e2e2e20a", N1B: "e2e0a000-000b-4e2e-8e2e-e2e2e2e2e20b", E5A: "e2e0a000-000c-4e2e-8e2e-e2e2e2e2e20c", E6A: "e2e0a000-000d-4e2e-8e2e-e2e2e2e2e20d", E7A: "e2e0a000-000e-4e2e-8e2e-e2e2e2e2e20e", ENR: "e2e0a000-000f-4e2e-8e2e-e2e2e2e2e20f" };
+const IDS = { AGR: "e2e0a000-00a1-4e2e-8e2e-e2e2e2e2e2a1", ONA: "e2e0a000-0001-4e2e-8e2e-e2e2e2e2e201", UNC: "e2e0a000-0002-4e2e-8e2e-e2e2e2e2e202", FRK: "e2e0a000-0003-4e2e-8e2e-e2e2e2e2e203", ESC: "e2e0a000-0004-4e2e-8e2e-e2e2e2e2e204", NEW1: "e2e0a000-0005-4e2e-8e2e-e2e2e2e2e205", SLOW: "e2e0a000-0006-4e2e-8e2e-e2e2e2e2e206", SWA: "e2e0a000-0007-4e2e-8e2e-e2e2e2e2e207", N1A: "e2e0a000-0008-4e2e-8e2e-e2e2e2e2e208", P3: "e2e0a000-0009-4e2e-8e2e-e2e2e2e2e209", RST: "e2e0a000-000a-4e2e-8e2e-e2e2e2e2e20a", N1B: "e2e0a000-000b-4e2e-8e2e-e2e2e2e2e20b", E5A: "e2e0a000-000c-4e2e-8e2e-e2e2e2e2e20c", E6A: "e2e0a000-000d-4e2e-8e2e-e2e2e2e2e20d", E7A: "e2e0a000-000e-4e2e-8e2e-e2e2e2e2e20e", ENR: "e2e0a000-000f-4e2e-8e2e-e2e2e2e2e20f", PNL: "e2e0a000-0010-4e2e-8e2e-e2e2e2e2e210", OLD: "e2e0a000-0011-4e2e-8e2e-e2e2e2e2e211" };
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -62,12 +66,15 @@ writeFileSync(entry, [
   `export * as Panel from ${J(join(here, "sync-e2e-panel.ts"))};`,
   `export * as K from ${J(join(here, "e2e-start.ts"))};`,
   `export * as S from ${J(join(here, "sync-e2e.ts"))};`,
+  `export * as W from ${J(join(here, "index.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
 ].join("\n"));
 const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
 rmSync(dir, { recursive: true, force: true });
-let as = "ONA", old = false, appends = 0;
+let as = "ONA", old = false, appends = 0, e2eOff = false;
+const chunkJs = execFileSync("bun", ["build", join(here, "e2e-start.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
+const sent = [];
 const html = `<!doctype html><body><div id="box"></div><script type="module">import * as m from "/s.js"; Object.assign(window, m);
 window.IDS = ${J(IDS)};
 window.T = { enableArgs: [], enabled: 0, reconciled: 0, confirms: [], prompts: [], answer: true, label: null, reason: undefined, sync: { on: false, used: false }, copied: null, urls: [], revoked: [], clicks: [], logs: [] };
@@ -100,9 +107,22 @@ window.click = (label) => { const b = [...document.querySelectorAll("button")].f
 window.idb = (fn) => new Promise((res, rej) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction(["devices", "pins"], "readonly"); const out = fn(tx.objectStore("devices"), tx.objectStore("pins")); tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); tx.onerror = () => rej(tx.error); }; r.onerror = () => rej(r.error); });
 window.deviceOf = async (k) => { const key = e2eAccountOf(await accountHash(IDS[k])); return idb((d) => d.get(key)); };
 window.ready = true;</script>`;
+let chainDown = false;
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
   if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
+  // (the chunk as the site serves it, for the panel, which fetches it itself; and the site without the E2E routes)
+  if (u.pathname === "/sagebrush-e2e.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(chunkJs);
+  if (u.pathname.startsWith("/__e2eoff/")) { e2eOff = u.pathname.endsWith("1"); return res.writeHead(204).end(); }
+  if (u.pathname === "/__sent") return res.writeHead(200).end(J(sent.splice(0)));
+  if (u.pathname.startsWith("/__chaindown/")) { chainDown = u.pathname.endsWith("1"); return res.writeHead(204).end(); }
+  if (chainDown && u.pathname === "/api/sync/v1/e2e/chain") return res.writeHead(503).end("{}");
+  if (e2eOff && u.pathname.startsWith("/api/sync/v1/e2e/")) return res.writeHead(404).end("{}");
+  // (PNL is an account that never had sync, as its status says until it is turned on: this server, unlike the site's
+  // (web/cloud/sync), takes no keys before that)
+  if (as === "PNL" && !sent.on && u.pathname === "/api/sync/v1/status") return res.writeHead(200, { "content-type": "application/json" }).end(J({ available: true, state: "off", limit_bytes: null, used_bytes: 0, account: createHash("sha256").update("sagebrush-account\n" + IDS.PNL).digest("hex") }));
+  if (as === "PNL" && u.pathname === "/api/sync/v1/enable") sent.on = true;
+  if (req.method !== "GET" && u.pathname.startsWith("/api/sync/")) sent.push(req.method + " " + u.pathname);
   if (u.pathname.startsWith("/__as/")) { as = u.pathname.slice(6); return res.writeHead(204).end(); }
   // (the sign-in old, or recent again: an append answered as the site's server answers an add then)
   if (u.pathname.startsWith("/__old/")) { old = u.pathname.endsWith("1"); return res.writeHead(200).end(String(appends)); }
@@ -520,6 +540,88 @@ try {
       return { during, next, stored: (await deviceOf("E7A"))?.recoveryShown };
     })()`);
     ok(r.during === false && r.next === false && r.stored === false, "a kept code met by a refusal (chain_reset): dropped, never shown, the device left unconfirmed", r);
+  }
+
+  // ---- the Sync panel whole: one button, the encrypted setup, and no other sync
+  {
+    await P.ev(`(async () => {
+      window.panels = [];
+      window.panel = async (k, w, opts = {}) => {
+        await as(k);
+        w ??= await W.Workspace.open({ name: "pnl-" + k + Math.random(), mainName: "pnlm-" + k + Math.random() });
+        document.getElementById("box").replaceChildren();
+        window.confirmed = [];
+        const owner = W.SyncOwner.of(w, { origin: location.origin }).start();
+        const s = W.syncSection(w, document.getElementById("box"), { say() {}, fail(e) { T.logs.push(String(e)); }, usage: () => w.usage(), confirm: (t) => { confirmed.push(t); return T.answer; }, prompt: () => "This browser" }, opts);
+        return (window.pn = { w, owner, s });
+      };
+      window.endPanel = async () => { pn.s.dispose(); pn.owner.destroy(); };
+      // (what a person sees: the encryption section's own button for the setup isn't shown)
+      window.seen = () => [...document.querySelectorAll("#box button")].filter((b) => b.getClientRects().length).map((b) => b.textContent);
+      // (all of the panel that is seen, each text of it on its own)
+      window.shown = () => { const out = [], go = (e) => { for (const n of e.childNodes) { if (n.nodeType === 3) { const r = document.createRange(); r.selectNodeContents(n); if (n.textContent.trim() && r.getClientRects().length && r.getBoundingClientRect().height > 0) out.push(n.textContent.trim()); } else go(n); } }; go(document.getElementById("box")); return out; };
+      window.wait = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 25))) { if (await f()) return true; } return false; };
+      return true; })()`);
+    const sentNow = async () => JSON.parse(await P.ev(`fetch("/__sent").then((r) => r.text())`));
+    await sentNow();
+    // (a site without the E2E routes: that, in one sentence, no button, nothing sent)
+    await P.ev(`fetch("/__e2eoff/1").then(() => true)`);
+    let r = await P.ev(`(async () => { T.answer = true; await panel("PNL"); await pn.w.create("/a.txt", { content: "hello" }); const said = await wait(() => /Sync is not available on this site\\./.test(text())); await new Promise((r) => setTimeout(r, 200)); return { said, seen: seen(), text: text(), client: !!pn.owner.client }; })()`);
+    ok(r.said && r.seen.length === 0 && !r.client && J(await sentNow()) === "[]", "the panel on a site without encrypted sync: says sync isn't available there, no button, nothing sent", r);
+    await P.ev(`endPanel().then(() => fetch("/__e2eoff/0")).then(() => true)`);
+    // (an account that never had sync: one button, the setup)
+    r = await P.ev(`(async () => { await panel("PNL", pn.w); const up = await wait(() => seen().includes("Turn on sync…")); await new Promise((r) => setTimeout(r, 300)); return { up, seen: seen(), text: text(), lease: !!(await pn.owner.durable()) }; })()`);
+    ok(r.up && J(r.seen) === J(["Turn on sync…"]) && /encrypted in this browser before they're sent/.test(r.text) && !/Turn on encrypted sync/.test(r.text) && !r.lease, "an account with no keys: one button, Turn on sync, and that files are encrypted here first; no second choice shown", r);
+    // (declined: nothing made, nothing sent)
+    r = await P.ev(`(async () => { T.answer = false; click("Turn on sync…"); await wait(() => confirmed.length > 0); await new Promise((r) => setTimeout(r, 200)); T.answer = true; return { confirmed, device: !!(await deviceOf("PNL")), seen: seen() }; })()`);
+    ok(r.confirmed.length === 1 && r.confirmed[0].startsWith(C.TURN_ON) && /\n\n1 data file \(5 B\) will be encrypted and uploaded\. /.test(r.confirmed[0]) && !r.device && J(r.seen) === J(["Turn on sync…"]) && J(await sentNow()) === "[]", "its question: what encrypted sync means, and what will be uploaded; declined, no keys are made and nothing is sent", r);
+    // (a setup that fails is said, though the encryption section's own button stays hidden)
+    r = await P.ev(`(async () => { const real = crypto.subtle.generateKey; crypto.subtle.generateKey = () => { throw new Error("no keys today"); }; click("Turn on sync…"); const said = await wait(() => [...document.querySelectorAll("#box .error")].some((e) => e.getClientRects().length && /can't be turned on here/.test(e.textContent))); crypto.subtle.generateKey = real; return { said, seen: seen(), text: text(), device: !!(await deviceOf("PNL")) }; })()`);
+    ok(r.said && !r.device && J(r.seen) === J(["Turn on sync…"]), "a setup that fails: said in the panel, and the one button still there", r);
+    // (the server wants a recent sign-in first: that is said, with its link, and nothing else of the encryption section is seen)
+    await P.ev(`fetch("/__old/1").then(() => true)`);
+    r = await P.ev(`(async () => { click("Turn on sync…"); const said = await wait(() => shown().includes(Panel.TURN_ON_SIGN_IN)); await new Promise((r) => setTimeout(r, 200)); const a = [...document.querySelectorAll("#box .sync-e2e a")].find((x) => x.getClientRects().length); return { said, shown: shown(), link: a && { text: a.textContent, href: a.getAttribute("href") }, in: document.querySelector("#box .sync-e2e").innerText }; })()`);
+    await P.ev(`fetch("/__old/0").then(() => true)`);
+    await sentNow();
+    ok(r.said && /reauth/.test(r.link?.href ?? "") && J(r.shown.slice(0, 2)) === J(["Sync", "Turn on sync…"]) && /^Sync your files/.test(r.shown[2]) && r.shown.length === 6 && J(r.shown.slice(-2)) === J([await P.ev(`Panel.TURN_ON_SIGN_IN`), r.link.text]), "a recent sign-in is needed first: the panel shows that and its link, under the one button, and nothing else", r);
+    // (accepted: the keys, the recovery code, sync on, asked once in all)
+    r = await P.ev(`(async () => { click("Turn on sync…"); const code = await wait(() => !!document.querySelector(".e2e-code-dialog"), 15000); const leaseBefore = await pn.owner.durable(); saveAndClose(); const on = await wait(() => !!pn.owner.client, 15000); await wait(() => seen().includes("Turn off sync here")); return { code, leaseBefore, on, sealed: !!pn.owner.client?.opts?.e2e?.keys, asked: confirmed.length, seen: seen(), device: (await deviceOf("PNL"))?.recoveryShown, text: text() }; })()`);
+    const posts = await sentNow();
+    ok(r.code && r.leaseBefore === null && r.on && r.sealed && r.asked === 4 && r.device === true && r.seen.includes("Turn off sync here") && !r.seen.some((b) => /^Turn on/.test(b)), "accepted: this browser's keys and the recovery code, then sync on with a client that has the keys; asked once, not again for the upload", { ...r, posts });
+    ok(J(posts.slice(0, 2)) === J(["POST /api/sync/v1/e2e/chain", "POST /api/sync/v1/enable"]), "the keys go to the account before sync is turned on", posts);
+    // (turned off here and on again: this browser's keys are here, so it is only sync, asked in words of its own)
+    r = await P.ev(`(async () => { click("Turn off sync here"); await wait(() => !pn.owner.client && seen().includes("Turn on sync…")); const off = seen(); confirmed.length = 0; click("Turn on sync…"); const on = await wait(() => !!pn.owner.client); return { off, on, sealed: !!pn.owner.client?.opts?.e2e?.keys, confirmed }; })()`);
+    ok(r.on && r.sealed && r.confirmed.length === 1 && /^Turn on sync\?\n1 data file \(5 B\) will be encrypted and uploaded/.test(r.confirmed[0]), "off here and on again: asked once, no new setup, a client with the keys again", r);
+    await P.ev(`endPanel().then(() => true)`);
+    // (an account whose sync was on before encryption: the same one button)
+    await sentNow();
+    r = await P.ev(`(async () => { await panel("OLD"); const up = await wait(() => seen().includes("Turn on sync…")); await new Promise((r) => setTimeout(r, 300)); const before = { seen: seen(), text: text() }; click("Turn on sync…"); const code = await wait(() => !!document.querySelector(".e2e-code-dialog"), 15000); saveAndClose(); const on = await wait(() => !!pn.owner.client, 15000); return { up, before, code, on, sealed: !!pn.owner.client?.opts?.e2e?.keys }; })()`);
+    ok(r.up && r.before.seen.includes("Turn on sync…") && !r.before.text.includes(C.USED) && r.code && r.on && r.sealed, "an account whose sync was on before encryption: the same button, not told to delete anything first, and then a client with the keys", r);
+    await P.ev(`endPanel().then(() => true)`);
+    // (a setup agreed to that failed is over: when sync is turned on some other way later, as when a setup from another device
+    //  lands, what will be uploaded is asked again)
+    r = await P.ev(`(async () => { await panel("AGR"); await pn.w.create("/a.txt", { content: "hello" }); await wait(() => seen().includes("Turn on sync…"));
+      const real = crypto.subtle.generateKey; crypto.subtle.generateKey = () => { throw new Error("no keys today"); }; click("Turn on sync…"); const failed = await wait(() => shown().some((t) => /can't be turned on here/.test(t))); crypto.subtle.generateKey = real;
+      const first = confirmed.length, hash = await accountHash(IDS.AGR), m = await K.DeviceKeys.create("other", e2eAccountOf(hash)); await m.confirm();
+      const D = (await import("/sagebrush-e2e.js")).DeviceKeys, load = D.load; let pending = true;
+      D.load = async (...a) => { if (pending) throw Object.assign(new Error("x"), { code: "enroll_pending" }); return load.apply(D, a); };
+      try {
+        pn.owner.own = { ...pn.owner.own, reason: "x" }; pn.owner["changed"]();
+        const waits = await wait(() => shown().includes(S.SETUP_PENDING)); pending = false; T.answer = false;
+        const asked = await wait(() => confirmed.length > first, 12000); await new Promise((r) => setTimeout(r, 300));
+        return { failed, first, waits, asked, confirmed, lease: await pn.owner.durable() };
+      } finally { D.load = load; T.answer = true; } })()`);
+    ok(r.failed && r.first === 1 && r.waits && r.asked && r.confirmed.length === 2 && /will be encrypted and uploaded/.test(r.confirmed[1]) && r.lease === null, "a setup agreed to that failed: sync turned on another way later asks what will be uploaded, and declined, stays off", r);
+    await P.ev(`endPanel().then(() => true)`);
+    // (the account's keys can't be read: asked again after longer and longer waits, and as before once they can)
+    await P.ev(`fetch("/__chaindown/1").then(() => true)`);
+    r = await P.ev(`(async () => { const waits = []; await panel("OLD", undefined, { random: () => 0.5, after: (ms, f) => { waits.push(ms); const t = setTimeout(f, 30); return () => clearTimeout(t); } }); await wait(() => waits.length >= 8); await fetch("/__chaindown/0"); const back = await wait(() => seen().length > 0); const n = waits.length; await new Promise((r) => setTimeout(r, 400)); return { waits: waits.slice(0, 8), back, seen: seen(), after: waits.length - n }; })()`);
+    ok(J(r.waits) === J([2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]) && r.back && r.after <= 1, "the account's keys can't be read: the panel asks again after 2 s, then twice as long each time, up to a minute, until they can", r);
+    await P.ev(`endPanel().then(() => true)`);
+    // (another browser of an account that has keys: the section's own way in, no Turn on)
+    r = await P.ev(`(async () => { await K.resetDevice(e2eAccountOf(await accountHash(IDS.OLD))); await panel("OLD"); await wait(() => seen().some((b) => /^Set up this browser/.test(b))); return { seen: seen(), text: text(), client: !!pn.owner.client }; })()`);
+    ok(r.seen.includes("Set up this browser from another device…") && !r.seen.some((b) => /^Turn on/.test(b)) && !r.client && /not in this browser/.test(r.text), "a browser with no keys for an account that has some: how to set it up, no Turn on", r);
+    await P.ev(`endPanel().then(() => { T.sync = { on: false, used: false }; T.reason = undefined; document.getElementById("box").replaceChildren(); return true; })`);
   }
 
   // ---- second-device enrollment through the section, two browsers (two origins, so two IndexedDBs) on one account:

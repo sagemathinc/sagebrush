@@ -111,10 +111,10 @@ for (const agent of ["claude", "codex"]) {
     ok(had === true && PERSON.test(t), `${agent}: …also a Stop that doesn't name its turn`, [had, t]); }
   { // (what waited behind the turn has begun by then: another agent's message, or the person's own from before the Stop)
     for (const from of ["helper", undefined]) {
-      const T = await running(); C.send(id, { id: `m${++n}`, text: `${from ? "" : "slower "}a question`, ...(from ? { from } : {}) });
+      const T = await running(); C.send(id, { id: `m${++n}`, text: `${from ? "slow" : "slower"} a question`, ...(from ? { from } : {}) });
       process.kill(pids.get(agent), "SIGTERM");
       await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 5000, 2);
-      const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2;
+      const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = !!T2 && C.running.get(id)?.id === T2;
       const hears = () => heardLate(agent) || PERSON.test(given(agent).at(-1)); await until(hears, 8000); const late = hears(); await idle();
       const end = ends().at(-1);
       t = await next("another", { from: "helper" });
@@ -134,7 +134,7 @@ for (const agent of ["claude", "codex"]) {
   { // (its turn completed, and what waited has begun as they pressed)
     const T = await running(); C.send(id, { id: `m${++n}`, text: "slow question", from: "helper" });
     await until(() => C.running.get(id)?.id !== T && C.isRunning(id), 8000, 2);
-    const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = C.running.get(id)?.id === T2; await idle();
+    const T2 = C.running.get(id)?.id, had = C.interrupt(id, T), on = !!T2 && C.running.get(id)?.id === T2; await idle();
     const end = ends().at(-1); t = await woken("it's six");
     ok(had && on && end.outcome === "completed" && HELD("an earlier turn of yours")(t), `${agent}: Stop, its turn just completed and another agent's message begun: it counts for that turn, the new one goes on, and it stands`, [had, on, end, t]);
     await next("thanks"); }

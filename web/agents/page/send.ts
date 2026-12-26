@@ -4,6 +4,7 @@ import { toast } from "./dom";
 import { putDraft } from "./drafts";
 import { hooks } from "./hooks";
 import { chooseLinuxAgent } from "./linux";
+import { noAgent, showWays } from "./no-agent";
 import { renderAll, renderThread, scrollToEnd } from "./render";
 import { current, live, session } from "./session";
 import { hostAgents, dictation, draftOf, editor, linuxFor, linuxOf, pageAgent, setPendingFirst } from "./state";
@@ -31,6 +32,8 @@ export function submit(mode: UserEntry["mode"]) {
     void chooseLinuxAgent(true);
     return;
   }
+  // (nobody answers here yet: the words stay in the box, and the ways to an agent are shown)
+  if (mode !== "note" && editor.value.trim() && noAgent(current())) return showWays();
   // (not connected, in a chat the demo may not answer: Send is inert and the draft stays, A14 C1; a note still posts)
   // (dictating stops as the message or note goes, its words heard so far in it: none is added after it)
   dictation.finish();

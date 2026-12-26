@@ -68,19 +68,25 @@ export async function keepUrl(w: Workspace, ns: string, it: FetchItem, url: stri
   });
 }
 
-/** A file that can't be fetched here, set apart: its `fetch` cleared (it stays `remote`, listed), why recorded. */
-export async function finalize(w: Workspace, ns: string, it: FetchItem, why: string) {
+/** What a file says whose bytes aren't here, and that no device has sent encrypted: it was listed by an earlier sync. */
+export const AWAY = "not here: open Sagebrush on the device that has it";
+/** A file that can't be fetched here, set apart: its `fetch` cleared (it stays `remote`, listed), why recorded.
+ * `away`, for one no device has sent (AWAY): the keys under which where it is would be, none of them there still (one sent
+ * just now is fetched); it is asked for again once a device sends it (sync-view.ts contentOf). */
+export async function finalize(w: Workspace, ns: string, it: FetchItem, why: string, away?: string[]) {
   await w.locked(() => inTx(w.ws, ["entries", "meta"], "readwrite", async (tx) => {
     // (by identity, the row where it physically is: a large move's rows keep their fetch (D11 r8 N4); nothing moves)
     await fenceCheck(tx, []);
     const st = tx.objectStore("entries"), meta = tx.objectStore("meta");
     const e = (await req(st.index("byIdent").get(it.fid))) as Entry | undefined;
     if (!e || e.fetch !== it.sha256 || (e.rev ?? 0) !== it.rev) return;
+    for (const k of away ?? []) if ((await req(meta.getKey(k))) !== undefined) return;
     const n: Entry = { ...e };
     delete n.fetch;
-    n.fetchFailed = { why, at: Date.now(), final: true };
+    n.fetchFailed = { why, at: Date.now(), final: true, ...(away ? { away: true as const } : {}) };
     st.put(n);
     meta.delete(urlKey(ns, it.fid));
+    if (away) return;
     meta.put({ ...it, url: undefined, exp: undefined, why }, finalKey(ns, it.fid));
   }));
 }

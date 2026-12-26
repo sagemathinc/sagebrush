@@ -8,6 +8,9 @@
 //      a build from before the fix): the notebooks stopped, their edits waiting, nothing of them sent;
 //   2. the page loaded again, now this build's: the edits go up by themselves, with nothing typed;
 //   3. another browser of the account opens them with those edits, and then sees the next one.
+// And the browser that synced encrypted with a page from before goes on with this build's: the same sync state, never
+// started over, nothing asked; its files' next edits reach the other browser too. (That page's marker is put there; with
+// OLD_SITE it is what that build leaves.)
 //   CHROME=google-chrome node web/cloud/sync/test-notebook-keys-page.mjs     (after bun web/build.ts)
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -24,7 +27,14 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
 if (!existsSync(join(DIST, "sagebrush-e2e.js"))) { console.log("FAIL no built site (bun web/build.ts first)"); process.exit(1); }
 
 const ID = "c4c4c4c4-0021-4c4c-8c4c-c4c4c4c4c421", hash = createHash("sha256").update("sagebrush-account\n" + ID).digest("hex");
-const C = await startCloud({ accounts: [ID], cloud: true, bindings: { SYNC_E2E: "1" } }), cookie = await C.signIn(ID), at = new URL(C.url);
+// (the server sends a download to its user-content domain: an origin of this test's, passed on to it under that name)
+const files = createServer((req, res) => {
+  const up = request({ host: at.hostname, port: at.port, method: req.method, path: req.url, headers: { ...req.headers, host: "files.test" } }, (r) => { res.writeHead(r.statusCode, { ...r.headers, "access-control-allow-origin": "*" }); r.pipe(res); });
+  up.on("error", (e) => { if (!res.headersSent) res.writeHead(502); res.end(String(e)); });
+  req.pipe(up);
+});
+await new Promise((r) => files.listen(0, "127.0.0.1", r));
+const C = await startCloud({ accounts: [ID], cloud: true, limits: { SYNC_FILES_LIMIT: { namespace_id: "92002", simple: { limit: 100000, period: 60 } } }, bindings: { SYNC_E2E: "1", FILES_ORIGIN: `http://127.0.0.1:${files.address().port}` } }), cookie = await C.signIn(ID), at = new URL(C.url);
 ok((await C.enable(cookie)).status === 200, "(sync on for the account)");
 
 // ---- the site: the built page, and the server's API with the account's session (a page on plain http has no __Host- cookie),
@@ -85,6 +95,11 @@ async function open() {
   return P;
 }
 let loads = 0;
+/** What sync keeps here of itself: its marker, its state's name, whether it is off and why, and how far it sent. */
+const META = `const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });`;
+const kept = (P) => P.ev(`(async () => { ${META} return await new Promise((ok, no) => { const r = {}, tx = db.transaction("meta"), st = tx.objectStore("meta"), c = st.openCursor(IDBKeyRange.bound("sync:", "sync;")); c.onsuccess = () => { const x = c.result; if (!x) return; r[x.key] = x.value; x.continue(); }; tx.oncomplete = () => ok({ marker: r["sync:proto"], at: r["sync:current"]?.ns, off: !!r["sync:current"]?.off, why: r["sync:current"]?.why ?? null, dseq: Math.max(0, ...Object.entries(r).filter(([k]) => /:dseq$/.test(k)).map(([, v]) => Number(v?.next ?? v) || 0)) }); tx.onerror = () => no(tx.error); }).finally(() => db.close()); })()`);
+const reads = (name, text) => `new TextDecoder().decode((await sagebrush.workspace.read("/${name}")).content) === ${J(text)}`;
+const SYNCED = `/^Synced/.test(document.querySelector("#wssidebar .fsync")?.textContent)`;
 const has = (text) => `[...document.querySelectorAll("#cells .cell textarea")].some((t) => t.value === ${J(text)})`;
 const K = `const K = await import("/sagebrush-e2e.js"), acct = (await (await fetch("/api/sync/v1/e2e/chain?from=0")).json()).account, fast = { pollMs: 50 };`;
 
@@ -93,6 +108,7 @@ try {
   ok(await A.load(), "A: the notebook page opens", await A.seen().catch(String));
   await A.ev(`(async () => { ${K} const r = await K.DeviceKeys.create("A", acct); await r.confirm(); window.keys = r.keys; return true; })()`);
   for (const n of ["m", "n"]) await A.ev(`sagebrush.workspace.create("/${n}.ipynb", { content: { mode: "python", cells: [{ id: "c1", code: "${n} = 1" }] } }).then(() => true)`);
+  await A.ev(`sagebrush.workspace.create("/t.txt", { content: "t 1" }).then(() => true)`);
   ok(await A.on(), "A: this browser's keys made, and sync turned on", await A.seen());
   // ---- 1. the page from before
   ok(await A.load(), "A: the page loaded again");
@@ -101,9 +117,16 @@ try {
   await A.ready(`/2 notebooks can't sync/.test(document.querySelector("#wssidebar .fsync")?.textContent)`, 5_000);
   ok((await A.ready(`/notebooks? can't sync/.test(document.querySelector("#wssidebar .fsync")?.textContent)`, 30_000)) && (await A.ev(`sent.size`)) === 0, "1. the page as it was: notebooks stop, and nothing of either is sent", await A.seen());
   // ---- 2. this build's, over what that one left
+  await A.ready(SYNCED);
+  if (!OLD) await A.ev(`(async () => { ${META} return await new Promise((ok) => { const tx = db.transaction("meta", "readwrite"); tx.objectStore("meta").put(2, "sync:proto"); tx.oncomplete = () => ok(true); }).finally(() => db.close()); })()`);
+  const was = await kept(A);
+  ok(was.marker === 2 && !was.off, "(A synced encrypted, and its marker is that page's)", was);
   old = false;
   ok(await A.load(), "A: the page loaded again, this build's", await A.seen());
   ok(await A.ready(`sent.size === 2 && /^Synced/.test(document.querySelector("#wssidebar .fsync")?.textContent) && !/can't sync/.test(document.querySelector("#wssidebar .fsync").textContent)`, 20_000), "2. both notebooks go up by themselves, with nothing typed", await A.seen());
+  const now = await kept(A);
+  ok(now.marker === 3 && now.at === was.at && !now.off && now.why === null && now.dseq > was.dseq && !(await A.ev(`/Turn it on again|may be back/.test(document.body.innerText)`)), "2. sync goes on with the state it had: not started over, nothing said or asked", { was, now });
+  await A.ev(`sagebrush.workspace.write("/t.txt", "t 2").then(() => true)`);
   // ---- 3. another browser, set up from the first
   const B = await open();
   await B.load();
@@ -118,6 +141,7 @@ try {
   ok(await B.on(), "B: set up from A, and sync turned on", await B.seen());
   await B.load();
   for (const n of ["m", "n"]) ok(await B.nb(`${n}.ipynb`, `${n} = 2`), `3. another browser opens notebook ${n} with the edit that waited`, await B.seen());
+  ok(await B.ready(reads("t.txt", "t 2"), 30_000), "3. and a file with the edit made since", await B.seen());
   ok((await A.type("n.ipynb", "n = 3")) && (await B.ready(has("n = 3"), 30_000)), "3. and the next edit reaches it", { A: await A.seen(), B: await B.seen() });
 } catch (e) {
   ok(false, "no exception", String(e?.stack ?? e));
@@ -125,6 +149,8 @@ try {
   for (const B of all) await B.close().catch(() => {});
   site.closeAllConnections();
   site.close();
+  files.closeAllConnections();
+  files.close();
   await C.stop();
 }
 console.log(failures ? `${failures} FAILED` : "ok: a notebook's contents with end-to-end encryption, in the built page");
