@@ -5598,6 +5598,9 @@ class Polynomial_ff:
     # ---- arithmetic
     def _coerce(self, b):
         R = self._ring
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and nf._is_tower_field(R._base) and nf._residue_operand(b):
+            return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None

@@ -10,6 +10,66 @@ from _sage_nf import (NumberField_absolute, NumberFieldElement, CyclotomicField,
                       _prime_divisors, _refuse_inexact, _sa)
 
 
+def _residue_action(K, scalar, divide=False):
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §1
+    from _sage_ff import IntegerMod, FiniteFieldElement
+    if type(K) is not NumberField_absolute or not isinstance(scalar, (IntegerMod, FiniteFieldElement)):
+        return None
+    F = scalar.parent()
+    if not F.is_field() or _nf_embedded(K):
+        raise TypeError("no finite scalar action on this coefficient field")
+
+    def reduce_q(q):
+        q = _F(q)
+        return F(q.numerator) / F(q.denominator)
+
+    R = F[K.variable_name()]
+    f = R([reduce_q(c) for c in K.polynomial().monic().list()])
+    if getattr(F, "_is_gf", False) and f.is_irreducible():
+        raise TypeError("the finite field has no quotient action on this module")
+    Q = R.quotient(f, K.variable_name())
+    factor = ~scalar if divide else scalar
+
+    def scale(c):
+        return Q(R([reduce_q(q) * factor for q in c.list()]))
+
+    return Q, scale
+
+
+def _module_residue_action(K, scalar, divide, matrix):
+    # rewritten from public sources: Sage 10.10 printed answers
+    from _sage_ff import Polynomial_ff
+    from _sage_series import Series, PowerSeriesRing, LaurentSeriesRing
+    F = scalar.base_ring()
+    Q, reduce = _residue_action(K, F(1))
+    if isinstance(scalar, Series):
+        if divide:
+            scalar = ~scalar
+        R = scalar.parent()
+        build = LaurentSeriesRing if R._laurent or divide and matrix else PowerSeriesRing
+        P = build(Q, R._name, R._dp, sparse=R._sparse)
+        def scale(c):
+            v = reduce(c)
+            return Series(P, scalar._v, [v * Q(k) for k in scalar._c], scalar._prec)
+    elif isinstance(scalar, Polynomial_ff):
+        if divide:
+            raise TypeError("no division by a finite polynomial in this module")
+        P = Q[scalar.variable_name()]
+        def scale(c):
+            v = reduce(c)
+            return P([v * Q(k) for k in scalar.list()])
+    else:
+        if divide:
+            if matrix or not scalar.is_constant():
+                raise TypeError("no polynomial quotient in this module")
+            scalar = scalar.parent()(~scalar.constant_coefficient())
+        P = scalar.parent().change_ring(Q)
+        def scale(c):
+            v = reduce(c)
+            return P({e: v * Q(k) for e, k in scalar.dict().items()})
+    return P, scale
+
+
 def _with_inexact(a, b, op, rev=False):
     from _sage_qqbar import _apply, _exact_of_inexact
     from _sage_matrix import _inexact_parent
@@ -27,7 +87,14 @@ def _with_inexact(a, b, op, rev=False):
     else:
         result = P(_apply(op, x, y, rev))
     if type(b) is complex:
-        return complex(result)
+        z = complex(result)
+        if op == "*" and a._is_rational() and (not z.real or not z.imag):
+            # rewritten from public sources: IEEE 754-2019 §6.3
+            q = a._rational_()
+            signs = complex((q > 0) - (q < 0)) * b
+            return complex(signs.real if not q or not b.real else z.real,
+                           signs.imag if not q or not b.imag else z.imag)
+        return z
     if type(b) is float and P is _sa().RDF:
         return float(result)
     return result

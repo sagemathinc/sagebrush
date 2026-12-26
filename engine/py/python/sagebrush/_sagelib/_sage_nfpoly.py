@@ -805,7 +805,8 @@ class Polynomial_nf:
         R = self._ring
         import _sage_nf
         from _sage_frac import _only_converts
-        if _only_converts(b, R) or _sage_nf._is_container(b):
+        if (_only_converts(b, R) or _sage_nf._is_container(b)
+                or isinstance(R._base, _sage_nf.NumberField_absolute) and _sage_nf._residue_operand(b)):
             return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -883,7 +884,19 @@ class Polynomial_nf:
             return NotImplemented
         return b + (-self)
 
+    def _residue_product(self, b, divide=False):
+        if isinstance(b, (int, _F, Polynomial_nf)):
+            return None
+        from _sage_nf_more import _residue_action
+        action = _residue_action(self._ring._base, b, divide)
+        if action is not None:
+            Q, scale = action
+            return Q[self.variable_name()]([scale(c) for c in self._c])
+
     def __mul__(self, b):
+        product = self._residue_product(b)
+        if product is not None:
+            return product
         _refuse_inexact(self, b, "*")
         b = self._coerce(b)
         if b is None:
@@ -997,6 +1010,9 @@ class Polynomial_nf:
         return b2.quo_rem(self)[1]
 
     def __truediv__(self, b):
+        product = self._residue_product(b, True)
+        if product is not None:
+            return product
         _refuse_inexact(self, b, "/")
         b2 = self._coerce(b)
         if b2 is None:
@@ -1018,7 +1034,8 @@ class Polynomial_nf:
         # with u a series over QQ is 1, in the fraction field)
         import _sage_nf
         from _sage_frac import _only_converts
-        if _only_converts(b, self._ring) or _sage_nf._is_container(b):
+        if (_only_converts(b, self._ring) or _sage_nf._is_container(b)
+                or isinstance(self._ring._base, _sage_nf.NumberField_absolute) and _sage_nf._residue_operand(b)):
             return NotImplemented
         from _sage_poly import Polynomial
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base or isinstance(b, Polynomial) and self._coerce(b) is None:

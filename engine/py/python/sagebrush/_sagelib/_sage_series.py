@@ -2029,7 +2029,21 @@ class Series:
             return NotImplemented
         return o + (-self)
 
+    def _residue_product(self, o, divide=False):
+        R = self._R
+        if not _number_field(R._base) or isinstance(o, (int, _F, Series)):
+            return None
+        from _sage_nf_more import _residue_action
+        action = _residue_action(R._base, o, divide)
+        if action is not None:
+            Q, scale = action
+            S = (LaurentSeriesRing if R._laurent else PowerSeriesRing)(Q, R._name, R._dp, sparse=R._sparse)
+            return Series(S, self._v, [scale(c) for c in self._c], self._prec)
+
     def __mul__(self, o):
+        product = self._residue_product(o)
+        if product is not None:
+            return product
         if type(o) is not Series and _defers(self, o):
             return NotImplemented
         o = _symbolic_factor(self._R, o)
@@ -2068,6 +2082,10 @@ class Series:
         return Series(self._ring_for(o, v), v, c, p)
 
     def __rmul__(self, o):
+        if _number_field(self._R._base):
+            product = self._residue_product(o)
+            if product is not None:
+                return product
         f = self._over_quotient(o)
         if f is not None:
             return f.__rmul__(f._R([o]))
@@ -2113,6 +2131,9 @@ class Series:
         return self._over(Q) if into(B, Q._R) else None
 
     def __truediv__(self, o):
+        product = self._residue_product(o, True)
+        if product is not None:
+            return product
         if type(o) is not Series and _defers(self, o):
             return NotImplemented
         o = _symbolic_factor(self._R, o)
@@ -3686,12 +3707,34 @@ def _times_vector(a, v):
     """
     if not len(v):
         return None
+    if type(v).__name__ == "FFVector" and _residues(a.base_ring()):
+        from _sage_ffmat import _residue_product
+        product = _residue_product(v, a)
+        if product is not None:
+            return product
     if type(v).__name__ != "FFVector" and (v._ring not in (None, _sa().ZZ, _sa().QQ) or any(not isinstance(x, (int, _F, Series)) and type(x).__name__ != "Rational" for x in v)):
         return None
     return _sa().vector([a*(x if isinstance(x, Series) else (a + x).parent()(x)) for x in v])
 
 
 Series._times_vector = _times_vector
+
+
+def _relative_residue_pair(B, x):
+    # rewritten from public sources: Sage 10.10 printed answers
+    if isinstance(x, (int, _F)):
+        return False
+    nf = _parents._modules.get("_sage_nf")
+    if nf is None:
+        return False
+    if nf._is_tower_field(B):
+        return nf._residue_operand(x)
+    if _residues(B):
+        if nf._is_tower_element(x):
+            return True
+        if _parents._is_a(x, _parents._OF_POLYNOMIALS) or isinstance(x, Series):
+            return nf._is_tower_field(x.parent().base_ring())
+    return False
 
 
 def _beside_vector(name, f):
@@ -3707,6 +3750,10 @@ def _beside_vector(name, f):
     """
     def g(self, o):
         kind = type(o).__name__
+        if _relative_residue_pair(self._R._base, o):
+            if name in ("__eq__", "__ne__"):
+                return name == "__ne__"
+            raise TypeError("residues and a relative number field have no common coefficient ring")
         if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
             w = _times_vector(self, o)
             return NotImplemented if w is None else w

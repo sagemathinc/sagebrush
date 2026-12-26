@@ -282,7 +282,7 @@ def _never_meets(P, B):
     if type(P) is _sage_poly.PolynomialRing_:
         return P.base_ring() is _sa().QQ
     if isinstance(P, _ff.PolynomialRing_ff_):
-        return _gcd(int(P.base_ring().order()), n) == 1
+        return _rel_base(P.base_ring()) or _gcd(int(P.base_ring().order()), n) == 1
     return False
 
 
@@ -446,11 +446,29 @@ def _matrix_times_vector(M, v, left):
     return _nf()._matrix_times_vector(M, v, left)
 
 
+def _residue_product(A, scalar, divide=False):
+    if not isinstance(A, (FFVector, FFMatrix)) or not _nf_base(A._base):
+        return None
+    from _sage_nf_more import _residue_action
+    if isinstance(scalar, (_ff.IntegerMod, _ff.FiniteFieldElement)):
+        Q, scale = _residue_action(A._base, scalar, divide)
+    elif type(scalar).__name__ in ("Polynomial_ff", "MPolynomial", "Series") and _mod_ring(scalar.base_ring()):
+        from _sage_nf_more import _module_residue_action
+        Q, scale = _module_residue_action(A._base, scalar, divide, isinstance(A, FFMatrix))
+    else:
+        return None
+    if isinstance(A, FFVector):
+        return FFVector(Q, map(scale, A._e))
+    return FFMatrix(Q, (map(scale, row) for row in A._rows), A._ncols)
+
+
 def _nf_divide(A, B):
     """A / B for a matrix B (A a matrix or a vector) when one of them, over
     SR, is read over the number field of its entries (_nf_view); else None."""
     from _sage_matrix import Matrix
-    if not isinstance(B, (FFMatrix, Matrix)) or _sa().SR not in (A.base_ring(), B.base_ring()):
+    if not isinstance(B, (FFMatrix, Matrix)):
+        return _residue_product(A, B, True)
+    if _sa().SR not in (A.base_ring(), B.base_ring()):
         return None
     C, D = _nf()._nf_view(A), _nf()._nf_view(B)
     return None if C is A and D is B else C / D
@@ -1760,6 +1778,10 @@ def _compare_over(R, S):
         sage: vector([1/x, 1]) == vector(RDF, [1, 1])
         False
     """
+    for B, P in ((R, S), (S, R)):
+        if isinstance(P, _ff.PolynomialRing_ff_) and (
+                _rel_base(B) and _mod_ring(P.base_ring()) or _mod_ring(B) and _rel_base(P.base_ring())):
+            return None, False
     if not {type(R).__name__, type(S).__name__} & _POLYNOMIAL_RINGS:
         for C, X in ((R, S), (S, R)):
             if _ring_class(X) is None and _ring_class(C) in ("ZZ", "QQ", "mod"):
@@ -2442,6 +2464,9 @@ class FFVector:
         if type(o).__name__ == "Series" and len(self):
             return o._times_vector(self)
         if _nf_base(self._base):
+            product = _residue_product(self, o)
+            if product is not None:
+                return product
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
                 return _sage_matrix.Vector.__mul__(self, o)
@@ -2487,6 +2512,9 @@ class FFVector:
             TypeError: unsupported operand parent(s) for *: 'Rational Field' and 'Vector space of dimension 2 over Finite Field of size 5'
         """
         if _nf_base(self._base):
+            product = _residue_product(self, o)
+            if product is not None:
+                return product
             import _sage_matrix
             if _sage_matrix._poly_scalar(o):
                 return _sage_matrix.Vector.__mul__(self, o)
@@ -3493,6 +3521,9 @@ class FFMatrix:
         rings meets this one where Sage's coercion meets them (_meet,
         FFMatrix's examples).
         """
+        product = _residue_product(self, o)
+        if product is not None:
+            return product
         p = self._beside_sr(o, "*")
         if p is not None:
             return p[0] * p[1]
@@ -3550,6 +3581,9 @@ class FFMatrix:
         return FFMatrix(self._base, [[a * c for a in r] for r in self._rows], self._ncols)
 
     def __rmul__(self, o):
+        product = _residue_product(self, o)
+        if product is not None:
+            return product
         c = self._scalar(o)
         if c is None:
             p = self._numeric_op(o, "*")
@@ -5113,7 +5147,7 @@ class FFVectorSpace:
 
     def __repr__(self):
         if not _field(self._base):
-            if _poly_ring(self._base):
+            if _poly_ring(self._base) and type(self._base.base_ring()).__name__ != "QuotientRing_":
                 from _sage_free_module import _AmbientOther
                 return repr(_AmbientOther(self._base, self._n))
             return "Ambient free module of rank %d over %r" % (self._n, self._base)
@@ -5381,7 +5415,7 @@ class FFVectorSpace:
             K = self._base
             if K.has_coerce_map_from(R):
                 return True
-            if type(R).__name__ == "IntegerModRing_" and int(R.order()) % int(K.characteristic()) == 0:
+            if type(R).__name__ == "IntegerModRing_" and K.characteristic() and int(R.order()) % int(K.characteristic()) == 0:
                 # (a Zmod(n) vector with p dividing n converts by value, as Sage's: vector(Zmod(2), [0, 1])
                 # and Zmod(4)'s are in GF(4)^2, Zmod(3)'s is not (Codex narrow check of #9918))
                 return True

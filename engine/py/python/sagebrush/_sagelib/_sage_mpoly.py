@@ -2509,6 +2509,13 @@ class MPolynomial:
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif op == "*" or op == "/" and not reflected:
+            if type(self._ring._base).__name__ == "NumberField_absolute":
+                from _sage_nf_more import _residue_action
+                action = _residue_action(self._ring._base, o, op == "/")
+                if action is not None:
+                    Q, scale = action
+                    T = self._ring.change_ring(Q)
+                    return T({e: scale(c) for e, c in self._d.items()}), T.one()
             t = _frac_more()._scaled(self, o)
         if t is None:
             try:
@@ -2765,6 +2772,11 @@ class MPolynomial:
         remainder = isinstance(o, int) or _univariate_ring(o) is not None
         quotient = P is not None and (P is _sa().RR or type(P).__name__ == "RealField_" or _ring_kind(P) in ("mod", "ff"))
         if not (remainder or quotient) and P is not None and type(o) is not float and type(o).__name__ != "Expression" and self.is_constant():
+            nf = _parents._modules.get("_sage_nf")
+            if nf is not None and _parents._characteristic(self):
+                B = P.base_ring() if _parents._is_a(o, _parents._POLYNOMIALS_SERIES) else P
+                if _is_number_field(B) or nf._is_tower_field(B):
+                    return NotImplemented
             return o / P(self.constant_coefficient()), 0
         t = self._pair(o, "//", True)
         if t is None:

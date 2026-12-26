@@ -1,0 +1,121 @@
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> -t
+        r |--> r
+Automorphism group of Number Field in t with defining polynomial x^2 - 3 over its base field
+-t + 2*r
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> -t
+        r |--> -r
+Automorphism group of Number Field in t with defining polynomial x^2 - 3 over its base field
+-t - 2*r
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> t
+        r |--> r
+Automorphism group of Number Field in t with defining polynomial x^2 - 3 over its base field
+t + 2*r
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> t
+        r |--> -r
+Automorphism group of Number Field in t with defining polynomial x^2 - 3 over its base field
+t - 2*r
+(Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> t
+        r |--> r, t, r)
+(Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> -t
+        r |--> r, -t, r)
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> t
+        r |--> r
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> -t
+        r |--> -r
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> -t
+        r |--> r
+Relative number field endomorphism of Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: t |--> t
+        r |--> -r
+Ring morphism:
+  From: Number Field in r with defining polynomial x^2 - 2
+  To:   Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: r |--> r
+Ring morphism:
+  From: Number Field in r with defining polynomial x^2 - 2
+  To:   Number Field in t with defining polynomial x^2 - 3 over its base field
+  Defn: r |--> -r
+Relative number field endomorphism of Number Field in g with defining polynomial x^2 - 5 over its base field
+  Defn: g |--> -g
+        t |--> t
+        r |--> r
+-g + t + r
+Relative number field endomorphism of Number Field in g with defining polynomial x^2 - 5 over its base field
+  Defn: g |--> -g
+        t |--> -t
+        r |--> r
+-g - t + r
+Relative number field endomorphism of Number Field in g with defining polynomial x^2 - 5 over its base field
+  Defn: g |--> g
+        t |--> t
+        r |--> -r
+g + t - r
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> -c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> -c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 + 2 over its base field
+  Defn: c |--> c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 + 2 over its base field
+  Defn: c |--> -c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 + 2 over its base field
+  Defn: c |--> c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 + 2 over its base field
+  Defn: c |--> -c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> -c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> -c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 2 over its base field
+  Defn: c |--> c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 3 over its base field
+  Defn: c |--> c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 3 over its base field
+  Defn: c |--> -c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 3 over its base field
+  Defn: c |--> -c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 3 over its base field
+  Defn: c |--> c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> -b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> -b

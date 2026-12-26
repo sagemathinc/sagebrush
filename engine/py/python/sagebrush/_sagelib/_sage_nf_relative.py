@@ -33,16 +33,10 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
         if isinstance(x, (int, _F)):
             return True
         if isinstance(x, (_RelativeElement, NumberFieldElement)):
-            from _sage_nf_convert import _descend
-            S = x.parent()
+            S = x._K if isinstance(x, NumberFieldElement) else x.parent()
             if S is self or _below(self, S):
                 return True
-            if isinstance(x, _RelativeElement) and _below(S, self):
-                try:
-                    return self(x) == _descend(x, self)
-                except (TypeError, ValueError):
-                    return False
-            return False
+            return isinstance(x, _RelativeElement) and _rational_above(x, self)
         from _sage_nf import _layer
         kind, c = _layer(x)
         return kind == "constant" and c in self
@@ -196,6 +190,19 @@ def _lifted(S, x):
     return S(x) if F is not None and _below(S, F) else x
 
 
+def _absolute_section(x):
+    # rewritten from public sources: Sage 10.10 printed answers
+    try:
+        q = x._p[0]._rational_()
+    except TypeError:
+        if isinstance(x.parent().base_field(), NumberField_relative):
+            raise NotImplementedError("no section through an intermediate relative field") from None
+        raise ValueError("a rational constant is required for this restriction") from None
+    if x._p.degree() > 0:
+        raise ValueError("the element is not constant over its base")
+    return q
+
+
 def _rational_above(x, F):
     from _sage_nf_convert import _descend
     if not _below(x.parent(), F):
@@ -229,6 +236,9 @@ class _RelativeElement(_RationalValue, QuotientElement):
     __rfloordiv__ = _relative_op(_exact_floor(QuotientElement.__rtruediv__), "__floordiv__")
 
     def __divmod__(self, other):
+        from _sage_nf import _residue_operand
+        if _residue_operand(other):
+            return NotImplemented
         if isinstance(other, _RelativeElement) and _below(other._S, self._S):
             other = other._rational_()  # (Sage converts other into self's field)
         return self / self._S(other), self._S(0)
@@ -359,10 +369,7 @@ def _extension(K, f, name):
     if key not in _FIELDS:
         if not f.is_irreducible():
             raise ValueError("defining polynomial must be irreducible over the base field")
-        # Only a rational top equation admits the independent base
-        # conjugations used by the absolute presentation and its maps.
-        cls = NumberField_relative if any(any(a._c[1:]) for a in c) else _TowerField
-        _FIELDS[key] = cls(f.parent(), f, name)
+        _FIELDS[key] = _TowerField(f.parent(), f, name)
     return _FIELDS[key]
 
 
@@ -370,8 +377,26 @@ def _restore_tower(base, coeffs, var, name):
     return _extension(base, base[var](coeffs), name)
 
 
+class _RelativeMaximalOrder:
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra VII §1
+    def __init__(self, field):
+        self._field = field
+
+    def __repr__(self):
+        return "Maximal Relative Order in %s" % self._field
+
+    def __contains__(self, x):
+        if isinstance(x, (int, _F)):
+            return _F(x).denominator == 1
+        if not isinstance(x, _RelativeElement):
+            return False
+        if x.parent() is not self._field:
+            return _rational_above(x, self._field) and x._rational_().denominator == 1
+        return all(_F(c).denominator == 1 for c in x.absolute_minpoly().list())
+
+
 class _TowerField(NumberField_relative):
-    """Two rational polynomials, in the order of the tower generators."""
+    """A relative field with a certified absolute power basis."""
 
     _basis = None
     _is_generic_field = True
@@ -404,7 +429,10 @@ class _TowerField(NumberField_relative):
             return self(B(x))
         return super().__call__(x)
 
-    def hom(self, im_gens, codomain=None, check=True):
+    def maximal_order(self):
+        return _RelativeMaximalOrder(self)
+
+    def hom(self, im_gens, codomain=None, check=True, base_map=None):
         if im_gens is self or isinstance(im_gens, _TowerField) and _below(im_gens, self):
             return _FieldMap(self, im_gens, im_gens, "Coercion")
         if not isinstance(im_gens, (tuple, list)):
@@ -418,7 +446,11 @@ class _TowerField(NumberField_relative):
             codomain = _sa().parent(y)
         from _sage_nf import _nf_embedded
         B = self.base_field()
-        if codomain is self or _below(codomain, B) or codomain is B:
+        if base_map is not None:
+            if base_map.domain() is not B or not (base_map.codomain() is codomain or _below(codomain, base_map.codomain())):
+                raise ValueError("the base map must map the base field into the codomain")
+            bases = [lambda c: codomain(base_map(c))]
+        elif codomain is self or _below(codomain, B) or codomain is B:
             bases = [codomain]
         elif getattr(codomain, "_source", None) is self:
             bases = [lambda c: codomain.structure()[1](self(c))]
@@ -434,7 +466,7 @@ class _TowerField(NumberField_relative):
             def evaluate(coeffs):
                 return _evaluate_user([base(c) for c in coeffs], y, codomain)
             if not check or not evaluate(self._f.list()):
-                return _FieldMap(self, codomain, lambda x: evaluate(x.list()), "Relative")
+                return _RelativeMap(self, codomain, lambda x: evaluate(x.list()))
         raise ValueError("the proposed image does not satisfy the equation over any available base map")
 
     def embeddings(self, K):
@@ -444,14 +476,12 @@ class _TowerField(NumberField_relative):
         if isinstance(K, (NumberField_absolute, _TowerField)):
             def key(phi):
                 image = phi(A.gen())
+                if K is self or _below(K, self):
+                    c = image.polynomial().list()
+                    return (image != K(self._primitive()), len(c), tuple(-v for v in reversed(c)))
                 return image._coordinates() if isinstance(K, _TowerField) else image.list()
             maps.sort(key=key)
-        result = _MapList(_FieldMap(self, K, lambda x, h=h: h(to_A(x)), "Embedding")
-                          for h in maps)
-        if K is self:
-            g = self._primitive()
-            result.sort(key=lambda h: h(g) != g)
-        return result
+        return _MapList(_RelativeMap(self, K, lambda x, h=h: h(to_A(x))) for h in maps)
 
     def automorphisms(self):
         lower = self.gens()[1:]
@@ -512,7 +542,8 @@ class _TowerField(NumberField_relative):
         top = self.gen() * self._top_scale()
         lower = B._primitive() if isinstance(B, _TowerField) else B._d * B.gen()
         step = self(lower) if B.absolute_degree() > 1 else self.zero()
-        g = top - step
+        # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §§1–4
+        g = top if isinstance(B, NumberField_absolute) and any(not c._is_rational() for c in self._f.list()) else top - step
         while True:
             f, rows = _power_relation(g, True)
             if len(rows) == self.absolute_degree():
@@ -875,7 +906,22 @@ def _images(K, L):
     return L["x"](K.polynomial()).roots(multiplicities=False)
 
 
-class _RelativeEmbedding(_FieldMap):
+class _RelativeMap(_FieldMap):
+    # rewritten from public sources: Sage 10.10 printed answers
+
+    def parent(self):
+        return _NumberFieldHomset(self._K, self._L)
+
+    def __repr__(self):
+        if self._K is self._L:
+            head = "Relative number field endomorphism of %s" % self._K
+        else:
+            head = "Relative number field morphism:\n  From: %s\n  To:   %s" % (self._K, self._L)
+        lines = ["%s |--> %s" % pair for pair in zip(self._K.gens(), self.im_gens())]
+        return head + "\n  Defn: " + "\n        ".join(lines)
+
+
+class _RelativeEmbedding(_RelativeMap):
     """Images of the top generator and the base generator, in that order."""
 
     def __init__(self, K, L, b, a):
@@ -887,17 +933,6 @@ class _RelativeEmbedding(_FieldMap):
 
     def im_gens(self):
         return list(self._images)
-
-    def parent(self):
-        return _NumberFieldHomset(self._K, self._L)
-
-    def __repr__(self):
-        if self._K is self._L:
-            head = "Relative number field endomorphism of %s" % self._K
-        else:
-            head = "Relative number field morphism:\n  From: %s\n  To:   %s" % (self._K, self._L)
-        b, a = self._K.gens()
-        return "%s\n  Defn: %s |--> %s\n        %s |--> %s" % (head, b, self._images[0], a, self._images[1])
 
 
 class _MapList(list):

@@ -88,6 +88,17 @@ def _is_tower_element(x):
     return m is not None and isinstance(x, m._RelativeElement)
 
 
+def _residue_operand(x):
+    # rewritten from public sources: Sage 10.10 printed answers
+    ff = _sys.modules.get("_sage_ff")
+    if ff is None or isinstance(x, (int, _F, NumberFieldElement)):
+        return False
+    if isinstance(x, (ff.IntegerMod, ff.FiniteFieldElement)):
+        return True
+    from _parents import _characteristic, _SERIES
+    return (_is_a(x, _SERIES) or _is_polynomial(x) or _is_a(x, _FRACTIONS)) and bool(_characteristic(x))
+
+
 def _is_tower_field(K):
     m = _sys.modules.get("_sage_nf_relative")
     return m is not None and isinstance(K, m.NumberField_relative)
@@ -405,6 +416,8 @@ class NumberField_absolute(_ParentMethods):
             if _cyclo_order(x._K) and _cyclo_order(self):
                 y = _more()._cyclo_convert(x, self)
                 if y is None:
+                    if _cyclo_order(x._K) % _cyclo_order(self) == 0:
+                        raise ValueError("the element lies outside the cyclotomic subfield")
                     raise TypeError("no image of this root of unity combination")
                 return y
             if not (_nf_embedded(x._K) and _nf_embedded(self)):
@@ -419,10 +432,9 @@ class NumberField_absolute(_ParentMethods):
         if x is None:
             return self(0)
         if _is_tower_element(x):
-            from _sage_nf_relative import _below
-            from _sage_nf_convert import _descend
+            from _sage_nf_relative import _below, _absolute_section
             if _below(x.parent(), self):
-                return _descend(x, self)
+                return self(_absolute_section(x))
             return self(x._rational_())
         if _is_unit(x):
             return self(x.value())
@@ -431,6 +443,8 @@ class NumberField_absolute(_ParentMethods):
         if _is_expression(x) or _is_algebraic(x):
             if _is_expression(x) and x._names():
                 raise NotImplementedError("a free variable has no specified value")
+            if _is_expression(x) and x._op()[0] == "complex" and not _nf_embedded(self):
+                raise TypeError("no embedding for a nonreal symbolic constant")
             try:
                 return _algebraic_preimage(self, x)
             except TypeError:
@@ -439,14 +453,20 @@ class NumberField_absolute(_ParentMethods):
                 raise
         if _is_rational_polynomial(x) or type(x).__name__ == "PolynomialInexact":
             return self._from_model(self._from_user([_real_to_q(c) for c in x.list()]))
+        from _sage_ff import IntegerMod, Polynomial_ff, IntegerModRing_
+        if isinstance(x, IntegerMod):
+            return self(int(x))
+        if isinstance(x, Polynomial_ff) and isinstance(x.base_ring(), IntegerModRing_):
+            return self._from_model(self._from_user([int(c) for c in x.list()]))
         kind, c = _layer(x)
         if kind == "constant":
+            while _is_polynomial(c):
+                kind, c = _layer(c)
+                if kind != "constant":
+                    raise TypeError("a coefficient variable has no image in this field")
             return self(c)
         if kind is not None:
             raise TypeError("%s is not a constant polynomial" % x)
-        from _sage_ff import IntegerMod
-        if isinstance(x, IntegerMod):
-            return self(int(x))
         if _is_vector(x) or isinstance(x, (tuple, list)):
             if _cyclo_order(self):
                 if isinstance(x, tuple) and len(x) == 2 and all(isinstance(t, int) for t in x) and x[1]:
@@ -456,7 +476,17 @@ class NumberField_absolute(_ParentMethods):
             elif len(x) != self._n:
                 raise ValueError("Length must be equal to the degree of this number field")
             return self._from_model(self._from_user([_real_to_q(c) for c in x]))
+        convert = _sys.modules.get("_sage_nf_convert")
+        if convert is not None and isinstance(x, convert._PolynomialMod):
+            if x.modulus.list() != self.polynomial().list():
+                raise TypeError("the polynomial modulus differs from the defining equation")
+            return self(x.value)
         if _is_quotient_element(x):
+            from _sage_frac import QuotientRing_
+            S = x.parent()
+            if (type(S) is not QuotientRing_ or S.base_ring() not in (_sa().QQ, _sa().ZZ)
+                    or S.modulus().variable_name() != self._var or self(S.modulus())):
+                raise TypeError("the quotient does not define this number field")
             return self(x.lift())
         return self._from_model([_real_to_q(x)])
 
@@ -572,7 +602,8 @@ class NumberField_absolute(_ParentMethods):
             return self.has_coerce_map_from(S._K)
         if isinstance(S, NumberField_absolute):
             return _cyclo_maps(S, self) or _more()._embedded_image(S.gen(), self) is not None
-        if _is_tower_field(S) or S in (bool, float, complex, _F):
+        from _parents import _ring_characteristic
+        if _is_tower_field(S) or S in (bool, float, complex, _F) or _ring_characteristic(S):
             return False
         # (no inexact parent, real or complex, and neither QQbar nor AA, maps
         # into a number field, embedded or not)
@@ -608,7 +639,7 @@ class NumberField_absolute(_ParentMethods):
         # has no canonical map, as in Sage)
         if (isinstance(x, int) and not isinstance(x, bool)) or par is sa.ZZ or par is sa.QQ:
             return self(x)
-        if isinstance(x, (_F, bool, float, complex)):
+        if isinstance(x, (_F, bool, float, complex)) or _residue_operand(x):
             raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         raise NotImplementedError("coerce: a number field coerces its own elements, integers and rationals")
 
@@ -649,8 +680,13 @@ class NumberField_absolute(_ParentMethods):
         if isinstance(x, IntegerMod):
             return False
         if _is_tower_element(x):
-            from _sage_nf_relative import _below
+            from _sage_nf_relative import _below, _absolute_section
             if not _below(x.parent(), self):
+                return False
+            try:
+                _absolute_section(x)
+                return True
+            except ValueError:
                 return False
         elif _is_algebraic(x):
             if not _nf_embedded(self) or (type(x).__name__ == "AlgebraicReal" and not _more()._nf_real(self)):
@@ -1871,6 +1907,8 @@ def _real_to_q(a):
         return _F(a)
     if _sa()._real_kind(a) is not None:
         try:
+            if getattr(a, "_lit_ambiguous", None) is not None:
+                return _F(_sa()._simplest_rational(a, "number field coefficient"))
             return _F(_sa().QQ(a))
         except (ArithmeticError, ValueError):
             pass
@@ -2264,7 +2302,8 @@ class NumberFieldElement(_RationalValue):
         # K(v) reads coordinates and K(f) evaluates at the generator.
         # Neither is a canonical map for mixed arithmetic.
         from _sage_poly import Polynomial
-        if isinstance(other, (str, Polynomial)) or _is_container(other):
+        if (isinstance(other, (str, Polynomial)) or _is_container(other)
+                or _residue_operand(other) or type(other).__name__ == "_PolynomialMod"):
             raise TypeError("explicit conversion required")
         if isinstance(other, NumberFieldElement):
             if other._K is not self._K:
@@ -2417,6 +2456,8 @@ class NumberFieldElement(_RationalValue):
         # polynomial read in the generator.
         if _is_tower_element(other) or hasattr(other, "constant_coefficient") and hasattr(other, "monomials"):
             return NotImplemented  # (their __rdivmod__)
+        if _residue_operand(other):
+            return NotImplemented
         return self / self._K(other), self._K(0)
 
     def __rdivmod__(self, other):

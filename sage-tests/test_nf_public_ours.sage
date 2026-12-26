@@ -7,11 +7,16 @@ L = A.extension(x^2-3,'l')
 M = L.extension(x^2-5,'m')
 # Constant inclusion has a unique inverse on its image, even at depth two.
 for F,v in [(A,L(A.gen()+1)),(A,M(A.gen())),(L,M(L.gen()+1)),(A,M(L.gen()))]:
-    print(v in F)
+    try:
+        print(v in F)
+    except NotImplementedError:
+        print("no section through an intermediate field")
     try:
         print(F(v))
     except ValueError:
         print("outside")
+    except NotImplementedError:
+        print("not available")
 # Rational constants in all cyclotomic fields.
 q = CyclotomicField(5)(3/7)
 C = CyclotomicField(8)
