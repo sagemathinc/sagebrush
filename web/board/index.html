@@ -10,8 +10,8 @@
 <script>/* (the cross-document view transition only between the pages that ask for it, this one and the board's (/ and
   /board/): to any other page (one without the rule, /agents/, a share) it is skipped here, before the page goes, or the
   page that comes rejects it unhandled; and a transition skipped (another navigation, a hidden page) rejects its
-  promises: handled, so a skipped fade is never an error) */ for (const t of ["pageswap", "pagereveal"]) addEventListener(t, (e) => { const v = e.viewTransition; if (!v) return; for (const p of [v.ready, v.finished, v.updateCallbackDone]) p?.catch(() => {}); if (t === "pageswap") { let to = null; try { to = new URL(e.activation.entry.url).pathname; } catch {} if (to !== "/" && to !== "/board/") v.skipTransition(); } });</script>
-<script>/* (in a pane of a page that says "Opening…" over it itself, till this one says the board is drawn: not a second time under it) */ if (parent !== window && /[?&](pane|embed)=1(&|$)/.test(location.search)) document.documentElement.classList.add("in-pane");</script>
+  promises: handled, so a skipped fade is never an error) */ for (const t of ["pageswap", "pagereveal"]) addEventListener(t, (e) => { const v = e.viewTransition; if (!v) return; for (const p of [v.ready, v.finished, v.updateCallbackDone]) p?.catch(() => {}); if (t === "pageswap") { let to = null; try { to = new URL(e.activation.entry.url).pathname; } catch {} if (to !== "/" && to !== "/board/") v.skipTransition(); } });
+/* (in a pane of a page that says "Opening…" over it itself, till this one says the board is drawn: not a second time under it) */ if (parent !== window && /[?&](pane|embed)=1(&|$)/.test(location.search)) document.documentElement.classList.add("in-pane");</script>
 <style>
   /* (a same-origin page opened from here (a notebook, a .tex, a board) replaces this one with a cross-fade, not a
      blank page in between: the browser's cross-document view transition; one without it just navigates) */
