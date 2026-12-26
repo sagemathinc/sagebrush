@@ -5,7 +5,7 @@
 // person's.
 //   bun web/agents/test-agents-global-data.mjs
 import { idOf as hostId } from "../../host/src/global/store.ts";
-import { textOf, THREAD_MAX } from "../../host/src/global/records.ts";
+import { COPY_MAX, textOf, THREAD_MAX, WORDS_MAX } from "../../host/src/global/records.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { openCarry } from "./global/carry.ts";
 import { codeOf, HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
@@ -263,6 +263,16 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
 }
 
 // ================= two hosts that never talk to each other
+{
+  // (full of others' notes: what the person says of their browsers still has its room, and only that)
+  const P0 = await browser(), X = await signer(), fill = (n, rec) => { for (let i = 0; i < n; i++) { const r = rec(i), id = idOf(r); P0.db.rows.set(id, { id, rec: r, got: Date.now(), from: "hostA" }); } }, again = () => browser({ db: P0.db, key: P0.key }), tries = async (f) => { try { await f(); return "yes"; } catch (e) { return e.message; } };
+  fill(COPY_MAX, (i) => said("note", nid(i), note({ description: `n${i}` })));
+  const P = await again(), wrote = await tries(() => P.copy.make("note", nid(COPY_MAX), note({ description: "One more" }), "person")), came = await P.copy.add([said("note", nid(COPY_MAX), note({ description: "x" }))], "hostA"), no = await tries(() => P.copy.vouch(X.key, false));
+  ok(P.copy.ids().length === COPY_MAX + 1 && /holds the records it can/.test(wrote) && came.refused.length === 1 && no === "yes", "a full copy: nothing more is written or taken, but a browser is still said not to be the person's", [P.copy.ids().length, wrote, came, no]);
+  fill(WORDS_MAX - 1, (i) => ({ v: 2, kind: "browser", of: X.key, after: [], n: i + 2, by: { key: P0.key.key }, data: { mine: false }, sig: "A".repeat(86) }));
+  const Q = await again();
+  ok(Q.copy.ids().length === COPY_MAX + WORDS_MAX && /holds the records it can/.test(await tries(() => Q.copy.vouch(X.key, true))), `…of those ${WORDS_MAX}`, Q.copy.ids().length);
+}
 const home = tempHome(), H1 = host(home, "lite"), H2 = host(home, "dev");
 try {
   const P = await browser(), p1 = await pair(H1), p2 = await pair(H2);

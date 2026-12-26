@@ -160,20 +160,28 @@ const counts = (k: Kept) => k.person || !isSigned(k.rec.by);
 
 /** The keys whose word is the person's: `roots` (this copy's own knowledge), and those one of them vouched for, and so
  *  on. That one isn't theirs holds until a yes that comes after it: a yes by a browser that hadn't seen the no doesn't
- *  undo it. A no counts from every browser that was ever vouched for, so one that is taken back can't bring itself back
- *  through another it vouched for; but not from one that a root itself said isn't the person's. */
+ *  undo it. A no counts from every browser that was ever let in, so one that is taken back can't bring itself back through
+ *  another it vouched for; but not from one that a root itself said isn't the person's, until it's let in after that.
+ *  What comes after what is told by all the words there are on that browser, also by those that don't count themselves. */
 export function trustedKeys(roots: Iterable<string>, all: Iterable<Kept>): Set<string> {
-  const own = new Set(roots), about = new Map<string, Kept[]>();
-  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by)) { const l = about.get(k.rec.of); if (l) l.push(k); else about.set(k.rec.of, [k]); }
+  const own = new Set(roots), about = new Map<string, Map<string, Kept>>();
+  for (const k of all) if (k.rec.kind === "browser" && isSigned(k.rec.by)) { const l = about.get(k.rec.of); if (l) l.set(k.id, k); else about.set(k.rec.of, new Map([[k.id, k]])); }
   const signer = (k: Kept) => (k.rec.by as Signed).key, yes = (k: Kept) => k.rec.data.mine === true;
-  /** the roots, and every key that is let in by those already in, until there are no more */
-  const grow = (lets: (key: string, l: Kept[], now: Set<string>) => boolean) => {
+  /** Whether those of one browser's words that count say yes: each of them that no other of them comes after. */
+  const says = (l: Map<string, Kept>, counts: (k: Kept) => boolean) => {
+    const some = [...l.values()].filter(counts), before = new Set<string>(), todo = some.flatMap((k) => k.rec.after);
+    for (let id = todo.pop(); id !== undefined; id = todo.pop()) if (!before.has(id)) { before.add(id); todo.push(...(l.get(id)?.rec.after ?? [])); }
+    return some.length > 0 && some.every((k) => yes(k) || before.has(k.id));
+  };
+  /** the roots, and every key that is let in by those already in, until there are no more: one more in only ever adds a yes,
+   *  so it's the same in whatever order they're looked at */
+  const grow = (lets: (l: Map<string, Kept>, now: Set<string>) => boolean) => {
     const now = new Set(own);
-    for (let more = true; more; ) { more = false; for (const [key, l] of about) if (!now.has(key) && lets(key, l, now)) { now.add(key); more = true; } }
+    for (let more = true; more; ) { more = false; for (const [key, l] of about) if (!now.has(key) && lets(l, now)) { now.add(key); more = true; } }
     return now;
   };
-  const ever = grow((_, l, now) => { const r = tips(l.filter((k) => own.has(signer(k)))); return r.length ? r.every(yes) : l.some((k) => yes(k) && now.has(signer(k))); });
-  return grow((_, l, now) => { const t = tips(l.filter((k) => (yes(k) ? now : ever).has(signer(k)))); return t.length > 0 && t.every(yes); });
+  const ever = grow((l, now) => says(l, (k) => (yes(k) ? now : own).has(signer(k))));
+  return grow((l, now) => says(l, (k) => (yes(k) ? now : ever).has(signer(k))));
 }
 
 /** The agent a version is by, or whose words it has; none: the person's own. */

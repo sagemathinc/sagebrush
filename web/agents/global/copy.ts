@@ -64,11 +64,12 @@ export async function openCopy(o: CopyOptions) {
   for (const r of had) if (check(r.rec).ok) hold(r);
   settle();
 
-  /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. */
-  function full(r: Rec, from: string | undefined, with1 = 0): { why: string; later?: true } | null {
+  /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it; `more`: of any. */
+  function full(r: Rec, from: string | undefined, with1 = 0, more = 0): { why: string; later?: true } | null {
+    const count = all.size + more;
     // (what the person says of their browsers always has room: that one isn't theirs mustn't fail because others filled this)
-    if (r.kind === "browser" && isSigned(r.by) && keys.has(r.by.key) && all.size < COPY_MAX + WORDS_MAX) return null;
-    if (all.size >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
+    if (r.kind === "browser" && isSigned(r.by) && keys.has(r.by.key) && count < COPY_MAX + WORDS_MAX) return null;
+    if (count >= COPY_MAX || bytes >= COPY_BYTES) return { why: "this browser holds the records it can" };
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
     if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
     if (!from) return null;
@@ -114,7 +115,7 @@ export async function openCopy(o: CopyOptions) {
       const who: Rec["by"] = by === "person" ? { key: key.key } : { host: me, name: "the browser page", ...by };
       const rec: Rec = JSON.parse(JSON.stringify({ v: 2, kind, of, ...afterOf(kind, who, l), by: who, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
-      const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
+      const c = check(rec), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length, rows1.length);
       if (no) { out.push({ why: no.why }); continue; }
       const r: Row = { id: idOf(rec), rec, got: now() };
       rows1.push(r); out.push(r);

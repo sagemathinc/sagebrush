@@ -3,7 +3,7 @@
 // each other with one page between them.
 //   bun host/test/test-global.mjs
 // ci: checks.1 order=61 runner=bun
-import { createHash, webcrypto } from "node:crypto";
+import { createHash, createHmac, webcrypto } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openBoard } from "../src/board/store.ts";
@@ -12,7 +12,7 @@ import { bridgeBoard, withSigned } from "../src/global/board.ts";
 import { bridgeMemory } from "../src/global/memory.ts";
 import { openMemory } from "../src/memory/store.ts";
 import { idOf, openGlobal } from "../src/global/store.ts";
-import { boardOf, check as checkRec, COPY_MAX, notesOf, REC_MAX, textOf, THREAD_MAX, VERSIONS_MAX } from "../src/global/records.ts";
+import { boardOf, check as checkRec, COPY_MAX, notesOf, REC_MAX, textOf, THREAD_MAX, VERSIONS_MAX, WORDS_MAX } from "../src/global/records.ts";
 import { startHost } from "../src/main.ts";
 import { keyOf, newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -351,6 +351,20 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(G.add([await A.sign("note", nid(3), note({ confirmed: true }))]).took.length === 1, "…and the person's still comes in");
   ok(checkRec(good).ok && idOf(good) === idOf(JSON.parse(JSON.stringify({ data: good.data, by: good.by, after: [], n: 1, of: good.of, kind: "note", v: 2 }))), "an id is the content's, whatever the order of its fields");
   ok(COPY_MAX === 20_000, "a copy's limit is what the page counts on");
+}
+{
+  // (full of others' notes, and then of the person's words on their browsers: put there as the copy writes them, but not one
+  //  by one, which takes a disk a minute)
+  const dir = join(home, "full"), key = new Uint8Array(32).fill(7), fill = (l, person) => { mkdirSync(join(dir, "records"), { recursive: true }); for (const rec of l) { const id = idOf(rec); writeFileSync(join(dir, "records", `${id}.json`), JSON.stringify({ rec, person, since: t, mac: createHmac("sha256", key).update(JSON.stringify(["global record, v2", id, person, null, t])).digest("hex") })); } };
+  fill(Array.from({ length: COPY_MAX }, (_, i) => plain(nid(100 + i), note({ body: "" }))), false);
+  const G = open([A.key], { dir }), n = G.count(), words = [];
+  for (let i = 0; i < 3; i++) words.push(await A.sign("browser", (await browser()).key, { mine: i !== 1 }));
+  const got = G.add([plain(nid(1), note()), await A.sign("note", nid(2), note({ confirmed: true })), words[0], await X.sign("browser", B.key, { mine: true }), words[1]]);
+  ok(n === COPY_MAX && got.took.join() === [words[0], words[1]].map(idOf).join() && got.refused.map((r) => r.at).join() === "0,1,3" && got.refused.every((r) => /holds the records it can/.test(r.why)), "a full copy takes no more, but what the person says of their browsers; what somebody else says of them neither", got);
+  // (that room ends too)
+  fill(await Promise.all(Array.from({ length: WORDS_MAX - 3 }, (_, i) => A.sign("browser", B.key, { mine: true }, { n: i + 1 }))), true);
+  const F = open([A.key], { dir }), rest = F.add([words[2], await A.sign("browser", B.key, { mine: true }, { n: WORDS_MAX })]);
+  ok(rest.took.length === 1 && rest.refused.map((r) => r.at).join() === "1" && F.count() === COPY_MAX + WORDS_MAX, `…of those ${WORDS_MAX}`, [rest, F.count()]);
 }
 
 // ================= two hosts and a page
