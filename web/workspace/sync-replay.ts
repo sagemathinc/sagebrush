@@ -28,7 +28,7 @@ import { noteToken, chainOf, historyActive, indexGeneration } from "../history/t
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
 import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
 import { VIEW_STORES, applyView, viewer, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
-import { capNow } from "./sync-pins";
+import { ReplayHalted, capNow, changedPast, changedSince, notOver, type Lease } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
 
@@ -99,7 +99,7 @@ export type Marker = {
 /** Namespaces whose sender is paused (N1): sync-client.ts's drain sends, scans and drains nothing while set. */
 export const SENDER_HOLD = new Set<string>();
 /** A replay stopped, stable: its message is the person's. */
-export class ReplayHalted extends Error {}
+export { ReplayHalted };
 /** (tests) called at a named point of each replay transaction ("pass", "validate", "publish", "sweep1", "sweep2",
  * "place"); throwing there aborts it whole */
 export const REPLAY = {
@@ -281,8 +281,8 @@ type Claimant = { map: number } | { row: Entry; at: string };
 // than are left (one that could is made for what is left, then counted: more is over).  Writes are counted.
 
 /** (LIMIT-D11-IMPL-3) A closure or validation transaction's own state, read before its work, at most: the marker (3
- * requests), the record and the closure's control row, every mapping row (one request), the intent revision at
- * publication; its rows bounded by the plan's size (D11.large + D11.small mappings), not by its work's budget.  Its
+ * requests), the record and the closure's control row, every mapping row (one request), the lease and the intent
+ * revision at publication; its rows bounded by the plan's size (D11.large + D11.small mappings), not by its work's budget.  Its
  * writes, after its work: each mapping row at most once, the control row, the record and the marker. */
 export const PLAN_STATE = {
   /** (LIMIT-D11-IMPL-4) a transaction's reads before it knows what is left of the plan's: the marker, and (the
@@ -669,7 +669,11 @@ async function drive(w: Workspace, ns: string): Promise<void> {
       if (beforePublication(m.phase)) SENDER_HOLD.add(ns);
       r = await step(w, ns, m, cap);
     } catch (e) {
-      if (e instanceof ReplayHalted) throw e;
+      if (e instanceof ReplayHalted) {
+        // (an unpublished plan goes with it: nothing of it was visible)
+        if (beforePublication(m.phase)) await setMarker(w, ns, m.rid, (x) => x, true);
+        throw e;
+      }
       const failed = e instanceof Cap ? e.message : undefined;
       const fails = (m.fails ?? 0) + 1;
       const msg = failed ?? (fails >= D11.fails ? `the view of a large move couldn't be applied here: ${String((e as Error)?.message ?? e).slice(0, 200)} (reload to try again, or Delete my synced data)` : undefined);
@@ -722,6 +726,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
   const rid = m0.rid;
   if (m0.phase === "pass") {
     return w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+      await notOver(tx, ns);
       const m = await marker(tx, ns, rid, "pass");
       if (!m) return "next";
       const meta = tx.objectStore(META), st = tx.objectStore("entries");
@@ -922,6 +927,9 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
       const last = vi + checked.length >= maps.length;
       // (the publication (r6 §2): the sender's intent revision unchanged since the pass began, else a fault: stable)
       M.state = true;
+      // (what `notOver` asks, as the plan is published: before that nothing of it is seen.  With sync on, one read, counted)
+      const cur = last ? ((await metered(() => req(meta.get("sync:current")))) as Partial<Lease> | undefined) : undefined;
+      if (cur && (cur.ns !== ns || cur.off) && (await changedPast(tx0, ns))) throw changedSince();
       const rev = last ? (((await metered(() => req(meta.get(intentRevKey(ns))))) as number | undefined) ?? 0) : undefined;
       // (the ledger: every read of this transaction, and its writes next: its checked mappings, the marker (and the
       // record, at publication))
@@ -970,6 +978,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
   if (m0.phase === "sweep") {
     const ops: Op[] = [];
     const r = await inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+      // (not asked whether something was changed since sync was turned off: files on their way are always brought there)
       const m = await marker(tx, ns, rid, "sweep");
       if (!m) return "next" as const;
       const meta = tx.objectStore(META), st = tx.objectStore("entries");
@@ -1086,6 +1095,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
     // (marker() checks the confirmed record is gone))
     const told: Op[] = [], gone: Entry[] = [];
     const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
+      await notOver(tx, ns);
       const m = await marker(tx, ns, rid, m0.phase);
       if (!m) return "next" as const;
       const meta = tx.objectStore(META), ix = tx.objectStore("syncIndex");
@@ -1122,6 +1132,7 @@ async function step(w: Workspace, ns: string, m0: Marker, cap: number): Promise<
   const told: Op[] = [], gone: Entry[] = [];
   const r = await w.locked(() => inTx(w.ws, [...new Set([...VIEW_STORES, "syncIndex", META])], "readwrite", async (tx) => {
     const t0 = Date.now();
+    await notOver(tx, ns);
     const m = await marker(tx, ns, rid, "place");
     if (!m) return "next" as const;
     const meta = tx.objectStore(META);

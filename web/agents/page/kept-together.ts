@@ -3,15 +3,16 @@
 // word: a moment's matter, but a long one with a long text on a slow computer.
 //
 // So each text written ends in marks (spaces, tabs and line ends, nothing to JSON): its own, then those of the versions it
-// was made from. A tab remembers for some seconds what it and the others changed; a write whose mark isn't among the
-// stored text's was lost, whatever has been written since, and its changes are made again there, those that nobody has
-// changed otherwise meanwhile. That is written with their marks, so no tab does it twice, nor after such a text was sent.
+// was made from. A tab remembers for some seconds what it and the others changed (what it wrote last itself, until it has
+// seen what they wrote since); a write whose mark isn't among the stored text's was lost, whatever has been written since,
+// and its changes are made again there, those that nobody has changed otherwise meanwhile. That is written with their
+// marks, so no tab does it twice, nor after such a text was sent.
 // A record without marks (another part of the page's, a sign-out's) stands as it is: nothing from before it is put back.
 import { over } from "./left";
 import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 
 type Item = unknown;
-interface Write { mark: string; from: string[]; changes: [key: string, was: Item, is: Item][]; at: number }
+interface Write { mark: string; from: string[]; changes: [key: string, was: Item, is: Item][]; at: number; /** this tab's, and what the others wrote since isn't looked at yet: not forgotten before it is, however late (a computer that slept) */ mine?: boolean }
 interface Kept { writes: Write[]; texts: Map<string, string | null>; own?: string | null; heard?: string | null; /** the marks of an empty list, which this tab took out */ gone?: string[]; wrote: number; soon: number }
 const RACE_MS = 6000, MARK = 12, MARKS = 48, KINDS = " \t\n\r";
 const kept = new Map<string, Kept>();
@@ -47,7 +48,7 @@ function changes(a: string | null, b: string | null): Write["changes"] {
   const was = itemsOf(a), is = itemsOf(b);
   return [...new Set([...was.keys(), ...is.keys()])].filter((k) => !alike(was.get(k), is.get(k))).map((k) => [k, was.get(k), is.get(k)]);
 }
-const recent = (k: Kept) => { k.writes = k.writes.filter((w) => Date.now() - w.at < RACE_MS); while (k.texts.size > 6) k.texts.delete(k.texts.keys().next().value!); };
+const recent = (k: Kept) => { k.writes = k.writes.filter((w) => (w.mine ? k.wrote : Date.now()) - w.at < RACE_MS); while (k.texts.size > 6) k.texts.delete(k.texts.keys().next().value!); };
 /** (a change is made after those it was made from, in whichever order they're heard of) */
 const note = (k: Kept, w: Write) => { const i = k.writes.findIndex((x) => x.from.includes(w.mark)); k.writes.splice(i < 0 ? k.writes.length : i, 0, w); };
 
@@ -60,7 +61,7 @@ export function readKept(key: string): string | null { try { const text = localS
 export function writeKept(key: string, json: string, base: string | null, lost?: string[]) {
   const k = of(key), had = marksNow(k, base), from = [...(lost ?? []), ...(had.length ? had : [markOf(base)])].slice(0, MARKS - 1);
   if (!had.length && (k.own !== undefined || k.heard !== undefined)) k.writes = [];
-  const mark = newMark(!!lost, [...from, ...had, ...seen]), text = json + mark + from.join("");
+  const mark = newMark(!!lost, [...from, ...had, ...seen, ...k.writes.map((w) => w.mark)]), text = json + mark + from.join("");
   saw([mark, ...from, ...had]);
   k.wrote = Date.now();
   k.gone = undefined;
@@ -71,10 +72,10 @@ export function writeKept(key: string, json: string, base: string | null, lost?:
   // (the storage nearly full: without the marks)
   catch { localStorage.setItem(key, json); k.own = json; k.writes = []; return; }
   k.texts.set(mark, text);
-  if (!lost) note(k, { mark, from, changes: changes(base, json), at: Date.now() });
+  if (!lost) note(k, { mark, from, changes: changes(base, json), at: Date.now(), mine: true });
   recent(k);
 }
-/** Makes again what a write that hadn't seen it took out. Before a change of a record too: what is sent is then in it. */
+/** Makes again what a write that hadn't seen it took out. Before a change of a record too: what is sent is then in it; and before a text is shown. */
 export function mend(key: string) {
   const k = kept.get(key);
   if (!k || over || !k.writes.length) return;
@@ -82,9 +83,10 @@ export function mend(key: string) {
   try {
     const text = readKept(key), has = marksNow(k, text);
     if (!has.length) { k.writes = []; return; }
-    // (more was written than this tab was told of yet: once it is)
-    if (text !== k.own && text !== k.heard) return;
-    const lost = k.writes.filter((w) => !has.includes(w.mark) && w.from.some((m) => has.includes(m)));
+    // (more was written than this tab was told of yet: only what it wrote itself, the others' once it is)
+    const told = text === k.own || text === k.heard;
+    if (told && text !== k.own) for (const w of k.writes) w.mine = false;
+    const lost = k.writes.filter((w) => (told || w.mine) && !has.includes(w.mark) && w.from.some((m) => has.includes(m)));
     if (!lost.length) return;
     const now = itemsOf(text);
     let n = 0;

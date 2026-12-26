@@ -16,7 +16,7 @@ import { IdbPatchStore, openHistoryDb, tellHistory, tellAcked } from "../noteboo
 import { makeClientId } from "patchflow";
 import { chainStartAt, hex, fromHex, verifyChainPage, type ChainedBatch, type ChainState } from "../sync-protocol/doc-protocol";
 import { toB64, fromB64, LIMITS } from "../sync-protocol/protocol";
-import { openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
+import { KEYS_UNREAD, openSlice, sealSlice, whereOf, type DocKeys } from "./doc-seal.ts";
 
 /** What the account connection gives document sync: a request and its answer (an `ack`, a `batches`, or an `error`). */
 export interface DocLink {
@@ -31,6 +31,11 @@ export interface DocLink {
 }
 /** Why a notebook stopped syncing on this device (DEV: until 2c-4), and when. */
 export type Stopped = { code: string; detail?: string; at: number };
+/** A notebook synced in the clear before the account's key chain started: the server refuses its id for good. It stops
+ * here with this code, whatever asked, everything of it kept in this browser, and nothing asked again; it needs a new
+ * document id to sync. (`unknown_doc` without the reason is a document the server doesn't have, or a deleted one.) */
+export const PLAIN_DOC = "plain_doc";
+const plainDoc = (a: Record<string, unknown>) => a.code === "unknown_doc" && (a.detail as { reason?: unknown } | null | undefined)?.reason === PLAIN_DOC;
 /** Transient refusals: nothing removed, sent again later (`readonly` at the next connection, not on a timer: the
  * account can't write until its plan or state changes, and the server says so unasked, without a req). */
 const TRANSIENT = new Set(["rate", "busy", "storage_full", "readonly", "unavailable"]);
@@ -46,6 +51,8 @@ const enc = new TextEncoder(), dec = new TextDecoder();
  * request lost on a socket gone dead is retried this soon, while the account socket's liveness check replaces the
  * socket (sync-client.ts CLIENT.liveMs). */
 export const DOC_ASK_MS = 10_000;
+/** How often in a row a notebook is held for keys that can't be read now, and asked again, before it stops and says so. */
+export const KEY_TRIES = 5;
 
 export class DocSync {
   private link: DocLink | null = null;
@@ -59,12 +66,17 @@ export class DocSync {
    * (that same hold's: an older timer never lifts a newer hold) or, for `readonly`, the next connection */
   readonly held = new Map<string, number>();
   private holds = 0;
+  /** how often in a row a notebook's keys couldn't be read (KEY_TRIES), counted apart for what comes ("in <id>") and what goes
+   * ("out <id>"), until a whole page is opened, or a whole batch sealed */
+  private unread = new Map<string, number>();
   /** the notebooks to be pulled though their synced history hasn't started here (`changed`), until that is done: one held,
    * or whose kept list wasn't read, is pulled when it is asked again, or at the account's next connection */
   private pulls = new Set<string>();
   private pullsOf = "";
   /** the notebooks stopped here, and why (the Sync panel's per-document state) */
   readonly stopped = new Map<string, Stopped>();
+  /** …told as one is (the sync owner's, for every tab) */
+  onStop?: () => void;
   /** what happened, for tests and the driver: acks, refusals, applied pages */
   readonly events: Record<string, unknown>[] = [];
   /** `onPage`: told after a pulled page that stored patches committed: the document, how many, and the newest batch's
@@ -168,7 +180,19 @@ export class DocSync {
     if (conn !== undefined && conn !== this.conn) return false;
     this.stopped.set(id, { code, detail: detail?.slice(0, 300), at: (this.opts.now ?? Date.now)() });
     this.events.push({ t: "stopped", doc: id, code, detail });
+    this.onStop?.();
     return false;
+  }
+  // (a patch that can't be sealed or opened stops the notebook; but not for keys that couldn't be read just now, which a
+  // moment without a network does: held, and asked again as after a refusal that passes, KEY_TRIES times in a row)
+  private noKey(id: string, e: unknown, conn: number, way: "in" | "out"): false {
+    const code = (e as { code?: string })?.code, k = `${way} ${id}`, n = (this.unread.get(k) ?? 0) + 1;
+    if (code === KEYS_UNREAD && n <= KEY_TRIES) {
+      if (conn === this.conn) this.unread.set(k, n);
+      this.refused(id, { code: "busy" }, conn);
+      return false;
+    }
+    return this.stop(id, code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
   }
   // (the notebooks whose synced history has started here)
   private async started(): Promise<string[]> {
@@ -224,7 +248,7 @@ export class DocSync {
           try {
             b = await sealSlice(this.opts.keys, { doc: id, epoch, client: slot.client, cseq: rows[i].cseq, id: rows[i].time, parents: parents ?? [] }, plain);
           } catch (e) {
-            return this.stop(id, (e as { code?: string })?.code === "limit" ? "limit" : "e2e", (e as Error)?.message ?? String(e), conn);
+            return this.noKey(id, e, conn, "out");
           }
         }
         if (bytes + b.length > LIMITS.batchBytes && envs.length) break;
@@ -233,6 +257,7 @@ export class DocSync {
         parts.push(b);
         envs.push({ cseq: rows[i].cseq, id: rows[i].time, parents: parents ?? [], size: b.length });
       }
+      this.unread.delete(`out ${id}`);
       const body = new Uint8Array(bytes);
       let at = 0;
       for (const p of parts) { body.set(p, at); at += p.length; }
@@ -279,7 +304,7 @@ export class DocSync {
       if (code !== "readonly") setTimeout(() => { if (this.held.get(id) !== token) return; this.held.delete(id); this.kick(id); }, this.opts.retryMs ?? 30_000);
       return;
     }
-    this.stop(id, code, JSON.stringify(a.detail ?? {}).slice(0, 200));
+    this.stop(id, plainDoc(a) ? PLAIN_DOC : code, JSON.stringify(a.detail ?? {}).slice(0, 200));
   }
 
   // ---- receiving
@@ -303,7 +328,7 @@ export class DocSync {
       }
       if (a.t === "error") {
         // (not on the server yet (its first claim makes it): nothing to pull)
-        if (a.code === "unknown_doc") return true;
+        if (a.code === "unknown_doc" && !plainDoc(a)) return true;
         this.refused(id, a, conn);
         return false;
       }
@@ -337,7 +362,7 @@ export class DocSync {
             try {
               bytes = await openSlice(this.opts.keys, whereOf(id, epoch, e), bytes);
             } catch (err) {
-              return this.stop(id, "e2e", (err as Error)?.message ?? String(err), conn);
+              return this.noKey(id, err, conn, "in");
             }
           }
           const payload = JSON.parse(dec.decode(bytes));
@@ -345,6 +370,7 @@ export class DocSync {
           rows.push({ time: e.id, env: { ...payload, time: e.id, parents: e.parents } });
         }
       }
+      this.unread.delete(`in ${id}`);
       const next = { epoch, after: v.state.seq, recv: v.state.recv, chain: hex(v.state.chain) };
       const out = await this.tx(id, start?.n ?? 1, (st) => applyPage(st, id, { expect: cursor, next, rows, start: start ? undefined : { client: makeClientId() } }));
       for (const r of rows) tellHistory(syncedKey(id, start?.n ?? 1), r.env);

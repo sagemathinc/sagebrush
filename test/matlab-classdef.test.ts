@@ -373,3 +373,88 @@ test("a chain on a top-level variable clear may remove: the variable's branch re
   assert.match(line, /\(_m\.field\(_m\.field_b\(s, "a"\), "b"\) if /);
   assert.match(line, / else _m\.val\(_m\.field\(_m\.field_b\(_m\.fn\("s", True\), "a"\), "b"\)\)\)/);
 });
+
+test("immutable properties, a method named at run time, overloaded concatenation, transpose and disp", () => {
+  const dir = tree({
+    "Im.m": lines("classdef Im", "  properties (SetAccess = immutable)", "    v = 1", "  end", "  methods",
+      "    function o = Im(k)", "      if nargin, o.v = k; end", "    end",
+      "    function o = chg(o)", "      o.v = 99;", "    end",
+      "    function r = scale(o, k)", "      if nargin < 2, k = 1; end", "      r = [10 20] * k * o.v;", "    end", "  end", "end"),
+    "Op.m": lines("classdef Op", "  properties", "    t = 'a'", "  end", "  methods",
+      "    function o = Op(t)", "      if nargin, o.t = t; end", "    end",
+      "    function r = ctranspose(o)", "      r = Op([o.t '''']);", "    end",
+      "    function r = horzcat(varargin)", "      r = Op('');", "      for k = 1:nargin, r.t = [r.t '|' varargin{k}.t]; end", "    end",
+      "    function r = vertcat(varargin)", "      r = Op('');", "      for k = 1:nargin, r.t = [r.t '/' varargin{k}.t]; end", "    end",
+      "    function disp(o)", "      fprintf('<Op %s>\\n', o.t);", "    end", "  end", "end"),
+    "Sr.m": lines("classdef Sr", "  properties", "    v = 1", "  end", "  methods", "    function r = subsref(o, s)", "      r = 5;", "    end", "  end", "end"),
+  });
+  const r = run(dir, lines(
+    "o = Im(3); disp(mat2str(o.v)); try, o = o.chg(); catch e, disp(e.message), end, disp(mat2str(o.v))",
+    "m = 'scale'; disp(mat2str(o.(m)(2))); disp(mat2str(o.(m))); n = 'v'; disp(mat2str(o.(n)(1)));",
+    "a = Op('x'); b = Op('y'); c = a'; disp(c.t); c = [a b a]; disp(c.t); c = [a b; b a]; disp(c.t); c = [a]; disp(c.t);",
+    "a", "a;", "format compact", "a", "disp(a)",
+    "try, s = Sr; disp(s.v), catch e, disp(e.message), end"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines("3", "Unable to set the 'v' property of class 'Im' because it is read-only.", "3", "[60 120]", "[30 60]", "3",
+    "x'", "|x|y|x", "/|x|y/|y|x", "x", "", "a = ", "", "<Op x>", "", "a = ", "<Op x>", "<Op x>",
+    "Sr: overloaded indexing (the method subsref) is not supported in Sagebrush yet."));
+});
+
+test("numbers inside cells, structures and sparse matrices keep their class's digits and the format in force", () => {
+  const r = run(tree({}), lines(
+    "format long", "c = {single(pi)}", "s.a = single(pi)", "x = single([1+2i 1/3])", "format longG", "c = {[1/3 2]}",
+    "s.a = pi + 1i", "x = sparse([1/3 1000.5])", "format bank", "x = sparse([1/3 1000.5])", "format rat",
+    "x = [1e-5 1e10]", "x = [1/3 0.5 2]", "format short", "c = {[1e-6 1.5]}", "c = {[1.5 2 0]}", "format rat",
+    "x = 1e10", "x = [1; 1e10]"));
+  assert.equal(r.err, "");
+  // (blanks at the end of a line are part of the display: after "s =", and in format rat's columns)
+  assert.equal(r.out, lines(
+    "", "c =", "", "  1×1 cell array", "", "    {[3.1415927]}", "", "", "s = ", "", "  struct with fields:", "",
+    "    a: 3.1415927", "", "", "x =", "", "  1×2 single row vector", "",
+    "  1.0000000 + 2.0000000i  0.3333333 + 0.0000000i", "", "", "c =", "", "  1×1 cell array", "",
+    "    {[0.333333333333333 2]}", "", "", "s = ", "", "  struct with fields:", "", "    a: 3.14159265358979 + 1i",
+    "", "", "x =", "", "  1×2 sparse double row vector (2 nonzeros)", "", "   (1,1)            0.333333333333333",
+    "   (1,2)                       1000.5", "", "", "x =", "", "  1×2 sparse double row vector (2 nonzeros)", "",
+    "   (1,1)             0.33", "   (1,2)          1000.50", "", "", "x =", "",
+    "            1/100000  10000000000       ", "", "", "x =", "", "       1/3            1/2            2       ",
+    "", "", "c =", "", "  1×1 cell array", "", "    {[1.0000e-06 1.5000]}", "", "", "c =", "", "  1×1 cell array",
+    "", "    {[1.5000 2 0]}", "", "", "x =", "", "10000000000       ", "", "", "x =", "", "          1       ",
+    "10000000000       ", ""));
+});
+
+test("operators and implicit display keep private methods private; transpose alone; immutable set by the constructor's own statements", () => {
+  const dir = tree({
+    "Priv.m": lines("classdef Priv", "  properties", "    v = 5", "  end", "  methods", "    function t(o)", "      x = o'; disp(x); x = o.'; disp(x); x = [o o]; disp(x); x = [o;o]; disp(x);", "      y = o", "    end", "  end", "  methods (Access = private)", "    function r = ctranspose(o), r = 41; end", "    function r = transpose(o), r = 42; end", "    function r = horzcat(varargin), r = 43; end", "    function r = vertcat(varargin), r = 44; end", "    function disp(o), fprintf('private disp\\n'); end", "  end", "end"),
+    "Half.m": lines("classdef Half", "  methods", "    function r = transpose(o), r = 47; end", "  end", "end"),
+    "Existing.m": lines("classdef Existing", "  properties (SetAccess = immutable)", "    v = 1", "  end", "  methods", "    function o = Existing(previous)", "      if nargin, changed = previous.change(); disp(changed.v); end", "      o.v = 7;", "    end", "    function o = change(o), o.v = 99; end", "  end", "end"),
+    "Own.m": lines("classdef Own", "  methods", "    function display(o), fprintf('own display\\n'); end", "  end", "end"),
+    "@Sig/Sig.m": lines("classdef Sig", "  properties", "    p = 3", "  end", "  methods", "    r = subsref(o, s)", "  end", "end"),
+  });
+  const r = run(dir, lines(
+    "a = Priv(); S = {@() a', @() a.', @() [a a], @() [a;a]};",
+    "for k = 1:4, try, S{k}(), catch e, disp(e.message), end, end, try, a, catch e, disp(e.message), end, format compact, a.t();",
+    "h = Half(); q = [h h]; disp(size(q')); disp(size(rot90(q))); disp(q.'); disp(class(rot90(rot90(q, -1), 1)));",
+    "e = Existing(); disp(e.v); try, q = Existing(e); catch e, disp(e.message), end",
+    "x = 5; display(x); y = Own(); display(x); y",
+    "try, s = Sig(); disp(s.p), catch e, disp(e.message), end"));
+  assert.equal(r.err, "");
+  assert.equal(r.out, lines(
+    ...["ctranspose", "transpose", "horzcat", "vertcat", "disp"].map((m) => `Cannot access method '${m}' in class 'Priv'.`),
+    "    41", "    42", "    43", "    44", "y = ", "private disp", "     2     1", "     2     1", "    47", "Half",
+    "     7", "Unable to set the 'v' property of class 'Existing' because it is read-only.",
+    "x =", "     5", "x =", "     5", "own display",
+    "Sig: overloaded indexing (the method subsref) is not supported in Sagebrush yet."));
+});
+
+test("numbers in cells and structures: NaN beside integers, a single's stored bits, complex numbers in scientific formats", () => {
+  const r = run(tree({}), lines(
+    "format compact", "c = {[1 NaN]}, c = {[NaN 2 Inf]}", "format hex", "v = typecast(uint32(hex2dec('7f801234')), 'single');",
+    "c = {v}, s.v = v", "v = single(NaN); disp(num2hex(v)), disp(v)", "format shortE", "c = {1+2i}, s.v = 1+2i",
+    "format longE", "c = {single(1+2i)}, c = {1}", "format rat", "x = [1+1e-5i 1e10+1i]"));
+  assert.equal(r.err, "");
+  const cell = (t: string) => ["c =", "  1×1 cell array", `    {[${t}]}`], struct = (t: string) => ["s = ", "  struct with fields:", "", `    v: ${t}`];
+  assert.equal(r.out, lines(
+    ...cell("1 NaN"), ...cell("NaN 2 Inf"), ...cell("7f801234"), ...struct("7f801234"), "ffc00000", "   ffc00000",
+    ...cell("1.0000e+00 + 2.0000e+00i"), ...struct("1.0000e+00 + 2.0000e+00i"), ...cell("1.0000000e+00 + 2.0000000e+00i"), ...cell("1"),
+    "x =", "            1        +    1/100000i  10000000000        +    1i       "));
+});
