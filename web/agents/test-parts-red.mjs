@@ -1,0 +1,58 @@
+// ci: checks.3 order=166 runner=bun
+// The helper that runs a suite's parts side by side (test-parts.mjs), with small suites of its own making and no
+// browser: a part that fails, dies, hangs, is skipped or says nothing makes the suite red, and nothing it started is
+// left running.
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const dir = mkdtempSync(join(tmpdir(), "sb-parts-")), helper = new URL("./test-parts.mjs", import.meta.url).href;
+let bad = 0;
+const ok = (name, cond, what, got) => { if (!cond) bad++; console.log(`${cond ? "ok  " : "FAIL"} ${name}: ${what}${cond ? "" : `  got ${JSON.stringify(got)?.slice(0, 1500)}`}`); };
+const running = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; } };
+
+/** A suite of three parts, one check each; `middle` is what the second does instead, `end` how each ends. */
+async function run(name, { middle = 'console.log("ok   B")', end = "process.exit(0)", env = {}, stopAfter = 0 } = {}) {
+  const file = join(dir, `${name}.mjs`), pids = join(dir, `${name}.pid`);
+  writeFileSync(file, `import { spawn } from "node:child_process"; import { writeFileSync } from "node:fs";
+const { inParts } = await import(${JSON.stringify(helper)});
+const mine = await inParts(${JSON.stringify(pathToFileURL(file).href)}, 3, 3);
+const child = (stdio) => { const c = spawn("sleep", ["60"], { stdio }); writeFileSync(${JSON.stringify(pids)}, String(c.pid)); return c; };
+if (mine(0)) console.log("ok   A");
+if (mine(1)) { ${middle}; }
+if (mine(2)) console.log("ok   C");
+${end};
+`);
+  const { PART, PARTS, PART_LIMIT_S, ...clean } = process.env, began = Date.now();
+  const p = spawn(process.execPath, [file], { env: { ...clean, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { out += d; });
+  if (stopAfter) setTimeout(() => p.kill("SIGTERM"), stopAfter);
+  const late = setTimeout(() => { out += "\n(the suite itself hung)"; p.kill("SIGKILL"); }, 40_000);
+  const code = await new Promise((r) => p.on("exit", (c, signal) => r(signal ?? c)));
+  clearTimeout(late);
+  await new Promise((r) => setTimeout(r, 200));
+  let child; try { child = Number(readFileSync(pids, "utf8")); } catch {}
+  return { code, out, child, s: (Date.now() - began) / 1000 };
+}
+
+const hang = { PART_LIMIT_S: "3" };
+await Promise.all([
+  run("good").then((r) => ok("PR-good", r.code === 0 && /3\/3 passed in 3 parts at once, all passed/.test(r.out), "three parts, a check each: green", r)),
+  run("fail", { middle: 'console.log("FAIL B")' }).then((r) => ok("PR-fail", r.code === 1 && /2\/3 passed/.test(r.out), "a check that fails, though its part ends well: red", r)),
+  run("dies", { middle: 'console.log("ok   B"); throw new Error("fell over")' }).then((r) => ok("PR-dies", r.code === 1 && /fell over/.test(r.out) && /part 1 of 3.*ended with 1/.test(r.out), "a part that dies after its check: red, with what it said", r)),
+  run("killed", { middle: 'console.log("ok   B"); process.kill(process.pid, "SIGKILL")' }).then((r) => ok("PR-killed", r.code === 1 && /ended with SIGKILL/.test(r.out), "a part killed after its check: red", r)),
+  run("silent", { middle: "" }).then((r) => ok("PR-silent", r.code === 1 && /part 1 of 3: 0 checks/.test(r.out), "a part that says nothing: red", r)),
+  run("skipped", { middle: "", end: 'if (mine(1)) console.log("  (nothing to do)"); if (mine(0)) console.log("ok   A2"); process.exit(0)' }).then((r) => ok("PR-silent-count", r.code === 1 && !/FAIL/.test(r.out), "a part that says nothing, the number of checks right all the same: red", r)),
+  run("missing", { middle: 'console.log("ok   B"); if (mine(0) && mine(1)) console.log("ok   D")', end: 'if (mine(2)) console.log("ok   E"); process.exit(0)' }).then((r) => ok("PR-number", r.code === 1 && /FAIL \(parts\): 4 checks ran, and this suite has 3/.test(r.out), "another number of checks than the suite says: red", r)),
+  // (stopped after 3 s here, five minutes in a suite)
+  run("hangs", { middle: 'console.log("ok   B"); child("ignore"); await new Promise((r) => setTimeout(r, 1e9))', env: hang }).then((r) => ok("PR-hangs", r.code === 1 && /FAIL \(parts\): part 1 was still running after 3 s, and was stopped; the last it said: ok {3}B/.test(r.out) && r.child && !running(r.child) && r.s < 20, "a part that hangs is stopped, with what it had started: red, and says where it was", { ...r, left: running(r.child) })),
+  run("deaf", { middle: 'console.log("ok   B"); child("ignore"); for (;;);', env: hang }).then((r) => ok("PR-hangs-deaf", r.code === 1 && /was still running after 3 s/.test(r.out) && r.child && !running(r.child) && r.s < 25, "one too busy to hear is killed, with what it had started: red", { ...r, left: running(r.child) })),
+  run("holds", { middle: 'console.log("ok   B"); child("inherit").unref()' }).then((r) => { ok("PR-output-held", r.code === 0 && r.s < 25, "a part that has ended, its output still held by something it started: the suite ends", r); if (r.child && running(r.child)) process.kill(r.child, "SIGKILL"); }),
+  run("stopped", { middle: 'const c = child("ignore"); process.on("SIGTERM", () => { c.kill(); process.exit(1); }); await new Promise((r) => setTimeout(r, 1e9))', stopAfter: 3000 }).then((r) => ok("PR-stopped", r.code === 1 && r.child && !running(r.child), "the suite stopped from outside: its parts are too", { ...r, left: running(r.child) })),
+]);
+rmSync(dir, { recursive: true, force: true });
+console.log(bad ? `parts: ${bad} FAILED` : "parts: all passed");
+process.exit(bad ? 1 : 0);
