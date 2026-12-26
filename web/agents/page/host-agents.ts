@@ -1150,7 +1150,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); keepChoice(dr.host, c); d.close(); redraw(); return; }
     const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
-    if (Object.keys(change).length) { ok.disabled = body.inert = true; await l.chats.changes(nowId(id))?.catch(() => {}); const e = (await ensure(l)) ? await l.chats.set(nowId(id), change) : ""; if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
+    if (Object.keys(change).length) { ok.disabled = body.inert = true; const e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
     d.close(); redraw();
   };
   d.append(body, el("div", { className: "row" }, el("button", { type: "button", textContent: `About ${l.record.name}`, onclick: () => { d.close(); panel(l.record.id); } }), el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));

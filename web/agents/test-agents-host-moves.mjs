@@ -311,6 +311,17 @@ const { updatesOf } = await import("./page/host-update.ts");
     ok(said.join() === "true,queued," && h.came.join() === "first,second,chat.set" && h.under.first.folder === "~/a" && h.under.second.folder === "~/a" && h.set.folder === "~/b" && ms < 3000, "…two messages before it, the second waiting for the first: all three arrive in their order, and at once", [said, h.came, h.under, Math.round(ms)]);
     dropLink(l.record.id);
   }
+  for (const no of [null, "the disk is full"]) {
+    // (the first is still being kept as the second is made, and a message sent)
+    const { l, h, send, chats } = await page(); let kept;
+    chats.changing(chat, new Promise((r) => { kept = () => r({ no, said: false }); }));
+    const zero = send("before"), two = chats.choose(chat, () => chats.set(chat, { model: "two" })), one = send("after");
+    await sleep(450); const early = h.came.join(); kept();
+    const said = [await zero, await two, await one].map((x) => x?.failed ?? x);
+    ok(early === "" && said[1] === null && h.set.model === "two" && (no ? said[0].includes(no) && said[2].includes(no) && h.came.join() === "chat.set" : h.came.join() === "before,chat.set,after" && h.under.before.model === "one" && h.under.after.model === "two"),
+      no ? "…the first isn't kept: neither message goes, and the second choice is made" : "a choice made while another is still being kept: the message sent before it runs without it, the one sent after it with it", [early, said, h.came, h.under]);
+    dropLink(l.record.id);
+  }
   {
     // (the message is given back; Stop meanwhile doesn't wait for the setting)
     const { l, h, far, over, send, back, chats } = await page();
@@ -327,6 +338,16 @@ const { updatesOf } = await import("./page/host-update.ts");
     const said = await Promise.all(changed);
     ok(before === "" && back.join() === "first" && said.every((x) => x === null) && !h.under.first && ["folder", "model", "mode"].every((k) => h.set[k] === "new"), "…and when that message is given back to the person instead: folder, model and mode arrive after that", [before, back, said, h.came, h.set]);
     ok(stop === null && stopped === "chat.interrupt", "…Stop pressed while they wait goes at once", [stop, stopped]);
+    dropLink(l.record.id);
+  }
+  {
+    // (the first is still held up by something else as the second is sent; the first arrives, the second is lost)
+    const { l, h, far, over, back, send, chats } = await page(), call = far.call, place = chats.place(chat), two = send("second");
+    far.call = (m, p) => (p.text === "second" ? far.closed.then((x) => ({ closed: x })) : call(m, p));
+    await sleep(50);
+    const one = await chats.send(chat, "first", { place }); over(); await sleep(50); far.close(4408, "it stopped answering");
+    const said = [one.state, !!(await two).unsure]; await sleep(100);
+    ok(said.join() === "queued,true" && h.came.join() === "first,second" && !back.length, "a message lost after the one before it arrived goes again, also when that one was held up as it was sent", [said, h.came, back]);
     dropLink(l.record.id);
   }
   {

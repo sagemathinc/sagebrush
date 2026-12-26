@@ -88,6 +88,8 @@ type Sent = {
   late?: number;
   /** its place among the calls that change its conversation, until its fate is known */
   place?: Place;
+  /** …its number among them, for good (none: from before the page was loaded) */
+  n?: number;
   /** the page's own number for it, told as it comes back: its place among those that do */
   mark?: number;
   telling?: Promise<Told>;
@@ -456,7 +458,7 @@ export class HostChats {
     // (shown at once; its own event from the host then says where it goes)
     if (this.show(p)) this.on.change?.(conversation);
     p.going = true;
-    p.place = place;
+    p.place = place; p.n = place.n;
     // (…but looks anew at who is before it)
     if (again) place.after = this.order.earlier(place);
     place.way = undefined; place.lost = place.early = false;
@@ -523,7 +525,8 @@ export class HostChats {
     void this.catchUp(conversation);
     return { unsure: why(r), id, refused: true };
   }
-  private of(conversation: string): Sent[] { return [...this.sent.values()].filter((p) => p.conversation === conversation); }
+  /** Its messages, in the order the person sent them. */
+  private of(conversation: string): Sent[] { return [...this.sent.values()].filter((p) => p.conversation === conversation).sort((a, b) => (a.n ?? 0) - (b.n ?? 0)); }
   private forget(p: Sent, how?: Fate) { this.sent.delete(p.id); this.settled(p); if (how) this.on.shared?.share(p, how); }
   /** Of some that would otherwise only add up, the latest are kept. */
   private trim(which: (p: Sent) => unknown) { for (const p of [...this.sent.values()].filter(which).slice(0, -UNSURE_MAX)) this.forget(p); }
@@ -741,9 +744,19 @@ export class HostChats {
   /** What a conversation's agent may do is being changed: nothing is sent there till `kept` says it is (null), and one
    *  message is given back when it isn't, `said` or not: it would run under what the person had just changed. */
   changing(conversation: string, kept: Promise<{ no: string | null; said: boolean }>) {
-    this.choosing.set(conversation, kept);
-    const over = () => { if (this.choosing.get(conversation) === kept) this.choosing.delete(conversation); };
-    void kept.then((r) => { over(); if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, over);
+    // (with those before it that are still on their way: a message sent now waits for them all)
+    const before = this.choosing.get(conversation), all = before ? Promise.all([kept, before]).then(([a, b]) => (a.no === null ? b : a)) : kept;
+    this.choosing.set(conversation, all);
+    const over = () => { if (this.choosing.get(conversation) === all) this.choosing.delete(conversation); };
+    void all.then(over, over);
+    void kept.then((r) => { if (r.no === null || r.said) this.unkept.delete(conversation); else this.unkept.set(conversation, r.no); }, () => {});
+  }
+  /** One made by itself (its agent, or that one's model), after those still on their way: messages wait till it's done, and
+   *  go also when it wasn't kept. */
+  choose(conversation: string, make: () => Promise<string | null>): Promise<string | null> {
+    const before = this.choosing.get(conversation), p = (async () => { await before?.catch(() => {}); return make(); })(), done = () => ({ no: null, said: true });
+    this.changing(conversation, p.then(done, done));
+    return p;
   }
   /** Is such a change on its way? (its end) */
   changes(conversation: string): Promise<unknown> | undefined { return this.choosing.get(conversation); }
