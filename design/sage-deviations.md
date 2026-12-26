@@ -1289,7 +1289,7 @@ Where Sage refuses (or says that the two aren't equal) and Sagebrush answers:
 | `L(FQ) + P(QQ['a,b'])` | `TypeError` | `2*x`, over `FQ['b']` |
 | `L(QQ['a'])/(1 + x)`, `x` in `Frac(QQ['x'])` | `TypeError` | `x - x^2 + x^3 + O(x^4)` |
 | `P(FQ) + 1/x`, `x` in `Frac(QQ['x'])` | `TypeError` | `x^-1 + x` |
-| `a + i`, `i` in `QuadraticField(-1)` | `TypeError` | `a + i` |
+| `a + i`, `i` in `QuadraticField(-1, 'i')` | `TypeError` | `a + i` |
 | 1 in `ZZ['x']['y'][['t']]` `==` 1 in `Frac(ZZ['y,x'])` | `False` | `True` |
 
 Where the answers differ, or Sagebrush refuses:

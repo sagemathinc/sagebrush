@@ -22,6 +22,16 @@ EXAMPLES::
     sage: s/(1/f), (s/(1/f)).parent() is (s + 1/f).parent()  # sagebrush only
     (t^2, True)
 
+Series over series meet a fraction in the outer variable over Laurent series, and a field that one operand
+has in one layer stays so over the common numbers::
+
+    sage: s = PowerSeriesRing(QQ[['y']], 'x', default_prec=3).gen(); q = Frac(QQ['x']).gen(); s + 1/(1 + q)
+    1 + x^2 + O(x^3)
+    sage: (s + 1/(1 + q)).parent()
+    Laurent Series Ring in x over Laurent Series Ring in y over Rational Field
+    sage: (Frac(RR['a']).gen()*PowerSeriesRing(Frac(QQ['a,b']), 'x').gen()).parent()  # sagebrush only
+    Power Series Ring in x over Fraction Field of Multivariate Polynomial Ring in a, b over Real Field with 53 bits of precision
+
 A variable has one place in the common ring; where the names leave none, or a choice, there is no
 common ring::
 
@@ -228,8 +238,8 @@ def _plain(base, order, kind, marks):
 
 def _spelling(base, order, kind, marks, a, b):
     """The common ring written as one of the operands' rings where that has the same elements, over the
-    common ring of numbers; else neighbouring variables of one layer of an operand stay one layer, and the
-    others are nested."""
+    common ring of numbers; else with the fraction field of the operand that has all the variables of the common
+    one's; else neighbouring variables of one layer of an operand stay one layer, and the others are nested."""
     want = _plain(base, order, kind, marks)
     fit = []
     for K, layers in (a, b):
@@ -238,13 +248,23 @@ def _spelling(base, order, kind, marks, a, b):
             k = {n: c for c, ns in layers for n in ns}
             if _plain(K, names, k, _marks(layers, names)) == want and (K is base or _closed(layers)):
                 fit.append((K, layers))
+    # (fractions that one ring has as coefficients of polynomials: Sage nests the common field there, over
+    # inexact numbers too, where nothing cancels between the levels and a quotient of series outgrows all bounds)
+    exact = _c._kind(base) != "inexact"
+    inner = [ns for d in (a, b) for (_, ns), (k2, _), (k3, over) in zip(d[1], d[1][1:], d[1][2:])
+             if k2 == F and k3 == P and any(kind[n] == P for n in over)] if exact else []
+    if not inner and not (fit and exact):
+        top = max([i + 1 for i, n in enumerate(order) if n in marks], default=0)
+        heads = [layers[:_closed(layers)] for _, layers in (a, b)]
+        heads = [h for h in heads if top and all(k in (P, F) for k, _ in h) and sorted(_names_of(h)) == sorted(order[:top])]
+        if heads and all(kind[n] == P for n in order[:top]):
+            head = min(heads, key=len)
+            return base, head + _joined(order[top:], kind, (), a, b)
     if fit:
         best = max(fit, key=lambda d: (d[0] is base, sum(k == F for k, _ in d[1]), -len(d[1])))
         if not (_closed(a[1]) or _closed(b[1])):
             return best
-        # (its fractions, and those the other ring has as coefficients of polynomials; the variables of one
-        # layer in the merged order, that of the left operand)
-        inner = [ns for d in (a, b) for (_, ns), (k2, _), (k3, _) in zip(d[1], d[1][1:], d[1][2:]) if k2 == F and k3 == P]
+        # (its fractions, and those of inner; the variables of one layer in the merged order, that of the left operand)
         order = list(order)
         marks = _marks(best[1], order) | {max(ns, key=order.index) for ns in inner}
         for k, names in best[1]:
@@ -254,6 +274,11 @@ def _spelling(base, order, kind, marks, a, b):
                     marks = marks - set(names) | {names[-1]}
                 for i, n in zip(at, names):
                     order[i] = n
+    return base, _joined(order, kind, marks, a, b)
+
+
+def _joined(order, kind, marks, a, b):
+    """The layers of the variables in this order: neighbours of one layer of polynomials of an operand are one."""
     together = [set(names) for _, layers in (a, b) for k, names in layers if len(names) > 1]
     out = []
     for n in order:
@@ -263,7 +288,7 @@ def _spelling(base, order, kind, marks, a, b):
             out.append((kind[n], (n,)))
         if n in marks:
             out.append((F, ()))
-    return base, tuple(out)
+    return tuple(out)
 
 
 def closed(d):
@@ -293,9 +318,15 @@ class Levels:
         self.dp = dp
         R = self.base
         self.rings = [R]
-        known = {}
+        known, self.inner_dp = {}, {}
         for Q in rings:
             q = describe(Q)
+            B = Q
+            while B is not q[0]:
+                if isinstance(B, _s.SeriesRing_):
+                    # (a series among the coefficients keeps the default precision of its own ring)
+                    self.inner_dp[str(B._name)] = max(B._dp, self.inner_dp.get(str(B._name), 0))
+                B = B.ring() if _c._is_fraction_field(B) else B.base_ring()
             if q[0] is self.base:
                 chain = [Q]
                 while len(chain) <= len(q[1]):
@@ -304,10 +335,11 @@ class Levels:
                     known.setdefault(q[1][:i], T)
         for i, (k, names) in enumerate(self.layers):
             T = known.get(self.layers[:i + 1])
-            if T is not None and k in (S, L) and T._dp != dp:
+            own = dp if i + 1 == len(self.layers) else self.inner_dp.get(names[0], dp) if k in (S, L) else None
+            if T is not None and k in (S, L) and T._dp != own:
                 T = None
             if T is None:
-                T = self._layer(R, k, [n.rstrip("'") for n in names])
+                T = self._layer(R, k, [n.rstrip("'") for n in names], own)
             self.rings.append(T)
             R = T
         self.ring = R
@@ -321,7 +353,7 @@ class Levels:
                 g.update(zip(names, [self.rings[i + 1].gen()] if len(names) == 1 else self.rings[i + 1].gens()))
             self.gens.append(g)
 
-    def _layer(self, R, k, names):
+    def _layer(self, R, k, names, dp):
         sa = _s._sa()
         if k == F:
             try:
@@ -330,7 +362,7 @@ class Levels:
                 raise NotImplementedError("the fraction field of %r is not available in sagebrush yet" % (R,)) from None
         if k == P:
             return sa.PolynomialRing(R, names[0]) if len(names) == 1 else sa.PolynomialRing(R, names)
-        return (_s.LaurentSeriesRing if k == L else _s.PowerSeriesRing)(R, names[0], self.dp)
+        return (_s.LaurentSeriesRing if k == L else _s.PowerSeriesRing)(R, names[0], dp)
 
     def up(self, c, i, j):
         """The element c of the ring of level i in that of level j > i, a constant of the layers between."""
@@ -387,18 +419,25 @@ class Levels:
             n, d = x.numerator(), x.denominator()
             if d == 1:
                 return self.value(n, R.ring(), j)
-            f = self.level(_all_names(R), True)
+            f = self.level(_all_names(R), True) or self.level(_all_names(R), False)
             d1 = self.value(d, R.ring(), f)
             if not d1:
                 raise NoImage("the denominator %s is zero in %r" % (d, self.rings[f]))
             return self.up(self.value(n, R.ring(), f) / d1, f, j)
+        if isinstance(R, _s.SeriesRing_):
+            i = self.level(_all_names(R), False)
+            return self.up(_s.Series(self.rings[i], x._v, [self.value(c, R._base, i - 1) for c in x._c], x._prec), i, j)
         if not _poly(R):
             return self.number(x, j)
         names = [str(n) for n in _s._names(R)]
         K = R.base_ring()
         # (in the innermost ring that has the variables: sums of polynomials there, not of fractions)
         fractions = involved(R) or self.base is _s._sa().ZZ and _c._bottom(R) is _s._sa().QQ
-        i = min(self.level(_all_names(R), fractions), j)
+        i = self.level(_all_names(R), fractions)
+        if i is None:
+            # (the fractions are those of the coefficients alone, below the variables of R)
+            i = self.level(_all_names(R), False)
+        i = min(i, j)
         if self.layers[i - 1] == (P, tuple(names)) and not fractions:
             T = self.rings[i]
             terms = _terms(x, len(names))
@@ -418,11 +457,13 @@ class Levels:
     def image(self, x, R):
         """The element x of R in this ring of series: a series if R has the series variable, else a
         coefficient."""
+        if R is self.ring:
+            return x
         top = len(self.layers) - 1
         t = self.name
         A = self.rings[top]
         M = self.ring
-        if t not in _all_names(R):
+        if type(x) is int or t not in _all_names(R):
             return self.value(x, R, top)
         if isinstance(R, _s.SeriesRing_):
             return _s.Series(M, x._v, [self.value(c, R._base, top) for c in x._c], x._prec)
@@ -453,6 +494,15 @@ class Levels:
         _s._admit_slots(n, "a polynomial as a series")
         zero = A(0)
         return _s.Series(M, 0, [rest.get(k, zero) for k in range(n)], None)
+
+
+    def whole(self, x):
+        """Whether the image x is a series of this ring, no coefficient (which may be a series too)."""
+        return isinstance(x, _s.Series) and (x._R is self.ring or x._R != self.rings[-2])
+
+    def series_of(self, x):
+        """The image x as a series of this ring."""
+        return x if self.whole(x) else _s.Series(self.ring, 0, [x], None)
 
 
 def _all_names(R):
@@ -522,7 +572,8 @@ def _common(R1, R2, op=None):
     d = merge(a, b, R1, R2)
     names = _names_of(d[1])
     kinds = {n: k for k, ns in d[1] for n in ns}
-    if any(kinds[n] != P for n in names[:-1]):
+    first = next((i for i, (k, _) in enumerate(d[1]) if k in (S, L)), 0)
+    if any(k not in (S, L) for k, _ in d[1][first + 1:]) and any(kinds[n] != P for n in names[:-1]):
         raise NotImplementedError("%r and %r meet only in a ring with a series variable inside the coefficients; this is not available in "
                                   "sagebrush yet" % (R1, R2))
     t = names[-1] if names and kinds[names[-1]] != P else None
@@ -560,7 +611,7 @@ def ours(f, o, op):
         if type(R._base).__name__ != "_TowerRing" or _s._series_base(Q):
             return None
         return Q if op == "/" and R._name not in _all_names(Q) or op == "*" and _acts(Q, R) else None
-    if _s._same_ring(R, Q) and (op not in ("/", "r/") or _nested(R)):
+    if _s._same_ring(R, Q):
         return None
     if _nested(R):
         if _has_numbers(R, Q):
@@ -591,8 +642,9 @@ def common_parent(R1, R2):
 
 def convert(x, R, M):
     """The element x of R in the ring of series M that contains R, by the names of the variables."""
-    r = Levels(describe(M), M._dp, (M, R)).image(x, R)
-    return r if isinstance(r, _s.Series) else _s.Series(M, 0, [r], None)
+    ring = Levels(describe(M), M._dp, (M, R))
+    r = ring.image(x, R)
+    return r if ring.whole(r) else _s.Series(M, 0, [r], None)
 
 
 def by_names(A, M):
@@ -627,13 +679,17 @@ def _with_coefficients(op, a, b, R1, R2):
 def operate(op, a, b, R1, R2):
     """a op b for op one of + - * / ==, a in R1 and b in R2, one of them a series."""
     try:
-        z = _with_coefficients(op, a, b, R1, R2)
-        if z is not None:
-            return z
-        d, dp = _common(R1, R2, op)
+        if any(isinstance(R, _s.SeriesRing_) and _s._series_base(R._base) for R in (R1, R2)):
+            z = _with_coefficients(op, a, b, R1, R2)
+            if z is not None:
+                return z
+        known = _s._facts(R1, R2)
+        if ("common", op) not in known:
+            known["common", op] = _common(R1, R2, op)
+        d, dp = known["common", op]
         if op == "/":
             return _divide(a, b, R1, R2, d, dp)
-        M = Levels(d, dp, (R1, R2))
+        M = _levels(d, dp, R1, R2)
         x, y = M.image(a, R1), M.image(b, R2)
     except (NoCommonRing, NoImage) as e:
         if op == "==":
@@ -642,57 +698,62 @@ def operate(op, a, b, R1, R2):
             # (Sage's text, the parents in the order of the operands, then the reason)
             raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r' (%s)" % (op, R1, R2, e)) from None
         raise ZeroDivisionError(str(e)) from None
-    sx, sy = isinstance(x, _s.Series), isinstance(y, _s.Series)
+    sx, sy = M.whole(x), M.whole(y)
     if op == "*" and not (sx and sy):
         return times(x, y) if sx else times(y, x)
-    x, y = (z if s else _s.Series(M.ring, 0, [z], None) for z, s in ((x, sx), (y, sy)))
+    x, y = M.series_of(x), M.series_of(y)
     return x + y if op == "+" else x - y if op == "-" else x * y if op == "*" else x == y
 
 
+def _levels(d, dp, R1, R2):
+    """Levels(d, dp, (R1, R2)), made once for the two rings."""
+    known = _s._facts(R1, R2)
+    key = "levels", d[0], d[1], dp
+    if key not in known:
+        known[key] = Levels(d, dp, (R1, R2))
+    return known[key]
+
+
 def _divide(a, b, R1, R2, d, dp):
-    """a/b in the common ring with the fractions of b's ring: there every divisor but 0 has an inverse,
-    after its power of t is taken out."""
+    """a/b.  By a series, or anything in the series variable, as two elements of the common ring, by that ring's
+    own rule: the quotient stays there when the first coefficient of b is a unit.  By a coefficient: in the
+    common ring with the fractions of b's ring, where every divisor but 0 has an inverse."""
+    if d[1][-1][0] != P and d[1][-1][1][0] in _all_names(R2):
+        M = _levels(d, dp, R1, R2)
+        x, y = M.series_of(M.image(a, R1)), M.series_of(M.image(b, R2))
+        return x / y
     k = describe(R2)
     # (an integer beside residues is one of them, not one of QQ)
     q = merge(d, k if not k[1] and _s._finite(d[0]) else closed(k), R1, R2)
     laurent = d[1][-1][0] == L
     if q[1][-1][0] == S:
         q = q[0], q[1][:-1] + ((L, q[1][-1][1]),)
-    M = Levels(q, dp, (R1, R2))
-    x = M.image(a, R1)
-    if M.name in _all_names(R2):
-        y = M.image(b, R2)
-        if not y._c:
-            raise ZeroDivisionError("the divisor is zero" if y._prec is None else "the divisor is zero to the known precision")
-        if not isinstance(x, _s.Series):
-            x = _s.Series(M.ring, 0, [x], None)
-        v = (x._v if x._c or x._prec is not None else y._v) - y._v
-        z = x * inverse(y, dp)
+    M = _levels(q, dp, R1, R2)
+    x = M.series_of(M.image(a, R1))
+    # (1/b as a fraction of b's own ring: the coefficients of a need not be a field)
+    if _s._is_zero(b):
+        raise ZeroDivisionError("the divisor is zero")
+    top = len(M.layers) - 1
+    f = M.level(_all_names(R2), True)
+    if not k[1] and not M.level((), True):
+        # (the inverse of a number among the numbers)
+        c = M.number(b, 0)
+        if c:
+            try:
+                c = M.up(M.base(1 / c), 0, top)
+            except (TypeError, ValueError):
+                raise NotImplementedError("the division by %s over %r is not available in sagebrush yet" % (b, R1)) from None
+    elif f is None or f > top:
+        c = M.value(b, R2, top)
+        c = M.rings[top](1) / c if c else c
     else:
-        # (1/b as a fraction of b's own ring: the coefficients of a need not be a field)
-        if _s._is_zero(b):
-            raise ZeroDivisionError("the divisor is zero")
-        top = len(M.layers) - 1
-        f = M.level(_all_names(R2), True)
-        if not k[1] and not M.level((), True):
-            # (the inverse of a number among the numbers)
-            c = M.number(b, 0)
-            if c:
-                try:
-                    c = M.up(M.base(1 / c), 0, top)
-                except (TypeError, ValueError):
-                    raise NotImplementedError("the division by %s over %r is not available in sagebrush yet" % (b, R1)) from None
-        elif f is None or f > top:
-            c = M.value(b, R2, top)
-            c = M.rings[top](1) / c if c else c
-        else:
-            c = M.value(b, R2, f)
-            c = M.up(M.rings[f](1) / c, f, top) if c else c
-        if not c:
-            raise ZeroDivisionError("the divisor is zero")
-        z = times(x, c)
-        v = z._v if z._c or z._prec is not None else 0
+        c = M.value(b, R2, f)
+        c = M.up(M.rings[f](1) / c, f, top) if c else c
+    if not c:
+        raise ZeroDivisionError("the divisor is zero")
+    z = times(x, c)
+    v = z._v if z._c or z._prec is not None else 0
     if laurent or v < 0:
         return z
-    T = Levels((q[0], q[1][:-1] + ((S, q[1][-1][1]),)), dp, (R1, R2)).ring
+    T = _levels((q[0], q[1][:-1] + ((S, q[1][-1][1]),)), dp, R1, R2).ring
     return _s.Series(T, z._v, z._c, z._prec)

@@ -795,7 +795,8 @@ def _vector_ring(R, F, op=None):
     p, q = _numbers_under(R), _numbers_under(F)
     # (QQ and GF(p), or residues of coprime characteristics)
     apart = _math.gcd(p.characteristic(), q.characteristic()) == 1 if _finite(p) and _finite(q) else _sa().QQ in (p, q)
-    if apart and (_finite(p) or _finite(q)):
+    # (QQ meets a fraction field over GF(p) all the same: its fractions are quotients there)
+    if apart and (_finite(p) or _finite(q)) and not (_sage_common_ring.involved(R) or _sage_common_ring.involved(F)):
         return False
     try:
         if _sage_common_ring.involved(R) or _sage_common_ring.involved(F) or isinstance(F, SeriesRing_):
@@ -1978,6 +1979,8 @@ class Series:
 
     # ---- arithmetic
     def _coerce(self, o):
+        if type(o) is Series and o._R is self._R:
+            return o
         if _no_operand(o, self._R._base):
             return None
         if isinstance(o, Series):
@@ -2024,12 +2027,29 @@ class Series:
         Laurent series ring if either operand is one (QQ[[z]] meets a
         Laurent series over ZZ in QQ((z)), whichever comes first; the
         review's CORR-078-1)."""
+        R, t = self._R, type(o)
+        if t is Series or t is int:
+            # (an integer or a series brings its ring alone, no value of its own, to the question)
+            Q = o._R if t is Series else t
+            if Q is R:
+                return self
+            key = "lift", op
+            known = _facts(R, Q)
+            if key not in known:
+                known[key] = self._lift_to(o, op)
+            to = known[key]
+        else:
+            to = self._lift_to(o, op)
+        return self if to is None else self._over(to[0], laurent=to[1], dp=to[2], sparse=to[3])
+
+    def _lift_to(self, o, op=None):
+        """(coefficients, whether Laurent, default precision, whether sparse) of the common parent, None for self's."""
         R = self._R
         t = self._common_target(o, op)
         base, laurent = (self._target_base(o, op), R._laurent) if t is None else t
         laurent = laurent or (isinstance(o, Series) and o._R._laurent)
         if _same_ring(base, R._base) and laurent == R._laurent:
-            return self
+            return None
         # the default precision as Sage: the other operand's parent when it
         # is the common one, the larger of the two when the common parent is
         # new (QQ[[z]], default 5, meets ZZ((z)), default 20, in QQ((z))
@@ -2043,7 +2063,7 @@ class Series:
                 dp = max(R._dp, S._dp)
         elif base is not R._base and (R._var_poly(o) or laurent and R._base is _sa().QQ and _residues(base)):
             sparse = False
-        return self._over(base, laurent=laurent, dp=dp, sparse=sparse)
+        return base, laurent, dp, sparse
 
     def _common_target(self, o, op=None):
         """(coefficient ring, Laurent) of the ring where self and o meet, a TypeError when they meet nowhere;
@@ -2315,6 +2335,10 @@ class Series:
         lifted = self._lift_base(o, "+")
         if lifted is not self:
             return lifted.__add__(o)
+        return self._sum(o)
+
+    def _sum(self, o):
+        """self + o for an operand that leaves self in its ring."""
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -2323,15 +2347,15 @@ class Series:
         n = max(self._v + len(self._c), o._v + len(o._c)) - v
         if p is not None:
             n = min(n, max(0, p - v))
-        c = [self._R._zero()] * max(0, n)
-        for i, x in enumerate(self._c):
-            k = self._v + i - v
-            if 0 <= k < len(c):
-                c[k] = c[k] + x
-        for i, x in enumerate(o._c):
-            k = o._v + i - v
-            if 0 <= k < len(c):
-                c[k] = c[k] + x
+        zero = self._R._zero()
+        c = [zero] * max(0, n)
+        # (0 + x is x for fractions in lowest terms: no common denominator to find)
+        fractions = type(zero).__name__ == "FractionFieldElement"
+        for f in (self, o):
+            for i, x in enumerate(f._c):
+                k = f._v + i - v
+                if 0 <= k < len(c):
+                    c[k] = x if fractions and c[k] is zero and type(x) is type(zero) and x.parent() is zero.parent() else c[k] + x
         return Series(self._ring_for(o, v), v, c, p)
 
     def __radd__(self, o):
@@ -2347,6 +2371,10 @@ class Series:
         lifted = self._lift_base(o, "-")
         if lifted is not self:
             return lifted.__sub__(o)
+        return self._difference(o)
+
+    def _difference(self, o):
+        """self - o for an operand that leaves self in its ring."""
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -2358,6 +2386,10 @@ class Series:
         lifted = self._lift_base(o, "-")
         if lifted is not self:
             return lifted.__rsub__(o)
+        return self._reflected_difference(o)
+
+    def _reflected_difference(self, o):
+        """o - self for an operand that leaves self in its ring."""
         o = self._coerce(o)
         if o is None:
             return NotImplemented
@@ -2369,6 +2401,10 @@ class Series:
         lifted = self._lift_base(o, "*")
         if lifted is not self:
             return lifted.__mul__(o)
+        return self._product(o)
+
+    def _product(self, o):
+        """self * o for an operand that leaves self in its ring."""
         # (a polynomial in the series variable is a series: 0 of ZZ['t'] is the exact zero)
         series = isinstance(o, Series) or (not _no_operand(o, self._R._base) and self._R._var_poly(o))
         o = self._coerce(o)
@@ -3007,6 +3043,10 @@ class Series:
                     return False
                 if T is not self._R._base:
                     return self._over(T) == o
+        return self._equal(o)
+
+    def _equal(self, o):
+        """self == o for an operand that leaves self in its ring."""
         o = self._coerce(o)
         if o is None:
             return False
@@ -4012,6 +4052,54 @@ def _refused(op, A, B, text):
     return TypeError("%s for %s: '%r' and '%r'%s" % (_REFUSED, op, A, B, text[i + 1:] if i >= 0 else ""))
 
 
+_FACTS = {}
+
+
+def _facts(R, Q):
+    """The table of what is known about the pair of rings R and Q, the ring or the type of the other operand:
+    whatever follows from the two alone.  It belongs to the two objects, since rings of one name can differ, and
+    holds them, so that no other object can take their place; when there are many pairs it starts anew."""
+    key = id(R), id(Q)
+    e = _FACTS.get(key)
+    if e is None:
+        if len(_FACTS) >= 500:
+            _FACTS.clear()
+        e = _FACTS[key] = R, Q, {}
+    return e[2]
+
+
+# the operations in the series' own ring, when the other operand's ring leaves it there
+_WITHIN = {"__add__": "_sum", "__radd__": "_sum", "__sub__": "_difference", "__rsub__": "_reflected_difference",
+           "__mul__": "_product", "__rmul__": "_product", "__eq__": "_equal", "__ne__": "_equal"}
+_PLAIN = ("int", "Rational", "Series", "Polynomial", "MPolynomial", "RealNumber", "IntegerMod_int")
+
+
+def _stays(f, o, Q, op):
+    """Whether o, of the ring or type Q, leaves the series f in its ring for the operation op, whatever the value
+    of o: an integer, an element of the coefficients, a series, or a rational number where target() says so."""
+    import _sage_common_ring
+    from _sage_series_coerce import Undecided, equal, target
+    R = f._R
+    if Q is R:
+        return True
+    if _symbolic_base(R._base) or _sage_common_ring.ours(f, o, op) is not None:
+        return False
+    if type(o) is not int and type(o) is not Series and Q is not R._base:
+        try:
+            if type(o).__name__ != "Rational" or target(R, o) is None:
+                return False
+        except Undecided:
+            return False
+    if type(o) is Series and o._R._name != R._name:
+        return False
+    try:
+        if f._residue_target(o, op) is not None or f._lift_base(o, op) is not f:
+            return False
+        return op != "==" or equal(f, o) is None
+    except (TypeError, NotImplementedError):
+        return False  # (no common ring: == is False there)
+
+
 def _beside_vector(name, f):
     """The method f of a series beside a vector, whose entries are no
     coefficients (t*vector([1, 2]) was t + 2*t^2): the vector's own
@@ -4025,31 +4113,53 @@ def _beside_vector(name, f):
     """
     reflected = name in ("__radd__", "__rsub__", "__rmul__", "__rtruediv__")
     op = {"add": "+", "sub": "-", "mul": "*", "truediv": "/", "eq": "==", "ne": "=="}[name.strip("_")[1 if reflected else 0:]]
+    within = Series.__dict__[_WITHIN[name]] if name in _WITHIN else None
+    asked = "r/" if reflected and op == "/" else op
 
     def g(self, o):
-        kind = type(o).__name__
+        R, t = self._R, type(o)
+        # (most operations: with a number, a coefficient or a series that leaves self in its ring)
+        Q = o._R if t is Series else t if t is int or t.__name__ == "Rational" else o.parent() if t.__name__ in _PLAIN else None
+        known = None
+        if Q is not None:
+            e = _FACTS.get((id(R), id(Q)))
+            known = _facts(R, Q) if e is None else e[2]
+            if known.get(name):
+                try:
+                    r = within(self, o) if within else f(self, o)
+                    return not r if name == "__ne__" else r
+                except TypeError:
+                    pass  # (below, for the text with the operands that were written)
+        kind = t.__name__
         if kind in ("Vector", "FFVector") and name in ("__mul__", "__rmul__"):
             return _series_multiple(o, self, name == "__mul__")
         if kind in ("Vector", "SeriesVector", "FFVector"):
             return NotImplemented
         # fractions of polynomials beside a series, or in its coefficients: the common ring decides
         import _sage_common_ring
-        if name == "__truediv__" and (_polynomial(o) or type(o).__name__ == "_TowerPolynomial") and not _integral_domain(_numbers_under(o.parent())):
+        if name == "__truediv__" and (_polynomial(o) or kind == "_TowerPolynomial") and not _integral_domain(_numbers_under(o.parent())):
             # (as Sage: a division by a polynomial, a constant one too, is one in its ring's fraction field)
             raise TypeError("self must be an integral domain")
-        P = _sage_common_ring.ours(self, o, "r/" if reflected and op == "/" else op)
+        if known is None:
+            P = _sage_common_ring.ours(self, o, asked)
+        else:
+            if ("ours", asked) not in known:
+                known["ours", asked] = _sage_common_ring.ours(self, o, asked)
+            P = known["ours", asked]
         if P is None:
-            if op == "==":
-                return f(self, o)
             try:
-                return f(self, o)
+                r = f(self, o)
             except TypeError as e:
-                Q = _sage_common_ring._parent(o)
+                Q = None if op == "==" else _sage_common_ring._parent(o)
                 if Q is None or not str(e).startswith(_REFUSED):
                     raise
-                refusal = _refused(op, *((Q, self._R) if reflected else (self._R, Q)), str(e))
+                refusal = _refused(op, *((Q, R) if reflected else (R, Q)), str(e))
+            else:
+                if known is not None and name not in known:
+                    known[name] = r is not NotImplemented and (_stays(self, o, Q, op) if within else Q is R or Q is int)
+                return r
             raise refusal
-        r = _sage_common_ring.operate(op, *((o, self, P, self._R) if reflected else (self, o, self._R, P)))
+        r = _sage_common_ring.operate(op, *((o, self, P, R) if reflected else (self, o, R, P)))
         return not r if name == "__ne__" else r
     g.__name__, g.__doc__, g.__wrapped__ = f.__name__, f.__doc__, f
     return g

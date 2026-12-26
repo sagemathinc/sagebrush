@@ -183,6 +183,11 @@
   "owner": "Sage kernel",
   "reason": "an unsupported case, not a cap: K[['x', 'y']] is a multivariate power series ring in Sage; refused here rather than a ring in x alone (the extra names were dropped before)"
  },
+ "lib/_sage_series.py :: _stays :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a test whether the values stay in the ring; its caller takes the common ring otherwise; refuses nothing for size"
+ },
  "lib/_sage_series.py :: _vector_scaled :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (a, b)) #0": {
   "class": "none",
   "owner": "series rings",
