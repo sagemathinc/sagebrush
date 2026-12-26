@@ -184,14 +184,26 @@ runningPrograms(${JSON.stringify(dir)}).endLeft(); setTimeout(() => { writeFileS
 
 // ================= the whole host, killed while its agents work
 {
-  const dir = join(home, "state"), port = await freePort(), pids = join(home, "pids");
+  const dir = join(home, "state"), pids = join(home, "pids");
   // (stand-ins that start a command, wait for it, and never answer)
   // (one of them ends as the host does, its command staying)
   const agent = script("busy-agent", `case "$*" in *--version*) echo "9.9.9"; exit 0;; esac\nsleep 300 </dev/null &\necho "$$ $!" >> ${pids}\ncase "$*" in *app-server*) wait;; *) cat >/dev/null;; esac`);
+  let port = 0;
+  // (what it says is kept, and said if it doesn't come up. Its port was free a moment ago; taken since by something else on
+  //  this computer, another is tried)
   const start = async () => {
-    const p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "left"], { env: { ...process.env, HOME: home, SB_CLAUDE: agent, SB_CODEX: agent }, stdio: "ignore" });
-    ok(await until(() => adminCall(dir, "status").then((s) => s?.pid === p.pid, () => false), 30_000), "(the host is up)");
-    return p;
+    for (let i = 0; ; i++) {
+      port = await freePort();
+      const t0 = Date.now(), p = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "run", "--dir", dir, "--work", join(home, "w"), "--port", String(port), "--name", "left"], { env: { ...process.env, HOME: home, SB_CLAUDE: agent, SB_CODEX: agent }, stdio: ["ignore", "pipe", "pipe"] });
+      let out = "", last = null;
+      for (const f of [p.stdout, p.stderr]) f.on("data", (d) => { out += d; });
+      const over = () => p.exitCode !== null || p.signalCode !== null;
+      const up = await until(async () => { last = await adminCall(dir, "status").catch((e) => String(e?.message ?? e)); return last?.pid === p.pid || over(); }, 30_000);
+      if (over() && /^sagebrush-host: port \d+ .* is taken/m.test(out) && i < 8) continue;
+      ok(up && !over(), "(the host is up)", { ms: Date.now() - t0, exit: p.exitCode ?? p.signalCode, last, out: out.slice(-1500) });
+      if (!up || over()) throw new Error("the host didn't come up");
+      return p;
+    }
   };
   const H = await start(), q = new URLSearchParams((await adminCall(dir, "pair")).link.split("#")[1]);
   const { client: c } = await pairedClient({ url: `ws://127.0.0.1:${port}/sagebrush`, hostId: q.get("host"), hostKey: new Uint8Array(Buffer.from(q.get("key"), "base64url")), device: newDevice() }, { code: q.get("pair") });
