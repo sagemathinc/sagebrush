@@ -45,6 +45,8 @@ export const DEVICE_DB = "sagebrush-host-device-v1";
  *  one with words in it is still there once its tab is closed. The chats themselves are on the hosts. */
 export const HOST_CHATS_DB = "sagebrush-host-chats-v1";
 export const HOST_CHAT_LISTS = "sb-host-chat-lists-v1", HOST_CHAT_PINS = "sb-host-chat-pins-v1", HOST_CHAT_CHOICE = "sb-host-chat-choice-v1", HOST_DRAFT = "sb-host-draft-v1", HOST_NEW = "sb-host-new-v1";
+/** What opens the copies of the hosts' folders saved in Cloud (copy-access.ts), sealed. */
+export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
@@ -286,8 +288,8 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
   } catch { done(false); }
 }), 3000, false);
 
-/** The key and the copies of the chats: true when both are known to be gone (`sure`, as for deleteDb). */
-const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure)])).every(Boolean);
+/** The key, the copies of the chats, and what opens the folders saved in Cloud: true when all are known to be gone (`sure`, as for deleteDb). */
+const deleteAll = async (sure = false) => (await Promise.all([deleteDb(DEVICE_DB, sure), deleteDb(HOST_CHATS_DB, sure), deleteDb(HOST_COPIES_DB, sure)])).every(Boolean);
 
 /** This tab's part at once, and the other tabs told: `id`, the account that is signed in now (none: a sign-out; "":
  *  nobody, for what is about to be paired here, which goes on). */

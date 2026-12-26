@@ -14,7 +14,12 @@
 //   can't be reached and the location is shown, it's tried again now and then, so a host that comes back is shown again.
 // - The host's Trash: listed at "trash:" (outside the home folder's own paths, so it hides no folder), one entry per
 //   item at trash:/<id>/<where it was>, so two items from one path never collide; restore takes that path.
+// - The host out of reach, and its folder saved in Cloud (host-copy.ts): listed and read from that copy, read only, till
+//   the host is back; `copied` says so. The status stays "offline": nothing is written anywhere, and what's typed waits.
+//   What a file shown came from is kept by path: only one read from the copy is compared with it, so a file read from
+//   the host itself, maybe a newer one, is never replaced by the copy's.
 import type { FileLocation, LocationEntry, LocationStatus, WriteResult } from "../locations";
+import type { HostCopy } from "./host-copy";
 import type { Reply } from "./host-client";
 import { readInParts, unlessStopped, walk } from "./host-download";
 
@@ -38,6 +43,8 @@ export const HOST_TRASH_DIR = "trash:";
 export const WATCH_MAX = 40;
 /** and with those of open files, this many (the host takes 50 of a connection) */
 export const WATCH_ALL = 48;
+/** how long the host may take to connect before its saved copy is looked for, and how often that's asked again */
+export const COPY_AFTER_MS = 1_500, COPY_AGAIN_MS = 60_000;
 export const RETRY_MIN_MS = 5_000, RETRY_MAX_MS = 60_000;
 /** what one read of a file may total (a text file's editor; bigger files aren't opened here) */
 export const READ_MAX = 64 << 20;
@@ -78,6 +85,9 @@ export type HostLocationOptions = {
   label: string;
   /** the address name agents use for this host (host/src/address.ts placeOf) */
   place: string;
+  /** its folder saved in Cloud, read while the host is out of reach */
+  copy?: HostCopy;
+  copyAfterMs?: number;
 };
 
 export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocation & { readonly place: { name: string }; close(): void } {
@@ -103,6 +113,44 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       else { backoff = Math.min(backoff * 2, RETRY_MAX_MS); tryAgain(); }
     }, backoff);
   };
+
+  // ---- the saved copy, while the host is out of reach
+  let saved: { time: number } | null = null, lookedAt = 0, looking: Promise<void> | null = null, waiting: ReturnType<typeof setTimeout> | null = null;
+  /** the paths last read from the copy, with the version given */
+  const fromCopy = new Map<string, string>();
+  const standIn = () => (!closed && !conn.online() ? saved : null);
+  /** Whether there's a copy to show, asked of the site; told when that changed. */
+  const look = (): Promise<void> => (looking ??= (async () => {
+    if (!o.copy || closed || conn.online()) return;
+    lookedAt = Date.now();
+    let now = saved;
+    // (the site can't be asked: as it was)
+    try { now = await o.copy.look(); } catch {}
+    if (closed || conn.online()) return;
+    const was = saved?.time;
+    saved = now;
+    if (saved?.time !== was) tell();
+  })().finally(() => { looking = null; }));
+  const lookSoon = () => { if (o.copy && !waiting && !closed) waiting = setTimeout(() => { waiting = null; if (!conn.online()) void look(); }, o.copyAfterMs ?? COPY_AFTER_MS); };
+  /** `live`, or `copy` while the host is out of reach and its copy is there */
+  async function orCopy<T>(live: () => Promise<T>, copy: () => Promise<T>): Promise<T> {
+    if (!standIn()) {
+      try { return await live(); }
+      catch (e) {
+        if (!o.copy || (e as HostFileError).reason !== "offline" || conn.online()) throw e;
+        await look();
+        if (!standIn()) throw e;
+      }
+    } else if (Date.now() - lookedAt > COPY_AGAIN_MS) await look();
+    tryAgain();
+    return copy();
+  }
+  /** whether what's asked for now is the copy's to give */
+  const copyNow = async () => { if (o.copy && !conn.online() && !standIn()) await look(); return !!standIn(); };
+  const absIn = (p: string) => { const h = o.copy!.home() ?? "/"; return p === "/" ? h : h === "/" ? p : h + p; };
+  const notSaved = (p: string) => new HostFileError(`${o.label} isn't connected, and ${p} isn't in its saved copy`, "offline");
+  /** (one of many that are) */
+  const notInCopy = (p: string) => new HostFileError(`${p} isn't in ${o.label}'s saved copy`, "not_saved");
 
   async function call<T>(method: string, params: unknown, ms?: number, signal?: AbortSignal): Promise<T> {
     if (closed) throw new HostFileError(`${o.label} isn't paired with this browser now`, "refused");
@@ -196,8 +244,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     const now = conn.online();
     if (now === wasOnline) return;
     wasOnline = now;
-    if (!now) tryAgain();
+    if (!now) { tryAgain(); lookSoon(); }
     else {
+      saved = null;
       backoff = RETRY_MIN_MS;
       // (a new connection has none of the old one's watches; told again once they're there, for what changed until then)
       home = null;
@@ -208,6 +257,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     tell();
   });
 
+  if (!wasOnline) lookSoon();
+
   async function stat(p: string): Promise<{ kind: string; target?: string; size: number; mtime: number; etag: string }> {
     return call("fs.stat", { path: await abs(p) });
   }
@@ -215,6 +266,26 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     const s = await stat(p);
     const folder = s.kind === "dir" || s.target === "dir";
     return { path: p, kind: folder ? "folder" : "file", size: folder ? 0 : s.size, mtime_ms: s.mtime, version: version(s) };
+  }
+  /** a folder as the host lists it now, and watched */
+  async function listLive(dir: string): Promise<LocationEntry[]> {
+    const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
+    const at = listed.indexOf(dir);
+    if (at >= 0) listed.splice(at, 1);
+    listed.push(dir);
+    if (listed.length > WATCH_MAX) listed.shift();
+    if (watched.has(dir)) void ask(dir);
+    settle();
+    const out: LocationEntry[] = [];
+    for (const e of Array.isArray(r?.entries) ? r.entries : []) {
+      if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) continue;
+      // (a link is shown as what it leads to; one that leads nowhere this host shows (gone, or into the host's own
+      //  folder) isn't a file anyone can open here)
+      const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
+      if (!kind) continue;
+      out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
+    }
+    return out;
   }
   const trashPath = (t: TrashItem) => { const r = rel(t.path) ?? t.path; return `${HOST_TRASH_DIR}/${t.id}${r}`; };
   const trashId = (p: string) => {
@@ -226,6 +297,36 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
   /** the files found too large to open, with the version that was */
   const large = new Map<string, string>();
   const tooLarge = (size: number) => new HostFileError(`too large to open here (${sizeText(size)})`, "too_large");
+
+  /** a file as the host has it now */
+  async function readLive(p: string, o: { max?: number; signal?: AbortSignal } = {}): Promise<{ bytes: Uint8Array; version: string; sha256: string }> {
+    const path = await abs(p), max = Math.min(o.max ?? READ_MAX, READ_MAX);
+    // (one that was too large, and still is: the host isn't asked for its bytes again)
+    if (large.has(path)) { const s = await stat(p); if (s.etag === large.get(path)) throw tooLarge(s.size); large.delete(path); }
+    // (in slices of the host's own size; the same version from first to last, or read again once)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const parts: Uint8Array[] = [];
+      let total = 0, etag: string | null = null, offset = 0, same = true;
+      for (;;) {
+        if (o.signal?.aborted) throw new HostFileError("stopped", "stopped");
+        // (where only so much is wanted, a small part first: it says how large the file is)
+        const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset, ...(o.max !== undefined && !offset ? { length: FIRST } : {}) });
+        if (etag === null) etag = r.etag;
+        else if (r.etag !== etag) { same = false; break; }
+        if (r.size > READ_MAX) large.set(path, r.etag);
+        if (r.size > max || total > max) throw tooLarge(Math.max(r.size, total));
+        const b = unb64(r.data);
+        parts.push(b); total += b.length; offset += b.length;
+        if (!r.more || b.length === 0) break;
+      }
+      if (!same) continue;
+      const bytes = new Uint8Array(total);
+      let at = 0; for (const b of parts) { bytes.set(b, at); at += b.length; }
+      fromCopy.delete(pathOf(p)!);
+      return { bytes, version: etag!, sha256: etag! };
+    }
+    throw new HostFileError(`${p} kept changing while it was read`, "conflict");
+  }
 
   return {
     id: `machine:${o.id}`,
@@ -239,6 +340,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     writable: () => conn.online(),
     status: (): LocationStatus => (conn.online() ? "online" : "offline"),
     ...(conn.reach ? { reach: async () => !closed && conn.reach!() } : {}),
+    copied: (p) => { const s = standIn(); return s && (p === undefined || fromCopy.has(pathOf(p) ?? p)) ? { time: s.time } : null; },
     onChange(cb, path) {
       // (told once for each time it asked: the same function may follow several files)
       const f = () => cb(), p = path === undefined ? null : pathOf(path), dir = p === null ? null : p.replace(/\/[^/]*$/, "") || "/";
@@ -268,61 +370,63 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       }
       const given = dir;
       dir = pathOf(given) ?? given;
-      const r = await call<{ entries: HostEntry[] }>("fs.list", { path: await abs(dir) });
-      const at = listed.indexOf(dir);
-      if (at >= 0) listed.splice(at, 1);
-      listed.push(dir);
-      if (listed.length > WATCH_MAX) listed.shift();
-      if (watched.has(dir)) void ask(dir);
-      settle();
-      const out: LocationEntry[] = [];
-      for (const e of Array.isArray(r?.entries) ? r.entries : []) {
-        if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) continue;
-        // (a link is shown as what it leads to; one that leads nowhere this host shows (gone, or into the host's own
-        //  folder) isn't a file anyone can open here)
-        const kind = e.kind === "dir" || e.target === "dir" ? "folder" : e.kind === "file" || e.target === "file" ? "file" : null;
-        if (!kind) continue;
-        out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
-      }
-      return out;
+      return orCopy(() => listLive(dir), async () => {
+        const es = pathOf(dir) === null ? null : await o.copy!.list(absIn(dir));
+        if (!es) throw notSaved(dir);
+        return es.map((e) => ({ path: join(dir, e.name), kind: e.dir ? "folder" as const : "file" as const, size: e.dir ? 0 : e.size, mtime_ms: e.mtime, version: e.version }));
+      });
     },
 
     // (sha256 here is a content token, not a digest: the host's etag, given back as writeIfUnchanged's base, which the
     //  host compares; the file's bytes are never hashed in the page)
-    async read(p, o = {}) {
-      const path = await abs(p), max = Math.min(o.max ?? READ_MAX, READ_MAX);
-      // (one that was too large, and still is: the host isn't asked for its bytes again)
-      if (large.has(path)) { const s = await stat(p); if (s.etag === large.get(path)) throw tooLarge(s.size); large.delete(path); }
-      // (in slices of the host's own size; the same version from first to last, or read again once)
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const parts: Uint8Array[] = [];
-        let total = 0, etag: string | null = null, offset = 0, same = true;
-        for (;;) {
-          if (o.signal?.aborted) throw new HostFileError("stopped", "stopped");
-          // (where only so much is wanted, a small part first: it says how large the file is)
-          const r = await call<{ data: string; size: number; etag: string; more?: boolean }>("fs.read", { path, offset, ...(o.max !== undefined && !offset ? { length: FIRST } : {}) });
-          if (etag === null) etag = r.etag;
-          else if (r.etag !== etag) { same = false; break; }
-          if (r.size > READ_MAX) large.set(path, r.etag);
-          if (r.size > max || total > max) throw tooLarge(Math.max(r.size, total));
-          const b = unb64(r.data);
-          parts.push(b); total += b.length; offset += b.length;
-          if (!r.more || b.length === 0) break;
-        }
-        if (!same) continue;
-        const bytes = new Uint8Array(total);
-        let at = 0; for (const b of parts) { bytes.set(b, at); at += b.length; }
-        return { bytes, version: etag!, sha256: etag! };
-      }
-      throw new HostFileError(`${p} kept changing while it was read`, "conflict");
-    },
+    read: (p, x = {}) => orCopy(() => readLive(p, x), async () => {
+      const r = pathOf(p) === null ? null : await o.copy!.read(absIn(pathOf(p)!));
+      if (!r) throw notSaved(p);
+      if (r.bytes.length > (x.max ?? READ_MAX)) throw tooLarge(r.bytes.length);
+      fromCopy.set(pathOf(p)!, r.version);
+      return { bytes: r.bytes, version: r.version, sha256: r.version, copied: true as const };
+    }),
 
-    // (where it is on the host asked for with each part: the host may be away before the first one, too)
-    async readInParts(p, part, x) { await readInParts(async (m, q, ms) => call(m, { ...(q as object), path: await unlessStopped(abs(p), x?.signal) }, ms, x?.signal), p, part, x); },
-    async walk(dir, max, x) { return walk((m, q, ms) => call(m, q, ms, x?.signal), abs, pathOf(dir) ?? dir, max, x); },
+    // (the host out of reach: from the saved copy, whole. What's shown from where isn't changed by it. A folder's files are
+    //  all from where the folder was listed, also when the host goes or comes back meanwhile: never some of each.
+    //  Where a file is on the host is asked for with each part: the host may be away before the first one, too)
+    async readInParts(p, part, x) {
+      if (!(x?.saved ?? (await unlessStopped(copyNow(), x?.signal)))) return readInParts(async (m, q, ms) => call(m, { ...(q as object), path: await unlessStopped(abs(p), x?.signal) }, ms, x?.signal), p, part, x);
+      // (no copy any more: the end of it, not of this file)
+      if (o.copy!.home() === null) throw notSaved(p);
+      const r = pathOf(p) === null ? null : await unlessStopped(o.copy!.read(absIn(pathOf(p)!)).catch((e) => {
+        // (a part of the copy that isn't there, or is damaged: this one's, not the others')
+        if (["MissingBlob", "CorruptBlob", "TooLarge"].includes((e as { kind?: string })?.kind ?? "")) return null;
+        throw e;
+      }), x?.signal);
+      if (!r) throw x?.saved ? notInCopy(p) : notSaved(p);
+      if (r.bytes.length) part(r.bytes, r.bytes.length);
+    },
+    async walk(dir, max, x) {
+      if (!(await unlessStopped(copyNow(), x?.signal))) return walk((m, q, ms) => call(m, q, ms, x?.signal), abs, pathOf(dir) ?? dir, max, x).then((w) => ({ ...w, saved: false }));
+      const at = pathOf(dir) ?? dir, listed = async (_: string, q: unknown) => {
+        const { path } = q as { path: string }, es = await o.copy!.list(path);
+        if (!es) throw path === absIn(at) ? notSaved(path) : notInCopy(path);
+        return { entries: es.map((e) => ({ ...e, kind: e.dir ? "dir" : e.link ? "link" : "file" })) };
+      };
+      const w = await walk(listed as typeof call, async (q) => absIn(q), at, max, x);
+      return { ...w, saved: true };
+    },
 
     async versions(paths) {
       const out: ({ path: string; version: string } | { path: string; missing: true })[] = [];
+      const s = standIn();
+      if (s) {
+        // (compared only with what came from the copy: of anything else it says nothing)
+        tryAgain();
+        for (const p of paths) {
+          const q = pathOf(p), old = q !== null && fromCopy.has(q);
+          const v = old ? await o.copy!.version(absIn(q)) : null;
+          if (!v) throw new HostFileError(`${o.label} isn't connected`, "offline");
+          out.push({ path: p, version: v });
+        }
+        return out;
+      }
       for (const p of paths) {
         // (a Trash item, or a path this location can't name: nothing there to compare)
         if (pathOf(p) === null) { out.push({ path: p, missing: true }); continue; }
@@ -393,6 +497,8 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       closed = true;
       if (retry) clearTimeout(retry);
       retry = null;
+      if (waiting) clearTimeout(waiting);
+      waiting = null;
       // (its folders let go on the connection, which another location (this host's next) may share)
       if (conn.online() && home !== null) for (const d of watched) { const a = d === "/" ? home : (home === "/" ? d : home + d); void conn.call("fs.unwatch", { path: a }).catch(() => {}); }
       watched.clear(); open.clear();

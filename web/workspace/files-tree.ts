@@ -24,7 +24,9 @@ export type Entry = { name: string; kind: "file" | "dir" | "link"; size: number;
 export type Expected = { id?: string; sha256?: string };
 /** A place the tree shows (one per registered location): its key (`place`, the location's id), its heading, its files,
  *  how it is (`state`, and its line's words), its icon, and whether the person can change files there. */
-export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string; /** false: a whiteboard there is only looked at */ draws?: boolean };
+export type TreePlace = { place: string; label: string; io: PlaceIO; state: HostState; line: string; /** connected, but not answering just now */ slow?: boolean; icon?: string; writable: boolean; kind?: string; /** false: a whiteboard there is only looked at */ draws?: boolean;
+  /** its files are its saved copy's now (locations.ts `copied`): listed and opened, though it's offline */
+  copied?: boolean };
 /** A file or folder of a place, as the tree names it: its place's key and its path there. */
 export type TreeAddr = { place: string; path: string };
 /** What the tree's Trash shows of a place's Trash: each entry's name, where it is in the Trash, the folder it was in
@@ -52,6 +54,8 @@ export interface TreeHooks {
   /** a terminal in a folder, for the places whose computer has one (terminalIn) */
   terminal?(a: TreeAddr): void;
   terminalIn?(place: string): boolean;
+  /** more to do with a place (its top), a folder or a file, in its menu */
+  acts?(a: TreeAddr, kind: "place" | "folder" | "file"): { label: string; run: () => void }[];
   examples?(): void;
   /** New is near (its menu opened): what it opens with, loaded now */
   warm?(): void;
@@ -735,8 +739,9 @@ export function createFiles(hooks: TreeHooks) {
 
   function entriesOf(place: string, path: string, off: boolean): Entry[] | "loading" | { error: string } | null {
     const l = lists.get(k(place, path));
-    if (off || !l) { const kk = kept.lists[k(place, path)]; return kk ? kk.entries : off ? null : "loading"; }
-    return l === "loading" ? "loading" : "error" in l ? l : l.entries;
+    // (on its way: what was there last stays till it's here)
+    if (off || !l || l === "loading") { const kk = kept.lists[k(place, path)]; return kk ? kk.entries : off ? null : "loading"; }
+    return "error" in l ? l : l.entries;
   }
   function buildRows(): Row[] {
     const out: Row[] = [];
@@ -794,7 +799,7 @@ export function createFiles(hooks: TreeHooks) {
       out.push({ key, place: pl.place, path: "/", kind: "place", depth: 0, name: pl.label, off });
       if (!open.has(key)) continue;
       children(pl.place, "/", 1, off);
-      if (!off && pl.io.trashList) out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
+      if (!off && !pl.copied && pl.io.trashList) out.push({ key: key + "\u0001trash", place: pl.place, path: "/", kind: "trash", depth: 1, name: "Trash", off });
     }
     // (the file shown beside the chat: its row highlighted)
     const sh = hooks.shown?.();
@@ -893,7 +898,7 @@ export function createFiles(hooks: TreeHooks) {
   /** What a row is drawn from: drawn again only when that changed (its selection is set on it, not redrawn). */
   const sigOf = (r: Row) => [r.key, r.name, r.kind, r.off ? 1 : 0, r.size, r.depth, r.path, r.target ?? "", r.count ?? "", r.editing?.n ?? "", r.pending ? 1 : 0, r.pendingWhat ?? "", r.action?.label ?? "", open.has(r.key) ? 1 : 0,
     clip?.cut && clip.items.some((x) => k(x.place, x.path) === r.key) ? 1 : 0, r.shown ? 1 : 0, readOnly.has(r.place) ? 1 : 0, r.entry ? `${r.entry.id ?? ""}\u0004${stateWords(r.entry)}\u0004${r.entry.error ?? ""}\u0004${r.entry.pinned ? 1 : 0}` : "",
-    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
+    r.kind === "place" ? [statusOf(r), placeOf(r.place)?.pl.state, placeOf(r.place)?.pl.copied ? 1 : 0, placeOf(r.place)?.pl.label, placeOf(r.place)?.pl.writable ? 1 : 0].join("\u0004") : "", r.status ?? "", r.lock ?? ""].join("\u0003");
   /** The rows in view drawn (the elements of those drawn the same kept), the spacers sized; the folders' pages in view
    *  asked for. */
   function paint(again = 0, hadFocus?: boolean, wasChanged = false) {
@@ -1032,7 +1037,8 @@ export function createFiles(hooks: TreeHooks) {
       if (placeOf(r.place)?.pl.writable !== false) acts.append(plus, act("🗀", "New folder", () => startNew(plusTarget(r), "folder")), act("⇪", "Upload", () => pickUpload(plusTarget(r))));
       d.append(acts);
       const st = el("div", `ft-status${r.off ? " off" : ""}`, statusOf(r));
-      { const pl = placeOf(r.place)?.pl, state = pl?.state; const dot = el("span", `ft-dot ${state === "connected" ? (pl?.slow ? "wait" : "on") : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
+      st.title = statusOf(r);
+      { const pl = placeOf(r.place)?.pl, state = pl?.state; const dot = el("span", `ft-dot ${pl?.copied ? "off" : state === "connected" ? (pl?.slow ? "wait" : "on") : state === "connecting" ? "wait" : "off"}`); st.prepend(dot); }
       d.append(st);
     }
     // (every folder (a host's, one in Cloud, My files, a subfolder): its own "+", on hover or focus (William, Dec 19:
@@ -1583,12 +1589,14 @@ export function createFiles(hooks: TreeHooks) {
       ...(dir3d ? [["3D view", () => v3!(addrOf(r), "folder"), "", false, "", "This folder's files and notebooks as a space in 3D, to walk or fly through"] as Item, null] : []),
       ...newItems(r),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
+      ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run] as Item) : []),
       null,
       ...(isItem ? [["Cut", () => setClip(true, sel), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, sel), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
       null,
       ...(isItem && p?.io.pin && !r.off ? [[r.entry?.pinned ? "Stop keeping on this device" : "Keep on this device", () => void pin(r)] as Item] : []),
       ...(isItem && p?.io.download ? [["Download", () => void downloadRows(sel), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
+      ...(r.kind === "file" && sel.length < 2 ? (hooks.acts?.(addrOf(r), "file") ?? []).map((a) => [a.label, a.run] as Item) : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
       ...(isItem ? [["Rename", () => ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: r.entry?.id }), "F2", ro] as Item, ["Delete", () => void trashRows(sel), "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
@@ -1602,7 +1610,10 @@ export function createFiles(hooks: TreeHooks) {
   /** The person asks for a folder of a place that may be out of reach. */
   async function askAgain(place: string, path: string) {
     const io = placeOf(place)?.io;
-    return (!io?.reach || await io.reach()) && load(place, path, undefined, true);
+    // (one whose saved copy is shown is read from there meanwhile)
+    if (io?.live()) void io.reach?.();
+    else if (io?.reach && !(await io.reach()) && !io.live()) return false;
+    return load(place, path, undefined, true);
   }
   // (the downloads running, by what they're of: asked for again, the same one goes on)
   const downloading = new Set<string>();

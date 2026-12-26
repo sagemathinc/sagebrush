@@ -1,0 +1,370 @@
+// A host's folder saved in Cloud (host/docs/drive.md), on the page: what each connected host says of it (drive.status,
+// drive.changed), as the few words on the host's line in Files; the dialog that turns it on for a folder, once its size
+// is said, off again, and puts a copy back on a host; and what this browser keeps so the copy opens while the host is off
+// (copy-access.ts, given by the host over its own connection). Only where this site has a place for it (/api/drive/v1/hosts), asked once a host
+// that can save is connected. The copy itself is read by the host's Files location (host-location.ts, host-copy.ts).
+import { agoWords } from "../../workspace/copied";
+import { accessStore } from "../../workspace/hostlink/copy-access";
+import { DRIVE_API, hostCopy, type HostCopy } from "../../workspace/hostlink/host-copy";
+import { hostRecords, type HostRecord } from "../../workspace/hostlink/hosts";
+import { HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
+import { sizeText } from "../../workspace/files-tree";
+import { toast } from "./dom";
+import { type HostLink, linkOf, openLink } from "./host-live";
+import { onForgot } from "./hosts";
+
+type Left = { big: number; bigBytes: number; other: number; unreadable: number; folders: number; names: { path: string; why: string }[] };
+type Status = {
+  on: boolean; state: "off" | "paused" | "saving" | "saved" | "changed" | "offline" | "stopped"; why?: string; folder?: string; site?: string; volume?: string; git?: boolean;
+  saved?: { time: number; files: number; bytes: number; left: Left } | null; progress?: { files: number; bytes: number; ofFiles: number; ofBytes: number };
+  restore?: { folder: string; state: "running" | "done" | "stopped"; why?: string; progress?: Status["progress"]; done?: { files: number; bytes: number; had: number; kept: number; missing?: number; names: string[]; settings?: number; setting?: string } };
+};
+const access = accessStore();
+/** the folder of each host's copy that this browser opens, and its home folder */
+const folders = new Map<string, { folder: string; home: string }>();
+const states = new Map<string, { status: Status; home: string }>();
+/** told when what's known of a host's saving changed */
+export const onDrive = new Set<() => void>();
+const tell = () => { for (const f of [...onDrive]) try { f(); } catch {} };
+// (when it was saved is said as minutes ago)
+setInterval(() => { if (document.visibilityState === "visible") tell(); }, 60_000);
+
+/** The host's saved copy, for its Files location. */
+export const copyOf = (host: string): HostCopy => hostCopy(host, access, () => import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href));
+/** Only these hosts' copies can still be opened here. */
+export const keepCopies = (hosts: Set<string>) => access.keepOnly(hosts);
+
+// ---- the site's part
+type Site = { limit: number; hosts: { host: string; on: boolean }[] };
+let site: Promise<Site | null | undefined> | null = null, has: Site | null = null;
+/** What the site has of this account's hosts; null: it says it has no place for them, or not for this account;
+ *  undefined: it didn't say, so what was known of it stays, and nothing may be concluded. */
+function askSite(again = false): Promise<Site | null | undefined> {
+  if (again) site = null;
+  return (site ??= fetch(DRIVE_API + "hosts", { credentials: "same-origin" }).then(async (r) => {
+    if ([401, 403, 404].includes(r.status)) return null;
+    const s = r.ok ? ((await r.json()) as Site) : undefined;
+    return Array.isArray(s?.hosts) ? s : undefined;
+  }).catch(() => undefined).then((s) => { if (s === undefined) site = null; else has = s; tell(); return s; }));
+}
+const SILENT = "The site didn't answer. Try again.";
+async function post(what: string, host: string, more: { grant?: string } = {}): Promise<any> {
+  const r = await fetch(DRIVE_API + what, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ host, ...more }) });
+  const v = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? "Sign in first." : String(v?.error ?? `The site answered ${r.status}.`));
+  return v;
+}
+
+// ---- the hosts' part
+/** A call's result. An error with `unsure`: no answer came, so it may have been done, or may still be. */
+async function call<T>(L: HostLink, method: string, params: unknown = {}, ms?: number): Promise<T> {
+  if (!L.client) throw new Error(`${L.record.name} isn't connected.`);
+  const r = await L.client.call(method, params, ms);
+  if (r.result === undefined) throw Object.assign(new Error(r.error?.message ?? `${L.record.name} didn't answer.`), { code: r.error?.code, unsure: !r.error && !r.unsent });
+  return r.result as T;
+}
+/** Whether the host reaches this site by the address the browser has for it (an older host can't say: taken as yes). */
+const reaches = (L: HostLink) => call<{ reached: boolean }>(L, "drive.reach", { site: location.origin }).then((r) => r.reached, (e: { code?: number }) => { if (e.code === -32601) return true; throw e; });
+const unreached = (name: string, so: string) => `${name} can't reach this site at ${location.origin}, so it can't ${so}.`;
+/** the host's home folder, asked once a connection */
+const homes = new WeakMap<HostLink, { gen: number; home: Promise<string> }>();
+function homeOf(L: HostLink): Promise<string> {
+  let h = homes.get(L);
+  if (h?.gen !== L.gen) { h = { gen: L.gen, home: call<{ home: string }>(L, "fs.home").then((r) => r.home) }; homes.set(L, h); h.home.catch(() => homes.delete(L)); }
+  return h.home;
+}
+/** the copy each host's access was kept for here, since it was last connected */
+const keptFor = new Map<string, string>();
+/** What the host says of its saving, and once it saves here: what opens the copy, kept. */
+async function heard(L: HostLink, status: Status) {
+  // (the home folder first: several of these may wait for it at once, and go on in the order they came)
+  const id = L.record.id, home = await homeOf(L);
+  states.set(id, { status, home });
+  tell();
+  const copy = JSON.stringify([status.volume, status.folder]);
+  if (!status.volume || status.site !== location.origin || keptFor.get(id) === copy) return;
+  keptFor.set(id, copy);
+  // (not got, or not kept: with the next word of the host's)
+  try {
+    const a = await call<{ volume: string; password: string; folder: string; generation: number; at?: number }>(L, "drive.access"), had = await access.get(id);
+    await access.put(id, { volume: a.volume, password: a.password, folder: a.folder, home, generation: a.generation, ...(a.at === undefined ? {} : { at: a.at }) });
+    // (this browser may have seen a later one than the last save that ended)
+    if (had) await access.saw(id, had);
+    folders.set(id, { folder: a.folder, home });
+  } catch (e) { if (keptFor.get(id) === copy) keptFor.delete(id); throw e; }
+}
+/** Follow a host's saving; returns the end of it. */
+export function followDrive(record: HostRecord): () => void {
+  const L = linkOf(record);
+  let gen = -1, over = false;
+  const ask = () => {
+    if (over) return;
+    if (!L.client || L.gen === gen) { tell(); return; }
+    gen = L.gen;
+    // (asked anew at each connection: an older host has no such verb, and nothing is said of it)
+    const had = states.get(record.id);
+    states.delete(record.id); keptFor.delete(record.id);
+    call<Status>(L, "drive.status").then((s) => { void askSite(); return heard(L, s); }, (e: { unsure?: boolean }) => { if (had) tell(); if (e.unsure) { gen = -1; setTimeout(ask, 10_000); } }).catch((e) => console.warn("saved in Cloud:", e));
+  };
+  const notify = (method: string, params: unknown) => { if (method === "drive.changed" && params) void heard(L, params as Status).catch((e) => console.warn("saved in Cloud:", e)); };
+  L.state.add(ask); L.notify.add(notify);
+  ask();
+  // (its copy can be seen to while it's off, too)
+  void access.get(record.id).then((a) => { if (a) { if (!folders.has(record.id)) folders.set(record.id, { folder: a.folder, home: a.home }); void askSite(); } });
+  return () => { over = true; L.state.delete(ask); L.notify.delete(notify); states.delete(record.id); };
+}
+
+const WHY: Record<string, string> = {
+  gone: "the folder isn't there", empty: "the folder is empty now", many: "too many files", "other-host": "another host saves there", password: "its key doesn't open the copy",
+  restore: "the rest of its copy isn't back in the folder yet", broken: "the copy can't be read", ended: "it was turned off on this site", full: "Cloud is full", error: "it didn't work; trying again",
+};
+const WHY_BACK: Record<string, string> = {
+  gone: "that folder can't be used", many: "too many files", password: "its key doesn't open the copy", broken: "the copy can't be read", room: "there isn't enough room on the disk",
+  ended: "Cloud gives no more access to it", offline: "Cloud can't be reached", error: "it didn't work",
+};
+const percent = (p?: Status["progress"]) => (p?.ofBytes ? ` ${Math.min(99, Math.floor((100 * p.bytes) / p.ofBytes))}%` : "");
+/** A host's saving in a few words. */
+function words(s: Status): string {
+  if (s.state === "paused") return "saving in Cloud paused";
+  if (s.state === "stopped") return `not saved in Cloud: ${WHY[s.why ?? "error"] ?? WHY.error}`;
+  if (!s.saved) return s.state === "offline" ? "not saved in Cloud yet: trying again" : `saving in Cloud…${percent(s.progress)}`;
+  if (s.state === "saving" && (s.progress?.ofBytes ?? 0) > 20_000_000) return `saving in Cloud…${percent(s.progress)}`;
+  return `saved in Cloud ${agoWords(s.saved.time)}`;
+}
+/** The host's line in Files, while it's connected and its folder is saved; null: nothing to say (also of a folder that is
+ *  saved, where the site has no place for it). */
+export function driveLine(host: string): string | null {
+  if (!has) return null;
+  const s = states.get(host)?.status;
+  if (s?.restore?.state === "running") return `restoring…${percent(s.restore.progress)}`;
+  return s?.on ? words(s) : null;
+}
+/** Whether the folder's saving can be seen to from here: the site has a place for it, and the host can, or has one. */
+export const driveHere = (host: string): boolean => !!has && (states.has(host) || has.hosts.some((h) => h.host === host));
+/** Whether there's a copy, or its folder is being saved. */
+export const driveKept = (host: string): boolean => !!has && (driveOn(host) || has.hosts.some((h) => h.host === host));
+/** A path of the host's Files as an absolute one, if its saved folder has it in it and there's a copy; else null. */
+export function driveHas(host: string, path: string): string | null {
+  const f = folders.get(host), abs = f && long("~" + path, f.home);
+  return abs && driveKept(host) && abs.startsWith(f.folder === "/" ? "/" : f.folder + "/") ? abs : null;
+}
+export const driveOn = (host: string): boolean => !!states.get(host)?.status.on;
+
+// ---- the dialog
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+export const button = (text: string, run: (b: HTMLButtonElement) => unknown, primary = false) => { const b = el("button", { type: "button", textContent: text, className: primary ? "primary" : "" }); b.onclick = () => void run(b); return b; };
+const many = (n: number, one: string, more = one + "s") => `${n.toLocaleString("en")} ${n === 1 ? one : more}`;
+function leftWords(l: Left): string {
+  const x = [l.folders ? many(l.folders, "folder") + " a program makes again or you left out" : "", l.big ? many(l.big, "file") + " over 64 MB" : "", l.other ? many(l.other, "link") : "", l.unreadable ? `${l.unreadable} that can't be read` : ""].filter(Boolean);
+  return x.length ? `Left out: ${x.join(", ")}.` : "";
+}
+function leftNode(l: Left | undefined): HTMLElement {
+  const text = l ? leftWords(l) : "";
+  if (!l?.names.length) return el("p", { className: "muted small sb-drive-left", textContent: text });
+  return el("details", { className: "muted small sb-drive-left" }, el("summary", { textContent: text }), ...l.names.slice(0, 10).map((n) => el("div", { textContent: n.path })));
+}
+const took = (bytes: number, rate = 1_000_000) => { const m = bytes / rate / 60; return m < 1 ? "under a minute" : m < 90 ? `about ${Math.round(m)} min` : `about ${Math.round(m / 60)} h`; };
+
+/** A path on a host as its person writes it, and back. */
+const short = (p: string, home: string) => (p === home ? "~" : home !== "/" && p.startsWith(home + "/") ? "~" + p.slice(home.length) : p);
+const long = (p: string, home: string) => (p === "~" ? home : p.startsWith("~/") ? (home === "/" ? "" : home) + p.slice(1) : p);
+function backWords(r: NonNullable<Status["restore"]>, home: string): string {
+  const to = short(r.folder, home), d = r.done;
+  if (r.state === "running") return `Restoring to ${to}…${percent(r.progress)}`;
+  if (r.state === "stopped") return `Restoring to ${to} stopped: ${WHY_BACK[r.why ?? "error"] ?? WHY_BACK.error}. Restore it again to go on from there.`;
+  return `Restored to ${to}: ${many(d?.files ?? 0, "file")}.${d?.had ? ` ${many(d.had, "file")} had been there already.` : ""}${d?.kept ? ` ${many(d.kept, "file")} not restored, the first: ${d.names[0]}.${d.missing ? ` ${d.missing.toLocaleString("en")} of them can't be written there.` : ""}${d.kept > (d.missing ?? 0) ? " What was there is as it was." : ""}` : ""}${d?.settings ? ` ${many(d.settings, "file")} left out, the first: ${d.setting}. A home folder's settings aren't restored.` : ""}`;
+}
+
+/** The saving of a host's folder: turned on for one (`path`, in its Files), or seen to. */
+export function openDriveDialog(record: HostRecord, path?: string) {
+  const L = linkOf(record), id = record.id;
+  const d = el("dialog", { className: "arts-dlg sb-drive-dlg" });
+  const body = el("div"), msg = el("p", { className: "sb-hosts-msg", role: "status" });
+  const close = button("Close", () => d.close()), row = el("div", { className: "row" });
+  d.append(body, msg, row);
+  document.body.append(d);
+  let back = false;
+  let choosing = path !== undefined && !driveOn(id), closed = false;
+  const say = (t: string) => { msg.textContent = t; };
+  const fail = (e: unknown) => say(String((e as Error)?.message ?? e).slice(0, 300));
+  /** `run`, its button off till it's over */
+  const doing = (run: () => Promise<unknown>) => async (b: HTMLButtonElement) => { b.disabled = true; say(""); try { await run(); } catch (e) { fail(e); } finally { b.disabled = false; } };
+  const set = async (method: string, params: unknown = {}) => { await heard(L, await call<Status>(L, method, params)); };
+
+  function choose() {
+    const st = states.get(id), home = st?.home ?? "/";
+    const abs = (p: string) => (p === "/" ? home : (home === "/" ? "" : home) + p), shown = (p: string) => (p === "/" ? "The home folder" : "~" + p);
+    const pick = el("select", { ariaLabel: "Folder" }), git = el("input", { type: "checkbox" }), size = el("p", { className: "sb-drive-size", role: "status", textContent: "Counting…" });
+    const add = (p: string) => { if (![...pick.options].some((o) => o.value === p)) pick.append(el("option", { value: p, textContent: shown(p) })); };
+    if (path && path !== "/") add(path);
+    add("/");
+    let left = leftNode(undefined), asked = 0, reached = false;
+    /** what was counted, and may be saved: that, and nothing chosen since */
+    let counted: { folder: string; git: boolean } | null = null;
+    const submit = async (what: { folder: string; git: boolean }) => {
+      const { folder, git } = what, there = await askSite(true);
+      if (!there) throw new Error(there === null ? "This site has no place for it now." : SILENT);
+      const g = await post("hosts", id) as { volume: string; grant: string; made?: boolean };
+      let s: Status;
+      // (longer than the host takes to ask the site for its first access)
+      try { s = await call<Status>(L, "drive.on", { folder, site: location.origin, volume: g.volume, grant: g.grant, git }, 45_000); }
+      catch (e) {
+        if (!(e as { unsure?: boolean }).unsure) {
+          // (the host said no: this grant isn't left on here, and a place made for it just now, with nothing in it, goes)
+          await post(g.made === true ? "hosts/delete" : "hosts/off", id, { grant: g.grant }).catch(() => {});
+          void askSite(true);
+          throw e;
+        }
+        // (no answer: it may be saving by now, so nothing is ended or deleted; the host is asked how it is)
+        const now = await call<Status>(L, "drive.status").catch(() => null);
+        if (!now?.on || now.volume !== g.volume || now.folder !== folder) throw new Error(`${record.name} didn't answer. Look here again in a minute.`);
+        s = now;
+      }
+      await heard(L, s).catch((e) => console.warn("saved in Cloud:", e));
+      void askSite(true);
+      choosing = false; draw();
+    };
+    const save = button("Save in Cloud", async (b) => {
+      const what = counted;
+      if (!what) return;
+      // (nothing else is chosen while it's asked for)
+      pick.disabled = git.disabled = true;
+      await doing(() => submit(what))(b);
+      pick.disabled = git.disabled = false;
+      b.disabled = !counted;
+    }, true);
+    const measure = async () => {
+      const n = ++asked;
+      const what = { folder: abs(pick.value), git: git.checked };
+      counted = null; save.disabled = true; size.textContent = "Counting…";
+      try {
+        if (!reached && !(await reaches(L))) { if (n === asked && !closed) noWay(); return; }
+        reached = true;
+        if (n !== asked || closed) return;
+        const r = await call<{ files: number; bytes: number; left: Left; stopped: string | null }>(L, "drive.look", what, 60_000);
+        if (n !== asked || closed) return;
+        const over = !!has && r.bytes > has.limit;
+        size.textContent = r.stopped === "files" ? "Too many files to save: choose a smaller folder."
+          : `${r.stopped ? "More than " : ""}${many(r.files, "file")}, ${sizeText(r.bytes)}. ${over ? `There's room for ${sizeText(has!.limit)}.` : `Sending it takes ${r.stopped ? "more than " : ""}${took(r.bytes)}, at 1 MB/s at most.`}`;
+        const l = leftNode(r.left); left.replaceWith(l); left = l;
+        counted = over || r.stopped === "files" ? null : what;
+        save.disabled = !counted;
+      } catch (e) { if (n === asked && !closed) size.textContent = String((e as Error).message ?? e).slice(0, 200); }
+    };
+    pick.onchange = git.onchange = () => void measure();
+    body.replaceChildren(el("h3", { textContent: "Save a folder in Cloud" }), el("p", { textContent: `Its files then open here when ${record.name} is off too. They're encrypted on the host.` }),
+      el("p", {}, el("label", {}, "Folder ", pick)), el("p", {}, el("label", {}, git, " Include .git folders"), el("br"), el("small", { className: "muted", textContent: "Without them, commits you haven't pushed are only on the host." })), size, left);
+    row.replaceChildren(button("Cancel", () => d.close()), " ", save);
+    void measure();
+    void call<{ entries: { name: string; kind: string; target?: string }[] }>(L, "fs.list", { path: home }).then((r) => { for (const e of r.entries) if (e.kind === "dir" && !e.name.startsWith(".")) add("/" + e.name); }, () => {});
+  }
+  /** the host can't save to this site: only that is said */
+  function noWay() {
+    body.replaceChildren(el("h3", { textContent: "Save a folder in Cloud" }), el("p", { role: "status", textContent: unreached(record.name, "save there") }));
+    row.replaceChildren(button("Try again", () => choose()), " ", close);
+  }
+  /** a copy put back: on which host, in which folder */
+  async function putBack() {
+    const a = await access.get(id);
+    if (!back || closed) return;
+    const can = hostRecords().filter((r) => states.has(r.id) && linkOf(r).client);
+    const on = el("select", { ariaLabel: "Host" }), to = el("input", { type: "text", ariaLabel: "Folder", spellcheck: false });
+    for (const r of can) on.append(el("option", { value: r.id, textContent: r.name }));
+    on.value = can.some((r) => r.id === id) ? id : (can[0]?.id ?? "");
+    const homeOf = () => states.get(on.value)?.home ?? "/";
+    // (on the same host beside the folder itself, or into it when its files are what's missing; on another where it was)
+    const lacks = ["gone", "empty", "restore"].includes(states.get(id)?.status.why ?? "");
+    const suggest = () => { if (a) to.value = on.value === id && lacks ? short(a.folder, a.home) : a.folder === a.home ? `~/${record.name} restored` : short(a.folder, a.home) + (on.value === id ? " restored" : ""); };
+    on.onchange = suggest; suggest();
+    const go = button("Restore", doing(async () => {
+      const host = can.find((r) => r.id === on.value)!, folder = long(to.value.trim(), homeOf()), T = linkOf(host);
+      if (!folder.startsWith("/")) throw new Error("Type a folder, such as ~/restored.");
+      if (!(await reaches(T))) throw new Error(unreached(host.name, "restore from there"));
+      const g = await post("hosts/restore", id) as { volume: string; grant: string };
+      if (g.volume !== a!.volume) throw new Error("This browser can't open that copy: it's from after this browser last met the host.");
+      await heard(T, await call<Status>(T, "drive.restore", { folder, site: location.origin, volume: g.volume, grant: g.grant, password: a!.password, generation: a!.generation, at: a!.at }));
+      if (host.id !== id) { d.close(); openDriveDialog(host); } else { back = false; draw(); }
+    }), true);
+    const why = !a ? `This browser can't open the copy: it has to connect to ${record.name} once first.` : !can.length ? "No host is connected to restore it to." : "";
+    go.disabled = !!why;
+    body.replaceChildren(el("h3", { textContent: `Restore the copy of ${record.name}` }), ...(why ? [el("p", { textContent: why })] : [
+      el("p", {}, el("label", {}, "To ", on)), el("p", {}, el("label", {}, "Folder ", to)), el("p", { textContent: "Files already there are never replaced." })]));
+    row.replaceChildren(button("Cancel", () => { back = false; draw(); }), " ", go);
+  }
+  function see() {
+    const st = states.get(id), s = st?.status, there = has?.hosts.find((h) => h.host === id);
+    const at = el("p", { className: "sb-drive-state", role: "status" }), n = s?.saved;
+    const shown = s?.folder && st ? (s.folder === st.home ? "The home folder" : s.folder.startsWith(st.home + "/") ? "~" + s.folder.slice(st.home.length) : s.folder) : "";
+    at.textContent = s ? (s.on ? `${shown}: ${words(s)}.` : s.volume ? `${shown}: off. The copy stays, read only.` : "Off.") : `${record.name} is off. Its saved copy is read only.`;
+    body.replaceChildren(el("h3", { textContent: `${record.name} in Cloud` }), at, el("p", { className: "sb-drive-size", textContent: n ? `${many(n.files, "file")}, ${sizeText(n.bytes)}.` : "" }), leftNode(n?.left),
+      ...(s?.restore && st ? [el("p", { className: "sb-drive-back", role: "status", textContent: backWords(s.restore, st.home) })] : []));
+    const acts: HTMLButtonElement[] = [];
+    if (s?.on) {
+      if (s.state === "stopped" && s.why === "empty") acts.push(button("Save it empty", doing(() => set("drive.save", { emptied: true }))));
+      else if (s.state === "stopped" && s.why === "restore") {
+        // (what isn't back leaves the copy then: asked again before it does)
+        let sure = false;
+        if (s.restore?.state !== "running") acts.push(button("Save it as it is", (b) => { if (sure) return doing(() => set("drive.save", { emptied: true }))(b); sure = true; b.textContent = "Leave the rest out of the copy"; }));
+      } else if (s.state !== "paused") acts.push(button("Save now", doing(() => set("drive.save"))));
+      acts.push(button(s.state === "paused" ? "Go on" : "Pause", doing(() => set("drive.set", { paused: s.state !== "paused" }))));
+    }
+    if (s && L.client) acts.push(button(s.on ? "Another folder…" : "Turn on…", () => { choosing = true; draw(); }));
+    if (s?.on || there?.on) acts.push(button("Turn off", doing(async () => {
+      // (the site first: that ends the host's access, whatever the host says; the host is told whatever the site says)
+      const known = await askSite(true);
+      let no: unknown = known === undefined ? new Error(SILENT) : null;
+      if (known?.hosts.some((h) => h.host === id)) await post("hosts/off", id).catch((e) => { no = e; });
+      if (L.client && s?.on) await set("drive.off");
+      await askSite(true); draw();
+      if (no) throw no;
+    })));
+    if (s?.restore?.state === "running" && L.client) acts.push(button("Stop restoring", doing(() => set("drive.restoreStop"))));
+    if (there) {
+      acts.push(button("Restore…", () => { back = true; draw(); }));
+      let sure = false;
+      const del = button("Delete the copy", (b) => {
+        if (!sure) { sure = true; b.textContent = "Delete it for good"; return; }
+        return doing(async () => {
+          if (L.client && s?.on) await set("drive.off");
+          const r = await post("hosts/delete", id);
+          await access.drop(id);
+          await askSite(true);
+          toast(r.done ? "The saved copy is deleted." : "The saved copy is being deleted.", 3000);
+          d.close();
+        })(b);
+      });
+      acts.push(del);
+    }
+    row.replaceChildren(...acts.flatMap((b) => [b, " "]), close);
+  }
+  /** what's drawn, but for what changes while it's open: the words */
+  let key = "";
+  function draw() {
+    if (closed) return;
+    const s = states.get(id)?.status, now = JSON.stringify([choosing || back, s, s && words(s), has?.hosts.find((h) => h.host === id), !!L.client]);
+    if (now === key || ((choosing || back) && key.startsWith("[true"))) return;
+    key = now;
+    if (back) void putBack();
+    else if (choosing) { if (L.client) choose(); else { choosing = false; draw(); } } else see();
+  }
+  const forgotten = () => d.close();
+  onDrive.add(draw);
+  window.addEventListener(HOSTS_FORGOTTEN, forgotten);
+  d.addEventListener("close", () => { closed = true; onDrive.delete(draw); window.removeEventListener(HOSTS_FORGOTTEN, forgotten); d.remove(); });
+  if (!choosing && states.has(id) && !states.get(id)!.status.volume && !states.get(id)!.status.restore) choosing = true;
+  draw();
+  d.showModal();
+  if (!L.client) void openLink(record);
+}
+
+// (a host forgotten here: its copy stays in the account, and this browser can't open it any more; asked, not decided)
+onForgot.add((h) => void (async () => {
+  const now = await askSite(true), s = now === undefined ? has : now;
+  if (!s?.hosts.some((x) => x.host === h.id)) return;
+  const d = el("dialog", { className: "arts-dlg sb-drive-dlg" }), msg = el("p", { className: "sb-hosts-msg", role: "status" });
+  d.append(el("h3", { textContent: "Delete its saved copy too?" }), el("p", { textContent: `The folder of ${h.name} saved in Cloud can't be opened in this browser any more. Another browser paired with the host still can.` }), msg,
+    el("div", { className: "row" }, button("Keep it", () => d.close()), " ", button("Delete it", async (b) => { b.disabled = true; try { await post("hosts/delete", h.id); d.close(); } catch (e) { b.disabled = false; msg.textContent = String((e as Error).message ?? e); } })));
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+})().catch(() => {}));

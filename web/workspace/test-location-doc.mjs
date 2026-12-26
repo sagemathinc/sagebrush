@@ -1078,5 +1078,34 @@ for (const gone of [false, true]) {
   d2.dispose();
 }
 
+// a place out of reach that gives its saved copy instead: the person's unsaved text is never weighed against that, maybe
+// an older one; with nothing unsaved the copy is shown, and the place itself once it's back
+{
+  let copied = null;
+  const L = stand({ "/s.txt": "from the place" }, { copied: () => copied, status: () => (copied ? "offline" : "online") });
+  const { d, shown } = open(L, "/s.txt");
+  await until(() => d.state().kind === "clean");
+  copied = { time: 1 }; L.canWrite = false;
+  d.edit("from the place, and mine");
+  await L.theirs("/s.txt", "an older text, saved");
+  await sleep(50);
+  ok(d.text() === "from the place, and mine" && d.unsaved() && d.state().kind !== "conflict" && !shown.includes("an older text, saved"), "unsaved text while a saved copy stands in: not asked about, not replaced", { st: d.state(), text: d.text() });
+  copied = null; L.canWrite = true;
+  await L.theirs("/s.txt", "from the place");
+  await until(() => d.state().kind === "conflict" || !d.unsaved());
+  ok(d.state().kind === "conflict" || L.now("/s.txt") === "from the place, and mine", "the place back: written, or asked about if it changed", { st: d.state(), file: L.now("/s.txt") });
+  d.dispose();
+  // (text put back after a reload of the page, the place still out of reach)
+  const L2 = stand({ "/s.txt": "an older text, saved" }, { copied: () => copied, status: () => (copied ? "offline" : "online") });
+  copied = { time: 1 }; L2.canWrite = false;
+  const o = open(L2, "/s.txt");
+  await o.d.restore("typed before the reload", "x");
+  await sleep(50);
+  ok(o.d.text() === "typed before the reload" && o.d.unsaved() && o.d.state().kind !== "conflict", "unsaved text put back after a reload: kept, the copy not asked about", o.d.state());
+  copied = null; L2.canWrite = true; L2.poke();
+  ok(await until(() => o.d.state().kind === "conflict") && o.d.text() === "typed before the reload", "…and weighed against the place's own file once it's back", o.d.state());
+  o.d.dispose();
+}
+
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
 process.exit(fails ? 1 : 0);

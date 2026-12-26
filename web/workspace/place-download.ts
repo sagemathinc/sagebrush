@@ -25,6 +25,7 @@ export function leaveOut(l: LeftOut, path: string, why: string) { l.others++; if
 export function whyLeft(e: unknown): string | null {
   switch (codeOf(e)) {
     case undefined: case "stopped": case "offline": case "too_large": return null;
+    case "not_saved": return "not in the saved copy";
     case "not_found": return "gone meanwhile";
     case "conflict": case "is_a_folder": case "not_a_folder": return "changed meanwhile";
     default: return "can't be read";
@@ -48,9 +49,9 @@ class Kept {
 }
 const tooLarge = () => Object.assign(new Error(`more than ${DOWNLOAD_MAX.bytes / 2 ** 30} GB, too large to download here`), { code: "too_large" });
 
-async function file(loc: FileLocation, path: string, o: { signal?: AbortSignal; part?: (n: number, size: number) => void }): Promise<Kept> {
+async function file(loc: FileLocation, path: string, o: { signal?: AbortSignal; saved?: boolean; part?: (n: number, size: number) => void }): Promise<Kept> {
   const k = new Kept();
-  await loc.readInParts!(path, (b, size) => { if (size > DOWNLOAD_MAX.bytes) throw tooLarge(); k.add(b); o.part?.(b.length, size); }, { signal: o.signal });
+  await loc.readInParts!(path, (b, size) => { if (size > DOWNLOAD_MAX.bytes) throw tooLarge(); k.add(b); o.part?.(b.length, size); }, { signal: o.signal, saved: o.saved });
   return k.flush();
 }
 
@@ -72,7 +73,7 @@ export async function download(loc: FileLocation, path: string, folder: boolean,
   for (const f of w.files) {
     const had = bytes;
     try {
-      const k = await file(loc, f.path, { signal: o.signal, part: (n) => { bytes += n; if (bytes > DOWNLOAD_MAX.bytes) throw tooLarge(); said(); } });
+      const k = await file(loc, f.path, { signal: o.signal, saved: w.saved, part: (n) => { bytes += n; if (bytes > DOWNLOAD_MAX.bytes) throw tooLarge(); said(); } });
       zip.add(`${top}${f.path.slice(base)}`, f.mtime_ms, k);
       done++;
     } catch (e) {
