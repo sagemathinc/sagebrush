@@ -575,7 +575,7 @@ def _square_rows(a):
     from _sage_ffmat import _loose
     if P is None and _loose(a):
         e = next(x for r in a._rows for x in r if not isinstance(x, (int, _F)))
-        return a._rows, _RingEntries(lambda n: e * 0 + n), None
+        return a._rows, _RingEntries(e.parent() if hasattr(e, 'parent') else lambda n: e * 0 + n), None
     return (*(_symbolic_rows(a._rows) if P is None else _ring_rows(a._rows, P)), P)
 
 

@@ -108,3 +108,5 @@ for M in (matrix(SR, [[1, 2, 3]]), matrix(SR, [[x, y, 1]]), matrix(SR, [[1, x, 0
     P, Q = M.right_kernel(basis='pivot'), M.right_kernel()
     print(P == Q, Q == P, P != Q, hash(P) == hash(Q), P == M.transpose().left_kernel(), len({P, Q}), P.basis()); print(P)
 print(matrix(SR, [[1, 2, 3]]).right_kernel(basis='pivot') == matrix(SR, [[1, 2, 4]]).right_kernel())
+# a matrix of power series keeps its entries' ring and their precision
+R.<q> = PowerSeriesRing(QQ); print(matrix([[1 + O(q), 1], [1, q^5]]).det(), matrix([[1 + q + O(q^3), q], [2, q^2 + O(q^4)]]).det())
