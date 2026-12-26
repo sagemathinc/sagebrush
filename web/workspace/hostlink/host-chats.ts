@@ -496,6 +496,9 @@ export class HostChats {
       : late ? { error: { code: 0, message: TURN_OVER } }
       : await this.client.call("chat.send", { conversation, id, text, ...(o.steer ? { steer: true } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(p.context ? { context: p.context } : {}) });
     p.going = false;
+    // (too late there, on a busy host say, isn't its no: it goes again as one without an answer does, its first time too)
+    const tooLate = r.error?.code === LATE && this.sent.get(id) === p && p.at !== undefined && (p.late = (p.late ?? 0) + 1) < LATE_MAX;
+    if (tooLate) p.doubt = true;
     if (!p.doubt && (r.error || r.unsent)) place.gave = true;
     // (whether it's there isn't known: those after it wait till the host's log has been read)
     if (!(r.result as { state?: string } | undefined)?.state && (p.doubt || !(r.error || r.unsent))) this.order.missed(place); else this.settled(p);
@@ -532,8 +535,7 @@ export class HostChats {
     // (it was to go again and didn't: decided anew, and without the one before it, it's the person's)
     if (held) { p.refused ||= without; void this.catchUp(conversation); }
     if (!r.error) return { unsure: why(r), id };
-    // (too late there, on a busy host say, isn't its no: it goes again as one without an answer does)
-    if (r.error.code === LATE && (p.late = (p.late ?? 0) + 1) < LATE_MAX) { void this.catchUp(conversation); return { unsure: why(r), id }; }
+    if (tooLate) { void this.catchUp(conversation); return { unsure: why(r), id }; }
     // (refused now, which says nothing of the time before: its log does)
     p.refused = true;
     void this.catchUp(conversation);

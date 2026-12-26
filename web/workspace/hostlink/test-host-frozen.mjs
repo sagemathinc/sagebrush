@@ -300,6 +300,17 @@ try {
     ok(await until(() => said(c.id).length === 2, 5000) && said(c.id).join() === "step one,step two" && late.join() === "step two" && !box(Q).includes("unsent"), "one that came too late to a busy host goes again by itself, after the one before it", [said(c.id), late, Q.took]);
     await idle(c.id); Q.drop();
   }
+  // (…also the first time it's sent; not where the next one is there already: then it's the person's again)
+  {
+    const P = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);
+    const { call } = P.client; let late = "first late";
+    P.client = { ...P.client, dated: true, call: async (m, ...a) => (m === "chat.send" && a[0].text === late ? (late = "", { error: { code: LATE, message: "it came too late" } }) : call(m, ...a)) };
+    const r = await P.chats.send(c.id, "first late");
+    ok(!r.failed && r.unsure && await until(() => said(c.id).length === 1, 5000) && !P.boxed.length, "one that comes too late the first time it's sent stays in sight, and goes again by itself", [r, said(c.id), P.boxed]);
+    late = "second late"; const two = P.chats.send(c.id, "second late"), three = P.chats.send(c.id, "the next"); await two; await three;
+    ok(await until(() => P.boxed.length, 5000) && P.boxed.join() === "second late" && said(c.id).join() === "first late,the next", "…never after one sent later: its words are the person's again", [said(c.id), P.boxed]);
+    await idle(c.id); P.drop();
+  }
   // (…each time)
   {
     const P = await page(), c = await P.chats.create("claude"); await P.chats.open(c.id);

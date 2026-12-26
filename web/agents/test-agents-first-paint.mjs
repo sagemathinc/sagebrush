@@ -331,6 +331,10 @@ try {
     const endA = await A.ev(a.all);
     ok("FP-sent-tried", a.waits.join("|") === "true|0|sent while tried|true|" && wentA && endA[0] === 1 && endA[1] === "" && endA[2] === null, "a message sent while the last agent is still tried waits for that, its button turning, and goes once", [a.waits, endA]);
     await a.end();
+    // (changed while it waits: what's sent is never what the person has changed since, and that it wasn't is said)
+    const d = await slow(3500, "as first written"); await A.type(" and more"); const toldD = await A.until(`/wasn't sent: it's in the box/.test(${d.all}[3])`, 12_000), endD = await A.ev(d.all);
+    ok("FP-sent-changed", d.waits[1] === 0 && d.waits[3] === "true" && toldD && endD[0] === 0 && endD[1] === "as first written and more" && endD[2] === null, "one changed in the box while it waits: not sent, said, the words as they are now in the box", [d.waits, endD]);
+    await A.ev(`(localStorage.removeItem("sagebrush-agents-drafts-v1"), true)`); await d.end();
     const b = await slow(0, "never sent"); const said = await A.until(`/wasn't sent: it's in the box/.test(${b.all}[3])`, 8000); await sleep(300); const endB = await A.ev(b.all);
     ok("FP-sent-never", b.waits[1] === 0 && b.waits[3] === "true" && said && endB[0] === 0 && endB[1] === "never sent" && endB[2] === null, "…and when that never ends: not sent, said, its words still in the box", [b.waits, endB]);
     await A.ev(`(localStorage.removeItem("sagebrush-agents-drafts-v1"), true)`);
