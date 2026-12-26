@@ -743,7 +743,14 @@ export class MyFiles {
     this.post({ t: "view?" });
     // (a tab that doesn't sync, visible: the one that does looks for others' changes, though it may be hidden itself)
     if (typeof document !== "undefined") {
-      const ask = () => { if (!this.view.holder && document.visibilityState === "visible") this.post({ t: "look" }); };
+      // (…and counts what waits again until nothing does: what the tab that syncs has agreed on is in this browser's
+      //  storage, which reaches other tabs a moment late, so a count may have been made without the newest of it, and
+      //  nothing else would have it made again: that tab said saved before and after)
+      const ask = () => {
+        if (this.view.holder) return;
+        if (this.view.pending > 0) this.recount();
+        if (document.visibilityState === "visible") this.post({ t: "look" });
+      };
       const every = setInterval(ask, MY_FILES.pullMs);
       document.addEventListener("visibilitychange", ask);
       this.timers.push(() => { clearInterval(every); document.removeEventListener("visibilitychange", ask); });
@@ -868,6 +875,7 @@ export class MyFiles {
         this.ch!.addEventListener("message", on);
         this.post({ t: "flush", id });
       })]);
+      this.recount();
     }
     return this.pendingNow();
   }
