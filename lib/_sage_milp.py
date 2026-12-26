@@ -17,7 +17,8 @@ EXAMPLES::
 """
 
 from fractions import Fraction as _F
-from math import gcd, lcm
+from functools import lru_cache
+from math import gcd, isqrt, lcm
 
 
 def _sa():
@@ -41,12 +42,39 @@ class MIPSolverException(RuntimeError):
     """
 
 
+@lru_cache(maxsize=1024)
+def _read(f):
+    """The rational that a double stands for, in rows, bounds and objective
+    alike: 0.1 is 1/10, as exact numbers may stand beside it.
+
+    That is a decimal of at most 9 digits or a fraction with a small
+    denominator, if one is within 2^-48 of f (relatively; the noise of a few
+    operations: 3*0.3 is 9/10), else the shortest decimal that gives f. Two
+    such numbers differ by 10^-14 at least, so there is one at most, and the
+    order of doubles is kept.
+
+    EXAMPLES::
+
+        sage: from _sage_milp import _read  # sagebrush only
+        sage: [str(_read(float(c))) for c in (0.1, 3*0.3, 1/3, 2.5, 0.12345678901)]  # sagebrush only
+        ['1/10', '9/10', '1/3', '5/2', '12345678901/100000000000']
+    """
+    q = _F(f)
+    if q.denominator == 1 or abs(q) >= 2**47:
+        return q
+    largest = min(10**5, isqrt(int(10**13 / abs(q))))
+    for s in (_F("%.9g" % f), q.limit_denominator(max(1, largest))):
+        if abs(s - q) <= abs(q) / 2**48:
+            return s
+    return _F(repr(f))
+
+
 def _frac(c):
     """Convert a completed coefficient or bound for the rational simplex."""
     if isinstance(c, _F):
         return c
     if isinstance(c, float):
-        return _F(float(c))
+        return _read(float(c))
     if hasattr(c, "_rational_"):
         return _F(c._rational_())
     return _F(c)
@@ -972,17 +1000,8 @@ class MixedIntegerLinearProgram:
             if infinite:
                 return None
             if f is not None and not self._ppl:
-                # Solved is the bound as given, 1/3, where its double excludes
-                # a point; shown is the double. What _norm rounds in a row (0.1,
-                # AA(1/3)) may stand for the double or for the rational: the
-                # wider bound of the two.
-                try:
-                    q = _frac(_sa().QQ(value))
-                except no:
-                    return f
-                if isinstance(value, (int, _F)):
-                    return q
-                return (min if lower else max)(q, _F(f)) if float(q) == f else f
+                # (1/3 stays exact, as in a row; shown is its double)
+                return _norm(value)
         raise TypeError("a bound must be a %s number or None, not %r" % ("rational" if self._ppl else "real", value))
 
     def _kind(self, i):
@@ -1037,6 +1056,9 @@ class MixedIntegerLinearProgram:
             sage: b = p.new_variable(binary=True); p.set_max(x[0], 1/3); p.get_max(x[0])
             0.3333333333333333
             sage: p.add_constraint(b[0] <= 3*x[0]); p.set_objective(6*x[0] - b[0]); p.add_constraint(3*x[0] <= 2*b[0]); p.solve()
+            1.0
+            sage: p = MixedIntegerLinearProgram(); x = p.new_variable(nonnegative=True); b = p.new_variable(binary=True); p.set_max(x[0], 1/10)
+            sage: p.add_constraint(0.1*b[0] <= x[0]); p.add_constraint(x[0] <= 0.2*b[0]); p.set_objective(20*x[0] - b[0]); p.solve()
             1.0
             sage: p.set_max(x[0], (1, 2))
             Traceback (most recent call last):

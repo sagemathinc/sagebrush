@@ -1333,11 +1333,15 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | solvers PPL and GLPK: `p.set_min(x, float('nan'))`, `p.set_max(x, float('nan'))` | stored | `MIPSolverException`, as Sage has it with HiGHS |
 | solver GLPK: an integer `x` with a fractional bound, `p.set_max(x, 4/3)` | `MIPSolverException` from `solve` | the optimum, `1.0`, as Sage has it with HiGHS and PPL |
 | solver GLPK: an integer `x`, `p.set_max(x, 3 - 1/10^20)` | `3.0`, above the bound | `2.0` |
+| HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
 | `q = copy(p); q.set_min(x, 1)` with a whole family `x` of `p` | changes the minimum in `p`, and not in `q` | changes it in `q`, and not in `p` |
 
 `set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
 
-Pinned by `sage-tests/test_milp_kinds_dev.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`.
+A double in a program solved with HiGHS or GLPK stands for the simple number next to it: `0.1` is $1/10$, `RR(1/3)` is $1/3$.
+
+Pinned by `sage-tests/test_milp_kinds_dev.sage` and two rows of `test_milp_backends.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage` and
+`test_milp_numbers.sage`.
 
 ## Sums of quotient ring elements and other elements
 
