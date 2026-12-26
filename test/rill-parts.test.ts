@@ -363,6 +363,13 @@ const TURNS: [string, string][] = [
   ["gives1(coin(1), , 3); gives2(coin(1), , 3); gives1(coin(1), ); gives2(coin(1), beta = , 3)", "[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\"    \"x=1\"     \"alpha=3\"\n[1] \"coin\" \"x=1\" \n[1] \"coin\"   \"x=1\"    \"beta=3\"\n"],
   ["gives1(x = , coin(1), 3); gives2(x = , beta = , coin(1), 3)", "[1] \"coin\"   \"x=1\"    \"beta=3\"\n".repeat(2)],
   ["gives1(alpha = 2, , x = coin(1)); gives2(alpha = 2, , x = coin(1))", "[1] \"coin\"    \"x=1\"     \"alpha=2\"\n".repeat(2)],
+  ["gives2(coin(1), 3, , 5); gives1(coin(1), 3, , 5); gives(coin(1), 3, , 5)", "[1] \"coin\"   \"x=1\"    \"beta=3\" \"=5\"    \n".repeat(3)],
+  // (it has waited for x, which has no class: nobody takes it)
+  ["e <- function(e) cat(conditionMessage(e), \"\\n\"); tryCatch(gives(alpha = 2, , x = 1), error = e); tryCatch(gives1(alpha = 2, , x = 1), error = e); tryCatch(gives2(alpha = 2, , x = 1), error = e)", "argument is missing, with no default \n".repeat(3)],
+  // (the order is asked for a call without its empty arguments: with k it would be the call's own, and b has no value)
+  ["s <- function(v) { cat(v, \"\"); 1 }; given(s(\"x\"), s(\"n\"), k = ); opens(cash(1), s(\"a\"), b = )", "n x [1] \"given\" \"x=1\"   \"n=1\"  \na [1] \"opens.cash\" \"x=1\"        \"a=1\"       \n"],
+  // (what a check says of the call names all of it)
+  ["checked(x = , 1, 2)", "Error in checked(x = , 1, 2) : 'n' without its name\n"],
   ["gives1(1, cat(\"a\\n\"), , cat(\"b\\n\"))", "a\nError in gives1(1, cat(\"a\\n\"), , cat(\"b\\n\")) : \n  argument is missing, with no default\n"],
   ["gives1(coin(1), 2, 3, , 5)", "Error in gives1(coin(1), 2, 3, , 5) : \n  argument is missing, with no default\nCalls: gives1 -> gives1.coin -> gives1\n"],
   ["f <- function(...) gives1(...); f(1, , 3)", "Error in gives1(...) : argument is missing, with no default\nCalls: f -> gives1\n"],
@@ -383,6 +390,7 @@ const DOLLAR: [string, string][] = [
   ["v <- money(1); v$...; f <- function(...) v$...; f(2); v@...", "[1] \"$\"        \"x=1\"      \"name=...\"\n[1] \"$\"        \"x=1\"      \"name=...\"\n[1] \"@\"        \"object=1\" \"name=...\"\n"],
   ["v <- money(1); v$... <- 3; v$...; f <- function(...) { v <- money(1); v$... <- 3; v$abc }; f(2)", "[1] \"$\"                      \"x=set name=... value=3\" \"name=...\"              \n[1] \"$\"                      \"x=set name=... value=3\" \"name=abc\"              \n"],
   // (what stands before it, and every other subscript, is still `...`)
+  ["f <- function(...) ...$a; f(list(a = 3)); f <- function(...) `$`(..., a); f(list(a = 3))", "[1] 3\n[1] 3\n"],
   ["f <- function(...) { v <- 1:3; v[...] <- 9L; v[...] }; f(2); f <- function(...) list(a = 4)[[...]]; f(\"a\")", "[1] 9\n[1] 4\n"],
 ];
 

@@ -178,6 +178,20 @@ def escape(sess, call, args):
         sess.handlers.pop()
 
 
+def escape_now(sess, call, args):
+    """escape() of a function that is no generator, and asks for the value at once."""
+    sess.handlers.append(jump_target())
+    try:
+        return args[0][1].value()
+    finally:
+        sess.handlers.pop()
+
+
+def stop_here(sess, call, args):
+    """An error in the name of the program's function that called it, as stop() raises one."""
+    raise RError(args[0][1].data[0], _mine(sess).call)
+
+
 def escape_apply(sess, call, args):
     """f called at once in a generator's first step, where a jump to its target may come."""
     sess.handlers.append(jump_target())

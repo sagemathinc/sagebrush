@@ -85,6 +85,10 @@ test("a function the user gave is named in an error by the name its Run has; wit
     // (arguments that don't match; one that is missing; a name of the user's own)
     ["run_named(function() 1, 5)", "Error in f : unused argument (5)\nCalls: run_named\n"],
     ["run_named(function(x, y) x + y, 1)", "Error in f : argument \"y\" is missing, with no default\nCalls: run_named -> f\n"],
+    // (an error under the call its frame shows, and one in what a part's function asked for at once)
+    ["run_named(function(x) stop_here('b'), 1); 1", "Error in f : b\nCalls: run_named -> f\n"],
+    ["g <- function(x) stop_here('b'); g(1)", "Error in g(1) : b\n"],
+    ["run_named(escape_apply, stop)", "Error in f : \nCalls: run_named -> f\n"],
     ["mine <- function(x) stop('boom'); run_named(mine, 1)", "Error in f : boom\nCalls: run_named -> f\n"],
     // (one name inside another; a function of Rill or of a part that was given)
     ["run_named(function(x) run_named(function(y) stop('in'), x), 1)", "Error in f : in\nCalls: run_named -> f -> run_named -> f\n"],
@@ -112,6 +116,8 @@ test("what a part left in a frame runs at its end: a return, return(), an error,
     [LEAVE + "escape(g(leap(7))); escape_caught(g(leap('v'))); escape(escape(leap(1)))", "<passingf1 f2>\n<passingg>\n[1] 7\n<passingf1 f2>\n<passingg>\n[1] \"caught\" \"v\"     \n[1] 1\n"],
     [LEAVE + "escape(call_by(function() g(leap(3)))); escape(sapply(1:3, function(i) if (i == 2) leap('out') else i))", "<passingf1 f2>\n<passingg>\n[1] 3\n[1] \"out\"\n"],
     // (today's on.exit() and tryCatch() on the way of a jump)
+    // (where the part's function is no generator)
+    ["f <- function() { on.exit(cat('today\\n')); leap(4); 5 }; escape_now(f()); escape_now(6); escape(escape_now({ leap(1); 2 })); g <- function() { v <- escape_now(leap(8)); v + 1 }; g()", "today\n[1] 4\n[1] 6\n[1] 1\n[1] 9\n"],
     ["f <- function() { on.exit(cat('today\\n')); tryCatch(leap(4), error = function(e) 0); 5 }; escape(f())", "today\n[1] 4\n"],
     // (an error in the exit code is the frame's outcome, and ends that code)
     ["start_leaving(); f <- function() { leaving(stop('in exit')); leaving(cat('lost')); 1 }; tryCatch(f(), error = function(e) conditionMessage(e))", "<ending[1] \"in exit\"\n"],

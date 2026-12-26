@@ -24,6 +24,8 @@ JOINED.update({
     "call_by": Function(Closure("f", required=("f",))),
     "leaving": Function(Closure("expr", required=("expr",)), evaluated=False),
     "escape": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "escape_now": Function(Closure("expr", required=("expr",)), evaluated=False),
+    "stop_here": Function(Closure("message", required=("message",))),
     "escape_caught": Function(Closure("expr", required=("expr",)), evaluated=False),
     "leap": Function(Closure("value", required=("value",))),
     "leap_late": Function(Closure("value", required=("value",))),
