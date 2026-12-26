@@ -1,0 +1,22 @@
+{
+ "engine/algo-quadrature-adaptive-gk/tests/fixed.rs :: calls :: let o = Options { epsabs: d(c[6]), epsrel: d(c[7]), limit: c[8].parse().unwrap() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/fixed.rs :: epsilon :: assert_eq!(error, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/fixed.rs :: epsilon :: if w[4] == \"max\" { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-adaptive-gk/tests/fixed.rs :: exact_sums :: let o = Options { epsabs: d(c[6]), epsrel: d(c[7]), limit: c[8].parse().unwrap() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

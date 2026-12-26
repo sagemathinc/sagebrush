@@ -1,0 +1,47 @@
+{
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: final_value :: limit(f, start, false, opts) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: final_value :: pub fn final_value(f: &mut dyn FnMut(C64) -> C64, start: f64, opts: &Options) -> Result<Limit, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: final_value :: return Ok(Limit { value: c64(f64::NAN, 0.0), error: f64::INFINITY, status, evaluations: 0 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: initial_value :: limit(f, start, true, opts) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: initial_value :: pub fn initial_value(f: &mut dyn FnMut(C64) -> C64, start: f64, opts: &Options) -> Result<Limit, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: initial_value :: return Ok(Limit { value: C64::ZERO, error: 0.0, status: Status::Converged, evaluations: 0 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: invert_real_axis :: pub struct Limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: limit :: fn limit(f: &mut dyn FnMut(C64) -> C64, start: f64, up: bool, opts: &Options) -> Result<Limit, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/auto.rs :: limit :: let mut out = Limit { value: c64(f64::NAN, 0.0), error: f64::INFINITY, status: Status::OutOfRange, evaluations: 0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

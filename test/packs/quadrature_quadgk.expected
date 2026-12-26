@@ -1,0 +1,37 @@
+root at a waypoint: 2.7687652 0
+logarithm: 1.6108643 0
+bell: 8.2324313 0
+wide bell: 22814.737 0
+far peak: 0.002 0
+limits near the largest: 1.7724539 0
+contour: 0 6.2831853
+contour through a root: 0.19736823 0.91017972
+array: 1 0.33333333 0.5 0.29 0 0 0 0
+long array: 467.19093 0 900 0
+many intervals: 1.99936e-05 0
+too few: Warning: Reached the limit on the maximum number of intervals in use. Approximate bound on error is 1.4e-01.
+too steep: Warning: integral: the integrand is so steep beside a waypoint that the rounding of x changes the integral. Approximate bound on error is 1.1e-04. Substitute x to move the waypoint to 0 1
+triangle: 0.2854 0 0.2854 0 0.2854 0
+polar: 0.28539816 0
+bound: 1 single
+matrices: 1 0
+quarter plane: 0.5 0
+complex: 0.49675145 0.77364454 0.49675145 0.77364454
+solid: 2 0
+cancelling: 111 0
+kink inside: 0.75461 0
+too few calls: Warning: Reached the maximum number of function evaluations (20). The result fails the global error test.
+in an integrand: 0.0625 0
+the same again: 1
+error: quad2d: a and b must be finite real scalars of class double or single.
+error: quad2d: the integrand and limit functions must return arrays the size of their inputs; use array operators (.*, ./, .^).
+error: quad2d: the integrand is Inf or NaN at the first points tried; no approximation of the integral is possible.
+error: Not enough input arguments.
+error: mine
+error: integral2: the "tiled" method needs finite limits; use "iterated".
+error: integral2: the limits must not be NaN.
+error: Waypoints must lie strictly between the limits of integration.
+error: quad2d: MaxFunEvals must be a positive integer.
+error: quad2d: FailurePlot is not supported in Sagebrush.
+calls: 16 10 10 5
+refused after the start: 0

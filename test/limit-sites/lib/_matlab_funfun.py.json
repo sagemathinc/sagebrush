@@ -24,6 +24,11 @@
   "owner": "MATLAB numerical methods",
   "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
  },
+ "lib/_matlab_funfun.py :: _integrate :: got = side.line(values, A0, B0, ways, atol, rtol, maxint, arrayvalued) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_funfun.py :: _integrate_panels :: def _integrate_panels(F, breaks, xmap, atol, rtol, max_panels, solver, name_in_warning, warn=None, extras=(), scale=1.0): #0": {
   "class": "none",
   "owner": "MATLAB numerical methods",
@@ -49,10 +54,25 @@
   "owner": "MATLAB numerical methods",
   "reason": "refuses nothing: integral's and quadgk's documented interval count (MaxIntervalCount, set by the user), at which the approximation found so far is returned with a warning, and the tolerance test"
  },
+ "lib/_matlab_funfun.py :: _multi :: raise _err(\"%s: the \\\"tiled\\\" method needs finite limits; use \\\"iterated\\\".\" % solver) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
  "lib/_matlab_funfun.py :: _short_gaps :: out[-1] = w # (the limit stays, not the waypoint beside it) #0": {
   "class": "none",
   "owner": "MATLAB front end",
   "reason": "quadgk's changes of variable and its bound on the error, by the quadrature method; no size or feature limit"
+ },
+ "lib/_matlab_funfun.py :: integral2_ :: finite limits and far fewer evaluations of a smooth integrand\"\"\" #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "lib/_matlab_funfun.py :: quad2d_ :: (100*eps), MaxFunEvals (2000 calls of fun, each with two 14-by-14 matrices) and Singular (true). The method is that #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
  },
  "lib/_matlab_funfun.py :: quad_ :: At most 10001 evaluations, the limit of GNU Octave's adaptive Simpson #0": {
   "class": "3",

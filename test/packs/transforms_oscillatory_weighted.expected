@@ -1,0 +1,45 @@
+as SciPy
+cos -0.001671774047 float [] 25 0
+sin, turned 0.09083376074 float [] 25 0
+below 2 half lengths 0.3644231048 float [] 15 0
+kink 0.02439290798 float [] 415 12
+limit 0.0243937 float ['The maximum number of subdivisions (5) has been achieved.']
+Fourier 0.51590566 float [] 410 12
+Fourier, to -inf -0.84568398 float [] 175 5
+Fourier, cycles 0.516802 float [] 185 3 The maximum number of cycles allowed has been achieved., e.e.
+alg 1.258924257 float [] 50 2
+alg-loga -0.409987872 float []
+alg-logb -0.3037328496 float []
+alg-log 0.142872282 float []
+cauchy -2.071367397 float [] 25 1
+pole outside -0.2479195968 float [] 15 1
+points -0.05267240068 float ['Break points cannot be specified when using weighted integrand.']
+integers -0.1341432295 float []
+complex 0.3086854225
+nested 0.0086722620
+['alist', 'blist', 'chebmo', 'elist', 'iord', 'last', 'momcom', 'neval', 'nnlog', 'rlist'] (50,) int32 int32 (25, 50) 4 [11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] [0, 4, 5, 1, 6, 2, 7, 9, 8, 10, 11, 3]
+[0.2998046875, 0.5, 0.0, 0.375, 0.3125, 0.25, 0.28125, 0.3046875, 0.30078125, 0.296875, 0.298828125, 0.30029296875] 0.02439290798 0.0972516872467
+moments True -0.171577775617
+['erlst', 'ierlst', 'lst', 'neval', 'rslst'] (20,) 0.5237077038 int32
+ValueError Parameter 'wvar' must not equal integration limits 'a' or 'b'.
+ValueError Sine or cosine weighted integrals with infinite domain must have 'epsabs'>0.
+ValueError Cannot integrate with this weight from -Inf to +Inf.
+ValueError wvar parameters (alpha, beta) must both be >= -1.
+TypeError argument 4 must be tuple of length 2, not 1
+ValueError Cannot integrate with this weight over an infinite interval.
+ValueError tan not a recognized weighting function.
+TypeError 'float' object cannot be interpreted as an integer
+TypeError must be real number, not str
+IndexError list index out of range
+right, where SciPy isn't
+omega 0 from 1 0.367879
+small omega 1
+few moments -0.00167177
+singular system 0.13365
+large phase -6.11239e-13
+near pole 46.0517
+exponent 7000 0.000142837
+exponent 1023 9.52744e-07
+NaN at one point 0.454649
+ValueError: too large a phase
+refused after the start: 0 used all of the limit: True

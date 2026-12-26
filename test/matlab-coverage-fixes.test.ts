@@ -436,6 +436,25 @@ test("NaN and Inf as real MATLAB treats them: svd and pinv give NaN, rank, null 
 });
 
 
+test("trapz and cumtrapz of more than two dimensions: NumPy's and SciPy's values; a dimension beyond them gives zeros", () => {
+  const out = lines(run([
+    "A = reshape((1:24).^2, 2, 3, 4); show = @(name, q) fprintf('%s%s\\n', name, sprintf(' %g', q));",
+    "for d = 1:3, show(num2str(d), trapz(A, d)); end",
+    "show('X', trapz([0 1 5], A, 2)); show('C', cumtrapz([0 1 5], A, 2));",
+    "fprintf('%s %d %d %d %d %d\\n', class(trapz(single(A), 3)), isequal(size(trapz(A)), [1 3 4]), isequal(size(cumtrapz(A, 3)), size(A)), trapz(0.25, ones(1, 1, 5)), any(trapz(A, 4), 'all'), any(cumtrapz(A, 5), 'all'));",
+    "try, trapz([1 2], A, 2), catch e, disp(e.message), end",
+  ].join("\n")));
+  assert.deepEqual(out, [
+    "1 2.5 12.5 30.5 56.5 90.5 132.5 182.5 240.5 306.5 380.5 462.5 552.5",
+    "2 22 36 166 204 454 516 886 972",
+    "3 399 462 531 606 687 774",
+    "X 73 114 469 570 1225 1386 2341 2562",
+    "C 0 0 5 10 73 114 0 0 65 82 469 570 0 0 197 226 1225 1386 0 0 401 442 2341 2562",
+    "single 1 1 1 0 0",
+    "Point spacing must be a scalar specifying uniform spacing or a vector of x-coordinates with length equal to the size of Y along the integration dimension.",
+  ]);
+});
+
 test("rref, nextpow2, cumtrapz, unwrap, deg2rad, rad2deg, cart2pol and pol2cart: the pages' forms, Octave 11.1's values (astra3 batch 1: missing functions)", () => {
   const out = lines(run([
     "[R, p] = rref([1 2 1; 2 4 0; 3 6 1]); fprintf('%s %s\\n', mat2str(R), mat2str(p));",

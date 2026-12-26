@@ -540,6 +540,10 @@ __all__ += [
     "upfirdn", "wiener",
 ]
 
+from ._residues import residue, residuez, unique_roots
+
+__all__ += ["residue", "residuez", "unique_roots"]
+
 from ._splines import (
     cspline1d, cspline1d_eval, cspline2d, qspline1d, qspline1d_eval, qspline2d, sepfir2d, symiirorder1,
     symiirorder2,

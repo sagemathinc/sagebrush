@@ -95,7 +95,8 @@ def cumtrapz_(*args):
     x, y = (None, args[0]) if len(args) == 1 else (args[0], args[1])
     d = _m._dims(y)
     if len(d) > 2:
-        raise _err("cumtrapz: Sagebrush integrates arrays of at most 2 dimensions.")
+        from _matlab_poly import _along_dim
+        return _along_dim(cumtrapz_, x, y, d, dim, True)
     if dim is None:
         dim = _m._default_dim(d)
     elif dim < 1:

@@ -1,0 +1,92 @@
+{
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs ::  :: use quad_gauss_legendre::{rule, Error, Node, Rule, BLOCK, MAX_N}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: assert_eq!(Rule::new(MAX_N + 1).unwrap_err(), Error::TooMany); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: assert_eq!(Rule::new(u64::MAX).unwrap_err(), Error::TooMany); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: assert_eq!(r.node(u64::MAX), Err(Error::Range)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: assert_eq!(r.table(a, b, false, u64::MAX, &mut never()).unwrap_err(), Error::Range); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: for (a, b) in [(0, 1), (0, 0), (2, 1), (1, n + 1), (n + 1, n + 1), (u64::MAX, u64::MAX), (1, u64::MAX), (u64::MAX, 1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: for (first, good) in [(0, false), (1, true), (n + 1, true), (n + 2, false), (u64::MAX, false)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: for first in [0, n - 3, n, n + 1, u64::MAX - 5, u64::MAX - 4, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: errors :: for n in [7, 1000, MAX_N] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: every_way_gives_the_same_bits :: let t = r.table(first, last, ends, u64::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: memory_is_charged_first :: assert_eq!(r.table(1, MAX_N, ends, each * MAX_N - 1, &mut || { asked += 1; false }).unwrap_err(), Error::Memory(each * MAX_N)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: memory_is_charged_first :: let r = Rule::new(MAX_N).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: one_node_moved_is_refused :: let t = rule(n, u64::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: order_near_the_ends :: let t = Rule::new(n).unwrap().table(1, count, true, u64::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: stop_is_asked :: 0 => r.table(1, count, false, u64::MAX, stop).map(|t| *nodes = t.nodes.len() as u64), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: stop_is_asked :: 1 => r.table(1, count, true, u64::MAX, stop).map(|t| *nodes = t.nodes.len() as u64), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: stop_is_asked :: for (n, count) in [(1, 1), (100, 100), (101, 101), (4096, 4096), (4097, 4097), (30_000, 30_000), (MAX_N, 3 * BLOCK + 1)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/rules.rs :: whole_rules_pass_the_check :: let t = r.table(1, n, true, u64::MAX, &mut never()).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

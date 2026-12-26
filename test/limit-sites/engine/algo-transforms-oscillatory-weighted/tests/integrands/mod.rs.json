@@ -1,0 +1,12 @@
+{
+ "engine/algo-transforms-oscillatory-weighted/tests/integrands/mod.rs :: run :: let o = FourierOptions { epsabs: o.epsabs, limit: o.limit, limlst: n(12) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/integrands/mod.rs :: run :: let o = Options { epsabs: x(9), epsrel: x(10), limit: n(11) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

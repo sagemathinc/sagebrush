@@ -1166,7 +1166,10 @@ convex: nothing.
 
 counts: nothing.
 
-cubature: nothing.
+cubature:
+- `engine/algo-cubature-cubature`: The nodes and weights of `GenzMalikCubature`, and the map of a half-infinite side of `_InfiniteLimitsTransform`, of SciPy 1.18.1's
+  `scipy/integrate/_rules/_genz_malik.py` and `scipy/integrate/_cubature.py` (BSD 3-Clause), rewritten in Rust; the arguments, their
+  checks and messages and the result of `cubature` in the latter (lib/_packs/cubature_cubature.py).
 
 curves: nothing.
 
@@ -1336,7 +1339,13 @@ power: nothing.
 
 quadprog: nothing.
 
-quadrature: nothing.
+quadrature:
+- `engine/algo-quadrature-adaptive-gk`: `dqk21`, `dqk15i`, `dqelg`, `dqpsrt`, `dqagse`, `dqagie` and `dqagpe` of SciPy 1.18.1's `scipy/integrate/__quadpack.c`
+  and the choice among them in `scipy/integrate/_quadpack_py.py` (BSD-3-Clause), rewritten in Rust; the routines are
+  QUADPACK's, by R. Piessens, E. de Doncker-Kapenga, C. W. Ueberhuber and D. K. Kahaner (public domain).
+- `engine/algo-quadrature-fixed-rules`: The weights of Simpson's rule for unequal steps and the cumulative rule of `scipy/integrate/_quadrature.py` of SciPy 1.18.1
+  (BSD-3-Clause), rewritten in Rust; `lib/_packs/quadrature_fixed_rules.py` follows the same file's checks, shapes and messages
+  (`cumulative_simpson`, `romb`, `newton_cotes`, `fixed_quad`).
 
 quality: nothing.
 
@@ -1377,6 +1386,9 @@ scattered:
 - `engine/algo-scattered-scattered`: the Clough-Tocher element and the iteration for its gradients (`src/cubic.rs`), and the scaling of the points (`rescale`), follow
   SciPy 1.18.1's `scipy/interpolate/_interpnd.pyx` (BSD 3-Clause), with other arithmetic; the triangulation, the nearest point and the
   natural neighbours are its own.
+- `engine/algo-scattered-sphere-lebedev`: SciPy 1.18.1's `scipy/integrate/_lebedev.py` (BSD-3-Clause; by Robert Parrish, 2010, BSD-2-Clause, after C. van Wuellen and
+  D. Laikov): the kinds and the order of the orbits, the order of the points in an orbit, and the 16-digit nodes and weights as
+  the starting values from which all digits of the table were computed anew.
 
 season: nothing.
 
@@ -1415,7 +1427,12 @@ text:
   (the PSF License's clause 3 on derivative works); `engine/algo-text-difflib-check` has the extension rules of
   `find_longest_match`.
 
-transforms: nothing.
+transforms:
+- `engine/algo-transforms-hankel-abel`: `_bs_three_point` of PyAbel 0.9.1's `abel/dasch.py` (MIT): the closed forms of its cell integrals, in `src/abel.rs`.
+- `engine/algo-transforms-oscillatory-weighted`: The weighted integration rules and their adaptive loops (`dqawoe`, `dqawfe`, `dqawce`, `dqawse`, `dqc25f`, `dqc25c`,
+  `dqc25s`, `dqmomo`, `dqk15w`, `dqcheb`, `dqpsrt`) of QUADPACK (public domain), rewritten in Rust after SciPy 1.18.1's
+  `scipy/integrate/__quadpack.c` (BSD-3-Clause, `LICENSE-SCIPY.txt` beside the source); tests with the integrands of
+  SLATEC's quick checks (public domain).
 
 triangles: nothing.
 

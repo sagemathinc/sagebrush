@@ -1,0 +1,3 @@
+The weights of Simpson's rule for unequal steps and the cumulative rule of `scipy/integrate/_quadrature.py` of SciPy 1.18.1
+(BSD-3-Clause), rewritten in Rust; `lib/_packs/quadrature_fixed_rules.py` follows the same file's checks, shapes and messages
+(`cumulative_simpson`, `romb`, `newton_cotes`, `fixed_quad`).

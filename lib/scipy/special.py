@@ -1693,7 +1693,7 @@ def sph_harm_y(n, m, theta, phi, *, diff_n=0):
 # Gaussian quadrature. SciPy's validation, transformations and mu types.
 def _root_count(n):
     m = int(n)
-    if m < 1 or n != m:
+    if n < 1 or n != m:
         raise ValueError("n must be a positive integer.")
     return m
 
@@ -1761,11 +1761,29 @@ def _eigenvalues(d, e, name):
     return sorted(d)
 
 
-def _gauss(name, n, diagonal, offdiag, mass, poly, derivative, symmetric, mu):
+def _packed(n, mass, weight, *params):
+    from _packs.orthogonal_golub_welsch import classical
+    # (for parameters in single precision SciPy's weights add up to a sum in single precision)
+    single = any(np.asarray(v).dtype.itemsize < 8 for v in params)
+    if weight == "gegenbauer":
+        weight, params = "jacobi", (float(params[0]) - 0.5,) * 2
+    return classical(weight, n, *map(float, params), mass=float(mass) if single else None)
+
+
+def _gauss(name, n, diagonal, offdiag, mass, poly, derivative, symmetric, mu, *packed, better=False):
+    # A compiled kernel for larger rules (`packed`: the weight and its
+    # parameters), from where it saves more than its first call costs, and
+    # at every size where the code below loses digits (`better`). By the
+    # size alone, so that a rule has the same digits each time.
+    if better or n >= (150 if packed[0].startswith("hermite") else 100):
+        try:
+            return _packed(n, mass, *packed) + ((mass,) if mu else ())
+        except (ImportError, RuntimeError):
+            # (without the kernel's files: below, as far as that goes)
+            if better or n * n > _WORK_MAX:
+                raise
     # SciPy's _gen_roots_and_weights. Compute the derivative at the
     # eigenvalue and P_{n-1} at the Newton-corrected node, in that order.
-    if n * n > _WORK_MAX:
-        raise NotImplementedError("scipy.special.%s: degree exceeds recurrence work budget" % name)
     _admit_work(n * 128, "scipy.special." + name)
     try:
         d = [float(diagonal(k)) for k in range(n)]
@@ -1788,7 +1806,10 @@ def _gauss(name, n, diagonal, offdiag, mass, poly, derivative, symmetric, mu):
         if not all(_math.isfinite(t) for t in x + w) or not sum(w):
             raise ValueError
     except (ValueError, OverflowError, ZeroDivisionError):
-        raise NotImplementedError("scipy.special.%s: singular or unscaled quadrature recurrence" % name) from None
+        try:
+            return _packed(n, mass, *packed) + ((mass,) if mu else ())
+        except ImportError:
+            raise NotImplementedError("scipy.special.%s: singular or unscaled quadrature recurrence" % name) from None
     roots, weights = np.array(x, dtype=float), np.array(w, dtype=float)
     if symmetric:
         roots = (roots - roots[::-1]) / 2
@@ -1800,7 +1821,7 @@ def _gauss(name, n, diagonal, offdiag, mass, poly, derivative, symmetric, mu):
 def roots_hermite(n, mu=False):
     n = _root_count(n)
     return _gauss("roots_hermite", n, lambda k: 0.0, lambda k: _math.sqrt(k / 2),
-                  np.float64(_math.sqrt(_math.pi)), _hermite, lambda x, y: 2 * n * _hermite(n - 1, x), True, mu)
+                  np.float64(_math.sqrt(_math.pi)), _hermite, lambda x, y: 2 * n * _hermite(n - 1, x), True, mu, "hermite")
 
 
 def roots_hermitenorm(n, mu=False):
@@ -1813,7 +1834,7 @@ def roots_hermitenorm(n, mu=False):
         return b
 
     return _gauss("roots_hermitenorm", n, lambda k: 0.0, _math.sqrt,
-                  np.float64(_math.sqrt(2 * _math.pi)), poly, lambda x, y: n * poly(n - 1, x), True, mu)
+                  np.float64(_math.sqrt(2 * _math.pi)), poly, lambda x, y: n * poly(n - 1, x), True, mu, "hermite_e")
 
 
 def roots_genlaguerre(n, alpha, mu=False):
@@ -1822,8 +1843,10 @@ def roots_genlaguerre(n, alpha, mu=False):
         raise _unsupported("eval_genlaguerre")
     if alpha < -1:
         raise ValueError("alpha must be greater than -1.")
-    if alpha == -1 or not _math.isfinite(alpha):
+    if alpha == -1:
         raise NotImplementedError("scipy.special.roots_genlaguerre: singular alpha")
+    if not _math.isfinite(alpha):
+        raise ValueError("array must not contain infs or NaNs")
     # The mass is a scalar ufunc call. Matrix entries and polynomial
     # arguments instead involve SciPy's double-precision k and x arrays.
     mass = gamma(alpha + 1)
@@ -1844,7 +1867,8 @@ def roots_genlaguerre(n, alpha, mu=False):
 
     return _gauss("roots_genlaguerre", n, lambda k: 2 * k + a + 1,
                   lambda k: _math.sqrt(k * (k + a)), mass, poly,
-                  lambda x, y: (n * y - na * poly(n - 1, x)) / x, False, mu)
+                  lambda x, y: (n * y - na * poly(n - 1, x)) / x, False, mu, "laguerre", alpha,
+                  better=mass == _INF and np.asarray(alpha).dtype.itemsize >= 8)
 
 
 def roots_laguerre(n, mu=False):
@@ -1862,8 +1886,13 @@ def roots_jacobi(n, alpha, beta, mu=False):
     if alpha == beta:
         return roots_gegenbauer(n, alpha + 0.5, mu)
     a, b = float(alpha), float(beta)
-    if not _math.isfinite(a + b) or a + b > 1000:
-        raise NotImplementedError("scipy.special.roots_jacobi: parameters require logarithmic weight scaling")
+    if not _math.isfinite(a + b):
+        raise ValueError("array must not contain infs or NaNs")
+    if a + b > 1000:
+        # (the total mass from its logarithm)
+        from _packs.orthogonal_golub_welsch import rule
+        r = rule("jacobi", n, a, b)
+        return (r.nodes, r.weights) + ((np.float64(_math.exp(r.log_mass) if r.log_mass < 709.78 else _INF),) if mu else ())
     # Keep scalar subexpressions in their input types until they meet
     # the double k array. In particular, the first diagonal entry uses
     # scalar division, while the remaining denominators start with 2*k.
@@ -1885,7 +1914,8 @@ def roots_jacobi(n, alpha, beta, mu=False):
         return 2 / t * _math.sqrt((k + a) * (k + b) / (t + 1)) * fac
 
     return _gauss("roots_jacobi", n, diagonal, offdiag, mass, lambda m, x: _jacobi(m, a, b, x),
-                  lambda x, y: factor * _jacobi(n - 1, float(ap), float(bp), x), False, mu)
+                  lambda x, y: factor * _jacobi(n - 1, float(ap), float(bp), x), False, mu, "jacobi", alpha, beta,
+                  better=a + b < -1.99)
 
 
 def roots_gegenbauer(n, alpha, mu=False):
@@ -1896,6 +1926,8 @@ def roots_gegenbauer(n, alpha, mu=False):
         raise ValueError("alpha must be greater than -0.5.")
     if alpha == -0.5:
         raise NotImplementedError("scipy.special.roots_gegenbauer: singular alpha")
+    if not _math.isfinite(alpha):
+        raise ValueError("array must not contain infs or NaNs")
     if alpha == 0:
         return roots_chebyt(n, mu)
     a = float(alpha)
@@ -1939,7 +1971,8 @@ def roots_gegenbauer(n, alpha, mu=False):
 
     return _gauss("roots_gegenbauer", n, lambda k: 0.0,
                   lambda k: _math.sqrt(k * (k + twice - 1) / (4 * (k + a) * (k + a - 1))),
-                  mass, poly, lambda x, y: (-n * x * y + factor * poly(n - 1, x)) / (1 - x * x), True, mu)
+                  mass, poly, lambda x, y: (-n * x * y + factor * poly(n - 1, x)) / (1 - x * x), True, mu, "gegenbauer", alpha,
+                  better=2 * a < -0.99)
 
 
 def roots_sh_jacobi(n, p1, q1, mu=False):
@@ -1963,10 +1996,18 @@ def roots_sh_jacobi(n, p1, q1, mu=False):
 
 
 def roots_legendre(n, mu=False):
-    """Gauss-Legendre nodes and weights on [-1, 1]."""
+    """Gauss-Legendre nodes and weights on [-1, 1], for any n, each right to the last place or the one before."""
     n = _root_count(n)
+    try:
+        from _packs.orthogonal_gauss_legendre import rule
+        x, w = rule(n)
+        return (x, w, 2.0) if mu else (x, w)
+    except (ImportError, RuntimeError):
+        # (where the kernels' files aren't there: SciPy's way, for n that it can do)
+        if n * n > _WORK_MAX:
+            raise
     return _gauss("roots_legendre", n, lambda k: 0.0, lambda k: k * _math.sqrt(1 / (4 * k * k - 1)),
-                  2.0, _legendre, lambda x, y: (-n * x * y + n * _legendre(n - 1, x)) / (1 - x * x), True, mu)
+                  2.0, _legendre, lambda x, y: (-n * x * y + n * _legendre(n - 1, x)) / (1 - x * x), True, mu, "jacobi")
 
 
 def roots_sh_legendre(n, mu=False):

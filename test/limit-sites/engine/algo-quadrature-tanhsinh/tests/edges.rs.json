@@ -1,0 +1,127 @@
+{
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: bad_options :: assert_eq!(e(Options { max_level: 2, ..d() }), Error::Option(\"max_level\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: bad_options :: assert_eq!(e(Options { max_level: quad_tanhsinh::MAX_LEVEL + 1, ..d() }), Error::Option(\"max_level\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: bad_options :: assert_eq!(nsum(f, 0.0, 1.0, 1.0, Plain, &SumOptions { max_terms: n, ..Default::default() }, &mut no).unwrap_err(), Error::Option(\"max_terms\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: cancel_stop_memory :: assert_eq!(nsum(|x| 1.0 / (x * x), 1.0, INF, 1.0, Plain, &SumOptions { max_bytes: 1000, ..Default::default() }, &mut no), Err(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: cancel_stop_memory :: assert_eq!(tanhsinh(|x| x, 0.0, 1.0, &Options { max_bytes: 1000, ..Default::default() }, &mut no), Err(Error::Memory)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: junk :: let o = Options { max_level: 5, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: junk :: let o = SumOptions { max_terms: 1024, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: junk :: let r = tanhsinh_log(&mut g, a, b, &Options { atol: -50.0, rtol: -20.0, max_level: 4, min_level: 3, ..Default::default() }, &mut no).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: junk :: let r = tanhsinh_log(&mut g, a, b, &Options { atol: -INF, rtol: -20.0, max_level: 4, min_level: 3, ..Default::default() }, &mut no); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: kept_tables_change_nothing :: let small = Options { max_bytes: 31 << 20, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: limits_of_integrals :: fn limits_of_integrals() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: limits_of_series :: fn limits_of_series() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_at_once :: let o = Options { max_bytes: 3_000, ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_at_once :: let o = Options { max_bytes: 400_000, max_level: 6, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_at_once :: let o = Options { max_level: 6, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_at_once :: let o = SumOptions { max_terms: 5000, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_junk :: let (o, s) = (Options { max_level: 6, ..Default::default() }, SumOptions { max_terms: 1000, ..Default::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_long_sums :: assert!(most == 65536 && total as f64 == b.iter().sum::<f64>() && first <= 2, \"{max_bytes}: {most} {total} {first}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_long_sums :: for (max_bytes, count) in [(1000, 300), (1 << 20, 8), (64 << 20, 300)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_long_sums :: let r = nsum_many(&mut f, &vec![1.0; count], &b, &vec![1.0; count], Plain, &SumOptions { max_bytes, ..Default::default() }, &mut || { blocks.set(blocks.get() + 1); false }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_with_little_memory :: assert_eq!(r, alone.into_iter().collect(), \"{max_bytes}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_with_little_memory :: for max_bytes in (30_000..80_000).step_by(5000) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_with_little_memory :: for max_bytes in [31 << 20, 1 << 30] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_with_little_memory :: let o = Options { max_level: 12, max_bytes, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-quadrature-tanhsinh/tests/edges.rs :: many_with_little_memory :: let o = Options { split: vec![], max_bytes, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

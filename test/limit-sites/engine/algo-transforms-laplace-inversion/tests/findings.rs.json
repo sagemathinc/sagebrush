@@ -1,0 +1,27 @@
+{
+ "engine/algo-transforms-laplace-inversion/tests/findings.rs :: limits_are_never_confirmed :: fn limits_are_never_confirmed() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/findings.rs :: limits_reached_like_a_logarithm :: fn limits_reached_like_a_logarithm() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/findings.rs :: limits_that_turn_round_at_the_last_s :: assert!(l.status == Status::ToleranceNotMet && l.evaluations == 40 && l.error > tol, \"{l:?}\"); // the limit is 0 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/findings.rs :: limits_that_turn_round_at_the_last_s :: fn limits_that_turn_round_at_the_last_s() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/tests/findings.rs :: slow_and_fast_constants_in_limits :: fn slow_and_fast_constants_in_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

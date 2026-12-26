@@ -1,0 +1,27 @@
+{
+ "engine/algo-transforms-laplace-inversion/src/gaver.rs ::  :: const MAX_N: usize = 30; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/gaver.rs :: run :: (1..=5).map(|j| 0.5f64.powi(j as i32 - 1) * d(j)).fold(0.0, f64::max).max(x.hi.abs() * 10f64.powf(-0.9 * (k + 1) as f64)) + r + f64::MIN_POSITIVE #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/gaver.rs :: run :: if !(4..=MAX_N).contains(&n) || n % 2 == 1 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/gaver.rs :: run :: let most = |r: std::ops::Range<usize>| r.map(|k| (k + 1) as f64 * v[k].hi.abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-laplace-inversion/src/gaver.rs :: stehfest_coefficients :: if n < 2 || n > MAX_N || n % 2 == 1 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

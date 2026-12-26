@@ -1,0 +1,187 @@
+{
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: a_ray_with_omega_0 :: assert_eq!(bad(1, |x| Ok((-x).exp())).status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: a_ray_with_omega_0 :: let bad = |limit, f: fn(f64) -> R| qawf(f, Ray::Above(0.0), 0.0, Trig::Cos, &FourierOptions { limit, ..fo(1e-12) }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: defaults_and_codes :: assert_eq!((PHASE_MAX, FOURIER_PHASE_MAX, LIMIT_MAX), (2f64.powi(60), 2f64.powi(50), 2147483647)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: defaults_and_codes :: assert_eq!((f.epsabs, f.limit, f.limlst), (1.49e-8, 50, 50)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: defaults_and_codes :: assert_eq!((std().epsabs, std().epsrel, std().limit), (1.49e-8, 1.49e-8, 50)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: defaults_and_codes :: let all = [Status::Converged, Status::Limit, Status::Roundoff, Status::BadIntegrand, Status::NoConvergence, Status::Divergent, Status::BadCycle]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: assert_eq!([o(0.0, 1.0, 1.0, &bad), c(0.0, 1.0, 0.5, &bad), s(0.0, 1.0, 0.0, 0.0, &bad), r(0.0, 1.0, 1.0, limit, 50)], [Err(Error::BadLimit); 4]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: assert_eq!([o(0.0, 1.0, 1.0, &tol(1.0, 1.0, 1)), c(0.0, 1.0, 0.5, &tol(1.0, 1.0, LIMIT_MAX)), s(0.0, 1.0, 0.0, 0.0, &tol(1.0, 1.0, 1))], [Ok(()), Ok(()), Err(Error::BadLimit)]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: assert_eq!([o(0.0, 1.0, nan, &ok), o(0.0, 1.0, inf, &ok), o(-2.0, 1.0, PHASE_MAX, &ok), o(0.0, 0.0, inf, &ok)], [Err(Error::Omega); 4]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: assert_eq!([r(0.0, 1.0, 1.0, 50, 2), r(0.0, 1.0, 1.0, 50, LIMIT_MAX + 1), r(0.0, 1.0, 1.0, 50, 3)], [Err(Error::BadLimit), Err(Error::BadLimit), Ok(())]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: assert_eq!(o(-1.0, 1.0, PHASE_MAX, &ok), Ok(())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: for limit in [0, LIMIT_MAX + 1] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: let bad = tol(1.0, 1.0, limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: errors :: let r = |a, w, e, limit, limlst| qawf(f, Ray::Above(a), w, Trig::Cos, &FourierOptions { epsabs: e, limit, limlst }, &never).map(|_| ()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: hidden_peaks :: assert_eq!((r.status, r.last(), r.neval), (Status::Limit, 5, 8 * 15)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: hidden_peaks :: assert_eq!((r.status, r.last(), r.neval), (Status::Limit, 9, 16 * 15)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: limits_of_the_rules :: fn limits_of_the_rules() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: overflow :: assert!(r.value.is_nan() && r.abserr == f64::INFINITY && r.status == Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: overflow :: let r = qawf(|x| R::Ok(x), Ray::Above(0.0), 7e-157, Trig::Cos, &FourierOptions { limit: 1, limlst: 3, ..fo(1.0) }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: paths :: for (limit, status) in [(30, Status::Limit), (40, Status::Roundoff), (100, Status::Roundoff)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: paths :: let r = run(&mut f, 0.0, 1.0, &tol(1e-300, 0.0, limit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: slatec :: assert_eq!(qawc(f0c, -1.0, 1.0, 0.5, &Options { limit: 1, ..rel }, &never).unwrap().status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: slatec :: assert_eq!(qawf(f0f, Ray::Above(0.0), 8.0, Trig::Sin, &FourierOptions { limlst: 3, ..o }, &never).unwrap().status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: slatec :: assert_eq!(qawo(f0o, 0.0, PI, 1.0, Trig::Sin, &Options { limit: 1, ..rel }, &never).unwrap().status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: slatec :: assert_eq!(qaws(f0s, 0.0, 1.0, -0.5, -0.5, Log::None, &Options { limit: 2, ..rel }, &never).unwrap().status, Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: slatec :: let o = FourierOptions { epsabs: 1e-3, limit: 200, limlst: 50 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: slatec :: let tiny = |limit| tol(f64::MIN_POSITIVE, 0.0, limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: stops :: last.set(u32::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: stops :: last.set(u32::MAX); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: stops :: let last = Cell::new(u32::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: stored_moments :: assert!([2.0, -2.0, 0.0, f64::NAN, f64::INFINITY, 2.0 * PHASE_MAX].iter().all(|p| trig_moments(*p).is_none())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: stored_moments :: assert!([7.5e306, f64::MAX].iter().all(|a| algebraic_moments(*a).is_none())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: stored_moments :: assert!(trig_moments(PHASE_MAX).is_some() && trig_moments(2f64.next_up()).is_some()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: sums_of_cycles :: assert!(r.value.abs() < 10.0 && r.status == Status::BadCycle && r.ierlst[0] == Status::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: sums_of_cycles :: let r = qawf(|x| R::Ok(if x < 1.5 { 1.0 } else { 0.0 }), Ray::Above(0.5), 1.0, Trig::Cos, &FourierOptions { limit: 1, ..fo(1e-8) }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: tol :: Options { epsabs, epsrel, limit } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/tests/behaviour.rs :: tol :: fn tol(epsabs: f64, epsrel: f64, limit: usize) -> Options { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,112 @@
+cumulative_simpson line ndarray float64 (5,) -1.2083333333 -1.1666666667 2.9375 5.4166666667 8.1666666667
+cumulative_simpson odd ndarray float64 (4,) -1.2083333333 -1.1666666667 2.9375 5.4166666667
+cumulative_simpson dx ndarray float64 (2, 5) -0.12083333333 -0.11666666667 0.29375 0.54166666667 0.81666666667 0.225 0.3 0.21666666667
+cumulative_simpson steps ndarray float64 (2, 5) -2.4166666667 -2.3333333333 5.875 10.833333333 16.333333333 -2.25 -3 -2.1666666667
+cumulative_simpson x ndarray float64 (2, 5) -1.0277777778 -0.9375 5.2194940476 6.3760416667 8.4385416667 1.3333333333 1.5 -0.83630952381
+cumulative_simpson each ndarray float64 (2, 5) -1.0277777778 -0.9375 5.2194940476 6.3760416667 8.4385416667 23.721422274 31.37804878 21.527371441
+cumulative_simpson axis ndarray float64 (5, 2) -1.0277777778 1.3333333333 -0.9375 1.5 5.2194940476 -0.83630952381 6.3760416667 0.30416666667
+cumulative_simpson each axis ndarray float64 (5, 2) -1.0277777778 23.721422274 -0.9375 31.37804878 5.2194940476 21.527371441 6.3760416667 44.341739257
+cumulative_simpson initial ndarray float64 (2, 6) 3 1.7916666667 1.8333333333 5.9375 8.4166666667 11.166666667 3 5.25
+cumulative_simpson initials ndarray float64 (2, 6) 1 -0.027777777778 0.0625 6.2194940476 7.3760416667 9.4385416667 2 3.3333333333
+cumulative_simpson complex ndarray complex128 (2, 6) (0,1) (-1.0277777778,2.3333333333) (-0.9375,2.5) (5.2194940476,0.16369047619) (6.3760416667,1.3041666667) (8.4385416667,571.30416667) (0,1) (1.3333333333,-0.027777777778)
+cumulative_simpson dx complex ndarray complex128 (5,) (-1.2083333333,-2.4166666667) (-1.1666666667,-2.3333333333) (2.9375,5.875) (5.4166666667,10.833333333) (8.1666666667,16.333333333)
+cumulative_simpson two ndarray float64 (2, 2) 1 -0.5 1 7
+cumulative_simpson one ndarray float64 (2, 0)
+cumulative_simpson ints ndarray float64 (3,) 1.4166666667 4.3333333333 10.166666667
+cumulative_simpson bools ndarray float64 (2,) 0.33333333333 0.66666666667
+cumulative_simpson float32 ndarray float32 (2, 5) -1.0278 -0.9375 5.2195 6.376 8.4385 1.3333 1.5 -0.83631
+cumulative_simpson float32 dx ndarray float64 (2, 5) -1.2083333333 -1.1666666667 2.9375 5.4166666667 8.1666666667 2.25 3 2.1666666667
+cumulative_simpson nan ndarray float64 (3,) nan nan nan
+cumulative_simpson inf ndarray float64 (3,) 1.5 4 inf
+cumulative_simpson nan x ndarray float64 (2,) nan nan
+cumulative_simpson empty ndarray float64 (0, 3)
+cumulative_simpson strided ndarray float64 (2, 2) 5.75 7 416.5 334
+cumulative_simpson 3-D ndarray float64 (2, 2, 4) 5.3333333333 10.333333333 17.333333333 26.333333333 42.666666667 60.666666667 82.666666667 108.66666667
+romb line float64 float64 () 21.333333333
+romb axis ndarray float64 (2,) 4096 5220
+romb steps ndarray float64 (3,) 21.333333333 402.66666667 1744
+romb broadcast ndarray float64 (2, 2) 4.6666666667 9.3333333333 14 18.666666667
+romb complex complex128 complex128 () (0.66666666667,1.3333333333)
+romb float32 float64 float64 () 4.3333333333
+romb nan float64 float64 () nan
+romb empty ndarray float64 (0,)
+Richardson Extrapolation Table for Romberg Integration
+======================================================
+  1.859141
+  1.753931   1.718861
+  1.727222   1.718319   1.718283
+  1.720519   1.718284   1.718282   1.718282
+======================================================
+*** Printing table only supported for integrals of a single data set.
+newton_cotes 1[0] ndarray float64 (2,) 0.5 0.5
+newton_cotes 1[1] float float64 () -0.083333333333
+newton_cotes 2[0] ndarray float64 (3,) 0.33333333333 1.3333333333 0.33333333333
+newton_cotes 2[1] float float64 () -0.011111111111
+newton_cotes 7[0] ndarray float64 (8,) 0.30422453704 1.4490162037 0.5359375 1.2108217593 1.2108217593 0.5359375 1.4490162037 0.30422453704
+newton_cotes 7[1] float float64 () -0.015785108025
+newton_cotes 14[0] ndarray float64 (15,) 0.25248259702 1.9892291257 -2.1563548587 9.7964847462 -18.535966479 35.337088562 -47.010102853 54.65427832
+newton_cotes 14[1] float float64 () -0.0029316430173
+newton_cotes np.int64(3)[0] ndarray float64 (4,) 0.375 1.125 1.125 0.375
+newton_cotes np.int64(3)[1] float float64 () -0.0375
+newton_cotes 4.0[0] ndarray float64 (5,) 0.31111111111 1.4222222222 0.53333333333 1.4222222222 0.31111111111
+newton_cotes 4.0[1] float float64 () -0.0084656084656
+newton_cotes (0, 1, 2)[0] ndarray float64 (3,) 0.33333333333 1.3333333333 0.33333333333
+newton_cotes (0, 1, 2)[1] float float64 () -0.011111111111
+newton_cotes range(0, 5)[0] ndarray float64 (5,) 0.31111111111 1.4222222222 0.53333333333 1.4222222222 0.31111111111
+newton_cotes range(0, 5)[1] float float64 () -0.0084656084656
+newton_cotes equal[0] ndarray float64 (4,) 0.375 1.125 1.125 0.375
+newton_cotes equal[1] float float64 () -0.0375
+newton_cotes at[0] ndarray float64 (4,) 0.21428571429 0.72 1.6457142857 0.42
+newton_cotes at[1] float64 float64 () -0.0375
+exact weights [True, True, True] True
+symmetric ndarray float64 (5,) 0.057142857143 1.0835978836 1.7185185185 1.0835978836 0.057142857143
+fixed_quad x^8[0] float64 float64 () 0.11108843537
+fixed_quad x^8[1] NoneType object ()
+fixed_quad cos[0] float64 float64 () 1
+fixed_quad cos[1] NoneType object ()
+fixed_quad args[0] float64 float64 () 1.5
+fixed_quad args[1] NoneType object ()
+fixed_quad rows[0] ndarray float64 (2, 2) 1.5 2.3333333333 4.6707742705 0.69314718056
+fixed_quad rows[1] NoneType object ()
+fixed_quad list[0] ndarray float64 (2,) 0.5 1.5
+fixed_quad list[1] NoneType object ()
+fixed_quad number[0] float64 float64 () 6
+fixed_quad number[1] NoneType object ()
+fixed_quad one value[0] ndarray float64 (2,) 1 1
+fixed_quad one value[1] NoneType object ()
+fixed_quad complex[0] complex128 complex128 () (0.84147098481,0.45969769413)
+fixed_quad complex[1] NoneType object ()
+fixed_quad path[0] complex128 complex128 () (0,-0.33333333333)
+fixed_quad path[1] NoneType object ()
+fixed_quad float32[0] float32 float32 () 1.8874
+fixed_quad float32[1] NoneType object ()
+fixed_quad back[0] float64 float64 () -6.3890560967
+fixed_quad back[1] NoneType object ()
+fixed_quad nothing[0] float64 float64 () 0
+fixed_quad nothing[1] NoneType object ()
+fixed_quad bools[0] float64 float64 () 0.64222222222
+fixed_quad bools[1] NoneType object ()
+fixed_quad nan[0] float64 float64 () nan
+fixed_quad nan[1] NoneType object ()
+fixed_quad 200[0] float64 float64 () 19.717657482
+fixed_quad 200[1] NoneType object ()
+fixed_quad arrays[0] ndarray float64 (1,) 1.7182818285
+fixed_quad arrays[1] NoneType object ()
+size ValueError Number of samples must be one plus a non-negative power of 2.
+axis IndexError tuple index out of range
+shapes ValueError operands could not be broadcast together with shapes (2,) (3,)
+descending ValueError Input x must be strictly increasing.
+x ValueError If given, shape of `x` must be the same as `y` or 1-D with the same length as `y` along `axis`.
+dx ValueError If provided, `dx` must either be a scalar or have the same shape as `y` but with only 1 point along `axis`.
+initial ValueError If provided, `initial` must either be a scalar or have the same shape as `y` but with only 1 point along `axis`.
+axis ValueError `axis=1` is not valid for `y` with `y.ndim=1`.
+none ValueError At least one point is required along `axis`.
+ends ValueError The sample positions must start at 0 and end at N
+order ValueError The sample positions must start at 0 and end at N
+n ValueError n must be a positive integer.
+infinite ValueError Gaussian quadrature is only available for finite limits.
+values ValueError operands could not be broadcast together with shapes (5,) (4,)
+200.0 True [4.25e+307, 8.5e+307] 0.0
+overflow OverflowError math range error
+twice LinAlgError Singular matrix
+refused after the start: 0

@@ -1,0 +1,57 @@
+{
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs ::  :: use crate::{Error, Fourier, FourierOptions, Integral, Options, Status, FOURIER_PHASE_MAX}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: first_cycle :: fn first_cycle<E>(f: &mut impl FnMut(f64) -> Result<f64, E>, omega: f64, sine: bool, a: f64, end: f64, epsabs: f64, limit: usize, cancel: &dyn Fn() -> bool) -> Result<Integral, Error<E>> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: first_cycle :: let o = Options { epsabs: epsabs / (cuts.len() - 1) as f64, epsrel: 0.0, limit }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: first_cycle(f, omega, sine, c1, c2, eps, o.limit, cancel)? #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: if !(omega * f64::max(a.abs(), (a + cycle).abs()) <= FOURIER_PHASE_MAX) || !(a + cycle > a && (a + cycle).is_finite()) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: if !c2.is_finite() || !(omega * f64::max(c1.abs(), c2.abs()) <= crate::PHASE_MAX) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: let q = qagi(f, Range::Above(a), &Options { epsabs: o.epsabs, epsrel: 0.0, limit: o.limit }, cancel).map_err(|e| match e { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: qawo(f, &mut rule, c1, c2, &Options { epsabs: eps * fact, epsrel: 0.0, limit: o.limit }, cancel)? #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: quad_adaptive_gk::Error::BadLimit => Error::BadLimit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: quad_adaptive_gk::Status::Limit => Status::Limit, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-oscillatory-weighted/src/fourier.rs :: qawf :: r.status = Status::Limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

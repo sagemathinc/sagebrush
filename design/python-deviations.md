@@ -479,6 +479,8 @@ come from rational or high-precision arithmetic.
 | `s.jv(.5, 22.)` | `-0.0015056923282148668` | `-0.0015056923282148616` | The true value is `-0.00150569232821486151...` |
 | `s.jv(80.5, 0.01)` | `0.0` | `9.094633182301687e-306` | The true value is `9.09463318230167...e-306`, a normal double |
 | `s.roots_gegenbauer(3, 175)[1][0]` | `0.022441663715148524` | `0.022441663715153954` | Relative error 9e-16 against 2.4e-13 |
+| `s.roots_gegenbauer(20, -.5 + 2e-14)[1][1]` | `0.4225958869737275` | `0.8451917739472992` | The true value is `0.84519177394729924...` |
+| `s.roots_legendre(1000)[1][0]` | `7.413338282814252e-06` | `7.413338416432072e-06` | The true value is `7.4133384164320...e-06`; in SciPy the weights beside the ends lose digits as the rule grows |
 | `d.pdist([[0]*6, [1]*6], d.hamming)` | `[0.9999999999999999]` | `[1.0]` | All 6 entries differ; SciPy's own `'hamming'` gives `[1.0]` |
 | `d.cdist([[0, 1]], [[1, 1]], d.hamming, w=[1, 1])` | `AttributeError` | `[[0.5]]` | SciPy's value for `w=np.array([1, 1])` |
 | `KDTree([[0], [1]]).query_ball_point([[0], [1]], [[0, 1]])` | `ValueError` | `[[0], [0, 1]]` | SciPy's value for the radii as an array |

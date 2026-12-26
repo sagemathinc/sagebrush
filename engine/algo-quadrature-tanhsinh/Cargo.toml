@@ -1,0 +1,22 @@
+[package]
+name = "sagebrush-algos-quadrature-tanhsinh"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Integrals and series with the calls of scipy.integrate.tanhsinh and nsum"
+
+[lib]
+name = "quad_tanhsinh"
+
+# (src/dequad/dd.rs names it; off, as in the pack it comes from)
+[features]
+default = []
+std = []
+
+[dev-dependencies]
+quad_check = { path = "../algo-quadrature-tanhsinh-check", package = "sagebrush-algos-quadrature-tanhsinh-check" }
+sagebrush-ball = { path = "../ball" }
+
+[lints]
+workspace = true

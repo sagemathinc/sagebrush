@@ -1,0 +1,17 @@
+{
+ "engine/algo-orthogonal-golub-welsch/src/weights.rs ::  :: use crate::{fill, Error, Stop, Weight, MAX_JACOBI, MAX_PARAMETER}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/weights.rs :: class :: Weight::Jacobi { s, t } => Class::Jacobi(up_to(MAX_JACOBI, s, -1.0)?, up_to(MAX_JACOBI, t, -1.0)?), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-golub-welsch/src/weights.rs :: class :: let over = |x: f64, end: f64| up_to(MAX_PARAMETER, x, end); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

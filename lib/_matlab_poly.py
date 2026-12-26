@@ -630,6 +630,25 @@ def _spacing(x):
     return _farr(x).reshape(-1).tolist()[0] if _isnumlike(x) and _m._arr(x).dtype.kind == "c" else _scalar(x)
 
 
+def _along_dim(f, x, y, d, dim, keep):
+    """trapz or cumtrapz (`keep`: the size stays) of an array of more than two dimensions: f of the matrix whose columns are
+    its lines along dim"""
+    if dim is None:
+        dim = _m._default_dim(d)
+    elif dim < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
+    a, x = _m._arr(y), 1.0 if x is None else x
+    if dim > a.ndim:
+        q = _m._arr(f(x, _m._contig(a).reshape((1, -1)), 3.0)).reshape(a.shape)
+    else:
+        k = a.ndim - dim
+        moved = _m._contig(np.moveaxis(a, k, -1))
+        n, lines = moved.shape[-1], moved.shape[:-1]
+        q = _m._arr(f(x, moved.reshape((_math.prod(lines), n)), 1.0)).reshape(lines + (n if keep else 1,))
+        q = _m._contig(np.moveaxis(q, -1, k))
+    return _finish(q, "single") if q.dtype.name in ("float32", "complex64") else _box(q)
+
+
 @_bs("trapz")
 def trapz_n(*args):
     """trapz(Y), trapz(X, Y), trapz(Y, dim), trapz(X, Y, dim): the trapezoidal rule along dim
@@ -643,7 +662,7 @@ def trapz_n(*args):
     x, y = (None, args[0]) if len(args) == 1 else (args[0], args[1])
     d = _dims(y)
     if len(d) > 2:
-        raise _err("trapz: Sagebrush integrates arrays of at most 2 dimensions.")
+        return _along_dim(trapz_n, x, y, d, dim, False)
     if dim is None:
         dim = _m._default_dim(d)
     elif dim < 1:

@@ -1171,7 +1171,7 @@ test("ode45, ode23, odeset, odeget and deval: the pages' published examples, eve
   ]);
 });
 
-test("integral2 and integral3 reproduce their published examples by the iterated method, and refuse the tiled one", () => {
+test("integral2 and integral3 reproduce their published examples by the iterated method, and the tiled one where it is asked for", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "fun = @(x,y) 1./(sqrt(x+y).*(1+x+y).^2); fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x));",
@@ -1180,33 +1180,33 @@ test("integral2 and integral3 reproduce their published examples by the iterated
     "fprintf('%.4f\\n', integral2(@(x,y) log(x^2+y^2),0,2,0,2,Vectorized=false));",
     "fprintf('%.4f\\n', integral3(@(x,y,z) y.*sin(x)+z.*cos(x),0,pi,0,1,-1,1));",
     "fprintf('%.4f\\n', integral3(@(x,y,z) x.*cos(y)+x.^2.*cos(z),-1,1,@(x)-sqrt(1-x.^2),@(x) sqrt(1-x.^2),@(x,y)-sqrt(1-x.^2-y.^2),@(x,y) sqrt(1-x.^2-y.^2)));",
-    "try, integral2(@(x,y) x.*y,0,1,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
+    "fprintf('%.4f\\n', integral2(fun,0,1,0,@(x) 1 - x,Method=\"tiled\"));",
+    "try, integral2(@(x,y) x.*y,0,Inf,0,1,Method=\"tiled\"), catch e, disp(e.message), end",
     "try, integral2(@(x,y) x.*y,0,1,0,1,Waypoints={0.5, 0.5}), catch e, disp(e.message), end",
     "try, integral2(@(x,y) 1,0,1,0,1), catch e, disp(e.message), end",
     "try, integral3(@(x,y,z) x,0,1,0,1,0,1,'Bogus',1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "0.2854", "0.2854", "1.666666666666667e+03", "2.6010", "2.0000", "0.7796",
-    "integral2: the \"tiled\" method is not supported in Sagebrush; use \"iterated\" (which \"auto\" uses).",
+    "0.2854", "0.2854", "1.666666666666667e+03", "2.6010", "2.0000", "0.7796", "0.2854",
+    "integral2: the \"tiled\" method needs finite limits; use \"iterated\".",
     "integral2: Waypoints are not supported in Sagebrush.",
     "integral2: the integrand and limit functions must return arrays the size of their inputs; use array operators (.*, ./, .^) or set Vectorized to false.",
     "integral3: unknown option 'Bogus'.",
   ]);
 });
 
-test("integral2 and integral3 refuse complex integrands and limits, and a Method that is not text, before integrating", () => {
+test("integral2 and integral3 take complex integrands, and refuse complex limits and a Method that is not text", () => {
   const out = require("node:child_process").execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
-    "try, integral2(@(x,y) (1+2i)*ones(size(x)), 0, 1, 0, 1), catch e, disp(e.message), end",
-    "try, integral3(@(x,y,z) (1+2i)*ones(size(x)), 0, 1, 0, 1, 0, 1), catch e, disp(e.message), end",
-    "try, integral2(@(x,y) (1+2i), 0, 1, 0, 1, 'Vectorized', false), catch e, disp(e.message), end",
-    "try, integral3(@(x,y,z) (1+2i), 0, 1, 0, 1, 0, 1, 'Vectorized', false), catch e, disp(e.message), end",
+    "p = @(q) fprintf('%.10g %.10g\\n', real(q), imag(q));",
+    "p(integral2(@(x,y) (1+2i)*x, 0, 1, 0, 2)); p(integral2(@(x,y) (1+2i)*x, 0, 1, 0, 2, 'Method', 'tiled'));",
+    "p(integral3(@(x,y,z) (1+2i)*z, 0, 1, 0, 1, 0, 2, 'Method', 'tiled'));",
+    "p(integral2(@(x,y) (1+2i), 0, 1, 0, 1, 'Method', 'tiled', 'Vectorized', false));",
     "try, integral2(@(x,y) x.*y, 0, 1, @(x) 1i*x, 1), catch e, disp(e.message), end",
     "try, integral2(@(x,y) x.*y, 0, 1, 0, 1, 'Method', 17), catch e, disp(e.message), end",
     "try, integral3(@(x,y,z) x, 0, 1, 0, 1, 0, 1, 'Method', 17), catch e, disp(e.message), end",
     "fprintf('%.15g %.15g\\n', integral2(@(x,y) x.*y, 0, 1, 0, @(x) x), integral3(@(x,y,z) x + y + z, 0, 1, 0, 1, 0, 1, 'Method', 'iterated'));",
   ].join("\n")], { encoding: "utf8" });
-  const no = (s: string) => s + ": complex integrands and limits are not supported in Sagebrush.";
-  assert.deepEqual(out.trim().split("\n"), [no("integral2"), no("integral3"), no("integral2"), no("integral3"), no("integral2"),
+  assert.deepEqual(out.trim().split("\n"), ["1 2", "1 2", "2 4", "1 2", "integral2: complex limits are not supported in Sagebrush.",
     'integral2: Method must be "auto", "tiled" or "iterated".', 'integral3: Method must be "auto", "tiled" or "iterated".', "0.125 1.5"]);
 });
 

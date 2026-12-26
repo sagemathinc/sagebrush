@@ -1,0 +1,17 @@
+{
+ "engine/algo-cubature-cubature/tests/memory.rs :: max_bytes_holds_for_the_starting_regions :: fn max_bytes_holds_for_the_starting_regions() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/memory.rs :: max_bytes_holds_for_the_starting_regions :: let control = Control { max_evals: u64::MAX, max_bytes: 1 << 20, ..Control::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-cubature-cubature/tests/memory.rs :: max_bytes_holds_for_the_starting_regions :: let o = SimplexOptions { control: Control { max_bytes: 10_000, ..control }, s: 1 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

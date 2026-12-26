@@ -329,6 +329,11 @@ def leggauss(deg):
     ideg = pu._as_int(deg, "deg")
     if ideg <= 0:
         raise ValueError("deg must be a positive integer")
+    try:
+        from _packs.orthogonal_gauss_legendre import rule
+        return rule(ideg)
+    except (ImportError, RuntimeError):
+        pass  # (where the kernels' files aren't there: NumPy's way)
 
     # first approximation of roots. We use the fact that the companion
     # matrix is symmetric in this case in order to obtain better zeros.

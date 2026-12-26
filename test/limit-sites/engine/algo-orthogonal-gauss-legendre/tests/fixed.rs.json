@@ -1,0 +1,27 @@
+{
+ "engine/algo-orthogonal-gauss-legendre/tests/fixed.rs ::  :: use quad_gauss_legendre::{rule, Error, Node, Rule, BLOCK, MAX_N}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/fixed.rs :: constants_and_messages :: assert_eq!((MAX_N, BLOCK), (4_503_599_627_370_495, 4096)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/fixed.rs :: stop_in_numbers :: assert_eq!(rule(10_000, u64::MAX, &mut || true).unwrap_err(), Error::Cancelled); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/fixed.rs :: stop_in_numbers :: r.table(1, 10_000, true, u64::MAX, &mut count).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-orthogonal-gauss-legendre/tests/fixed.rs :: stop_in_numbers :: rule(10_000, u64::MAX, &mut count).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

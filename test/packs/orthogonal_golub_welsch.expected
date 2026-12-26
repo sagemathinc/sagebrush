@@ -1,0 +1,104 @@
+roots_legendre (99,) float64 float64 (99,) True -9.99707944e-01 -4.83959491e-01 9.99707944e-01 7.495e-04 2.763e-02 7.495e-04 ('float', '2.000000e+00')
+roots_sh_legendre (99,) float64 float64 (99,) True 1.46028024e-04 2.58020254e-01 9.99853972e-01 3.747e-04 1.381e-02 3.747e-04 ('float', '1.000000e+00')
+roots_hermite (99,) float64 float64 (99,) True -1.33344618e+01 -3.60275836e+00 1.33344618e+01 4.061e-78 5.312e-07 4.061e-78 ('float64', '1.772454e+00')
+roots_hermitenorm (99,) float64 float64 (99,) True -1.88577768e+01 -5.09506973e+00 1.88577768e+01 5.744e-78 7.513e-07 5.744e-78 ('float64', '2.506628e+00')
+roots_jacobi (99, 0.3, 1.7) float64 float64 (99,) True -9.98882183e-01 -4.70029668e-01 9.99596750e-01 1.850e-08 1.053e-02 2.740e-04 ('float64', '1.848414e+00')
+roots_gegenbauer (99, 1.25) float64 float64 (99,) True -9.99393733e-01 -4.80662315e-01 9.99393733e-01 7.172e-06 2.257e-02 7.172e-06 ('float64', '1.437768e+00')
+roots_sh_jacobi (99, 2.5, 1.25) float64 float64 (99,) True 1.92364005e-04 2.56256795e-01 9.99568451e-01 5.064e-05 6.723e-03 4.197e-08 ('float64', '3.090124e-01')
+roots_laguerre (99,) float64 float64 (99,) True 1.45307337e-02 2.89525372e+01 3.71076545e+02 3.675e-02 4.694e-13 1.610e-160 ('float64', '1.000000e+00')
+roots_genlaguerre (99, 0.5) float64 float64 (99,) True 2.47362841e-02 2.93161679e+01 3.72052752e+02 7.591e-03 1.776e-12 1.171e-159 ('float64', '8.862269e-01')
+leggauss (99,) float64 float64 (99,) True -9.99707944e-01 -4.83959491e-01 9.99707944e-01 7.495e-04 2.763e-02 7.495e-04
+laggauss (99,) float64 float64 (99,) True 1.45307337e-02 2.89525372e+01 3.71076545e+02 3.675e-02 4.694e-13 1.610e-160
+hermgauss (99,) float64 float64 (99,) True -1.33344618e+01 -3.60275836e+00 1.33344618e+01 4.061e-78 5.312e-07 4.061e-78
+hermegauss (99,) float64 float64 (99,) True -1.88577768e+01 -5.09506973e+00 1.88577768e+01 5.744e-78 7.513e-07 5.744e-78
+roots_legendre (150,) float64 float64 (150,) True -9.99872340e-01 -4.89415147e-01 9.99872340e-01 3.276e-04 1.820e-02 3.276e-04 ('float', '2.000000e+00')
+roots_sh_legendre (150,) float64 float64 (150,) True 6.38297771e-05 2.55292427e-01 9.99936170e-01 1.638e-04 9.102e-03 1.638e-04 ('float', '1.000000e+00')
+roots_hermite (150,) float64 float64 (150,) True -1.66295095e+01 -4.48693998e+00 1.66295095e+01 4.994e-121 3.384e-10 4.994e-121 ('float64', '1.772454e+00')
+roots_hermitenorm (150,) float64 float64 (150,) True -2.35176778e+01 -6.34549137e+00 2.35176778e+01 7.063e-121 4.785e-10 7.063e-121 ('float64', '2.506628e+00')
+roots_jacobi (150, 0.3, 1.7) float64 float64 (150,) True -9.99508053e-01 -4.80160860e-01 9.99822548e-01 2.018e-09 6.729e-03 9.429e-05 ('float64', '1.848414e+00')
+roots_gegenbauer (150, 1.25) float64 float64 (150,) True -9.99733643e-01 -4.87208107e-01 9.99733643e-01 1.701e-06 1.480e-02 1.701e-06 ('float64', '1.437768e+00')
+roots_sh_jacobi (150, 2.5, 1.25) float64 float64 (150,) True 8.45103402e-05 2.54138711e-01 9.99810398e-01 1.811e-05 4.451e-03 6.597e-09 ('float64', '3.090124e-01')
+roots_laguerre (150,) float64 float64 (150,) True 9.60665463e-03 4.32676013e+01 5.70989411e+02 2.442e-02 2.830e-19 2.810e-247 ('float64', '1.000000e+00')
+roots_genlaguerre (150, 0.5) float64 float64 (150,) True 1.63676287e-02 4.36292969e+01 5.71971469e+02 4.120e-03 1.307e-18 2.519e-246 ('float64', '8.862269e-01')
+leggauss (150,) float64 float64 (150,) True -9.99872340e-01 -4.89415147e-01 9.99872340e-01 3.276e-04 1.820e-02 3.276e-04
+laggauss (150,) float64 float64 (150,) True 9.60665463e-03 4.32676013e+01 5.70989411e+02 2.442e-02 2.830e-19 2.810e-247
+hermgauss (150,) float64 float64 (150,) True -1.66295095e+01 -4.48693998e+00 1.66295095e+01 4.994e-121 3.384e-10 4.994e-121
+hermegauss (150,) float64 float64 (150,) True -2.35176778e+01 -6.34549137e+00 2.35176778e+01 7.063e-121 4.785e-10 7.063e-121
+roots_legendre (700,) float64 float64 (700,) True -9.99994107e-01 -4.99028574e-01 9.99994107e-01 1.512e-05 3.886e-03 1.512e-05 ('float', '2.000000e+00')
+roots_sh_legendre (700,) float64 float64 (700,) True 2.94639105e-06 2.50485713e-01 9.99997054e-01 7.561e-06 1.943e-03 7.561e-06 ('float', '1.000000e+00')
+roots_hermite (700,) float64 float64 (700,) True -3.68743367e+01 -9.89463022e+00 3.68743367e+01 0.000e+00 2.634e-44 0.000e+00 ('float64', '1.772454e+00')
+roots_hermitenorm (700,) float64 float64 (700,) True -5.21481871e+01 -1.39931202e+01 5.21481871e+01 0.000e+00 3.725e-44 0.000e+00 ('float64', '2.506628e+00')
+roots_jacobi (700, 0.3, 1.7) float64 float64 (700,) True -9.99977053e-01 -4.97025666e-01 9.99991723e-01 5.136e-13 1.364e-03 1.754e-06 ('float64', '1.848414e+00')
+roots_gegenbauer (700, 1.25) float64 float64 (700,) True -9.99987608e-01 -4.98544534e-01 9.99987608e-01 7.926e-09 3.134e-03 7.926e-09 ('float64', '1.437768e+00')
+roots_sh_jacobi (700, 2.5, 1.25) float64 float64 (700,) True 3.93152351e-06 2.50242764e-01 9.99991179e-01 3.914e-07 9.575e-04 6.632e-12 ('float64', '3.090124e-01')
+over 1000 nodes (1100, True) float64 float64 (1100,) True -9.99997612e-01 -5.00205954e-01 9.99997612e-01 6.127e-06 2.472e-03 6.127e-06 ('float', '2.000000e+00')
+over 1000 nodes (1100,) float64 float64 (1100,) True -4.63997121e+01 -1.24350266e+01 4.63997121e+01 0.000e+00 4.861e-69 0.000e+00
+no mu (120, 2, 1) float64 float64 (120,) True -9.99506794e-01 -4.86921687e-01 9.99114095e-01 1.633e-06 2.552e-02 1.827e-09
+n (np.int64(130), 0.5) float64 float64 (130,) True 1.88713290e-02 3.74318598e+01 4.93440519e+02 5.088e-03 5.914e-16 2.839e-212
+n (array(130), 0.5) float64 float64 (130,) True 1.88713290e-02 3.74318598e+01 4.93440519e+02 5.088e-03 5.914e-16 2.839e-212
+n (130.0, 0.5) float64 float64 (130,) True 1.88713290e-02 3.74318598e+01 4.93440519e+02 5.088e-03 5.914e-16 2.839e-212
+n (130.5, 0.5) ValueError n must be a positive integer.
+n (0, 0.5) ValueError n must be a positive integer.
+n ([130], 0.5) TypeError int() argument must be a string, a bytes-like object or a real number, not 'list'
+n ('a', 0.5) ValueError invalid literal for int() with base 10: 'a'
+n (None, 0.5) TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+alpha (120, np.int8(2), True) float64 float64 (120,) True 5.42712378e-02 3.62987532e+01 4.57163899e+02 1.990e-04 4.047e-13 1.480e-192 ('float32', '2.000000e+00')
+alpha (120, np.int8(2), 0.25, True) float64 float64 (120,) True -9.99738604e-01 -4.92488142e-01 9.99108639e-01 2.972e-04 4.227e-02 1.107e-09 ('float64', '2.081621e+00')
+alpha (120, np.int64(3), True) float64 float64 (120,) True 8.34215108e-02 3.70264118e+01 4.59113223e+02 4.921e-05 7.597e-12 9.771e-191 ('float64', '6.000000e+00')
+alpha (120, np.int64(3), 0.25, True) float64 float64 (120,) True -9.99740718e-01 -4.96203824e-01 9.98635589e-01 5.883e-04 6.303e-02 4.550e-12 ('float64', '2.938759e+00')
+alpha (120, array(0.5), True) float64 float64 (120,) True 2.04342079e-02 3.52092529e+01 4.54232518e+02 5.724e-03 5.347e-15 2.824e-195 ('float64', '8.862269e-01')
+alpha (120, array(0.5), 0.25, True) float64 float64 (120,) True -9.99735367e-01 -4.86808388e-01 9.99662269e-01 1.067e-04 2.343e-02 1.476e-05 ('float64', '1.679908e+00')
+alpha (120, nan, True) ValueError array must not contain infs or NaNs
+alpha (120, nan, 0.25, True) ValueError array must not contain infs or NaNs
+alpha (120, inf, True) ValueError array must not contain infs or NaNs
+alpha (120, inf, 0.25, True) ValueError array must not contain infs or NaNs
+alpha (120, -2.0, True) ValueError alpha must be greater than -1.
+alpha (120, -2.0, 0.25, True) ValueError alpha and beta must be greater than -1.
+alpha (120, 'a', True) TypeError '<' not supported between instances of 'str' and 'int'
+alpha (120, 'a', 0.25, True) TypeError '<=' not supported between instances of 'str' and 'int'
+single precision (120, np.float32(0.7)) float64 float64 (120,) True 2.42232326e-02 3.53543817e+01 4.54623886e+02 3.241e-03 9.472e-15 6.498e-195 ('float32', '9.086387e-01')
+large parameters (5, 600, 700.0) float64 float64 (5,) True -2.54328626e-03 3.90238383e-02 1.54890929e-01 3.572e-02 7.114e-01 3.842e-02 ('float64', '3.255325e+00')
+deg (150.0,) TypeError deg must be an integer, received 150.0
+fixed_quad ['0.841470984808', '-1.750768470173', '0.141120012778'] [0.5, 0.25]
+fixed_quad ['0.841470984808', '-1.750768411634', '0.141120008060'] [0.5, 0.25]
+fixed_quad float32 None
+fixed_quad complex128 None
+fixed_quad (<built-in function abs>, 0, inf, (), 5) ValueError Gaussian quadrature is only available for finite limits.
+fixed_quad (<built-in function abs>, 0, 1, (), 0) ValueError n must be a positive integer.
+fixed_quad (<built-in function abs>, 0, 1, (), 2.5) ValueError n must be a positive integer.
+Sagebrush only
+near -1 3 True
+near -1/2 20 True
+end weights 130 True
+end weights 1000 True
+end weights 1000 True
+NaN there 120 True
+NaN there 400 True
+NaN there 400 True
+NaN there 400 True
+NaN there 400 True
+inf there 60 True
+Lobatto 5 True
+Radau 2 True
+Radau 2 True
+recurrence 3 True
+recurrence 3 True
+Pollaczek 2 True
+logarithms 124 True -1360.4423755233 0.5723649429
+no nodes ValueError too few nodes for this rule
+n TypeError 'float' object cannot be interpreted as an integer
+parameter ValueError a parameter of the weight is out of range
+parameter NotImplementedError a jacobi rule with a parameter above 1e+10: its nodes or its total mass can't be computed to a double's digits
+inside ValueError a prescribed node must be outside the interval of the measure or at its end, and the two in ascending order
+three ends ValueError at most two nodes can be prescribed
+lengths ValueError a and b must have the same length
+two axes ValueError a and b must be one-dimensional
+NaN ValueError an input isn't finite (index 2)
+negative ValueError b[2] must be positive
+too close LinAlgError nodes 0 and 1 are too close to be told apart
+too wide LinAlgError the coefficients span too wide a range (index 1)
+small False
+without [120, 5, 160, 160]
+ImportError
+ImportError
+memory: refused after the start 0

@@ -1,6 +1,7 @@
 """scipy.integrate for Sagebrush: ordinary differential equations (odeint,
 solve_ivp with RK45, RK23, DOP853, Radau and BDF), integrals of functions (quad, dblquad,
-nquad, tplquad) and of samples (trapezoid, cumulative_trapezoid, simpson).
+nquad, tplquad, cubature, tanhsinh, fixed_quad) and of samples (trapezoid, simpson and their cumulative forms, romb), sums
+of series (nsum), and rules (newton_cotes, lebedev_rule).
 
 Where things come from:
 - solve_ivp and its explicit Runge-Kutta solvers follow SciPy's
@@ -22,7 +23,10 @@ Where things come from:
   code does: 21- and 15-point Gauss-Kronrod rules, the epsilon algorithm,
   and QUADPACK's error estimates. Breakpoints and weights follow SciPy
   1.18.1's __quadpack.c (BSD-3-Clause, see _quadpack.py and NOTICE.md).
+- fixed_quad applies scipy.special.roots_legendre's rule.
 - simpson and the trapezoid rules follow SciPy's formulas.
+- tanhsinh, nsum, cubature, cumulative_simpson, romb, newton_cotes and lebedev_rule are Sagebrush's own, with SciPy's
+  arguments and results: compiled kernels, called through lib/_packs.
 
 Options that are not implemented raise NotImplementedError; none is ignored.
 (Under CPython, use SciPy itself.)"""
@@ -30,7 +34,7 @@ import cmath
 import math
 import warnings
 from bisect import bisect_left, bisect_right
-from operator import index as _odeint_index
+from operator import index as _index
 
 import numpy as np
 import _numpy
@@ -39,7 +43,8 @@ from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 
 __all__ = ["odeint", "ODEintWarning", "solve_ivp", "OdeSolution", "OdeSolver", "DenseOutput",
            "RK23", "RK45", "DOP853", "Radau", "BDF", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
-           "trapezoid", "cumulative_trapezoid", "simpson", "ode", "complex_ode"]
+           "trapezoid", "cumulative_trapezoid", "simpson", "ode", "complex_ode", "fixed_quad", "cubature", "tanhsinh",
+           "nsum", "cumulative_simpson", "romb", "newton_cotes", "lebedev_rule"]
 
 _EPS = 2.220446049250313e-16
 _TINY = 2.2250738585072014e-308
@@ -2259,7 +2264,7 @@ def _odeint_c_int(value, wrap=True):
     # SciPy 1.18.1's wrapper reads its integer options as a C long, an
     # OverflowError past it, and keeps the solver's options in C ints, their
     # low 32 bits (observed: mxstep=2**31 fails, mxstep=2**40 is the default).
-    value = _odeint_index(value)
+    value = _index(value)
     if not -2**63 <= value < 2**63:
         raise OverflowError("Python int too large to convert to C long")
     return (value + 2**31) % 2**32 - 2**31 if wrap else value
@@ -2457,12 +2462,13 @@ def _qk_err(abserr, resabs, resasc):
     return abserr
 
 
-def _qk21(f, a, b):
+def _qk21(f, a, b, seen=None):
     """QUADPACK's dqk21: (result, abserr, resabs, resasc)."""
-    return _qk(f, a, b, _XGK21, _WGK21, _WG10)
+    return _qk(f, a, b, _XGK21, _WGK21, _WG10, seen)
 
 
-def _qk(f, a, b, xgk, wgk, wg):
+def _qk(f, a, b, xgk, wgk, wg, seen=None):
+    # seen: a list that gets the first and the last place of f, and f's values, for quad's kernel
     # dqk21 and dqk15w visit Gauss nodes first. Only the latter includes
     # the centre in the Gauss sum.
     n = len(xgk) - 1
@@ -2494,6 +2500,8 @@ def _qk(f, a, b, xgk, wgk, wg):
         fsum = f1 + f2
         resk += wgk[jtwm1] * fsum
         resabs += wgk[jtwm1] * (abs(f1) + abs(f2))
+    if seen is not None:
+        seen.append((centr, centr + absc, fc, fv1, fv2))
     reskh = resk * 0.5
     resasc = wgk[n] * abs(fc - reskh)
     for j in range(n):
@@ -2505,16 +2513,18 @@ def _qk(f, a, b, xgk, wgk, wg):
     return result, _qk_err(abserr, resabs, resasc), resabs, resasc
 
 
-def _qk15i(f, boun, inf, a, b):
+def _qk15i(f, boun, inf, a, b, seen=None):
     """QUADPACK's dqk15i: the 15-point rule on (a, b) within (0, 1), after
-    x = boun + dinf (1 - t)/t."""
+    x = boun + dinf (1 - t)/t.  seen: as _qk's, the values in the order of the calls."""
     dinf = min(1, inf)
     centr = 0.5 * (a + b)
     hlgth = 0.5 * (b - a)
     tabsc1 = boun + dinf * (1 - centr) / centr
     fval1 = f(tabsc1)
+    ys = [fval1]
     if inf == 2:
-        fval1 += f(-tabsc1)
+        ys.append(f(-tabsc1))
+        fval1 += ys[1]
     fc = (fval1 / centr) / centr
     resg = _WG7[7] * fc
     resk = _WGK15[7] * fc
@@ -2530,8 +2540,13 @@ def _qk15i(f, boun, inf, a, b):
         f1 = f(t1)
         f2 = f(t2)
         if inf == 2:
-            f1 += f(-t1)
-            f2 += f(-t2)
+            f3 = f(-t1)
+            f4 = f(-t2)
+            ys += (f1, f2, f3, f4)
+            f1 += f3
+            f2 += f4
+        else:
+            ys += (f1, f2)
         f1 = (f1 / absc1) / absc1
         f2 = (f2 / absc2) / absc2
         fv1[j], fv2[j] = f1, f2
@@ -2539,6 +2554,8 @@ def _qk15i(f, boun, inf, a, b):
         resg += _WG7[j] * fsum
         resk += _WGK15[j] * fsum
         resabs += _WGK15[j] * (abs(f1) + abs(f2))
+    if seen is not None:
+        seen.append((tabsc1, -t2 if inf == 2 else t2, ys))
     reskh = resk * 0.5
     resasc = _WGK15[7] * abs(fc - reskh)
     for j in range(7):
@@ -2677,10 +2694,17 @@ def _qelg(n, epstab, res3la, nres):
     return n, result, max(abserr, 5 * _EPS * abs(result)), nres
 
 
-def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, extra=None):
+# quad's kernel takes over at this many subintervals: what it then saves is more than loading it and running again costs
+_LONG = 2000
+
+
+def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, extra=None, kernel=None):
     """QUADPACK dqagse/dqagie, dqagpe (pts) and dqawoe (omega).
     They share the error ordering, bisection and epsilon table. The initial
     partition and the test for when to extrapolate differ. Arrays are 1-based.
+    `kernel` (quad's, or None) runs the loop again from f's values so far: where the sums that are updated by differences
+    lost their digits, which only the kernel repairs, and for long runs, where it is faster.  If it can't be had it
+    returns None, and the result is QUADPACK's.
     """
     alist = [0.0] * (limit + 1)
     blist = [0.0] * (limit + 1)
@@ -2709,9 +2733,11 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
         extra.update(pts=pts, ndin=ndin, level=level)
         neval = 21 * nint
         result = abserr = defabs = errsum = 0.0
+        mags = [0.0]
         for i in range(1, nint + 1):
             u, v = pts[i - 1], pts[i]
             val, err, mag, resasc = rule(u, v)
+            mags.append(mag)
             result += val
             abserr += err
             defabs += mag
@@ -2738,6 +2764,13 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
         last = 0 if oscillatory else nint
         return result, abserr, neval, ier, last, alist, blist, rlist, elist, iord
     last = nint
+    if limit == nint:
+        # (one piece, points without one inside: QUADPACK adds up a second one that was never made)
+        return result, abserr, neval, 1, last, alist, blist, rlist, elist, iord
+    if kernel is not None:
+        # the integrals of |f| over the subintervals, their sum and the largest it has been
+        mags = [0.0, defabs] if pts is None else mags
+        size = peak = sum(mags)
     rlist2 = [0.0] * 53
     res3la = [0.0] * 4
     rlist2[1] = result
@@ -2785,13 +2818,26 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
             area2, error2, _, defab2, nev2 = rule(a2, b2, levcur, True)
             neval += nev1 + nev2
         else:
-            area1, error1, _, defab1 = rule(a1, b1)
-            area2, error2, _, defab2 = rule(a2, b2)
+            area1, error1, mag1, defab1 = rule(a1, b1)
+            area2, error2, mag2, defab2 = rule(a2, b2)
             neval += 42 if not infinite else 60 if infinite == 2 else 30
         area12 = area1 + area2
         erro12 = error1 + error2
         errsum = errsum + erro12 - errmax
         area = area + area12 - rlist[maxerr]
+        if kernel is not None:
+            size = size + (mag1 + mag2) - mags[maxerr]
+            peak = max(peak, size)
+            if error2 > error1:
+                mag1, mag2 = mag2, mag1
+            mags[maxerr] = mag1
+            mags.append(mag2)
+            # (a value was taken back that is large beside what is left, or one that is no number)
+            if not peak <= 4 * size < math.inf or not errsum < math.inf or last == _LONG:
+                r = kernel()
+                if r is not None:
+                    return r
+                kernel = None
         if defab1 != error1 and defab2 != error2:
             # Keep QUADPACK's rejection tests in their original direction.
             # With NaN samples neither strict comparison is true.
@@ -2879,6 +2925,8 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
         rlist2[numrl2] = area
         if numrl2 >= 3:
             numrl2, reseps, abseps, nres = _qelg(numrl2, rlist2, res3la, nres)
+            if abseps != abseps:
+                peak = math.inf
             ktmin += 1
             if ktmin > 5 and abserr < 1e-3 * errsum:
                 ier = 5
@@ -2902,6 +2950,14 @@ def _qags(rule, a, b, epsabs, epsrel, limit, infinite, pts=None, omega=None, ext
         small *= 0.5
         levmax += 1
         erlarg = errsum
+    if kernel is not None:
+        # do the updated sums still agree with the lists?
+        errors, bound = sum(elist[1:last + 1]), max(epsabs, epsrel * abs(sum(rlist[1:last + 1])))
+        if (errsum < 0.50001 * errors or sum_all and errors > (1 + 9e-10) * bound or ierro == 3 and correc < 0
+                or not peak < math.inf):
+            r = kernel()
+            if r is not None:
+                return r
     if not sum_all:
         # the final result and error estimate (label 100)
         if abserr == _HUGE:
@@ -2960,6 +3016,8 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
     parts.  points gives interior breakpoints.  weight selects 'cos', 'sin',
     'alg' (also 'alg-loga', 'alg-logb', 'alg-log') or 'cauchy', with wvar
     giving the frequency, endpoint exponents or pole respectively.
+    Where very large values of func have spoiled QUADPACK's running sums the
+    sums are made again, so the result can differ from SciPy's.
 
     >>> quad(lambda x: x**2, 0, 1)
     """
@@ -2972,10 +3030,8 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
         if not full_output:
             return 0.0, 0.0
         return (0j, 0j, {"real": info, "imag": info}) if complex_func else (0.0, 0.0, info)
-    a = float(a)
-    b = float(b)
     flip = b < a
-    a, b = min(a, b), max(a, b)
+    a, b = float(min(a, b)), float(max(a, b))
     if complex_func:
         re = quad(lambda x, *ar: complex(func(x, *ar)).real, a, b, args, full_output, epsabs, epsrel, limit,
                   points, weight, wvar, wopts, maxp1, limlst)
@@ -2994,8 +3050,25 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
             raise TypeError("quad: the integrand must return a real number (got %s); for complex values use "
                             "complex_func=True" % type(v).__name__) from None
 
-    extra = {}
+    pts, extra, seen = None, {}, []
+
+    def kernel():
+        # (`seen`: func isn't called twice at a place)
+        nonlocal seen
+        try:
+            from _packs import quadrature_adaptive_gk as _side
+        except ImportError:
+            r = None
+        else:
+            r = _side.run(f, a, b, epsabs, epsrel, limit, pts, seen, full_output, extra)
+        seen = None
+        return r
+
     infinite = b == math.inf or a == -math.inf
+    if weight is None:
+        limit = _index(limit)
+        if not callable(func):
+            raise ValueError("invalid callable given")
     if limit < 1:
         if weight is not None:
             raise ValueError("The input is invalid.")
@@ -3012,7 +3085,6 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
         if infinite:
             return r
     elif not infinite:
-        pts = None
         if points is not None:
             interior = [float(x) for x in np.unique(points) if a < x < b]
             if len(interior) >= limit:
@@ -3021,7 +3093,13 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
                 raise ValueError("Number of break points (%d) must be less than subinterval limit (%d)" %
                                  (len(points), limit))
             pts = [a] + interior + [b]
-        r = _qags(lambda u, v: _qk21(f, u, v), a, b, epsabs, epsrel, limit, 0, pts, extra=extra)
+        r = None
+        if max(-a, b) > _HUGE / 4:
+            # (a + b or b - a can overflow, which only the kernel minds)
+            r = kernel()
+        if r is None:
+            r = _qags(lambda u, v: _qk21(f, u, v, seen), a, b, epsabs, epsrel, limit, 0, pts, extra=extra,
+                      kernel=None if seen is None else kernel)
     else:
         if points is not None:
             raise ValueError("Infinity inputs cannot be used with break points.")
@@ -3031,7 +3109,7 @@ def quad(func, a, b, args=(), full_output=0, epsabs=1.49e-08, epsrel=1.49e-08, l
             inf, bound = 2, 0.0
         else:
             inf, bound = -1, b
-        r = _qags(lambda u, v: _qk15i(f, bound, inf, u, v), 0.0, 1.0, epsabs, epsrel, limit, inf)
+        r = _qags(lambda u, v: _qk15i(f, bound, inf, u, v, seen), 0.0, 1.0, epsabs, epsrel, limit, inf, kernel=kernel)
     result, abserr, neval, ier, last, alist, blist, rlist, elist, iord = r
     if flip:
         result = -result
@@ -3109,6 +3187,65 @@ def tplquad(func, a, b, gfun, hfun, qfun, rfun, args=(), epsabs=1.49e-08, epsrel
     def yrange(*a):
         return [gfun(a[0]) if callable(gfun) else gfun, hfun(a[0]) if callable(hfun) else hfun]
     return nquad(func, [zrange, yrange, [a, b]], args=args, opts={"epsabs": epsabs, "epsrel": epsrel})
+
+
+def fixed_quad(func, a, b, args=(), n=5):
+    """The integral of func from a to b by Gauss-Legendre quadrature with n nodes, and None (as SciPy returns it).
+    func gets all the nodes at once, and returns its values along the last axis."""
+    from scipy.special import roots_legendre
+    x, w = roots_legendre(n)
+    if a is None or b is None:
+        raise TypeError("ufunc 'isinf' not supported for the input types, and the inputs could not be safely coerced to any "
+                        "supported types according to the casting rule ''safe''")
+    # (all is computed in the limits' type, float64 for integers)
+    kind = np.result_type(*(v if isinstance(v, (int, float, complex)) else np.asarray(v) for v in (a, b)))
+    if kind.kind not in "fc":
+        kind = np.dtype(float)
+    a, b = np.asarray(a, kind)[()], np.asarray(b, kind)[()]
+    if np.isinf(a) or np.isinf(b):
+        raise ValueError("Gaussian quadrature is only available for finite limits.")
+    x, w = x.astype(kind), w.astype(kind)
+    y = (b - a) * (x + 1) / 2 + a
+    return (b - a) / 2 * np.sum(w * func(y, *args), axis=-1), None
+
+
+def cubature(f, a, b, *, rule="gk21", rtol=1e-8, atol=0, max_subdivisions=10000, args=(), workers=1, points=None):
+    """The integral of f(x, *args) over the box with corners a and b, whose limits may be infinite (as SciPy's cubature).
+    f takes an array (npoints, ndim) and gives an array (npoints, ...); rule is "gk21" ("gauss-kronrod"), "gk15" or
+    "genz-malik" (far fewer points from 3 variables on).  Returns an object with estimate, error, status
+    ("converged" or "not_converged"), regions, subdivisions, atol and rtol.  Differences from SciPy: a complex f gives a
+    complex integral, and a NaN or infinite value of f gives nan and "not_converged"."""
+    from _packs import cubature_cubature
+    return cubature_cubature.cubature(f, a, b, rule, rtol, atol, max_subdivisions, args, workers, points)
+
+
+def tanhsinh(f, a, b, *, args=(), kwargs=None, log=False, maxlevel=None, minlevel=2, atol=None, rtol=None,
+             preserve_shape=False, callback=None):
+    """The integral of f from a to b by double-exponential (tanh-sinh) quadrature: limits may be infinite, and f
+    singular at them.  a, b and args are broadcast, and f gets arrays: f(x, *args, **kwargs).
+
+    The result has integral, error (an estimate, no bound), success, status (0 converged, -2 not to the tolerance, -3 a
+    value or limit that is not finite, -4 ended by callback), nfev and maxlevel.  log=True: f gives ln(f), and value, error
+    and tolerances are logarithms.  rtol is eps**0.75 by default, atol 0.  A peak or a jump between the points can be missing
+    from the integral, unseen: split the interval there.
+
+    Differs from SciPy: the interval is split at 0; levels start at 5 (3 with a smaller maxlevel, the least), so nfev is
+    larger; x is always float64."""
+    from _packs import quadrature_tanhsinh as _side
+    return _side.tanhsinh(f, a, b, args, kwargs, log, maxlevel, minlevel, atol, rtol, preserve_shape, callback)
+
+
+def nsum(f, a, b, *, step=1, args=(), kwargs=None, log=False, maxterms=1048576, tolerances=None):
+    """The sum f(a) + f(a + step) + f(a + 2 step) + ... as far as b, for infinite or long series by adding terms and an
+    integral for the rest: f must then be smooth and defined between the terms too.  a, b, step and args are broadcast.
+
+    The result has sum, error (an estimate, no bound), success, status (0 converged, -1 invalid limits or step, -2 not to
+    the tolerance, -3 a term that is not finite) and nfev.  log=True: f gives the logarithms of the terms, and value, error
+    and tolerances are logarithms.  tolerances: a dict with atol (default 0) and rtol (eps**0.5).
+
+    Differs from SciPy: terms may be negative, and need not have one maximum; maxterms counts as 128 at least."""
+    from _packs import quadrature_tanhsinh as _side
+    return _side.nsum(f, a, b, step, args, kwargs, log, maxterms, tolerances)
 
 
 # ---------------------------------------------------------------- samples: trapezoid, simpson
@@ -3258,6 +3395,36 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     else:
         result = _basic_simpson(y, 0, N - 2, x, dx, axis, sl)
     return result
+
+
+# ---------------------------------------------------------------- the fixed rules (engine/algo-quadrature-fixed-rules)
+
+def cumulative_simpson(y, *, x=None, dx=1.0, axis=-1, initial=None):
+    """The running integral of samples y along axis by Simpson's rule, each interval by a parabola, at the ascending
+    points x (or spacing dx); initial is put first and added to all."""
+    from _packs import quadrature_fixed_rules as _side
+    return _side.cumulative_simpson(y, x, dx, axis, initial)
+
+
+def romb(y, dx=1.0, axis=-1, show=False):
+    """The integral of 2**k + 1 equally spaced samples y along axis by Romberg's method; show prints the table for
+    one line of samples."""
+    from _packs import quadrature_fixed_rules as _side
+    return _side.romb(y, dx, axis, show)
+
+
+def newton_cotes(rn, equal=0):
+    """The weights and the error constant of the Newton-Cotes rule of order rn, or for the sample positions rn from 0 to
+    len(rn) - 1.  Each is the double nearest to the exact value, for large orders too, where SciPy's are not."""
+    from _packs import quadrature_fixed_rules as _side
+    return _side.newton_cotes(rn, equal)
+
+
+def lebedev_rule(n):
+    """Lebedev's quadrature on the unit sphere, exact for polynomials of degree at most n: the points x, of shape (3, m), and
+    their weights w, so that w @ f(x) is the integral of f over the sphere.  n is 3, 5, ..., 31 or 35, 41, ..., 131."""
+    from _packs import scattered_sphere_lebedev as _side  # (which a page fetches: not needed to import this module)
+    return _side.lebedev_rule(n)
 
 
 try:

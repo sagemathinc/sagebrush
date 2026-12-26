@@ -1,0 +1,7 @@
+{
+ "engine/algo-orthogonal-golub-welsch/tests/named.rs :: random_parameters :: let (top, most) = if round % 4 < 2 { (64.3, MAX_PARAMETER) } else { (59.7, MAX_JACOBI) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

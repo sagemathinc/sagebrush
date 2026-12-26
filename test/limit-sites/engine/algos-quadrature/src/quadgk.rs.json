@@ -1,0 +1,72 @@
+{
+ "engine/algos-quadrature/src/quadgk.rs ::  :: use quad_quadgk::{integral, integral2, integral3, quad2d, Error, Integral, Limit, Method, Nested, Options, Options2, Point, Status, Stop, Value, C64}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let (&[.., max, dim, _, pieces], &[ways]) = (x, len) else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let (max_intervals, dim, single) = (max as usize, dim as usize, single != 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let [complex, ar, ai, br, bi, abs_tol, rel_tol, max, dim, single, _] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let limits: [_; 4] = std::array::from_fn(|i| move |at: &[&[f64]], out: &mut [f64]| callback(1 + i as u32, &at.concat(), at.len(), out).ok_or(Stop)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let mut each = limits.iter_mut().zip(rest.chunks_exact(2)).map(|(f, v)| if v[0] != 0.0 { Limit::Fn(f) } else { Limit::Const(v[1]) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let mut limits = limits; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let mut n = line_need(max.max(pieces), dim, 2.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let o = Options { abs_tol, rel_tol, waypoints, max_intervals, dim, single }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let o = Options { abs_tol, rel_tol, waypoints: ways, max_intervals, dim, single }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: along :: let o = Options2 { abs_tol, rel_tol, max_evals: evals as usize, singular: singular != 0.0, sector: false, single: single != 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: ending :: Status::EvalLimit { passes: false } => [3.0, 0.0], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: ending :: Status::EvalLimit { passes: true } => [2.0, 0.0], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algos-quadrature/src/quadgk.rs :: ending :: Status::IntervalLimit { needed } => [1.0, needed as f64], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,237 @@
+{
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: a_limit_met_while_refining_gives_a_finite_error :: fn a_limit_met_while_refining_gives_a_finite_error() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: a_limit_met_while_refining_gives_a_finite_error :: let o = Options { max_evals: 2500, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: abel_orders :: AbelInverse::new(m, n, dr, C).unwrap().apply(&p, C).unwrap().iter().zip(&f).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: an_unfinished_integral_has_no_error_estimate :: Quadrature::new(Transform::Hankel { order: 0.0 }, Options { max_evals: 1500, ..o }).unwrap().eval_finite(&mut step, 20.0, 3.0, C), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: an_unfinished_integral_has_no_error_estimate :: Quadrature::new(Transform::Hankel { order: 0.0 }, Options { max_panels: 8, tail_from: 1e3, ..Options::default() }).unwrap().eval(&mut |r| 1.0 / r, 1.0, C), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: an_unfinished_integral_has_no_error_estimate :: let o = Options { max_evals: 300, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: defaults_and_limits :: assert_eq!(NU_MAX, 1000.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: defaults_and_limits :: assert_eq!(Options::default(), Options { rtol: 1e-13, tail_from: 0.0, max_piece: f64::INFINITY, max_evals: 4_000_000, max_panels: 10_000 }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: defaults_and_limits :: fn defaults_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: divergence_is_seen_at_high_orders :: assert!(!Quadrature::new(Transform::Hankel { order }, Options { max_panels: 2000, ..o }).unwrap().eval(&mut { f }, 1.0, C).unwrap().converged); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: divergence_is_seen_at_high_orders :: let o = Options { max_panels: 1000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: error_has_all_its_parts :: let e = Quadrature::new(Transform::Hankel { order: 0.0 }, Options { max_panels: 20, ..Options::default() }).unwrap().eval(&mut |_| 1.0, 1.0, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: errors :: assert!(is_domain(Quadrature::new(Transform::Spherical { l: u32::MAX }, Options::default()).unwrap_err())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: errors :: assert_eq!(AbelInverse::new(AbelMethod::OnionPeeling, usize::MAX, 1.0, C).unwrap_err(), TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: errors :: assert_eq!(Qdht::new(0.0, usize::MAX, 1.0, C).unwrap_err(), TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: errors :: assert_eq!(find_center_2d(&[0.0; 5], usize::MAX, 2, C), Err(Length)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: errors :: assert_eq!(log_transform(Transform::Hankel { order: 0.0 }, 1.0, 0.1, &[1.0; 4], &LogOptions { pad: usize::MAX, ..LogOptions::default() }, C).unwrap_err(), TooLarge); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: errors :: for o in [Options { rtol: 0.0, ..Options::default() }, Options { max_panels: 7, ..Options::default() }, Options { tail_from: nan, ..Options::default() }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: estimate_fields_and_options :: let few = run(Options { max_panels: 8, ..d }, 5.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: estimate_fields_and_options :: let mut q = Quadrature::new(Transform::Hankel { order: 0.0 }, Options { max_evals: 500, ..d }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: estimate_fields_and_options :: let mut q = Quadrature::new(Transform::Hankel { order: 0.0 }, Options { max_piece: 0.1, ..d }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: fftlog_round_trip_and_flags :: let e = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: hostile_numbers_do_not_panic :: let bad = [0.0, -0.0, 1.0, -1.0, 0.5, 3.0, 1e-320, f64::MIN_POSITIVE, 1e-150, 1e150, 1e300, f64::MAX, -f64::MAX, f64::INFINITY, f64::NAN, 1000.0, -999.5]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: hostile_numbers_do_not_panic :: let small = Options { max_evals: 3000, max_panels: 12, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: how_far_f_is_called :: let mut q = Quadrature::new(Transform::Hankel { order }, Options { max_panels: m, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: nan_far_out_is_an_error :: let mut few = Quadrature::new(Transform::Hankel { order: 0.0 }, Options { max_evals: 33, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: options_change_every_method :: let e = hankel0(Options { max_piece: 0.1, tail_from: 2.0, ..d }).eval(&mut shell, 7.0, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: options_change_every_method :: let e = plain_integral(&mut other, 2.0, &Options { max_piece: 0.1, ..d }, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: options_change_every_method :: let e = plain_integral(&mut |r| shell(r - 20.0), f64::INFINITY, &Options { max_piece: 0.1, tail_from: 25.0, ..d }, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: qdht_energy_and_round_trip :: assert!(d.max < 1e-9 && d.max <= d.frobenius && d.frobenius < 1e-8); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: sizes_have_no_limit_of_their_own :: fn sizes_have_no_limit_of_their_own() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: sizes_have_no_limit_of_their_own :: let mut q = Quadrature::new(Transform::Hankel { order: 0.0 }, Options { rtol: 1e-9, max_evals: usize::MAX, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: sums_that_overflow_accept_nothing :: let e = Quadrature::new(Transform::Hankel { order: 0.0 }, Options { rtol, max_evals: 20_000, ..Options::default() }).unwrap().eval_ogata(&mut |r| a * (1.0 / r + (-r * r / 2.0).exp()), k, C); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: sums_that_overflow_accept_nothing :: let o = Options { rtol: 1e-9, max_evals: 60_000, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_limit_of_calls_holds :: assert!(e.evals <= max_evals + 100 && !e.converged, \"{max_evals} {e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_limit_of_calls_holds :: fn the_limit_of_calls_holds() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_limit_of_calls_holds :: for max_evals in [0, 500, 3000] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_limit_of_calls_holds :: let o = Options { max_evals, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: assert!(!e.converged && e.error < 1e-13 && (e.value - want).abs() < 1e-15 && e.evals <= max_evals + 100, \"{e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: assert!(calls == e.evals && calls <= max_evals + 100 && (max_evals > 2113 || !e.converged), \"{max_evals} {a} {e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: assert!(e == all || e.evals <= max_evals + 100, \"{max_evals} {a} {e:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: fn the_second_look_keeps_the_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: for max_evals in (0..2400).step_by(7).chain([2113]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: for max_evals in [all.evals / 2 + 150, all.evals - 150] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: let e = abel_transform_fn(&mut |r| (r - a).abs(), 0.1, f64::INFINITY, &Options { max_evals, rtol: 1e-6, ..o }, C).unwrap_or(all); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: let e = plain_integral(&mut f, 2.0, &Options { max_evals, ..o }, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-transforms-hankel-abel/tests/behaviour.rs :: the_second_look_keeps_the_limits :: let e = plain_integral(&mut |r| { calls += 1; (r - a).abs() }, 2.0, &Options { max_evals, rtol: 1e-6, ..o }, C).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (limit, maxlevel, max_subdivisions, MaxIntervalCount) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

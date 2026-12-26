@@ -1,0 +1,78 @@
+simple residue float64 float64 float64 1@-1 0@-2 |
+improper residue float64 float64 float64 1.225@0.5 0.4@-2 | 0.5 0.25
+double residue complex128 complex128 float64 -6@-1 4@-1 7@-2 |
+triple residue complex128 complex128 float64 0@-1 2@-1 -1@-1 |
+complex pair residue complex128 complex128 float64 0.5-0.25j@-1-2j 0.5+0.25j@-1+2j |
+complex residue complex128 complex128 float64 0.8660254+0.5j@-0.6339746-0.3660254j -0.8660254+0.5j@-2.366025+1.366025j |
+with zeros residue float64 float64 float64 0@0 3@-2 -6@-3 | 1
+Chebyshev residue complex128 complex128 float64 0.1558203+0.2019251j@0.5162113-0.4269644j 0.1558203-0.2019251j@0.5162113+0.4269644j -0.1008203-0.02116259j@0.2337887-0.7834747j -0.1008203+0.02116259j@0.2337887+0.7834747j | 0.02
+no poles residue float64 float64 float64 | 0.5 1 1.5
+b = 0 residue float64 float64 float64 0@-1 0@-2 |
+b empty residue float64 float64 float64 0@-2 |
+numbers residue float64 float64 float64 | 0.75
+float32 residue float64 float64 float64 2@-1 -1@-1.5 |
+int32, strided residue complex128 complex128 float64 0.6408556@-0.6058296 -0.2579278+0.49529j@-0.07208521-0.6383267j -0.2579278-0.49529j@-0.07208521+0.6383267j |
+tuple, bool residue float64 float64 float64 10@-3 -17@-4 | 1
+read-only residue float64 float64 float64 0@-1 0@-2 | 1
+within tol, avg residue float64 float64 float64 -0.4693878@-1.5 0.6428571@-1.5 1.469388@-5 |
+within tol, mean residue float64 float64 float64 -0.4693878@-1.5 0.6428571@-1.5 1.469388@-5 |
+within tol, min residue float64 float64 float64 -1@-2 1@-2 2@-5 |
+within tol, maximum residue float64 float64 float64 -0.125@-1 0.5@-1 1.125@-5 |
+tol 0 residue float64 float64 float64 1@-1 -1@-2 |
+NaN in b residue float64 float64 float64 nan@-2 |
+NaN in a LinAlgError Array must not contain infs or NaNs
+a = 0 ValueError Denominator `a` is zero.
+a empty ValueError Denominator `a` is zero.
+rtype ValueError `rtype` must be one of {'max', 'maximum', 'min', 'minimum', 'avg', 'mean'}
+text ValueError could not convert string to float: 'a'
+simple residuez float64 float64 float64 1@-1 0@-2 |
+improper residuez float64 float64 float64 4.9@0.5 0.1@-2 | -4.5 -2
+double residuez complex128 complex128 float64 -2@-1 -4@-1 7@-2 |
+triple residuez complex128 complex128 float64 0@-1 1@-1 1@-1 |
+complex pair residuez complex128 complex128 float64 0.5-0.25j@-1-2j 0.5+0.25j@-1+2j |
+complex residuez complex128 complex128 float64 0.8660254+0.5j@-0.6339746-0.3660254j -0.8660254+0.5j@-2.366025+1.366025j |
+with zeros residuez float64 float64 float64 -1.5@-2 2@-3 | 0.5
+Chebyshev residuez complex128 complex128 float64 -0.01287651+0.3805171j@0.5162113-0.4269644j -0.01287651-0.3805171j@0.5162113+0.4269644j -0.01045682-0.1255632j@0.2337887-0.7834747j -0.01045682+0.1255632j@0.2337887+0.7834747j | 0.06666667
+no poles residuez float64 float64 float64 | 0.5 1 1.5
+b = 0 residuez float64 float64 float64 0@-1 0@-2 |
+b empty residuez float64 float64 float64 0@-2 |
+numbers residuez float64 float64 float64 | 0.75
+float32 residuez float64 float64 float64 2@-1 -1@-1.5 |
+int32, strided residuez complex128 complex128 float64 0.6408556@-0.6058296 -0.2579278+0.49529j@-0.07208521-0.6383267j -0.2579278-0.49529j@-0.07208521+0.6383267j |
+tuple, bool residuez float64 float64 float64 -3.333333@-3 4.25@-4 | 0.08333333
+read-only residuez float64 float64 float64 0@-1 0@-2 | 1
+within tol, avg residuez float64 float64 float64 -0.04591837@-1.5 -0.4821429@-1.5 1.653061@-5 |
+within tol, mean residuez float64 float64 float64 -0.04591837@-1.5 -0.4821429@-1.5 1.653061@-5 |
+within tol, min residuez float64 float64 float64 -1@-2 -1@-2 4@-5 |
+within tol, maximum residuez float64 float64 float64 0.1875@-1 -0.25@-1 0.5625@-5 |
+tol 0 residuez float64 float64 float64 -1@-1 2@-2 |
+NaN in b residuez float64 float64 float64 nan@-2 |
+NaN in a LinAlgError Array must not contain infs or NaNs
+a = 0 ValueError Denominator `a` is zero.
+a empty ValueError Denominator `a` is zero.
+rtype ValueError `rtype` must be one of {'max', 'maximum', 'min', 'minimum', 'avg', 'mean'}
+text ValueError could not convert string to float: 'a'
+a[0] = 0 ValueError First coefficient of determinant `a` must be non-zero.
+a[0] = 0 residue float64 float64 float64 1@-2 |
+unique_roots float64 int64 [0.0, 1.3050000000000002, 2.8, 1.25, 2.2, 10.3] [1, 2, 1, 1, 1, 1]
+unique_roots float64 float64 [] []
+unique_roots int64 int64 [1, 2] [2, 1]
+unique_roots complex128 int64 [(1+1.0001j)] [2]
+unique_roots complex128 int64 [(1+1j)] [2]
+unique_roots int64 int64 [3, 1] [2, 1]
+unique_roots float32 int64 [1.0, 2.0] [2, 1]
+unique_roots ValueError `rtype` must be one of {'max', 'maximum', 'min', 'minimum', 'avg', 'mean'}
+unique_roots ValueError data must be finite, check for nan or inf values
+unique_roots TypeError len() of unsized object
+exact: 12 poles True True
+order 10 True True []
+order 8 in 1/z True True
+pairs True True 0
+60 poles True True [1.0, 0.0]
+100 poles True
+ValueError Input must be a rank-1 array.
+ValueError tol must not be NaN
+NotImplementedError the partial fractions take poles whose multiplicities add up to at most 960: products of more differences than that are out of the range of a double
+refused after the start: 0
+[2, 1]
+ImportError
