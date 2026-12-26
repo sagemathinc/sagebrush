@@ -1,0 +1,37 @@
+{
+ "engine/algo-choosek-choose-k/src/consensus.rs ::  :: const MAX_RUNS: usize = i32::MAX as usize; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/consensus.rs :: build :: if runs.len() > MAX_RUNS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/consensus.rs :: build :: let pairs = n.checked_mul(n - 1).filter(|_| n <= u32::MAX as usize).ok_or(Error::TooLarge(\"items\"))? / 2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/consensus.rs :: count_le :: return Err(Error::BadParameter(\"a threshold has denominator 0\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/consensus.rs :: delta :: m = if running_max { m.max(a) } else { a }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/consensus.rs :: delta :: pub fn delta(areas: &[f64], index: DeltaIndex, running_max: bool) -> Vec<Option<f64>> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/src/consensus.rs :: new :: if runs <= u16::MAX as usize { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

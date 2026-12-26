@@ -131,5 +131,16 @@
  "quality": "control charts, small statistics",
  "latent": "latent variables",
  "survey": "survey statistics",
- "spatial": "spatial statistics"
+ "spatial": "spatial statistics",
+ "knapsack": "the knapsack problem",
+ "tours": "short tours through points, the travelling salesman problem",
+ "evolution": "evolution strategies, particle swarms, genetic algorithms, simulated annealing",
+ "medoids": "clusters around medoids",
+ "choosek": "the number of clusters: gap statistic, consensus",
+ "denoise": "total variation denoising",
+ "words": "stems, phonetic codes, sentences, readability, languages",
+ "minimax": "best approximations by polynomials and rational functions",
+ "chebfun": "functions as piecewise Chebyshev series",
+ "linkage": "records of two tables that mean the same",
+ "numerals": "rounding, writing and reading numbers"
 }

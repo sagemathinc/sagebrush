@@ -1,0 +1,87 @@
+{
+ "engine/algo-numerals-number-format/tests/fixed.rs :: any_input :: for k in [i32::MIN, i32::MAX, 0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: any_input :: let _ = (v.to_f64(), v.exponent(), v.to_fixed(3, true), v.round_significant(usize::MAX, r.mode)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: any_input :: let ends = [0.0, -0.0, 5e-324, -5e-324, f64::MAX, f64::MIN, f64::MIN_POSITIVE, f64::NAN, f64::INFINITY, 1.0]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: any_input :: let penalty = if i % 2 == 0 { i32::MIN } else { i32::MAX }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: columns :: ColumnOptions { decimals: Decimals::Significant(MAX_PLACES + 1), ..r.clone() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: columns :: ColumnOptions { min_decimals: MAX_PLACES + 1, ..r.clone() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: complex_and_matrix :: assert_eq!(format_matrix(&[], &MatrixOptions { places: MAX_PLACES + 1, ..o }), Err(E)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: complex_and_matrix :: places: 1, low: 0.5, high: 20.0, integer_limit: 5.0, zero: None, missing: \"m\".into(), nan: \"n\".into(), inf: \"oo\".into(), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: p_values :: let apa = PValueOptions { leading_zero: false, near_one: false, style: Style::grouped(\".\", \",\"), limit: 0.05, ..o.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: p_values :: let six = PValueOptions { places: 6, limit: 1e-6, ..o.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: prefixes :: assert_eq!(binary_prefix(1.0, EngDigits::Places(MAX_PLACES + 1), he()), Err(E)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: prefixes :: assert_eq!(format_bytes(1, true, MAX_PLACES + 1), Err(E)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: prefixes :: assert_eq!(format_bytes(u64::MAX, true, 4).unwrap(), \"16.00 EiB\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: rounding :: assert_eq!(round_significant(f64::MAX, 1, he()).unwrap().value, f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: rounding :: for bad in [round_significant(1.0, 0, he()), round_significant(1.0, MAX_PLACES + 1, he())] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: styles :: c.minor_digits = MAX_PLACES + 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/tests/fixed.rs :: uncertainties :: assert_eq!(format_uncertainty(1.0, 1.0, &UncertaintyOptions { exponent: Exponent::Fixed(MAX_PLACES as i32 + 1), ..o.clone() }), Err(E)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

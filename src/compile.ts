@@ -934,6 +934,26 @@ R.loader.load = (name: string) => {
   if (found !== null) return execFile(found[0], found[1], name, /[\\/]__init__\.py$/.test(found[1]));
   return portions.length ? namespacePackage(name, portions) : null;
 };
+// What `import name` would run, for importlib.util.find_spec, which runs none of it: [its file, whether it is a package,
+// a namespace package's directories], the file null where it isn't on sys.path (a bundled or optional package); or null.
+// Its parent is imported by then.
+R.loader.locate = (name: string) => {
+  const dot = name.lastIndexOf("."), leaf = name.slice(dot + 1);
+  const parent = dot < 0 ? null : R.sysModules.$m.get(name.slice(0, dot));
+  if (dot >= 0 && (parent === undefined || parent === null || parent.__path__ === undefined)) return null;
+  if (parent?.$ns) nsRefresh(parent);
+  const dirs = pathDirs(dot < 0 ? R.importModule("sys").path : parent.__path__);
+  for (const d of dirs) {
+    if (absentFrom(d, leaf)) continue;
+    const init = pathJoin(d, leaf, "__init__.py"), file = pathJoin(d, leaf + ".py");
+    if (fileExists(init)) return [init, true, null];
+    if (fileExists(file)) return [file, false, null];
+  }
+  for (const all of [packageRegistry()?.modules, optional && Object.fromEntries(optional.plan.modules)])
+    if (all && Object.hasOwn(all, name)) return [null, Object.keys(all).some((m) => m.startsWith(name + ".")), null];
+  const portions = nsPortions(dirs, leaf);
+  return portions?.length ? [null, true, portions] : null;
+};
 // A module file a sys.path search found: read once, offered to R.loader.admit (which may refuse it before any of
 // it runs: the notebook's import rule, web/worker.ts) with the very text that then runs.
 function execPathFile(dir: string, file: string, name: string, isPackage: boolean): any {

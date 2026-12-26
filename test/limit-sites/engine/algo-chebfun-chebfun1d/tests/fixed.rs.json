@@ -1,0 +1,62 @@
+{
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: composition_and_its_options :: assert!(!one(&Options { max_len: 1025, ..Options::default() }, &mut h).is_resolved()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: every_option_counts :: assert_eq!((o.eps, o.max_len, o.breakpoints, o.split, o.max_pieces), (2f64.powi(-52), 65537, vec![], false, 1000)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: every_option_counts :: assert_eq!(with(t, -1.0, 1.0, Options { max_len, ..Options::default() }).is_resolved(), ok, \"{max_len}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: every_option_counts :: for (max_len, ok) in [(65, false), (128, false), (129, true)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: every_option_counts :: for (split, max_pieces, pieces, ok) in [(false, 9, 1, false), (true, 3, 3, false), (true, 4, 4, true)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: every_option_counts :: let o = Options { split, max_pieces, max_len: 1025, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: shape_of_the_result :: assert_eq!(MAX_COEFFS, 1073741825); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: what_the_acceptance_test_lets_pass :: assert!(!with(f, 1000.0, 1001.0, Options { max_len: 4097, ..Options::default() }).is_resolved()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: what_the_acceptance_test_lets_pass :: assert!(with(f, -1.0, 1.0, Options { max_len: 1025, ..Options::default() }).is_resolved()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: what_the_acceptance_test_lets_pass :: assert_eq!(with(f, -1.0, 1.0, Options { max_len: 1025, ..Options::default() }).is_resolved(), ok, \"{h}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: what_the_acceptance_test_lets_pass :: assert_eq!(with(f, -1.0, 1.0, Options { max_len: 17, ..Options::default() }).is_resolved(), ok, \"{h}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/fixed.rs :: what_the_acceptance_test_lets_pass :: let e = (0..1000).map(|i| a + (b - a) * i as f64 / 1000.0).map(|x| (p.eval(x).unwrap() - f(x)).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

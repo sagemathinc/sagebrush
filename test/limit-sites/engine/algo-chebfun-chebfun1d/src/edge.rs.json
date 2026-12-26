@@ -1,0 +1,57 @@
+{
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: (a, c) = (x[i], x[i + dmax]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: (a, c, dmax, grown, old) = (l, r, 4, 0, None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: (dmax, grown, old, points) = (4, 0, None, 50); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: None if dmax < 4 && restarts > 0 => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: None if grown >= 3 && est[dmax - 1] == 0.0 => break, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: dmax = k + 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: for k in 0..dmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: if dmax == 1 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: let i = at[dmax - 1]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: let mut dmax = 4; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/src/edge.rs :: detect_edge :: match (0..dmax).find(|&k| est[k] >= 1.2 * o[k] && est[k] > 0.0 && est[k] < f64::INFINITY) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-denoise-tv-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Checks total-variation minimisers from their optimality conditions in exact integers; shares no code with the crate it checks"
+
+[lib]
+name = "tv_check"
+
+[dependencies]
+
+# only the tests, which feed the checker with the pack's answers
+
+[dev-dependencies]
+tv = { path = "../algo-denoise-tv", package = "sagebrush-algos-denoise-tv" }
+
+[lints]
+workspace = true

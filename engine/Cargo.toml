@@ -40,6 +40,9 @@ members = [
     "algo-certify-certify",
     # charts
     "algos-charts",
+    # chebfun
+    "algos-chebfun",
+    "algo-chebfun-chebfun1d",
     # chebyshev
     "algos-chebyshev",
     "algo-chebyshev-barycentric",
@@ -48,6 +51,9 @@ members = [
     "algos-chemistry",
     # choice
     "algos-choice",
+    # choosek
+    "algos-choosek",
+    "algo-choosek-choose-k",
     # classify
     "algos-classify",
     # cluster
@@ -55,7 +61,6 @@ members = [
     "algo-kmeans",
     "algo-kmeans-check",
     "algo-linkage",
-    "algo-linkage-check",
     # combinatorial
     "algos-combinatorial",
     "algo-combinatorial-combinatorial-float",
@@ -85,6 +90,10 @@ members = [
     "algo-cylinder-kelvin-struve",
     # dates
     "algos-dates",
+    # denoise
+    "algos-denoise",
+    "algo-denoise-tv",
+    "algo-denoise-tv-check",
     # density
     "algos-density",
     "algo-density-dbscan",
@@ -114,6 +123,9 @@ members = [
     "algos-ensemble",
     # errors
     "algos-errors",
+    # evolution
+    "algos-evolution",
+    "algo-evolution-evolutionary",
     # expint
     "algos-expint",
     "algo-expint-expint",
@@ -155,6 +167,10 @@ members = [
     "algo-interpolate-scipy-splines",
     # kernels
     "algos-kernels",
+    # knapsack
+    "algos-knapsack",
+    "algo-knapsack-knapsack",
+    "algo-knapsack-knapsack-check",
     # krylov
     "algos-krylov",
     # kummer
@@ -172,6 +188,10 @@ members = [
     "algo-legendre-legendre",
     # linear
     "algos-linear",
+    # linkage
+    "algos-linkage",
+    "algo-linkage-check",
+    "algo-linkage-record-linkage",
     # linmod
     "algos-linmod",
     # linprog
@@ -194,6 +214,10 @@ members = [
     "algo-mathieu-mathieu",
     "algo-mathieu-wright",
     "algo-mathieu-wright-check",
+    # medoids
+    "algos-medoids",
+    "algo-medoids-kmedoids",
+    "algo-medoids-kmedoids-check",
     # mesh
     "algos-mesh",
     # metrics
@@ -202,6 +226,9 @@ members = [
     "algo-metrics-calibration-check",
     "algo-metrics-cluster-metrics",
     "algo-metrics-rank-metrics",
+    # minimax
+    "algos-minimax",
+    "algo-minimax-remez",
     # mip
     "algos-mip",
     "algo-mip-mip-branch-bound",
@@ -227,6 +254,9 @@ members = [
     "algo-nonlinear-sqp-filter",
     # normals
     "algos-normals",
+    # numerals
+    "algos-numerals",
+    "algo-numerals-number-format",
     # ode
     "algos-ode",
     # optimize
@@ -367,6 +397,10 @@ members = [
     "algos-text",
     "algo-text-difflib",
     "algo-text-difflib-check",
+    # tours
+    "algos-tours",
+    "algo-tours-tsp-local",
+    "algo-tours-tsp-local-check",
     # transforms
     "algos-transforms",
     "algo-transforms-hankel-abel",
@@ -392,6 +426,9 @@ members = [
     "algo-windows-roll-moments-check",
     "algo-windows-roll-order",
     "algo-windows-roll-order-check",
+    # words
+    "algos-words",
+    "algo-words-phonetic-stem",
     # zeta
     "algos-zeta",
     "algo-zeta-misc-elementary",

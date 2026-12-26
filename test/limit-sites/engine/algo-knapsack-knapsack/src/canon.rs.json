@@ -1,0 +1,37 @@
+{
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: if more == u128::MAX || less == u128::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: left -= cap; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: let (down, up) = (have.min(most), (cap - have).min(most)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: let cap = red.bound[j as usize].min(left); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: let most = total.checked_div(cost).map_or(u64::MAX, |q| q.min(u64::MAX as u128) as u64); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: next.try_reserve_exact(2 * len).map_err(|_| Stop::Limit)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-knapsack-knapsack/src/canon.rs :: canonical :: return Err(Stop::Limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

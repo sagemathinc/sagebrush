@@ -1,0 +1,47 @@
+{
+ "engine/algo-minimax-remez/tests/round2.rs :: damaged_public_fields_do_not_panic :: for e in [i64::MIN, i64::MAX, 0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: damaged_public_fields_do_not_panic :: for size in [0, 1 << 62, 1 << 63, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: functions_of_lower_type :: assert!(matches!(r.status, Status::Converged | Status::NoiseLimit), \"constant {i} ({m},{k}) {:?}\", r.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: functions_of_lower_type :: assert!(matches!(r.status, Status::Converged | Status::NoiseLimit), \"linear ({m},{k}) {:?}\", r.status); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: holds :: assert!(gap <= 41.0 * eta.max(1e-31) * size, \"{what}: NoiseLimit with U-L = {gap:e}, U = {:e}\", r.upper); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: holds :: if r.status == Status::NoiseLimit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: holds :: let mut size = r.f_values.iter().map(|v| v.hi.abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: long_intervals :: assert!(matches!(r.status, Status::Converged | Status::NoiseLimit), \"[{a:e},{b:e}] ({m},{k})\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-minimax-remez/tests/round2.rs :: noise_limit_means_noise :: fn noise_limit_means_noise() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

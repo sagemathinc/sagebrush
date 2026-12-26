@@ -1,0 +1,62 @@
+{
+ "engine/algo-linkage-record-linkage/src/strings.rs :: check_prefix :: if max_prefix > 4 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: check_prefix :: pub(crate) fn check_prefix(weight: f64, max_prefix: usize) -> Result<(), Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: compare :: Measure::JaroWinkler { prefix_weight, max_prefix } => jaro_winkler_chars(a, b, prefix_weight, max_prefix, s, cancel), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: jaro_winkler :: check_prefix(prefix_weight, max_prefix)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: jaro_winkler :: jaro_winkler_chars(&chars(a), &chars(b), prefix_weight, max_prefix, &mut Scratch::default(), &never) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: jaro_winkler :: pub fn jaro_winkler(a: &str, b: &str, prefix_weight: f64, max_prefix: usize) -> Result<f64, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: jaro_winkler_chars :: let l = a.iter().zip(b).take(max_prefix).take_while(|(x, y)| x == y).count(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: jaro_winkler_chars :: pub(crate) fn jaro_winkler_chars(a: &[char], b: &[char], weight: f64, max_prefix: usize, s: &mut Scratch, cancel: Cancel) -> Result<f64, Error> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: levenshtein_chars :: if a.len().max(b.len()) >= u32::MAX as usize { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: levenshtein_similarity :: JaroWinkler { prefix_weight: f64, max_prefix: usize }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: new :: check_prefix(prefix_weight, max_prefix)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/src/strings.rs :: new :: if let Measure::JaroWinkler { prefix_weight, max_prefix } = measure { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -435,6 +435,20 @@
       "search": "sklearn"
     },
     {
+      "id": "sagebrush-own",
+      "title": "Sagebrush's own algorithms (sagebrush.optimize, cluster, signal, text, approx, linkage, numbers)",
+      "catalog": {
+        "files": [
+          "sagebrush.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "test/packs"
+      ],
+      "search": "sagebrush.optimize"
+    },
+    {
       "id": "numba",
       "title": "numba's decorators, as no-ops (jit, njit, prange)",
       "catalog": {

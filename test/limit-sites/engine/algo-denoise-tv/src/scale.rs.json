@@ -1,0 +1,22 @@
+{
+ "engine/algo-denoise-tv/src/scale.rs :: exponent :: let low = if self.low == i32::MAX { 0 } else { self.low }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/scale.rs :: integers :: assert_eq!(split(f64::MAX), ((1 << 53) - 1, 971)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/scale.rs :: quotients :: for x in [1.0, 0.1, 5e-324, 1e-310, 2.2250738585072014e-308, f64::MAX, 123456.789] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/scale.rs :: whole :: pub(crate) const NONE: Span = Span { low: i32::MAX, high: i32::MIN }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

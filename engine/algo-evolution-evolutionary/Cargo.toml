@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-evolution-evolutionary"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "CMA-ES, particle swarm, genetic algorithm and simulated annealing over a box"
+
+[lib]
+name = "nu_opt_evolutionary"
+
+[dependencies]
+sagebrush-glibm = { path = "../glibm" }
+
+[lints]
+workspace = true

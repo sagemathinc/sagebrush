@@ -1,0 +1,202 @@
+{
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let limits = Limits { max_evals: Some(11), ..gens(10) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let limits = Limits { max_evals: Some(60), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let o = SaOptions { limits: gens(12), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let o = SaOptions { reanneal: 2, limits: gens(15), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let o = SaOptions { reanneal: 4, limits: gens(30), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let o = SaOptions { scale: Some(vec![0.5, 1.0, 0.25]), reanneal: 0, limits, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let o = SaOptions { schedule: Schedule::Boltzmann, step_temperature: 2.0, limits: gens(15), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: let o = SaOptions { stall: Some(9), temperature: Some(2.0), limits, ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: annealing :: limits: gens(20), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_plain_diagonal :: let restarts = Restarts::Ipop { max_restarts: 1 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_restarts :: let limits = Limits { max_evals: Some(400), ..Limits::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_restarts :: let o = CmaOptions { restarts: Restarts::Bipop { max_restarts: 5 }, ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_restarts :: let o = CmaOptions { restarts: Restarts::Ipop { max_restarts: 9 }, limits, ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_restarts :: let o = CmaOptions { tol_fun: 0.05, restarts: Restarts::Ipop { max_restarts: 2 }, ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_rule_and_limit :: fn cma_rule_and_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_rule_and_limit :: let base = CmaOptions { lambda: Some(4), bounds: BoundMode::Reflect, limits: gens(18), ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_rule_and_limit :: let ipop = CmaOptions { restarts: Restarts::Ipop { max_restarts: 3 }, ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_rule_and_limit :: let o = CmaOptions { limits: Limits { max_evals: Some(73), ..Limits::default() }, ..base }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_runs :: let base = CmaOptions { limits: gens(12), ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_runs :: let o = CmaOptions { limits: gens(10), ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_runs :: let o = CmaOptions { limits: gens(14), ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_runs :: let o = CmaOptions { limits: gens(16), ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: cma_runs :: let o = CmaOptions { limits: gens(20), ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: fixed_coordinate :: let base = GaOptions { population: Some(8), mutation_probability: Some(0.5), limits: gens(5), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: fixed_coordinate :: let limits = gens(2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: fixed_coordinate :: let o = CmaOptions { limits: gens(10), ..CmaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: fixed_coordinate :: let o = GaOptions { population: Some(2), elite: Some(1), crossover, crossover_fraction: 1.0, mutation_probability: Some(0.0), limits: limits.clone(), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: fixed_coordinate :: let o = PsoOptions { swarm: 6, limits: gens(6), ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: fixed_coordinate :: let o = SaOptions { reanneal: 4, limits: gens(20), ..SaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: genetic :: let base = GaOptions { population: Some(12), elite: Some(2), limits: gens(7), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: genetic :: let o = GaOptions { limits: gens(3), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: genetic :: let o = GaOptions { population: Some(6), limits: gens(2), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: genetic :: let o = GaOptions { population: Some(8), elite: Some(1), mutation_probability: Some(0.0), crossover_fraction: 1.0, integer: vec![true; 4], limits: gens(4), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: genetic :: let o = GaOptions { population: Some(8), elite: Some(2), mutation_probability: Some(0.6), integer: vec![true, true, false], limits: gens(8), ..GaOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: gens :: Limits { max_generations: Some(g), ..Limits::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: gens :: fn gens(g: u64) -> Limits { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: permutations :: let base = PermOptions { population: Some(10), limits: gens(6), ..PermOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: swarm :: let base = PsoOptions { swarm: 6, limits: gens(8), ..PsoOptions::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: swarm :: let o = PsoOptions { swarm: 7, topology: Topology::Ring, limits: gens(6), ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-evolution-evolutionary/tests/replay.rs :: swarm :: let o = PsoOptions { swarm: 9, limits: gens(9), ..base.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

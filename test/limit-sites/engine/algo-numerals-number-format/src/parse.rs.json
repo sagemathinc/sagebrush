@@ -1,0 +1,12 @@
+{
+ "engine/algo-numerals-number-format/src/parse.rs :: parse_number :: if let Some(symbol) = options.currency_symbols.iter().map(String::as_str).filter(fits).max_by_key(|s| s.len()) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-numerals-number-format/src/parse.rs :: parse_number :: if point.abs() + digits.len() as i64 > i32::MAX as i64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

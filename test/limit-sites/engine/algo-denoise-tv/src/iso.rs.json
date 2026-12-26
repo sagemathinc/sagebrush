@@ -1,0 +1,47 @@
+{
+ "engine/algo-denoise-tv/src/iso.rs :: flat :: if down * down + right * right > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: flat :: let (mut down, limit) = (0.0, self.safe()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: isotropic :: admit((n as u128).max(rows as u128).max(cols as u128), words, max_words)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: isotropic :: plane.run(&mut s, tolerance, max_rounds, &mut pace)? #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: isotropic :: y: &[f64], rows: usize, cols: usize, penalty: f64, tolerance: f64, max_rounds: u32, max_words: usize, cancel: Cancel, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: run :: let (limit, radius) = (self.safe(), self.l * (1.0 - 16.0 * U)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: run :: let f = if size <= limit { 1.0 } else { shrink }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: schedule :: assert_eq!([last - 1, last, last + 1, u32::MAX].map(after), [u32::MAX - 1, u32::MAX, u32::MAX, u32::MAX]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv/src/iso.rs :: schedule :: while round < u32::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

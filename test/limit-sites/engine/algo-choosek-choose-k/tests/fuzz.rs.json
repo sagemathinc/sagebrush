@@ -1,0 +1,17 @@
+{
+ "engine/algo-choosek-choose-k/tests/fuzz.rs :: consensus_on_random_runs :: ((0..m).map(|_| r.below(n + 1) as u32).collect(), (0..m + r.below(12) / 11).map(|_| [0, 1, u32::MAX][r.below(3)]).collect()) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fuzz.rs :: consensus_on_random_runs :: let _ = d.ambiguous(Frac::new(u32::MAX, u32::MAX), Frac::new(u32::MAX, 0)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fuzz.rs :: gap_on_odd_numbers :: for rule in [Rule::Tibshirani, Rule::GlobalMax, Rule::FirstMax, Rule::GlobalSe, Rule::FirstSe] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

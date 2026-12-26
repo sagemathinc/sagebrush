@@ -950,6 +950,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-chebfun"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-chebfun-chebfun1d",
+]
+
+[[package]]
+name = "sagebrush-algos-chebfun-chebfun1d"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-chebyshev"
 version = "0.1.0"
 dependencies = [
@@ -984,6 +996,18 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-choosek"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-choosek-choose-k",
+]
+
+[[package]]
+name = "sagebrush-algos-choosek-choose-k"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-classify"
@@ -1139,6 +1163,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-denoise"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-denoise-tv",
+]
+
+[[package]]
+name = "sagebrush-algos-denoise-tv"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-denoise-tv-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-denoise-tv",
+]
+
+[[package]]
 name = "sagebrush-algos-density"
 version = "0.1.0"
 dependencies = [
@@ -1269,6 +1312,21 @@ name = "sagebrush-algos-errors"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-evolution"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-evolution-evolutionary",
+]
+
+[[package]]
+name = "sagebrush-algos-evolution-evolutionary"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-glibm",
 ]
 
 [[package]]
@@ -1457,6 +1515,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-knapsack"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-knapsack-knapsack",
+]
+
+[[package]]
+name = "sagebrush-algos-knapsack-knapsack"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-knapsack-knapsack-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-knapsack-knapsack",
+]
+
+[[package]]
 name = "sagebrush-algos-krylov"
 version = "0.1.0"
 dependencies = [
@@ -1532,6 +1609,18 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-linkage"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-linkage-record-linkage",
+]
+
+[[package]]
+name = "sagebrush-algos-linkage-record-linkage"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-linmod"
@@ -1630,6 +1719,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-medoids"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-medoids-kmedoids",
+]
+
+[[package]]
+name = "sagebrush-algos-medoids-kmedoids"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-medoids-kmedoids-check",
+]
+
+[[package]]
+name = "sagebrush-algos-medoids-kmedoids-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-mesh"
 version = "0.1.0"
 dependencies = [
@@ -1663,6 +1771,18 @@ version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-metrics-rank-metrics"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-minimax"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-minimax-remez",
+]
+
+[[package]]
+name = "sagebrush-algos-minimax-remez"
 version = "0.1.0"
 
 [[package]]
@@ -1772,6 +1892,21 @@ name = "sagebrush-algos-normals"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-numerals"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-numerals-number-format",
+]
+
+[[package]]
+name = "sagebrush-algos-numerals-number-format"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-interrupt",
 ]
 
 [[package]]
@@ -2412,6 +2547,25 @@ name = "sagebrush-algos-text-difflib-check"
 version = "0.1.0"
 
 [[package]]
+name = "sagebrush-algos-tours"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-tours-tsp-local",
+]
+
+[[package]]
+name = "sagebrush-algos-tours-tsp-local"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-tours-tsp-local-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-tours-tsp-local",
+]
+
+[[package]]
 name = "sagebrush-algos-transforms"
 version = "0.1.0"
 dependencies = [
@@ -2529,6 +2683,18 @@ dependencies = [
  "sagebrush-algos-windows-roll-order",
  "sagebrush-bigint",
 ]
+
+[[package]]
+name = "sagebrush-algos-words"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-words-phonetic-stem",
+]
+
+[[package]]
+name = "sagebrush-algos-words-phonetic-stem"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-zeta"

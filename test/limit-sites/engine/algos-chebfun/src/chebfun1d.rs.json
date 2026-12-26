@@ -1,0 +1,62 @@
+{
+ "engine/algos-chebfun/src/chebfun1d.rs :: code :: Error::BadOption(\"max_len\") => own(2), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: fn to_build(max_len: f64, split: f64, pieces: f64, s: f64, from: f64) -> Need { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let (&[_, _, _, max_len, split, max_pieces, complex], &[breaks]) = (x, len) else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let (&[_, max_len, split, max_pieces, complex, to], &[_, pieces, c, _, _, breaks]) = (x, len) else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let [a, b, eps, max_len, split, max_pieces, complex] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let [eps, max_len, split, max_pieces, complex, to] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let g = max_len.min(if split != 0.0 { 129.0 } else { f64::INFINITY }).max(257.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let most = if split != 0.0 { max_len.min(129.0) } else { max_len }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let n = to_build(max_len, split, if split != 0.0 { max_pieces } else { breaks + 1.0 }, 8.0 + 8.0 * complex, 8.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let n = to_build(max_len, split, if split != 0.0 { max_pieces.max(own) } else { own }, 8.0 + 8.0 * to, s); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let options = Options { eps, max_len: max_len as usize, breakpoints, split: split != 0.0, max_pieces: max_pieces as usize }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-chebfun/src/chebfun1d.rs :: to_build :: let options = Options { eps, max_len: max_len as usize, breakpoints, split: split != 0.0, max_pieces: max_pieces as usize }; #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

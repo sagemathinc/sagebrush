@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-linkage-record-linkage"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Duplicate and matching records: blocking, comparison, Fellegi-Sunter by EM, assignment"
+
+[lib]
+name = "record_linkage"
+
+[lints]
+workspace = true

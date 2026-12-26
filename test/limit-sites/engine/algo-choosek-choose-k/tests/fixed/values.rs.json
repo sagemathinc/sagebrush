@@ -1,0 +1,17 @@
+{
+ "engine/algo-choosek-choose-k/tests/fixed/values.rs ::  :: pub const DELTA_PRINTED_MAX: &[Option<f64>] = &[Some(0.4), Some(-0.125), Some(1.0), Some(-0.0625), None]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed/values.rs ::  :: pub const DELTA_SHIFTED_MAX: &[Option<f64>] = &[Some(0.4), Some(-0.25), Some(-0.125), Some(1.0), Some(-0.0625)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed/values.rs ::  :: pub const MAXIMIN: &[(usize, &[usize])] = &[(0, &[0, 11, 2, 8, 5, 1, 3]), (5, &[5, 3, 11, 0, 8, 1, 2]), (11, &[11, 0, 2, 8, 5, 1, 3])]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

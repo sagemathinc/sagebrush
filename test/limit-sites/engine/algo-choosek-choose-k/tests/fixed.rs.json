@@ -1,0 +1,72 @@
+{
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: delta_and_the_suggested_k :: some(&delta(DELTA_IN, DeltaIndex::AsPrinted, true), DELTA_PRINTED_MAX, \"as printed, running maximum\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: delta_and_the_suggested_k :: some(&delta(DELTA_IN, DeltaIndex::Shifted, true), DELTA_SHIFTED_MAX, \"shifted, running maximum\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: every_rule_on_one_curve :: (Rule::FirstMax, 3, Status::MaxAtEnd), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: every_rule_on_one_curve :: (Rule::FirstSe, 2, Status::MaxAtEnd), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: every_rule_on_one_curve :: (Rule::GlobalMax, 3, Status::MaxAtEnd), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: every_rule_on_one_curve :: (Rule::GlobalSe, 2, Status::MaxAtEnd), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: every_rule_on_one_curve :: for (rule, k) in [(Rule::Tibshirani, 2), (Rule::GlobalMax, 6), (Rule::FirstMax, 3), (Rule::GlobalSe, 3), (Rule::FirstSe, 2)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: gap_curve_from_labels_and_with_callbacks :: assert_eq!(refuse(usize::MAX), Err(Error::Callback(\"draw\".into()))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: is :: is(Error::TooLarge(\"rows\"), \"too large: rows\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: k_means_labels_iterations_and_starts :: assert_eq!(m, KMeans { labels: labels.to_vec(), iterations, converged }, \"{starts:?} {max_iter}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: k_means_labels_iterations_and_starts :: assert_eq!(maximin_starts(&g, 7, first, &go).unwrap(), want); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: k_means_labels_iterations_and_starts :: for &(first, want) in MAXIMIN { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: k_means_labels_iterations_and_starts :: for &(starts, max_iter, labels, iterations, converged) in KMEANS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-choosek-choose-k/tests/fixed.rs :: k_means_labels_iterations_and_starts :: let m = lloyd(&x, starts, max_iter, &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

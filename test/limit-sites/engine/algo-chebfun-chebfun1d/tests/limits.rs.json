@@ -1,0 +1,27 @@
+{
+ "engine/algo-chebfun-chebfun1d/tests/limits.rs :: what_is_refused :: assert_eq!(run(0.0, 1.0, Options { max_len, ..d() }), if ok { Ok(true) } else { Err(Error::BadOption(\"max_len\")) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/limits.rs :: what_is_refused :: assert_eq!(run(0.0, 1.0, Options { max_pieces, ..d() }), if ok { Ok(true) } else { Err(Error::BadOption(\"max_pieces\")) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/limits.rs :: what_is_refused :: for (max_len, ok) in [(17, true), ((1 << 20) + 2, true), (MAX_COEFFS, true), (16, false), (MAX_COEFFS + 1, false)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/limits.rs :: what_is_refused :: for (max_pieces, ok) in [(1, true), (10_001, true), (usize::MAX, true), (0, false)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-chebfun-chebfun1d/tests/limits.rs :: what_is_refused :: let r = build(&mut id, 0.0, 12e3, &Options { breakpoints, max_pieces: 12_000, max_len: 17, ..d() }, GO).unwrap().resolved().unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

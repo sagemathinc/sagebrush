@@ -1,0 +1,82 @@
+{
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: blocking :: let tok = |max_block| [Pass::Tokens { column: 0, max_block }]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: comparison :: let strong = Comparator::JaroWinkler { prefix_weight: 0.25, max_prefix: 1, thresholds: vec![0.955] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_change_of_a_rising_parameter :: let o = EmOptions { start: Some(Model { p: 0.5, fields: vec![f] }), max_iter: 1, fix_p: true, fix_u: vec![true], ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_gain_below_rounding :: let r = em(&PatternCounts::new(vec![2; 3], c).unwrap(), &EmOptions { start: Some(t), max_iter: 0, ..Default::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_one_pattern :: let r = em(&c, &EmOptions { start, max_iter: 1, fix_u: vec![true, true], ..Default::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_one_pattern :: let r = em(&c, &EmOptions { start: Some(Model { p: 0.8, ..r.model }), max_iter: 1, fix_u: vec![true, true], ..Default::default() }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_recovers :: assert_eq!((d.tol, d.max_iter, d.fix_p), (1e-8, 10_000, false)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_scaled_counts :: let run = |f: f64| em(&PatternCounts::new(vec![2, 3, 2], small_counts().items().iter().map(|x| (x.0, x.1 * f)).collect()).unwrap(), &EmOptions { max_iter: 3, ..Default::default() }, &never); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: em_steps :: let run = |max_iter, start, fix_p, fix_u| em(&c, &EmOptions { tol: 1e-8, max_iter, start, fix_p, fix_u, keep_path: true }, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: evaluation :: assert_eq!((e.threshold, e.true_positives, e.false_positives, e.false_negatives), (2.0, 2, 1, 1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: evaluation :: assert_eq!(s.iter().map(|e| (e.threshold, e.true_positives, e.false_positives)).collect::<Vec<_>>(), [(3.0, 1, 0), (2.0, 2, 1), (1.0, 2, 2)]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: evaluation :: let (a, b) = (Evaluation { threshold: 7.0, ..s[1] }, Evaluation { threshold: 8.0, ..s[1] }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: jw :: Comparator::JaroWinkler { prefix_weight: 0.1, max_prefix: 4, thresholds: thresholds.to_vec() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: limits_of_fields_and_levels :: assert_eq!(PatternCounts::encode(&[usize::MAX, 2], &[Some(5), Some(1)]), Err(Error::TooLarge(\"levels\"))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: limits_of_fields_and_levels :: fn limits_of_fields_and_levels() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-linkage-record-linkage/tests/fixed.rs :: messages :: (Error::Shape(\"a\"), \"shape: a\"), (Error::Range(\"a\"), \"out of range: a\"), (Error::TooLarge(\"a\"), \"too large: a\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

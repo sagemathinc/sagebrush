@@ -1,0 +1,47 @@
+{
+ "engine/algo-denoise-tv-check/tests/pack.rs ::  :: const ALL: usize = usize::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: at_the_limit :: fn at_the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: odd_numbers :: 3 => f64::MAX * (r.below(3) as f64 - 1.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: paths :: let (a, b) = (p.penalty(i).unwrap(), p.penalty(i + 1).unwrap_or(f64::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: paths :: let l = if b == f64::MAX { a * 2.0 } else { 0.5 * (a + b) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: refuses :: let limit = (l * 2f64.powi(-g.exponent)) as i128 * g.size[g.region[i] as usize] as i128; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: refuses :: let room = way.iter().map(|(e, s)| limit - s * g.flow[*e]).min().unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: steps :: let far = a.values(ALL, GO).unwrap().iter().zip(exact.values(ALL, GO).unwrap()).map(|(p, q)| (p - q).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-denoise-tv-check/tests/pack.rs :: steps :: let far = g.values(ALL, GO).unwrap().iter().zip(h.values(ALL, GO).unwrap()).map(|(p, q)| (p - q).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}
