@@ -47,7 +47,7 @@ const pathIn = (s) => /Image: `(\/Attachments\/[^`]+)`/.exec(s ?? "")?.[1] ?? nu
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(56).fill(7)];
 try {
   const P = await B.tab();
-  await P.navigate(`${site}/agents/?speed=20`);
+  await P.navigate(`${site}/agents/?ui=old&speed=20`);
   await sleep(1500);
 
   // ---- T1: the help line, no agent
