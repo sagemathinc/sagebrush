@@ -23,6 +23,7 @@ import { locations, type FileLocation, type LocationEntry } from "../../workspac
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
 import { myFilesView } from "./my-files";
+import { chatMemory, globalCall, globalContext, globalForget, globalGiven, globalInstruction, globalTools } from "./global";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -43,6 +44,18 @@ const fileDeps = {
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };
+/** The person's memory and the message board, for the open models: Claude's and Codex's here (page/linux.ts), by the same
+ *  calls. (memory_index and the like only read; the others change what every agent of theirs sees.) */
+const CHANGES = new Set(["memory_write", "memory_archive", "board_post", "board_reply", "board_claim", "board_done"]);
+const memory = {
+  on: (chat: string) => chatMemory(chat) && globalTools().length > 0,
+  tools: () => globalTools().map((t) => { const s = t.inputSchema as { properties?: Record<string, object>; required?: string[] }; return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description, ...(CHANGES.has(t.name) ? { changes: true } : {}) }; }),
+  instruction: globalInstruction,
+  call: async (chat: string, name: string, args: Record<string, unknown>) => { const r = await globalCall({ chat, name, args }); return { text: r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"), ...(r.isError ? { isError: true } : {}) }; },
+  context: globalContext, given: globalGiven, forget: globalForget,
+};
+/** Whether a chat's open model takes them: one that calls tools, and not on this browser's GPU (its context is too small). */
+export const openModelMemory = (chat: string) => { const m = uiNext() ? modelOf(chat) : null; return !!m && m.tools !== false && m.provider !== "webllm"; };
 /** Whether a chat is answered by an open model in this browser (the next UI only): its composer takes any file. */
 export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
 /** The files open beside a chat (its tabs of files: this browser's, or another location's; not one whose tab the person
@@ -68,6 +81,9 @@ const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) 
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+/** search for Claude or Codex in the browser (page/linux.ts): the open models' own, from the same chunk. */
+export const searchHere = (query: unknown, memory: boolean) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.search(query, { memory }), () => ({ text: "search isn't available now", isError: true }));
 /** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
 export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));
@@ -77,7 +93,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, memory }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;

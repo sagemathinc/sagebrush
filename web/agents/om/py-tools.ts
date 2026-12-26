@@ -21,19 +21,21 @@ import { WorkerKernel } from "../../notebook/worker-kernel.js";
 import { RELAY_STATUS, writeAnswer } from "../../file-relay";
 import type { ToolOut, ToolSpec } from "./harness";
 import type { CellRun } from "./file-tools";
+import { help } from "./place-map";
 import { searchFunctions } from "./search";
 import { CLOUD_ROOT, MY_FILES_AT } from "../../workspace/cloud-at";
 import type { PyCloud } from "./py-cloud";
 
 const S = { type: "string" };
 /** run_python's limit (ms), and how much of its output the model reads. */
-export const RUN_MS = 20_000, OUT_MAX = 4000;
+export const RUN_MS = 120_000, OUT_MAX = 4000;
 /** The most an interpreter may take to start and load its language, before the run's own limit counts (ms). */
 export const START_MS = 60_000;
 /** How long a file a run made may still take to be saved once Stop is pressed (ms; less than open-model.ts's STOP_MS). */
 const SAVE_STOP_MS = 3000;
-/** notebook_check's limits: each cell, and all of them. */
-export const CELL_MS = 20_000, CHECK_MS = 60_000;
+/** notebook_check's limits: each cell, and all of them. A cell's time has in it what it loads (matplotlib is fetched and
+ *  started by the first cell that imports it, in a fresh interpreter each check), so they're long; Stop ends a check. */
+export const CELL_MS = 120_000, CHECK_MS = 300_000;
 /** The most of the working folder given to Python: files, all their bytes (each one's at most what's saved from a run,
  *  PAGE_READ_MAX), and how deep its folders go. */
 export const FOLDER_FILES = 200, FOLDER_MAX = 24 << 20, FOLDER_DEPTH = 16;
@@ -41,12 +43,12 @@ export const FOLDER_FILES = 200, FOLDER_MAX = 24 << 20, FOLDER_DEPTH = 16;
 const NO_ADDRESSES = "Addresses (browser:/…) don't work inside Python: use names relative to the working folder.";
 export const PY_TOOLS: ToolSpec[] = [
   { name: "run_python", changes: true, args: { code: S }, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. ${NO_ADDRESSES} ${RUN_MS / 1000} s limit.` },
-  { name: "search", args: { query: S }, required: ["query"], doc: `Find Sagebrush's functions by what they do ("count primes", "plot a curve"): each one's call, what it does and an example. Use it before guessing a function's name.` },
+  { name: "search", args: { query: S }, required: ["query"], doc: `How anything here is done ("whiteboard", "post on the message board", "sage notebook"), and Sagebrush's functions by what they do ("count primes", "plot a curve"): each one's call, what it does and an example. Use it before guessing a function's name.` },
 ];
 /** The same tools in a few words each (a model with a small context): the same names and arguments. */
 export const PY_TOOLS_LEAN: ToolSpec[] = [
   { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; savefig("x.png") keeps a file; ${RUN_MS / 1000} s` },
-  { ...PY_TOOLS[1], doc: "find Sagebrush's functions by what they do" },
+  { ...PY_TOOLS[1], doc: "how things here are done (\"whiteboard\"), and functions by what they do" },
 ];
 
 /** The tools as told where Python has the person's files at /cloud. */
@@ -259,7 +261,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
 /** notebook_check's code cells, run in order on a fresh interpreter in the notebook's language (`mode`: "python",
  *  "sage", "magma", "matlab" or "r"; as the notebook runs them, nothing more loaded) in a scratch folder: each cell's
  *  result; its files never kept; at most CELL_MS a cell and CHECK_MS for all (the rest said not run). */
-export function runCells(cells: string[], signal?: AbortSignal, mode = "python"): Promise<CellRun[]> {
+export function runCells(cells: string[], signal?: AbortSignal, mode = "python", ms = CELL_MS): Promise<CellRun[]> {
   return serial<CellRun[]>(async () => {
     const py = new Interp(mode);
     try {
@@ -270,7 +272,9 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
         const left = CHECK_MS - (Date.now() - t0);
         if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
         if (!code.trim()) { out.push({ ok: true }); continue; }
-        const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
+        const r = await py.exec(code, Math.min(ms, left), signal, null, Math.min(START_MS, left));
+        // (stopped by the limit: that, never the bare "KeyboardInterrupt" it ends in, which reads as the code's own error)
+        if (/\[stopped: the [\d.]+ s limit\]/.test(r.text) && !signal?.aborted) { out.push({ ok: false, error: `stopped after ${Math.round(Math.min(ms, left) / 1000)} s, the check's limit: the cell may be slow, not wrong` }); continue; }
         out.push(r.error ? { ok: false, error: r.text.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 300) ?? "failed" } : { ok: true });
       }
       return out;
@@ -278,8 +282,12 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
   }, signal, cells.map(() => ({ ok: false, error: "not run: stopped" })));
 }
 
-/** search: Sagebrush's functions by what they do. */
-export async function search(query: unknown): Promise<ToolOut> {
-  try { return { text: await searchFunctions(String(query ?? "").slice(0, 200)) }; }
+/** search: how things here are done (place-map.ts help), then Sagebrush's functions by what they do. `memory`: the agent has
+ *  the person's memory and message board. */
+export async function search(query: unknown, o: { memory: boolean } = { memory: true }): Promise<ToolOut> {
+  const q = String(query ?? "").slice(0, 200), how = help(q, o);
+  // (asked of the place: a function only where every word of it matches)
+  if (how) { const f = await searchFunctions(q, 3, true).catch(() => ""); return { text: [how, f].filter(Boolean).join("\n\n") }; }
+  try { return { text: await searchFunctions(q) }; }
   catch (e) { return { text: `search isn't available now: ${String((e as Error)?.message ?? e).slice(0, 200)}`, isError: true }; }
 }

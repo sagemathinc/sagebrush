@@ -9,7 +9,8 @@
 // model learns from the chat that it answers without tools, and says it made files it didn't).
 //
 // What Pi doesn't do and this adds: the step cap and its "one reply left" note; one retry, with a nudge, of an empty
-// reply (gpt-oss-20b ends a turn with nothing now and then); the requests as ours go (OpenRouter's data policy, our
+// reply (gpt-oss-20b ends a turn with nothing now and then), and of one cut off at its length (told to go on where it
+// stopped), each said to the page; the requests as ours go (OpenRouter's data policy, our
 // reasoning settings, usage with its cost); our error words (a key's credit limit, no provider under the data policy,
 // a provider's failure with its tries), and our retries of a provider's passing failure, by a fetch of our own.
 //
@@ -84,7 +85,7 @@ export function webTap(done: (w: WebUse) => void): (ev: any) => void {
 function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean): typeof fetch {
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false, lessened = false;
     // (a ":free" model, rate-limited: retried briefly (Retry-After honoured, FREE_WAIT_MAX in all), then said plainly)
     const freeModel = (() => { try { const m = String(JSON.parse(body ?? "{}")?.model ?? ""); return /:free$/.test(m) ? m : null; } catch { return null; } })();
     // (the OpenAI SDK's own x-stainless-* headers dropped: an endpoint of the person's own (Ollama, LM Studio, a proxy)
@@ -109,6 +110,11 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const j0 = await r.json().catch(() => null);
       const j = j0 === null ? null : (() => { try { return JSON.parse(clean(JSON.stringify(j0))); } catch { return { error: { message: clean(String(j0?.error?.message ?? j0?.message ?? "")) } }; } })();
       const msg = clean(String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`)).slice(0, 400);
+      // (what's left of the credits or the key's limit pays for less than the whole room a reply may have: asked again
+      //  with what it does pay for, once; an endpoint whose model has a smaller context: with a small one)
+      const afford = r.status === 402 ? Number(/can only afford (\d+)/i.exec(msg)?.[1]) : NaN, small = !isOR && (r.status === 400 || r.status === 422) && /max_tokens|max_completion_tokens|context (length|window)|maximum context/i.test(msg) ? 1024 : NaN;
+      const less = afford >= 256 ? afford : small;
+      if (less && !lessened && body) { const b = (() => { try { return JSON.parse(body!); } catch { return null; } })(); if (b && Number(b.max_tokens) > less) { lessened = true; body = JSON.stringify({ ...b, max_tokens: less }); continue; } }
       const src = String(j?.error?.metadata?.limit_source ?? "");
       const fail = (e: Error) => { said(e.message); throw e; };
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
@@ -167,7 +173,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; return api.streamSimple(m, ctx, {
-      ...opts, apiKey: o.key() || "none", temperature, maxTokens: Math.max(maxTokens, caps?.maxTokens ?? 0), maxRetries: 0, fetch: f, identity: null as any,
+      ...opts, apiKey: o.key() || "none", temperature, maxTokens, maxRetries: 0, fetch: f, identity: null as any,
       // (the request as our backend sends it: the model's reasoning settings (Caps), OpenRouter's usage with its cost and
       //  its provider routing by the chat's data policy)
       onPayload: (p: any) => ({ ...p, ...(caps?.reasoning ? { reasoning: caps.reasoning } : {}), ...(isOR ? { usage: { include: true } } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
@@ -182,8 +188,18 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
 const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: false });
 const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("").trim();
 const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
+/** A tool's call with fields missing: what the model is told, the right call in full (null: none is missing). */
+export function lacksWords(t: ToolSpec, a: Record<string, unknown> | null | undefined): string | null {
+  const lacks = t.required.filter((k) => a?.[k] === undefined || a?.[k] === null);
+  if (!lacks.length) return null;
+  const whole = Object.fromEntries(t.required.map((k) => { const v = a?.[k]; return [k, v === undefined || v === null ? `<${k}>` : typeof v === "string" && v.length > 80 ? `${v.slice(0, 80)}…` : v]; }));
+  return `${t.name} needs ${lacks.join(" and ")} too${Object.keys(a ?? {}).length ? "" : " (none of its arguments came: they must be one JSON object)"}. Nothing was done. The whole call: ${t.name} ${JSON.stringify(whole)}`;
+}
 /** What an empty reply is answered with, once. */
 export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
+/** …and one cut off at its length, whose words so far the person has: at most CUT_MAX times. */
+export const CUT_NUDGE = "Your last reply was cut off at its length limit. Go on exactly where it stopped, without repeating anything or saying that it was cut.";
+const CUT_MAX = 3;
 export const ONE_LEFT = "You have one reply left: give your final answer now.";
 export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
 /** A reply whose whole text is a tool call written as JSON (gpt-oss does this, e.g. {"turn_meta": {...}} or
@@ -207,6 +223,8 @@ export type PiRunOpts = RunOpts & {
   onText?: (turn: number, delta: string) => void;
   /** the text streamed for that model turn is taken back (it was a tool call written as text, run for it instead) */
   onRetract?: (turn: number) => void;
+  /** a reply came empty, or was cut off, and the model is asked to go on: said to the person */
+  onAgain?: (why: "empty" | "cut") => void;
   /** the chat's own Pi transcript so far (its tool calls and results too), in place of `history` (final answers only) */
   session?: AgentMessage[];
   /** (with no step cap) the same tool call, identical arguments, REPEAT_PAUSE times in a row: asked before it runs
@@ -233,7 +251,7 @@ const TEXT_RUN_MS = 3000;
 export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: PiRunOpts & { specs: ToolSpec[]; system: string }): Promise<PiRunResult> {
   const t0 = performance.now();
   const steps: Step[] = [], errors: string[] = [], providers: string[] = [];
-  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunResult["stop"] = "cap", calls = 0, nudged = false, textCalls = 0;
+  let tokensIn = 0, tokensOut = 0, cost = 0, answer: string | null = null, stop: RunResult["stop"] = "cap", calls = 0, nudged = false, textCalls = 0, cuts = 0;
   // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
   //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
   const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
@@ -247,6 +265,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   let lastKey = "", streak = 0, repeatStopped = false;
   const agentTools: AgentTool<any>[] = o.specs.filter((t) => t.name !== "final").map((t) => ({
     name: t.name, label: t.name, description: t.doc, parameters: paramsOf(t), executionMode: "sequential",
+    // (a field missing: the whole right call, rather than Pi's list of errors. An edit without its revision goes to the
+    //  tool, which knows the one this chat has read)
+    prepareArguments(a: unknown) {
+      const x = (a && typeof a === "object" ? a : {}) as Record<string, unknown>, y = t.name === "edit" && !x.expected_revision ? { ...x, expected_revision: "" } : x, why = lacksWords(t, y);
+      if (why) throw new Error(why);
+      return y as any;
+    },
     async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
       o.onPhase?.("tool");
       const k = callKey(t.name, params);
@@ -275,7 +300,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       // (an empty reply: asked again once, with a nudge; a second one ends the run without an answer)
       const empty = !toolResults.length && !message.content.some((c) => c.type === "toolCall") && !textOf(message);
-      if (empty && !nudged && calls < o.maxSteps) { nudged = true; agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      if (empty && !nudged && calls < o.maxSteps) { nudged = true; o.onAgain?.("empty"); agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
+      // (cut off in its words: gone on with. One cut off in a tool call wasn't run: Pi tells the model so, which makes it anew)
+      if (!empty && !toolResults.length && message.stopReason === "length" && cuts < CUT_MAX && calls < o.maxSteps && !o.signal.aborted) { cuts++; o.onAgain?.("cut"); agent.steer({ role: "user", content: CUT_NUDGE, timestamp: Date.now() }); return { action: "continue" }; }
       // (a tool call written as text instead of made (gpt-oss: {"turn_meta": {...}} as its whole reply): never shown as
       //  the answer; the call is made for it (its result goes to the log), and the model is asked to go on, at most twice)
       const tc = !toolResults.length && !message.content.some((c) => c.type === "toolCall") ? textToolCall(textOf(message), toolNames) : null;
@@ -393,7 +420,7 @@ export const userTextOf = (m: AgentMessage): string | null => {
   if (typeof x.content === "string") return x.content;
   return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
 };
-const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
+const NOT_A_START = new Set([EMPTY_NUDGE, CUT_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 const STEER = "The person adds, while you work: ";
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {

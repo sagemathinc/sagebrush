@@ -47,6 +47,10 @@ const SCRIPTS = {
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
   KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
+  // (A13: the first run of matplotlib since the page was opened, then a notebook whose cell draws; a Sage notebook)
+  FIRSTPLOT: [{ write: { path: "browser:/first.ipynb", content: "# Wave\n\n```{code-cell} python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1, 0, 1])\nplt.show()\n```\n" } }, { notebook_check: { path: "browser:/first.ipynb" } }],
+  SAGEBOOK: [{ write: { path: "browser:/primes.ipynb", content: "# Primes\n\n```{code-cell} sage\nvar('x'); show(factor(x^2 - 1))\n```\n\n```{code-cell} sage\nR.<t> = QQ[]; (t^2 - 1).factor()\n```\n" } }, { notebook_check: { path: "browser:/primes.ipynb" } }, { open: { path: "browser:/primes.ipynb" } }],
+  NOTEIT: [{ memory_write: { kind: "profile", description: "Likes short answers" } }, { board_post: { title: "Zeta plots are ready", text: "See browser:/zeta.md." } }, { board_search: { query: "zeta" } }, { memory_index: {} }],
   NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
 const asked = [];
@@ -354,6 +358,34 @@ try {
   await click(`[data-tab=${JSON.stringify(keptTab ?? "")}]`);
   await say("Look at it", `/Look at it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
   ok("F-clear-reopened", new RegExp(`shown [^\\n]*: browser:${oldDir.replace(/[.()]/g, "\\$&")}/kept\\.txt`).test(asked.at(-1).text), "…its tab clicked since: said, by its address", asked.at(-1).text);
+
+  // ---- A13: what the place has, for an open model too: a notebook that draws, checked right after the page was opened
+  //      (matplotlib loading isn't a cell that hangs); a notebook written in Sage is a Sage notebook, checked as one; its
+  //      notes and posts are the person's own memory and message board
+  await open("&ui=next", null);
+  await ev(`(document.getElementById('new').click(), true)`);
+  await until(`!document.querySelector('#log .turn, #log .user')`);
+  await useModel();
+  const t0 = Date.now();
+  await say("a FIRSTPLOT please", `/done FIRSTPLOT after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 320000);
+  console.log(`     (the first plot, the page just opened: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  ok("P-first-plot", /code cells run on a copy: none failed/.test(results.at(-1) ?? ""), "the first notebook that draws, the page just opened: checked, nothing hung", results.at(-1));
+  {
+    const r = await ev(`import("/agents/open-models.js").then((c) => c.runCells(["x = 1", "while True: pass", "print(x)"], undefined, "python", 3000))`);
+    ok("P-limit-words", r[0].ok && r[1].error === "stopped after 3 s, the check's limit: the cell may be slow, not wrong" && r[2].ok, "a cell stopped by the check's limit: said as that, never as the code's own KeyboardInterrupt; the next still runs", r);
+  }
+  await say("a SAGEBOOK please", `/done SAGEBOOK after 3 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 320000);
+  ok("P-sage-mode", JSON.parse(await fileText("/primes.ipynb")).mode === "sage", "a notebook written with sage cells is a Sage notebook", (await fileText("/primes.ipynb"))?.slice(0, 200));
+  ok("P-sage-check", /code cells run on a copy: none failed/.test(results.at(-2) ?? ""), "…and notebook_check runs it as Sage (^, var, R.<t>)", results.at(-2));
+  await say("NOTEIT please", `/done NOTEIT after 4 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
+  ok("P-memory", /Likes short answers/.test(results.at(-1) ?? ""), "what it was asked to remember is in the person's memory", results.slice(-4));
+  ok("P-board", /Zeta plots are ready/.test(results.at(-2) ?? ""), "…and its post is on the person's message board", results.slice(-4));
+  ok("P-rows", /Kept a note/.test(await ev(`document.getElementById("log").textContent`)) && /Posted on the message board/.test(await ev(`document.getElementById("log").textContent`)), "…each a row in the turn", (await logText()).slice(-500));
+  if (process.env.SHOT) for (const dark of [false, true]) {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
+    await sleep(600);
+    writeFileSync(`${process.env.SHOT}-place-${dark ? "dark" : "light"}.png`, Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+  }
 
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);

@@ -8,9 +8,13 @@
 export const OPENROUTER = "https://openrouter.ai/api/v1";
 /** What a model takes: how a schema is given (json_schema, json_object, or none: plain text, the first valid object
  *  read from it), whether stop sequences are, and its reasoning settings (off where it may be, else the least). */
-export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean; reasoning?: Record<string, unknown>; maxTokens?: number };
+export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean; reasoning?: Record<string, unknown>; /** the tokens a reply may have, its thinking and its tool calls' arguments in them */ room?: number; /** its context, in tokens */ context?: number };
+/** The most a reply may have (ROOM_MAX; less for a model that can't): thinking, words and a tool call's arguments share
+ *  it, so one that's too small ends a reply in the middle of a sentence or a call, or, all of it spent on thinking, with
+ *  nothing at all. What isn't used costs nothing. ROOM: a model of which it isn't known. */
+export const ROOM_MAX = 32_000, ROOM = 8192;
 /** OpenRouter's model metadata (GET /api/v1/models), as Caps. */
-export function capsOf(m: { supported_parameters?: string[]; reasoning?: { mandatory?: boolean; supported_efforts?: string[] } | null } | null | undefined): Caps {
+export function capsOf(m: { supported_parameters?: string[]; context_length?: unknown; top_provider?: { max_completion_tokens?: unknown } | null; reasoning?: { mandatory?: boolean; supported_efforts?: string[] } | null } | null | undefined): Caps {
   const sp = new Set(m?.supported_parameters ?? []);
   const json = sp.has("structured_outputs") ? "json_schema" : sp.has("response_format") ? "json_object" : "none";
   let reasoning: Record<string, unknown> | undefined;
@@ -18,8 +22,8 @@ export function capsOf(m: { supported_parameters?: string[]; reasoning?: { manda
     const efforts = m.reasoning.supported_efforts ?? [];
     reasoning = !m.reasoning.mandatory ? (efforts.includes("none") ? { effort: "none" } : { enabled: false }) : { ...(efforts.length ? { effort: ["minimal", "low", "medium"].find((e) => efforts.includes(e)) ?? efforts.at(-1) } : {}), exclude: true };
   }
-  // (a model that must reason spends tokens on it before its step: more room for that)
-  return { json, stop: sp.has("stop"), ...(reasoning ? { reasoning } : {}), ...(m?.reasoning?.mandatory ? { maxTokens: 2048 } : {}) };
+  const most = Number(m?.top_provider?.max_completion_tokens) || ROOM_MAX, context = Number(m?.context_length) || 0;
+  return { json, stop: sp.has("stop"), ...(reasoning ? { reasoning } : {}), room: Math.max(1024, Math.min(ROOM_MAX, most, context ? Math.floor(context / 3) : ROOM_MAX)), ...(context ? { context } : {}) };
 }
 export const DEFAULT_CAPS: Caps = { json: "json_schema", stop: true };
 /** The words for a key whose credit limit is used up (OpenRouter's 402, or 403, with limit_source openrouter_key_limit),

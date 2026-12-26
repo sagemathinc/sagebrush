@@ -80,15 +80,16 @@ export function exampleOf(e: DocEntry): string {
 }
 
 const STOP = new Set(["a", "an", "the", "of", "to", "in", "for", "with", "and", "how", "do", "i", "use", "using", "function", "python", "sage", "up", "below", "above", "under", "compute", "calculate", "find", "get", "give", "me", "what", "which", "is", "are", "all"]);
-/** The top `limit` functions for `query`, each on one line: its call form, what it does, an example. */
-export async function searchFunctions(query: string, limit = 6): Promise<string> {
+/** The top `limit` functions for `query`, each on one line: its call form, what it does, an example. `whole`: only those
+ *  that every word matches in name or summary, and "" with none (beside the place's own help). */
+export async function searchFunctions(query: string, limit = 6, whole = false): Promise<string> {
   // (a name with underscores, a_p or prime_pi, is one word as well as its parts: "a_p" finds ap, "the trace a_p")
   const ids = (query.toLowerCase().match(/[a-z0-9]+(?:_[a-z0-9]+)+/g) ?? []).flatMap((w) => [w, w.replace(/_/g, "")]);
   const words = [...new Set([...ids, ...docWords(query.replace(/[a-z0-9]+(?:_[a-z0-9]+)+/gi, " "))])].filter((w) => !/^\d+$/.test(w) && !STOP.has(w) && (w.length > 1 || ids.length > 0));
-  if (!words.length) return "Give a few words saying what the function does, e.g. \"count primes\".";
+  if (!words.length) return whole ? "" : "Give a few words saying what the function does, e.g. \"count primes\".";
   const [sage, pyIdx] = await load();
   const hits: [number, number, number, DocEntry][] = [];
-  for (const [i, idx] of [sage, pyIdx].entries()) for (const e of idx) { const [n, s] = score(e, words, query); if (n) hits.push([n, s, i, e]); }
+  for (const [i, idx] of [sage, pyIdx].entries()) for (const e of idx) { const [n, s] = score(e, words, query); if (whole ? n === words.length && words.every((w) => stems(w).some((x) => nameWords(e).has(x) || wordIn(e._sum, x))) : n) hits.push([n, s, i, e]); }
   hits.sort((a, b) => b[1] - a[1] || b[0] - a[0] || a[2] - b[2] || a[3].name.length - b[3].name.length);
   const seen = new Set<string>();
   const top = hits.filter(([, , , e]) => !seen.has(e.name) && !!seen.add(e.name)).slice(0, limit).map(([, , , e]) => {
@@ -96,5 +97,6 @@ export async function searchFunctions(query: string, limit = 6): Promise<string>
     const head = docHead(e);
     return `- ${head.length > 90 ? head.slice(0, 87) + "...)" : head}: ${e.summary.split(/(?<=\.)\s/)[0].slice(0, 120)}${ex ? `  e.g. ${ex}` : ""}`;
   });
+  if (whole && !top.length) return "";
   return top.length ? `Functions for "${query}" (Sage's are built in; import Python's modules as usual):\n${top.join("\n")}` : `Nothing found for "${query}": try other words, or fewer.`;
 }
