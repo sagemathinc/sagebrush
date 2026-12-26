@@ -248,6 +248,17 @@ try {
   const o = await kept(R);
   ok(o.hosts === 0 && !o.lists && o.dbs === 0 && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and deleted", { o, shown: await R.ev("window.__shown") });
 
+  // ---- the computer's clock was set back since (what is kept here was read an hour from now), and then somebody else
+  who = "acct-1";
+  ok(await pair(P), "(paired again)", said);
+  ok(await seen(P, `/first words/.test(${SIDE})`), "(the chat there again)", said);
+  await P.ev(`(() => { const t = JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")), at = Date.now() + 3_600_000; t.at(-1).read = at; localStorage.setItem("sagebrush-signed-in-turns", JSON.stringify(t)); localStorage.setItem("sagebrush-signed-in-asked", String(at)); return true; })()`);
+  who = "acct-2";
+  await R.go("&home");
+  await sleep(2500);
+  const b = await kept(R), last = await R.ev(`JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).at(-1).read <= Date.now()`);
+  ok(b.hosts === 0 && !b.lists && b.dbs === 0 && last && !(await R.ev(`/lab box|first words/.test(${ALL})`)) && !(await R.ev("window.__shown")), "the clock was set back, then another account signs in: known at once, never shown to it, and deleted", { b, last, shown: await R.ev("window.__shown") });
+
   // ---- one account after another, and no page saw anybody signed out between
   who = "acct-1";
   ok(await pair(P), "(paired once more)", said);

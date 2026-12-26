@@ -379,7 +379,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   let late = false;
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
-    late = a.state !== "none" && (await outdated(a.state === "in" ? a.id : null, asked));
+    late = a.state !== "none" && (await outdated(a.state === "in" ? a.id : null, asked).catch(() => false));
     // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
     if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
     else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
