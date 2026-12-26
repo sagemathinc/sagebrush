@@ -10,7 +10,7 @@ from .eval import (DATASETS, FRAME_DATASETS, Callback, EnvFrame, LazyArg, NotSup
                    _missing_error, force_arg)
 from .r_names import NAMES
 from .values import (BASE_ENV, EMPTY_ENV, GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector,
-                     SpecialFrame, Sym, sym)
+                     SpecialFrame, Sym, plain_days, sym)
 
 HASH_SIZE = 29
 
@@ -784,6 +784,9 @@ def _as_list_value(x, args):
     if isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"}):
         with mem.reserve(len(x.data), "list"):
             return RList([RVector(x.type, [e]) for e in x.data], dict(x.attrs) if x.attrs else None)
+    if plain_days(x) is not x:
+        from .lists import dated_list
+        return dated_list(x)
     raise NotSupported("as.list() of this kind of value")
 
 

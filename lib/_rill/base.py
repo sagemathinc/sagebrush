@@ -29,7 +29,7 @@ from .summary import max_, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, lgl, plain_days, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1320,6 +1320,8 @@ def _print_list(sess, v, opts):
                 pass
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
+            elif plain_days(e) is not e and len(e.data) > sess.options["max.print"]:
+                raise NotSupported("printing dates or time differences longer than max.print")
             elif e is not NULL:
                 k, b = _print_need(e)
                 strings, extra = max(strings, k), max(extra, b)
@@ -1337,7 +1339,7 @@ def _printable_list_leaf(v):
     if not v.attrs or set(v.attrs) == {"names"}:
         return True
     from .mat import dims
-    return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
+    return plain_days(v) is not v or set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
 def _list_tag_width(nm, i):
@@ -1380,6 +1382,9 @@ def _write_list(v, write, opts):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
+        elif plain_days(e) is not e:
+            from .dates import print_value
+            print_value(e, write, opts)
         else:
             fmt.print_value(e, write, opts)
         write("\n")

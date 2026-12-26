@@ -11,7 +11,7 @@ Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, plain_days, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -83,6 +83,7 @@ def bind(sess, call, args, cols):
             raise NotSupported("cbind/rbind(deparse.level =)")
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
+        v = plain_days(v)
         if v is not NULL:
             _atomic(v, "cbind/rbind")
         if tag is None:
@@ -196,6 +197,8 @@ def outer(sess, call, args):
     star = isinstance(fun, RVector) and fun.type == "character" and (len(fun.data) == 1 and list(fun.data) == ["*"])
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
+    if star:
+        x, y = plain_days(x), plain_days(y)
     for v in (x, y):
         if v is not NULL and not isinstance(v, RVector):
             raise NotSupported("outer() of this kind of value")

@@ -55,6 +55,14 @@ test("a factor's mean is NA with a warning; only mean() takes complex numbers", 
   assert.match(r.stderr, /doesn't support weighted\.mean\(\) of complex numbers yet/);
 });
 
+// (R 4.5.3 gives numbers for all three: a factor's codes, the days)
+test("sapply() joins dates and time differences with at most names, no other class", { timeout: 120000 }, () => {
+  for (const value of [`factor("a")`, `t(as.Date(c("2024-01-05", "2024-01-09")))`, `t(as.Date("2024-01-05"))`]) {
+    const r = rill(`sapply(1:2, function(i) ${value})\n`);
+    assert.deepEqual([r.stdout, r.stderr], ["", "Error: Sagebrush's R doesn't support simplifying callback results with attributes other than names yet\n"], value);
+  }
+});
+
 // (as R 4.5.3 prints them, but for the last one: R's sum has lost digits there, 0+0.3336589i)
 test("mean() of complex numbers", { timeout: 120000 }, () => {
   const r = rill(`mean(c(1+2i, 3)); mean(c(a = 1i, b = 2)); mean(matrix(c(1i, 2, 3, 4+4i), 2)); mean(complex(0))

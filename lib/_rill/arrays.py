@@ -27,7 +27,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RList, RVector
+from .values import NULL, RList, RVector, plain_days
 
 MAX_PRINT = 100000
 
@@ -125,7 +125,7 @@ def _dimnames(dn, dims, call):
 def array(sess, call, args):
     """array(data = NA, dim = length(data), dimnames = NULL)."""
     a = dict(args)
-    t, data = _atomic_data(a.get("data", RVector("logical", [None])), "array()")
+    t, data = _atomic_data(plain_days(a.get("data", RVector("logical", [None]))), "array()")
     if "dim" in a:
         count, n, negative, coerced = _scan(a["dim"], "array(dim =)")
         if coerced:

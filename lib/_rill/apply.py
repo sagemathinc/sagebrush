@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, lgl, plain_days, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -17,7 +17,9 @@ FRAMES = {"lapply": ("lapply",), "sapply": ("sapply", "lapply"), "vapply": ("vap
           "mapply": ("mapply",), "do.call": ("do.call",)}
 
 
-def _data(value, caller):
+def _data(value, caller, dated=False):
+    if dated and plain_days(value) is not value:
+        return value
     if value is NULL:
         return RList([])
     if not isinstance(value, (RVector, RList)) or value.attrs and set(value.attrs) - {"names"}:
@@ -144,9 +146,8 @@ def _simplify(result, scalar_names=True, agreed=False):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
-    # (a Date's days, R 4.5.3)
-    if any(v.attrs and set(v.attrs) != {"names"} and not (set(v.attrs) == {"class"} and v.attrs["class"].data == ["Date"])
-           for v in result.data):
+    # (dates and time differences are joined as their numbers, under their names, R 4.5.3)
+    if any(v.attrs and set(plain_days(v).attrs or ()) - {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
     if any(isinstance(v, RList) for v in result.data):
@@ -174,7 +175,7 @@ def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     target = yield from _target(sess, vals["FUN"], call)
-    x = _data((yield from _force(vals["X"], call)), name)
+    x = _data((yield from _force(vals["X"], call)), name, True)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
@@ -188,7 +189,7 @@ def _iterate(sess, call, args, name, callback=None):
     with mem.reserve(n, "list"):
         data = []
         for i in range(n):
-            data.append((yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)))
+            data.append((yield _invoke(target, [(None, _element(x, i, True))], extra, FUN_CALL)))
         if name == "sapply":
             # (lapply has returned: what sapply forces now is under its own frame alone, R 4.5.3: sapply(1, function(i)
             # i, USE.NAMES = stop("x")) has no "Calls:" line)
@@ -212,6 +213,7 @@ def _simplify_flag(vals, key, call):
 
 def _typed(sess, call, template, target, x, names, extra, use_names):
     from .base import coerce_elt
+    template = plain_days(template)
     if not isinstance(template, RVector) or template.attrs and set(template.attrs) != {"names"}:
         raise NotSupported("vapply with this kind of FUN.VALUE")
     n, width, kind = len(x), len(template), template.type
@@ -219,7 +221,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
-            v = yield _invoke(target, [(None, _element(x, i))], extra, FUN_CALL)
+            v = yield _invoke(target, [(None, _element(x, i, True))], extra, FUN_CALL)
             if not isinstance(v, RVector):
                 raise NotSupported("vapply with a non-atomic callback result")
             if len(v) != width:
@@ -258,7 +260,7 @@ def _multi(sess, call, args, map_only, callback=None):
     target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
     vectors = []
     for tag, v in rest:
-        vectors.append((tag, _data((yield from _force(v, call)), name)))
+        vectors.append((tag, _data((yield from _force(v, call)), name, True)))
     sizes = [len(v) for _, v in vectors]
     more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
     if not isinstance(more, RList):

@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, has_class, plain_days
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -121,7 +121,7 @@ def double_bracket(sess, call, args):
         return double_bracket_df(x, i, call, exact)
     if is_list:
         _only_names(x, "[[", plain_read=True)
-    elif x.attrs and set(x.attrs) != {"names"}:
+    elif x.attrs and set(x.attrs) != {"names"} and plain_days(x) is x:
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
         cls = x.attrs.get("class")
@@ -194,11 +194,21 @@ def _call_part(x, i, call):
     return part
 
 
-def _element(x, k):
-    """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names)."""
+def _element(x, k, listed=False):
+    """x's element k: a list's value itself, or an atomic vector's element as a length-one vector (no names): a Date's
+    is a Date, a time difference's a number (R 4.5.3: [[ and mapply()) unless listed, as as.list() and lapply() take it."""
     if isinstance(x, RList):
         return x.data[k]
-    return RVector(x.type, [x.data[k]])
+    own = {n: a for n, a in x.attrs.items() if n != "names"} if has_class(x, "Date") or listed and has_class(x, "difftime") else None
+    return RVector(x.type, [x.data[k]], own)
+
+
+def dated_list(x):
+    """as.list() of a Date or a time difference with at most names: an element each, of x's class and units (one set of
+    attributes for all of them), under x's names."""
+    own = {k: a for k, a in x.attrs.items() if k != "names"}
+    with mem.reserve(len(x.data), "list"):
+        return RList([RVector(x.type, [e], own) for e in x.data], {"names": x.attrs["names"]} if "names" in x.attrs else None)
 
 
 def _match_name(names, s, exact):
@@ -297,6 +307,7 @@ def _leaves(x):
             continue
         if not isinstance(v, RVector):
             raise NotSupported("unlist() of this kind of value")
+        v = plain_days(v)
         if v.attrs and set(v.attrs) != {"names"}:
             raise NotSupported("unlist() of a vector with attributes other than names")
         if v.attrs:
@@ -337,6 +348,7 @@ def _unlist_names(x):
             if isinstance(v, RList):
                 stack.append([v, 0, [], t])
                 continue
+            v = plain_days(v)
             if t is not None:
                 acc.extend((nm, False) for nm in _c_names(t, v))
             else:

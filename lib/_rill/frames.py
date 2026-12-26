@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector, plain_days
 
 
 def is_df(v):
@@ -740,6 +740,9 @@ def _head_count(n, total, tail=False):
 
 def _head_tail(sess, call, args, tail):
     x = args[0][1]
+    if plain_days(x) is not x:
+        from .dates import restore
+        return restore(_head_tail(sess, call, [(args[0][0], plain_days(x)), *args[1:]], tail), x)
     n = _head_n(args, call)
     if is_df(x):
         total = nrow_of(x)
