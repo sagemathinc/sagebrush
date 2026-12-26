@@ -14,15 +14,16 @@
 //   - Lifetime bounds (not git_branch's creation-only ones): STORE_LIMITS.
 
 import { sha256Hex as bytesHash } from "./sha256-hex";
+import { BRANCH_LIMITS } from "./branch-rules";
 import type { Canon } from "./branch-canon";
 
-const MiB = 1024 * 1024;
 /** Lifetime bounds of a workspace's branch history, and of what a review carries (the correctness review's point 6). */
 export const STORE_LIMITS = Object.freeze({
   /** commits on one branch, the first (its base) included */
   commits: 200,
-  /** new blob bytes the store has taken, all branches, all time */
-  historyBytes: 64 * MiB,
+  /** new blob bytes the store has taken, all branches, all time: also the most one git_branch copies (one number, kept
+   * in branch-rules.ts, which every page has) */
+  historyBytes: BRANCH_LIMITS.bytes,
   /** characters */
   message: 10_000,
   note: 2_000,
@@ -94,11 +95,11 @@ export class BranchStore {
     return (await req(tx.objectStore(store).get(key))) as T | undefined;
   }
 
-  /** The new blob bytes `files` would add (the blobs the store doesn't hold yet). */
-  async newBytes(files: Files): Promise<number> {
+  /** The new blob bytes `blobs` would add (those the store doesn't hold yet, each counted once). */
+  async newBytes(blobs: Iterable<Uint8Array>): Promise<number> {
     let n = 0;
     const seen = new Set<string>();
-    for (const b of files.values()) {
+    for (const b of blobs) {
       const oid = await objectId("blob", b);
       if (seen.has(oid)) continue;
       seen.add(oid);
@@ -121,7 +122,7 @@ export class BranchStore {
   /** Whether `files` would fit the lifetime bound now: advisory, for an early refusal; writeCommit decides, in the
    * transaction that writes. */
   async fits(files: Files): Promise<boolean> {
-    return ((await this.get<number>("meta", "usage")) ?? 0) + (await this.newBytes(files)) <= HISTORY_CAP.bytes;
+    return ((await this.get<number>("meta", "usage")) ?? 0) + (await this.newBytes(files.values())) <= HISTORY_CAP.bytes;
   }
 
   /** A commit of `files` with `parent` (null: a branch's first), written as objects only, in one transaction: no ref

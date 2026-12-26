@@ -51,7 +51,8 @@ export const GIT_TEXT = {
   noHistory: "this branch was made before branches kept a history, so it can't be committed: make a new one with git_branch",
   message: `a commit message is 1 to ${STORE_LIMITS.message.toLocaleString("en-US")} characters`,
   commits: `this branch has ${STORE_LIMITS.commits} commits, the most it keeps: make a new branch with git_branch for further work`,
-  history: "this workspace's branch history is full: ask the person to remove branches they no longer need",
+  // (removing a branch gives nothing back: the store's bound is on all it has taken)
+  history: `this workspace's branch history is full (${STORE_LIMITS.historyBytes / 2 ** 20} MiB in all, and removing branches frees none of it): tell the person`,
   changed: "the branch changed while it was being committed (another tab or run is still writing to it): commit again when it's done",
   raced: "another commit on this branch came first: call git_status, then commit again",
   grantChanged: "your grant changed: ask the person to connect you again",

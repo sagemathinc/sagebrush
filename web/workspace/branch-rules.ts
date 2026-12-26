@@ -16,10 +16,12 @@ export { BRANCHES };
 /** A branch's name: the agent's choice, for what the work is about. */
 export const BRANCH_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** git_branch's creation-copy limits (not lifetime quotas: later edits in a branch follow the workspace's own).
+ * `bytes` is what the branch store takes in all (branch-store.ts's STORE_LIMITS.historyBytes is this number): a branch's
+ * first commit keeps every file, so a larger folder could be copied but never committed.
  * `branches` counts every record, making, ready and failed; `hashBytes` bounds the base hashes' pages as stored
  * (their JSON in UTF-8, every page: under it), `pageBytes` each page (at most), and `pathBytes` the copied entries'
  * relative paths, each as JSON in UTF-8 (escapes counted), together (at most): the hardening review's ruling on Option A. */
-export const BRANCH_LIMITS = { branches: 16, entries: 2000, bytes: 256 * 2 ** 20, pathBytes: 512 * 2 ** 10, hashBytes: 2 ** 20, pageBytes: 32 * 2 ** 10 };
+export const BRANCH_LIMITS = { branches: 16, entries: 2000, bytes: 64 * 2 ** 20, pathBytes: 512 * 2 ** 10, hashBytes: 2 ** 20, pageBytes: 32 * 2 ** 10 };
 export const BRANCH_KEY = "agent-branch:";
 export const BRANCH_HASH_KEY = "agent-branch-h:";
 /** A branch's review state (branch-store.ts's history beside it), keyed by the root folder's fid like its record. */
