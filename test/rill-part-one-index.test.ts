@@ -257,6 +257,23 @@ print(json.dumps(["".join(out), open_]))`]));
   assert.deepEqual([...text.matchAll(/ needs about (\d+ MB)/g)].map((m) => m[1]), ["165 MB", "82 MB", "82 MB", "83 MB", "83 MB", "82 MB", "82 MB"]);
 });
 
+test("§8.5: a part of several extents that fits is answered: what array_part() reserves isn't reserved twice", { timeout: 60000 }, () => {
+  // (each limit, in thousands of bytes, lies a little over what the read holds; one of a tenth less refuses it)
+  const text = engine(["-c", `import _rill, sys
+from _rill import mem
+_rill.run_cell("m <- matrix(logical(200000)); a <- array(FALSE, c(1000, 200, 1)); k <- 1:200000 + 0L")
+def fits(read, limit):
+    out = []
+    mem._allowance = lambda: (limit * 1000 - mem.open_bytes(), None)
+    sys.stderr = type("E", (), {"write": lambda self, t: out.append(t), "flush": lambda self: None})()
+    try: _rill.run_cell("y <- " + read)
+    finally: sys.stderr = sys.__stderr__
+    return not out and mem.open_bytes() == 0
+for read, limit in (("m[, integer(0)]", 17000), ("m[-1, integer(0)]", 34000), ("m[k, 1]", 44000), ("a[, , 0]", 8700), ("a[TRUE, TRUE, 0]", 8700), ("a[-1, , ]", 18600)):
+    print(read, fits(read, limit), fits(read, limit * 9 // 10))`]);
+  assert.equal(text, "m[, integer(0)] True False\nm[-1, integer(0)] True False\nm[k, 1] True False\na[, , 0] True False\na[TRUE, TRUE, 0] True False\na[-1, , ] True False\n");
+});
+
 test("§8.5: the measured peak of each form stays within what it reserves", { timeout: 120000 }, () => {
   const r = spawnSync("python3", [join(DIR, "peaks.py")], { encoding: "utf8", timeout: 110000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);

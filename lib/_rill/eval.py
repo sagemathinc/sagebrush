@@ -466,9 +466,7 @@ class Session:
                             # (an empty index, as in x[]: `[` reads it as all of x)
                             val, self.visible, mode = e, True, "return"
                         elif e is EMPTY_DOT:
-                            if not self._empty_subscript(konts):
-                                raise RError("argument is missing, with no default")
-                            val, self.visible, mode = MISSING, True, "return"
+                            raise RError("argument is missing, with no default")
                         elif isinstance(e, Formals):
                             # (a user's `function` forcing its first argument, _function_call: R's pairlist, NULL
                             # when there are no formals)
@@ -838,14 +836,12 @@ class Session:
             return False
         arg = e.args[order[i - 1]][1]
         cls = (getattr(done[0][1], "attrs", None) or {}).get("class")
-        if cls is not None and arg is not EMPTY_DOT and (
-                list(cls.data) != ["data.frame"] or e.args[order[i - 1]][0] == "drop"):
+        if cls is not None and (list(cls.data) != ["data.frame"] or e.args[order[i - 1]][0] == "drop"):
             return False
         # (each name on the way is an argument of its own function, R 4.5.3: one of an enclosing function is an error,
         # and so is one that comes to m[...] in the dots, where only an argument left empty counts)
         links = [(k[1].expr, k[1].env) for k in konts[at + 1:]]
-        if arg is not EMPTY_DOT:
-            links.append((arg, konts[at + 1][2] if links else self.frame))
+        links.append((arg, konts[at + 1][2] if links else self.frame))
         if not all(isinstance(arg, Sym) and frame is not None and
                    (arg.name in frame.bindings or frame.dots is not None and _dot_index(arg.name) is not None)
                    for arg, frame in links):

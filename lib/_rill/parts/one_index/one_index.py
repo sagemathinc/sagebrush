@@ -282,7 +282,7 @@ def line(x, dim, i, drop, sess, call):
 def block(x, dim, subscripts, drop, sess, call):
     """The part one subscript per extent names, from left to right (10, 31)."""
     dimnames = attribute(x, "dimnames")
-    clean, size, count, most = [], 1, 0, 0
+    clean, size, count, most, steps, largest, listed = [], 1, 0, 0, 0, 0, 0
     with Held() as held:
         for k, (_, i) in enumerate(subscripts):
             before = count
@@ -294,18 +294,24 @@ def block(x, dim, subscripts, drop, sess, call):
                 labels = labels.data if isinstance(labels, RVector) else None
                 places = Extent(dim[k], labels, False, dimnames is None, sess, call).places(i)
                 count = len(places)
-                # (the places, the same from 1, and array_part()'s own list of them, 36)
-                held.add(room(count, 3))
+                # (the places, and the same from 1; array_part() reserves its own list of them, 36)
+                held.add(room(count, 2))
+                listed += count
                 clean.append(int_([None if p is None else p + 1 for p in places]))
             # (it makes a list of offsets for each extent and joins them one extent after the other: these are there too
             # if the part has no values, as in m[, integer(0)])
             most = max(most, size + before + count, size + size * count + count)
+            steps, largest = max(steps, size + size * count), max(largest, size * count)
             size *= count
         plain = RVector(x.type, x.data, {"dim": x.attrs["dim"]})
         if dimnames is not None:
             plain.attrs["dimnames"] = dimnames
-        # (array_part() reserves the values and their places itself)
-        held.add(reserve(size, x.type, (most - size, "integer"), (most, "list")) if size else room(most))
+        # (all of it has to fit before the first list is made; then what array_part() doesn't reserve itself is held: the
+        # offsets of the step before, and the slots of its lists)
+        with reserve(size, x.type, (most - size, "integer"), (most, "list")) if size else room(most):
+            pass
+        slots = steps + listed
+        held.add(reserve(slots + slots // 8, "list", (steps - largest, "integer")))
         return array_part(plain, clean, drop)
 
 
@@ -349,7 +355,7 @@ def kept(x, result):
 def subset(sess, call, args):
     """x[i], x[i, j, k], x[] with `drop`."""
     if not args or args[0][1] is MISSING:
-        raise NotSupported("`[` without an object")                       # (38)
+        raise RError("argument is missing, with no default")            # (38)
     x, subscripts, option, twice = sort_arguments(args)
     if x is NULL:
         return NULL                                                     # (4)

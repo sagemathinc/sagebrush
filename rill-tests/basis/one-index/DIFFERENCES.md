@@ -27,7 +27,6 @@ Since round 2 `noquote()` and `I()` values work.
 - Three or more subscripts for a time series with as many extents (made up; `ts()` doesn't make them).
 - For a series, noquote and `I()`: a subscript with a name other than `x[i = 1, j = 2]`, such as `x[j = 1, 2]`: R's result depends on the name (f570, g317). Two `drop`. Two of the classes ts, table, noquote, AsIs together.
 - A part of a call, a formula, an expression or raw values, `quote(f(a))[1]`: R gives a value (g1212 to g1235). Round 1 stopped with an error, which was wrong.
-- `[` called without any object.
 
 ## Still printed differently
 - **The head of a quoted call written with a string**, `quote("f"(1))[[1]]`, is the text `"f"`, as before this part; in R it is the name `f` (`typeof()` "symbol"), which `startsWith()`, `do.call()` and some others don't take. Formulas, `all.vars()`, `aggregate()`, dplyr's `select()` and labels read such a call as R does.
