@@ -26,7 +26,7 @@ export type PilotBackend = Mock & {
   /** questions the agent asked the person (F1), where the backend has them */
   questions?: Questions;
   /** true when sent; a string: why it wasn't (the agent can't take it now), the set left open */
-  answerQuestions?(id: string): boolean | string;
+  answerQuestions?(id: string): Promise<boolean | string>;
   declineQuestions?(id: string): void;
 };
 type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string };
@@ -189,8 +189,8 @@ export function mountChat(el: HTMLElement, agentId: string, backend: PilotBacken
       let c = qCards.get(x.id);
       if (!c || c.sig !== sig) {
         const node = questionCard(Q, x, { agentName: a.name, timeago: timeagoHtml, md,
-          onSend: (id) => {
-            const r = B.answerQuestions?.(id), set = Q.sets.find((y) => y.id === id);
+          onSend: async (id) => {
+            const r = await B.answerQuestions?.(id), set = B.questions?.sets.find((y) => y.id === id);
             if (set && (r === true || typeof r === "string")) { qNote = { id, sig: qSig(set), text: r === true ? "Answers sent." : `Not sent: ${r}` }; questions(); }
           },
           onDecline: (id) => { if (confirm("Decline these questions? The agent is told you won't answer them.")) B.declineQuestions?.(id); } });

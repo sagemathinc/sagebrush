@@ -114,12 +114,15 @@ function needs() {
   // (questions first: an agent that asked is waiting on the person's words, not a click)
   for (const q of B.questions.open()) {
     const a = B.agent(q.agent), changed = q.revision > (B.questions.seen.get(q.id) ?? 1);
+    // (an approval is answered here, with one click)
+    if (q.approval) { out.push(`<div class="appr q"><b>✅ ${esc(a?.name ?? "")}</b> asks you to approve: ${esc(q.title)}<div>${esc(q.questions[0]?.text ?? "")}</div>
+      <div class="row"><button class="small primary" data-appr="${q.id}:Approve">Approve (signed)</button><button class="small" data-appr="${q.id}:Not now">Not now</button><span class="muted small">asked ${ta(q.created)}</span></div></div>`); continue; }
     out.push(`<div class="appr q"><b>❓ ${esc(a?.name ?? "")}</b> asks: ${esc(q.title)}${changed ? ` <span class="qtag">revised${q.note ? `: ${esc(q.note)}` : ""}</span>` : ""}<ol class="qlist">${q.questions.map((x) => `<li>${esc(x.header)}</li>`).join("")}</ol>
       <div class="row"><a class="btn small primary" href="${href({ view: "chat", agent: a?.name })}" data-nav>Answer</a><span class="muted small">asked ${ta(q.created)}${q.revision > 1 ? ` · revision ${q.revision}, ${ta(q.updated)}` : ""}</span></div></div>`);
   }
   for (const r of B.records.filter((x) => x.state === "open"))
-    out.push(`<div class="appr ${r.kind}"><b>${r.kind === "job-died" ? "⚠ Job died" : "⛔ Blocked by policy"}</b> · ${ta(r.t)}<div>${esc(r.title)}</div><div class="muted">${esc(r.detail)}</div>
-      <div class="row">${r.kind === "job-died" ? `<button class="small primary" data-rec="${r.id}:restart">Restart job (signed)</button>` : `<a href="${href({ view: "policy" })}" data-nav>See the team policy</a>`}<button class="small" data-rec="${r.id}:dismiss">Dismiss</button>${r.agentId ? `<a href="${href({ view: "hosts", agent: B.agent(r.agentId)?.name })}" data-nav>open ${esc(B.agent(r.agentId)?.name ?? "agent")}</a>` : ""}</div></div>`);
+    out.push(`<div class="appr ${r.kind}"><b>${r.kind === "service" ? "⚠ Service died" : "⛔ Blocked by policy"}</b> · ${ta(r.created)}<div>${esc(r.title)}</div><div class="muted">${esc(r.detail ?? "")}</div>
+      <div class="row">${r.kind === "service" ? `<button class="small primary" data-rec="${r.id}:restart">Restart (signed)</button>` : `<a href="${href({ view: "policy" })}" data-nav>See the team policy</a>`}<button class="small" data-rec="${r.id}:dismiss">Dismiss</button>${r.agent ? `<a href="${href({ view: "hosts", agent: B.agent(r.agent)?.name })}" data-nav>open ${esc(B.agent(r.agent)?.name ?? "agent")}</a>` : ""}</div></div>`);
   for (const a of B.agents) {
     if (a.status === "blocked") out.push(`<div class="appr bad"><b>${esc(a.name)}</b> is blocked: ${esc(a.blocked ?? "")} <a href="${href({ view: "hosts", agent: a.name })}" data-nav>open</a></div>`);
     for (const e of a.thread.entries) if (e.kind === "turn" && !e.outcome) for (const k of Object.keys(e.attention)) {
@@ -506,7 +509,7 @@ document.addEventListener("click", (ev) => {
   const la = t.closest<HTMLElement>("[data-logall]");
   if (la) { logAll = la.dataset.logall!; const el = document.querySelector<HTMLElement>(".tabbody"), h0 = el?.scrollHeight ?? 0; refresh(); if (el) el.scrollTop += el.scrollHeight - h0; return; }
   if (rowGo && !t.closest("button,input,select,label")) { ev.preventDefault(); history.pushState(null, "", rowGo.dataset.go!); setRoute(parse()); return draw(); }
-  const el = t.closest(`[data-act],[data-answer],[data-login],[data-scen],[data-rec],[data-copy],[data-sensor-add],[data-sensor-del],${memory.ACTS},${networks.ACTS},#pair,#new,#scen`) as HTMLElement | null;
+  const el = t.closest(`[data-act],[data-answer],[data-login],[data-scen],[data-rec],[data-appr],[data-copy],[data-sensor-add],[data-sensor-del],${memory.ACTS},${networks.ACTS},#pair,#new,#scen`) as HTMLElement | null;
   if (!el) { if (!t.closest(".menu")) { const m = document.getElementById("scenmenu"); if (m) m.hidden = true; } return; }
   const d = el.dataset;
   if (d.copy !== undefined) { void navigator.clipboard?.writeText(d.copy).then(() => { el.textContent = "Copied"; setTimeout(() => (el.textContent = "Copy"), 1200); }, () => toast("Copy failed: select and copy instead")); return; }
@@ -526,6 +529,7 @@ document.addEventListener("click", (ev) => {
     B.scenario(d.scen);
     if (d.scen === "team") setTimeout(() => { const tm = B.teams[0]; if (tm) go({ view: "hosts", agent: B.agent(tm.coordinator)?.name }); }, 300);
   }
+  else if (d.appr) { const i = d.appr.indexOf(":"), id = d.appr.slice(0, i), choice = d.appr.slice(i + 1); el.setAttribute("disabled", ""); void B.approve(id, choice).then((r) => { if (r === true) toast(choice === "Approve" ? "Approved (signed)." : "Told the agent: not now."); else if (r) { toast(`Not sent: ${r}`); el.removeAttribute("disabled"); } }); }
   else if (d.rec) { const [id, action] = d.rec.split(":"); B.resolve(id, action as "restart" | "dismiss"); if (action === "restart") toast("Restarting dev-server (signed)…"); }
   else if (d.sensorAdd) sensorDialog(d.sensorAdd);
   else if (d.sensorDel) { const x = B.sensors.find((y) => y.id === d.sensorDel); confirmDialog("Remove this sensor?", `<p><b>${esc(x?.title ?? "")}</b>: ${esc(B.agent(x?.agent ?? "")?.name ?? "its agent")} won't be woken by it any more.</p>`, "Remove", () => B.removeSensor(d.sensorDel!)); }
