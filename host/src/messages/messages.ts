@@ -69,7 +69,7 @@ const RATES_STATE: StateFormat<Rates> = {
 };
 
 /** what messages need of the conversations (Chats) */
-type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists">;
+type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "titleOf">;
 export type MessagesOptions = { dir: string; chats: ChatsLike; log?: (s: string) => void; alert?: (conversation: string, text: string) => void; now?: () => number; retryMs?: number;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
@@ -168,8 +168,8 @@ export function openMessages(o: MessagesOptions) {
   function reachable(conversation: string) {
     const me = entry(conversation);
     if (!me) return [];
-    const known = o.known?.() ?? [];
-    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: scrubCredentials(o.chats.titleOf(c), known) }));
+    const known = o.known?.() ?? [], clean = (s: string) => scrubCredentials(s, known);
+    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: clean(o.chats.titleOf(c, clean)) }));
   }
 
   /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */

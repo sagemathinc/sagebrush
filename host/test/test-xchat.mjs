@@ -182,6 +182,32 @@ try {
     ok(r.includes('"uses [key] now"') && r.includes("> the quince key is [key] here") && r.includes("stub reply to: the quince key is [key] here") && !r.includes(key), `chat_read: a model's key of ${n} characters in a title and in the messages is masked`, r);
     ok(s.includes('"uses [key] now"') && s.includes("> the quince key is [key] here") && !s.includes(key), `chat_search: a model's key of ${n} characters in a title and in a snippet is masked`, s);
   }
+  // (a chat without a title is called by its first line, cut: a key that runs over the cut is masked before it, whole,
+  //  also where the title kept is that cut line itself; the person's own list has their words)
+  {
+    const key = "green-meadow-in-spring", said = `Can you check this example ${key}`, cut = said.slice(0, 48);
+    const added = await client.call("models.add", { provider: "endpoint", model: "over-the-cut", base: "http://127.0.0.1:9/v1", key });
+    const d = await mk("");
+    await client.call("chat.send", { conversation: d, id: "over1", text: `${said}\nand the apricot below` });
+    await finished(d, 1);
+    const mine = async () => (await client.call("chat.list", {})).result.chats.find((x) => x.id === d).title;
+    const tags = ["cut"];
+    await client.call("messages.set", { conversation: a, handle: "cut-reader", tags });
+    await client.call("messages.set", { conversation: d, handle: "cut-line", tags });
+    for (const kept of [false, true]) {
+      if (kept) await client.call("chat.set", { conversation: d, title: cut });
+      const all = Object.entries({ chat_list: {}, chat_read: { conversation: d }, chat_search: { query: "apricot" }, list_agents: {} });
+      for (const [name, args] of all) {
+        const { text } = await tool(a, name, args);
+        ok(added.result?.model && text.includes("Can you check this example [key]") && !text.includes("green-mea"), `${name}: a key that runs over the cut of a chat's name${kept ? ", kept as its title," : ""} is masked`, text);
+      }
+      ok(cut.length === 48 && (await mine()) === cut, "…and the person's list has the first words as they were written", await mine());
+    }
+    await client.call("chat.set", { conversation: d, title: `Mine ${"x".repeat(60)} ${key}` });
+    const { text } = await tool(a, "list_agents", {});
+    ok(text.includes(`Mine ${"x".repeat(60)} [key]`), "…a long title of the person's own is said whole, masked", text);
+    await client.call("chat.remove", { conversation: d });
+  }
   ok((await client.call("xchat.private", { conversation: c, private: true })).error?.code === -32601, "there's no per-chat Private verb");
   const ps = await client.call("xchat.search", { query: "quokka" });
   ok(ps.result.hits.some((h) => h.conversation === c) && ps.result.hits.some((h) => h.conversation === b), "the person's own search: every chat");

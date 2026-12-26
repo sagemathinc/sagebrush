@@ -155,7 +155,7 @@ export function openClones(o: ClonesOptions) {
   const metaOf = (chat: string) => o.chats.list().find((m) => m.id === chat);
   const oneLine = (s: string, n: number) => cleanText(s, o.known?.() ?? []).replace(/\s+/g, " ").trim().slice(0, n);
   /** (a title is said without the host's secrets, as everything a clone is given) */
-  const titleOf = (chat: string) => oneLine(metaOf(chat)?.title ?? "", 200);
+  const titleOf = (chat: string) => oneLine(o.chats.titleOf(chat, (s) => cleanText(s, o.known?.() ?? [])), 200);
   /** The same for every text of a value. */
   const said = <T>(x: T): T => (typeof x === "string" ? cleanText(x, o.known?.() ?? []) : Array.isArray(x) ? x.map(said) : isObj(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, said(v)])) : x) as T;
   const party = (conversation: string): Party => ({ conversation, title: titleOf(conversation), handle: o.messages.handleOf(conversation) ?? null, tags: [...o.messages.tagsOf(conversation)].sort() });
