@@ -1,0 +1,22 @@
+labelrotation 0 | 250-263 272-279
+labelrotation 30 | 251-304 318-325
+labelrotation 45 | 251-322 335-342
+labelrotation 90 | 251-343 353-360
+labelrotation 180 | 250-263 272-279
+labelrotation 270 | 251-342 353-360
+labelrotation -45 | 253-322 335-342
+labelrotation 10 | 250-276 288-295
+set_xticklabels | 253-313 326-333
+plt.xticks | 251-335 347-354
+short | 251-266 276-283
+labelpad 20 | 251-343 375-382
+one out of view | 251-257 267-274
+hidden | none 254-261
+math | 251-278 289-296
+minor | 249-326 337-344
+minor, major turned | 250-343 353-360
+both turned | 249-355 368-375
+pad and length | 247-362 372-379
+bold | 250-327 337-344
+tight_layout | 352-444 454-461
+tight_layout, 45 | 369-441 454-461

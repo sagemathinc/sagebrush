@@ -1005,6 +1005,15 @@ test("integer intrinsics refuse arguments as Magma does, in its words, not with 
     ["Modinv(3, -7);", "Modinv", "Argument 2 (-7) should be >= 1"],
     ["Modinv(2, 4);", "Modinv", "Argument 1 is not a unit mod argument 2"],
     ["Factorial(-1);", "Factorial", "Argument 1 (-1) should be >= 0"],
+    ["Factorial(2^30);", "Factorial", "Argument 1 (1073741824) is too large"],
+    ["Factorial(2^64);", "Factorial", "Argument 1 (18446744073709551616) is too large"],
+    ["Factorial(5/2);", "Factorial", "Bad argument types\nArgument types given: FldRatElt"],
+    ["Factorial(2.5);", "Factorial", "Bad argument types\nArgument types given: FldReElt"],
+    ["NextPrime(5/2);", "NextPrime", "Bad argument types\nArgument types given: FldRatElt"],
+    ["NextPrime(2.5);", "NextPrime", "Bad argument types\nArgument types given: FldReElt"],
+    ["PreviousPrime(12.7);", "PreviousPrime", "Bad argument types\nArgument types given: FldReElt"],
+    ["Valuation(2.5, 2);", "Valuation", "Bad argument types\nArgument types given: FldReElt, RngIntElt"],
+    ["Valuation(12, 5/1);", "Valuation", "Bad argument types\nArgument types given: RngIntElt, FldRatElt"],
     ["EulerPhi(0);", "EulerPhi", "Argument 1 is not positive"],
     ["Isqrt(-1);", "Isqrt", "Argument 1 is not non-negative"],
     ["Seqint([1, -1]);", "Seqint", "Sequence digit 2 should be >= 0 and < 10"],
@@ -1400,7 +1409,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["Parent(A) eq Parent(Matrix(GF(7), 2, 2, [1, 2, 3, 4]));", "'eq'", "Arguments are not compatible\nArgument types given: AlgMat[FldFin], AlgMat[FldFin]"],
   ];
   const own = [
-    ["A + Matrix(Integers(), 2, 2, [1, 2, 3, 4]);", "arithmetic of a matrix over a finite field and a AlgMatElt is not supported yet"],
+    ["A / Matrix(Integers(), 2, 2, [1, 2, 3, 4]);", "arithmetic of a matrix over a finite field and a AlgMatElt is not supported yet"],
     ["Matrix(F, 0, 0, []);", "a matrix with no rows or no columns is not supported yet"],
     ["ElementaryDivisors(A);", "ElementaryDivisors of a matrix or vector over a finite field is not supported yet"],
     ["E, T := EchelonForm(Matrix(GF(7), 2, 2, [1, 2, 2, 4]));", "EchelonForm's transformation of a matrix whose rows are dependent is not supported yet"],
@@ -2337,9 +2346,8 @@ test("a square product of matrices not square is of a module of matrices, as Mag
   const run = (src: string) => spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + "\n\"end\";\n", encoding: "utf8" }).stdout as string;
   const ok = run(["A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); Type(B); Parent(B); B; Type(Transpose(A)*A);", "A:=Matrix(Rationals(),2,3,[1..6]); B:=A*Transpose(A); Type(B); Parent(B); Type(B^-1);", "A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); I:=Matrix(Integers(),2,2,[1,0,0,1]); Type(B*B); Type(B+B); Type(B-B); Type(B^2); Type(B^0); Type(-B); Type(2*B); Type(B*2);", "A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); I:=Matrix(Integers(),2,2,[1,0,0,1]); Type(Transpose(B)); Type(B*I); Type(I*B); Type(B+I); Type(I-B); Determinant(B); B eq Matrix(Integers(),2,2,[14,32,32,77]);", "A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); Type(HermiteForm(B)); Type(EchelonForm(B)); Type(Matrix(Integers(),3,3,[1..9])*Transpose(A)*A);", "Type(Matrix(Integers(),2,2,[1..4])*Matrix(Integers(),2,2,[1..4])); B:=Matrix(Integers(),1,2,[1,2]); Type(B*Transpose(B)); Type(Matrix(Integers(),1,1,[2]));"].join("\n"));
   assert.equal(ok, "ModMatRngElt\nFull RMatrixSpace of 2 by 2 matrices over Integer Ring\n[14 32]\n[32 77]\nModMatRngElt\nModMatFldElt\nFull KMatrixSpace of 2 by 2 matrices over Rational Field\nModMatFldElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nModMatRngElt\nAlgMatElt\nAlgMatElt\n54\ntrue\nModMatRngElt\nModMatRngElt\nModMatRngElt\nAlgMatElt\nModMatRngElt\nAlgMatElt\nend\n", ok);
-  // (over a finite field, and SmithForm and LLL of one: refused)
-  for (const [e, m] of [["A:=Matrix(GF(5),2,3,[1..6]); B:=A*Transpose(A);", "a square product of matrices over a finite field not square is not supported yet"],
-    ["A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); X:=SmithForm(B);", "SmithForm of a matrix of a module of matrices (a product of matrices not square) is not supported yet"]]) {
+  // (SmithForm of one: refused; over a finite field: magma/matrix-entries.ts)
+  for (const [e, m] of [["A:=Matrix(Integers(),2,3,[1..6]); B:=A*Transpose(A); X:=SmithForm(B);", "SmithForm of a matrix of a module of matrices (a product of matrices not square) is not supported yet"]]) {
     const o = run(e).replace(/\s+/g, " ");
     assert.ok(o.includes(m) && o.endsWith("end "), e + o);
   }
