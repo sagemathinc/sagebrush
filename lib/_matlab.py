@@ -3372,6 +3372,9 @@ def paren(obj, args, nargout=1):
             if type(a) is Undef:
                 # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
                 raise _undefined(a.name)
+            if a is COLON:
+                # (a function gets a bare colon as the character ':')
+                args = [Char(":") if b is COLON else b for b in args]
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -12872,6 +12875,8 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     name, which may give one)"""
     for a in args:
         given(a)
+    # (a bare colon is the character ':' here too, as in paren)
+    args = [Char(":") if a is COLON else a for a in args]
     if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
         # (at the prompt, a cell's own code, clear all clears the import list too)
         _base_imports.clear()
