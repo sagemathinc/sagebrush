@@ -30,6 +30,12 @@ export async function post(t: Transport, session: string, phase: number, m: Phas
   throw new EnrollError("server", `the setup message couldn't be sent (${r.status})`);
 }
 
+/** A new browser's setup given up before anyone answered it: it takes the answer's place itself, so none of the account's
+ * browsers is asked about it any more. As far as it gets there: a setup nobody answers ends by itself. */
+export function giveUp(t: Transport, session: string): void {
+  void Promise.resolve().then(() => t("POST", `${BASE}/${session}/2`, { msg: '{"ended":true,"v":1}' })).catch(() => {});
+}
+
 /** Read a phase's message text, or null while it isn't there yet. */
 async function read(t: Transport, session: string, phase: number): Promise<string | null> {
   const r = await t("GET", `${BASE}/${session}/${phase}`);

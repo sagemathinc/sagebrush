@@ -48,6 +48,8 @@ export const MY_FILES = {
   pullUpMs: 5 * 60_000,
   /** a local change is synced this long after it (a burst of saves goes up as one) */
   settleMs: 800,
+  /** a notebook's save counted and synced this long after the first of a run of them (they are saved as they are typed) */
+  docMs: 2000,
   /** the pending count read again at most this often */
   countMs: 250,
   /** one request to Cloud at most (its body read included): a connection that hangs fails the sync, which is tried
@@ -273,6 +275,8 @@ export class MyFiles {
   private turn: object | null = null;
   private timers: (() => void)[] = [];
   private settle: ReturnType<typeof setTimeout> | null = null;
+  /** a notebook was saved: the look that is to follow (watchNotebooks) */
+  private docs: ReturnType<typeof setTimeout> | null = null;
   private counting: ReturnType<typeof setTimeout> | null = null;
   /** something changed while the count was read: read again */
   private countAgain = false;
@@ -738,7 +742,7 @@ export class MyFiles {
     this.set({ vid, state: repo ? "syncing" : "locked", ...(repo ? { need: undefined } : {}) });
     sync.onState((s) => { this.syncState = s; this.onSyncState(s); });
     const unwatch = ws.watch(() => { this.recount(); if (this.view.holder) this.kick(MY_FILES.settleMs); });
-    this.timers.push(unwatch);
+    this.timers.push(unwatch, this.watchNotebooks());
     // (other tabs: the holder's state, and flush requests)
     this.post({ t: "view?" });
     // (a tab that doesn't sync, visible: the one that does looks for others' changes, though it may be hidden itself)
@@ -764,9 +768,25 @@ export class MyFiles {
     void navigator.storage?.persist?.().catch(() => {});
   }
 
+  /** A notebook's saves (its page's, in this tab or another) aren't changes of the workspace's list, which `watch` tells
+   *  of: the notebooks' own channel (web/notebook/stores.js) does. */
+  private watchNotebooks(): () => void {
+    if (typeof BroadcastChannel !== "function") return () => {};
+    const ch = new BroadcastChannel("sagebrush-notebooks");
+    ch.onmessage = (ev) => {
+      const id = (ev.data as { id?: unknown } | null)?.id;
+      if (typeof id !== "string") return;
+      this.sync?.files.saved?.(id);
+      this.docs ??= setTimeout(() => { this.docs = null; this.recount(); if (this.view.holder) this.kick(0); }, MY_FILES.docMs);
+    };
+    return () => { ch.close(); if (this.docs) clearTimeout(this.docs); this.docs = null; };
+  }
+
   private async becomeHolder() {
     if (this.stopped) return;
     if (this.clearing) return this.clearing.alone();
+    // (what that one read back is known here before this one's first sync moves on from there)
+    this.read?.known();
     // (taken over from another tab: what that one last said stands until this one finds otherwise)
     const said = this.view.state === "saved" || this.view.state === "waiting";
     this.set({ holder: true, ...(this.online() ? (said ? {} : { state: "syncing" as const }) : { state: "offline" as const }) });
@@ -790,7 +810,7 @@ export class MyFiles {
     //  asks for others' itself ("look"))
     const t = setInterval(() => {
       const seen = document.visibilityState === "visible";
-      if (!seen) this.recount();
+      this.recount();
       if ((seen || this.view.pending > 0 || this.told) && !this.sync?.busy && !quiet()) this.kick(0);
     }, MY_FILES.pullMs);
     this.timers.push(() => { feed.stop(); removeEventListener("online", online); removeEventListener("offline", offline); document.removeEventListener("visibilitychange", visible); clearInterval(t); });
@@ -949,6 +969,7 @@ export class MyFiles {
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         forgetAway(this.me, this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);
+        this.read?.keep(s.generation);
         this.readSoon();
         this.recount();
         break;

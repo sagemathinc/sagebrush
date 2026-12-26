@@ -98,6 +98,8 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   //  The record is read again when its entry changed, and every docCheckMs: the notebook page saves without moving the
   //  entry's time (at most every 30 s), and such a save must not be missed)
   const docSha = new Map<string, { entry: number; rev: string; at: number; sha: string }>();
+  // (the documents saved since their record was read, by their ref: read again though that was a moment ago)
+  const resaved = new Set<string>();
   const here = () => {
     if (ws.identity.workspace !== workspace || ws.identity.generation !== generation) throw new Error("this browser's workspace has changed");
     if (ws.quarantined) throw new Error("this browser's storage needs attention first (see Storage)");
@@ -121,8 +123,10 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
     if (e.kind === "file" && e.sha256) return e.sha256;
     const k = identOf(e), was = e.kind === "file" ? undefined : docSha.get(k), now = Date.now();
     let s: string;
-    if (was && was.entry === e.updated && now >= was.at && now - was.at < MY_FILES_WS.docCheckMs) s = was.sha;
+    if (was && !(e.ref && resaved.has(e.ref)) && was.entry === e.updated && now >= was.at && now - was.at < MY_FILES_WS.docCheckMs) s = was.sha;
     else {
+      // (before the read: a save during it is looked at again)
+      if (e.ref) resaved.delete(e.ref);
       const c = (await ws.contents(e)) as { rev?: number; updated?: number } | undefined;
       if (c === undefined) return null;
       const rev = `${c.rev ?? ""} ${c.updated ?? ""}`;
@@ -209,6 +213,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
       return e && !e.missing ? shaOf(e) : null;
     },
     fresh() { docSha.clear(); },
+    saved(ref) { resaved.add(ref); },
     listed: (rel) => rel.normalize("NFC"),
     maxPath: MAX_PATH - 1, // (without its leading "/")
     refuses(rel) {

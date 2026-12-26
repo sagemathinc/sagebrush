@@ -1,5 +1,6 @@
 // The Agents page (web/agents/page.ts): what each of the pane's hosts holds.
 import { spaceOffered } from "../../workspace/space-gate";
+import { filesLocked, signedInHere } from "../../workspace/signed-in";
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { diffHtml } from "../../workspace/agent-chat/view";
 import type { SpaceHost } from "../../workspace/space3d";
@@ -13,18 +14,28 @@ import { askFrame, mountFile, mountTexFrame } from "./files";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
+import { hereName, onMyFiles } from "./my-files";
 import { type Host, kernelChanged, ranOrStopped, renderBar, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
 
-/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser and its folder,
+/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser, or My files where
+ *  it's on, as Files says, and its folder,
  *  how it is, Copy address: page/place-views.ts), in place of the path line. Null in the classic UI. */
-function browserHead(path: string) {
+function browserHead(path: string, place = hereName()) {
   if (!uiNext()) return null;
   const loc = locations().find((l) => l.id === "browser");
-  return placeHead({ name: path.split("/").pop() || path, place: loc?.label ?? "This browser", path, address: loc ? placeAddress(loc, path) : null });
+  const made = placeHead({ name: path.split("/").pop() || path, place, path, address: loc ? placeAddress(loc, path) : null });
+  made.head.dataset.here = "";
+  return made;
 }
+// (a file open as My files comes on, or goes)
+let called = hereName();
+onMyFiles(() => {
+  if (called === (called = hereName())) return;
+  for (const w of document.querySelectorAll(".place-head[data-here] .place-where")) w.textContent = w.textContent!.replace(/^ · [^·]* · /, ` · ${called} · `);
+});
 import { agentCellsByPath, hosts, pairing, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -35,6 +46,8 @@ declare const __SB_LATEX__: boolean | undefined;
 declare const __SB_SPACE__: boolean | undefined;
 
 // What an artifact's host holds: a notebook, a workspace file (Markdown, LaTeX, code), or the artifact's own text.
+/** Whether `a` is a file of this browser's, with nothing but its name here, while this browser's files aren't open. */
+export const closedHere = (a: Artifact) => !!a.path && !a.location && !workspace && (!a.body || a.body === a.kind);
 /** Edited: a preview's tab is kept (page/tabs.ts). */
 const pinHost = (h: Host, a: Artifact) => { const t = threadOfKey(h.key); if (t) pinTab(t, a.id); };
 export function mountHost(threadId: string, a: Artifact, h: Host) {
@@ -61,7 +74,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: "This browser", address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -239,6 +252,17 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.dispose = f.dispose;
     h.download = f.download;
     keepFocus();
+    return;
+  }
+  // (a file of this browser's whose files are closed here, after a sign-out say: what happened, in place of its view)
+  if (closedHere(a)) {
+    const who = signedInHere(), name = a.path!.split("/").pop()!, says = document.createElement("p");
+    says.className = "file-closed";
+    says.textContent = !filesLocked() ? `This browser's storage couldn't be opened, so ${name} can't be shown.`
+      : who ? `${name} is in another account's My files. Sign in as that account to open it here. Nothing of it is lost.`
+        : `You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`;
+    const bh = browserHead(a.path!, filesLocked() ? "My files" : undefined);
+    h.el.replaceChildren(...(bh ? [bh.head] : []), says);
     return;
   }
   if (a.kind === "markdown") h.el.innerHTML = `<div class="doc board-text">${md(a.body)}</div>`;

@@ -619,7 +619,7 @@ export class SyncOwner {
       this.own = { ...(await this.offView()), reason: start.reason };
       this.changed();
       if (start.retry) {
-        this.later();
+        this.later(start.until);
         // (the keys can't be read: also what a site that syncs nobody's files answers.  Asked beside the retry, never before
         // it, so an answer that doesn't come holds up neither the reason nor the next try)
         void this.endIfNotHere(l);
@@ -723,17 +723,21 @@ export class SyncOwner {
       cancel();
     }
   }
-  /** Tries again after the current wait (doubling it, to OWNER.retryMaxMs): one waiting try at most, none once
-   * suspended. */
-  private later() {
+  /** Tries again after the current wait (doubling it, to OWNER.retryMaxMs), or as soon as `until` says: one waiting try
+   * at most, none once suspended. */
+  private later(until?: (f: () => void) => () => void) {
     if (this.retry || this.suspended) return;
     const ms = this.retryWait;
     this.retryWait = Math.min(ms * 2, OWNER.retryMaxMs);
-    this.retry = (this.opts.clock ?? realClock).after(ms, () => {
-      this.retry = null;
+    let over = false;
+    const again = () => {
+      if (over) return;
+      this.clearRetry();
       this.stats.retries++;
       void this.reconcile();
-    });
+    };
+    const stop = (this.opts.clock ?? realClock).after(ms, again), off = until?.(again);
+    this.retry = () => { over = true; stop(); off?.(); };
   }
   private clearRetry() {
     this.retry?.();

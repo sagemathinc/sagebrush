@@ -87,6 +87,15 @@ try {
   const a = await tab(0);
   await put(a, "/before.txt", "here before My files");
   ok((await line(a)).label === "This browser", "a: not signed in: this browser's files, as before");
+  // (where a file open beside the chat says it is)
+  const where = async (P, name) => {
+    const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === ${J(name)})`;
+    await P.until(`!!${row}`, 20000);
+    await P.ev(`(${row}.click(), true)`);
+    await P.until(`!!document.querySelector(".place-head .place-where")`, 20000);
+    return P.ev(`document.querySelector(".place-head .place-where").textContent.trim()`);
+  };
+  const w0 = await where(a, "before.txt");
   origins[0].session(session);
   await a.send("Page.reload");
   await asks(a, "Your recovery sheet");
@@ -101,6 +110,9 @@ try {
   await a.ev(`[...document.querySelectorAll("#side-files-body .ft-notice button")].find((b) => b.textContent === "Move them to Cloud").click()`);
   await a.until(`!document.querySelector("#side-files-body .ft-notice") && (${PLACE}).line === "saved"`, 30000);
   ok((await a.ev(`document.querySelector("#toast")?.textContent ?? ""`)).startsWith("Moved 1 file into My files"), "a: moved: the notice gone, said, the line back to saved");
+
+  const w1 = await where(a, "before.txt");
+  ok(w0 === "· This browser · /" && w1 === "· My files · /", "a: a file open beside the chat is where Files says it is: This browser, and My files once it's on", { w0, w1 });
 
   // ---- offline, a new file; back online it goes up by itself
   await offline(a, true);
@@ -262,12 +274,19 @@ try {
     await b.until(`${W}.stat("/stale.txt").then((e) => !!e)`, 30000);
     await a.until(`!!${ROW("stale.txt")}`, 10000);
     await a.ev(`(${ROW("stale.txt")}.click(), true)`);
+    // (its own head: the file opened earlier has a button and a "Saved" too)
+    await a.until(`[...document.querySelectorAll('#artifacts .place-head')].some((h) => h.offsetParent !== null && h.textContent.startsWith("stale.txt"))`, 20000);
     await a.until(`[...document.querySelectorAll('#artifacts .mode-toggle')].some((t) => !t.hidden && t.offsetParent !== null) && [...document.querySelectorAll('#artifacts .saved')].some((s) => s.textContent === "Saved")`, 20000);
     await a.ev(`(() => { const t = [...document.querySelectorAll('#artifacts .mode-toggle')].find((x) => !x.hidden && x.offsetParent !== null); if (t.textContent !== "View") t.click(); return true; })()`);
     await a.until(`!!document.querySelector('#artifacts textarea.code-edit')`);
     // (changed elsewhere as it's typed in, before that is saved: an edit made after such a change goes on top of it)
     await a.ev(`(() => { const ta = document.querySelector('#artifacts textarea.code-edit'); ta.value += " plus my edit"; ta.dispatchEvent(new Event("input")); return ${W}.putFile("/stale.txt", new TextEncoder().encode("changed elsewhere")).then(() => true); })()`);
     await a.until(`[...document.querySelectorAll('#artifacts .saved')].some((s) => /^Not saved/.test(s.textContent)) || [...document.querySelectorAll('#artifacts .pane-bar')].some((x) => !x.hidden && /changed elsewhere/.test(x.textContent))`, 10000);
+    // (and a notebook opened after it, the one shown at the sign-out)
+    await a.ev(`${W}.create("/shut.ipynb", { content: { cells: [{ id: "c1", type: "code", code: "6 * 7", outputs: [] }] } }).then(() => true)`);
+    await a.until(`!!${ROW("shut.ipynb")}`, 10000);
+    await a.ev(`(${ROW("shut.ipynb")}.click(), true)`);
+    await a.until(`[...document.querySelectorAll('#artifacts .pane-host')].some((x) => x.offsetParent !== null && /6 \\* 7/.test(x.textContent))`, 20000);
     const loads0 = a.loads;
     await a.ev(`(() => { document.querySelector("#acctslot .sbacct-btn").click(); [...document.querySelectorAll("#acctslot .sbacct-menu button")].find((x) => x.textContent === "Sign out").click(); return true; })()`);
     await asks(a, "Sign out?");
@@ -277,6 +296,14 @@ try {
     const KEPT = `${W}.list("/").then(async (l) => { for (const e of l) { const p = e.path ?? "/" + e.name; if (/stale/.test(p) && p !== "/stale.txt" && new TextDecoder().decode((await ${W}.read(p)).content) === "first version plus my edit") return p; } return null; })`;
     const copy = (await quiet(b.until(`${KEPT}.then((p) => !!p)`, 30000))) !== null ? await b.ev(KEPT) : null;
     ok(!!copy && (await get(b, "/stale.txt")) === "changed elsewhere", "a: Sign out with an open file's edit that couldn't be saved (changed elsewhere meanwhile): kept as a copy beside it, which the other device has, and nothing written over", { copy, stale: await get(b, "/stale.txt") });
+    // (what the panes left open say then)
+    const PANE = `[...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null)?.innerText.replace(/\\s+/g, " ").trim() ?? null`;
+    const says = async (name) => ((await quiet(a.until(`(${PANE} ?? "").includes(${J(`You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`)})`, 20000))) !== null ? true : await a.ev(PANE));
+    const nb = await says("shut.ipynb");
+    await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /stale\\.txt/.test(x.textContent))?.click(); return true; })()`);
+    const file = await says("stale.txt");
+    const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
+    ok(nb === true && file === true && places.length === 2 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, and the file, say that they open again once signed in, and are in My files", { nb, file, places });
   }
 } catch (e) {
   console.error(e);
