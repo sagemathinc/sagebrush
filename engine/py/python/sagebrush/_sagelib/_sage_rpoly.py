@@ -47,6 +47,11 @@ def _field(double, cplx, prec):
     return _sage_real.ComplexField(prec) if cplx else _sage_real.RealField(prec)
 
 
+def _rounding(B):
+    """The way B rounds: "RNDN", to the nearest, for all but RealField(p, rnd=...)."""
+    return getattr(B, "_rnd", "RNDN")
+
+
 def _scalar(c):
     """What kind of scalar c is: "exact" (an integer or a rational), "I" (the
     imaginary unit), (double, complex, precision) for an inexact number, else None."""
@@ -73,8 +78,17 @@ def _scalar(c):
     return _info(P) if is_inexact_field(P) else None
 
 
-def _meet_scalar(B, s):
-    """The base field of B[t] times (plus, ...) a scalar of kind s, as Sage."""
+def _meet_scalar(B, s, P=None):
+    """The base field of B[t] times (plus, ...) a scalar of P, of kind s, as Sage.
+
+    A field that rounds down, up, to zero or away from zero keeps its rounding, also
+    at the precision of a coarser number that rounds one of these ways::
+
+        sage: t = RealField(30, rnd='RNDD')['t'].gen(); (t*RR(1)).base_ring(), t + 1/3 + RDF(1/3)
+        (Real Field with 30 bits of precision and rounding RNDD, t + 0.66666666)
+        sage: (RealField(53, rnd='RNDU')['t'].gen()*RealField(30, rnd='RNDD')(1)).base_ring()
+        Real Field with 30 bits of precision and rounding RNDU
+    """
     if s == "exact":
         return B
     d, c, p = _info(B)
@@ -82,8 +96,13 @@ def _meet_scalar(B, s):
         return _field(d, True, p)
     sd, sc, sp = s
     cplx = c or sc
+    if cplx == c and sp >= p and _rounding(B) != "RNDN":
+        return B
     if sp < p:
-        return _field(False, cplx, sp)
+        r, q = _rounding(B), _rounding(P)
+        if cplx or "RNDN" in (r, q):
+            return _field(False, cplx, sp)
+        return _sa().RealField(sp, rnd=max(r, q, key=("RNDA", "RNDD", "RNDU", "RNDZ").index))
     if d and not c and sc and not sd:
         # (RDF[t] with an element of CC is over CC)
         return _field(False, True, p)
@@ -286,7 +305,9 @@ def _meet_rings(A, B):
         if d and not c and (ac or bc):
             # (RDF[t] with ComplexField(p)[t] is over CC, as RDF[t] with CC)
             return _field(False, True, p)
-        return _field(d, ac or bc, p)
+        F = A if ap < bp else B
+        # (the coarser field itself, with its rounding, unless the other one is complex)
+        return F if c == (ac or bc) else _field(d, True, p)
     if ac != bc:
         return A if ac else B
     return A
@@ -880,7 +901,7 @@ class PolynomialInexact:
         s = _scalar(other)
         if s is None:
             return None
-        S = self._ring_over(_meet_scalar(R._base, s))
+        S = self._ring_over(_meet_scalar(R._base, s, _sa().parent(other)))
         o = PolynomialInexact(S, [_conv(S._base, other)] if s != "I" else [S._base(0, 1)])
         a = self._in(S)
         return (o, a) if rev else (a, o)
@@ -944,6 +965,10 @@ class PolynomialInexact:
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
             a, b = self._operands(other, False, "/")
+            if isinstance(other, PolynomialInexact) and b._ring is not other._ring:
+                # (of two fields of one precision, the divisor's, as Sage)
+                S = self._ring_over(_meet_rings(other._ring._base, self._ring._base))
+                a, b = self._in(S), other._in(S)
             return a.parent().fraction_field()(a, b)
         _refuse_foreign(self, other, False, "/")
         s = _scalar(other)
@@ -951,7 +976,7 @@ class PolynomialInexact:
             return NotImplemented
         if type(other) is complex and not self._complex_divides():
             _refuse_types(self, other)
-        S = self._ring_over(_meet_scalar(self._ring._base, s))
+        S = self._ring_over(_meet_scalar(self._ring._base, s, _sa().parent(other)))
         F = S._base
         c = F(0, 1) if s == "I" else _conv(F, other)
         return self._in(S)._divide(c)
@@ -1200,7 +1225,7 @@ class PolynomialInexact:
         if s is not None and s != "I":
             # (the field of a value is as for two polynomials, the coefficients' on the
             # left: RealField(100)[t] at RDF(2) is in RDF, RR[t] at RDF(2) in RR)
-            F = self._ring._base if s == "exact" else _meet_rings(self._ring._base, _field(*s))
+            F = self._ring._base if s == "exact" else _meet_rings(self._ring._base, _sa().parent(x) if type(x) not in (float, complex) else _field(*s))
             x = _conv(F, x)
             cs = [_conv(F, c) for c in self._c]
         else:
@@ -1238,6 +1263,8 @@ class PolynomialInexact:
             from _sage_poly import _univariate_subs
             return _univariate_subs(self, args, kwds)
         return self(*args, **kwds)
+
+    substitute = subs
 
     def derivative(self, *args):
         """The derivative.

@@ -1522,8 +1522,16 @@ def _float_base(A, B, C, a=(), b=()):
         (Real Field with 53 bits of precision, Real Double Field)
         sage: (x + z).base_ring(), (x + u).base_ring(), (u + x).base_ring()
         (Real Double Field, Real Field with 53 bits of precision, Real Double Field)
+        sage: x = RealField(30, rnd='RNDD')['x,y'].gen(); (x + RR(1)/3), (x + RR(1)).base_ring()
+        (x + 0.33333333, Real Field with 30 bits of precision and rounding RNDD)
     """
     double = lambda K: "Double" in type(K).__name__
+    if C is not None and _ring_kind(A) == _ring_kind(B) == "real":
+        from _sage_rpoly import _info, _meet_scalar, _rounding
+        if _rounding(A) != "RNDN" or _rounding(B) != "RNDN":
+            # (with its rounding: as with a number where the one ring holds the other's variables)
+            a, b = set(a), set(b)
+            return _meet_scalar(A, _info(B), B) if b < a else _meet_scalar(B, _info(A), A) if a < b else C
     if C is None or double(A) == double(B) or not {_ring_kind(A), _ring_kind(B)} <= {"real", "complex"}:
         return C
     a, b = set(a), set(b)
