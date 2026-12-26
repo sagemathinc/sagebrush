@@ -1,7 +1,7 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
 import { signKey } from "../../workspace/hostlink/sign-key";
-import { inOrder, isSigned, type Rec } from "../../../host/src/global/records";
+import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry } from "./carry";
 import { openCopy } from "./copy";
@@ -24,6 +24,8 @@ export async function openGlobal() {
     copy, notes, board, carry, call: openServe(notes, board), tools: openTools(notes, board),
     /** whether something here was written in this browser */
     writtenHere: () => [...copy.rows()].some((r) => !r.from),
+    /** …as the storage has it now, also what another tab wrote and this one hasn't heard of. */
+    written: async () => (await db.load()).rows.some((r) => !r.from && check(r.rec).ok),
     /** …how many notes and posts, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
     here() {

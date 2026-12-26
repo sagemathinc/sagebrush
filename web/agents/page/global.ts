@@ -110,7 +110,11 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
   for (;;) {
     const p = await open();
     if (over() || !copyWaits()) return p;
-    if (!p.writtenHere()) { copySettled(); return p; }
+    // (another tab may have written something since it was read: it's read anew)
+    let written = true;
+    if (!p.writtenHere()) { try { written = await p.written(); } catch (e) { p.stop(); throw e; } if (over()) return p; }
+    if (!written) { copySettled(); return p; }
+    if (!p.writtenHere()) { p.stop(); continue; }
     // (or it's known whose: theirs again once the site says that they're signed in, and shut till then)
     const other = copyOf() !== null, why = other ? SHUT : WAITS, back = other && (await knowOwner()) === "in" && copyOf() === ownerNow();
     if (over()) { p.stop(); return null; }
@@ -171,7 +175,14 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);
   // (somebody has signed in, here or in another tab, with something written here before: shut until they say whose it is)
-  const ask = () => { if (!copyWaits() || (!part && copyOf() === null)) return; if (part && !part.writtenHere()) return copySettled(); forget(WAITS); void globalPart(); };
+  const shut = () => { forget(WAITS); void globalPart(); };
+  const ask = () => {
+    if (!copyWaits() || (!part && copyOf() === null)) return;
+    const p = part;
+    if (!p || p.writtenHere()) return shut();
+    // (what another tab has just written isn't heard of here yet: the storage says)
+    void p.written().catch(() => true).then((is) => { if (part === p && copyWaits()) is ? shut() : copySettled(); });
+  };
   window.addEventListener(COPY_ASK, ask);
   window.addEventListener("storage", (e) => { if (e.key !== COPY_WHOSE) return; if (e.newValue !== null) ask(); else if (waits === "later") { waits = ""; void globalPart(); } });
   onOurs.add(meet);
