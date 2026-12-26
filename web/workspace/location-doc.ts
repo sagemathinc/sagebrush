@@ -128,7 +128,11 @@ export class LocationDoc {
   keptSay: { as: string; text: string } | null = null;
   private closing: Promise<{ text: string; why: string } | null> | null = null;
 
-  /** (its file is being renamed or moved: hold) */
+  /** (its file is being renamed or moved: hold; `moves`: how many of those have no answer yet) */
+  private moves = 0;
+  private turn = 0; // (each read after one numbered: only after the newest one's is it written again)
+  private reading = 0;
+  private unread = false; // (a read was dropped or not made for it: made once it's known where the file is)
   private held: Promise<void> | null = null;
   private go: (() => void) | null = null;
   /** (…and it was: not read since) */
@@ -170,6 +174,11 @@ export class LocationDoc {
    *  else their text stays, written if the file is still the version it came from, asked about if not.  `typed`: their
    *  text when they chose, or when this was asked; `chosen()`: whether that's still their choice when the read answers. */
   private async read(chosen: (() => boolean) | null = null, typed = this.latest): Promise<boolean> {
+    if (this.moves) { this.unread = true; return false; }
+    this.reading++;
+    try { return await this.readNow(chosen, typed); } finally { this.reading--; }
+  }
+  private async readNow(chosen: (() => boolean) | null, typed: string): Promise<boolean> {
     const n = ++this.readNo, asked = Date.now();
     let r: { bytes: Uint8Array; version: string; sha256: string };
     // (bounded: one that never answers would hold up every write in line behind it)
@@ -332,14 +341,22 @@ export class LocationDoc {
   /** Its file is about to be renamed or moved: nothing of it is read or written till stay() or moved(), what's written
    *  meanwhile waiting in line. Resolves once a write on its way has answered. */
   async hold(): Promise<void> {
+    this.moves++;
     this.held ??= new Promise((r) => { this.go = r; });
-    // (what a look at it on its way says is of before)
+    // (what a look at it, or a read, on its way says is of before)
     this.checkNo++;
+    if (this.reading && this.st.kind !== "loading") { this.readNo++; this.unread = true; }
     this.recheck = true;
     while (this.writing) await new Promise((r) => setTimeout(r, 20));
   }
   /** It wasn't renamed or moved after all. */
-  stay() { const f = this.go; this.held = this.go = null; f?.(); this.lookAgain(); }
+  stay() { if (this.moves) { this.moves--; void this.goOn(this.unread); } else if (!this.held) this.lookAgain(); }
+  /** Written again, read first if `read`, unless its file is being renamed once more by then. */
+  private async goOn(read: boolean) {
+    const no = ++this.turn;
+    try { if (read && !this.moves && this.alive) { this.unread = false; await this.read(); } }
+    finally { if (!this.moves && no === this.turn) { const f = this.go; this.held = this.go = null; f?.(); this.lookAgain(); } }
+  }
   /** It's at `path` now: read, asked about and written there from here on. Read before anything is written: a location may
    *  give the same text another version by its new name. */
   async moved(path: string): Promise<void> {
@@ -347,7 +364,9 @@ export class LocationDoc {
     this.renamed = true;
     this.off();
     this.off = this.loc.onChange(() => void this.changedElsewhere(), path);
-    try { if (this.alive) await this.read(); } finally { this.stay(); }
+    if (this.moves) this.moves--;
+    if (this.moves) { this.unread = true; return; } // (being renamed again: read where it is after that)
+    await this.goOn(true);
     await this.queue;
   }
 
@@ -393,7 +412,7 @@ export class LocationDoc {
 
   /** in the one line of writes */
   private line(f: () => Promise<void>): Promise<void> {
-    const go = async () => { await this.held; await f(); };
+    const go = async () => { while (this.held) await this.held; await f(); };
     this.queue = this.queue.then(go, go);
     return this.queue;
   }

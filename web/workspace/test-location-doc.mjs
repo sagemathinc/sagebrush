@@ -1070,6 +1070,43 @@ for (const gone of [false, true]) {
   d.dispose();
 }
 
+// renamed again before it was read under its first new name: nothing is written till the second has its answer (given, or
+// refused), and nobody is told that it's gone; nor by a read of the old name that answers while it's renamed
+for (const refused of [false, true]) {
+  const L = stand({ "/1.txt": "A" }), said = [], tried = [], { read, writeIfUnchanged } = L;
+  const slow = new Map(); // (a path's reads that wait: a promise)
+  L.read = async (p) => { await slow.get(p); return read(p); };
+  L.writeIfUnchanged = async (p, ...a) => { tried.push(p); return writeIfUnchanged(p, ...a); };
+  const move = async (a, b) => { const t = L.now(a); L.quiet = true; await L.create(b, enc.encode(t)); await L.theirs(a, null); L.quiet = false; };
+  const d = new LocationDoc(L, "/1.txt", { text: () => {}, state: () => said.push([d?.state().kind, d?.state().why]) });
+  await clean(d);
+  let answer; slow.set("/2.txt", new Promise((r) => { answer = r; }));
+  await d.hold(); await move("/1.txt", "/2.txt"); const first = d.moved("/2.txt"); await sleep(10);
+  await d.hold(); if (!refused) await move("/2.txt", "/3.txt");
+  answer(); await sleep(30);
+  d.edit("B"); void d.save(); await sleep(60);
+  const early = tried.length;
+  slow.clear();
+  if (refused) d.stay(); else await d.moved("/3.txt");
+  await first;
+  const at = refused ? "/2.txt" : "/3.txt";
+  ok(!early && await until(() => L.now(at) === "B" && !d.unsaved()) && tried.every((p) => p === at) && !said.some(([k]) => /missing|gone|conflict/.test(k)), `renamed again before it was read${refused ? ", that one refused" : ""}: written once it's known where it is, and nothing said to be gone`, { early, tried, there: L.now(at), said });
+  d.dispose();
+}
+{
+  const L = stand({ "/1.txt": "A" }), said = [], { read } = L;
+  const d = new LocationDoc(L, "/1.txt", { text: () => {}, state: () => said.push(d?.state().kind) });
+  await clean(d);
+  let answer; L.read = (p) => (p === "/1.txt" ? new Promise((ok, no) => { answer = () => read(p).then(ok, no); }) : read(p));
+  await L.theirs("/1.txt", "T"); await until(() => answer);
+  await d.hold(); L.quiet = true; await L.create("/2.txt", enc.encode("T")); await L.theirs("/1.txt", null); L.quiet = false;
+  answer(); await sleep(30);
+  const during = d.state().kind;
+  await d.moved("/2.txt");
+  ok(during === "clean" && !said.includes("gone") && d.text() === "T", "a read of the old name answers as it's renamed: not said to be gone, and read under its new one", { during, said, text: d.text() });
+  d.dispose();
+}
+
 // …where a version is of the file as the place has it (its name's change changes it), not of its text: what's typed as it's
 // renamed is written all the same, and nothing asked; written by another program too: asked
 for (const theirs of [false, true]) {
