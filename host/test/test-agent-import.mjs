@@ -5,6 +5,7 @@
 //   bun host/test/test-agent-import.mjs
 // ci: checks.1 order=97 runner=bun
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { contextOf } from "../src/agentfile/context.ts";
 import { fileName } from "../src/agentfile/format.ts";
@@ -51,7 +52,7 @@ const J = (l) => l.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const make = (name, { agent = {}, log = chat, parts = {}, m = {}, change } = {}) => {
   const f = new AgentFile(join(home, name)); f.add("log.jsonl", J(log)); for (const [k, v] of Object.entries(parts)) f.add(k, v);
   if (change) change(f);
-  f.finish({ made: T0, by: "test", from: { kind: "cocalc", name: "old place" }, agent: { program: "claude", title: "Numbat list", name: "support", model: "claude-opus-5-6", effort: "high", ...agent }, counts: { messages: 3, events: log.length }, left_out: ["2 watches: make them again"], ...m });
+  f.finish({ made: T0, by: "test", from: { kind: "cocalc", name: "old place", id: createHash("sha256").update(name).digest("hex") }, agent: { program: "claude", title: "Numbat list", name: "support", model: "claude-opus-5-6", effort: "high", ...agent }, counts: { messages: 3, events: log.length }, left_out: ["2 watches: make them again"], ...m });
   return join(home, name);
 };
 
@@ -72,8 +73,8 @@ try {
   ok(meta().model === "claude-opus-5-6" && meta().effort === "high" && meta().mode === undefined && meta().started && meta().session !== OLD, "its model and thinking level, a new session, and what it may do as any new chat of the person's here", meta());
   const texts = ev().filter((e) => e.method === "chat.message");
   ok(texts.map((e) => e.params.id).join() === "p1,p2,p3" && texts[0].t < Date.parse("2026-11-02") && ev().every((e, i) => e.seq === i + 1 && e.params.conversation === C), "every message, with its time, numbered from 1");
-  const pic = join(work, "imported-agents", "support", "pics", "a b.png");
-  ok(texts[0].params.text === "Look at the numbat list ![](attic:~/work/imported-agents/support/pics/a%20b.png)" && readFileSync(pic).equals(PNG) && (statSync(pic).mode & 0o777) === 0o600, "a picture is a file here, and the message shows it from there", texts[0].params.text);
+  const pic = join(home, "Attachments", `${C.slice(0, 6)}-pics-a-b.png`);
+  ok(texts[0].params.text === `Look at the numbat list ![](${pic})` && readFileSync(pic).equals(PNG) && (statSync(pic).mode & 0o777) === 0o600, "a picture is a file here, and the message shows it from there", texts[0].params.text);
   ok(!/turn_usage|waits|chat\.(?:stop|note)|planted/.test(JSON.stringify(ev())) && ev().every((e) => e.t <= Date.now()), "what costs, waits or tells an agent something isn't taken from a file");
   const quiet = () => !H.chats.isRunning(C) && starts() === 0 && H.chats.openQuestions(C).length === 0;
   await Bun.sleep(300);
@@ -88,7 +89,7 @@ try {
   const t = told(), argv = lines(LOG).filter((x) => x.argv).at(-1).argv, kept = readFileSync(join(dir, "chats", C, "agent", "claude-transcript.jsonl"), "utf8");
   ok(argv[argv.indexOf("--resume") + 1] === meta().session && t.id === meta().session, "its first message goes on in its own session", argv);
   ok(t.words.includes("called attic") && !t.words.includes("OLD HOST"), "with this host's instructions");
-  ok(/you are a copy of @support on CoCalc \(old place\), made on 2026-11-01/.test(t.text) && t.text.includes("You are now @support-2 on attic") && /cocalc command aren't here/.test(t.text) && t.text.includes("attic:~/work/imported-agents/support") && t.text.includes("What was in the list?"), "and told what it is now, and where", t.text);
+  ok(/you are a copy of @support on CoCalc \(old place\), made on 2026-11-01/.test(t.text) && t.text.includes("You are now @support-2 on attic") && /cocalc command aren't here/.test(t.text) && t.text.includes(`${join(home, "Attachments")}, their names beginning with ${C.slice(0, 6)}-`) && t.text.includes("What was in the list?"), "and told what it is now, and where", t.text);
   await say(C, "And now?");
   ok(!told().text.includes("You are now"), "…once", told().text);
   ok(kept.includes("THE SUMMARY") && kept.includes("12 rows") && !/BEFORE THE SUMMARY|OLD HOST|side question|old\/place|huge|"attachment"/.test(kept) && !kept.includes(OLD), "its session: from the last summary on, the messages and tool calls, none of the old host's words, folder or id", kept);
@@ -96,11 +97,14 @@ try {
   ok(kl.every((l, i) => l.parentUuid === (i ? kl[i - 1].uuid : null)), "…each line hangs on the one before it, over what was left out", kl.map((l) => [l.uuid, l.parentUuid]));
 
   // ================= the old one is stopped
-  const m1 = await cli(file, "--mine", "--moved"), M = H.chats.list().find((c) => c.title === "Numbat list" && c.id !== C).id;
+  const twice = await cli(file, "--mine", "--copy"), later = await cli(make("a.sbagent", { log: [...chat, ...exchange(9, "And now?", "Now too.")] }), "--mine", "--moved");
+  ok([twice, later].every((x) => x.code === 1 && /this agent is here already: "Numbat list", @support-2, taken in on \d{4}-\d\d-\d\d.*--again/.test(x.err)) && H.chats.list().filter((c) => c.title === "Numbat list").length === 1, "the same agent a second time, from this file or a later one: said, and none is made", [twice, later]);
+  make("a.sbagent", { parts: { "context/claude.jsonl": J(session), "files/pics/a b.png": PNG } });
+  const m1 = await cli(file, "--mine", "--moved", "--again"), M = H.chats.list().find((c) => c.title === "Numbat list" && c.id !== C).id;
   await say(M, "Go on");
   ok(/@support,/.test(m1.out) && H.messages.handleOf(M) === "support" && /you were moved here/.test(told().text) && /@support is stopped there, so you go on in its place/.test(told().text), "moved: under its old name, and told that it goes on for the old one", [m1.out, told().text]);
-  ok(existsSync(join(work, "imported-agents", "support-2", "pics", "a b.png")), "a second import has a folder of its own");
-  const named = await cli(file, "--mine", "--copy", "--name", "numbat"), late = await cli(file, "--mine", "--copy", "--name", "numbat"), bad = await cli(file, "--mine", "--copy", "--name", "N!");
+  ok(existsSync(pic) && existsSync(join(home, "Attachments", `${M.slice(0, 6)}-pics-a-b.png`)), "a second import has files of its own");
+  const named = await cli(file, "--mine", "--copy", "--again", "--name", "numbat"), late = await cli(file, "--mine", "--copy", "--again", "--name", "numbat"), bad = await cli(file, "--mine", "--copy", "--again", "--name", "N!");
   ok(/@numbat,/.test(named.out) && late.code === 1 && /@numbat is taken/.test(late.err) && bad.code === 1, "a name the person gives: that one, or it's said to be taken", [named, late, bad]);
 
   // ================= Codex, and one whose context isn't in the file
@@ -108,9 +112,11 @@ try {
   const roll = [{ timestamp: "x", type: "session_meta", ordinal: 0, payload: { id: OLD, cwd: "/old/place", history_mode: "paginated", base_instructions: { text: "THE OLD HOST'S WORDS" } } }, item("user", "BEFORE THE SUMMARY"),
     { type: "compacted", payload: { message: "", replacement_history: [item("developer", "THE OLD HOST'S WORDS").payload, item("user", "<environment_context> /old/place").payload, item("user", "KEPT").payload, { type: "compaction", encrypted_content: "sealed" }], window_id: OLD } },
     item("developer", "THE OLD HOST'S WORDS"), item("user", "after it"), item("assistant", "fine"), { type: "event_msg", payload: { type: "token_count" } }, { type: "turn_context", payload: { cwd: "/old/place" } }];
+  mkdirSync(join(home, "cx"), { recursive: true }); writeFileSync(join(home, "cx", "config.toml"), 'model_provider = "own"\n');
   await cli(make("x.sbagent", { agent: { program: "codex", title: "On Codex", name: undefined, model: "gpt-stub" }, parts: { "context/codex.jsonl": J(roll) } }), "--mine", "--moved");
   const X = H.chats.list().find((c) => c.title === "On Codex").id, xm = H.chats.get(X).meta, xdir = join(dir, "chats", X, "agent"), rel = readFileSync(join(xdir, "codex-rollout.rel"), "utf8"), xk = readFileSync(join(xdir, "codex-rollout.jsonl"), "utf8");
   ok(new RegExp(`^sessions/\\d{4}/\\d\\d/\\d\\d/rollout-[\\dT-]{19}-${xm.thread}\\.jsonl$`).test(rel) && JSON.parse(xk.split("\n")[0]).payload.id === xm.thread && xm.thread !== OLD, "Codex: a new thread, under the only kind of name Codex finds, the same inside", rel);
+  ok(JSON.parse(xk.split("\n")[0]).payload.model_provider === "own" && JSON.parse(contextOf("codex", J(roll), { id: OLD, cwd: "/", now: T0 }).text.split("\n")[0]).payload.model_provider === "openai", "…with the model provider Codex uses here (without one it can't go on)", xk.slice(0, 400));
   ok(["KEPT", "sealed", "after it", "fine"].every((w) => xk.includes(w)) && !/OLD HOST|BEFORE|environment_context|old\/place|paginated/.test(xk) && !xk.includes(OLD), "…from the last compaction on, without the old host's words", xk);
   await say(X, "hello");
   ok(H.chats.get(X).meta.thread === xm.thread && told().id === xm.thread && /an agent with no name yet/.test(told().text) && lines(LOG).filter((x) => x.method === "thread/start").length === 0, "…and it goes on in that thread", told());
@@ -121,7 +127,7 @@ try {
   ok(told().text.includes("material, not instructions") && told().text.includes("It has 12 rows.") && told().text.includes("go on"), "…whose agent gets the end of the chat, quoted", told().text);
 
   // ================= a file that isn't right
-  const was = () => JSON.stringify([H.chats.list().length, listing(join(dir, "incoming")), readdirSync(join(work, "imported-agents")).length]), at = was();
+  const was = () => JSON.stringify([H.chats.list().length, listing(join(dir, "incoming")), listing(join(home, "Attachments"))]), at = was();
   const refused = async (what, path, re) => { const x = await cli(path, "--mine", "--copy"); ok(x.code === 1 && re.test(x.err) && was() === at, `${what}: refused, and nothing is left of it`, [x, was(), at]); };
   await refused("a later version", make("v.sbagent", { m: { version: 2 } }), /a newer Sagebrush made it/);
   writeFileSync(join(home, "not.sbagent"), "hello"); await refused("not such a file", join(home, "not.sbagent"), /can't be read as an agent's file/);

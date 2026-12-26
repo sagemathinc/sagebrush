@@ -6,7 +6,7 @@
     sagebrush-host agent import FILE --mine --copy      take it in as a second one, with a name of its own
     sagebrush-host agent import FILE --mine --moved     the old one is stopped: this one goes on, under its name
 
-`--name NAME` gives it another name. For now a host takes in only a file the person made for themselves (`--mine`): in
+`--name NAME` gives it another name. An agent that was taken in here already isn't taken in again unless you add `--again`. For now a host takes in only a file the person made for themselves (`--mine`): in
 another person's file, their words would count as this person's.
 
 ## From CoCalc
@@ -51,5 +51,5 @@ and tool calls. The old place's instructions stay behind, so this host's count. 
 one session. If the file has no context, the agent gets the end of the chat, quoted, with its first message.
 
 **How it's done.** The command reads and checks the file in its own process, so a long chat never sits in the host's memory.
-The host says where the parts go (`src/agentfile/take.ts`: `<host folder>/incoming`, and `imported-agents/` in the working
-folder for its files), then moves the chat in whole. If a step fails, nothing is left.
+The host says where the parts go (`src/agentfile/take.ts`: `<host folder>/incoming`), then moves the chat in whole, and its
+files to `Attachments` in the home folder, where the files attached to a chat are. If a step fails, nothing is left.

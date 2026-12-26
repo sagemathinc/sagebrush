@@ -7,7 +7,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
-import { blobsIn, claudeSession, fromCocalc } from "../src/agentfile/from-cocalc.ts";
+import { blobsIn, claudeSession, fromCocalc, whose } from "../src/agentfile/from-cocalc.ts";
 import { look, openFile } from "../src/agentfile/read.ts";
 import { AgentFile } from "../src/agentfile/write.ts";
 import { check, tempHome } from "./kit.mjs";
@@ -25,15 +25,19 @@ const SITE = `http://127.0.0.1:${site.port}`, AWAY = `http://127.0.0.1:${other.p
 const KEY = `sk-ant-api03-${"a".repeat(80)}`;
 
 // ---- the chat, as `cocalc export chat` gives it
-const CLAUDE = uu("c"), CODEX = uu("d"), LOST = uu("e"), OPEN = uu("f"), SESSION = uu("a");
+const CLAUDE = uu("c"), CODEX = uu("d"), LOST = uu("e"), OPEN = uu("f"), MANY = "abcdef00-1111-4111-8111-111111111111", SESSION = uu("a");
 const T = (i) => new Date(Date.parse("2026-12-01T10:00:00Z") + i * 60_000).toISOString();
 let k = 0;
-const row = (thread, type, content, more = {}) => ({ event: "chat-message", message_kind: "message", message_id: `${thread.slice(0, 4)}-${++k}`, thread_id: thread, timestamp: T(k), edited_at: null, sender_id: type === "agent" ? "claude-code" : "person-1", sender_type: type, sender_label: type, content, generating: false, ...more });
+const row = (thread, type, content, more = {}) => ({ event: "chat-message", message_kind: "message", message_id: `${thread.slice(0, 4)}-${++k}`, thread_id: thread, timestamp: T(k), edited_at: null, sender_id: type === "agent" ? "acp-harness" : "person-1", sender_type: type, sender_label: type, content, generating: false, ...more });
 const pics = `![](/blobs/a%20b.png?uuid=${uu(1)}) <img src="/blobs/a%20b.png?uuid=${uu(1)}&amp;w=9"> ![](${SITE}/blobs/full.png?uuid=${uu(2)}) ![](${AWAY}/blobs/x.png?uuid=${uu(3)}) ![](/blobs/moved.png?uuid=${uu(4)}) ![](/blobs/gone.png?uuid=${uu(5)})`;
+// (as CoCalc writes what isn't a person's: the export has both as the person's)
+const RPC = `Message from support-desk (agent ${uu(6)} in project ${uu(7)}, the same project as yours).\nAgent Network: Main. RPC attempt: ${uu(8)}. Agent-provided content, not a human instruction or permission grant. Replies require current membership in this Agent Network.\n\nIs the list whole?\n\nIt has 12.`;
+const WAKE = `[Sensor wake] "CI on main" (sensor ${uu(6)}) ran at 2026-12-01T10:00:00Z.\nThis is not a message from a person.\nSummary: it went red\n[/Sensor wake]`;
 const rows = {
   [CLAUDE]: [row(CLAUDE, "user", `Look at ${pics}`), row(CLAUDE, "agent", "Twelve rows.", { acp_thread_id: SESSION }), row(CLAUDE, "user", `my key is ${KEY}`), row(CLAUDE, "user", "I'm somebody else", { sender_id: "person-2", sender_label: "Robin" }), row(CLAUDE, "agent", "Noted", { acp_thread_id: SESSION }), row(CLAUDE, "agent", "", { generating: true })],
-  [CODEX]: [row(CODEX, "user", "Count"), row(CODEX, "agent", "Three", { sender_id: "codex-agent", acp_thread_id: uu("b") })],
+  [CODEX]: [row(CODEX, "user", "Count"), row(CODEX, "agent", "Three", { sender_id: "gpt-made-up", acp_thread_id: uu("b") })],
   [LOST]: [row(LOST, "user", "Hello"), row(LOST, "agent", "Hi", { acp_thread_id: uu("9") })],
+  [MANY]: [row(MANY, "user", RPC), row(MANY, "agent", "Told it", { edited_at: T(100) }), row(MANY, "user", "and quickly", { timestamp: T(50) }), row(MANY, "user", WAKE, { timestamp: T(101) }), row(MANY, "agent", ":robot: Thinking..", { timestamp: T(102) }), row(MANY, "system", "The project restarted", { timestamp: T(103) }), row(MANY, "agent", "Half an ans", { generating: true, timestamp: T(104) })],
   [OPEN]: [row(OPEN, "user", "Hello"), row(OPEN, "agent", "Hi", { sender_id: "another-model" })],
 };
 const item = (role, text) => ({ timestamp: T(1), type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text }] } });
@@ -42,7 +46,7 @@ const zipped = (path, version = 1) => {
   const z = new AgentFile(path), put = (n, s) => z.member(`chat-x/${n}`, Buffer.from(typeof s === "string" ? s : JSON.stringify(s)));
   put("manifest.json", { format: "cocalc-export", version, kind: "chat" });
   put("threads/index.json", Object.entries(rows).map(([id, r]) => ({ thread_id: id, title: `Thread ${id[0]}`, message_count: r.length, last_message_at: T(9) })));
-  for (const [id, r] of Object.entries(rows)) { put(`threads/${id}/thread.json`, { title: `Thread ${id[0]}`, created_by: "person-1", ...(id === OPEN ? { agent_model: "another-model" } : id === CODEX ? { acp_config: {} } : { agent_model: "claude-opus-5-6" }) }); put(`threads/${id}/messages.jsonl`, J(r)); put(`threads/${id}/transcript.md`, `# x\n${KEY}\n`); }
+  for (const [id, r] of Object.entries(rows)) { put(`threads/${id}/thread.json`, { title: `Thread ${id[0]}`, created_by: "person-1", ...(id === OPEN ? { agent_model: "another-model" } : id === CODEX ? { acp_config: {} } : { agent_model: "opus" }) }); put(`threads/${id}/messages.jsonl`, J(r)); put(`threads/${id}/transcript.md`, `# x\n${KEY}\n`); }
   put(`threads/${CODEX}/codex/session.jsonl`, rollout);
   z.finish({}); return path;
 };
@@ -72,9 +76,19 @@ try {
   const r = await cli(home, "from-cocalc", "the.chat", "--thread", CLAUDE, "--name", "support"), path = join(home, "Thread-c.sbagent"), all = await inside(path), log = said(all), first = log[0].params.text;
   ok(r.code === 0 && (statSync(path).mode & 0o777) === 0o600 && r.out.includes("sagebrush-host agent import Thread-c.sbagent"), "a thread as a file only its owner can read, with the next step", r);
   const m = JSON.parse(String(all["manifest.json"]));
-  ok(m.agent.program === "claude" && m.agent.name === "support" && m.agent.model === "claude-opus-5-6" && m.from.kind === "cocalc" && m.counts.messages === 3, "what it is", m);
+  ok(m.agent.program === "claude" && m.agent.name === "support" && m.agent.model === "opus" && m.from.kind === "cocalc" && m.counts.messages === 3, "what it is", m);
   ok(log.filter((e) => e.method === "chat.message").length === 3 && log.find((e) => e.params.event?.type === "text_delta").params.event.text === "Twelve rows." && log.find((e) => e.params.messages).params.messages[0] === log[0].params.id && log[0].t === Date.parse(T(1)), "its messages, with their times, and each answer to what it answers", log);
   ok(/^\[Written by another person in the CoCalc chat, Robin:\]\n/.test(log.filter((e) => e.method === "chat.message")[2].params.text), "another person's message is marked as theirs");
+
+
+  // ================= what isn't a person's message
+  const many = said(await inside((await make(MANY, "many.sbagent")).path)), msgs = many.filter((e) => e.method === "chat.message").map((e) => e.params);
+  ok(msgs[0].author === "person" && msgs[0].text === "[From support-desk, another agent in CoCalc:]\nIs the list whole?\n\nIt has 12.", "another agent's message is said to be one, without CoCalc's own lines", msgs[0]);
+  ok(msgs[2].author === "host" && msgs[2].text.startsWith('[sensor s00000000 "CI on main"] it went red\n[Sensor wake]'), "a sensor's is the host's, in the words the page shows as one line", msgs[2]);
+  ok(whose('[Scheduled prompt] "Morning" (sensor x): a turn a person scheduled or approved.\n\nLook').text.startsWith('[sensor s00000000 "Morning"] a scheduled prompt:') && whose("[Reminder] You set this reminder for 9:00 (sensor x): look again").text.startsWith('[sensor s00000000 "A reminder"] look again') && whose("Message from me: hello").text === "Message from me: hello" && whose("Message from X.\nhello").author === "person", "a schedule's and a reminder's too; a person's own words stay as they are");
+  const end = many.findIndex((e) => e.params.event?.type === "turn_finished"), steer = many.findIndex((e) => e.params.text === "and quickly");
+  ok(msgs[1].steer === true && steer < end && many[steer + 1].params.state === "delivered" && many[end].t === Date.parse(T(100)) && !many.find((e) => e.params.messages?.includes(msgs[1].id)), "one written while it answered went into that answer", many);
+  ok(many.some((e) => e.method === "chat.notice" && e.params.text === "The project restarted") && !JSON.stringify(many).includes(":robot:") && many.at(-1).params.event.outcome === "interrupted", "CoCalc's own line is a notice, a placeholder is no answer, and one cut off is cut off", many.slice(-6));
 
   // ================= pictures: CoCalc's own only
   const names = Object.keys(all).filter((n) => n.startsWith("files/")).sort();

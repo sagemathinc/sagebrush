@@ -139,7 +139,7 @@ export function checkImport(x: unknown): ImportAnswer {
   const a = map(x);
   if (a.ok !== true) return { ok: false, error: plain(a.error) || "no reason given" };
   const all = (o: unknown, ks: string[]) => { const m = map(o); for (const k of ks) if (typeof m[k] !== "string" || !m[k] || /[\p{Cc}]/u.test(m[k])) bad(k); return m; };
-  return { ok: true, ...(a.place === undefined ? {} : { place: all(a.place, ["conversation", "session", "chat", "cwd", "files", "address"]) as Place }), ...(a.taken === undefined ? {} : { taken: all(a.taken, ["conversation", "title"]) as Taken }) };
+  return { ok: true, ...(a.place === undefined ? {} : { place: all(a.place, ["conversation", "session", "chat", "cwd", "files"]) as Place }), ...(a.taken === undefined ? {} : { taken: all(a.taken, ["conversation", "title"]) as Taken }) };
 }
 const CHECKS = { import: checkImport, browsers: checkBrowsers, remove: checkDone, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };

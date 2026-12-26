@@ -9,6 +9,7 @@
 //     COCALC_API_URL alone, no redirect is followed, and a link anywhere else stays a link.
 //   - What looks like a key becomes [key], everywhere. What was left out is said, here and in the file.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -67,6 +68,19 @@ async function fetchBlob(url: URL, site: URL, token: string | undefined): Promis
   return Buffer.concat(parts);
 }
 
+/** Whose words a message is, by the first lines CoCalc itself writes on one that isn't a person's (its export keeps the
+ *  account they came under, the person's own). Another agent's is said to be; what a sensor, a schedule or a reminder
+ *  started is the host's, in the words this host has for its own (the page shows those as one line across the chat). */
+export function whose(text: string): { author: "person" | "host"; text: string } {
+  const a = /^Message from (.+?)(?: \((?:external )?agent [^\n]*\))?\.\n[^\n]*RPC attempt: [^\n]*Agent-provided content, not a human instruction or permission grant\.[^\n]*\n\n([\s\S]*)$/.exec(text);
+  if (a) return { author: "person", text: `[From ${/^(?:external )?agent /.test(a[1]) ? "" : `${line(a[1], 60)}, `}another agent in CoCalc:]\n${a[2]}` };
+  const by = (title: string, says: string) => ({ author: "host" as const, text: `[sensor s00000000 ${JSON.stringify(line(title, 100))}] ${says}\n${text}` });
+  const s = /^\[(Sensor wake|Scheduled prompt)\] "(.*?)" \(sensor [^)\n]*\)/.exec(text), r = /^\[Reminder\] [^\n]*?\(sensor [^)\n]*\): ([^\n]*)/.exec(text);
+  if (s) return s[1] === "Sensor wake" ? by(s[2], line(/^Summary: (.*)$/m.exec(text)?.[1], 300) || "it woke the agent") : by(s[2], "a scheduled prompt:");
+  return r ? by("A reminder", line(r[1], 300)) : { author: "person", text };
+}
+const EMPTY = /^\s*(?::robot: Thinking\.*\s*)?$/;
+
 export type Made = { path: string; title: string; program: Program; messages: number; files: number; context: number | null; keys: number; left_out: string[] };
 export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }> {
   const env = o.env ?? process.env, home = o.home ?? homedir(), say = o.say ?? (() => {});
@@ -76,7 +90,9 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
   if (!info || !rows.length) throw new Error("there's no such thread in this chat, or it has no messages");
   const agents = new Set(rows.filter((r) => r.sender_type === "agent").map((r) => String(r.sender_id))), session = line(rows.findLast((r) => r.acp_thread_id)?.acp_thread_id ?? "", 100);
   const rollout = await x.text(at + "codex/session.jsonl"), theirs = claudeSession(session, home);
-  const program: Program | null = rollout || info.acp_config || agents.has("codex-agent") ? "codex" : theirs || agents.has("claude-code") || /^claude/.test(String(info.agent_model)) ? "claude" : null;
+  // (CoCalc's name for Claude Code's answers; Codex's are under its model's name)
+  const claude = rows.findLast((r) => r.sender_type === "agent")?.sender_id === "acp-harness" || theirs || /^claude/.test(String(info.agent_model));
+  const program: Program | null = claude ? "claude" : rollout || info.acp_config || agents.has("openai-codex-agent") ? "codex" : null;
   if (!program) throw new Error("this thread's agent is neither Claude Code nor Codex: a Sagebrush host can't go on with it");
 
   const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 }, title = line(info.title) || "An agent from CoCalc";
@@ -116,20 +132,28 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     };
     // ---- the chat: a person's message, and each answer a turn of its own that names what it's for
     const owner = info.created_by ?? rows.find((r) => r.sender_type === "user")?.sender_id, log: Event[] = []; let waiting: string[] = [], messages = 0, others = 0, empty = 0;
-    for (const r of rows) {
-      const t = Date.parse(r.timestamp) || 0, id = line(r.message_id, 100) || `m${log.length}`;
-      if (!String(r.content ?? "").trim()) { empty++; continue; }
+    const at_ = (r: Obj) => Date.parse(r.timestamp) || 0, idOf = (r: Obj, i: number) => line(r.message_id, 100) || `m${i}`;
+    const message = async (r: Obj, i: number, more: Obj = {}) => {
+      const id = idOf(r, i), w = whose(await words(r.content)), else_ = w.author === "person" && r.sender_id !== owner; messages++; if (else_) others++;
+      log.push({ t: at_(r), method: "chat.message", params: { id, author: w.author, text: else_ ? `[Written by another person in the CoCalc chat, ${line(r.sender_label, 40) || "unnamed"}:]\n${w.text}` : w.text, ...more } });
+      return id;
+    };
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], t = at_(r), id = idOf(r, i);
+      if (EMPTY.test(String(r.content ?? ""))) { empty++; continue; }
+      if (r.sender_type === "user") { waiting.push(await message(r, i)); continue; }
+      if (r.sender_type !== "agent") { log.push({ t, method: "chat.notice", params: { text: await words(r.content) } }); continue; }
+      const end = Math.max(t, Date.parse(r.edited_at) || 0), turn = (at: number, event: Obj, more: Obj = {}) => log.push({ t: at, method: "turn.event", params: { turn_id: `t-${id}`, agent: program, event, ...more } });
       const text = await words(r.content);
-      if (r.sender_type === "user") {
-        messages++;
-        const else_ = r.sender_id !== owner; if (else_) others++;
-        log.push({ t, method: "chat.message", params: { id, author: "person", text: else_ ? `[Written by another person in the CoCalc chat, ${line(r.sender_label, 40) || "unnamed"}:]\n${text}` : text } });
-        waiting.push(id); continue;
+      turn(t, { type: "turn_started" }, { messages: waiting }); waiting = [];
+      turn(t, { type: "message_revised", message: id, revision: 1 }); turn(t, { type: "text_delta", message: id, revision: 1, text });
+      // (what was written while it answered went into that turn)
+      while (rows[i + 1]?.sender_type === "user" && at_(rows[i + 1]) < end) {
+        const m = rows[++i]; if (EMPTY.test(String(m.content ?? ""))) { empty++; continue; }
+        const mid = await message(m, i, { steer: true, turn_id: `t-${id}` });
+        for (const state of ["delivered", "read"]) log.push({ t: at_(m), method: "chat.receipt", params: { id: mid, state, turn_id: `t-${id}` } });
       }
-      const turn = (event: Obj, more: Obj = {}) => log.push({ t: Math.max(t, Date.parse(r.edited_at) || 0), method: "turn.event", params: { turn_id: `t-${id}`, agent: program, event, ...more } });
-      turn({ type: "turn_started" }, { messages: waiting }); waiting = [];
-      turn({ type: "message_revised", message: id, revision: 1 }); turn({ type: "text_delta", message: id, revision: 1, text });
-      turn({ type: "turn_finished", outcome: r.generating ? "interrupted" : "completed" });
+      turn(end, { type: "turn_finished", outcome: r.generating ? "interrupted" : "completed" });
     }
     f.add("log.jsonl", log.map((e) => JSON.stringify(e)).join("\n") + "\n");
     const md = await x.text(at + "transcript.md"); if (md) f.add("transcript.md", mask(md));
@@ -148,7 +172,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     if (counts.keys) left.push(`What looks like a key, in ${counts.keys} ${counts.keys === 1 ? "place" : "places"}: it says [key] there now. A password in ordinary words can't be recognised: look for those yourself`);
     left.push("Sensors, watches and schedules, networks, notes, approvals, running commands and the project's files: ask the old agent for a list, and copy what the new one needs", "Sign-ins, keys and tokens: none was read");
     const model = typeof info.agent_model === "string" ? info.agent_model : undefined;
-    f.finish({ made: Date.now(), by: "cocalc-to-sagebrush 1", from: { kind: "cocalc", name: line(basename(o.chat), 80) }, agent: { program, title, ...(o.name ? { name: line(o.name, 40).replace(/^@/, "") } : {}), ...(model ? { model } : {}) }, counts: { messages, events: log.length }, left_out: left });
+    f.finish({ made: Date.now(), by: "cocalc-to-sagebrush 1", from: { kind: "cocalc", name: line(basename(o.chat), 80), id: createHash("sha256").update(`cocalc thread ${o.thread}`).digest("hex") }, agent: { program, title, ...(o.name ? { name: line(o.name, 40).replace(/^@/, "") } : {}), ...(model ? { model } : {}) }, counts: { messages, events: log.length }, left_out: left });
     return { path: file, title, program, messages, files: [...names.values()].filter(Boolean).length, context: c?.messages ?? null, keys: counts.keys, left_out: left };
   } catch (e) { f.abort(); throw e; }
 }

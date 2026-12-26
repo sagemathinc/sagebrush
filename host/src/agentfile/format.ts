@@ -20,7 +20,7 @@ export type Program = "claude" | "codex";
 export type Manifest = {
   format: typeof FORMAT; version: number;
   /** when it was made, by what, and from where ("cocalc", "sagebrush"; the place's own name) */
-  made: number; by: string; from: { kind: string; name?: string };
+  made: number; by: string; /** (`id`: which chat there, as a sum that says nothing of it: two files of one chat have the same) */ from: { kind: string; name?: string; id?: string };
   agent: { program: Program; title: string; name?: string; model?: string; effort?: string; project?: string };
   /** (messages: those to the agent, without its answers) */
   counts: { messages: number; events: number };
@@ -49,7 +49,7 @@ export function checkManifest(x: any): Manifest {
   for (const [n, f] of Object.entries<any>(x.files)) { if (!known(n) || n === "manifest.json" || !num(f?.size) || !/^[0-9a-f]{64}$/.test(f?.sha256)) no(`file ${JSON.stringify(line(n, 80))}`); files[n] = { size: f.size, sha256: f.sha256 }; }
   const opt = (s: unknown) => (typeof s === "string" && OPT_RE.test(s) ? s : undefined), some = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")) as T;
   return {
-    format: FORMAT, version: x.version, made: num(x.made) ? x.made : 0, by: line(x.by, 80), from: some({ kind: line(x.from?.kind, 20) || "elsewhere", name: line(x.from?.name, 80) || undefined }),
+    format: FORMAT, version: x.version, made: num(x.made) ? x.made : 0, by: line(x.by, 80), from: some({ kind: line(x.from?.kind, 20) || "elsewhere", name: line(x.from?.name, 80) || undefined, id: /^[0-9a-f]{64}$/.test(x.from?.id) ? x.from.id as string : undefined }),
     agent: some({ program: a.program, title: line(a.title), name: line(a.name, 40) || undefined, model: opt(a.model), effort: opt(a.effort), project: line(a.project, 80) || undefined }),
     counts: { messages: num(x.counts?.messages) ? x.counts.messages : 0, events: num(x.counts?.events) ? x.counts.events : 0 },
     left_out: (Array.isArray(x.left_out) ? x.left_out : []).slice(0, 50).map((s: unknown) => line(s, 300)).filter(Boolean), files,

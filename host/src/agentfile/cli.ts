@@ -8,6 +8,7 @@ import { adminCall, plain } from "../release/ask.ts";
 import { command } from "../release/advice.ts";
 import { expand, takeOpts } from "../release/service.ts";
 import { defaultDir } from "../release/upgrade.ts";
+import { sourceOf } from "./take.ts";
 import { look, type Look, openFile, unpack } from "./read.ts";
 
 const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${(n / 1e9).toFixed(1)} GB`);
@@ -29,8 +30,8 @@ function said(l: Look): string {
 
 export async function agentCli(argv: string[]): Promise<void> {
   if (argv[0] === "from-cocalc") { const { fromCocalcCli } = await import("./from-cocalc.ts"); return fromCocalcCli(argv.slice(1)); }
-  const { got, rest: [what, ...rest] } = takeOpts(argv, ["--dir", "--name"], ["--mine", "--copy", "--moved"]);
-  if (what !== "import" || rest.length !== 1) throw new Error("agent import FILE [--mine (--copy | --moved)] [--name NAME]");
+  const { got, rest: [what, ...rest] } = takeOpts(argv, ["--dir", "--name"], ["--mine", "--copy", "--moved", "--again"]);
+  if (what !== "import" || rest.length !== 1) throw new Error("agent import FILE [--mine (--copy | --moved)] [--name NAME] [--again]");
   const dir = expand(String(got["--dir"] ?? defaultDir())), file = expand(rest[0]);
   const o = await openFile(file), l = await look(o), a = l.manifest.agent;
   console.log(said(l));
@@ -49,9 +50,9 @@ export async function agentCli(argv: string[]): Promise<void> {
     return r;
   };
   const from = `${l.manifest.from.kind === "cocalc" ? "CoCalc" : l.manifest.from.kind === "sagebrush" ? "another Sagebrush host" : "another place"}${l.manifest.from.name ? ` (${l.manifest.from.name})` : ""}`;
-  const place = (await ask({ begin: { program: a.program, title: a.title, name: a.name ?? "", ...(got["--name"] ? { handle: String(got["--name"]) } : {}), moved: !!got["--moved"], model: a.model, effort: a.effort, from, made: l.manifest.made, kind: l.manifest.from.kind } })).place!;
+  const place = (await ask({ begin: { program: a.program, title: a.title, name: a.name ?? "", ...(got["--name"] ? { handle: String(got["--name"]) } : {}), moved: !!got["--moved"], source: sourceOf(l.manifest), again: !!got["--again"], model: a.model, effort: a.effort, from, made: l.manifest.made, kind: l.manifest.from.kind } })).place!;
   try {
     const u = await unpack(o, place), t = (await ask({ finish: place.conversation, unpacked: u })).taken!;
-    console.log(`\nIt's in: "${plain(t.title, 200)}"${t.handle ? `, @${t.handle}` : ""}, with ${u.messages} messages${u.files ? ` and ${u.files} files (${plain(place.address)})` : ""}. It does nothing until you write to it.${u.dropped ? `\n${u.dropped} lines of its log were of kinds this host doesn't know: left out.` : ""}`);
+    console.log(`\nIt's in: "${plain(t.title, 200)}"${t.handle ? `, @${t.handle}` : ""}, with ${u.messages} messages${u.files ? ` and ${u.files} files (${plain(place.files)})` : ""}. It does nothing until you write to it.${u.dropped ? `\n${u.dropped} lines of its log were of kinds this host doesn't know: left out.` : ""}`);
   } catch (e) { await ask({ cancel: place.conversation }).catch(() => {}); throw e; }
 }

@@ -21,7 +21,7 @@ const HELP = `sagebrush-host ${VERSION}: the Sagebrush agent host
   sagebrush-host pair [--dir D]
   sagebrush-host browsers [--dir D]
   sagebrush-host browsers remove CODE... [--dir D]
-  sagebrush-host agent import FILE [--mine (--copy | --moved)] [--name NAME] [--dir D]
+  sagebrush-host agent import FILE [--mine (--copy | --moved)] [--name NAME] [--again] [--dir D]
   sagebrush-host agent from-cocalc CHAT [--thread ID] [--name NAME] [--out FILE] [--site URL] [--no-pictures]
   sagebrush-host uninstall [--dir D] [--name N]
   sagebrush-host upgrade [--now] [--cancel] [--status] [--check] [--dir D]

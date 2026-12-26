@@ -45,17 +45,22 @@ export async function look(o: Opened, now = Date.now()): Promise<Look> {
 }
 
 const pad = (n: number) => String(n).padStart(12, "0"), CHUNK = 500;
-/** Where it goes, as the host said (take.ts): `chat`: the folder to be the conversation's; `files`: the folder for what
- *  came with it, and its address here. */
-export type Place = { conversation: string; session: string; chat: string; cwd: string; files: string; address: string };
+/** Where it goes, as the host said (take.ts): `chat`: the folder to be the conversation's; `files`: the folder that will
+ *  have what came with it (until then it's in <chat>/files): the one with what's attached to the chats here, as only
+ *  that's shown in a message (web/agents/page/pictures.ts). */
+export type Place = { conversation: string; session: string; chat: string; cwd: string; files: string; provider?: string };
 export type Unpacked = { events: number; messages: number; dropped: number; files: number; context: boolean };
 export async function unpack(o: Opened, to: Place, now = Date.now()): Promise<Unpacked> {
   const put = (p: string, b: string | Uint8Array) => { mkdirSync(dirname(p), { recursive: true, mode: 0o700 }); writeFileSync(p, b, { flag: "wx", mode: 0o600 }); };
-  let files = 0;
-  for (const n of Object.keys(o.manifest.files)) if (n.startsWith("files/")) { put(join(to.files, n.slice(6)), await member(o, n)); files++; }
+  // (each under a name nothing else there has: all of one chat's begin the same)
+  const names = new Map<string, string>(), used = new Set<string>();
+  for (const n of Object.keys(o.manifest.files)) if (n.startsWith("files/")) {
+    const flat = n.slice(6).replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-80), free = (i: number): string => { const s = `${to.conversation.slice(0, 6)}${i > 1 ? `-${i}` : ""}-${flat}`; return used.has(s) ? free(i + 1) : s; };
+    const name = free(1); used.add(name); names.set(n, name); put(join(to.chat, "files", name), await member(o, n));
+  }
   // (the log, numbered anew, in closed chunks: whole before the host opens it)
   const settle = new Settle(), dropped = { n: 0 }, refs = /agentfile:files\/([^\s)>"\]]+)/g;
-  const here = (_: string, rest: string) => { let p = rest; try { p = decodeURIComponent(rest); } catch {} return Object.hasOwn(o.manifest.files, "files/" + p) ? `${to.address}/${rest}` : `${FILE_REF}${rest}`; };
+  const here = (_: string, rest: string) => { let p = rest; try { p = decodeURIComponent(rest); } catch {} const n = names.get("files/" + p); return n ? join(to.files, n) : `${FILE_REF}${rest}`; };
   let seq = 0, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const add = (e: Event) => {
@@ -66,7 +71,7 @@ export async function unpack(o: Opened, to: Place, now = Date.now()): Promise<Un
   for (const e of settle.end()) add(e);
   close();
   const { program } = o.manifest.agent, c = `context/${program}.jsonl`;
-  const x = o.zip.has(c) ? contextOf(program, dec.decode(await member(o, c)), { id: to.session, cwd: to.cwd, now }) : null;
+  const x = o.zip.has(c) ? contextOf(program, dec.decode(await member(o, c)), { id: to.session, cwd: to.cwd, now, provider: to.provider }) : null;
   if (x) { put(join(to.chat, "agent", program === "claude" ? "claude-transcript.jsonl" : "codex-rollout.jsonl"), x.text); if (program === "codex") put(join(to.chat, "agent", "codex-rollout.rel"), rolloutName(to.session, now)); }
-  return { events: seq, messages: settle.messages, dropped: dropped.n, files, context: !!x };
+  return { events: seq, messages: settle.messages, dropped: dropped.n, files: names.size, context: !!x };
 }

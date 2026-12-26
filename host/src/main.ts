@@ -22,7 +22,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { accountChoice } from "./agents/accounts.ts";
 import { claudeModel } from "./agents/claude-models.ts";
 import { agentFolders } from "./agents/folder.ts";
@@ -487,7 +487,7 @@ export function startHost(o: HostOptions) {
     }
     registerCloneVerbs(verbs, clones, cloneOff);
     // (an agent's file, from the command line on this computer: agentfile/)
-    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, address: (p) => paths.show("/" + relative(work, p).split(sep).join("/")), digest: (chat) => xchat!.digest(chat, 12) || null, log });
+    imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), digest: (chat) => xchat!.digest(chat, 12) || null, log });
     registerModelVerbs(verbs, { models, strict: hostStrict, maxSteps: o.openModels?.maxSteps ?? MAX_STEPS, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;

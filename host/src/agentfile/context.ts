@@ -19,7 +19,7 @@ export const linesOf = function* (text: string): Generator<Obj> {
   }
 };
 export type Context = { text: string; messages: number; /** it starts at a compaction's summary */ compacted: boolean };
-export type Where = { id: string; cwd: string; now: number };
+export type Where = { id: string; cwd: string; now: number; /** the model provider Codex uses here: a thread without one can't be gone on with */ provider?: string };
 
 const boundary = (l: Obj) => l.type === "system" && l.subtype === "compact_boundary";
 function claude(text: string, w: Where): Context | null {
@@ -62,7 +62,7 @@ function item(p: unknown): Obj | null {
 function codex(text: string, w: Where): Context | null {
   const all = [...linesOf(text)], at = all.findLastIndex((l) => l.type === "compacted" && obj(l.payload)), time = new Date(w.now).toISOString(), out: Obj[] = [];
   const add = (type: string, payload: Obj, t: unknown = time) => out.push({ timestamp: typeof t === "string" && t.length < 40 ? t : time, type, payload });
-  add("session_meta", { id: w.id, timestamp: time, cwd: w.cwd, originator: "sagebrush-host", cli_version: "0.177.3", source: "vscode" });
+  add("session_meta", { id: w.id, timestamp: time, cwd: w.cwd, originator: "sagebrush-host", cli_version: "0.177.3", source: "vscode", model_provider: w.provider ?? "openai" });
   let n = 0;
   if (at >= 0) {
     const { message, replacement_history: h } = all[at].payload, words = typeof message === "string" ? message : "";
