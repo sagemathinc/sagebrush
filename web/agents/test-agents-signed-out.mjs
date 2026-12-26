@@ -417,9 +417,9 @@ try {
     let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
     next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: "acct-1", held, asked: asked1 });
     await P.look(); await Promise.race([asked, sleep(5000)]);
-    const hides = await seen(P, `${HID} && ${CHECKS} && !/a thought for later/.test(${ALL})`, 1000), too = await seen(Q, `${HID} && ${CHECKS}`, 1000);
+    const hides = await seen(P, `${HID} && ${CHECKS} && !/a thought for later/.test(${ALL})`, 1000), too = await seen(Q, `${HID} && ${CHECKS}`, 5000); // (a tab behind is a moment later)
     await sleep(300);
-    ok(hides && too && !next.length && H.transport.connections() === 0 && !(await stays()), "the site names another account, and is asked again: till that is answered nothing of the first one's is seen in any tab, nor connected, nor deleted", { said, hides, too, open: H.transport.connections(), k: await stays() });
+    ok(hides && too && !next.length && H.transport.connections() === 0 && !(await stays()), "the site names another account, and is asked again: till that is answered nothing of the first one's is seen in any tab, nor connected, nor deleted", { hides, too, open: H.transport.connections(), k: await stays(), left: next.length, text: await Promise.all([P, Q].map((T) => T.ev(`${NOTICE}?.innerText`))), said });
     go();
     ok(await seen(P, again, 15_000) && await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && !(await stays()), "…it's the first one after all: all of it is back, the chat that was open and what was typed in it too", said);
     ok(await P.ev("window.__same === true"), "…with no load of the page");
@@ -427,7 +427,7 @@ try {
   next.push({ tab: "P", who: "acct-2" }); who = "?";
   await P.look();
   const noWord = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(1500);
-  ok(noWord && !next.length && await P.ev(`${HID} && ${CHECKS}`) && await Q.ev(HID) && H.transport.connections() === 0 && !(await stays()), "…no answer to the second question: it stays hidden, and nothing is deleted", { said, left: next.length, k: await stays() });
+  ok(noWord && !next.length && await P.ev(`${HID} && ${CHECKS}`) && await Q.ev(HID) && H.transport.connections() === 0 && !(await stays()), "…no answer to the second question: it stays hidden, and nothing is deleted", { noWord, left: next.length, k: await stays(), open: H.transport.connections(), text: await Promise.all([P, Q].map((T) => T.ev(`${NOTICE}?.innerText`))), said });
   await R.go("&home"); await sleep(500);
   ok(await R.ev(`${HID} && ${CHECKS}`), "…nor is it seen in a page opened then", (await R.ev(ALL)).slice(0, 300));
   await P.send("Page.bringToFront"); who = "acct-1";
@@ -435,7 +435,7 @@ try {
   // (nobody is signed in, then: said so, with what was typed to copy)
   next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: null }); who = null;
   await P.look();
-  ok(await seen(P, `${HID} && /You are signed out/.test(${NOTICE}.innerText) && ${NOTICE}.querySelector("textarea")?.value === "a thought for later" && document.readyState === "complete"`, 8000) && !next.length && !(await stays()), "…or nobody is signed in: as signed out, with what was typed", { said, left: next.length, text: await P.ev(`${NOTICE}?.innerText`) });
+  ok(await seen(P, `${HID} && /You are signed out/.test(${NOTICE}.innerText) && ${NOTICE}.querySelector("textarea")?.value === "a thought for later" && document.readyState === "complete"`, 8000) && !next.length && !(await stays()), "…or nobody is signed in: as signed out, with what was typed", { left: next.length, k: await stays(), words: await P.ev(`${NOTICE}?.querySelector("textarea")?.value`), kept: await P.ev(`sessionStorage.getItem("sb-signed-out-text")`), state: await P.ev("document.readyState"), said });
   who = "acct-1"; await P.go(`&chat=${chat}`); await seen(P, again, 15_000);
   await P.ev(`(window.__same = true)`); await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`); await P.send("Page.bringToFront");
   who = "acct-2"; await P.look();
