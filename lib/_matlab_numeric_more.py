@@ -167,9 +167,20 @@ def rref_(nargout, a, tol=None):
     cls = _floating(a, "rref")
     A = _mat(a).astype(np.complex128 if _arr(a).dtype.kind == "c" else np.float64)
     m, n = A.shape
-    # (values near the ends of the range: over a power of two, which leaves the reduced form as it is)
+    # (values near the ends of the range: times a power of two, which leaves the reduced form as it is; not where the
+    # smallest ones would be rounded by it, or the products of the largest and the smallest are out of range)
     s = _m._extreme(A, -900, 900)
-    A = _m._scale2(A, s) if s else A
+    B = _m._scale2(A, s) if s else A
+    size = np.abs(np.concatenate([A.real.reshape(-1), A.imag.reshape(-1)])) if A.dtype.kind == "c" else np.abs(A.reshape(-1))
+    finite = bool(np.all(np.isfinite(size)))
+    size = size[size > 0]
+    if finite and size.size and (not np.array_equal(_m._scale2(B, -s), A) or _math.frexp(float(np.max(size)))[1] - _math.frexp(float(np.min(size)))[1] > 900):
+        R, piv = _rref_wide(A, tol, cls)
+        R = _m._finish(_m._contig(R.T), cls)
+        return R if nargout <= 1 else [R, _m._box(np.array(piv, dtype=np.float64).reshape((-1, 1)) if piv else np.zeros((0, 1)))]
+    if s and not np.array_equal(_m._scale2(B, -s), A, equal_nan=True):
+        s, B = 0, A
+    A = B
     if tol is None:
         eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
         tol = max(m, n) * eps * (float(np.max(np.sum(np.where(np.isnan(A), 0, np.abs(A)), axis=1))) if A.size else 0.0)
@@ -215,6 +226,51 @@ def rref_(nargout, a, tol=None):
     if nargout <= 1:
         return R
     return [R, _m._box(np.array(piv, dtype=np.float64).reshape((-1, 1)) if piv else np.zeros((0, 1)))]
+
+
+def _rref_wide(A, tol, cls):
+    """(R, pivot columns) as rref_ finds them, for finite A, in numbers whose exponents have no bounds"""
+    from _matlab_matfun import _wadd, _wfloat, _wnorm
+    m, n = A.shape
+    W = _wnorm(np.array(A), np.zeros((m, n)))
+    if tol is None:
+        # (the largest sum of a row's magnitudes, over 2^top)
+        top = float(np.max(W[1]))
+        eps = 2.0 ** -23 if cls == "single" else 2.0 ** -52
+        tol = max(m, n) * eps * float(np.max(np.sum(np.abs(_wfloat(W, -top)), axis=1)))
+    else:
+        top, tol = 0.0, float(_scalar(tol))
+        if 0 < tol < _math.inf:
+            tol, top = _math.frexp(tol)
+    piv = []
+    i = j = 0
+    while i < m and j < n:
+        c, e = W[0][i:, j], W[1][i:, j]
+        near = float(np.max(e))
+        k = int(np.argmax(np.abs(c) * 2.0 ** np.maximum(e - near, -1000.0)))
+        # (compared as logarithms: the difference of the exponents may be out of range)
+        if c[k] == 0 or tol > 0 and not _math.log2(abs(c[k])) + near > _math.log2(tol) + top:
+            W[0][i:, j], W[1][i:, j] = 0, -1e9
+            j += 1
+            continue
+        piv.append(float(j + 1))
+        k += i
+        if k != i:
+            for a in W:
+                a[[i, k], j:] = a[[k, i], j:]
+        row = _wnorm(W[0][i, j:] / W[0][i, j], W[1][i, j:] - W[1][i, j])
+        f, g = np.array(W[0][:, j:j + 1]), np.array(W[1][:, j:j + 1])
+        f[i], g[i] = 0, -1e9
+        P = _wnorm(-f * row[0].reshape((1, -1)), g + row[1].reshape((1, -1)))
+        P = _wadd((W[0][:, j:], W[1][:, j:]), P)
+        W[0][:, j:], W[1][:, j:] = P
+        W[0][i, j:], W[1][i, j:] = row
+        # (the pivot column is a column of the identity)
+        W[0][:, j], W[1][:, j] = 0, -1e9
+        W[0][i, j], W[1][i, j] = 1, 0
+        i += 1
+        j += 1
+    return _wfloat(W) + 0.0, piv
 
 
 # ------------------------------------------------------------------ vecnorm

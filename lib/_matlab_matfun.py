@@ -679,8 +679,21 @@ def _expm_tri(T):
         E = E + term
     E = fix(E, A)
     for j in range(s - 1, -1, -1):
-        E = fix(E @ E, _scaled(T, j))
+        E = fix(_squared(E), _scaled(T, j))
     return E
+
+
+def _squared(E):
+    """E E, where an entry has overflowed with 0 times it 0: exp([1000 0;0 1]) is [Inf 0;0 e]"""
+    with np.errstate(all="ignore"):
+        P = E @ E
+        if np.all(np.isfinite(P)):
+            return P
+        P = np.zeros(E.shape, dtype=E.dtype)
+        for k in range(E.shape[0]):
+            a, b = E[:, k:k + 1], E[k:k + 1, :]
+            P = P + np.where((a == 0) | (b == 0), 0.0, a * b)
+    return P
 
 
 def _real_if(F, cplx, n):
@@ -1009,12 +1022,33 @@ def logm(nargout, x):
 
 
 def _cmap(fn):
-    """the cmath function fn on each element of z (Sagebrush's numpy has no complex sinh or cosh)"""
+    """the cmath function fn on each element of z (Sagebrush's numpy has no complex sinh or cosh); a value beyond the
+    largest double is infinite"""
+    def one(w):
+        try:
+            return fn(w)
+        except OverflowError:
+            pass
+        # (exp, sinh and cosh with a large real part, cos and sin with a large imaginary one: e^|x| cos y and
+        # +-e^|x| sin y, with their signs)
+        if fn in (_cmath.sin, _cmath.cos):
+            # (cos z = cosh(iz), sin z = -i sinh(iz))
+            r = _over(complex(-w.imag, w.real), fn is _cmath.sin)
+            return complex(r.imag, -r.real) if fn is _cmath.sin else r
+        return _over(w, fn is _cmath.sinh)
+
     def g(z):
         z = np.asarray(z, dtype=np.complex128)
-        return np.array([fn(complex(w)) for w in z.reshape(-1)], dtype=np.complex128).reshape(z.shape)
+        return np.array([one(complex(w)) for w in z.reshape(-1)], dtype=np.complex128).reshape(z.shape)
     return g
 
+
+def _over(z, odd):
+    """e^z, cosh(z) or (odd) sinh(z) where they overflow"""
+    a, b = _math.cos(z.imag), _math.sin(z.imag)
+    if z.real < 0:
+        a, b = (-a, b) if odd else (a, -b)
+    return complex(_math.copysign(_math.inf, a) if a else a, _math.copysign(_math.inf, b) if b else b)
 
 _SIN, _COS, _SINH, _COSH = _cmap(_cmath.sin), _cmap(_cmath.cos), _cmap(_cmath.sinh), _cmap(_cmath.cosh)
 _FUNM_NAMED = {
@@ -1108,6 +1142,21 @@ def funm(nargout, x, f, options=None):
         F = _as_input(_unmat(A), x)
         return F if nargout < 2 else [F, 0.0]
     ok = True
+    i = np.arange(n)
+    d = np.array(A[i, i])
+    if (n > 1 or real_f) and name != "exp" and np.all(np.isfinite(d)) and np.count_nonzero(A) == np.count_nonzero(d):
+        # (a diagonal matrix: f of each entry and zeros beside them, also where f overflows; exp by expm)
+        if real_f and A.dtype.kind != "c":
+            with np.errstate(all="ignore"):
+                v = getattr(np, name)(d)
+        else:
+            v = np.asarray(deriv(d.astype(np.complex128), 0), dtype=np.complex128).reshape(-1)
+        F = np.zeros((n, n), dtype=np.complex128)
+        F[i, i] = v
+        if not np.any(np.imag(v)):
+            F = np.real(F)
+        F = _as_input(_box(np.array(F.T)), x)
+        return F if nargout < 2 else [F, 0.0]
     route = _route(A)
     if route == "eig":
         if name in _FUNM_NAMED:
@@ -1139,11 +1188,12 @@ def funm(nargout, x, f, options=None):
 # ---- A^p for a p that is not a whole number, and the branch cut it shares with sqrtm and logm (lib/_matlab.py's mpower)
 
 def _evened(A):
-    """D^-1 A D for the diagonal D of powers of 2 that evens out the sizes of A's rows and columns (LAPACK's balancing,
-    which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
+    """(D^-1 A D, d) for the diagonal D of powers 2^d that evens out the sizes of A's rows and columns (LAPACK's
+    balancing, which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
     n = A.shape[0]
     A = np.array(A)
     out = 1.0 - np.eye(n)
+    powers = np.zeros(n)
     top = 1.7976931348623157e308
     for _ in range(40):
         with np.errstate(over="ignore"):
@@ -1158,7 +1208,73 @@ def _evened(A):
         e = max(-1000, min(1000, int(d[k])))
         A[:, k] = A[:, k] * 2.0 ** e
         A[k, :] = A[k, :] * 2.0 ** -e
-    return A
+        powers[k] += e
+    return A, powers
+
+
+def _wnorm(m, e):
+    """arrays (m, e) of numbers m * 2^e, the whole numbers e (kept as floats) without bounds: m brought to a size of 1
+    to 2, and a zero to an e below every other's. m may be complex; it must be finite"""
+    a = np.maximum(np.abs(m.real), np.abs(m.imag)) if m.dtype.kind == "c" else np.abs(m)
+    k = np.floor(np.log2(np.where(a > 0, a, 1.0)))
+    h = np.floor(k / 2)
+    return m * 2.0 ** -h * 2.0 ** (h - k), np.where(a > 0, e + k, -1e9)
+
+
+def _wadd(a, b):
+    """the sum of two arrays of _wnorm's"""
+    e = np.maximum(a[1], b[1])
+    return _wnorm(a[0] * 2.0 ** np.maximum(a[1] - e, -1000.0) + b[0] * 2.0 ** np.maximum(b[1] - e, -1000.0), e)
+
+
+def _wfloat(a, shift=0.0):
+    """an array of _wnorm's times 2^shift as doubles: Inf and 0 for what is out of their range"""
+    m, e = a[0], np.clip(a[1] + shift, -2100.0, 2100.0)
+    h = np.floor(e / 2)
+    if m.dtype.kind == "c":
+        return _m._cplx(_wfloat((m.real, a[1]), shift), _wfloat((m.imag, a[1]), shift))
+    with np.errstate(all="ignore"):
+        return np.where(m == 0, 0.0, m * 2.0 ** h * 2.0 ** (e - h))
+
+
+def _wmatmul(a, b):
+    """the matrix product of two arrays of _wnorm's: the products of their entries of about one size each, by the
+    usual one"""
+    w, r = 400.0, None
+
+    def parts(m, e):
+        c = np.where(m == 0, _math.nan, np.round(e / w))
+        return [(t, np.where(c == t, m * 2.0 ** np.where(c == t, e - t * w, 0.0), 0.0)) for t in np.unique(c[m != 0]).tolist()]
+    right = parts(*b)
+    for s, x in parts(*a):
+        for t, y in right:
+            p = x @ y
+            p = _wnorm(p, np.full(p.shape, (s + t) * w))
+            r = p if r is None else _wadd(r, p)
+    return _wnorm(np.zeros((a[0].shape[0], b[0].shape[1])), 0.0) if r is None else r
+
+
+def _expm_wide(A, d, s):
+    """exp(A) by expm_'s series and s squarings of D^-1 A D, D = diag(2^d), in numbers whose exponents have no
+    bounds: each entry of the result that a double can hold is right though another, or it before D's factors are
+    undone, is not"""
+    if A.dtype.kind == "c":
+        n = A.shape[0]
+        F = _expm_wide(_m._realified(A), np.concatenate([d, d]), s)
+        return _m._cplx(F[:n, :n], F[n:, :n])
+    n = A.shape[0]
+    u = d.reshape((-1, 1)) - d.reshape((1, -1))
+    one = _wnorm(np.eye(n), np.zeros((n, n)))
+    B = _wnorm(np.array(A, dtype=np.float64), np.zeros((n, n)))
+    B = (B[0], np.where(B[0] == 0, B[1], B[1] - u - s))
+    E, term = one, one
+    for k in range(1, 25):
+        term = _wmatmul(term, B)
+        term = _wnorm(term[0] / k, term[1])
+        E = _wadd(E, term)
+    for _ in range(s):
+        E = _wmatmul(E, E)
+    return _wfloat(E, u)
 
 
 def _reach(M):
@@ -1261,7 +1377,7 @@ def _axis_eigs(A, blur):
     R = np.ones(A.shape, dtype=bool) if blur else _reach(A)
     vals, axis = [], []
     for p in _index_parts(R & R.T):
-        B = _evened(np.array(A[p][:, p]))
+        B, _ = _evened(np.array(A[p][:, p]))
         down = _m._extreme(B, 0, 1)
         B = _m._scale2(B, down)
         v, V = np.linalg.eig(B)
