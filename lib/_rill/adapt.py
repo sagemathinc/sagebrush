@@ -276,8 +276,11 @@ def _order(sess, joined, how, call, plan, generic=None, given=None, args=None):
     whole, count = call, len(plan)
     if args is None:
         args = call.args
-    if len(call.args) != count or any(w is sym(DOTS) or isinstance(w, _Promise) for _, w in call.args):
-        call = _with(call, [(tag, _written_out(v)) for tag, v in args])
+    wrote = sess._expand_dots(_as_shown(call), True, generic or joined.name)
+    if len(wrote) == count:
+        # (the call has what was written where a generic has only the values left)
+        args = [(tag, v if w is sym(DOTS) or is_empty(w) else w) for (tag, w), (_, v) in zip(wrote, args)]
+    call = _with(call, [(tag, _written_out(v, sess)) for tag, v in args])
     if given is not None:
         plan, call = [plan[j] for j in given], _with(call, [call.args[j] for j in given])
 
@@ -302,10 +305,19 @@ def _order(sess, joined, how, call, plan, generic=None, given=None, args=None):
     return None if order is None else _Turn(order, given, count)
 
 
-def _written_out(v):
+def _written_out(v, sess):
     """An argument that came through `...` as its call would have it: its expression, its value where that isn't known."""
+    p = None
     while isinstance(v, (LazyArg, _Promise)):
-        v = v.expr
+        p, v = v, v.expr
+    if p is not None and isinstance(v, _Literal):
+        from .apply import FUN_CALL
+        for konts in sess.stacks:
+            for k in konts:
+                if k[0] in ("closure", "closure_exit") and getattr(k[1].call, "shown", None) is FUN_CALL and \
+                        k[1].args and k[1].args[0][1] is p:
+                    # (from a function that lapply() or the like gave it: X[[i]] there)
+                    return FUN_CALL.args[0][1]
     return MISSING if is_empty(v) else v.value if isinstance(v, _Literal) else v
 
 
@@ -360,6 +372,10 @@ class _Running(tuple):
     run() was told, or None while one of Rill's own functions works for it; ended: whether the call is over, and with it
     the targets it made (jump_target); lost: a jump to somewhere further out that was raised in it."""
     ended, lost = False, None
+
+    def over(self):
+        """Its end: a target it made may be kept, but not its arguments."""
+        self.ended, self.given = True, None
 
     def passed(self, jump):
         if not (isinstance(jump.target, Target) and jump.target.maker is self):
@@ -624,7 +640,8 @@ def run(joined, sess, call, args, generic=None, tags=None, empty=False, order=No
     except Jump as jump:
         result = _landed(jump, now)
     finally:
-        now.ended = not goes_on
+        if not goes_on:
+            now.over()
         _RUNNING.pop()
     if goes_on:
         return Callback(_driven(result, now), True, *now.named(), jumps=True)
@@ -707,20 +724,21 @@ def _each(call, args):
                                                for (_, w), (_, v) in zip(call.args, args))
 
 
+def _as_shown(call):
+    """A call's arguments; for the value lapply() or the like put there, what R shows: X[[i]]."""
+    from .apply import FUN_CALL
+    return FUN_CALL.args[:1] + call.args[1:] if getattr(call, "shown", None) is FUN_CALL else call.args
+
+
 def _written(sess, call, args, generic):
     """The arguments of a method, or a replacement function, that takes them unevaluated: promises of what the caller
     wrote, as substitute() shows it, already evaluated (Rill's own generics evaluate their arguments first).  A Promise
     its generic was given stays as it is."""
-    shown = getattr(call, "written", call).args
-    dots = next((i for i, (_, w) in enumerate(shown) if w is sym(DOTS)), len(shown))
+    each = _as_shown(call) if generic is not None and _each(call, args) else None
     out = []
     for i, (name, v) in enumerate(args):
         if v is not MISSING and not isinstance(v, LazyArg):
-            w = call.args[i][1] if generic is not None and _each(call, args) else sym(DOTS)
-            if generic in ("$", "@") and i:
-                w = _Literal(v)
-            elif isinstance(w, _Literal) and i < dots:
-                w = shown[i][1]         # (X[[i]], as lapply() writes it)
+            w = _Literal(v) if generic in ("$", "@") and i else sym(DOTS) if each is None else each[i][1]
             p = _Promise(_Unwritten(v) if w is sym(DOTS) else w, w.env if isinstance(w, _Promise) else sess.frame)
             p.value = v
             v = p
@@ -941,12 +959,13 @@ class _driven:
         finally:
             if close:
                 self.steps.close()
-            self.now.ended = over
+            if over:
+                self.now.over()
         sess.visible = True
         raise StopIteration(_given(sess, result))
 
     def close(self):
-        self.now.ended = True
+        self.now.over()
         self.steps.close()
 
 

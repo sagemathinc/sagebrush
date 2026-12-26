@@ -208,7 +208,7 @@ def _along(sess, frame, name, mode, what, probe):
         held = place.frame.held if isinstance(place.frame, PackageFrame) else place.frame.bindings
         if held is None:
             if r_has:
-                return _beyond(sess, name, mode, what, probe, ())
+                return _beyond(sess, name, mode, what, probe, [h for h in sess.searched if type(h) is _Behind])
         elif name in held and _matches(sess, held[name], mode):
             return held[name]
     return _NOT_FOUND
@@ -217,8 +217,8 @@ def _along(sess, frame, name, mode, what, probe):
 def _beyond(sess, name, mode, what, probe=False, searched=None):
     """name past the global environment; searched: what stands before R's own packages, all of it by default."""
     searched = sess.searched if searched is None else searched
-    if probe and mode == "any" and (name in sess.values or name in sess.builtins or name in DATASETS
-                                    or name in NAMES or name == "ifelse"):
+    if probe and mode == "any" and (name in NAMES or name in DATASETS or name in sess.builtins
+                                    or name == "ifelse" or name in sess.values):
         return True
     for held in searched:
         if name in held and _matches(sess, held[name], mode):
@@ -988,10 +988,10 @@ class SearchPath(list):
 
     def masks(self, name):
         """Whether a call of this function of base's may be another's: what stands on the path has one of the name, or it
-        can't be told which comes first (the call then refuses)."""
+        can't be told which comes first, or what a promise will be: the call itself refuses then, or evaluates it."""
         try:
-            return self.sess.attached_function(name) is not None
-        except (NotSupported, RError):
+            return self.sess.attached_function(name, True) is not None
+        except NotSupported:
             return True
 
     def holder(self, name):
