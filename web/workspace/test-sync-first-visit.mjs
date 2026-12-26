@@ -117,6 +117,7 @@ class Browser {
     const target = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
     const t = new Browser(this.name + "'s other tab", this.origin.slice(8));
     await t.attach(target.webSocketDebuggerUrl);
+    t.accounts = this.accounts;
     return t;
   }
   async attach(url) {
@@ -134,6 +135,9 @@ class Browser {
   async stop() {
     this.gone = true;
     try { this.ws?.close(); } catch {}
+    // (what was still asked of it gets no answer now: said at once, not after send()'s 30 s)
+    for (const answer of this.waiting?.values() ?? []) answer({ error: "the browser is closed" });
+    this.waiting?.clear();
     if (this.proc && this.proc.exitCode === null) {
       this.proc.kill("SIGTERM");
       await Promise.race([new Promise((r) => this.proc.once("exit", r)), sleep(5000)]);
@@ -166,15 +170,22 @@ const paths = async (b) => (await listed(b)).map(([p]) => p).sort();
  * null with none), and how many notebooks' contents. */
 const LIST = `new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result, tx = db.transaction(["meta", "syncIndex"]), meta = tx.objectStore("meta"); let cur, at, rows; meta.get("sync:current").onsuccess = (e) => { cur = e.target.result; if (!cur || cur.off) return; meta.get("sync:" + cur.ns + ":cursor").onsuccess = (e) => { at = e.target.result ?? 0; }; meta.get("sync:" + cur.ns + ":indexGen").onsuccess = (e) => { const ns = cur.ns + "#" + (e.target.result ?? 0); tx.objectStore("syncIndex").getAll().onsuccess = (e) => { rows = e.target.result.filter((x) => x.ns === ns && !x.gone && x.kind === "notebook").map((x) => x.path).sort(); }; }; }; tx.oncomplete = () => { db.close(); ok(rows ? { account: cur.ns.split(":")[0], at, rows } : null); }; }; })`;
 const held = async (account) => {
-  const s = ref.accounts.get(account), head = s?.ops.at(-1)?.seq ?? 0, docs = s?.docs.size ?? 0;
-  if (!head) return { notebooks: [], docs };
-  for (const b of browsers) {
-    const l = b.gone ? null : await b.ev(LIST).catch(() => null);
-    if (l?.account === s.hash && l.at === head) return { notebooks: l.rows, docs };
+  const s = ref.accounts.get(account), head = () => s?.ops.at(-1)?.seq ?? 0, docs = () => s?.docs.size ?? 0, silent = new Set();
+  // (asked of the browsers signed in to this account, all at once; one that says nothing for 5 s is named, not waited for)
+  const ask = async (b) => {
+    let said = false;
+    const l = await Promise.race([b.ev(LIST).catch(() => null).finally(() => { said = true; }), sleep(5000).then(() => { if (!said) silent.add(b.name); return null; })]);
+    if (l?.account !== s.hash || l.at !== head()) throw new Error("not this one");
+    return l.rows;
+  };
+  // (a change may have come this moment, which no browser has read yet: asked again, for 10 s; null only after that)
+  for (const t = Date.now(); head() && Date.now() - t < 10_000; await sleep(100)) {
+    const rows = await Promise.any(browsers.filter((b) => !b.gone && b.accounts?.has(account)).map(ask)).catch(() => null);
+    if (rows) return { notebooks: rows, docs: docs() };
   }
-  return { notebooks: null, docs };
+  return head() ? { notebooks: null, docs: docs(), silent: [...silent] } : { notebooks: [], docs: docs() };
 };
-const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(150)) if (await f()) return true; return false; };
+const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(150)) if (await f()) return true; console.log(`     (a wait of ${ms / 1000} s ended without it)`); return false; };
 
 let seq = 0;
 /** One case, on an account of its own; `k.browser()`: a new browser, signed in, its first visit made; `k.on(b)`: sync
@@ -188,6 +199,7 @@ async function scenario(name, contents, run) {
       const r = await b.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id: ${J(to)} }) }).then((r) => r.status)`);
       b.session = (await b.send("Network.getCookies", { urls: [b.origin + "/"] })).cookies?.find((c) => c.name === SESSION_COOKIE)?.value;
       accountOf.set(b.session, to);
+      (b.accounts ??= new Set()).add(to);
       return r === 204 && !!b.session;
     },
     async browser(id, mode = "python") {
