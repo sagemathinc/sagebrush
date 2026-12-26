@@ -107,12 +107,16 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import _exact_div, _gcd
+    from _sage_mpoly import _exact_div, _flat_element, _flat_ring, _gcd, _is_poly_ring, _unflat_element
     ring = num._ring
     if not num._d:
         return num, ring.one()
     if den == 1:
         return num, den
+    if _is_poly_ring(ring._base):
+        # (over QQ[t] and the like t is one more variable: (x + 1/t*y)/y is (t*x + y)/(t*y))
+        flat = _flat_ring(ring)
+        return tuple(_unflat_element(f, ring) for f in mfraction_reduce(_flat_element(num, flat), _flat_element(den, flat)))
     common = _gcd(num, den)
     exact = ring._base is _sa().ZZ
     if not exact and common.is_constant():
@@ -129,6 +133,8 @@ def mfraction_reduce(num, den):
     # made 1.
     if not exact and den.is_constant():
         return _times_constant(num, ring._dom._inv(den._leading()[1])), ring.one()
+    if exact and den == -1:
+        return -num, ring.one()
     return num, den
 
 

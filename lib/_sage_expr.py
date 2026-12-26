@@ -630,6 +630,8 @@ SR = _expr
 
 
 def _py_number(s):
+    if _atom(s) is not None:
+        return _atom(s)
     tag = s[:1]
     if tag == "z":
         from sage_all import QuadraticField
