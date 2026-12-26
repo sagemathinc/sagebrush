@@ -31,6 +31,8 @@ export type NotebookUi = {
   running(on: boolean): void;
   /** Its interpreter started, is ready, or has ended. */
   kernel?(): void;
+  /** Why it isn't here, where that is known better than here (null: it isn't). */
+  missing?(): string | null;
   /** Said after the notebook closed (its last changes kept as a copy). */
   notice(text: string): void;
 };
@@ -736,7 +738,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const fail = (text: string) => ui.bar({ kind: "refused", text });
     const entry = await ws.stat(path).catch(() => undefined);
     if (!alive) return;
-    if (!entry || entry.kind !== "notebook" || !entry.ref) return fail("This notebook isn't in this browser's workspace.");
+    if (!entry || entry.kind !== "notebook" || !entry.ref) return fail(ui.missing?.() ?? "This notebook isn't in this browser's workspace.");
     const db = ws.main;
     if (!db) return fail("This browser has no storage for notebooks.");
     const ref = entry.ref;
