@@ -10,6 +10,8 @@ import { addressOf } from "../../workspace/address";
 import { downloadButton, MIME, renderShownFile, type ShownFile } from "../../workspace/file-show";
 import { toast } from "./dom";
 import { md } from "./render";
+import { workspace } from "./state";
+import { historySource } from "./text-history";
 import { askFrame, filesTree, type Released } from "./files";
 import { sha256Hex } from "../../workspace/sha256-hex";
 import { signedInHere } from "../../workspace/signed-in";
@@ -207,6 +209,7 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
     n.v.then(() => { n.at = performance.now(); }, () => { if (stands.get(k) === n) stands.delete(k); });
     return n.v;
   };
+  let own: string | undefined; // (this browser's file's identity)
   const listing = (dir: string) => standing("list " + dir, () => loc.list(dir));
   /** the entry at `p` in its folder's listing (a folder or a file), or null */
   // (a listing that fails, the place away, says nothing about the file: thrown, never read as "it's gone")
@@ -277,6 +280,14 @@ export function mountPlaceTexFrame(box: HTMLElement, o: { loc: FileLocation; pat
       try { return await writeAt(d); } finally { askAgain(); }
     },
     list: async (d) => { if (!inside(d.path) && d.path !== folder) return []; return (await listing(d.path)).map((e) => ({ name: e.path.slice(e.path.lastIndexOf("/") + 1), kind: e.kind === "folder" ? "dir" : "file", size: e.size })); },
+    history: async (d) => {
+      const h = historySource(loc, o.path, () => own);
+      if (d.what === "who") return typeof d.arg === "string" ? (await h.who?.(d.arg)) ?? null : null;
+      if (loc.kind === "browser") own ??= (await workspace?.stat(o.path))?.fid;
+      if (d.what === "earlier") return (await h.earlier?.(Number(d.arg) || 0)) ?? [];
+      await h.ready?.();
+      return h.key();
+    },
     act: async (d) => { if (d.what === "copy") copyAddress(o.address); return true; },
   };
   const writeAt = async (d: any): Promise<unknown> => {

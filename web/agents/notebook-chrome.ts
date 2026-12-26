@@ -47,7 +47,7 @@ export function notebookModule(): Promise<any> {
 /** A place's file or folder has another name now: the TimeTravel histories kept under the old one go on under the new.
  *  `open`: those of notebooks that go on as they are, which take theirs along (renamed). One opened meanwhile waits. */
 export function movedHistories(from: At, to: At, open: Set<string>): Promise<unknown> {
-  histories = histories.then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
+  histories = Promise.all([histories, ...leaving]).then(() => renamedIn(from, to, open)).catch((e) => console.warn("history:", e));
   return Promise.all([histories, ...taking]);
 }
 async function renamedIn(from: At, to: At, open: Set<string>) {
@@ -58,6 +58,11 @@ async function renamedIn(from: At, to: At, open: Set<string>) {
 export const historyOf = (place: string, path: string) => `place:${place}:${path}`;
 // (first, those that a page before didn't get to)
 let histories: Promise<void> = finish("histories", (from, to) => renamedIn(from, to, new Set())).catch(() => {});
+/** done once every rename so far has taken its histories along */
+export const historiesMoved = () => histories;
+/** A file's history, let go as its view closes (`written`: once all of it is): a rename waits for it. */
+export function historyLeft(written: Promise<unknown>) { const p = written.catch(() => {}).finally(() => leaving.delete(p)); leaving.add(p); }
+const leaving = new Set<Promise<unknown>>();
 /** the open notebooks that are taking theirs along */
 const taking = new Set<Promise<void>>();
 

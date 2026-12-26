@@ -30,6 +30,7 @@ import { copyText, md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { save, session, state } from "./session";
+import { fileHistory, historySource } from "./text-history";
 import { FILES, paneOf, saveHome } from "./home";
 import { kindOf } from "../../workspace/paths";
 import { hosts, workspace } from "./state";
@@ -647,6 +648,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const edited = (t: string) => {
     if (closing) return;
     doc.edit(t);
+    tt?.typed(t);
     // (drawn on a board the file isn't now: asked, never written over what's there)
     if (bd && doc.unshown() && doc.unsaved()) doc.dispute();
     keep();
@@ -663,10 +665,21 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
   const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } } }) : null;
+  // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere. The copy this browser keeps of it,
+  //  shown while the file is read, is none)
+  const tt = isBoard ? null : fileHistory(head.head, box, historySource(loc, path), {
+    name, text: () => (doc.holds() ? doc.text() : null), may: () => !closing && doc.holds() && (doc.writable() || doc.waits()),
+    revert: (t) => { edited(t); tt?.flush(); show(false); },
+    ...(isMd ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t, { picture: pictures.get }); typeset(e); } } : {}),
+    source: (e, t) => paint(e, t),
+  });
+  let read = false;
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
     text: (t) => {
+      if (read) tt?.came(t); else tt?.opened(t);
+      read ||= !doc.copied();
       if (bd) show();
       else if (mode === "edit" && !isMd) {
         if (ta.value === t) return;
@@ -714,7 +727,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   onUnkept.add(paintState);
   // (its place connected, or lost: what the head says of it, though nothing of the file changed)
   const offWay = loc.onChange(() => { if (!gone && !closing) paintState(); });
-  const letGo = () => { gone = true; ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
+  const letGo = () => { gone = true; void tt?.close(); ed?.destroy(); pictures.end(); off(); offWay(); onUnkept.delete(paintState); ro.disconnect(); clearTimeout(timer); bd?.dispose(); unsavedDocs.delete(isUnsaved); guardLeave(); };
   drops.get(h)!.end = () => { letGo(); doc.dispose(); void shownAsIs?.dispose(); };
   // (`tried`: its editor was waited for: as it is now, whichever is here)
   function show(focus = true, tried = false) {
@@ -748,6 +761,7 @@ function mountText(a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typ
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
   function paintState() {
     const st = doc.state();
+    if (tt) tt.more.hidden = !doc.holds() || !!shownAsIs || !!(st.kind === "gone" && st.large);
     // (not text after all (a data file): shown as it is, read only)
     if (st.kind === "gone" && st.why === "not a text file" && !shownAsIs) {
       toggle.hidden = true;

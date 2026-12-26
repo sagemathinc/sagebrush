@@ -69,7 +69,7 @@ export async function mountPlaceTex(root: HTMLElement, fid: string, sandbox: { W
   const doc = /^[0-9a-f]{16}$/.test(info.doc ?? "") ? info.doc! : fid, ws = placeWorkspace(bridge, doc, info);
   // (its File menu has the place's own actions; the notebook page's Terminal, on this browser's files, not here)
   root.classList.add("tex-place");
-  await (await page).mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown,
+  await (await page).mount(root, { ws, fid: doc, back: () => {}, sandbox, site: siteHref(""), embed: true, embedMenu: true, pane: inPane("Your last changes aren't saved in the file. Leave it anyway? They will be lost."), noAgent: true, markdown: commentMarkdown, history: { key: () => bridge.history("key"), who: (t) => bridge.history("who", t), earlier: (ms) => bridge.history("earlier", ms) },
     fileMenu: (menu: HTMLElement, o: { print(): void; close(): void; text(): string | null }) => placeFileMenu(menu, o, bridge, info) });
 }
 /** The File menu of a place's .tex: the one File menu (filemenu.ts), with what applies to a file there. */

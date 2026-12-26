@@ -19,6 +19,7 @@ import { noted } from "../moves";
 import { historyOf, movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
+import { fileHistory, historySource } from "./text-history";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
@@ -113,6 +114,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!open) throw Object.assign(new Error("this file's pane was closed"), { code: "closed" });
   };
   let why = ""; // (…and why there)
+  let apart = false; // (what is typed goes to a copy beside it: none of this file's versions any more)
   // (a name; where the folder is another and the name isn't, the folder too)
   const called = () => (at.split("/").pop() === path.split("/").pop() ? at.slice(1) : at.split("/").pop());
   const said = () => (at === path ? "Saved" : `Saved in ${called()}: ${why}`);
@@ -156,10 +158,13 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
       text = savedText = all;
       draw(all);
       drew();
+      tt?.came(all);
       return;
     }
     admit();
     at = await keepFileCopy(path, now);
+    apart = true;
+    if (tt) { tt.more.hidden = true; void tt.show(false); }
     const c = await workspace!.stat(at);
     rev = c!.rev;
     fid = c!.fid;
@@ -199,9 +204,17 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     }).finally(() => { writes--; askIfLost(); });
     return inflight;
   };
+  // (its versions, TimeTravel's: what is typed, and each change that comes from elsewhere)
+  const tt = uiNext() && saved.parentElement ? fileHistory(saved.parentElement, box, historySource({ id: "browser", kind: "browser" }, path, () => fid), {
+    name: path.split("/").pop()!, text: () => (rev < 0 ? null : latest()), may: () => open && !stopped && guard === "open" && rev >= 0,
+    revert: (t) => { text = t; draw?.(t); changed(t); tt?.flush(); },
+    ...(a.kind === "markdown" ? { looks: (e: HTMLElement, t: string) => { e.className = "doc board-text"; e.innerHTML = md(t); typeset(e); } } : {}),
+    source: (e, t) => (t.length <= FILE_COLOR_MAX ? drawTokens(e, tokensOf(t, langOf(path) ?? blockLang(t, /\.([^./]+)$/.exec(path)?.[1] ?? ""))) : (e.textContent = t)),
+  }) : null;
   const changed = (value: string) => {
     if (!alive) return;
     text = value;
+    if (!apart) tt?.typed(value);
     // (not over why a write failed (nothing more is written from here), nor over Closing…)
     if (!stopped && guard === "open") say("Saving…");
     clearTimeout(timer);
@@ -253,6 +266,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         text = savedText = t;
         draw(t);
         drew();
+        tt?.came(t);
       } while (again);
     })().catch(() => {}).finally(() => { looking = null; });
   };
@@ -394,6 +408,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
         show();
       }
       drew();
+      if (tt) { tt.opened(latest()); tt.more.hidden = false; }
     },
     () => {
       if (!alive) return;
@@ -408,6 +423,7 @@ export function mountFile(a: Artifact, box: HTMLElement, saved: HTMLElement): Fi
     if (!alive) return;
     open = false;
     alive = false;
+    void tt?.close();
     unwatch();
     document.removeEventListener("visibilitychange", hidden);
     box.removeEventListener("compositionstart", composes);

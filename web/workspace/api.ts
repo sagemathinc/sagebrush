@@ -2878,7 +2878,7 @@ export class Workspace {
     // (debt a removal frees is told to the writers waiting on it, not awaited: the caller may hold the workspace lock
     // that a resuming writer's queued ack needs, and waiting here would close that circle)
     const released = (db: IDBDatabase, freed: boolean) => { if (freed) void tellAcked(null, db.name).catch((e) => console.warn("history:", e)); };
-    const hdb = gone.some((e) => e.kind === "notebook") ? await openHistoryDb() : null;
+    const hdb = gone.some((e) => e.kind === "notebook" || (e.kind === "file" && e.fid)) ? await openHistoryDb() : null;
     const bdb = gone.some((e) => e.kind === "board") ? await openBoardHistoryDb() : null;
     const fids = new Set(gone.filter((e) => e.kind === "file" && e.fid).map((e) => e.fid!));
     for (const e of gone) {
@@ -2908,6 +2908,8 @@ export class Workspace {
         }
       } catch (err) { console.warn("workspace: emptying Trash:", err); }
     }
+    // (a text file's TimeTravel: web/timetravel/own-files.ts fileHistoryKey)
+    if (hdb && fids.size) await inTx(hdb, "history", "readwrite", async (tx) => { for (const f of fids) tx.objectStore("history").delete(IDBKeyRange.bound([`file:${f}:text`, -Infinity], [`file:${f}:text`, []])); }).catch((e) => console.warn("workspace: emptying Trash:", e));
     if (fids.size) {
       // (their versions not kept for sync: from the versions store itself, by the index byFile, a transaction at
       // most DROP_REQUESTS requests, each going on from the last one looked at (a key cursor); those kept for sync
