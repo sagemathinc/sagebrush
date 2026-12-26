@@ -82,7 +82,7 @@ Not built: an `http-ok` kind. A stored URL the host fetches would reach this mac
 
 ## Messages between agents (part 2)
 
-A message goes to a handle. This works on this host now; messages between hosts come with the peer links (part 2b).
+A message goes to a handle on this host, or to `handle@host` on another of the person's hosts that works with this one ([global.md](global.md), Hosts linked through the relay). The host's name is written in small letters with dashes; where two would be the same, four letters of the id are added.
 
 **Handles and tags**
 - The person gives a conversation a **handle**: unique on the host, and never changed once set. They also give it **tags** (`messages.set`).
@@ -93,6 +93,15 @@ A message goes to a handle. This works on this host now; messages between hosts 
 - `send_message` delivers into the other conversation as that agent's message (`author: agent`, `from: <handle>`).
 - The receiving agent is given it framed as quoted material from that agent, never as the person's instructions.
 - The sender is the calling conversation's handle, from the tool endpoint's token.
+
+**On another host**
+- `list_agents` shows who there shares a tag, with only the tags they share, and no chat's title. The same tag on two hosts is one group.
+- A message is written to this host's disk first. If the other host isn't connected, is paused, or has had as many as it takes for now, it's held here (at most 1,000 in all), listed by `messages.list`, and goes in its turn as soon as it can. The sender is told that it's held and why.
+- It arrives once: the other host knows the message's id, so a try whose answer was lost is no second message.
+- Which host it's from is the receiving host's own word, from the record the person signed. The handle and tags are the sending host's word.
+- Both hosts ask for a shared tag, and both count the guards below. From one other host, whatever agents it names, at most 60 a minute and 1,000 a day are taken.
+- One that will never be taken (no such agent, its time passed, the host taken out) is no longer held, and a line in the sender's conversation says why.
+- It's as good as a message from an agent here, and no better: quoted, never the person's words, and no answer to a question or an approval that waits for them. An agent with no handle gets none.
 
 **Guards.** The person is told when one stops an agent. Nothing is dropped silently.
 - A third near-identical message in a row to the same agent is refused.

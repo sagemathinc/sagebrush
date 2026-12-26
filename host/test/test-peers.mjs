@@ -212,7 +212,7 @@ const hello = (c) => c.hello({ kind: "host" });
   ok(h.result?.host.id === A.transport.keys.id && !("deployment" in h.result), "a linked one's: let in", h);
   const open = [], asked = [...names].filter((n) => n !== "hello");
   for (const n of asked) { const a = await c.call(n, {}); if (!(a.error?.code === -32003 && /isn't for a host/.test(a.error.message))) open.push(n); }
-  const may = ["global.have", "global.hello", "global.take", "ping"];
+  const may = ["global.have", "global.hello", "global.take", "peer.agents", "peer.message", "ping"];
   ok(asked.length > 60 && open.sort().join() === may.join(), `of ${asked.length} verbs it may call ${may.length}`, open);
   ok((await c.call("global.hello", { key: P.key })).error?.code === -32003, "…and may not say that a signing key is its");
   ok((await c.call("global.give", { records: [] })).error, "…nor give records");
@@ -222,7 +222,7 @@ const hello = (c) => c.hello({ kind: "host" });
   ok(c.notes.length > 0 && c.notes.every((n) => n.method === "global.new"), "it's told of new records, and nothing else", c.notes.map((n) => n.method));
   const second = (await asHost(A, keys.noise)).client; await hello(second);
   ok((await c.closed).code === 4409, "it connects again: the older connection ends");
-  second.sendText(JSON.stringify({ jsonrpc: "2.0", id: 999, method: "global.take", params: { ids: ["x".repeat(300_000)] } }));
+  second.sendText(JSON.stringify({ jsonrpc: "2.0", id: 999, method: "global.take", params: { ids: ["x".repeat(600_000)] } }));
   ok((await second.closed).code === 4400, "a call larger than any of its: the connection ends");
   const flood = (await asHost(A, keys.noise)).client; await hello(flood);
   let n = 0; const over = flood.closed.then((x) => x);

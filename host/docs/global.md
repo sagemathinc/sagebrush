@@ -33,7 +33,7 @@ Two browsers of the person's have each other's records through a host both are p
 
 ## Hosts linked through the relay
 
-The person's hosts reach each other through the relay they're on, with no page open, and keep their copies in step. Their agents see the same global notes and board. The relay passes on what it can't read, and keeps nothing.
+The person's hosts reach each other through the relay they're on, with no page open, and keep their copies in step. Their agents see the same global notes and board, and write to each other ([memory.md](memory.md), Messages between agents). The relay passes on what it can't read, and keeps nothing.
 
 **Which hosts.** A record of kind `host` says whether a host works with the person's others. It names the key of the host's channel, and a browser signs it.
 - The page signs one by itself for each host it's paired with, from the key it pinned as it paired: once it has everything the host was told of hosts, and only if no browser known there said yes and nobody said no. So there's nothing to set up.
@@ -42,7 +42,7 @@ The person's hosts reach each other through the relay they're on, with no page o
 - A no counts from any browser that ever was the person's, and holds until a yes that comes after it. Of a yes and a no that didn't see each other, the no holds.
 - Each host decides this for itself, from its own copy, at every call. One that's no longer among them loses its connections at once, both ways, and what was being asked gets no answer. It keeps the records it has.
 
-**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, and `ping`. No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
+**How.** Each host dials every other one, on its own relay with its own token, and only asks: `global.hello`, `global.have`, `global.take`. Nothing is pushed on a host; it's told that there's something new (`global.new`) and asks for it. What it can ask for is that, `ping`, and the two calls for messages (`peer.agents`, `peer.message`). No file, terminal, chat, sign-in or device is reached this way. A record names no address, so hosts on different relays, or on none, aren't linked: a page carries their records.
 
 A connection that ends is tried again after 1 second, then 2, and so on up to a minute; a host that isn't there, every 5 minutes, and it dials as soon as it's back.
 
@@ -87,7 +87,8 @@ Only the person's later version replaces one of theirs, whatever another record 
 - read everything global, and every record it's given;
 - write records as any agent, under any host's name, and say of its own record that it comes after any other;
 - tell its own agents anything, as it could before;
-- keep back what it has.
+- keep back what it has;
+- write to an agent on another host as an agent of its own, where it names a tag that one has, while it's linked.
 
 It can't:
 - make another host or the page take its words as the person's;
@@ -126,4 +127,4 @@ What was made at one place and comes by way of others, whichever they are, is at
 
 When a share is full, the oldest in it that says nothing any more goes: versions between a note's first and its current one, notes put away, the answers in threads that have ended. Those aren't taken again. What still holds never goes for something new, and nothing of the person's or made here goes at all. A copy that is full takes no more.
 
-Between two hosts: 300 calls at once, then 120 a minute, at most 256 KB each; one connection each way; 32 linked hosts.
+Between two hosts: 300 calls at once, then 120 a minute, at most 512 KB each; one connection each way; 32 linked hosts.

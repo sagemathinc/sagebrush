@@ -40,8 +40,8 @@ export const DEFAULTS = {
   hostCallBurst: 300, hostCallsPerMinute: 120,
   /** …and what it says is new, in a minute (main.ts says it at most ten times a second) */
   hostNotesPerMinute: 1000,
-  /** the largest call of another host's */
-  hostCallBytes: 256 << 10,
+  /** the largest call of another host's: a message of the longest text, however it's escaped (messages.ts MAX_TEXT) */
+  hostCallBytes: 512 << 10,
   /** a quiet connection between two hosts says it's there this often (the relay ends one that's quiet for pipeIdleMs) */
   hostPingMs: 4 * MIN,
   /** a host that isn't there is tried again after this long: it says so itself once it is */

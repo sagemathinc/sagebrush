@@ -25,6 +25,8 @@ export type PeersOptions = {
   device: (key: string) => boolean;
   /** who this host works with, or is connected to, may have changed */
   changed: () => void;
+  /** connected to one (again), by its id */
+  connected?: (id: string) => void;
   log: (s: string) => void;
   /** (tests) */
   times?: Partial<{ pingMs: number; awayMs: number; retryMs: number }>;
@@ -120,12 +122,16 @@ export function openPeers(o: PeersOptions) {
     });
     void carry.met({ id: x.host.id, call: (m, p) => ask(x, m, p) });
     o.changed();
+    o.connected?.(x.host.id);
   }
   global.onChange((came) => { if (came.some((k) => k.rec.kind === "host" || k.rec.kind === "browser")) look(); });
   return {
     look,
     /** Whether a key is that of a host this one works with now. */
     linked: (key: string) => others().has(key),
+    host: (key: string): HostData | undefined => others().get(key),
+    /** A call to one of them, by its id; closed: it isn't connected. */
+    call: async (id: string, method: string, params: unknown, within?: number): Promise<Reply> => { const x = [...outs.values()].find((y) => y.host.id === id && y.call); return x ? ask(x, method, params, within) : { closed: { code: 4404, reason: "not connected" } }; },
     /** One of them connected to this one: it's there, so it's dialed too. */
     came(key: string) { const x = outs.get(key); if (!x || x.call) return; if (x.busy) x.again = true; else soon(x, Math.max(0, x.last + 1000 - performance.now())); },
     /** This host is connected to the relay (again). */

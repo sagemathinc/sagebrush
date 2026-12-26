@@ -356,6 +356,8 @@ export class Chats {
     if (this.queued.get(chat)?.some((m) => m.id === id)) return { state: "queued" };
     return this.fates.get(`${chat}\0${id}`) ?? null;
   }
+  /** Whether a message is in its conversation, whatever became of it. */
+  took(chat: string, id: string): boolean { return !!this.seen.get(chat)?.has(id); }
   /** Whether a conversation is on this host: open, or its folder there even if it couldn't be opened now (unreadable
    *  meta, a log format this host can't read yet): only a removed one is gone. */
   exists(chat: string) { return this.logs.has(chat) || (CHAT_ID_RE.test(chat) && existsSync(join(this.o.dir, chat))); }
