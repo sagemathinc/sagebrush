@@ -161,12 +161,12 @@ export class DriveKeys implements MyFilesKeys {
     const sizes = new Map<string, number>();
     return {
       label: "My files",
-      async readInParts(path, part) { part(new Uint8Array(0), sizes.get(path) ?? 0); const b = await repo.read(snap!, path.slice(1), fetch); part(b, b.length); },
+      async readInParts(path, part) { part(new Uint8Array(0), sizes.get(path) ?? 0); const b = await repo.read(snap!, path.slice(1), fetch).catch((e) => { fetch.clear(); throw e; }); part(b, b.length); },
       async walk(dir, max, o = {}) {
         const out: FolderWalk = { files: [], folders: [], bytes: 0, left: { links: 0, others: 0, first: [] } }, todo = [dir === "/" ? "" : dir.slice(1)];
         for (let d; snap && (d = todo.shift()) !== undefined; ) {
           o.signal?.throwIfAborted();
-          for (const n of await repo.list(snap, d, fetch)) {
+          for (const n of await repo.list(snap, d, fetch).catch((e) => { fetch.clear(); throw e; })) {
             const path = d ? `${d}/${n.name}` : n.name;
             if (n.type === "symlink") out.left.links++;
             else if (n.type === "dir") { out.folders.push("/" + path); todo.push(path); }
