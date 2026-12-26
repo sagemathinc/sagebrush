@@ -11,7 +11,7 @@ const all = new Set<WeakRef<MatlabDispatcher>>();
 const remove = new FinalizationRegistry<WeakRef<MatlabDispatcher>>((ref) => all.delete(ref));
 let enabled = typeof process === "undefined" || process.env.SAGEBRUSH_MATLAB_JIT !== "0";
 let count = 0;
-// (the names of the functions of the file whose marks are being made: a file's first mark gives them, the others none)
+// (the names of the functions of the file whose marks are being made: its first mark with a tree gives them, the others none)
 let names: Record<string, string> = {};
 // (SAGEBRUSH_JIT_REPORT=1: the report is written when the process ends, and every function is kept until then)
 const kept: MatlabDispatcher[] | null = typeof process !== "undefined" && process.env?.SAGEBRUSH_JIT_REPORT ? [] : null;

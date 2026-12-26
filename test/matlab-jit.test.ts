@@ -361,6 +361,27 @@ test("the names of a file's functions are given once: a file twice as long trans
   }
 });
 
+test("a file whose first marked function is nested: the others still call the file's own functions", async () => {
+  // (a nested function's mark runs when its parent is called, after the marks of the functions below it)
+  const nested = (name: string, call: string) => `function y = ${name}(x)\n  function z = inner(t) %#jit\n    z = t;\n  end\n  y = ${call}(inner(x));\nend\n`;
+  const rest = `function y = compute(x) %#jit\n  y = abs(x);\nend\nfunction y = abs(x) %#jit\n  y = x + 100;\nend\nfunction y = double2(x) %#jit\n  y = twice(x);\nend\nfunction y = twice(x) %#jit\n  y = 2*x;\nend\n`;
+  const dir = mkdtempSync(join(tmpdir(), "matlab-jit-"));
+  try {
+    writeFileSync(join(dir, "wrapper.m"), nested("wrapper", "compute") + rest);
+    writeFileSync(join(dir, "wrapper2.m"), nested("wrapper2", "double2") + rest);
+    writeFileSync(join(dir, "path.m"), "disp([wrapper(-3) wrapper2(-3) wrapper(-3)])\n");
+    writeFileSync(join(dir, "own.m"), `disp([own1(-3) own2(-3) own1(-3)])\n${nested("own1", "compute")}${nested("own2", "double2")}${rest}`);
+    for (const f of ["path.m", "own.m"]) {
+      const [on, off] = await Promise.all([run(join(dir, f), "1"), run(join(dir, f), "0")]);
+      assert.equal(on.out.trim(), "97    -6    97\n[exit 0]", f);
+      assert.equal(off.out, on.out, f);
+      for (const g of ["compute", "double2"]) assert.match(on.report, new RegExp(`^${g}: [12] compiled calls, 0 interpreted calls`, "m"), f);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("random programs: compiled and interpreted agree", async () => {
   let compiled = 0;
   await Promise.all([1, 2, 3, 4, 5, 6].map(async (seed) => {
