@@ -18,10 +18,13 @@ import { browser } from "./a14-cases.mjs";
 
 const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let dist, who = "acct-1", unanswered = 0;
+// (what the site answers next, once each, before `who`; one with `held` waits for it)
+const next = [];
+const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
-  if (u.pathname === "/api/share/me") return who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+  if (u.pathname === "/api/share/me") { const n = next.shift(); if (n?.held) { n.asked?.(); await n.held; } return says(n ? n.who : who); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -119,14 +122,40 @@ try {
   await Q.go("&new=1");
   await Q.ev(`([...document.querySelectorAll("#threads button")].find((b) => /New chat/.test(b.textContent)), true)`);
   await Q.ev(`(window.__keep = true, window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
+  // (the computers' list open over it, and a line at its foot that names a file of one)
+  await Q.ev(`(document.getElementById("sb-hosts-btn").click(), true)`);
+  ok(await seen(Q, `/lab box/.test(document.querySelector("dialog[open].sb-hosts-dlg")?.innerText ?? "")`, 5000), "(the list of hosts open there)", said);
+  await Q.ev(`((t) => { t.textContent = "plan.txt on lab box"; t.hidden = false; return true; })(document.querySelector("#toast"))`);
   who = null;
   const n1 = Q.loads;
   await P.look();
   await sleep(500); await Q.send("Page.bringToFront");
   ok(await seen(Q, HID, 8000) && Q.loads === n1 && await Q.ev("window.__keep === true"), "a page that would lose something by loading again stays, without the chats", { said, all: (await Q.ev(ALL)).slice(0, 400) });
+  ok(!(await Q.ev(`!!document.querySelector("dialog[open]") || /plan\\.txt/.test(document.body.innerText)`)), "…and what was open over them, or said at its foot, is closed", await Q.ev(`document.querySelector("dialog[open]")?.innerText`));
   who = "acct-1";
   await P.go();
   ok(await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && Q.loads === n1, "…and has them back when signed in, without a load", said);
+
+  // ---- answers one after another
+  await P.go(`&chat=${chat}`); await seen(P, `/first words/.test(${LOG}) && !!document.querySelector("#threads .thost .conn.on")`, 15_000);
+  next.push({ who: null }); who = "?";
+  await P.look();
+  ok(await seen(P, `${HID} && document.readyState === "complete"`, 6000) && (await sleep(1500), H.transport.connections() === 0), "one answer that nobody is signed in, and none after it: hidden all the same, and disconnected", { said, open: H.transport.connections(), all: (await P.ev(ALL)).slice(0, 300) });
+  who = "acct-1";
+  await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  // (asked while signed out, answered after another tab has signed in again)
+  for (const [late, what] of [[null, "an old answer that comes after a newer sign-in hides nothing"], ["acct-2", "…and an old one that names another account deletes nothing"]]) {
+    let let1, asked1; const held = new Promise((r) => { let1 = r; }), asked = new Promise((r) => { asked1 = r; });
+    const n2 = P.loads;
+    await P.ev(`(window.__said = 0, new MutationObserver(() => { if (${NOTICE}) window.__said++; }).observe(document.body, { childList: true, subtree: true }), true)`);
+    await sleep(5100); next.push({ who: late, held, asked: asked1 });
+    await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await Promise.race([asked, sleep(5000)]);
+    ok(!next.length, "(the page has asked)");
+    await sleep(300); await R.go("&home"); await seen(R, `/first words/.test(${SIDE})`);
+    let1(); await sleep(1500);
+    ok(P.loads === n2 && !(await P.ev(`window.__said`)) && await P.ev(`/first words/.test(${SIDE})`) && !(await R.ev(`!!${NOTICE}`)) && (await kept(P)).hosts === 1 && (await kept(P)).lists, what, [await kept(P), (await P.ev(ALL)).slice(0, 300)]);
+  }
 
   // ---- taken out of this browser
   await Q.go("&home"); await R.go("&home");
@@ -152,6 +181,27 @@ try {
   await sleep(2500);
   const o = await kept(R);
   ok(o.hosts === 0 && !o.lists && o.dbs === 0 && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and deleted", { o, shown: await R.ev("window.__shown") });
+
+  // ---- one account after another, and no page saw anybody signed out between
+  who = "acct-1";
+  ok(await pair(P), "(paired once more)", said);
+  await P.go(`&chat=${chat}`);
+  ok(await seen(P, `/first words/.test(${LOG})`, 15_000), "(at its chat)", said);
+  await P.type("for Ada's eyes");
+  await Q.go("&home"); await seen(Q, `/first words/.test(${SIDE})`);
+  await P.ev(`(window.__same = true)`);
+  // (one answer says so, and none comes after it)
+  next.push({ who: "acct-2" }); who = "?";
+  await P.look();
+  const GONE = `!/lab box|first words|for Ada/.test(${ALL})`;
+  const inP = await seen(P, GONE, 8000);
+  // (a tab behind draws again as it's next shown)
+  await Q.send("Page.bringToFront"); const front = await seen(Q, GONE, 3000);
+  ok(inP && front, "another account is signed in as the page is looked at again: nothing of the one before is in it, nor in another tab", await Promise.all([P, Q].map((T) => T.ev(`${ALL}.match(/.{0,80}(lab box|first words|for Ada).{0,40}/gs)`))));
+  let k2; for (let i = 0; i < 50 && ((k2 = await kept(P)).dbs || k2.hosts); i++) await sleep(100);
+  await sleep(1000);
+  ok(k2.hosts === 0 && !k2.lists && k2.dbs === 0 && H.transport.connections() === 0 && !(await P.ev(`/first words|for Ada/.test(JSON.stringify({ ...localStorage, ...sessionStorage }))`)), "…its pairing, chats and unsent text are deleted, and no connection is open", { k2, open: H.transport.connections() });
+  ok(await P.ev("window.__same === true"), "…with no load of the page");
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }

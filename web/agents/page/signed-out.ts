@@ -12,10 +12,12 @@
 //   one to take the computers' chats out of this browser for good.
 import { readAccount } from "../../workspace/account";
 import { signInUrl } from "../../share-client/upload";
-import { signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
-import { forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
+import { olderThanKnown, setSignedInHere, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
+import { accountHash } from "../../sync-protocol/protocol";
+import { askOwner, forgetHosts, hostsHidden, HOSTS_FORGOTTEN, isHostChat, isNewHostChat, linkEpoch, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { asks } from "./afresh";
+import { hushToasts } from "./dom";
 import { copyText } from "./render";
 import { flushDrafts } from "./drafts";
 import { flush } from "./kept-files";
@@ -30,7 +32,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
 /** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
  *  words themselves where they're kept (unsent.ts). Another account's are neither shown nor kept. */
 const TEXT_KEY = "sb-signed-out-text";
-const EVERY_MS = 120_000, SOON_MS = 5000;
+const EVERY_MS = 120_000, SOON_MS = 5000, HUSH_MS = 2000;
 const text = {
   get: (): string[] => {
     let v: { of?: unknown; keys?: unknown } | null = null;
@@ -48,11 +50,28 @@ async function ask(ms: number, behind = false) {
   if (asking || Date.now() - asked < ms || navigator.onLine === false || (!behind && document.visibilityState === "hidden")) return;
   asking = true; asked = Date.now();
   try {
-    const was = signedInHere(), a = await readAccount(AbortSignal.timeout(10_000));
-    // (another tab has said so meanwhile, or a sign-out is under way)
-    if (signedInHere() !== was || signingOut()) return;
-    if (a.state === "out" ? was !== "" : a.state === "in" && was === "") reread();
+    const at = asked, epoch = linkEpoch(), first = await readAccount(AbortSignal.timeout(10_000));
+    const id = first.state === "in" ? first.id : null, who = id ? await accountHash(id) : "";
+    // (no answer; nothing new; or a sign-out is under way)
+    if (!(id || first.state === "out") || signedInHere() === who || signingOut()) return;
+    // (this very answer counts, though the next question may get none; one older than what is known here doesn't)
+    if (olderThanKnown(at)) return;
+    // (somebody else: what this browser has of the last one's computers goes before anything of the new one is here)
+    if (id && ownerNow() !== null && ownerNow() !== id && linkEpoch() === epoch) {
+      closeAll();
+      let n = 0;
+      await askOwner(async () => (n++ ? readAccount(AbortSignal.timeout(10_000)) : first));
+    }
+    await setSignedInHere(id, at);
+    reread();
   } finally { asking = false; }
+}
+/** What is open over the page, or said at its foot, may name a computer or a file of one: as the chats go all of it is
+ *  closed, whatever it is, and what their going has said is not. */
+function closeAll() {
+  for (const d of document.querySelectorAll("dialog")) { if (d.open) d.close(); if (!d.id) d.remove(); }
+  for (const m of document.querySelectorAll(".tmenu")) m.remove();
+  hushToasts(HUSH_MS);
 }
 
 const its = (id: string) => isHostChat(id) || isNewHostChat(id);
@@ -106,6 +125,7 @@ function follow() {
     hid = now;
     if (!now) { text.set([]); draw(); ourHosts(); return; }
     keepTyped();
+    closeAll();
     const any = letGoOfHosts();
     draw();
     if (any && !state.threads.some((t) => session.isRunning(t)) && !asks()) location.reload();

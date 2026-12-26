@@ -535,7 +535,7 @@ if (typeof window !== "undefined" && uiNext()) {
       const h = hostAgents?.hosts().find((x) => x.chats.some((c) => c.id === t.id));
       of = h && ourHosts()?.find((r) => r.id === h.id);
       b.hidden = !of;
-      if (of) { b.title = `Terminal on ${of.name}`; b.setAttribute("aria-label", b.title); }
+      b.title = of ? `Terminal on ${of.name}` : ""; b.setAttribute("aria-label", b.title);
     });
     b.onclick = () => { if (!of) return; if (dock?.shows(of.id)) dock.hide(); else openHostShell(of); };
     headerTools.append(b);
