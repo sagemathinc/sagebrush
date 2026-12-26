@@ -3,6 +3,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import type { DirectMode } from "./link/direct-offer.ts";
 import { pairingUrl } from "./link/pair-link.ts";
 import { relayBase } from "./relay/address.ts";
 import { CHANNELS, isChannel, type Channel } from "./release/key.ts";
@@ -12,7 +13,7 @@ export const DEFAULT_ORIGINS = ["https://sagebrush.space", "https://dev.sagebrus
 const RUN_OPTIONS = {
   dir: { type: "string" }, name: { type: "string" }, work: { type: "string" }, port: { type: "string" },
   origin: { type: "string", multiple: true }, relay: { type: "string" }, site: { type: "string" }, "update-url": { type: "string" }, channel: { type: "string" },
-  "open-models-strict": { type: "boolean" },
+  "open-models-strict": { type: "boolean" }, direct: { type: "string" },
 } as const;
 
 /** The host's folder from its arguments (--dir D or --dir=D), read before anything else is: a new version that rejects
@@ -42,11 +43,15 @@ export function runOptions(argv: string[]) {
   // (its origin: an internationalized name as a browser sends it, and no path, which a pairing link has no place for)
   let site = v.site ?? DEFAULT_ORIGINS[0];
   try { pairingUrl(site, ""); site = new URL(site).origin; } catch { throw new Error(`--site: an https:// address (or http:// on this computer), not ${JSON.stringify(site)}`); }
+  const direct = v.direct || "on";
+  if (direct !== "on" && direct !== "local" && direct !== "off") throw new Error(`--direct: on, local or off (not ${JSON.stringify(v.direct)})`);
   return {
     dir: dirOf(argv), name: v.name, work: resolve(v.work ?? homedir()), port, site,
     // (one that isn't an origin matches no page's: kept as given here, refused by install)
     origins: v.origin?.length ? v.origin.map((o) => originOf(o) ?? o) : DEFAULT_ORIGINS,
     relay: v.relay || undefined, updateUrl: v["update-url"], channel: v.channel === undefined ? undefined : channelOf(v.channel), strict: v["open-models-strict"] === true,
+    // (direct connections with a browser, link/direct.ts; local: only over a network both are on, no STUN server asked)
+    direct: direct === "off" ? undefined : direct as DirectMode,
   };
 }
 /** The site a pairing link opens isn't among the pages that may connect over loopback: its origin, or null. */

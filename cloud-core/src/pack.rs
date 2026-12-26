@@ -143,6 +143,35 @@ pub async fn metadata<T: serde::de::DeserializeOwned>(
 }
 
 impl Index {
+    /// One index file that says what all of these say. Nothing in memory changes.
+    pub async fn merge(key: &Key, fetch: &mut impl Fetch, ids: &[String]) -> Result<Vec<u8>> {
+        let mut all = IndexFile::default();
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for id in ids {
+            let file: IndexFile = metadata(key, fetch, "index", id).await?;
+            for pack in file.packs {
+                let Some(&at) = seen.get(&pack.id) else {
+                    seen.insert(pack.id.clone(), all.packs.len());
+                    all.packs.push(pack);
+                    continue;
+                };
+                // (listed twice, by another program not to the same blobs: all that either says)
+                let blobs = &mut all.packs[at].blobs;
+                if *blobs != pack.blobs {
+                    let had: HashSet<String> = blobs.iter().map(|b| format!("{b:?}")).collect();
+                    let more = |b: &Blob| !had.contains(&format!("{b:?}"));
+                    blobs.extend(pack.blobs.into_iter().filter(more));
+                }
+            }
+        }
+        let plain = serde_json::to_vec(&all)?;
+        // (what couldn't be read again isn't written)
+        if plain.len() > TREE_LIMIT - MIB {
+            return Err(TooLarge);
+        }
+        key.seal(&plain)
+    }
+
     pub async fn load(key: &Key, fetch: &mut impl Fetch, ids: Vec<String>) -> Result<Self> {
         let mut index = Self::default();
         for id in &ids {
@@ -474,5 +503,44 @@ mod tests {
         );
         assert_ne!(&data[..16], &data[35..51]);
         assert_ne!(&data[..16], &data[70..86]);
+    }
+
+    // A pack that one index file lists in part and another whole, or each in another part: the one made of them lists
+    // all of it, each blob once.
+    #[test]
+    fn merged_indexes_keep_what_either_lists() {
+        use std::future::Future;
+        let (key, _) = Key::create().unwrap();
+        let blob = |n: u32| serde_json::json!({"id": hash(&[n as u8]), "type": "data", "offset": n * 40, "length": 40});
+        let file = |packs: serde_json::Value| key.seal(packs.to_string().as_bytes()).unwrap();
+        let (p, q) = (hash(b"p"), hash(b"q"));
+        let files: HashMap<String, Vec<u8>> = [
+            serde_json::json!({"packs": [{"id": p, "blobs": [blob(1)]}]}),
+            serde_json::json!({"packs": [{"id": q, "blobs": [blob(4)]}, {"id": p, "blobs": [blob(0), blob(1)]}]}),
+            serde_json::json!({"packs": [{"id": p, "blobs": [blob(2), blob(1)]}, {"id": q, "blobs": [blob(4)]}]}),
+        ]
+        .map(&file)
+        .map(|b| (hash(&b), b))
+        .into();
+        let ids: Vec<String> = files.keys().cloned().collect();
+        let mut fetch = async |k: String| Ok(files[&k["index/".len()..]].clone());
+        let made = std::pin::pin!(Index::merge(&key, &mut fetch, &ids));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready(Ok(made)) = made.poll(&mut cx) else {
+            panic!()
+        };
+        let one: IndexFile = serde_json::from_slice(&key.unseal(&made).unwrap()).unwrap();
+        let mut got: Vec<(String, Vec<u32>)> = one
+            .packs
+            .into_iter()
+            .map(|p| (p.id, p.blobs.iter().map(|b| b.offset / 40).collect()))
+            .collect();
+        for g in &mut got {
+            g.1.sort_unstable();
+        }
+        got.sort();
+        let mut want = vec![(p, vec![0, 1, 2]), (q, vec![4])];
+        want.sort();
+        assert_eq!(got, want);
     }
 }

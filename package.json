@@ -35,6 +35,7 @@
     "patchflow": "0.16.0",
     "three": "0.187.0",
     "typescript": "^7.0.2",
-    "typescript-api": "npm:typescript@5.9.3"
+    "typescript-api": "npm:typescript@5.9.3",
+    "werift": "0.29.4"
   }
 }
