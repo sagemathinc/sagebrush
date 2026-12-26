@@ -732,6 +732,11 @@ try {
     const paired = await P.ev(`(async () => { location.hash = ${JSON.stringify(query)}; for (let i = 0; i < 100 && !document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes"); i++) await new Promise((r) => setTimeout(r, 50)); document.querySelector("dialog.sb-hosts-dlg[open] .sb-yes").click(); for (let i = 0; i < 200 && !h.records().length; i++) await new Promise((r) => setTimeout(r, 50)); return h.records().length; })()`);
     ok(paired === 1 && (await P.ev(`h.open()`))?.open === 1, "F-1: paired again, a link open in this tab");
     const e0 = await P.ev(`h.epoch()`);
+    const files = await P.ev(`o.renamedInChats()`);
+    ok(files.paths.join() === "/proj/new.txt,/proj/b.txt" && files.after.join() === files.before.join(), "F-1: a file renamed: a kept chat that has it open has its new name, as recent as it was", files);
+    const once = await P.ev(`o.movedAtOnce()`);
+    ok(once.both === "/sub/a.ipynb,/sub/b.ipynb", "F-1: two files of a kept chat moved at once, in two tabs: both have their new names", once);
+    ok(once.dropped === null && once.last === 2, "F-1: a chat taken out, or kept anew, while a file's new name is put in its copy: it stays out, and the newer copy stays", once);
     // (what the Agents page keeps of the hosts' chats: chat-cache.ts, agents/page/host-agents.ts)
     const kept = () => P.ev(`(async () => ({ dbs: (await indexedDB.databases()).map((d) => d.name).filter((n) => n === "sagebrush-host-chats-v1"), keys: [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => /^sb-host-(chat|draft|early|new|terms)/.test(k)) }))()`);
     await P.ev(`(async () => { for (const k of ["lists", "pins", "choice"]) localStorage.setItem("sb-host-chat-" + k + "-v1", "{}"); sessionStorage.setItem("sb-host-draft-v1", "{}"); sessionStorage.setItem("sb-host-terms-v1", "[]"); localStorage.setItem("sb-host-early-v1", "[]"); localStorage.setItem("sb-host-new-v1", "[]"); await new Promise((r) => { const q = indexedDB.open("sagebrush-host-chats-v1", 1); q.onsuccess = () => { q.result.close(); r(); }; }); })()`);
@@ -1129,6 +1134,7 @@ try {
     // (Forget on a host reached by the site's own relay, and a sign-out while the site is asked)
     {
       const T = await B.tab(); await go(T, site + "/agents/");
+      await T.ev(`localStorage.removeItem("sb-hosts-owner")`); // (nobody's: an account's are hidden while signed out)
       const p = new URLSearchParams(query);
       ok(await T.ev(`h.plant(${JSON.stringify({ id: p.get("host"), key: p.get("key"), name: "own", relay: own, paired: 1 })})`), "S-8: a host remembered by the site's own relay");
       let let_; meAnswer = async () => { await new Promise((r) => { let_ = r; }); return says({ relay: "self" })(); };

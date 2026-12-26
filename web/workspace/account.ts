@@ -4,8 +4,8 @@
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
-import { accountAsked, filesLocked, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
+import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, signingOut, type Whose } from "./hostlink/sign-out";
+import { accountAsked, filesLocked, olderThanKnown, outdated, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
  * network error, or the 10 s timeout) hides the control. */
@@ -33,7 +33,21 @@ export async function readAccount(signal?: AbortSignal): Promise<AccountState> {
  *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
  *  every time (a sign-in can end, and another begin, while a page stays open). */
 export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
-const askSite = () => readAccount(AbortSignal.timeout(10_000));
+/** …and an answer counts for all of this browser, whoever asked: who is signed in here is written as the account control
+ *  writes it, but for one older than what is known, or while a sign-out is under way (which says it itself). One that is
+ *  out of date and says otherwise is no answer at all, for another account's would delete this one's hosts: asked again,
+ *  once. */
+const askSite = async (): Promise<AccountState> => {
+  for (let i = 0; i < 2; i++) {
+    const asked = Date.now(), a = await readAccount(AbortSignal.timeout(10_000));
+    if (a.state === "none" || signingOut()) return a;
+    const id = a.state === "in" ? a.id : null;
+    if (await outdated(id, asked)) continue;
+    if (!olderThanKnown(asked)) await setSignedInHere(id, asked).catch(() => {});
+    return a;
+  }
+  return { state: "none" };
+};
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
@@ -362,8 +376,10 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
   // (whichever read, one that fails outright is "none", hidden, as any other error is: never an uncaught rejection)
   const read = host.status ? host.status.then(accountFrom) : readAccount(abort.signal);
+  let late = false;
   const ready = read.catch((): AccountState => ({ state: "none" })).then(async (a) => {
     clearTimeout(timer);
+    late = a.state !== "none" && (await outdated(a.state === "in" ? a.id : null, asked).catch(() => false));
     // (who is signed in here, for every tab (signed-in.ts): written before anything follows it; not known, left as it was)
     if (a.state === "in") await setSignedInHere(a.id, asked).catch(() => {});
     else if (a.state === "out") await setSignedInHere(null, asked).catch(() => {});
@@ -371,7 +387,8 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     if (a.state !== "none") void followLock(true);
     return a;
   });
-  void askOwner(askSite, ready);
+  // (whose the hosts are goes by no answer that is out of date: askSite)
+  void askOwner(askSite, ready.then((a) => (late ? askSite() : a)));
   return {
     ready,
     destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
@@ -387,8 +404,9 @@ const SITE_KEY_DB = "sagebrush-site-key-v1";
  *  aren't saved after (a save refused: changed elsewhere meanwhile), which leaving the page would drop. */
 /** `close`: lets go of the workspace. `signOut`: asks whether to sign out, and does what it means here, given how many
  *  changes aren't in Cloud (null: not known), once `leave` (what's open let go of) says it may; null where that is the plain question's.
- *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. */
-type PageHooks = { opening?: () => Promise<boolean> | null; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
+ *  `opening`: whether that can be asked, once My files has opened here or can't; null: nothing to wait for. `begun`: whether
+ *  something begun here may still make this browser one of the account's. */
+type PageHooks = { opening?: () => Promise<boolean> | null; begun?: () => Promise<boolean>; close?: () => void; signOut?: (unsent: number | null, leave?: () => Promise<boolean>) => Promise<boolean> | null; flush?: () => Promise<unknown>; unsent?: () => Promise<number | null>; unsaved?: () => number };
 const pageHooks = (): PageHooks => ((globalThis as { __sbAccountHooks?: PageHooks }).__sbAccountHooks ?? {});
 const flushPage = (ms: number) => { const f = pageHooks().flush; return f ? Promise.race([f().then(() => {}, () => {}), new Promise<void>((r) => setTimeout(r, ms))]) : Promise.resolve(); };
 const unsavedOpen = () => { try { return pageHooks().unsaved?.() ?? 0; } catch { return 0; } };
@@ -407,6 +425,9 @@ export const unsentQuestion = (n: number) =>
 export const UNKNOWN_QUESTION =
   "My files is still opening, so it isn't known yet whether all your changes have reached Cloud. " +
   "Any that haven't stay in this browser and go up the next time you're signed in here. Sign out anyway?";
+
+/** …and when this browser may still become one of the account's, by what was begun here. */
+export const BEGUN_QUESTION = "Setting up My files, begun here, may still finish. Look at your list of browsers later. Sign out anyway?";
 
 /** What a sign-out asks when something all the person's agents share, written here, is on no host yet (agents/global/db.ts). */
 export const ONLY_HERE_QUESTION =
@@ -468,6 +489,7 @@ export async function signOutGuard(o: { flush?: () => Promise<unknown>; unsent?:
   const n = unsent ? await unsent().catch(() => null) : 0;
   const asked = o.unsent ? null : hooks.signOut?.(n, leave);
   if (asked) return asked;
+  if (!o.unsent && (await hooks.begun?.().catch(() => false)) && !ask(BEGUN_QUESTION)) return false;
   return (n === null ? ask(UNKNOWN_QUESTION) : !(n > 0) || ask(unsentQuestion(n))) && (await leave());
 }
 
