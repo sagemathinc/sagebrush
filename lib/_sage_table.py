@@ -132,6 +132,13 @@ class table:
                              frame=frame, align=align)
 
     def options(self, **kwds):
+        """The table's options, or with keywords, set them.
+
+        EXAMPLES::
+
+            sage: t = table([[1, 2]]); t.options(align='right'); t.options()['align']
+            'right'
+        """
         if not kwds:
             return self._options
         for key in _OPTIONS:
