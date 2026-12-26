@@ -197,3 +197,61 @@ test("ABI: a binary reply is a plain Uint8Array over its own ArrayBuffer; one th
     assert.deepEqual(after, first, `${k}: the next call works`);
   }
 });
+
+test("ABI: a text request as a string or as its UTF-8 bytes is the same request; bytes that aren't UTF-8 are refused", { skip }, () => {
+  const r = scenario(`
+    A.init(words(), 1);
+    const bytes = (s) => new TextEncoder().encode(s);
+    const big = JSON.stringify({ fn: "zz_gcd", a: "6" + "0".repeat(100000), b: "4" + "0".repeat(100000) });
+    const odd = JSON.stringify({ fn: "no such \u00e9\u{1f600}" });
+    const inside = bytes("xx" + ${JSON.stringify(PRIMES)} + "yy");
+    out({
+      same: [${JSON.stringify(PRIMES)}, big, odd].map((q) => A.engineCall(q) === A.engineCall(bytes(q))),
+      gcd: JSON.parse(A.engineCall(bytes(big))).ok.g.length,
+      sym: ["", "is_zero\x1fs3:abc"].map((q) => { const f = (x) => { try { return A.symCall(x); } catch (e) { return e.message; } }; return f(q) === f(bytes(q)); }),
+      view: A.engineCall(inside.subarray(2, inside.length - 2)),
+      bad: [err(() => A.engineCall(new Uint8Array([0x7b, 0xff]))), err(() => A.symCall(new Uint8Array([0xff])))],
+      other: [err(() => A.engineCall(5)), err(() => A.symCall({}))].map((e) => e !== null),
+      after: A.engineCall(${JSON.stringify(PRIMES)}),
+    });`);
+  assert.deepEqual(r.same, [true, true, true]);
+  assert.equal(r.gcd, 100001);
+  assert.deepEqual(r.sym, [true, true]);
+  assert.deepEqual(JSON.parse(r.view), { ok: [2, 3, 5, 7, 11, 13, 17, 19] }, "a view's own bytes");
+  for (const e of r.bad) assert.match(e, /^bad_request: the request is not UTF-8/);
+  assert.deepEqual(r.other, [true, true], "neither a string nor bytes");
+  assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+});
+
+// (Linux: the process's address space is limited, by util-linux's prlimit, once the requests are made)
+const noLimit = skip || (process.platform !== "linux" && "prlimit is Linux's");
+for (const [what, call] of [
+  // (a symbolic expansion, whose tables grow as it runs; a gcd, whose numbers are large from the start)
+  ["an expansion", `() => A.symCall(sym)`],
+  ["a gcd", `() => A.engineCall(gcd)`],
+]) {
+  test(`memory: ${what} the computer can't give the memory for ends as no_memory, never the process, and the next calls work`, { skip: noLimit }, () => {
+    const r = scenario(`
+      import { execFileSync } from "node:child_process";
+      import { readFileSync } from "node:fs";
+      // (64 GiB, as told: the ledger's own figures are not in question here)
+      A.init(words(), 1, () => JSON.stringify({ ok: [64 * 2 ** 30, 0, false, []] }));
+      let run = 0;
+      const sym = "expand\\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n40/1;}";
+      const hex = (d) => d + "123456789abcdef0".repeat(2 ** 17);
+      const gcd = new TextEncoder().encode(JSON.stringify({ fn: "zz_gcd", a: hex("6"), b: hex("5") }));
+      const call = ${call};
+      const once = () => { A.setRun(run++); return err(call); };
+      const limit = (more) => {
+        const size = Number(/VmSize:\\s+(\\d+)/.exec(readFileSync("/proc/self/status", "utf8"))[1]) * 1024;
+        execFileSync("prlimit", ["--pid", String(process.pid), "--as=" + (more === null ? "unlimited" : size + more) + ":unlimited"]);
+      };
+      const small = [];
+      for (const more of [2, 8, 24, 40, 56, 72, 88]) { limit(more * 2 ** 20); small.push(once()); limit(null); }
+      out({ small, large: once(), after: A.engineCall(${JSON.stringify(PRIMES)}) });`);
+    assert.ok(r.small.some((e) => /^no_memory: the computer couldn't give the memory needed$/.test(e ?? "")), JSON.stringify(r.small));
+    assert.ok(r.small.every((e) => e === null || /^no_memory:/.test(e)), JSON.stringify(r.small));
+    assert.equal(r.large, null, "with the memory, the same call works");
+    assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
+  });
+}
