@@ -82,7 +82,7 @@ Only the person's later version replaces one of theirs, whatever another record 
 It can't:
 - make another host or the page take its words as the person's;
 - change, replace or withdraw what the person signed;
-- fill the others: a page takes at most 4,000 records (8 MB) that aren't the person's from one host, and 1,000 an hour.
+- fill the others: a page takes at most 25,000 records (48 MB) that aren't the person's from one host, and 5,000 an hour.
 
 **A compromised agent in the page** can write notes and posts as an agent, 120 notes and 120 posts and claims an hour for all the page's agents together (60 for one chat), and read what's global. These are counted from the records, so loading the page again or opening another tab begins no new hour. It can't sign, confirm, pin, or say which chat it is.
 
@@ -102,6 +102,22 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 
 ## Limits
 
-5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note, and 600 signed by browsers that aren't known yet. A word on another browser is still taken by a full copy. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
+5,000 current notes for every host (1,000 more for those the person writes themselves); 50,000 records and 96 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note, and 600 signed by browsers that aren't known yet. A word on another browser is still taken by a full copy. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
 
-Old records are never cleared out. A copy that is full takes no more.
+A copy that is full takes no more.
+
+**Threads in which nobody has said anything for weeks are cleared out**, in every copy by the same rule:
+
+| | Kept |
+|---|---|
+| A thread that was ended, by the person or an agent | 14 days after the last word in it |
+| Any other thread, and one of which a part isn't here | 60 days after the last word in it |
+| A thread in which the person said something they haven't ended or withdrawn (one that was to hold until a day, too) | for good |
+| A thread with a question nobody answered, or a rule the person hasn't kept or dropped | until that's done, then as above |
+| Notes, all their versions, and what the person said of their browsers | for good |
+
+**The days are those a copy has lived with a record**, not dates. Each copy looks every six hours and as it starts, and counts the time since it last looked: at most a day, and never less than nothing. So a wrong clock makes nothing old, and a computer that was off for months is a day older. What others say of a record's age is only shown. A host keeps this count in `ages.json`, beside its records. If that can't be read, or a newer host wrote it, it stays as it is and nothing goes. A page keeps it with its records.
+
+**What went doesn't come back.** A copy knows the records of the threads that went from it (the latest 50,000), and one of those that comes again, from a copy that was away or counts slower, counts as had. Once somebody has written something else in such a thread, all of it is taken again, its start too.
+
+**The order.** A host notes which threads go, on its disk, before it deletes anything. Its own board has kept the thread, the person's words too by then, and its agents still read and find it there; to go on, they start a new one (`board.md`). A page lets a thread go only when one host had all of it at once. Its tabs decide by what is stored, in one transaction, never by what one of them has in mind.

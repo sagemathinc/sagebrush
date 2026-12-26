@@ -41,4 +41,6 @@ What this can't stop (`board.mine` gives the page the first as a sentence to sho
 
 **Threads for every host** are made of the records in [global.md](global.md); this host's thread file is its copy of what they say. The person's posts in them are signed in the page, so this host's own verbs neither make, change, withdraw nor end one, nor decide a rule suggested there: `board.reach` and `board.wake` are the ones that take them. They're for every agent, with no names. A claim another agent made earlier wins, and the agent that loses it is told as its next turn starts; who has it is always as the records say now, so when that claim lapses the later one has it.
 
-Tests: `test/test-board.mjs`, `test/test-global.mjs`.
+Once nobody has said anything in such a thread for weeks, its records go (global.md). This host's file of it stays, from then on with the person's words in it. It's read and found as before, and what the person said there is marked as no longer holding. A reply, a claim or an end is refused: a new thread is started instead.
+
+Tests: `test/test-board.mjs`, `test/test-global.mjs`, `test/test-global-clear.mjs`.

@@ -6,23 +6,39 @@
 //   - Changes go one after another (`turn`), so a version comes after what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, inThread, isSigned, type Kept, namesAll, placesOf, type Rec, type Said, sinceOf, textOf, THREAD_MAX, threadOver, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept. got: when it came; since: when there was one (records.ts), if earlier; from: the host it came from, none: made in this browser. there: some host has it
- *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). */
-export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true };
+ *  (one no host has goes at a sign-out: workspace/hostlink/sign-out.ts, onlyHere). whole: one host had all of its thread at
+ *  once, this one too. lived: how long this copy had lived as it was stored (records.ts, Lived). */
+export type Row = { id: string; rec: Rec; got: number; since?: number; from?: string; there?: true; whole?: true; lived?: number };
+/** the threads that went, and how often that changed */
+export type Went = { list: [string, string[]][]; rev: number };
+/** Where it's kept (stored.ts). */
 export type Db = {
-  /** the records, and this browser's id (made once) */
-  load(): Promise<{ rows: Row[]; id: string; /** by how much the clock was put back, in all */ back?: number }>;
-  setBack?(ms: number): Promise<unknown>;
-  put(rows: Row[]): Promise<void>;
+  /** the records, this browser's id (made once), and the threads that went */
+  load(): Promise<{ rows: Row[]; id: string; /** by how much the clock was put back, in all */ back?: number; gone: Went }>;
+  setBack(ms: number): Promise<unknown>;
+  /** known: what the tab knows of the threads that went (`rev`), those of them that come back with these, and all it has of
+   *  a thread. The threads that went, if that isn't as the tab knew it. */
+  put(rows: Row[], now: number, known: { rev: number; back: string[]; of: (thread: string) => Row[] }): Promise<Went | undefined>;
+  /** on those that are still kept */
+  mark(marks: (Pick<Row, "id"> & Pick<Partial<Row>, "there" | "whole">)[]): Promise<void>;
+  /** How long this copy has lived is counted on, and the threads that `over` names, of all that's kept, go with their
+   *  records. What there is after. */
+  clear(now: number, over: (rows: Row[], lived: number) => [string, string[]][]): Promise<{ rows: Row[]; gone: Went; went: number }>;
+  get(ids: string[]): Promise<Row[]>;
+  went(): Promise<Went>;
   /** what each chat was told of the board (board.ts) */
   told?(next?: unknown): Promise<unknown>;
 };
 export type Gave = { took: string[]; had: number; refused: { at: number; id?: string; why: string; /** later, it may be taken */ later?: true }[] };
-/** What one host may put here that isn't the person's: in an hour, and in all (of what a copy holds, a sixth). */
-export const HOST_HOUR = 1000, HOST_ALL = 4000, HOST_BYTES = COPY_BYTES / 6;
+/** What one host may put here that isn't the person's: in an hour, and of what is here at one time (half of what a copy
+ *  holds). */
+export const HOST_HOUR = 5000, HOST_ALL = COPY_MAX / 2, HOST_BYTES = COPY_BYTES / 2;
+/** threads that are over are looked for so often */
+const CLEAR_MS = 6 * 3_600_000;
 
 /** (less than this isn't looked at: setBack) */
 const BACK_MS = 60_000;
@@ -41,7 +57,8 @@ export async function openCopy(o: CopyOptions) {
   const all = new Map<string, Kept>(), rows = new Map<string, Row>(), about = new Map<string, Kept[]>(), size = new Map<string, number>(), listeners = new Set<(ids: string[]) => void>();
   let newest = 0, top = 0, places: { rev: number; is: ReturnType<typeof placesOf> } | undefined;
   let bytes = 0, rev = 0, keys = new Set<string>(), over = false, queue: Promise<unknown> = Promise.resolve();
-  const key = await o.signer(), { rows: had, id: me, back: back0 = 0 } = await o.db.load();
+  const key = await o.signer(), { rows: had, id: me, back: back0 = 0, gone: gone0 } = await o.db.load();
+  let gone = new Gone(gone0.list), goneRev = gone0.rev;
   /** This device's clock was put back by so much, in all: rows have times as if it hadn't been (`tick`), so nothing gets
    *  younger or lies ahead by that. */
   let back = Number.isSafeInteger(back0) && back0 > 0 ? back0 : 0;
@@ -51,12 +68,14 @@ export async function openCopy(o: CopyOptions) {
     if (by <= BACK_MS) { newest = Math.max(newest, t); return; }
     back += by; rev++;
     for (const r of rows.values()) hold(r);
-    void o.db.setBack?.(back).catch(() => {});
+    void o.db.setBack(back).catch(() => {});
   }
 
+  const kept = (r: Row): Kept => ({ id: r.id, rec: r.rec, person: false, since: Math.min((r.since ?? r.got) - back, now()), ...(r.from ? { from: r.from } : {}) });
   function hold(r: Row) {
     if (!all.has(r.id)) { const n = bytesOf(JSON.stringify(r.rec)); size.set(r.id, n); bytes += n; }
-    const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), since: Math.min((r.since ?? r.got) - back, now()), ...(r.from ? { from: r.from } : {}) };
+    const k = kept(r);
+    k.person = isSigned(r.rec.by) && keys.has(r.rec.by.key);
     newest = Math.max(newest, r.got); top = topOf(top, k);
     rows.set(r.id, r);
     all.set(r.id, k);
@@ -70,6 +89,28 @@ export async function openCopy(o: CopyOptions) {
     const l = (about.get(r.rec.of) ?? []).filter((x) => x.id !== r.id);
     if (l.length) about.set(r.rec.of, l); else about.delete(r.rec.of);
   }
+  /** Inside a turn: stored, then here as they're stored. `back`: threads that went and come again with these. */
+  async function store(l: Row[], back: string[] = []) {
+    const w = await o.db.put(l, now(), { rev: goneRev, back, of: (x) => (about.get(x) ?? []).map((k) => rows.get(k.id)!) });
+    if (w) { gone = new Gone(w.list); goneRev = w.rev; }
+  }
+  /** Threads in which nobody has said anything for weeks go from this browser (records.ts, threadOver), once one host has all
+   *  of one: the hosts' own boards keep them. Told by what is stored, for all its tabs; this one then has what is there. */
+  const clear = () => turn(async () => {
+    const after = await o.db.clear(now(), (stored, lived) => {
+      const keys1 = trustedKeys([key.key], stored.map(kept)), by = new Map<string, Row[]>(), had = new Map(stored.map((r) => [r.id, lived - (r.lived ?? lived)]));
+      for (const r of stored) if (inThread(r.rec)) { const l = by.get(r.rec.of); if (l) l.push(r); else by.set(r.rec.of, [r]); }
+      return [...by].filter(([, l]) => l.every((r) => r.whole) && threadOver(l.map((r) => ({ ...kept(r), person: isSigned(r.rec.by) && keys1.has(r.rec.by.key) })), (k) => had.get(k.id)!)).map(([of, l]): [string, string[]] => [of, l.map((r) => r.id)]);
+    });
+    if (over) return 0;
+    gone = new Gone(after.gone.list); goneRev = after.gone.rev;
+    const there = new Set(after.rows.map((r) => r.id)), left = [...rows.values()].filter((r) => !there.has(r.id)), news = after.rows.filter((r) => !rows.has(r.id) && check(r.rec).ok);
+    for (const r of left) drop(r);
+    for (const r of news) hold(r);
+    if (left.length || news.length) { settle(); tell(news.map((r) => r.id), false); }
+    if (after.went) o.tell?.(left.map((r) => r.id));
+    return after.went;
+  });
   /** Whose word is the person's, looked at again when a browser was vouched for, or no longer. */
   function settle() {
     const next = trustedKeys([key.key], all.values());
@@ -105,22 +146,27 @@ export async function openCopy(o: CopyOptions) {
     return p;
   }
   async function take(list: unknown[], from: string, ages: readonly unknown[]): Promise<Gave> {
-    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [];
-    for (const [at, x] of list.entries()) {
+    const got: Gave = { took: [], had: 0, refused: [] }, add: Row[] = [], back: [string, string[]][] = [], went: [number, unknown][] = [];
+    const one = async (at: number, x: unknown, last = false): Promise<void> => {
       const c = check(x);
-      if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); continue; }
+      if (!c.ok) { got.refused.push({ at, why: (c as { why: string }).why }); return; }
       const id = idOf(c.rec);
-      if (rows.has(id)) { got.had++; continue; }
-      if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); continue; }
+      if (rows.has(id)) { got.had++; return; }
+      // (of a thread that went: had, unless something else in it comes along)
+      if (gone.has(id)) { if (last) got.had++; else went.push([at, x]); return; }
+      if (isSigned(c.rec.by) && !(await verify(c.rec.by.key, c.rec.sig!, textOf(c.rec)))) { got.refused.push({ at, id, why: "its signature is wrong" }); return; }
       const no = hasCredential(wordsIn(c.rec)) ? { why: "it contains what looks like a credential" } : full(c.rec, from);
-      if (no) { got.refused.push({ at, id, ...no }); continue; }
-      const got1 = tick(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true };
+      if (no) { got.refused.push({ at, id, ...no }); return; }
+      const got1 = tick(), since = sinceOf(got1, ages[at]), r: Row = { id, rec: c.rec, got: got1, ...(since < got1 ? { since } : {}), from, there: true }, was = gone.back(c.rec.of);
+      if (was) back.push([c.rec.of, was]);
       // (held at once, so the limits count it; kept together, below)
       hold(r); add.push(r); got.took.push(id);
-    }
+    };
+    for (const [at, x] of list.entries()) await one(at, x);
+    for (const [at, x] of went) await one(at, x, true);
     if (over) throw new Error("signed out");
     // (what couldn't be kept isn't here: it's asked for again)
-    if (add.length) try { await o.db.put(add); } catch (e) { for (const r of add) drop(r); tell([], false); throw e; }
+    if (add.length) try { await store(add, back.map(([of]) => of)); } catch (e) { for (const r of add) drop(r); for (const b of back) gone.add(...b); tell([], false); throw e; }
     settle();
     if (add.length) tell(got.took);
     return got;
@@ -145,7 +191,7 @@ export async function openCopy(o: CopyOptions) {
     if (over) throw new Error("signed out");
     const bad = whole ? out.find((r): r is { why: string } => "why" in r) : undefined;
     if (bad) return list.map(() => bad);
-    if (rows1.length) { await o.db.put(rows1); for (const r of rows1) hold(r); settle(); tell(rows1.map((r) => r.id)); }
+    if (rows1.length) { await store(rows1); for (const r of rows1) hold(r); settle(); tell(rows1.map((r) => r.id)); }
     return out.map((r) => ("why" in r ? r : all.get(r.id)!));
   }
   async function make(kind: Rec["kind"], of: string, data: object, by: Make["by"]): Promise<Kept> {
@@ -153,7 +199,9 @@ export async function openCopy(o: CopyOptions) {
     if ("why" in r) throw new Error(r.why);
     return r;
   }
+  const first = setTimeout(() => void clear().catch(() => {}), 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
   return {
+    clear, /** whether it went from here, with its thread */ went: (id: string) => gone.has(id),
     me, key: key.key, code: codeOf(key.key),
     get rev() { setBack(); return rev; },
     /** now, as rows have it: this device's clock, but never put back */
@@ -170,9 +218,9 @@ export async function openCopy(o: CopyOptions) {
     lastHour: (is: (r: Rec) => boolean): Said[] => { const t = tick(), l: Said[] = []; for (const r of rows.values()) if (!r.from && Math.abs(t - r.got) < 3_600_000 && !isSigned(r.rec.by) && r.rec.by.host === me && r.rec.by.conversation !== undefined && is(r.rec)) l.push(r.rec.by); return l; },
     digest: () => hashOf([...all.keys()].sort().join("\n")),
     /** what's marked on kept records (that a host has them) */
-    mark: (list: Row[]) => turn(async () => { await o.db.put(list); for (const r of list) if (rows.has(r.id)) rows.set(r.id, r); }),
-    /** another tab wrote these */
-    heard: (list: Row[]) => { if (over) return; const news = list.filter((r) => check(r.rec).ok); for (const r of news) hold(r); settle(); if (news.length) tell(news.map((r) => r.id), false); },
+    mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
+    /** another tab wrote these, or let the other ones of `ids` go (`went`: what went in all, then) */
+    heard: (list: Row[], ids: string[] = [], went?: Went) => { if (over) return; if (went) { gone = new Gone(went.list); goneRev = went.rev; } const there = new Set(list.map((r) => r.id)), left = ids.filter((id) => !there.has(id) && rows.has(id)); if (left.length) { for (const id of left) drop(rows.get(id)!); tell([], false); } const news = list.filter((r) => check(r.rec).ok); for (const r of news) hold(r); settle(); if (news.length) tell(news.map((r) => r.id), false); },
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers(): { key: string; code: string; count: number; last: number }[] {
       const by = new Map<string, { count: number; last: number }>();
@@ -183,7 +231,7 @@ export async function openCopy(o: CopyOptions) {
     /** The person says whether another browser is theirs. */
     vouch: (key: string, mine: boolean) => turn(() => make("browser", key, { mine }, "person")),
     onChange: (f: (ids: string[]) => void) => { listeners.add(f); return () => void listeners.delete(f); },
-    stop: () => { over = true; listeners.clear(); },
+    stop: () => { over = true; clearTimeout(first); clearInterval(every); listeners.clear(); },
   };
 }
 export type Copy = Awaited<ReturnType<typeof openCopy>>;

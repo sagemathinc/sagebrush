@@ -39,7 +39,7 @@ function openHost(dir, id, now, signers) {
 }
 async function openPage(n, now) {
   const rows = new Map(), key = await signer();
-  const db = { rows, told: async () => undefined, load: async () => ({ id: `page-order-${n}`.padEnd(17, "0"), rows: [...rows.values()] }), put: async (l) => { for (const x of l) rows.set(x.id, structuredClone(x)); } };
+  const db = { rows, told: async () => undefined, setBack: async () => {}, load: async () => ({ id: `page-order-${n}`.padEnd(17, "0"), rows: [...rows.values()], gone: { list: [], rev: 0 } }), put: async (l) => { for (const x of l) rows.set(x.id, structuredClone(x)); } };
   const copy = await openCopy({ db, signer: async () => key, now }), notes = openNotes(copy, now), board = await openPageBoard(copy, notes, { peers: () => [], flush: async () => {}, now });
   return { key, copy, notes, board, call: openServe(notes, board), tools: openTools(notes, board) };
 }

@@ -54,7 +54,7 @@ export type Rec = {
  *  copy's own clock: as it came, less the time that the others say they had had it. */
 export type Kept = { id: string; rec: Rec; person: boolean; since: number; /** where it came from (a host's id), or nothing: made here */ from?: string };
 
-export const REC_MAX = 48 * 1024, COPY_MAX = 20_000, COPY_BYTES = 48 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
+export const REC_MAX = 48 * 1024, COPY_MAX = 50_000, COPY_BYTES = 96 * 1024 * 1024, CALL_MAX = 200, CALL_BYTES = 2 * 1024 * 1024, HAVE_MAX = 5000;
 /** …and what the person says of their browsers may be so many more */
 export const WORDS_MAX = 1000;
 /** When there was one, by this copy's clock, that others say they've had for `age`. */
@@ -392,6 +392,65 @@ export function boardOf(records: Iterable<Kept>, now: number, only?: string): Ma
     });
   }
   return out;
+}
+
+// ---- threads that go, once nobody has said anything in them for long
+/** …in one that was ended, and in any other. */
+export const DONE_KEEP_MS = 14 * 86_400_000, QUIET_KEEP_MS = 60 * 86_400_000;
+/** How long a copy has lived, as it was looked at last: `wall` is what the clock said then. That alone is counted for what
+ *  goes, never a date: between two looks at most a day, and never less than nothing. So a clock that is wrong, or is set,
+ *  makes nothing old; a copy that was off for months is a day older. */
+export type Lived = { lived: number; wall: number };
+export const LOOK_MS = 86_400_000;
+export const livedAt = (l: Lived, now: number): Lived => ({ lived: l.lived + Math.min(Math.max(now - l.wall, 0), LOOK_MS), wall: now });
+/** Whether a record is of a thread. */
+export const inThread = (r: Rec) => r.kind !== "note" && r.kind !== "browser";
+const sameBy = (a: GBy, b: GBy) => { const [x, y] = [a, b].map((w) => (w === "person" ? w : "unknown" in w ? `key ${w.unknown}` : agentIs(w))); return x === y; };
+/** Whether a question there waits for an answer. */
+export const waitsIn = (t: GThread): boolean => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !sameBy(q.by, p.by)));
+const rulesIn = (t: GThread): boolean => t.posts.some((p) => p.kind === "proposal" && !p.decided && p.by !== "person");
+/** Whether a thread is over for good. l: all there is of it here; `had`: for how long this copy has had a record, of the
+ *  time it has lived. Never one in which the person said something they haven't ended (that it was to hold until a day is
+ *  no end: a clock may be wrong), also where this copy doesn't know the browser that signed it; nor one that asks something
+ *  that wasn't answered, or suggests a rule the person hasn't decided on. One that lacks a part here (its start, or
+ *  something that another of its records answers) counts as not ended: that part may be on its way. */
+export function threadOver(l: Kept[], had: (k: Kept) => number): boolean {
+  const quiet = l.reduce((t, k) => Math.min(t, had(k)), Infinity);
+  if (!l.length || !(quiet >= DONE_KEEP_MS)) return false;
+  const o = inOrder(l), before = seenBy(o), at = new Map(o.map((k, i) => [k.id, 1n << BigInt(i)])), sees = (a: Kept, b: Kept) => ((before.get(a.id) ?? 0n) & at.get(b.id)!) !== 0n;
+  const signer = (k: Kept) => (k.person ? "" : isSigned(k.rec.by) ? k.rec.by.key : undefined), ends = o.filter((k) => k.rec.kind === "done" && k.rec.data.open !== true), said = new Map<string, Kept[]>();
+  for (const k of o) if (k.rec.kind === "post" && signer(k) !== undefined) { const id = `${signer(k)} ${k.rec.data.post}`, x = said.get(id); if (x) x.push(k); else said.set(id, [k]); }
+  for (const v of said.values()) { const c = last(v, l)!; if (!c.rec.data.ended && !ends.some((e) => signer(e) === signer(c) && sees(e, c))) return false; }
+  const words = o.filter((k) => (k.rec.kind === "post" && k.rec.data.ended === undefined) || (k.rec.kind === "done" && k.rec.data.open === true));
+  const whole = o.some((k) => k.rec.kind === "post" && k.rec.data.title !== undefined) && o.every((k) => k.rec.after.every((a) => at.has(a)));
+  if (quiet < QUIET_KEEP_MS && !(whole && ends.some((e) => counts(e) && words.every((w) => sees(e, w))))) return false;
+  return ![...boardOf(l, 0).values()].some((t) => waitsIn(t) || rulesIn(t));
+}
+/** The threads that went from a copy, with their records' ids: one of those that comes again (from a copy that was away, or
+ *  counts slower) is had. Once there's something else in the thread it's a thread again, and all of it is taken. As many
+ *  ids as a copy holds records, the latest. */
+export class Gone {
+  private of = new Map<string, string[]>();
+  private ids = new Set<string>();
+  constructor(l: [string, string[]][] = []) { for (const [of, ids] of l) this.add(of, ids); }
+  add(of: string, ids: string[]) {
+    this.back(of);
+    this.of.set(of, ids);
+    for (const id of ids) this.ids.add(id);
+    for (const old of this.of.keys()) { if (this.ids.size <= COPY_MAX) break; this.back(old); }
+  }
+  has(id: string): boolean { return this.ids.has(id); }
+  /** the thread is here again: what was known of it */
+  back(of: string): string[] | undefined {
+    const l = this.of.get(of);
+    if (l) { this.of.delete(of); for (const id of l) this.ids.delete(id); }
+    return l;
+  }
+  list(): [string, string[]][] { return [...this.of]; }
+  static check(d: unknown): [string, string[]][] {
+    if (!Array.isArray(d) || !d.every((x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && Array.isArray(x[1]) && x[1].every((id: unknown) => typeof id === "string" && REC_ID.test(id)))) throw new Error("not threads and their records");
+    return d as [string, string[]][];
+  }
 }
 /** For each of those, in their order: which of them it comes after, as bits by their places. */
 function seenBy(l: Kept[]): Map<string, bigint> {

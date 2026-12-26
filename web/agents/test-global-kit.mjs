@@ -8,6 +8,7 @@ import { newDevice, pairedClient } from "../../host/test/client.mjs";
 import { openBoard } from "./global/board.ts";
 import { openCarry } from "./global/carry.ts";
 import { idOf, openCopy } from "./global/copy.ts";
+import { storedIn } from "./global/stored.ts";
 import { openNotes } from "./global/notes.ts";
 import { openServe } from "./global/serve.ts";
 import { openTools } from "./global/tools.ts";
@@ -18,10 +19,18 @@ export const signer = async () => {
   return { key, sign: async (t) => Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(t))).toString("base64url") };
 };
 let ids = 0;
+/** as db.ts, in memory: a transaction at a time, all of it or nothing (rows: what's stored) */
 const memDb = () => {
-  const rows = new Map(), id = `page-${String(++ids).padStart(12, "0")}`;
-  let told, back = 0;
-  return { rows, setBack: async (ms) => { back = ms; }, told: async (next) => (next === undefined ? structuredClone(told) : void (told = structuredClone(next))), load: async () => ({ id, back, rows: [...rows.values()] }), put: async (l) => { for (const r of l) rows.set(r.id, structuredClone(r)); } };
+  const rows = new Map(), meta = new Map(), id = `page-${String(++ids).padStart(12, "0")}`, copy = structuredClone;
+  let last = Promise.resolve();
+  const use = (write, run) => (last = last.catch(() => {}).then(async () => {
+    const r = new Map(rows), m = new Map(meta), can = () => { if (!write) throw new Error("only reads"); };
+    const table = (t, key) => ({ get: async (k) => copy(t.get(k)), put: (v, k) => { can(); t.set(key ? v.id : k, copy(v)); }, delete: (k) => { can(); t.delete(k); }, all: async () => copy([...t.values()]) });
+    const out = await run({ records: table(r, true), meta: table(m) });
+    for (const [x, y] of [[rows, r], [meta, m]]) { x.clear(); for (const [k, v] of y) x.set(k, v); }
+    return out;
+  }));
+  return { rows, meta, ...storedIn(use, () => id) };
 };
 /** the page's clock: ms ahead of the real one */
 export const clock = { ahead: 0 };

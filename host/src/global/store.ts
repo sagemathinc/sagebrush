@@ -9,12 +9,25 @@ import { createHash, createHmac, createPublicKey, timingSafeEqual, verify } from
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
-import { filesIn, openFolder, writeFileAtomic } from "../state-file.ts";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, namesAll, placesOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
+import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, inThread, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, threadOver, topOf, trustedKeys, VERSIONS_MAX, wordsIn, WORDS_MAX } from "./records.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
 /** (less than this isn't looked at: setBack) */
 const BACK_MS = 60_000;
+/** threads that are over are looked for so often */
+const CLEAR_MS = 6 * 3_600_000;
+/** What that goes by, beside the records: how long this copy has lived, how long it had when it got each record of a thread
+ *  (one that isn't there: now), and the threads that went. */
+type Ages = Lived & { had: Record<string, number>; gone: [string, string[]][] };
+const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+const AGES: StateFormat<Ages | null> = {
+  name: "ages of the global records", version: 1, initial: () => null,
+  check: (d: any) => {
+    if (!d || typeof d !== "object" || !isNum(d.lived) || !isNum(d.wall) || !d.had || typeof d.had !== "object" || !Object.values(d.had).every(isNum)) throw new Error("not ages");
+    return { lived: d.lived, wall: d.wall, had: d.had, gone: Gone.check(d.gone) };
+  },
+};
 /** (a P-256 public key's DER, up to its point) */
 const SPKI = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
 /** Whether a record's signature is its key's over its text. */
@@ -51,7 +64,15 @@ export function openGlobal(o: GlobalOptions) {
   let back = 0;
   const clock = join(o.dir, "clock.json"), clockMac = (ms: number) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["global clock, v1", ms])).digest("hex");
   try { const x = JSON.parse(readFileSync(clock, "utf8")); if (Number.isSafeInteger(x.back) && x.back > 0 && same(clockMac(x.back), x.mac)) back = x.back; } catch {}
-  const listeners: ((came: Kept[]) => void)[] = [];
+  const listeners: ((came: Kept[]) => void)[] = [], leaving: ((thread: string) => void)[] = [];
+  const agesAt = join(o.dir, "ages.json"), had = new Map<string, number>();
+  let was: Ages | null = null, noAges = "", every: ReturnType<typeof setInterval> | undefined;
+  // (never written over then, a newer host's say: so nothing goes, as it would come back)
+  try { was = readState(agesAt, AGES); } catch (e) { noAges = (e as Error).message; log(`[global] no thread is cleared out: ${noAges}`); }
+  let age: Lived = was ?? { lived: 0, wall: now() };
+  const gone = new Gone(was?.gone);
+  /** for how long this copy has had one, of the time it has lived */
+  const hadFor = (k: Kept) => age.lived - (had.get(k.id) ?? Infinity);
 
   function keep(k: Kept, len: number) {
     const was = all.get(k.id);
@@ -61,7 +82,32 @@ export function openGlobal(o: GlobalOptions) {
     all.set(k.id, k);
     const l = about.get(k.rec.of) ?? [];
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
-    if (!was) { size.set(k.id, len); bytes += len; digest = null; }
+    if (!was) { size.set(k.id, len); bytes += len; digest = null; if (inThread(k.rec)) { had.set(k.id, livedAt(age, now()).lived); gone.back(k.rec.of); } }
+  }
+  /** Threads in which nobody has said anything for weeks go (records.ts, threadOver). This host's own board keeps them, and
+   *  its agents find them there: it has taken what it needs before anything goes, and what went is noted before too. */
+  function clear(): number {
+    setBack();
+    age = livedAt(age, now());
+    if (noAges) return 0;
+    const over: [string, Kept[]][] = [];
+    for (const [of, l] of about) if (inThread(l[0].rec) && threadOver(l, hadFor)) try { for (const f of leaving) f(of); over.push([of, l]); } catch (e) { log(`[global] ${of} isn't cleared out: ${(e as Error).message}`); }
+    const goes = new Set(over.flatMap(([, l]) => l.map((k) => k.id))), before = gone.list();
+    for (const [of, l] of over) gone.add(of, l.map((k) => k.id));
+    try { writeState(agesAt, AGES, { ...age, had: Object.fromEntries([...had].filter(([id]) => !goes.has(id))), gone: gone.list() }); } catch (e) {
+      log(`[global] no thread is cleared out: how long each has been here couldn't be saved: ${(e as Error).message}`);
+      for (const [of] of over) gone.back(of);
+      for (const [of, ids] of before) if (!gone.has(ids[0])) gone.add(of, ids);
+      return 0;
+    }
+    let n = 0;
+    for (const [of, l] of over) {
+      const left = l.filter((k) => { try { rmSync(join(dir, `${k.id}.json`), { force: true }); return false; } catch (e) { log(`[global] ${k.id} couldn't be cleared out: ${(e as Error).message}`); return true; } });
+      for (const k of l) if (!left.includes(k)) { bytes -= size.get(k.id) ?? 0; size.delete(k.id); all.delete(k.id); had.delete(k.id); n++; }
+      if (left.length) about.set(of, left); else about.delete(of);
+    }
+    if (n) { rev++; digest = null; log(`[global] cleared out ${over.length} threads in which nobody had said anything for weeks`); }
+    return over.length;
   }
   /** This host's clock was put back: everything stays as old as it was, or a claim would hold for as long as the clock was
    *  ahead. Told by the latest this host has seen it at; after a start, by the newest there is. */
@@ -91,6 +137,7 @@ export function openGlobal(o: GlobalOptions) {
       keep({ ...k, since: k.since - back }, bytesOf(t));
     } catch (e) { log(`[global] ${f} is left out: ${(e as Error).message}`); }
   }
+  for (const [id, at] of Object.entries(was?.had ?? {})) if (had.has(id)) had.set(id, at);
   if (older) log(`[global] ${older} records of an earlier kind aren't read`);
 
   /** Which of the signed ones are the person's now: those that weren't known for it before. */
@@ -117,15 +164,16 @@ export function openGlobal(o: GlobalOptions) {
    *  from has had each, in ms. */
   function add(list: unknown[], from?: string, ages: readonly unknown[] = []): Gave {
     setBack();
-    const got: Gave = { took: [], had: 0, refused: [] }, came: Kept[] = [];
+    const got: Gave = { took: [], had: 0, refused: [] }, came: Kept[] = [], went: { x: unknown; at: number; id: string }[] = [];
     // (whose word is the person's, with what these say of other browsers: one they take back here counts for none of them)
     const said = list.flatMap((x) => { const c = check(x); return c.ok && c.rec.kind === "browser" && signedRight(c.rec) ? [{ id: idOf(c.rec), rec: c.rec, person: false, since: 0 }] : []; });
     const keys = trustedKeys(o.signers(), [...all.values(), ...said]);
-    list.forEach((x, at) => {
+    const one = (x: unknown, at: number) => {
       const c = check(x);
       if (!c.ok) { got.refused.push({ at, why: c.why }); return; }
       const id = idOf(c.rec), no = (why: string) => { got.refused.push({ at, id, why }); };
       if (all.has(id)) { got.had++; return; }
+      if (gone.has(id)) { went.push({ x, at, id }); return; }
       if (isSigned(c.rec.by) && !signedRight(c.rec)) return no("its signature is wrong");
       const t = JSON.stringify(c.rec), person = isSigned(c.rec.by) && keys.has(c.rec.by.key), why = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? "it contains what looks like a credential" : full(c.rec, person, bytesOf(t));
       if (why) return no(why);
@@ -133,7 +181,10 @@ export function openGlobal(o: GlobalOptions) {
       try { save(k); } catch (e) { return no(`it couldn't be saved: ${(e as Error).message}`); }
       got.took.push(id);
       came.push(k);
-    });
+    };
+    list.forEach(one);
+    // (of a thread that went: had, unless something else in it came along)
+    for (const w of went) if (gone.has(w.id)) got.had++; else one(w.x, w.at);
     const turned = came.length ? settle() : [];
     tell([...came.map((k) => all.get(k.id)!), ...turned.filter((k) => !got.took.includes(k.id))]);
     return got;
@@ -180,7 +231,12 @@ export function openGlobal(o: GlobalOptions) {
     return true;
   }
   return {
-    add, make, makeAll,
+    add, make, makeAll, clear,
+    /** once whoever keeps something of a thread listens (`onLeave`): what's over goes, now and every few hours */
+    begin: () => { clear(); every ??= setInterval(clear, CLEAR_MS); every.unref?.(); },
+    stop: () => { clearInterval(every); every = undefined; },
+    /** told of a thread before its records go; one that throws keeps it here */
+    onLeave: (f: (thread: string) => void) => { leaving.push(f); },
     all: () => { setBack(); return all.values(); }, of: (id: string): Kept[] => { setBack(); return about.get(id) ?? []; }, get: (id: string) => all.get(id), count: () => all.size,
     /** how long this host has had one, for whoever it's given to */
     age: (k: Kept) => { setBack(); return Math.max(0, now() - (all.get(k.id) ?? k).since); },
