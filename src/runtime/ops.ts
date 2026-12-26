@@ -7,8 +7,8 @@ import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
+import { raiseCtrlC } from "./ctrlc";
 import { glibcPow } from "./libm";
-import { takeCtrlC } from "./interrupt";
 
 const isInt = Number.isInteger;
 const isSafe = Number.isSafeInteger;
@@ -2734,7 +2734,7 @@ export function forEachIterated(x: any, f: (v: any) => void) {
 const ITER_DONE = {};
 
 export function pollInterrupt() {
-  if (takeCtrlC()) raise(T.KeyboardInterrupt);
+  raiseCtrlC();
 }
 
 export function toArray(x: any): any[] {
