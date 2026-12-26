@@ -223,8 +223,8 @@ test("what Sagebrush lacks is refused in words, never a Python exception, class 
     "Runtime error in 'HeckePolynomial': HeckePolynomial of a",
     "Runtime error in 'EllipticCurve': EllipticCurve with a coefficient in a FldNumElt is not supported yet",
     "Runtime error: not supported yet: this curve is not in sagebrush's table",
-    "Runtime error in 'Normalize': Normalize of this argument is not supported yet (only of a polynomial over the integers or the rationals)",
-    "Runtime error in 'Integral': Integral of this argument is not supported yet (only of a polynomial over the integers or the rationals)",
+    "Runtime error in 'Normalize': Bad argument types Argument types given: FldNumElt[FldRat]",
+    "Runtime error in 'Integral': Bad argument types Argument types given: FldNumElt[FldRat]",
     "Runtime error in 'SquarefreeFactorization': SquarefreeFactorization of a polynomial over a finite field (or its ring) is not supported yet",
     "User error: 'SetSeed' is a Magma intrinsic not implemented in Sagebrush",
     "Runtime error in 'Random': Random after SetSeed or GetSeed is not supported yet",
@@ -1373,17 +1373,17 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["Discriminant(f);", "Discriminant of a polynomial over a finite field (or its ring) is not supported yet"],
     ["{x};", "a set of polynomials over a finite field (or of their rings) is not supported yet"],
     ["T<u> := PolynomialRing(GF(49)); x + u;", "arithmetic of polynomials over two finite fields of one characteristic is not supported yet"],
-    ["IsSquare([x]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
+    ["IsSquare([x]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[RngUPolElt[FldFin]]"],
     ["Sort([x, x^2]);", "Sort of a polynomial over a finite field (or its ring) is not supported yet"],
     // (wherever they are in the arguments: CORR-53E-2)
-    ["IsSquare([[], [x]]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["IsSquare([<1>, <x>]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["IsSquare([[[[[[[[[[x]]]]]]]]]]);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
+    ["IsSquare([[], [x]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[RngUPolElt[FldFin]]]"],
+    ["IsSquare([<1>, <x>]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[Tup]"],
+    ["IsSquare([[[[[[[[[[x]]]]]]]]]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[SeqEnum[SeqEnum["],
     ["RF := recformat<v>; r := rec<RF | v := x>; IsSquare(r);", "IsSquare of a polynomial over a finite field (or its ring) is not supported yet"],
     ["Gcd([[], [x]]);", "Gcd of a polynomial over a finite field (or its ring) is not supported yet"],
-    ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
-    ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
-    ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
+    ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[SeqEnum[SeqEnum["],
+    ["Evaluate(x, d);", "'Evaluate': Bad argument types Argument types given: RngUPolElt[FldFin], SeqEnum[SeqEnum["],
+    ["Gcd(x, d);", "'Gcd': Bad argument types Argument types given: RngUPolElt[FldFin], SeqEnum[SeqEnum["],
   ];
   const src = "R<x> := PolynomialRing(GF(7)); S<y> := PolynomialRing(GF(5)); Z<z> := PolynomialRing(Integers()); f := x^2 + 1;\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nType(names); x;\n\"end\";\n";
@@ -1450,7 +1450,7 @@ test("matrices over a finite field refuse what Magma refuses, in its words, and 
     ["[Parent(A) | 1, 2];", "a collection over a matrix or vector space over a finite field is not supported yet"],
     ["<A, 1>;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
     ["RF := recformat<v>; r := rec<RF | v := A>; r;", "printing a tuple or record holding a matrix over a finite field is not supported yet"],
-    ["IsSquare([[], [A]]);", "IsSquare of a matrix or vector over a finite field is not supported yet"],
+    ["IsSquare([[], [A]]);", "'IsSquare': Bad argument types Argument types given: SeqEnum[SeqEnum[AlgMatElt[FldFin]]]"],
   ];
   const src = "F := GF(5); A := Matrix(F, 2, 2, [1, 2, 3, 4]); B := Matrix(F, 2, 3, [1, 2, 3, 4, 5, 6]); S := Matrix(F, 2, 2, [1, 2, 2, 4]);\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nA;\n\"end\";\n";
@@ -2652,7 +2652,7 @@ test("IsIsomorphic as Magma's for number fields of any degree and the symmetric 
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), QuadraticField(2));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(QuadraticField(2), NumberField(x-1));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
     ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), NumberField(x-1));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"],
-    ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), Sym(3));", "IsIsomorphic of a number field of degree 1 (Magma's rational field) is not supported yet"]
+    ["P<x> := PolynomialRing(Rationals()); y := IsIsomorphic(NumberField(x-1), Sym(3));", "Runtime error in 'IsIsomorphic': Bad argument types"]
   ];
   for (const [e, m] of errs) {
     const o = run(e).replace(/\s+/g, " ");
@@ -3161,7 +3161,7 @@ test("Gcd, Xgcd and Modinv of large integers take the engine's half-gcd, with th
     "print Gcd([3^5000 * 2^10, 6^4130, 12^2000]) eq 2^10 * 3^2000;",
     "Modinv(2^1200, 3 * 2^1100);",
     "Modinv(2^16384, 2^16385);",
-    "x := Modinv(GF(5)!2, 7); print x, Type(x);",
+    "Modinv(GF(5)!2, 7);",
     "Modinv(GF(5)!2, 4);",
   ].join("\n") + "\n";
   const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
@@ -3169,11 +3169,10 @@ test("Gcd, Xgcd and Modinv of large integers take the engine's half-gcd, with th
   assert.deepEqual(lines.slice(0, 7), [
     "443480982", "592780395", "1", "443480982", "105071947", "true", "true",
   ], out);
-  // (three non-units: a large one, a huge one, never printed in decimal, and a finite-field element's, whose
-  // route is Magma's own, unchanged)
-  assert.equal((out.match(/Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/g) ?? []).length, 3, out);
-  // (a finite-field element keeps its own route and type)
-  assert.match(out, /^3 FldFinElt$/m, out);
+  // (two non-units: a large one, and a huge one, never printed in decimal)
+  assert.equal((out.match(/Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/g) ?? []).length, 2, out);
+  // (a finite field element is no argument, as in Magma 2.18-5)
+  assert.equal((out.match(/Runtime error in 'Modinv': Bad argument types\nArgument types given: FldFinElt, FldFinElt/g) ?? []).length, 2, out);
 });
 
 test("a tuple holding a maximal order is refused past the printing depth as any other value is: 101 levels refused, 100 printed (review of #6584)", () => {
