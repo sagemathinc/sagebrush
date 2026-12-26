@@ -4168,6 +4168,10 @@ def _log_base(C, R, base):
             _tree_q(base) if type(base).__name__ == "Expression" else base) == 10:
         # (10 has 3 bits; of a real number >= 0 its logarithm to base 10 is taken exactly all the same)
         return 1, 5, 1
+    if R._prec < 53 and (type(base) in (float, complex) or type(base).__name__ in ("RealDoubleElement", "ComplexDoubleElement")):
+        # (a double as it is: rounded into a coarser field, a base near 1 would lose its logarithm)
+        b = _complex_mp_field(53)(base)
+        return (_log_number(b._re), _log_number(b._im)) if b._im._special or b._im._m else _log_number(b._re)
     if type(base).__name__ == "Expression":
         if C is None:
             if str(base) == "e":
@@ -4194,11 +4198,12 @@ def _log_base(C, R, base):
     return _log_number(R(base))
 
 
-def _log_of_two_fields(v, b):
+def _log_of_two_fields(v, b, below=False):
     """log(v, b) in the coarser of the fields of v and b, from the values
     themselves: neither is rounded into the other's field first, where a
-    number near 1 would lose its logarithm. (A negative number has the
-    logarithm above the cut, whatever the sign of its imaginary zero.)"""
+    number near 1 would lose its logarithm.  A negative number has the
+    logarithm above the cut, whatever the sign of its imaginary zero; with
+    below (for a positive real base, as v.log(b)) below it for -0."""
     import _sage_log
     p = min(v.prec(), b.prec())
     if not any(type(x).__name__ in ("ComplexNumber", "_WideComplex", "ComplexNumberMP") for x in (v, b)):
@@ -4207,8 +4212,9 @@ def _log_of_two_fields(v, b):
         return R(_log_result(R, _sage_log.real_log_base(*(_log_number(RealField_(t.prec(), "RNDN")(t)) for t in (v, b)), p, _LOG_MODES[R._rnd])))
 
     def number(x):
+        minus = below and _below_cut(x)
         x = _complex_mp_field(x.prec())(x)
-        return _log_number(x._re), _log_number(x._im) if x._im._special or x._im._m else _sage_log.PZERO
+        return _log_number(x._re), _log_number(x._im) if x._im._special or x._im._m else _sage_log.NZERO if minus else _sage_log.PZERO
     re, im = _sage_log.complex_log_base(number(v), number(b), p)
     N = _complex_mp_field(p)._R
     return _complex_result(p, _log_element(N, re), _log_element(N, im))
