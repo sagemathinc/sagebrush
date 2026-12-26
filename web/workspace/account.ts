@@ -3,6 +3,7 @@
 // in, Account… (the account's own settings: its email and Sagebrush account id), sync and storage where the page has
 // them, Sign out, and Sign out everywhere… where the site offers it); for any other answer (another status, a parse or network
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
+import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
 import { askOwner, deleteDb, forgetHosts, onlyHere, ownerAsked, ownerKnown, type Whose } from "./hostlink/sign-out";
 import { accountAsked, filesLocked, setSignedInHere, SIGNED_IN_KEY } from "./signed-in";
@@ -154,7 +155,7 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
     if (e.key === "Escape") { e.preventDefault(); shut(); }
   });
   dlg.addEventListener("cancel", (e) => { if (e.target === dlg && !mayClose()) e.preventDefault(); });
-  dlg.addEventListener("close", () => { dlg.remove(); opts.returnFocus?.focus(); });
+  dlg.addEventListener("close", () => { dlg.remove(); focusBack(() => opts.returnFocus); });
   (opts.parent ?? document.body).append(dlg);
   return dlg;
 }
