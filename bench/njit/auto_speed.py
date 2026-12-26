@@ -118,6 +118,12 @@ class Pair:
         return "UNCOMPARED" if takes and not self.compared else "same"
 
 
+def slower(off, on):
+    # (more than 15%, and more than two microseconds a call: the look in front of a function and the start of a compiled
+    #  call cost just under one, three times the whole time of a loop of three rounds)
+    return on > 1.15 * off and on - off > 2e-6
+
+
 def main(names, check, results):
     with_off, with_on = load(False), load(True)
     faster, compiled, bad = [], 0, 0
@@ -133,7 +139,7 @@ def main(names, check, results):
         # (a long function that is clearly faster is not run again to check it)
         if not results and (not check or repeat > 1 or on > off / 1.5): off, on = p.best(0.04 if check else 0.4, repeat)
         for budget in (0.1, 0.3, 1.0):
-            if results or on <= 1.15 * off: break
+            if results or not slower(off, on): break
             off, on = p.best(budget, repeat)
         # (one that gains little is compiled now and then only)
         t0 = time.perf_counter()
@@ -143,7 +149,7 @@ def main(names, check, results):
         compiled += p.compared > 0
         bad += verdict != "same"
         if check:
-            print(name, what, verdict, "slower" if on > 1.15 * off else "fine", p.compared, "%.2f" % (off / on), flush=True)
+            print(name, what, verdict, "slower" if slower(off, on) else "fine", p.compared, "%.2f" % (off / on), flush=True)
         else:
             print("| %s | `%s` | %s | %d | %.3g | %.3g | %.2f |%s" % (group, name, what, p.compared, off * 1e6, on * 1e6, off / on, "" if verdict == "same" else " " + verdict), flush=True)
     if not check:

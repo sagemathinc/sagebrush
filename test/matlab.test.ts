@@ -1034,7 +1034,8 @@ test("quad: its published example, the evaluation count, trace, warnings and ref
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "myfun = @(x) 1./(x.^3-2*x-5); fprintf('%.4f\\n', quad(myfun,0,2));",
-    // (Simpson's rule is exact for a cubic: the first step is accepted, after 5 values)
+    // (Simpson's rule is exact for a cubic: the first step is accepted, after its 5 values and the 2 more points
+    // quad looks at before it accepts a wide interval)
     "[q, n] = quad(@(x) x.^3 - x, 0, 2); disp(mat2str([q n]));",
     "q = quad(@(x) x.^2, 0, 1, [], 1);",
     "[q, n] = quad(@(x) exp(x), 0, 1); disp(abs(q - (exp(1) - 1)) < 1e-6 && n > 5);",
@@ -1046,8 +1047,8 @@ test("quad: its published example, the evaluation count, trace, warnings and ref
     "try, quad(@(x) x, 0, 1, -1), catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
-    "-0.4605", "[2 5]",
-    "5                     0                     1      0.33333333333333",
+    "-0.4605", "[2 7]",
+    "7                     0                     1      0.33333333333333",
     "1", "0", "-0.5000", "single", "0.000000 2.000000",
     "quad: the integrand is Inf or NaN in the interval, so the result is not finite.", "1",
     "quad: the integrand must return a vector of the same length as its input (use array operators such as .* and ./).",
@@ -2745,7 +2746,8 @@ test("complex .^ past the floating-point range gives each part's true value (Oct
     "Inf 0", "-Inf Inf", "0 -Inf",
     "Inf Inf", "-Inf -Inf",
     "-11 -2", "0 0", "0 0", "Inf 0", "1",
-    zero, zero, zero, zero, zero, zero, zero, sign, sign, sign, sign, sign]);
+    // (2e300 1e-10, and 2e300 times the smallest double, 4.94066e-324)
+    zero, zero, zero, zero, zero, zero, zero, "Inf 2e+290", "Inf 9.88131e-24", "Inf -9.88131e-24", sign, sign]);
 });
 
 test("complex .^ recomputes at most _RESCUE_MAX out-of-range elements, counted before their indices are made: past it refused in words", () => {

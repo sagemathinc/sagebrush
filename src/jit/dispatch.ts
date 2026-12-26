@@ -4,7 +4,7 @@ import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import { truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
-import { always, auto, autos, known, dispatchers, newDispatcher, plain, withDefaults, type Dispatcher } from "./state";
+import { always, auto, autos, known, dispatchers, newDispatcher, plain, watch, withDefaults, type Dispatcher } from "./state";
 import { problems, setCompiler, watched } from "./auto";
 import { loadCompiler } from "./load";
 
@@ -130,6 +130,7 @@ function report() {
     const d = ref.deref();
     if (!d) continue;
     lines.push(`${d.py.__qualname__}: ${times(d.jit, "compiled call")}, ${times(d.python, "call")} as ordinary Python, ${d.deopts} undone`);
+    if (d.fast) lines.push("  fastmath=True: exp, sin, log, ** and others are the browser's, and can differ from Python's in the last digits");
     for (const [sig, ok, why] of signatures(d))
       lines.push(ok ? `  (${sig}) -> ${why}: compiled` : `  (${sig}): runs as ordinary Python. ${why}`);
     if (d.flat && !always.on && !d.specs.size) lines.push("  with numbers: runs as ordinary Python. It has no loop, so it would not be faster compiled");
@@ -147,12 +148,15 @@ function report() {
   return [...lines, ...problems].join("\n");
 }
 newBuiltinModule("_njit", m => {
-  m.jit_module = Obj.builtin(() => {
+  m.jit_module = Obj.builtin((fastmath: any = false) => {
     if (disabled()) return null;
     const ns: Obj.PyDict = Obj.getattr(sysExtras._getframe(1), "f_globals");
     for (const [name, f] of [...ns.$m]) {
-      if (typeof f === "function" && f.$pyfn && f.$globals && Obj.globalsDict(f.$globals) === ns && !dispatchers.has(f))
-        Obj.dictSet(ns, name, dispatcher(f));
+      if (typeof f === "function" && f.$pyfn && f.$globals && Obj.globalsDict(f.$globals) === ns && !dispatchers.has(f)) {
+        const made = dispatcher(f);
+        if (truth(fastmath)) dispatchers.get(made)!.fast = true;
+        Obj.dictSet(ns, name, made);
+      }
     }
     return null;
   }, "jit_module");
@@ -170,7 +174,19 @@ newBuiltinModule("_njit", m => {
   }, "register_range");
   m.always = Obj.builtin((on: any) => { always.on = truth(on); return null; }, "always");
   m.auto = Obj.builtin((on: any) => { const old = auto.on; auto.on = truth(on); return old; }, "auto");
+  // (a person's setting, %config Sagebrush.compile_loops: with False it also stops for the functions it has compiled)
+  m.unmarked = Obj.builtin((on?: any) => {
+    if (on !== undefined) auto.on = watch.on = truth(on);
+    return auto.on && watch.on;
+  }, "unmarked");
   m.exact = Obj.builtin((f: any, on: any) => { get(f).exact = truth(on); return null; }, "exact");
+  m.fastmath = Obj.builtin((f: any, on: any) => {
+    const d = get(f);
+    d.fast = truth(on);
+    d.specs.clear();
+    d.quick.clear();
+    return null;
+  }, "fastmath");
   m.signatures = Obj.builtin((f: any) => signatures(get(f)), "signatures");
   m.bigints = Obj.builtin((f: any) => get(f).bigints, "bigints");
   m.stats = Obj.builtin((f: any) => {

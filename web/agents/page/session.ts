@@ -13,7 +13,7 @@ import { uiNext } from "./ui-flag";
 import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
-import { chatStoreNow, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
+import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
 // ---------------------------------------------------------------------------
 // The conversation (agent-chat/session.ts): its threads, the queue, the paired agent's turns and cards; this page's
@@ -91,7 +91,7 @@ export const session = new ChatSession({
       storeWaiting = false;
       try {
         localStorage.setItem(STORE, JSON.stringify(s));
-        storeFailed = false;
+        storeFailed = keepsNothing(); // (stored in this page alone)
       } catch {
         storeFailed = true;
         // (storage full: the chats stay here, kept at the next save that fits; said, at most once a minute, not silent)

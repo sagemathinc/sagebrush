@@ -8,6 +8,7 @@ import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
+import type { Leaving } from "../../workspace/my-files";
 import { hooks } from "./hooks";
 import { mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
@@ -64,6 +65,12 @@ export const hostKey = (threadId: string, artifactId: string) => `${threadId}\u0
 
 export function paneShell(pane: HTMLElement) {
   if (!pane.querySelector(":scope > .pane-head")) pane.innerHTML = `<div class="pane-head"></div><div class="pane-bar" hidden></div><div class="pane-body"></div>`;
+  // (what a connected agent may do, for a file on its own with no side panel beside it: index.html's .bar-pane)
+  if (!pane.querySelector(":scope > .bar-pane")) {
+    const row = Object.assign(document.createElement("div"), { className: "bar-pane" });
+    row.dataset.sbagSlot = "-1";
+    pane.append(row);
+  }
   return { head: $(".pane-head", pane), body: $(".pane-body", pane), bar: $(".pane-bar", pane) };
 }
 
@@ -103,7 +110,8 @@ export const goesOn = (h: Host) => { try { return uiNext() && !going.has(h) && !
 const going = new WeakSet<Host>();
 /** when each was left, and how many of those not running a cell stay (each holds an interpreter's memory) */
 const leftAt = new WeakMap<Host, number>();
-const MAX_IDLE = 4;
+// (a host runs four at once for one page: the one shown, and three behind, those that run a cell among them)
+const MAX_IDLE = 4, MAX_ON_HOST = 3;
 let again = 0;
 const ownerOf = (k: string) => k.slice(0, k.indexOf("\u0000"));
 // (a chat made on its host since has another id there)
@@ -130,10 +138,10 @@ export function takeOver(key: string): Host | undefined {
 /** Whether a cell runs in the notebook of a tab: here, or where it goes on. */
 const runsIn = (key: string) => (hosts.get(key) ?? elsewhere(key))?.running ?? false;
 /** The notebooks with an interpreter started, shown or not: what Activity lists. */
-export function runningNotebooks(): { key: string; thread: string; id: string; title: string; running: boolean; h: Host }[] {
+export function runningNotebooks(): { key: string; thread: string; id: string; title: string; path: string; location?: string; running: boolean; host?: string; kernel?: string; h: Host }[] {
   return [...hosts].flatMap(([key, h]) => {
     const n = goesOn(h) ? h.nb!.kernel() : null, id = key.slice(key.indexOf("\u0000") + 1), a = threadOf(ownerOf(key))?.artifacts.find((x) => x.id === id);
-    return n && a ? [{ key, thread: ownerOf(key), id, title: a.title, running: n.running, h }] : [];
+    return n && a ? [{ key, thread: ownerOf(key), id, title: a.title, path: a.path ?? "", ...(a.location ? { location: a.location } : {}), running: n.running, ...(n.host ? { host: n.host, kernel: n.id } : {}), h }] : [];
   });
 }
 /** A cell of a host's notebook started, or the last one stopped. */
@@ -160,13 +168,16 @@ async function letGo(h: Host) {
   for (const f of hooks.notebooks) f();
 }
 /** Those whose chat is gone, or whose interpreter has ended, are closed, as any file behind another chat is; of those that
- *  only wait, the ones left longest ago once there are many. (Not in the midst of a chat being left: its own are closed
+ *  only wait, the ones left longest ago once there are many, never one that runs a cell. (Not in the midst of a chat being left: its own are closed
  *  or go on by releaseHosts.) */
 function trim() {
   if (!uiNext()) return;
   const here = paneOf().id, behind = [...hosts].filter(([k, h]) => h.nb && ownerOf(k) !== here);
   const idle = behind.filter(([k, h]) => threadOf(ownerOf(k)) && goesOn(h) && !h.nb!.isRunning()).sort((a, b) => (leftAt.get(b[1]) ?? 0) - (leftAt.get(a[1]) ?? 0));
-  const close = [...behind.filter(([k, h]) => threadOf(ownerOf(k)) && !goesOn(h) && leftAt.has(h)), ...idle.slice(MAX_IDLE)];
+  const n = new Map<string, number>(), on = (h: Host) => h.nb!.kernel()?.host ?? "", more = (w: string) => { n.set(w, (n.get(w) ?? 0) + 1); return n.get(w)!; };
+  for (const [, h] of behind) if (on(h) && h.nb!.isRunning()) more(on(h));
+  const many = idle.filter(([, h]) => more(on(h)) > (on(h) ? MAX_ON_HOST : MAX_IDLE));
+  const close = [...behind.filter(([k, h]) => threadOf(ownerOf(k)) && !goesOn(h) && leftAt.has(h)), ...many];
   for (const [k, h] of behind) if (!threadOf(ownerOf(k))) void letGo(h);
   for (const [, h] of close) if (!h.unsaved?.()) void letGo(h);
   // (what its last cell wrote is still being saved: looked at again when it may be)
@@ -219,6 +230,28 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
     renderArtifacts();
   }
   return false;
+}
+
+/** This browser's copies are about to be deleted (web/workspace/my-files.ts): every file of this browser's open here, in
+ *  whichever chat, let go of: saved, or kept in a copy; its text stays to be read until `over`, and then the pane is drawn
+ *  anew. `files`: their paths; `left`: those that couldn't be. */
+export function letFilesGo(over: Promise<void>): Leaving {
+  const here = "browser\u0000", open = [...hosts.values()].flatMap((h) => { const f = fileOf(h.key); return f?.startsWith(here) ? [{ h, path: f.slice(here.length) }] : []; });
+  const gone: Host[] = [];
+  const left = Promise.all(open.map(async ({ h, path }) => {
+    going.add(h);
+    const r: Released = h.release ? await h.release().catch((e) => ({ ok: false as const, why: String((e as Error)?.message ?? e) })) : { ok: true };
+    going.delete(h);
+    if ("why" in r) h.bar = notClosed(ownerOf(h.key), h, r.why); else gone.push(h);
+    return r.ok ? [] : [path];
+  })).then((l) => l.flat());
+  void Promise.all([over, left]).then(() => {
+    for (const h of gone) if (hosts.get(h.key) === h) { hosts.delete(h.key); h.el.remove(); }
+    setHeadKey("");
+    renderArtifacts();
+    for (const f of hooks.notebooks) f();
+  });
+  return { files: open.map((x) => x.path), left };
 }
 
 /** A file downloaded from text (a Blob and an <a download>): works where the workspace can't store anything. */
@@ -501,7 +534,8 @@ export function renderArtifacts() {
   const seenHost = hosts.get(hostKey(thread.id, a.id)) ?? takeOver(hostKey(thread.id, a.id));
   if (seenHost) seenHost.changed = false;
   trim(); // (after that: the one opened here isn't among those left behind)
-  // the head: tabs (a running notebook's name says so, and one the agent changed behind another), copy, full screen, close
+  // the head: tabs (a dot on its icon for a running notebook, and for one the agent changed behind another: neither changes
+  // the tab's size), copy, full screen, close
   const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, runsIn(hostKey(thread.id, x.id)), hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
   if (hk !== headKey) {
     setHeadKey(hk);
@@ -516,7 +550,7 @@ export function renderArtifacts() {
         //  replaces it; every tab dragged into another order)
         const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
         const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
-        return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}>${artifactIcon(x)} ${esc(x.title)}${run ? ` <span class="tab-running">· running</span>` : ""}${changed ? ` <span class="tab-changed">· changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
+        return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}><span class="tab-ic${run ? " runs" : changed ? " new" : ""}"${run || changed ? ` title="${run ? "Running" : "Changed"}"` : ""}>${artifactIcon(x)}</span> ${esc(x.title)}${run ? `<span class="tab-running vh"> · running</span>` : ""}${changed ? `<span class="tab-changed vh"> · changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
     // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)

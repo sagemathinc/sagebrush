@@ -529,6 +529,19 @@ Sagebrush's sum is the nearer one for these inputs, and pandas' is for some othe
 Ruling: December 22, 2026 (where the reference is less accurate, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
+## `sin` and `cos`: the nearest float
+
+`math.sin`, `math.cos`, `np.sin` and `np.cos` give the float nearest to the exact value. The C library that CPython
+calls, and NumPy 2.5.1, are sometimes one float beside it: in 20 of 12,000 values, for arguments with three decimals
+between -7 and 7.
+
+| Input | CPython 3.14.10 and NumPy 2.5.1 (Linux, glibc) | Sagebrush |
+|---|---|---|
+| `math.cos(1.31)`, `np.cos(1.31)` | `0.2578500325326696` | `0.25785003253266964` |
+| `math.sin(-6.501)`, `np.sin(-6.501)` | `-0.21609646799079418` | `-0.2160964679907942` |
+
+Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series in exact fractions.
+
 ## NumPy, pandas and Matplotlib: answers the definition decides, or that depend on the CPU
 
 | Input | Reference | Sagebrush | Why |

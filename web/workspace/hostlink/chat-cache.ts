@@ -7,14 +7,16 @@
 // its host, as it would be the first time.
 import type { KeptChat } from "./host-chats";
 import type { Thread } from "../agent-chat/events";
+import { within } from "../../board/idb-open";
 import { deleteDb, HOST_CHATS_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./sign-out";
 
 export const CHAT_MAX = 8_000_000, COUNT_MAX = 200;
 type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string };
 export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
 
-/** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). */
-export const keepOnlyHosts = (hosts: Set<string>, cache = chatCache()): Promise<unknown> => (hosts.size ? cache.keepOnly(hosts) : deleteDb(HOST_CHATS_DB));
+/** Keep only these hosts' chats of what this browser has: with none, the database goes (and isn't made for looking). Done
+ *  in 3 s at most: true when the others' are known to be gone, else the page's next start does it again. */
+export const keepOnlyHosts = (hosts: Set<string>, cache = chatCache()): Promise<boolean> => (hosts.size ? within(cache.keepOnly(hosts), 3000, false) : deleteDb(HOST_CHATS_DB, true));
 
 /** The rows in IndexedDB: the chats, and beside them when each was last seen (so listing them reads no chat). */
 export function idbChatRows(name = HOST_CHATS_DB): ChatRows {
@@ -88,6 +90,8 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
       })());
     },
     drop(host: string, chat: string) { quiet(rows.del(host, chat)); },
-    async keepOnly(hosts: Set<string>) { try { for (const x of await rows.keys()) if (!hosts.has(x.host)) await rows.del(x.host, x.chat); } catch {} },
+    /** The chats kept, and when each was last written (no chat is read for it). */
+    async list(): Promise<{ host: string; chat: string; at: number }[]> { try { return await rows.keys(); } catch { return []; } },
+    async keepOnly(hosts: Set<string>): Promise<boolean> { try { for (const x of await rows.keys()) if (!hosts.has(x.host)) await rows.del(x.host, x.chat); return true; } catch { return false; } },
   };
 }

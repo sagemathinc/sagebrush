@@ -65,6 +65,12 @@ export function tikzRefs(s) {
     this.tikzRef(n);
     if (n.t === "L") return "";
     n.names = this.nm;
+    // (natbib's aliases: only those cited here are typeset, in the citation's order, as each may cite others; al: every
+    //  alias's name, for a loop's variable as the key)
+    if (n.as !== undefined) {
+      const g = n.al ? n.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => n.kids?.[n.al.indexOf(k)]) : n.kids;
+      n.html = g.map((x) => (x ? this.captured(() => this.inline(x.kids, { st: {} })) : ["(alias?)", []])); n.as = g.length;
+    }
     const t = "\\text{" + this.refTex(n) + "}";
     // (a note can be long, and a \foreach repeats it: the line's limit holds for what is typeset)
     if ((size += utf8Len(t)) > TIKZ_LIMITS.LABEL_TEXT) throw new TikzError("a line of a node's text over " + TIKZ_LIMITS.LABEL_TEXT / 1024 + " KiB");

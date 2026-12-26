@@ -858,7 +858,11 @@ class Line(Primitive):
             # (the pen down after a point drawn, up after one left out, as below)
             parts = [("M" if q is None else "L") + a + " " + b for q, a, b in zip([None] + sx, sx, sy) if a is not None]
         else:
-            for p in P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]:
+            if hasattr(P, "log_bases"):
+                points = P.log_line(self.xs, self.ys)
+            else:
+                points = P.map_all(self.xs, self.ys) if hasattr(P, "map_all") else [P.map(x, y) for x, y in zip(self.xs, self.ys)]
+            for p in points:
                 if p is None:
                     pen = False
                     continue
@@ -869,7 +873,7 @@ class Line(Primitive):
         if parts:
             dash = o.get("dash") or DASHES.get(o.get("linestyle", "-"), None)
             out = '<path d="%s" fill="none" stroke="%s" stroke-width="%s" stroke-linejoin="round" stroke-linecap="%s"%s%s/>' % (
-                "".join(parts), _esc(color), _fmt_width(o.get("thickness", 1.5)), o.get("cap", "round"),
+                "".join(parts), _esc(color), _fmt_width(o.get("stroke_width", o.get("thickness", 1.5))), o.get("cap", "round"),
                 ' stroke-dasharray="%s"' % dash if dash else "",
                 ' stroke-opacity="%s"' % _fmt_alpha(o["alpha"]) if o.get("alpha") is not None else "")
         if o.get("marker"):
@@ -1249,7 +1253,17 @@ def _marker(m, x, y, r, color, edge=None, ew=0.8, line_stroke=None, ew_given=Fal
     shapes = {"^": [(0, -1.2), (1.05, 0.6), (-1.05, 0.6)], "v": [(0, 1.2), (1.05, -0.6), (-1.05, -0.6)],
               "D": [(0, -1.2), (1.2, 0), (0, 1.2), (-1.2, 0)], "d": [(0, -1.2), (0.8, 0), (0, 1.2), (-0.8, 0)],
               "<": [(-1.2, 0), (0.6, -1.05), (0.6, 1.05)], ">": [(1.2, 0), (-0.6, -1.05), (-0.6, 1.05)]}
-    if m == "*":
+    if m in ("p", "h", "H", "8"):
+        n = {"p": 5, "h": 6, "H": 6, "8": 8}[m]
+        start = math.pi / n if m in ("H", "8") else 0
+        pts = [(-math.sin(start + 2 * math.pi * i / n), -math.cos(start + 2 * math.pi * i / n)) for i in range(n)]
+    elif m in ("P", "X"):
+        u = 1 / 3
+        pts = [(-u, -1), (u, -1), (u, -u), (1, -u), (1, u), (u, u),
+               (u, 1), (-u, 1), (-u, u), (-1, u), (-1, -u), (-u, -u)]
+        if m == "X":
+            pts = [(0.75 * (a - b), 0.75 * (a + b)) for a, b in pts]
+    elif m == "*":
         pts = []
         for k in range(10):
             a = math.pi / 2 + k * math.pi / 5
@@ -1339,7 +1353,7 @@ class Polygon(Primitive):
             edge = _without_alpha(edge)
         return '<path d="%s" fill="%s"%s%s%s%s/>' % (
             d, _esc(fill), ' fill-opacity="%s"' % _fmt_alpha(a) if a is not None else "",
-            ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("thickness", 1))) if edge else "",
+            ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("stroke_width", o.get("thickness", 1)))) if edge else "",
             ' stroke-opacity="%s"' % _fmt_alpha(ea) if edge and ea is not None else "",
             _dash_attrs(o, dash))
 
@@ -1373,10 +1387,12 @@ class Rects(Primitive):
         return (min(xs), max(xs), min(ys), max(ys))
 
     def svg(self, P):
+        return self._svg_bars(P, self.options.get("colors"))
+
+    def _svg_bars(self, P, colors, edges=None):
         o = self.options
-        colors = o.get("colors")
-        fill = to_color(o.get("color"), "#1f77b4")
-        edge = to_color(o.get("edgecolor"))
+        fill = None if colors else to_color(o.get("color"), "#1f77b4")
+        edge = None if edges is not None else to_color(o.get("edgecolor"))
         # (the edge's width, matplotlib's linewidth: none at 0)
         # (a width of 0 draws no edge; a negative one is drawn at its size, as matplotlib's renderer still draws it)
         lw = o.get("linewidth")
@@ -1386,7 +1402,8 @@ class Rects(Primitive):
         lw = 0.8 if lw is None else abs(lw)
         dashes = _dash_attrs(o, o.get("dash"))
         # (an edge color for each bar, matplotlib's edgecolor= as a list; one for all of them otherwise)
-        edges = o.get("edgecolors")
+        if edges is None:
+            edges = o.get("edgecolors")
         # (each bar's own style, once a bar has one its options above can't say: its Rectangle's setters, no fill)
         styles = o.get("bar_styles")
         out = []
@@ -1395,7 +1412,13 @@ class Rects(Primitive):
             # picture, its edge too, as matplotlib's nonpositive='clip')
             if x != x or y != y or w != w or h != h:
                 continue
-            a, b = P.map(x, y, clip=True), P.map(x + w, y + h, clip=True)
+            # (Sage's log axes: a bar from 0 starts at the axis)
+            sage_log = hasattr(P, "log_bases")
+            if sage_log and P.ylog and y <= 0:
+                h, y = y + h - P.ylo, P.ylo
+            if sage_log and P.xlog and x <= 0:
+                w, x = x + w - P.xlo, P.xlo
+            a, b = P.map(x, y, clip=not sage_log), P.map(x + w, y + h, clip=not sage_log)
             if a is None or b is None:
                 continue
             if styles:
@@ -2163,6 +2186,40 @@ class _Placed:
             py = max(-1e5, min(1e5, py))
         return px, py
 
+    def log_line(self, xs, ys):
+        """Clip each side of a nonpositive sample separately. Matplotlib
+        maps it to exponent -1000. Intersect in transformed coordinates
+        before the SVG coordinate clamp can change the slope."""
+        def clip(good, bad):
+            start, end = [], []
+            t = 1.0
+            for v, u, log, low, base in zip(good, bad, (self.xlog, self.ylog),
+                                            (min(self.xlo, self.xhi), min(self.ylo, self.yhi)), self.log_bases):
+                a = self._t(v, log)
+                b = self._t(u, log)
+                if b is None:
+                    floor = math.log10(low)
+                    if a < floor:
+                        return None
+                    b = min(floor, -1000 * math.log10(base))
+                    if a > b:
+                        t = min(t, (a - floor) / (a - b))
+                start.append(a)
+                end.append(b)
+            x, y = ((1 - t) * a + t * b for a, b in zip(start, end))
+            return self.map(10 ** x if self.xlog else x, 10 ** y if self.ylog else y)
+
+        prev = mapped = None
+        for xy in zip(xs, ys):
+            point = self.map(*xy)
+            if prev is not None and None not in prev and None not in xy:
+                if point is None and mapped is not None:
+                    yield clip(prev, xy)
+                elif point is not None and mapped is None:
+                    yield clip(xy, prev)
+            yield point
+            prev, mapped = xy, point
+
     def map_all(self, xs, ys):
         """map(x, y) of each point, clamped, in one loop (the same numbers:
         a plot of many points spends its time here)."""
@@ -2536,7 +2593,7 @@ def _mpl_set_lim(lo, hi):
 _MPL_STEPS = (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20)
 
 
-def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
+def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False, contour=False):
     """The ticks matplotlib's AutoLocator puts on an axis from vmin to vmax
     with room for `nbins` intervals (MaxNLocator.tick_values with at least
     two ticks in range; ported from matplotlib.ticker, NOTICE.md), including
@@ -2551,7 +2608,9 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
     offset = 0 if abs(meanv) / dv < 100 else math.copysign(10 ** (math.log10(abs(meanv)) // 1), meanv)
     scale = 10 ** (math.log10(dv / nbins) // 1)
     _vmin, _vmax = vmin - offset, vmax - offset
-    steps = [s * scale for s in _MPL_STEPS]
+    # Contours use MaxNLocator's full set of steps.
+    steps = (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if contour else _MPL_STEPS
+    steps = [s * scale for s in steps]
     raw = (_vmax - _vmin) / nbins
     if three_d:
         raw = raw * 23 / 24
@@ -2569,7 +2628,7 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
         d, m = divmod(_vmax - best_vmin, step)
         high = d if abs(m / step) < tol(step) else d + 1
         ticks = [k * step + best_vmin for k in _frange(low, high + 1)]
-        if sum(1 for t in ticks if _vmin <= t <= _vmax) >= 2:
+        if contour or sum(1 for t in ticks if _vmin <= t <= _vmax) >= 2:
             break
     return [t + offset for t in ticks]
 
@@ -2744,7 +2803,7 @@ def _mpl_log_format(locs, vmin, vmax):
 
 
 def _mathdefault_svg(s):
-    """SVG of a tick label _mpl_log_format writes: c x 10 with the power raised, as _pow10_label draws 10^k"""
+    """SVG of a tick label _mpl_log_format writes: c x 10 with the power raised, as _power_label draws 10^k"""
     import re
     m = re.match(r"\$\\mathdefault\{(-?)(?:([^\\{}]*)\\times)?10\^\{(-?\d+)\}\}\$$", s)
     if not m:
@@ -2755,15 +2814,45 @@ def _mathdefault_svg(s):
         ("\u2212%d" % -k) if k < 0 else k)
 
 
+def _sage_log_range(lo, hi, base, positive, hist_log, stickies):
+    """Preserve autoscaling at a nonpositive endpoint only."""
+    if lo <= 0 or hi <= 0:
+        span = (min(positive), max(positive)) if positive else (None, None)
+        low, high = _mpl_log_autoscale(*span, 0.05, stickies)
+        return (lo if lo > 0 else low), (hi if hi > 0 else high)
+    if hist_log:
+        return lo, hi
+    if lo > hi:
+        a, b = _sage_log_range(hi, lo, base, positive, hist_log, stickies)
+        return b, a
+    base = float(base)
+    a = math.log(lo) / math.log(base)
+    b = math.log(hi) / math.log(base)
+    first, last = math.ceil(a - 1e-9), math.floor(b + 1e-9)
+    try:
+        if first > last:
+            return base ** last or lo, base ** first
+        if first == last:
+            # One visible power. Add the nearer adjacent power in log
+            # space and keep the normal margin on the opposite side.
+            if (a + b) / 2 <= first:
+                return base ** (first - 1) or lo, hi * (1 + 1 / base)
+            return lo * (1 - 1 / base) or lo, base ** (first + 1)
+        # With two or more powers in view, both ends get the margin.
+        upper = hi * (1 + 1 / base)
+        return lo * (1 - 1 / base) or lo, upper if math.isfinite(upper) else hi
+    except OverflowError:
+        pass
+    return lo, hi
+
+
 def _log_ticks(lo, hi):
     a, b = math.floor(math.log10(lo) + 1e-9), math.ceil(math.log10(hi) - 1e-9)
     return [10.0 ** k for k in range(a, b + 1) if lo * (1 - 1e-9) <= 10.0 ** k <= hi * (1 + 1e-9)]
 
 
-def _pow10_label(v):
-    # (as matplotlib: 10 with the exponent raised)
-    k = int(round(math.log10(v)))
-    return '10<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (("\u2212%d" % -k) if k < 0 else k)
+def _power_label(base, k):
+    return _num(base) + '<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (("\u2212%d" % -k) if k < 0 else k)
 
 
 class Panel:
@@ -2851,7 +2940,7 @@ class Panel:
                 if x is not None and y is not None:
                     if not mlog:
                         # (other front ends: a point with either coordinate out of a log domain left out)
-                        if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                        if "xbase" not in self.options and not isinstance(p, Rects) and (xlog and x <= 0 or ylog and y <= 0):
                             continue
                         if not (xlog and x <= 0):
                             xs.append(x)
@@ -2998,6 +3087,10 @@ class Panel:
                     ylo = val
                 else:
                     yhi = val
+        if xlog and "xbase" in o:
+            xlo, xhi = _sage_log_range(xlo, xhi, o["xbase"], xs, o.get("hist_log"), sx)
+        if ylog and "ybase" in o:
+            ylo, yhi = _sage_log_range(ylo, yhi, o["ybase"], ys, o.get("hist_log"), sy)
         xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _mpl_log_set_lim(xlo, xhi) if mlog and xlog else _range(xlo, xhi, xlog)
         ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _mpl_log_set_lim(ylo, yhi) if mlog and ylog else _range(ylo, yhi, ylog)
         # (matplotlib's invert_xaxis/invert_yaxis of an autoscaled axis)
@@ -3071,7 +3164,7 @@ class Panel:
             from matplotlib._axes_geometry import _log_decades
             every = [10.0 ** k for k in _log_decades(located[0], located[1], self.options[axis + "tick_space"])]
             self._majors[axis] = every
-            labs = [_pow10_label(t) for t in every] if seq is None else [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
+            labs = [_power_label(10, int(round(math.log10(t)))) for t in every] if seq is None else [rich(seq[i]) if i < len(seq) else "" for i in range(len(every))]
             return [(t, s) for t, s in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
         if log and mpl and seq is not None and self.options.get(axis + "tick_space") and lo > 0:
             # (labels set without ticks on a log axis: by position among its LogLocator's decades, those just
@@ -3090,15 +3183,41 @@ class Panel:
             self._majors[axis] = every
             labs = [rich(x) for x in _strfmt_labels(strfmt, every)]
             return [(t, x) for t, x in zip(every, labs) if lo * (1 - 1e-9) <= t <= hi * (1 + 1e-9)]
-        if log:
+        if log and self.options.get("hist_log"):
+            # Sage uses linear tick spacing and scalar labels on the
+            # histogram's log projection.
+            bins, mpl = min(9, target), True
+        elif log:
+            base = float(self.options.get(axis + "base", 10))
+            if base != 10:
+                if not math.isfinite(base) or base <= 1:
+                    raise ValueError("the logarithm base must be greater than 1")
+                a = math.ceil(math.log(lo) / math.log(base) - 1e-9)
+                b = math.floor(math.log(hi) / math.log(base) + 1e-9)
+                # Select powers at the requested tick density, even for bases near 1.
+                stride = max(1, math.ceil((b - a) / target))
+                powers = range(a, b + 1, stride)
+                pos = [base ** k for k in powers]
+                self._majors[axis] = pos
+                return [(v, _power_label(base, k)) for v, k in zip(pos, powers)]
             t = _log_ticks(lo, hi)
-            if len(t) >= 2:
+            if len(t) >= 2 or axis + "base" in self.options:
                 # (every major tick: the decades just outside the view too, as matplotlib's LogLocator gives them)
-                self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0]
+                self._majors[axis] = [t[0] / 10.0] + t + [t[-1] * 10.0] if t else []
                 if strfmt is not None:
                     return list(zip(t, (rich(s) for s in _strfmt_labels(strfmt, t))))
-                return [(v, _pow10_label(v)) for v in t]
-        if bins and not log:
+                if axis + "base" in self.options and math.log10(hi) - math.log10(lo) <= 1:
+                    # Label minor multiples in short views, including
+                    # those without a visible power of ten.
+                    decades = range(math.floor(math.log10(lo)), math.floor(math.log10(hi)) + 1)
+                    minor = [m * 10.0 ** k for k in decades for m in range(2, 10)]
+                    minor = [v for v in minor if lo <= v <= hi]
+                    if len(minor) <= 1:
+                        minor = [v for v in mpl_ticks(lo, hi, min(9, target)) if lo <= v <= hi]
+                    locs = sorted(set(t + minor))
+                    return [(v, _mathdefault_svg(s)) for v, s in zip(locs, _mpl_log_format(locs, lo, hi)) if s]
+                return [(v, _power_label(10, int(round(math.log10(v))))) for v in t]
+        if bins and (not log or self.options.get("hist_log")):
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
             every = mpl_ticks(lo, hi, bins)
@@ -3575,6 +3694,8 @@ class Panel:
                 P.warp(a, o["%swarp" % a])
         self._plot_box = P
         P.markup = o.get("markup")
+        if (xlog or ylog) and "xbase" in o:
+            P.log_bases = float(o["xbase"]), float(o["ybase"])
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.mirror = getattr(self, "_mirror", (False, False))
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)
@@ -4209,7 +4330,7 @@ class Panel:
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
                 out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
-                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)),
+                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("stroke_width", p.options.get("thickness", 1.5))),
                     (' stroke-dasharray="%s"' % dash + (' stroke-dashoffset="%s"' % _fmt(p.options["dash_offset"])
                                                         if p.options.get("dash_offset") else "")) if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
@@ -4227,7 +4348,7 @@ class Panel:
                     ec, fc = _without_alpha(ec), _without_alpha(fc)
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
-                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
+                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("stroke_width", p.options.get("thickness", 1))))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")
                      + _dash_attrs(p.options, p.options.get("dash") or DASHES.get(p.options.get("linestyle"))
                                    if p.kind == "polygon" else None)) if ec else ""))

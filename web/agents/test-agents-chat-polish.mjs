@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -124,7 +125,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const maybe = (expr, ms) => until(expr, ms).then(() => true, () => false);
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
   /** A fresh page: chats cleared, then `threads` (a chats' record, the old single key the store merges in) if given.
@@ -594,8 +595,14 @@ try {
   await send("Page.navigate", { url: `${origin}/agents/?ui=next&chat=nb2` });
   await sleep(300);
   await until(`!!document.querySelector('#artifacts .runb')`, 60000);
+  // (the running mark is a dot on the icon: neither the tab nor the notebook under it moves as a cell starts)
+  const boxes = () => ev(`[...document.querySelectorAll("#artifacts .tab-wrap, #artifacts .tab, #artifacts .sbnb .cell")].map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width].map((n) => Math.round(n * 10) / 10).join(); }).join(" ")`);
+  const idle = await boxes();
   await click("#artifacts .runb");
   await until(`/· running/.test(document.querySelector('#artifacts .tab.on')?.textContent ?? '')`, 120000);
+  await sleep(300);
+  const busy = await boxes(), dot = await ev(`(() => { const s = getComputedStyle(document.querySelector("#artifacts .tab.on .tab-ic.runs"), "::after"); return s.width + " " + s.position; })()`);
+  ok("RUN-same-size", idle && idle === busy && dot === "7px absolute", "a cell starts: a dot on the tab's icon says so, and nothing changes its size or place", { idle, busy, dot });
   const cloneIt = async () => {
     await click("#threads .thread.on + .thread-more");
     await until(`!!document.querySelector('.tmenu')`, 3000);

@@ -1,9 +1,6 @@
-# Sage's numbers in numpy arrays and operators: Sage's numpy reads a Rational
-# (1/2 in Sage mode) as the 0-d array its __array_interface__ makes, int64 for
-# an integer an int64 holds, else float64 (an object past int64), in array
-# creation and in an ndarray's operators; an Integer and an RR element as
-# numbers too; a plain fractions.Fraction or decimal.Decimal stays an object,
-# as in NumPy.
+# A Sage number, in an array or as an operand, stands for a NumPy array of no dimensions with a dtype of its own:
+# int64 for an integer that fits (a Rational of denominator 1 too), float64 for a fraction or a real of at most 53
+# bits, object for any larger integer or more precise real. A plain Fraction or Decimal has none and stays an object.
 import numpy as np
 from fractions import Fraction
 from decimal import Decimal
