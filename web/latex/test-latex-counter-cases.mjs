@@ -555,6 +555,9 @@ const EXACT = [
   ["{article}\\newcounter{n}[equation]", "\\begin{eqnarray*}a&=&b\\setcounter{n}{4}\\\\c&=&d_{\\the\\numexpr\\value{n}*10\\relax}\\end{eqnarray*}N\\the\\numexpr\\value{n}*10\\relax", "ac=b=d40N40"],
   ["{article}\\newcounter{n}[equation]", "\\begin{eqnarray}a&=&b\\setcounter{n}{4}\\\\c&=&d_{\\the\\numexpr\\value{n}*10\\relax}\\setcounter{n}{5}\\end{eqnarray}N\\the\\numexpr\\value{n}*10\\relax", "ac=b=d0(1)(2)N0"],
   ["{article}\\newcounter{n}[equation]", "\\begin{eqnarray}a&=&b\\nonumber\\\\c&=&d\\nonumber\\end{eqnarray}I\\the\\numexpr\\value{equation}*10\\relax", "ac=b=dI0"],
+  ["{article}\\usepackage{amsmath,hyperref}", "\\section{S}\\subsection{T}\\begin{eqnarray*}a\\end{eqnarray*}\\label{k}R\\ref{k}\\autoref{k}", "1S1.1TaR1.1subsection1.1"],
+  ["{article}\\usepackage{amsmath,hyperref}", "\\section{S}\\subsection{T}\\begin{equation}x\\end{equation}\\begin{eqnarray*}a\\end{eqnarray*}\\label{k}R\\ref{k}\\autoref{k}", "1S1.1Tx(1)aR1.1Equation1.1"],
+  ["{article}\\usepackage{amsmath,hyperref}", "\\section{S}\\subsection{T}\\begin{eqnarray}a\\nonumber\\end{eqnarray}\\label{k}R\\ref{k}\\autoref{k}", "1S1.1TaR1.1Equation1.1"],
 ];
 
 // (what is half typed: the rest of the document stays, as LaTeX's own error leaves it)

@@ -805,7 +805,7 @@ class Renderer {
             const no = nm === "notag" || nm === "nonumber";
             if (row && (nm === "tag" || (no && !(row.own && nm === "nonumber" && !this.amsEq)))) { if (row.own && !row.nonum && !row.tag) this.ctr.equation--; row[no ? "nonum" : "tag"] = true; }
             // (a \tag{..}'s text is read once the row has been: rowStr)
-            if (row && nm === "tag" && !row.text) { const [st, j0] = this.star(nodes, i), [a, j] = this.arg(nodes, j0); if (nodes[j]?.t === "g") { row.text = a; s += "\\tag" + (st ? "*" : "") + "{\ue020}"; i = j; break; } }
+            if (row && nm === "tag" && !row.text) { const [st, j0] = this.star(nodes, i), [a, j] = this.arg(nodes, j0); if (nodes[j]?.t === "g") { row.text = a; s += "\\tag " + (st ? "*" : "") + "{\ue020}"; i = j; break; } }
             if (no) break;
             if (/^(arabic|[aA]lph|[rR]oman)$/.test(nm)) { const [a, j] = this.arg(nodes, i), v = this.mathCtr(nm, this.str(a)); if (v !== null) { s += v; i = j; break; } }
             if (nm === "par") break;
@@ -1688,7 +1688,8 @@ class Renderer {
       if (er) src = src.replace(/&/, "&").replace(/&([^&]*)&/, "&$1");
       parts.push(src + (num ? "\\tag{" + num + "}" : ""));
     }
-    if (er) this.ctr.equation--;
+    // (no link target of eqnarray*'s: \autoref to a \label after it is what it was before)
+    if (er) { this.ctr.equation--; if (!numbered) this.target = start; }
     const envName = base === "gather" ? "gather*" : base === "alignat" ? "align*" : base === "flalign" ? "align*" : "align*";
     let body = parts.join("\\\\");
     if (base === "alignat") body = body.replace(/^\s*\{[^}]*\}/, "");
