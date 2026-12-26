@@ -390,9 +390,9 @@ try {
     await sleep(650); await press("Edit", mine); await type(T1, own);
     await ev(`(document.querySelector(${JSON.stringify(mine + " .whom")}).open = true)`); await seen(`!!document.querySelector(${JSON.stringify(mine + " .whom input")})`, 5000);
     const ticked = await ev(`(() => { const l = [...document.querySelectorAll(${JSON.stringify(mine + " .whom label")})].find((x) => x.textContent.trim() === "@docs"); l?.querySelector("input").click(); return !!l; })()`);
-    await unheard(theirs); await press("Save", mine); const said = await has(mine, /Not saved: it was changed elsewhere/, 5000) && await has(mine, /Keep theirs/, 5000), then = await sum();
+    await unheard(theirs); await press("Save", mine); const said = await has(mine, /Not saved: it was changed elsewhere/, 5000) && await has(mine, /Keep theirs/, 5000), then = await sum(), stored = await first();
     await sleep(700); await press("Keep mine", mine); const shut = await closed(), x = await first();
-    ok("B-edit-whom-refused", ticked && said && /@docs/.test(then) && shut && x.text === own && x.to?.join() === "docs", "whom it's for, chosen before a Save that's refused: still chosen after it, and saved by Keep mine", [ticked, said, then, shut, x]);
+    ok("B-edit-whom-refused", ticked && said && /@docs/.test(then) && stored.text === theirs && !stored.to?.length && shut && x.text === own && x.to?.join() === "docs", "whom it's for, chosen before a Save that's refused: nothing of it saved then, still chosen after it, and saved by Keep mine", [ticked, said, then, stored, shut, x]);
     await verb(c1, "board.edit", { post, to: [], until: null }); await seen(`!/@docs|ended: its date/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
   // (a Save that failed, then one that worked before the thread was read again after the first: only the second counts)
   { const own = "Mine, at the second try."; let go, n = 0; const slow = new Promise((r) => (go = r));
