@@ -1,4 +1,8 @@
 {
+ "lib/_sage_rpoly.py :: PolynomialInexact.__call__ :: raise TypeError(\"unsupported mix of keyword and positional arguments\") #0": {
+  "class": "none",
+  "owner": "Sage polynomials"
+ },
  "lib/_sage_rpoly.py :: PolynomialInexact.__pow__ :: raise NotImplementedError(\"a power of a polynomial over %r by %r is not available in sagebrush yet\" % (self._ring._base, n)) #0": {
   "class": "coverage",
   "owner": "polynomials over inexact fields",

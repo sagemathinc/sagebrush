@@ -109,7 +109,7 @@ def mfraction_hash(self):
 
 
 def mfraction_reduce(num, den):
-    from _sage_mpoly import _exact_div, _flat_element, _flat_ring, _gcd, _is_poly_ring, _unflat_element
+    from _sage_mpoly import _exact_div, _flat_element, _flat_ring, _gcd, _is_poly_ring, _ring_kind, _unflat_element
     ring = num._ring
     # rewritten from public sources: Sage 10.10 printed answers
     if ring._base is _sa().SR:
@@ -122,7 +122,8 @@ def mfraction_reduce(num, den):
         # (over QQ[t] and the like t is one more variable: (x + 1/t*y)/y is (t*x + y)/(t*y))
         flat = _flat_ring(ring)
         return tuple(_unflat_element(f, ring) for f in mfraction_reduce(_flat_element(num, flat), _flat_element(den, flat)))
-    common = _gcd(num, den)
+    # (a real or complex field: rounded remainders have no gcd, x*y/(2.0*x) stays)
+    common = ring.one() if _ring_kind(ring._base) in ("real", "complex") else _gcd(num, den)
     exact = ring._base is _sa().ZZ
     if not exact and common.is_constant():
         common = ring.one()

@@ -6,11 +6,12 @@
 // edits, then My files' changes; and what it counts as not in Cloud yet.
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
+import { confirmedIndex } from "../../workspace/sync-confirmed";
 import { SyncOwner } from "../../workspace/sync-owner";
 import { letFilesGo } from "./pane";
 import { hosts, workspace } from "./state";
 import { uiNext } from "./ui-flag";
-import { filesBound, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
+import { filesBound, filesLocked, lockedFor, signedInHere, unreadSince } from "../../workspace/signed-in";
 import { endSignInAgain } from "../../workspace/sign-in-again";
 import { accountHash } from "../../sync-protocol/protocol";
 
@@ -32,6 +33,12 @@ const subs = new Set<() => void>();
 
 /** My files' view while it's on here (null: not offered here, the tree shows This browser as before). */
 export const myFilesView = (): MyFilesView | null => view;
+/** What Files calls this browser's files now. */
+export const hereName = () => (view ? "My files" : "This browser");
+/** Why this browser's file `name` can't be shown while its files are closed here. */
+export const whyClosed = (name: string): string => !filesLocked() ? `This browser's storage couldn't be opened, so ${name} can't be shown.`
+  : signedInHere() ? `${name} is in another account's My files. Sign in as that account to open it here. Nothing of it is lost.`
+    : `You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`;
 /** My files itself, once started (the notice's actions). */
 export const myFiles = (): MyFiles | null => mf;
 /** What My files' keys wait for, said at the top of Files (null: nothing). */
@@ -85,8 +92,8 @@ function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), leave: letFilesGo }));
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [{ bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo }));
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { view = v.state === "unavailable" ? null : v; tell(); });
     ui.onChange(tell);

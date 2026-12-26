@@ -104,6 +104,7 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   ok(j(svc.serviceArgs("/h", {}, a.args).args) === j(a.args), "…from either spelling");
   a = svc.serviceArgs("/h", { "--port": ["5000"], "--origin": ["https://c.example"], "--relay": [""] }, before);
   ok(j(a.args) === j(["--dir=/h", "--origin=https://c.example", "--port=5000", "--work=/w", "--name=desk"]) && j(a.kept) === j(["--work=/w", "--name-host=desk"]), "a new value replaces the old (all the old origins too); an empty one drops the option", a);
+  ok(j(svc.serviceArgs("/h", {}, svc.serviceArgs("/h", { "--direct": ["off"] }, []).args).args) === j(["--dir=/h", "--direct=off"]), "direct connections off: still off as it's installed again");
   ok(j(svc.serviceArgs("/h", { "--port": ["1", "2"] }, []).args) === j(["--dir=/h", "--port=2"]), "an option given twice: the last one");
   a = svc.serviceArgs("/h", { "--name-host": ["-x"], "--origin": ["https://Site.example/", "https://site.example:443"] }, []);
   const o = runOptions(a.args);

@@ -27,7 +27,7 @@ import { TRASH, join, parentOf, splitExt, nameOf, within } from "./paths";
 import { noteToken, chainOf, historyActive, indexGeneration } from "../history/tokens";
 import { D11, RW, MAPS, MapSet, mapKey, queueKey, stageOf, under, nkeyOf, entriesOf, recordOf, dropView, FENCE_READ, type ERecord, type Mapping } from "./sync-rewrite";
 import { genKey, genPrefix, idbStore, crecordKey, markerKey, keepOvertaken, keepUnread, ledgerNs, againNs, type CRecord } from "./sync-confirmed";
-import { VIEW_STORES, applyView, viewer, noFolderYet, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
+import { VIEW_STORES, applyView, unplacedKeys, viewer, noFolderYet, noteListed, type FolderViews, type ListedWhy, type Viewer } from "./sync-view";
 import { ReplayHalted, capNow, changedPast, changedSince, notOver, type Lease } from "./sync-pins";
 import { intentRevKey } from "./sync-outbox";
 import type { SyncEntry, SyncOp } from "./sync-reduce";
@@ -108,6 +108,7 @@ export { ReplayHalted };
  * "place"); throwing there aborts it whole */
 export const REPLAY = {
   cut: null as null | ((at: string, m: Marker) => void),
+  /** …before each step, by its phase, and before a failed one is tried "again" */
   before: null as null | ((phase: string, m: Marker) => Promise<void>),
   /** (tests) called with a closure or validation transaction as it begins (before its first request) and as it ends
    * (after its last) */
@@ -733,7 +734,12 @@ async function restart(w: Workspace, ns: string, m: Marker): Promise<Marker> {
   const now = Date.now();
   const pre = beforePublication(m.phase);
   const n: Marker = { ...m, phase: pre ? "pass" : m.phase, pos: pre ? undefined : m.pos, vi: undefined, rev0: undefined, settled: pre ? [] : m.settled, ...(pre ? { closure: undefined, validation: undefined } : {}), failed: undefined, fails: 0, again: undefined, late: undefined, start: now, deadline: now + D11.deadlineMs, ...(pre ? { times: { ...m.times, pause: 0 } } : {}) };
-  await inTx(w.ws, META, "readwrite", async (tx) => { tx.objectStore(META).put(n, markerKey(ns)); });
+  if (REPLAY.before) await REPLAY.before("again", m);
+  // (only one that is still there: another tab may have ended it, or that sync, since it was read)
+  await inTx(w.ws, META, "readwrite", async (tx) => {
+    const meta = tx.objectStore(META);
+    if (((await req(meta.get(markerKey(ns)))) as Marker | undefined)?.rid === m.rid) meta.put(n, markerKey(ns));
+  });
   return n;
 }
 
@@ -1232,5 +1238,19 @@ async function finish(tx: IDBTransaction, ns: string, m: Marker) {
   }
   if (m.late) meta.put({ rid: m.rid, start: m.start, deadline: m.deadline, end: Date.now(), times: m.times }, lateKey(ns));
 }
+
+/** What `ns`'s sync has still to do with a large move, forgotten in `tx` as that sync ends for good here (meta and entries;
+ * with no published plan of it in the entries: every file is whole at one place then).  A marker left would go on where the
+ * sync's leftovers are looked at next (sync-owner.ts applyRead), and delete files that are another sync's by then.  With it
+ * its debts, what couldn't be put at its place or taken away yet (placeAgain), what it kept of the read it was of, and the index's record of a move that isn't published.  The entries' own
+ * record, reserved for it, goes by dropPlan (sync-reset.ts). */
+export async function forgetReplay(tx: IDBTransaction, ns: string): Promise<void> {
+  const meta = tx.objectStore(META), ck = crecordKey(genPrefix(ns, ((await req(meta.get(genKey(ns)))) as number | undefined) ?? 0));
+  const rec = (await req(meta.get(ck))) as CRecord | undefined;
+  if (rec && !rec.published) meta.delete(ck);
+  for (const k of [markerKey(ns), comingKey(ns), debtRange(ns), moreDebtsKey(ns), unplacedKeys(ns)]) meta.delete(k);
+}
+/** Whether the replay pending for `ns` has stopped, so that only a new page tries it again (asked in `meta`'s transaction). */
+export const replayStopped = async (meta: IDBObjectStore, ns: string): Promise<boolean> => ((await req(meta.get(markerKey(ns)))) as Marker | undefined)?.failed !== undefined;
 
 export { ALL as REPLAY_ALL, markerKey };

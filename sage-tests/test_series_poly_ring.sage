@@ -54,7 +54,7 @@ for O1 in (QuadraticField(-1, 'i').ring_of_integers(), ZZ):
 
 # A coefficient O(x^n) above the degree isn't printed, but stays: a later sum shows it.
 for A in (QQ, GF(7)):
-    t = A[['x']].gen(); y = A['x']['y'].gen(); R = A[['x']]['y']; Y = R.gen(); w = O(t^2)
+    S = A[['x']]; t = S.gen(); y = A['x']['y'].gen(); R = S['y']; Y = R.gen(); w = O(t^2)
     for f in (lambda: y + w*y, lambda: R([1, w]) + Y, lambda: R(1)*w + 1, lambda: R(t) - R(t + O(t^3)) + 1, lambda: (Y*(1 + w) - Y).list(), lambda: (w*y).list(), lambda: y*w + y,
               lambda: R([1, w]).degree(), lambda: R([1, w]).list(), lambda: R([1, w]).leading_coefficient(), lambda: R([1, w]).coefficients(), lambda: R([1, w]).dict(), lambda: ZZ(R([1, w]) == 1), lambda: ZZ(R([w]) == 0),
               lambda: ZZ(R([w, w]).is_zero()), lambda: R([w, w]).degree(), lambda: (R([1, w]) - 1).list(), lambda: R([w])*2 + 3, lambda: R([1, w])/2 + Y, lambda: R([1, w])/t + Y, lambda: R([1, w]).reverse(),
@@ -75,3 +75,23 @@ for g in (f, f^2, 2*f, (1 + t)*f, f + 1, (f + 1)*f, t*Y + 1, (t*Y + 1)*f, Y^2 - 
     print(show(lambda: f.gcd(g)), show(lambda: g.gcd(f)), show(lambda: (t*Y + 1).gcd(g)))
 for v in (vector([Y, 1]), vector([Y/(Y + 1), t]), Y, t*Y + 1, 1/f):
     print([show(e) for e in (lambda: v(3), lambda: v(3, 4), lambda: v(3, 4, 5), lambda: v(3, y=4), lambda: v(3, x=0), lambda: v(y=3), lambda: v(y=3, x=0), lambda: v(z=2), lambda: v(y=3, z=2))])
+
+# A discriminant whose derivative is 0.
+for S in (GF(2)[['x']], GF(3)[['x']], LaurentSeriesRing(GF(2), 'x'), GF(2)['x'], GF(3)['x'].fraction_field()):
+    t = S.gen(); Y = S['y'].gen()
+    print([show(lambda: f.discriminant()) for f in (Y^2 + t, Y^3 + t, Y^6 + t, Y^4 + t*Y^2 + 1, t*Y^2 + 1, Y^2 + Y + t)])
+# … over Laurent series one that isn't known to be nonzero is an error, with poles, finite precision and in a high degree too.
+for S in (LaurentSeriesRing(GF(2), 'x'), LaurentSeriesRing(GF(17), 'x')):
+    t = S.gen(); Y = S['y'].gen(); n = 18 if S.characteristic() == 2 else 17
+    print([show(lambda: f.discriminant()) for f in (Y^n + (t + O(t^3)), Y^n + 1/t, Y^n + O(t^3)*Y + t, Y^2 + 1/t, Y^2 + (t + O(t^3)), Y^2 + Y + 1/t)])
+for S in (GF(2)[['x']], LaurentSeriesRing(GF(2), 'x'), QQ[['x']], LaurentSeriesRing(QQ, 'x'), LaurentSeriesRing(ZZ, 'x')):
+    t = S.gen(); R = S['y']
+    print([show(lambda: f.discriminant()) for f in (R(0), R(1), R(t), R(t + O(t^2)))])
+# … and coefficients from a rational function field.
+for S in (PowerSeriesRing(GF(2)['z'].fraction_field(), 'x'), LaurentSeriesRing(GF(2)['z'].fraction_field(), 'x'), PowerSeriesRing(QQ['z'].fraction_field(), 'x')):
+    t = S.gen(); Y = S['y'].gen(); z = S(S.base_ring().gen())
+    print([show(e) for e in (lambda: (Y^2 + t).discriminant(), lambda: (Y^2 + z*Y + t).discriminant(), lambda: (Y^3 + z*Y + t).discriminant(), lambda: (Y^2 + z*t).resultant(Y + t), lambda: (z*Y^2 + t).resultant(Y^2 + z), lambda: (Y/z + t).resultant(Y^2))])
+# … and a resultant and a discriminant of a high degree with coefficients of finite precision.
+for S in (LaurentSeriesRing(GF(7), 'x'),):
+    t = S.gen(); Y = S['y'].gen()
+    print([show(e) for e in (lambda: (Y^17 + (t + O(t^3))).resultant(Y^16 + 1), lambda: (Y^17 + Y + (1 + t + O(t^2))).resultant(Y^17 + t), lambda: (Y^17 + Y + (t + O(t^2))).discriminant())])

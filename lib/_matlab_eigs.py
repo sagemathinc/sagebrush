@@ -252,7 +252,9 @@ def _arnoldi(op, V, H, j0, m, hermitian, inner, off=lambda w: w):
 def _ritz(Hm, hermitian):
     if hermitian:
         T = (Hm + np.conj(Hm.T)) / 2
-        theta, Y = np.linalg.eigh(T)
+        # (from the upper triangle: its reduction starts at the last row and leaves it alone, so Y's last row, which
+        # the residual estimate reads, is right below rounding of 1 too; from the lower one it stays near 1e-17)
+        theta, Y = np.linalg.eigh(T, "U")
         return theta.astype(complex), Y
     # (the projected Hessenberg matrix without balancing, as ARPACK's dneupd solves it, with
     # dlahqr alone)
