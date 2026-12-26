@@ -53,6 +53,7 @@ const PLANTS = [
   ["a sync that begins again knows nothing of what it listed", "this.moved(p, now, sha);", "", 1],
   ["…or of what it listed many at a time", "this.moved(p, null, tokenOf(mark));", "", 1],
   ["one put back as its deletion landed is the volume's, where not all else is listed", "(sure || sent.files[was.mark.at] === null && !was.trashed && was.path === was.mark.at)", "sure", 1],
+  ["one whose contents the record has counts among those listed, as a sync begins again", "if (was === null || base?.files[at] !== undefined)", "if (was === null)", 193022198],
   ["one sent under two names, for it was renamed meanwhile, is listed anew under the other", "if (twin)\n          left.push(", "if (false)\n          left.push(", 78101900],
   ["what is missing where the list and the record don't belong together is taken for deleted", "if (agree || !headSnap)", "if (true)", 1],
   ["…or is left missing", "!redo.has(p) && !missed.has(p) && ", "!redo.has(p) && ", 1],

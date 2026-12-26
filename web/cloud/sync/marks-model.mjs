@@ -201,6 +201,10 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
   // (which browsers only list what they haven't got, and how many entries a folder of the first holds)
   const only = pick(["", "", "b", "ab"]), max = only === "ab" ? pick([0, 3, 4, 5]) : 0;
   const log = [], drops = new Map(), told = new Set(), unsure = new Set(), flying = [];
+  // (a text that two browsers renamed, neither knowing of the other's: each takes it off where the other has it. It is in
+  //  their Trash then)
+  const renames = new Map(), crossed = new Set(); let steps = 0;
+  const renamed = (b, t) => { const l = renames.get(t) ?? []; renames.set(t, l); if (l.some((x) => x.b !== b && x.sent > (b.knew ?? 0))) crossed.add(t); l.push({ b, sent: Infinity }); };
   let quiet = true, texts = 0, clock = 1e12, left = 60, depth = 0, lost = false;
   const base = memClient(CloudError), vid = await VolumeSync.create(base, mockCore, PASS);
   // (in which browsers a text was replaced or deleted, and how often, for it may be in several files: one put back in one
@@ -273,14 +277,14 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
       const d = pick(folders), in_ = files.filter((e) => e.path.startsWith(d + "/"));
       if (chance(0.3)) { await drop(in_); await ws.remove(d); return say("folder deleted", `${d} is deleted, with ${await Promise.all(in_.map(async (e) => `${e.path} (${await textOf(e)})`))}`); }
       const to = "/" + pick(PATHS);
-      if (await tried(() => ws.rename(d, to))) { say("folder renamed", `${d} is renamed ${to}, with ${await Promise.all(in_.map(async (e) => `${e.path} (${await textOf(e)})`))}`); for (const e of in_) { const t = await textOf(e); unsure.add(t); if (await inRecord(b, t, e)) dropped.add(t, name); } }
+      if (await tried(() => ws.rename(d, to))) { say("folder renamed", `${d} is renamed ${to}, with ${await Promise.all(in_.map(async (e) => `${e.path} (${await textOf(e)})`))}`); for (const e of in_) { const t = await textOf(e); unsure.add(t); renamed(b, t); if (await inRecord(b, t, e)) dropped.add(t, name); } }
       return;
     }
     const e = files.length && chance(0.75) ? pick(files) : null;
     if (e && what < 0.72) { await drop([e]); await ws.remove(e.path); return say(e.remote ? "deleted, not here" : "deleted", `${e.path} is deleted (${await textOf(e)})`); }
     if (e && what < 0.85) {
       const to = "/" + pick(PATHS), text = await textOf(e);
-      if (await tried(() => ws.rename(e.path, to))) { say(e.remote ? "renamed, not here" : "renamed", `${e.path} is renamed ${to} (${text})`); unsure.add(text); if (await inRecord(b, text, e)) dropped.add(text, name); }
+      if (await tried(() => ws.rename(e.path, to))) { say(e.remote ? "renamed, not here" : "renamed", `${e.path} is renamed ${to} (${text})`); unsure.add(text); renamed(b, text); if (await inRecord(b, text, e)) dropped.add(text, name); }
       return;
     }
     const text = `text ${++texts} by ${name}`;
@@ -413,7 +417,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
     const back = [...b.back], stale = b.stale, lostBefore = b.lost; b.since = new Set();
     const t = await tab(b), s = await Promise.race([t.sync.sync(), t.closed]);
     // (put back and in the volume; not where a commit of ours that deleted it landed meanwhile)
-    if (s?.state === "idle") { if (s.generation === (await base.head()).generation) for (const x of back) if (!b.since.has(x)) b.back.delete(x); if (b.stale === stale) b.stale = ""; if (b.lost === lostBefore) b.lost = 0; }
+    if (s?.state === "idle") { if (s.generation === (await base.head()).generation) { for (const l of renames.values()) for (const x of l) if (x.b === b && x.sent === Infinity) x.sent = ++steps; b.knew = ++steps; } if (s.generation === (await base.head()).generation) for (const x of back) if (!b.since.has(x)) b.back.delete(x); if (b.stale === stale) b.stale = ""; if (b.lost === lostBefore) b.lost = 0; }
     b.running = false;
     if (s) log.push(`${b.name} synced: ${s.state} ${s.message ?? s.generation}: ${(await b.ws.files()).map((e) => e.path.slice(1) + (e.remote ? "*" : "")).join(" ")}`);
     return s;
@@ -464,7 +468,8 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
     const g = (await sync(b)).generation;
     if (g !== last) return fail(`${b.name} sends something, though nothing changed`);
   }
-  for (const t of told) if (!live.has(t) && !dropped.has(t)) return fail(`"${t}" is gone, and nobody replaced or deleted it`);
+  const trashed = new Set(); for (const b of browsers) for (const e of await b.ws.all()) if (e.trashed || e.path.startsWith("/Trash/")) if (e.kind === "file") trashed.add(await textOf(e));
+  for (const t of told) if (!live.has(t) && !dropped.has(t) && !(crossed.has(t) && trashed.has(t))) return fail(`"${t}" is gone, and nobody replaced or deleted it`);
   if (!lost && !faults && !closes && !lates) for (const t of live) if (dropped.has(t) && !unsure.has(t)) return fail(`"${t}" is back, though it was replaced or deleted`);
   return null;
 }

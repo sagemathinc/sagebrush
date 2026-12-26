@@ -202,7 +202,8 @@ function withMarks(base: Base | null, marks: Iterable<Marked>, moves: Moves, her
   let agree = follows();
   const early: string[] = [];
   if (!agree && moves.size) {
-    for (const [at, { was, now }] of moves) if ((tokens.get(at) ?? null) === now) { if (was === null) tokens.delete(at); else tokens.set(at, was); }
+    // (one whose contents the record itself has isn't among those it sums up)
+    for (const [at, { was, now }] of moves) if ((tokens.get(at) ?? null) === now) { if (was === null || base?.files[at] !== undefined) tokens.delete(at); else tokens.set(at, was); }
     agree = follows();
     if (agree) for (const [at, { was, sent }] of moves) {
       if (!sent || !here?.has(at)) early.push(at);
