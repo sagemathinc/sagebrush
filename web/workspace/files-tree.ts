@@ -81,11 +81,11 @@ let keepTimer = 0;
 function keep() {
   clearTimeout(keepTimer);
   keepTimer = window.setTimeout(() => {
-    // (at most ~150 KB: the oldest listings go first)
+    // (at most ~250 KB: the oldest listings go first)
     let text = JSON.stringify(kept);
-    if (text.length > 150_000) {
+    if (text.length > 250_000) {
       const keys = Object.keys(kept.lists).sort((a, b) => kept.lists[a].at - kept.lists[b].at);
-      while (text.length > 150_000 && keys.length) { delete kept.lists[keys.shift()!]; text = JSON.stringify(kept); }
+      while (text.length > 250_000 && keys.length) { delete kept.lists[keys.shift()!]; text = JSON.stringify(kept); }
     }
     try { localStorage.setItem(KEEP, text); } catch {}
   }, 300);
@@ -329,7 +329,7 @@ async function countFiles(io: PlaceIO, path: string, max = 20000): Promise<numbe
   return n;
 }
 
-type Clip = { cut: boolean; items: { place: string; path: string; kind: string; size: number; id?: string; version?: string; /** taken from a row that was only from before (unsure) */ old?: boolean }[] };
+type Clip = { cut: boolean; items: { place: string; path: string; kind: string; size: number; id?: string; /** its version as it was shown when it was cut, copied or dragged, where the place says */ version?: string }[] };
 type Row = { key: string; place: string; path: string; kind: "place" | "dir" | "file" | "link" | "note" | "trash" | "slot"; depth: number; name: string; size?: number; off: boolean; editing?: Editing; target?: string; action?: { label: string; run: () => void }; pending?: boolean; pendingWhat?: string;
   /** a host's folder in Cloud: its line, and its lock's words */
   status?: string; lock?: string;
@@ -344,7 +344,7 @@ type Row = { key: string; place: string; path: string; kind: "place" | "dir" | "
 /** A name being typed in the tree: a rename, or a new file or folder (`initial`: the name offered, e.g. Untitled.ipynb) */
 type Editing = { kind: "rename" | "file" | "folder"; place: string; dir: string; path?: string; initial?: string; whole?: boolean;
   /** a rename: which file it is (its entry's id when the name was asked for); each asking its own number */
-  id?: string; n?: number;
+  id?: string; was?: Row["kind"]; n?: number;
   /** left by a click elsewhere, not Enter: not asked again */
   left?: boolean };
 /** What "+" makes in a folder: a notebook, a Markdown file, a LaTeX document, a whiteboard, a whitespace, any file
@@ -403,12 +403,12 @@ function dragItems(v: unknown, places: string[]): Clip["items"] | null {
   const out: Clip["items"] = [];
   for (const x of v) {
     if (!x || typeof x !== "object") return null;
-    const { place, path, kind, size, id, old } = x as Record<string, unknown>;
+    const { place, path, kind, size, id, version } = x as Record<string, unknown>;
     if (typeof place !== "string" || !places.includes(place)) return null;
     if (kind !== "file" && kind !== "dir" && kind !== "link") return null;
     if (typeof path !== "string" || !path.startsWith("/") || path === "/" || path.length > 4096 || /[\u0000-\u001f\u007f]/.test(path) || path.split("/").slice(1).some((n) => !n || n === "." || n === "..")) return null;
-    if (id !== undefined && (typeof id !== "string" || id.length > 1000)) return null;
-    out.push({ place, path, kind, ...(id !== undefined ? { id: id as string } : {}), ...(old === true ? { old } : {}), size: typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : 0 });
+    if ([id, version].some((v) => v !== undefined && (typeof v !== "string" || v.length > 1000))) return null;
+    out.push({ place, path, kind, ...(id !== undefined ? { id: id as string } : {}), ...(version !== undefined ? { version: version as string } : {}), size: typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : 0 });
   }
   return out;
 }
@@ -556,7 +556,7 @@ export function createFiles(hooks: TreeHooks) {
       noteCount(key, countOf(key) ?? 0);
       for (const [pk, pn] of pendingNew) if (pn.place === place && pn.dir === path && !pn.what && (has(pn.entry.name) || Date.now() - pn.at > 120_000)) pendingNew.delete(pk);
       for (const [mk, until] of movingAway) { const i = mk.lastIndexOf("/"); if ((mk.slice(0, i) === key || (path === "/" && mk.slice(0, i + 1) === k(place, "/"))) && (Date.now() > until || !has(mk.slice(i + 1)))) movingAway.delete(mk); }
-      if (placeOf(place)?.pl.kind !== "browser") { kept.lists[key] = { at: Date.now(), entries: r.entries.filter((e) => !e.name.startsWith(".")).slice(0, 300).map((e) => ({ name: e.name, kind: e.kind, size: e.size, ...(e.cached === "all" ? { cached: e.cached } : {}), ...(e.pinned ? { pinned: true } : {}) })) }; keep(); }
+      if (placeOf(place)?.pl.kind !== "browser") { kept.lists[key] = { at: Date.now(), entries: r.entries.filter((e) => !e.name.startsWith(".")).slice(0, 300).map((e) => ({ name: e.name, kind: e.kind, size: e.size, ...(e.version !== undefined ? { version: e.version } : {}), ...(e.cached === "all" ? { cached: e.cached } : {}), ...(e.pinned ? { pinned: true } : {}) })) }; keep(); }
     } catch (e) { if (late()) return true; answered.set(key, nth); if (p.io.live()) lists.set(key, { error: errText(e) }); else if (lists.get(key) === "loading") lists.delete(key); drawSoon(); return false; }
     drawSoon();
     return true;
@@ -1224,6 +1224,9 @@ export function createFiles(hooks: TreeHooks) {
       return;
     }
     try {
+      // (while its name was typed: still that one?)
+      const { now, not } = await sure([{ place: ed.place, path: ed.path!, kind: ed.was ?? "file", id: ed.id }]);
+      if (!now.length) { nothingDone(not); return draw(); }
       if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
       let id: string | undefined;
       await renamed(ed.place, ed.path!, to, ed.id, since, async () => { id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id); }, () => load(ed.place, ed.dir, name));
@@ -1257,36 +1260,58 @@ export function createFiles(hooks: TreeHooks) {
   /** Whether what's at `path` is only what was there before: its folder's list is on its way (the page just loaded, or its
    *  place just back), and it may be another thing by now (a folder of that name). */
   const unsure = (place: string, path: string) => { const key = k(place, parentOf(path)), l = lists.get(key); return !!placeOf(place)?.io.live() && !pendingNew.has(k(place, path)) && (older.has(key) || !(l && typeof l === "object")); };
-  /** by its id, or its version, where both were told */
-  const sameEntry = (was: { id?: string; version?: string }, now: Entry) =>
-    was.id !== undefined && now.id !== undefined ? was.id === now.id : was.version === undefined || now.version === undefined || was.version === now.version;
-  /** Before a file or folder is deleted, renamed or moved: each as its folder's list has it now, that list waited for. Null:
-   *  one of them isn't there, or is another thing, or it can't be told: said, and nothing is to be done. */
-  async function sure<T extends { place: string; path: string; kind: string; id?: string; version?: string; old?: boolean; entry?: Entry }>(l: T[]): Promise<{ it: T; e?: Entry }[] | null> {
-    const first = l.filter((x) => unsure(x.place, x.path)), asks = l.filter((x) => x.old || first.includes(x)), out: { it: T; e?: Entry }[] = [];
-    const slow = setTimeout(() => hooks.toast("Reading what's there now…", { ms: 3000 }), 700);
-    try { await Promise.all([...new Set(first.map((x) => k(x.place, parentOf(x.path))))].map((d) => { const [pl, pa] = d.split("\u0000"); return Promise.race([load(pl, pa), new Promise((r) => setTimeout(r, 15_000))]); })); } finally { clearTimeout(slow); }
-    for (const it of l) {
-      if (!asks.includes(it)) { out.push({ it }); continue; }
-      const li = lists.get(k(it.place, parentOf(it.path))), e = li && typeof li === "object" && "entries" in li ? li.entries.find((x) => x.name === baseOf(it.path)) : undefined;
-      const why = unsure(it.place, it.path) || !e && !!li && typeof li === "object" && ("error" in li || li.paged) ? "its folder couldn't be read in time" : !e ? "it isn't there any more" : e.kind !== it.kind ? (e.kind === "dir" ? "it's a folder now" : "it's another thing now") : !sameEntry(it.entry ?? it, e) ? "it has changed since it was last read" : "";
-      if (why) { hooks.toast(`${baseOf(it.path)}: ${why}. Nothing was done.`, { ms: 6000 }); draw(); return null; }
-      out.push({ it, e });
-    }
-    return out;
+  const UNREAD = "its folder couldn't be read in time";
+  /** What the person pointed at, as it was shown then (a menu opened, a drag begun, a file cut: Row and Clip's items) */
+  type Pointed = { place: string; path: string; kind: string; id?: string; version?: string; entry?: Entry };
+  /** The entry at `path` by its folder's list now; undefined: there is none; null: that can't be told. */
+  function entryNow(place: string, path: string): Entry | undefined | null {
+    const l = lists.get(k(place, parentOf(path))), name = baseOf(path);
+    if (unsure(place, path)) return null;
+    if (!l || typeof l !== "object") return undefined;
+    if (!("entries" in l)) return null;
+    const e = l.entries.find((x) => x.name === name);
+    if (e) return e;
+    // (not all of it is here: a very long list cut short, or one read by pages)
+    return l.truncated || l.paged ? null : undefined;
   }
-  /** Rows as they are now (sure); at once where that's known. */
-  const sureRows = async (rs: Row[]) => (await sure(rs))?.map(({ it, e }) => (e ? { ...it, entry: e, size: e.size } : it)) ?? null;
-  const anyUnsure = (l: { place: string; path: string }[]) => l.some((x) => unsure(x.place, x.path));
+  /** Just before anything is deleted, renamed or moved: each of `l` against its folder's list now (waited for, if it's on
+   *  its way). `now`: those that are still what was pointed at, with their entries; `not`: the others, each with why. What
+   *  is another by now (its kind; its id, else its version, where both were told) is never touched. */
+  async function sure<T extends Pointed>(l: T[]): Promise<{ now: { it: T; e?: Entry }[]; not: Map<T, string> }> {
+    const now: { it: T; e?: Entry }[] = [], not = new Map<T, string>(), wait = l.filter((x) => unsure(x.place, x.path));
+    if (wait.length) {
+      const slow = setTimeout(() => hooks.toast("Reading what's there now…", { ms: 3000 }), 700);
+      try { await Promise.all([...new Set(wait.map((x) => k(x.place, parentOf(x.path))))].map((d) => { const [pl, pa] = d.split("\u0000"); return Promise.race([load(pl, pa), new Promise((r) => setTimeout(r, 15_000))]); })); } finally { clearTimeout(slow); }
+    }
+    for (const it of l) {
+      const was = it.entry ?? it, e = entryNow(it.place, it.path);
+      // (just made here: in no list yet)
+      if (!e && pendingNew.has(k(it.place, it.path))) { now.push({ it }); continue; }
+      const why = e === null ? UNREAD : !e ? "it isn't there any more" : e.kind !== it.kind ? (e.kind === "dir" ? "it's a folder now" : "it's another thing now")
+        : (was.id !== undefined && e.id !== undefined ? was.id !== e.id : was.version !== undefined && e.version !== undefined && was.version !== e.version) ? "it has changed since it was last read" : "";
+      if (why) not.set(it, why); else now.push({ it, e: e! });
+    }
+    if (not.size) draw();
+    return { now, not };
+  }
+  /** What was left alone, and why, to be said */
+  const whyNot = (not: Map<Pointed, string>) => { const l = [...not].map(([x, why]) => `${baseOf(x.path)}: ${why}`); return `${l.slice(0, 3).join("; ")}${l.length > 3 ? `; and ${l.length - 3} more` : ""}`; };
+  const nothingDone = (not: Map<Pointed, string>) => { if (not.size) hooks.toast(`${whyNot(not)}. Nothing was done.`, { ms: 6000 }); };
   async function rename(r: Row) {
     if (!writable(r.place)) return;
-    if (anyUnsure([r])) { const now = await sureRows([r]); if (!now || focusKey !== r.key) return; r = now[0]; }
-    ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: r.entry?.id });
+    // (by what it is, here and as the name is given: what's written in it (a log, a folder an agent works in) makes it no
+    //  other, and a new name takes nothing from it)
+    const waits = unsure(r.place, r.path), { now, not } = await sure([{ place: r.place, path: r.path, kind: r.kind, id: r.entry?.id }]);
+    if (!now.length) return nothingDone(not);
+    if (waits && focusKey !== r.key) return;
+    ask({ kind: "rename", place: r.place, dir: parentOf(r.path), path: r.path, id: (now[0].e ?? r.entry)?.id, was: r.kind });
   }
   async function trashRows(rs: Row[]) {
     rs = topsOf(rs.filter(settledItem));
     if (!rs.length || rs.some((r) => !writable(r.place))) return;
-    if (anyUnsure(rs)) { const now = (await sureRows(rs))?.filter((r) => !movingAway.has(r.key)); if (!now?.length) return; rs = now; }
+    const { now, not } = await sure(rs);
+    rs = now.map(({ it, e }) => (e ? { ...it, entry: e, size: e.size } : it)).filter((r) => !((movingAway.get(r.key) ?? 0) > Date.now()));
+    if (!rs.length) return nothingDone(not);
     const ios = rs.map((r) => writable(r.place));
     if (ios.some((io) => !io)) return;
     const dirs = new Set(rs.map((r) => k(r.place, parentOf(r.path))));
@@ -1308,7 +1333,7 @@ export function createFiles(hooks: TreeHooks) {
       for (const r of rs) movingAway.delete(r.key);
       draw(); relistAll();
     };
-    hooks.toast(`${rs.length === 1 ? rs[0].name : `${rs.length} items`} moved to ${where} Trash`, {
+    hooks.toast(`${rs.length === 1 ? rs[0].name : `${rs.length} items`} moved to ${where} Trash${not.size ? `. Not deleted: ${whyNot(not)}` : ""}`, {
       ms: 8000,
       undo: async () => {
         undone = true;
@@ -1333,9 +1358,11 @@ export function createFiles(hooks: TreeHooks) {
     hooks.toast(`${cut ? "Cut" : "Copied"} ${rs.length === 1 ? rs[0].name : `${rs.length} items`}: paste it into a folder (Ctrl+V)`, { ms: 2500 });
     draw();
   }
-  const itemOf = (r: Row): Clip["items"][number] => ({ place: r.place, path: r.path, kind: r.kind, size: r.size ?? 0, ...(r.entry?.id !== undefined ? { id: r.entry.id } : {}), ...(r.entry?.version !== undefined ? { version: r.entry.version } : {}), ...(unsure(r.place, r.path) ? { old: true } : {}) });
+  const itemOf = (r: Row): Clip["items"][number] => ({ place: r.place, path: r.path, kind: r.kind, size: r.size ?? 0, ...(r.entry?.id !== undefined ? { id: r.entry.id } : {}), ...(r.entry?.version !== undefined ? { version: r.entry.version } : {}) });
   /** what was cut, while it's being moved */
   let pasting: Clip | null = null;
+  /** of what was cut: what's another thing by now, or gone (it isn't cut any more) */
+  const others = new WeakSet<Clip["items"][number]>();
   async function paste(target: Row) {
     if (!clip) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
     const c = clip;
@@ -1344,7 +1371,7 @@ export function createFiles(hooks: TreeHooks) {
     const went: Clip["items"] = [];
     await transfer(c.items, target, c.cut, went).finally(() => { if (pasting === c) pasting = null; });
     // (a move: what went isn't cut any more; what didn't (it failed, or was cancelled) still is)
-    if (c.cut && clip === c) { const left = c.items.filter((x) => !went.includes(x)); clip = left.length ? { cut: true, items: left } : null; draw(); }
+    if (c.cut && clip === c) { const left = c.items.filter((x) => !went.includes(x) && !others.has(x)); clip = left.length ? { cut: true, items: left } : null; draw(); }
   }
   /** Files and folders into the folder `target` means: moved (`cut`: within a place, its own rename; across places, a
    *  copy, then the original to its place's Trash once the copy is whole), or copied. The toast says what was done.
@@ -1357,7 +1384,15 @@ export function createFiles(hooks: TreeHooks) {
     if (cut && items.some((it) => !writable(it.place))) return;
     // (every place it comes from there now, before anything is shown on its way)
     if (items.some((it) => !live(it.place))) return;
-    if (cut && items.some((it) => it.old || unsure(it.place, it.path))) { const now = await sure(items); if (!now) return; for (const { it, e } of now) if (e) Object.assign(it, { size: e.size, ...(e.id !== undefined ? { id: e.id } : {}) }); }
+    let stays = "";
+    if (cut) {
+      const { now, not } = await sure(items);
+      for (const [it, why] of not) if (why !== UNREAD) others.add(it);
+      if (!now.length) return nothingDone(not);
+      if (not.size) stays = `. Not moved: ${whyNot(not)}`;
+      for (const { it, e } of now) if (e) Object.assign(it, { size: e.size, ...(e.id !== undefined ? { id: e.id } : {}) });
+      items = now.map((x) => x.it);
+    }
     let files = 0, folders = 0, bytes = 0, missing = 0, left = "", boards = 0;
     /** the folder being copied now: a copy that stops leaves what it made of it */
     let making: Clip["items"][number] | null = null;
@@ -1443,7 +1478,7 @@ export function createFiles(hooks: TreeHooks) {
         void load(it.place, parentOf(it.path));
       }
       const what = [files && `${files.toLocaleString("en")} file${files === 1 ? "" : "s"}`, folders && !files && `${folders} folder${folders === 1 ? "" : "s"}`].filter(Boolean).join(", ") || "nothing";
-      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${boards ? `. ${boards === 1 ? "The whiteboard" : "Whiteboards"} can only be looked at there, not drawn on` : ""}`, { ms: missing || boards ? 8000 : 4000, near: true });
+      hooks.toast(`${cut ? "Moved" : "Copied"} ${what}${bytes ? `, ${sizeText(bytes)}` : ""}, ${[...from].map(labelOf).join(", ")} → ${labelOf(target.place)}${missing ? `; without ${missing === 1 ? "a picture" : `${missing} pictures`} that can't be read here` : ""}${boards ? `. ${boards === 1 ? "The whiteboard" : "Whiteboards"} can only be looked at there, not drawn on` : ""}${stays}`, { ms: missing || boards || stays ? 8000 : 4000, near: true });
       unshow(false);
     } catch (e) {
       unshow(true);
@@ -1455,7 +1490,7 @@ export function createFiles(hooks: TreeHooks) {
       if (tr.cancelled && /cancelled/.test(errText(e)) && items.length > 1) hooks.toast(`Cancelled: ${went.length.toLocaleString("en")} of ${items.length.toLocaleString("en")} items ${cut ? "moved" : "copied"} (they stay)${part ? `; ${part}` : ""}`, { ms: 6000, near: true });
       else if (tr.cancelled && /cancelled/.test(errText(e)) && cut) hooks.toast(`Cancelled: ${baseOf(items[0].path)} stays where it was${part ? `; ${part}` : ""}`, { ms: 6000, near: true });
       else if (tr.cancelled && /cancelled/.test(errText(e))) hooks.toast(`Cancelled: ${tr.done.toLocaleString("en")} of ${tr.total.toLocaleString("en")} files copied (they stay)`, { ms: 6000, near: true });
-      else hooks.toast(`${cut ? "Not moved" : "Not copied"}: ${errText(e)}${rest ? ` (${rest})` : ""}`, { ms: 8000 });
+      else hooks.toast(`${cut ? "Not moved" : "Not copied"}: ${errText(e)}${rest ? ` (${rest})` : ""}${stays}`, { ms: 8000 });
     }
     finally { endTransfer(tr); }
     open.add(target.kind === "file" || target.kind === "link" || dir !== target.path ? k(target.place, dir) : target.key); saveOpen();
