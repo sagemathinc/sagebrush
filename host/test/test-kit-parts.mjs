@@ -38,8 +38,9 @@ const [good, bad, threw, left, empty, unread, twice, none, hung, deaf, many, cod
   suite(`if (!process.argv[1] || Number(process.env.SEEN)) await part("a", () => { ok(true, "x"); }); else { process.env.SEEN = "0"; await part(String(process.pid), () => { ok(true, "x"); }); }`),
   suite(`await part("a", () => { ok(true, "x"); }); await part("a", () => { ok(true, "y"); });`),
   suite(`ok(true, "one"); ok(true, "two");`),
-  suite(`await part("a", async () => { ok(true, "fine"); await sleep(60_000); }); await part("b", () => { ok(true, "other"); });`, ", limitMs: 1500"),
-  suite(`await part("a", async () => { process.removeAllListeners("SIGTERM"); process.on("SIGTERM", () => {}); ok(true, "fine"); while (true) await sleep(50); });`, ", limitMs: 1500"),
+  // (the limit is long enough for a part that's well to end within it on a busy machine)
+  suite(`await part("a", async () => { ok(true, "fine"); await sleep(60_000); }); await part("b", () => { ok(true, "other"); });`, ", limitMs: 10_000"),
+  suite(`await part("a", async () => { process.removeAllListeners("SIGTERM"); process.on("SIGTERM", () => {}); ok(true, "fine"); while (true) await sleep(50); });`, ", limitMs: 10_000"),
   // (each says when it begins and ends; the first wait until as many run as may, then a while for one too many)
   suite(`const now = () => readFileSync(NOTES, "utf8").trim().split("\\n");
     for (let n = 1; n <= 7; n++) await part("p" + n, async () => { appendFileSync(NOTES, "+\\n"); if (n <= 3) { await until(() => now().filter((x) => x === "+").length >= 3, 20_000); await sleep(1000); } ok(true, "row"); appendFileSync(NOTES, "-\\n"); });`),
@@ -60,8 +61,8 @@ ok(good.notes.join() === "made", "what the parts share: made once", good.notes);
 ok(bad.code === 1 && bad.last === "s: 1 of 3 FAILED" && /FAIL wrong {2}\{"why":1\}/.test(bad.out), "a part with a failing row: the suite fails", bad);
 ok(threw.code === 1 && threw.last === "s: 1 of 2 FAILED" && /oh no/.test(threw.out), "a part that throws: the suite fails, saying what", threw);
 ok(left.code === 1 && /FAIL the part "a" didn't run to its end \(0\)/.test(left.out), "a part that ends before its end, with exit 0: the suite fails", left);
-ok(hung.code === 1 && /FAIL the part "a" didn't run to its end \(stopped after 1\.5 s\)/.test(hung.out) && /ok {3}fine/.test(hung.out) && /ok {3}other/.test(hung.out), "a part that hangs: stopped at its limit, the suite fails, the others are said", hung);
-ok(deaf.code === 1 && /FAIL the part "a" didn't run to its end \(stopped after 1\.5 s\)/.test(deaf.out), "…also one that won't end when asked", deaf);
+ok(hung.code === 1 && /FAIL the part "a" didn't run to its end \(stopped after 10 s\)/.test(hung.out) && /ok {3}fine/.test(hung.out) && /ok {3}other/.test(hung.out), "a part that hangs: stopped at its limit, the suite fails, the others are said", hung);
+ok(deaf.code === 1 && /FAIL the part "a" didn't run to its end \(stopped after 10 s\)/.test(deaf.out), "…also one that won't end when asked", deaf);
 ok(empty.code === 1 && /FAIL the part "a" didn't run to its end/.test(empty.out), "a part with no row: the suite fails", empty);
 ok(unread.code === 1 && /FAIL no part named "\d+" was reached/.test(unread.out), "a part its own process never reaches: the suite fails", unread);
 ok(twice.code !== 0 && /two parts named "a"/.test(twice.out), "two parts of one name: refused", twice);
@@ -96,7 +97,7 @@ const blocked = `await part("a", async () => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
 });`;
 await Promise.all([["its limit", null, 1], ["its suite cancelled (SIGTERM)", "SIGTERM", 143], ["its suite cancelled (SIGINT)", "SIGINT", 130]].map(async ([what, sig, want]) => {
-  const s = start(blocked, sig ? "" : ", limitMs: 4000");
+  const s = start(blocked, sig ? "" : ", limitMs: 10_000");
   await until(() => notes(s).length === 4, 15_000);
   const pids = notes(s).map(Number), ran = pids.length === 4 && pids.every(alive), had = readdirSync(s.tmp).length;
   if (sig) s.p.kill(sig);
