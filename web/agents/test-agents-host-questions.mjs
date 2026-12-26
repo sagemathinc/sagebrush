@@ -259,6 +259,9 @@ try {
   ok("HQ-where", await seen(marked, 3000), "\"Show where it asked\" brings the log to that turn", await looks());
   // (a turn that runs is drawn anew every second or so: the first time, unless that was after the two seconds a mark lasts)
   ok("HQ-where-stays", await until(`!!window.__anew`, 8000) && await ev(`window.__anew.ms >= 2000 || window.__anew.marked`), "\u2026and it stays marked as that turn is drawn anew", await ev(`window.__anew`));
+  // (what an earlier mark had left of its two seconds doesn't shorten the next one)
+  const left = await ev(`(() => { const t = document.querySelector("#log .turn.ask-here") ?? [...document.querySelectorAll("#log .turn")].at(-1); t.style.animationDelay = "-1500ms"; document.querySelector("#ask-drawer .ask-where").click(); return document.querySelector("#log .turn.ask-here")?.getAnimations().map((a) => a.effect.getTiming().delay); })()`);
+  ok("HQ-where-again", left?.length === 1 && left[0] === 0, "…and asked again, it's marked for the full two seconds", left);
   // (the same in the Turns view)
   const viewed = (name) => ev(`(document.querySelector('.top [data-view="${name}"]').click(), true)`);
   await sleep(1700);

@@ -286,7 +286,7 @@ function where(turn: string) {
   if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
   letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
-  n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
+  n.classList.remove("ask-here"); n.style.animationDelay = ""; void n.offsetWidth; n.classList.add("ask-here");
   shown = { turn, at: performance.now() };
 }
 /** (the turn marked last: one that runs is drawn anew meanwhile, and stays marked for as long as it would have been) */
