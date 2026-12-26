@@ -93,11 +93,6 @@ class _AlgebraicWire(str):
 
 
 def _atom_s(value):
-    t = value._symbolic_()
-    if t is not None:
-        t = _to_s(t)
-        if t[0] == "z":  # (a number with I: the exact number; AA(2) stays algebraic)
-            return t
     name = "@aa:%x:" % id(value)
     key = "F%d:%s1{n1/1;}" % (len(name), name)
     return _AlgebraicWire(key, {key: value})

@@ -98,9 +98,10 @@ def _split_term(factors):
 
 
 def _function_argument(t):
-    """Expose exact rational coefficients only for symbolic function evaluation."""
+    """Expose exact coefficients, rational or with I, only for symbolic function evaluation."""
     if isinstance(t, _AlgebraicWire):
-        rules = [v for k, a in t.atoms.items() if a._is_rational() for v in (k, _to_s(a._q()))]
+        images = ((k, a._symbolic_()) for k, a in t.atoms.items())
+        rules = [v for k, e in images if e is not None for v in (k, _to_s(e))]
         if rules:
             return _with_atoms(_engine("subs", t, *rules)[0], t.atoms)
     return t
