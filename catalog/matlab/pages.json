@@ -1,0 +1,211 @@
+[
+  {
+    "name": "pageeig",
+    "kind": "function",
+    "signature": "D = pageeig(X)\n[V, D, W] = pageeig(X, balanceOption, outputForm)",
+    "summary": "The eigenvalues and eigenvectors of each page of an array.",
+    "doc": "Each page X(:,:,k) is taken by itself. V has the right and W the left eigenvectors of each page. balanceOption is \"balance\" or \"nobalance\", outputForm \"vector\" (one output's default) or \"matrix\" (the default of two and three).",
+    "examples": [
+      {
+        "code": "pageeig(cat(3, [2 1; 1 2], diag([5 7])))",
+        "expected": "\nans(:,:,1) =\n\n    1.0000\n    3.0000\n\n\nans(:,:,2) =\n\n     5\n     7\n\n"
+      }
+    ],
+    "differs": [
+      "Complex pages are refused, as eig refuses them.",
+      "With several outputs a page with an Inf or NaN is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "eig",
+      "pagesvd",
+      "pagemtimes"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagesvd",
+    "kind": "function",
+    "signature": "S = pagesvd(X)\n[U, S, V] = pagesvd(X, \"econ\", outputForm)",
+    "summary": "The singular value decomposition of each page of an array.",
+    "doc": "Each page X(:,:,k) is taken by itself. outputForm is \"vector\" (one output's default) or \"matrix\" (the default of three). \"econ\" leaves out the columns of U or V beyond the smaller dimension.",
+    "examples": [
+      {
+        "code": "pagesvd(cat(3, diag([3 5]), diag([2 1])))",
+        "expected": "\nans(:,:,1) =\n\n     5\n     3\n\n\nans(:,:,2) =\n\n     2\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "svd",
+      "pagenorm",
+      "pageeig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagenorm",
+    "kind": "function",
+    "signature": "N = pagenorm(X)\nN = pagenorm(X, p)\nN = pagenorm(X, \"fro\")",
+    "summary": "The norm of each page of an array.",
+    "doc": "N is 1-by-1 by X's page dimensions. p is 1, 2 (the default) or Inf for matrices, and any positive number for pages that are vectors. The norm of a page with a NaN is NaN.",
+    "examples": [
+      {
+        "code": "pagenorm(cat(3, [3 4], [5 12]))",
+        "expected": "\nans(:,:,1) =\n\n     5\n\n\nans(:,:,2) =\n\n    13\n\n"
+      },
+      {
+        "code": "pagenorm(cat(3, [1 2; 3 4], eye(2)), Inf)",
+        "expected": "\nans(:,:,1) =\n\n     7\n\n\nans(:,:,2) =\n\n     1\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "norm",
+      "vecnorm",
+      "pagesvd"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pageinv",
+    "kind": "function",
+    "signature": "Y = pageinv(X)\n[Y, RC] = pageinv(X)",
+    "summary": "The inverse of each page of an array.",
+    "doc": "RC has the estimated reciprocal condition number of each page. There is no warning for a page that is singular or nearly so: compare RC with eps.",
+    "examples": [
+      {
+        "code": "pageinv(cat(3, [2 0; 0 4], [1 1; 0 1]))",
+        "expected": "\nans(:,:,1) =\n\n    0.5000         0\n         0    0.2500\n\n\nans(:,:,2) =\n\n     1    -1\n     0     1\n\n"
+      }
+    ],
+    "differs": [
+      "Pages with an Inf or NaN are refused, as inv refuses them."
+    ],
+    "status": "partial",
+    "see_also": [
+      "inv",
+      "rcond",
+      "pagepinv",
+      "pagemldivide"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagepinv",
+    "kind": "function",
+    "signature": "B = pagepinv(A)\nB = pagepinv(A, tol)",
+    "summary": "The Moore-Penrose pseudoinverse of each page of an array.",
+    "doc": "Singular values up to tol count as 0. tol is a scalar, or has a value for each page, of size [1 1 size(A, 3:ndims(A))]; by default it is max(size(A, [1 2]))*eps(pagenorm(A)).",
+    "examples": [
+      {
+        "code": "pagepinv(cat(3, diag([2 0]), diag([4 5])))",
+        "expected": "\nans(:,:,1) =\n\n    0.5000         0\n         0         0\n\n\nans(:,:,2) =\n\n    0.2500         0\n         0    0.2000\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "pinv",
+      "pageinv",
+      "pagelsqminnorm"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagemldivide",
+    "kind": "function",
+    "signature": "X = pagemldivide(A, B)\nX = pagemldivide(A, transpA, B)\n[X, rcondA] = pagemldivide(...)",
+    "summary": "The solution of A*X = B for each page of A and B.",
+    "doc": "transpA is \"none\", \"transpose\" or \"ctranspose\", applied to each page of A. A dimension of length 1 after the first two is repeated. rcondA has the estimated reciprocal condition number of each page of A. There is no warning for a singular page.",
+    "examples": [
+      {
+        "code": "pagemldivide(cat(3, [2 0; 0 4], [1 1; 0 1]), [2; 4])",
+        "expected": "\nans(:,:,1) =\n\n     1\n     1\n\n\nans(:,:,2) =\n\n    -2\n     4\n\n"
+      }
+    ],
+    "differs": [
+      "rcondA of pages that are not square is refused.",
+      "A diagonal page with a zero on its diagonal is refused with a transposition.",
+      "Pages with an Inf or NaN are refused, as mldivide refuses them."
+    ],
+    "status": "partial",
+    "see_also": [
+      "mldivide",
+      "pagemrdivide",
+      "pageinv"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagemrdivide",
+    "kind": "function",
+    "signature": "X = pagemrdivide(B, A)\nX = pagemrdivide(B, A, transpA)\n[X, rcondA] = pagemrdivide(...)",
+    "summary": "The solution of X*A = B for each page of A and B.",
+    "doc": "transpA is \"none\", \"transpose\" or \"ctranspose\", applied to each page of A. A dimension of length 1 after the first two is repeated. rcondA has the estimated reciprocal condition number of each page of A. There is no warning for a singular page.",
+    "examples": [
+      {
+        "code": "pagemrdivide([2 4], cat(3, [2 0; 0 4], [1 1; 0 1]))",
+        "expected": "\nans(:,:,1) =\n\n     1     1\n\n\nans(:,:,2) =\n\n     2     2\n\n"
+      }
+    ],
+    "differs": [
+      "rcondA of pages that are not square is refused.",
+      "A diagonal page with a zero on its diagonal is refused with a transposition.",
+      "Pages with an Inf or NaN are refused, as mrdivide refuses them."
+    ],
+    "status": "partial",
+    "see_also": [
+      "mrdivide",
+      "pagemldivide",
+      "pageinv"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "pagelsqminnorm",
+    "kind": "function",
+    "signature": "X = pagelsqminnorm(A, B)\nX = pagelsqminnorm(A, B, tol)\nX = pagelsqminnorm(..., RegularizationFactor=alpha)",
+    "summary": "The least-squares solution of least norm of A*X = B for each page of A and B.",
+    "doc": "tol decides the rank of each page of A: how many diagonal elements of R, in its QR factorization with column pivoting, exceed tol in magnitude. tol is a scalar, or has a value for each page of A. With alpha, a scalar or a value for each page of X, norm(A*X - B)^2 + alpha^2*norm(X)^2 is minimized for each column.",
+    "examples": [
+      {
+        "code": "pagelsqminnorm(cat(3, [1 1; 1 1], eye(2)), [2; 2])",
+        "expected": "\nans(:,:,1) =\n\n     1\n     1\n\n\nans(:,:,2) =\n\n     2\n     2\n\n"
+      },
+      {
+        "code": "pagelsqminnorm(1, 5, RegularizationFactor=2)",
+        "expected": "\nans =\n\n     1\n\n"
+      }
+    ],
+    "differs": [
+      "The default tolerance isn't documented: a page whose rank depends on it is refused until tol is given.",
+      "Pages with an Inf or NaN are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "pagepinv",
+      "pagemldivide",
+      "pinv"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  }
+]
