@@ -151,9 +151,10 @@ test("board render: a code item's stored preview is drawn, its text and its rast
   assert.ok(r.stderr.includes("code's outputs (of the items with no stored preview)") && r.stderr.includes("some code outputs aren't stored in this board"), r.stderr);
 });
 
-// (a PNG of this size, its header only: what the picture's size is read from)
+// (a PNG of this size: its header, which the size is read from, and the start of its pixels; one with none is not drawn)
 const be32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
-const pngOf = (w: number, h: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...be32(w), ...be32(h), 8, 2, 0, 0, 0, 0, 0, 0, 0]).toString("base64");
+const pngOf = (w: number, h: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...be32(w), ...be32(h), 8, 2, 0, 0, 0, 0, 0, 0, 0,
+  ...be32(2), 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0, 0, 0, 0]).toString("base64");
 
 test("board render: a stored preview's text display, stderr in the error color, an output with backticks whole, a wide picture held to the item, an item in a group (grader's r787 pins)", () => {
   const item = (outputs: any[], extra: any = {}) => ({ id: "c", code: "f()", w: 300, preview: { at, ms: 12000, total: 12000, outputs }, ...extra });

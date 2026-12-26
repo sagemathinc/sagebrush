@@ -21,6 +21,13 @@
 /** The protocol versions this host speaks. 1: the prototype's (Dec 2026). */
 export const PROTOCOL = { min: 1, max: 1 } as const;
 
+/** How a host is deployed, which is what its agents can reach. "account": the host program and its agents run as the
+ *  person's own user on that machine, and can do what that user can. It's the only way there is; another gets a name of
+ *  its own here. The host says it in its answer to hello, so that a page can tell the person: it's the host's word, and
+ *  nobody is given a right by it. */
+export type Deployment = "account";
+export const DEPLOYMENT: Deployment = "account";
+
 export type VersionRange = { min: number; max: number };
 
 /** A client's `hello.protocol`: a range, or one version as a bare number (the prototype's form). */
@@ -47,6 +54,11 @@ export const ERR = {
   UNKNOWN_METHOD: -32601,
   BAD_PARAMS: -32602,
   NOT_ALLOWED: -32003,
+  /** a file operation that couldn't be done: data.reason says why (not_found, exists, conflict, not_a_folder,
+   *  is_a_folder, not_empty, denied, too_large, refused) */
+  FILE: -32004,
+  /** a call that came after the time its client gave it (`by`, beat.ts): not begun; data {reason: "late", beat} */
+  LATE: -32005,
   INTERNAL: -32603,
 } as const;
 
@@ -54,6 +66,7 @@ export const ERR = {
 //      refused by the verb registry (verbs.ts), so a new family is added here first, in its slice's PR.
 export const FAMILIES = {
   hello: "P1", // the handshake on a paired channel
+  ping: "P1", // is the connection alive, and the host's time
   "peer.": "P1", // pairing, peer hosts
   "device.": "P1",
   "chat.": "P2", // conversations, turns, steering
@@ -67,6 +80,7 @@ export const FAMILIES = {
   "kernel.": "P5", // notebooks on hosts
   "memory.": "P6", // agents together: memory, messages, cross-chat reading, search
   "messages.": "P6",
+  "board.": "P6",
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
   "watch.": "P7",
@@ -119,8 +133,8 @@ export class WrapContextError extends Error {}
 function field(s: string, what: string, max = 256): Uint8Array {
   if (typeof s !== "string" || s.length === 0 || s.length > max) throw new WrapContextError(`${what}: 1 to ${max} characters`);
   if (/[\u0000-\u001f\u007f]/.test(s)) throw new WrapContextError(`${what}: no control characters`);
-  // (a lone surrogate would be encoded as U+FFFD: two different texts, one encoding)
-  if (!s.isWellFormed()) throw new WrapContextError(`${what}: not well-formed Unicode`);
+  // (with the u flag a pair is one character, so only a lone surrogate matches; it would be encoded as U+FFFD: two different texts, one encoding)
+  if (/\p{Surrogate}/u.test(s)) throw new WrapContextError(`${what}: not well-formed Unicode`);
   return te.encode(s);
 }
 
@@ -133,7 +147,7 @@ const KNOWN_ALGS = new Set<number>(Object.values(WRAP_ALGS));
  *  fixed order (so no two contexts encode alike): the label, the wrap format's byte (WRAP_ALGS), the purpose, the
  *  version and the generation as 4-byte big-endian integers, and the rest as text.
  *  Throws WrapContextError for a context that isn't well formed: never a wrap under a partial context. */
-export function wrapAad(ctx: WrapContext, alg: number = WRAP_ALGS.AES256GCM_V1): Uint8Array {
+export function wrapAad(ctx: WrapContext, alg: number = WRAP_ALGS.AES256GCM_V1): Uint8Array<ArrayBuffer> {
   if (!KNOWN_ALGS.has(alg)) throw new WrapContextError(`alg: unknown wrap format ${alg}`);
   if (!PURPOSES.includes(ctx.purpose)) throw new WrapContextError(`purpose: one of ${PURPOSES.join(", ")}`);
   if (!KEY_KINDS.includes(ctx.key?.kind)) throw new WrapContextError(`key.kind: one of ${KEY_KINDS.join(", ")}`);
@@ -163,7 +177,7 @@ export async function wrapKey(wrapping: CryptoKey, ctx: WrapContext, key: Uint8A
   const alg = WRAP_ALGS.AES256GCM_V1;
   aes256(wrapping);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx, alg) }, wrapping, key));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: wrapAad(ctx, alg) }, wrapping, key as BufferSource));
   const out = new Uint8Array(1 + 12 + ct.length);
   out[0] = alg; out.set(iv, 1); out.set(ct, 13);
   return out;

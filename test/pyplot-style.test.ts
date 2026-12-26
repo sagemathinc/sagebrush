@@ -59,9 +59,9 @@ def svg(**rc):
 def has(label, s, *parts):
     print(label, all(p in s for p in parts))
 has("facecolor", svg(**{"axes.facecolor": "#E5E5E5"}), 'fill="#E5E5E5" stroke="none"')
-has("edgecolor", svg(**{"axes.edgecolor": "white", "axes.linewidth": 2}), 'fill="none" stroke="white" stroke-width="2"')
+has("edgecolor", svg(**{"axes.edgecolor": "white", "axes.linewidth": 2}), 'fill="none" stroke="white" stroke-width="2.78"')
 g = svg(**{"axes.grid": True, "grid.color": "#cccccc", "grid.linestyle": "--", "grid.linewidth": 0.5, "grid.alpha": 0.5})
-has("grid", g, 'stroke="#cccccc" stroke-opacity="0.5" stroke-width="0.5" stroke-dasharray=')
+has("grid", g, 'stroke="#cccccc" stroke-opacity="0.5" stroke-width="0.69" stroke-dasharray=')
 has("grid on, theme", svg(**{"axes.grid": True}), 'stroke="currentColor" stroke-opacity="0.15" stroke-width="1"')
 has("tick colors", svg(**{"xtick.color": "red", "ytick.color": "blue"}), 'stroke="red" stroke-width="0.8"', 'stroke="blue" stroke-width="0.8"', 'fill="red"', 'fill="blue"')
 has("label color", svg(**{"axes.labelcolor": "green"}), 'fill="green">X<', 'fill="green">Y<')
@@ -153,15 +153,17 @@ for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize",
 // byte for byte what it was before them (the sha256 and size of this
 // program's output on master fe52515e; since the friction fixes W03, text('hi')
 // is drawn as Sage draws it, 10 points at 100 dpi (13.89 px) and blue, the
-// only change: 9911 bytes, 66241ac9635ec66c before).
+// only change: 9911 bytes, 66241ac9635ec66c before; since #22757 a text's
+// baseline is a dy, read back here as the dominant-baseline it was).
 test("Sage mode's plots are unchanged by the style options (byte-identical SVG)", () => {
   // (seeded: plot() samples at randomized points by default, as Sage's)
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", `
 set_random_seed(0)
 p1 = plot(sin(x), (x, 0, 6), frame=True, gridlines=True, axes_labels=['x', 'y'], title='t')
 p2 = plot(cos(x), (x, -3, 3)) + point((1, 1), color='red') + text('hi', (0, 0.5))
-print(p1._repr_svg_())
-print(p2._repr_svg_())
+from _graphics import unshift_text
+print(unshift_text(p1._repr_svg_()))
+print(unshift_text(p2._repr_svg_()))
 `], { encoding: "utf8" });
   assert.equal(Buffer.byteLength(out), 9968);
   assert.equal(createHash("sha256").update(out).digest("hex").slice(0, 16), "41b786375d81845d");
@@ -258,4 +260,64 @@ t("string of 4096", lambda: len(mpl.rcParams.__setitem__("axes.prop_cycle", "cyc
     "string over the cap ValueError Key axes.prop_cycle: a cycler string: cycler: at most 4096 colours True",
     "string of 4096 4096",
   ]);
+});
+
+test("a theme's first figure with a title and labels loads neither the shapes nor the annotations, which it doesn't draw", () => {
+  const out = run(`
+import sys
+import seaborn as sns
+import matplotlib.pyplot as plt
+sns.set_theme(style="whitegrid")
+fig, ax = plt.subplots()
+ax.plot([1, 3, 2])
+ax.set(title="Accuracy", xlabel="n", ylabel="p")
+svg = fig._repr_svg_()
+print("title", 'fill="#262626">Accuracy</text>' in svg)
+print([m for m in ("patches", "_annotations", "_text_metrics") if "matplotlib." + m in sys.modules])
+ax.set_title("Accuracy", color="red")
+print("own color", 'fill="red">Accuracy</text>' in fig._repr_svg_(), "matplotlib._annotations" in sys.modules)
+`);
+  assert.deepEqual(out.trim().split("\n"), ["title True", "[]", "own color True True"]);
+});
+
+test("the package has the modules pyplot imports as attributes, each loaded when first read", () => {
+  const out = run(`
+import sys
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import seaborn as sns
+sns.set_theme(style="whitegrid")
+fig, ax = plt.subplots()
+print("matplotlib.patches" in sys.modules)
+r = mpl.patches.Rectangle((0, 0), 1, 1, linestyle="--")
+print(type(r).__name__, r.get_linestyle(), mpl.patches is sys.modules["matplotlib.patches"])
+print([m for m in "axes cm collections container figure gridspec image legend lines patches path table text transforms".split()
+       if getattr(mpl, m).__name__ != "matplotlib." + m])
+print(hasattr(mpl, "nothing"))
+`);
+  assert.deepEqual(out.trim().split("\n"), ["False", "Rectangle -- True", "[]", "False"]);
+});
+
+test("a title is drawn in its own weight, whatever that of a title set later and not shown", () => {
+  const out = run(`
+import re
+import matplotlib.pyplot as plt
+import seaborn as sns
+for theme in (False, True):
+    if theme:
+        sns.set_theme(style="whitegrid")
+    for center, side, text in (("bold", "normal", ""), ("normal", "bold", ""), ("bold", "normal", "Side"), ("normal", "bold", "Side")):
+        fig, ax = plt.subplots()
+        ax.set_title("Center", fontweight=center)
+        ax.set_title(text, loc="left", fontweight=side)
+        tags = re.findall("<text([^>]*)>(Center|Side)</text>", fig._repr_svg_())
+        print(theme, center, repr(text), sorted((s, 'font-weight="bold"' in t) for t, s in tags))
+`);
+  const rows = [
+    "bold '' [('Center', True)]",
+    "normal '' [('Center', False)]",
+    "bold 'Side' [('Center', True), ('Side', False)]",
+    "normal 'Side' [('Center', False), ('Side', True)]",
+  ];
+  assert.deepEqual(out.trim().split("\n"), ["False", "True"].flatMap((theme) => rows.map((row) => theme + " " + row)));
 });

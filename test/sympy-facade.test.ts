@@ -412,7 +412,7 @@ for f in [lambda: float((X + 1).subs(X, np.float32(2**24))),
           lambda: Float(2.5) * np.float32(1.5),
           lambda: np.array(Matrix([2**54 + 1]), dtype=np.int64),
           lambda: (X + Y + Z).subs({X + Y: 1, Y + Z: 2}),
-          lambda: (X**Y).subs(X**2, Z)]:
+          lambda: (X**(2*Y)).subs(X**Y, Z)]:
     try:
         print("no error", f())
     except NotImplementedError as e:
@@ -425,7 +425,7 @@ print((X + Y + Z).subs([(X + Y, 1), (Y + Z, 2)]), float((X + 1).subs(X, np.float
     "NotImplementedError a NumPy float32",
     "NotImplementedError int64 values beyond 2**53 are not supported yet",
     "NotImplementedError subs with a dict whose keys of the same size give different results in different orders (SymPy orders them by its sort key; pass a list of pairs)",
-    "NotImplementedError subs of X**2 in X**Y (a symbolic exponent)",
+    "NotImplementedError subs of X**Y in X**(2*Y) (a symbolic exponent)",
     "Z + 1 16777217.0",
     "",
   ].join("\n"));
@@ -438,12 +438,12 @@ from sympy.abc import X, Y
 print((X/Y).subs(X, 0), (1/X).subs(X, 1), (X/(X - 1)).subs(X, 2))
 for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2).subs({X: 0}), lambda: (Y/X).subs([(X, 0), (Y, 0)]),
           lambda: (X**Rational(-1, 2)).subs(X, 0), lambda: (1/X).subs(X, 0.0), lambda: Matrix([1/X, X]).subs(X, 0),
-          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0),
-          lambda: (X**-0.5).subs(X, Rational(1, 10**400))):
+          lambda: (1/(X*Y)).subs(X*Y, 0), lambda: (1/(X*Y)).subs({X*Y: 0}), lambda: (1/(1/X + 1)).subs(X, 0)):
     try:
         f()
     except NotImplementedError as e:
-        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0, 1.00000000000000e+200)
+        print(str(e).split(" is not part")[0])  # (SymPy: zoo, Y + zoo, zoo, nan, zoo, zoo, [[zoo], [0]], zoo, zoo, 0)
+print((X**-0.5).subs(X, Rational(1, 10**400)))
 `);
   assert.equal(out, [
     "0 1 2",
@@ -457,7 +457,7 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
     "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
-    "subs that divides by zero on the way (SymPy's zoo or nan at a pole, or a value SymPy reaches another way)",
+    "1.00000000000000e+200",
     "",
   ].join("\n"));
 });
@@ -485,7 +485,7 @@ e = (X + 0.5*Y + 1)*(X + Rational(10000000000000001, 20000000000000000)*Y + 2)
 print(e)
 # (SymPy prints the sum X**Y + Y; the facade's term order is the printer's, unchanged here, and the factors stay in
 # SymPy's order)
-print((Y + X**Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
+print((X**Y + Y)*(Y - 1), ((Y - 1)/(Y + X**Y))._repr_latex_())
 print((X + 1)*(X + Integer(2)**Rational(1, 2)), 1/((X + 1)*(X + Integer(2)**Rational(1, 2))))
 g = 0.5*Y
 for _ in range(8):
@@ -517,7 +517,7 @@ print(g)
     "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (Y + 1)/X)/X)/X)/X)/X)/X)/X)/X $\\displaystyle \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{1 + \\frac{Y + 1}{X}}{X}}{X}}{X}}{X}}{X}}{X}}{X}$",
     "X + sqrt(2) $\\displaystyle X + \\sqrt{2}$",
     "(X + 0.5*Y + 1)*(X + 10000000000000001*Y/20000000000000000 + 2)",
-    "(Y + X**Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{Y + X^{Y}}$",
+    "(X**Y + Y)*(Y - 1) $\\displaystyle \\frac{Y - 1}{X^{Y} + Y}$",
     "(X + 1)*(X + sqrt(2)) 1/((X + 1)*(X + sqrt(2)))",
     "(1 + (1 + (1 + (1 + (1 + (1 + (1 + (0.5*Y + 1)/X)/X)/X)/X)/X)/X)/X)/X",
     "",
@@ -991,14 +991,14 @@ for f in (lambda: sympify("1.0000000000000001") > 1, lambda: sympify("1e-400") >
 test("sympy: a comparison with a symbol and sympify of a function call are refused by name", () => {
   const out = py(`
 from sympy import sympify, Symbol
-for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
+for f in (lambda: Symbol("X") < 0, lambda: sympify("sinh(x)"), lambda: sympify("I")**2, lambda: sympify("x + E"),
           lambda: sympify("2*pi"), lambda: sympify("gamma + 1"), lambda: sympify("0**-1"), lambda: sympify("x + True")):
     try:
         f()
     except NotImplementedError as e:
         print(str(e).split(" is not part")[0])
 `);
-  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sin(...))",
+  assert.equal(out, ["a comparison with a symbol (SymPy's Relational)", "sympify of a function call (sinh(...))",
     "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
@@ -1019,7 +1019,7 @@ print([(e, diff(F, X).subs(X, e) < 0) for e in solve(F, X)])
 xr = symbols("x", real=True)
 print(xr, symbols("a b", real=True), solve(xr**2 + 1, xr), solve(xr**4 - 1, xr), solve((xr**2 + 1)*(xr**2 + 2)*(xr - 5), xr))
 for bad in (lambda: solve(x**2 + 1, x), lambda: solve(xr**3 - 2, xr), lambda: solve(x*y, x), lambda: solve(1/x - 2, x),
-            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", positive=True), lambda: symbols("p", real=False)):
+            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", integer=True), lambda: symbols("p", real=False)):
     try:
         print(bad())
     except NotImplementedError as e:
@@ -1052,7 +1052,7 @@ print(expand(3), expand(0.5), ((x + 1)**2).expand())
     "NotImplementedError sympy.solve of x*y, whose coefficients in x are not all numbers",
     "NotImplementedError sympy.solve of -2 + 1/x, which is not a polynomial in x",
     "NotImplementedError sympy.solve with set=True",
-    "NotImplementedError symbols(..., positive=True)",
+    "NotImplementedError symbols(..., integer=True)",
     "NotImplementedError symbols(..., real=False)",
     "x**2 + 2*x + 1",
     "x**3 + 3*x**2*y + 3*x*y**2 + y**3",
@@ -1105,6 +1105,47 @@ t(lambda: (type(expand(x)).__name__, solve(x - 2, expand(x)))); t(lambda: (Integ
     "2/(x**2 - x) + 3/(x - 1)",
     "('Symbol', [2])",
     "(3, 0.500000000000000)",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: sqrt and positive symbols refuse complex roots and unsupported assumptions by name (#11829)", () => {
+  const out = py(`
+import sympy as sp
+t = sp.symbols('t', positive=True)
+print(sp.sqrt(t**2))
+r = sp.symbols("r", real=True)
+for f in (lambda: sp.symbols("n", integer=True), lambda: sp.Symbol("s", nonnegative=True),
+          lambda: sp.symbols("x", positive=False), lambda: sp.symbols("x", positive=True, real=False),
+          lambda: sp.sqrt(-1), lambda: sp.sqrt(-t), lambda: sp.sqrt([t]), lambda: sp.sqrt(t, evaluate=False),
+          lambda: t + sp.Symbol("t"), lambda: sp.Symbol("t", real=True)*t, lambda: (t + 1).subs(t + 1, sp.Symbol("t")),
+          lambda: sp.solve(t**2 - 2, t)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(e)
+`);
+  // (#13899 review, item 7: the engine keys symbols by name, so an expression never has a positive t and another t)
+  const assumptions = " is not part of Sagebrush's sympy, which takes the names, seq, real=True and positive=True";
+  const covered = " is not part of Sagebrush's sympy, which covers symbols (sympy.abc and symbols(), real=True and positive=True), " +
+    "Rational, N, evalf (n), sqrt, exp, log, sin, cos, tan, pi, E, sympify of a string, numeric comparisons, arithmetic, diff, subs, expand, solve of a polynomial with rational roots, " +
+    "nsolve of one equation in one variable, and Matrix (jacobian, subs, NumPy arrays)";
+  const mixed = "an expression with both a positive symbol t and a t that isn't positive" +
+    covered.replace("sympy, which", "sympy (its symbols are keyed by name), which");
+  assert.equal(out, [
+    "t",
+    "symbols(..., integer=True)" + assumptions,
+    "Symbol(..., nonnegative=True)" + assumptions,
+    "symbols(..., positive=False)" + assumptions,
+    "symbols(..., positive=True, real=False)" + assumptions,
+    "sympy.sqrt of -1 (a complex result)" + covered,
+    "sympy.sqrt of -t (a complex result)" + covered,
+    "sympy.sqrt of [t]" + covered,
+    "sympy.sqrt with evaluate=False" + covered,
+    mixed,
+    mixed,
+    mixed,
+    "sympy.solve of t**2 - 2, whose roots are not all rational (SymPy gives them with sqrt, I or CRootOf)" + covered,
     "",
   ].join("\n"));
 });
@@ -1254,17 +1295,19 @@ from sympy import Integer, N, Rational, sqrt, symbols
 x = symbols("x")
 for f in (lambda: N(1/x, subs={x: 0}), lambda: N(x, subs={"x": sqrt(2)}),
           lambda: N((Integer(20)**Rational(1, 4))**0.3),
-          lambda: N((Integer(12)**Rational(2, 3))**2.0)):
+          lambda: N((Integer(18)**Rational(3, 4))**2.0)):
     try:
         print(f())
     except NotImplementedError as e:
         print(str(e).split(" is not part")[0])
+print(N((Integer(12)**Rational(2, 3))**2.0))
 `);
   assert.equal(out, [
     "sympy.evalf of a singular power",
     "sympy.evalf with an expression for a string key",
-    "sympy.nested numeric power with a Float exponent",
     "sympy.numeric product with a Float exponent",
+    "sympy.numeric product with a Float exponent",
+    "27.4731418212800",
     "",
   ].join("\n"));
 });
@@ -1319,4 +1362,120 @@ print(solve(x**2 - Rational(1, 4), x), solve(6*x**3 - 11*x**2 + 6*x - 1, x))
 print(before, [m for m in ('_sage_poly', 'sage_all') if m in sys.modules])
 `);
   assert.equal(out, "[2, 3] [-1, 0, 1] [-1/2, 1/2]\n[-1/2, 1/2] [1/3, 1/2, 1]\n[] []\n");
+});
+
+// The engine writes oo*(Y - 1) as oo*Y - oo, which is not the same at Y = 0
+// (SymPy: -oo and nan) or Y = 2 (oo and nan), so a further replacement in it
+// is refused; a complex power of -oo too.
+test("sympy: a replacement in a sum of several infinite terms, and a root of -oo, are refused", () => {
+  const out = py(`
+from sympy import sqrt
+from sympy.abc import X, Y, Z
+inf = float("inf")
+for f in (lambda: (X*(Y - 1)).subs([(X, inf), (Y, 0)]), lambda: (X*(Y - 1)).subs(X, inf).subs(Y, 2),
+          lambda: (X - X*Y).subs({X: inf, Y: 1}), lambda: sqrt(X).subs(X, -inf), lambda: (X*sqrt(Y)).subs([(X, inf), (Y, -1)]),
+          lambda: (X*Y).subs([(X, inf), (Y, 0)]), lambda: (X*Y + Z).subs([(X, inf), (Z, 2)])):
+    try:
+        print(f())
+    except NotImplementedError:
+        print("NotImplementedError")
+`);
+  assert.equal(out, "NotImplementedError\n".repeat(5) + "nan\noo*Y + 2\n");
+});
+
+test("sympy: exp, log, sin, cos and tan have SymPy's values, normal forms, derivatives, subs, expand and printed forms", () => {
+  const out = py(`
+from sympy import E, Matrix, N, cos, diff, exp, expand, latex, log, pi, sin, sqrt, symbols, sympify, tan
+from sympy.abc import x, y
+r, p = symbols("r", real=True), symbols("p", positive=True)
+for v in [exp(x)*exp(y), exp(x)*exp(2*x), exp(x)/exp(x), exp(1), exp(2*log(x)), exp(x + log(y)), exp(x)**2, E**x,
+          sin(-x), cos(x - y) - cos(y - x), tan(1 - x), sin(x + pi), cos(x + pi/2), sin(pi/3), cos(pi/5), sin(pi/12),
+          tan(pi/8), sin(pi/7), cos(2*pi), log(1), log(E**2), log(exp(r)), log(exp(x)), log(sympify("1/8")), sin(2), sin(0.5),
+          exp(-2.5), N(sin(1), 30), N(exp(pi)), float(log(10)), sin(1) < sympify("17/20"), sqrt(sin(r)**2),
+          diff(sin(2*x)*exp(-x), x), diff(log(x**2 + 1), x), diff(tan(x), x), diff(x**sin(x), x), diff(cos(x)**3, x),
+          (x*exp(x)).subs(x, 0), (x*sin(y)).subs({x: 2, y: pi/6}), exp(2*x).subs(exp(x), y), exp(x).subs(x, 0.5),
+          expand(exp(x + y)), expand(log(p*x)), expand((sin(x) + 1)**2), expand(sin(x*(x + 1))),
+          Matrix([y, -sin(x) - y/4]).jacobian([x, y]), Matrix([y, -sin(x) - y/4]).jacobian([x, y]).subs(x, pi),
+          sympify("sin(x)*exp(-x**2)"), x + pi/3 - 1, 1 - exp(-x), x*sin(x) + x**2 + cos(x)]:
+    print(v)
+for v in [exp(-x**2/2)/sqrt(2*pi), sin(x)**2 + log(x)**2, exp(x)**y, 1/sin(x), exp(-2)*x, x - exp(-1), sqrt(cos(x)), E*x]:
+    print(latex(v))
+`);
+  assert.equal(out, [
+    "exp(x)*exp(y)",
+    "exp(3*x)",
+    "1",
+    "E",
+    "x**2",
+    "y*exp(x)",
+    "exp(2*x)",
+    "exp(x)",
+    "-sin(x)",
+    "0",
+    "-tan(x - 1)",
+    "-sin(x)",
+    "-sin(x)",
+    "sqrt(3)/2",
+    "1/4 + sqrt(5)/4",
+    "-sqrt(2)/4 + sqrt(6)/4",
+    "-1 + sqrt(2)",
+    "sin(pi/7)",
+    "1",
+    "0",
+    "2",
+    "r",
+    "log(exp(x))",
+    "-log(8)",
+    "sin(2)",
+    "0.479425538604203",
+    "0.0820849986238988",
+    "0.841470984807896506652502321630",
+    "23.1406926327793",
+    "2.302585092994046",
+    "True",
+    "Abs(sin(r))",
+    "-exp(-x)*sin(2*x) + 2*exp(-x)*cos(2*x)",
+    "2*x/(x**2 + 1)",
+    "tan(x)**2 + 1",
+    "x**sin(x)*(log(x)*cos(x) + sin(x)/x)",
+    "-3*sin(x)*cos(x)**2",
+    "0",
+    "1",
+    "y**2",
+    "1.64872127070013",
+    "exp(x)*exp(y)",
+    "log(p) + log(x)",
+    "sin(x)**2 + 2*sin(x) + 1",
+    "sin(x**2 + x)",
+    "Matrix([[0, 1], [-cos(x), -1/4]])",
+    "Matrix([[0, 1], [1, -1/4]])",
+    "exp(-x**2)*sin(x)",
+    "x - 1 + pi/3",
+    "1 - exp(-x)",
+    "x**2 + x*sin(x) + cos(x)",
+    "\\frac{\\sqrt{2} e^{- \\frac{x^{2}}{2}}}{2 \\sqrt{\\pi}}",
+    "\\log{\\left(x \\right)}^{2} + \\sin^{2}{\\left(x \\right)}",
+    "\\left(e^{x}\\right)^{y}",
+    "\\frac{1}{\\sin{\\left(x \\right)}}",
+    "\\frac{x}{e^{2}}",
+    "x - e^{-1}",
+    "\\sqrt{\\cos{\\left(x \\right)}}",
+    "e x",
+    "",
+  ].join("\n"));
+});
+
+// (SymPy: zoo, nan, zoo, a complex number, -cot(x), an interval and a sum with I)
+test("sympy: exp, log, sin, cos and tan refuse what SymPy answers with zoo, nan, I or cot", () => {
+  const out = py(`
+from sympy import exp, log, pi, sin, symbols, tan
+from sympy.abc import x
+for f in (lambda: log(0), lambda: (x*log(x)).subs(x, 0), lambda: tan(pi/2), lambda: log(-2), lambda: tan(x + pi/2),
+          lambda: sin(float("inf")), lambda: log(x).subs(x, -1.5), lambda: sin(True), lambda: exp(exp(x)).subs(x, 100).subs(x, 1)):
+    try:
+        print(f())
+    except NotImplementedError:
+        print("NotImplementedError")
+`);
+  assert.equal(out, "NotImplementedError\n".repeat(8) + "exp(exp(100))\n");
 });

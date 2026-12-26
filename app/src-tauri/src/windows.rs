@@ -4,15 +4,17 @@
 //   - its label made here, "doc-<n>", never by a page;
 //   - its own web view data folder, <app data>/webviews/<label>, so that each window's storage is its own on every
 //     platform (WebKitGTK and WKWebView give each incognito web view its own store; WebView2 shares one per data folder,
-//     and Tauri 2.12 doesn't pass a WebView2 profile name): removed when the window closes, and all of them at launch;
+//     and Tauri 2.12 doesn't pass a WebView2 profile name): removed when the window closes, and all of them at launch
+//     (one still held then: again for a while, clear_webview_dirs);
 //   - its engine (engine.rs, one per window).
 // A document is open in one window at a time: the page claims it (window_claim, by its workspace path) when it opens
 // it, and a document another window holds focuses that window instead.  Paths here are workspace paths
 // ("/a/b.ipynb", disk_fs.rs components), never a computer's.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::Url;
 
 /// The page's port, for the windows opened after the first.
@@ -88,17 +90,141 @@ impl Docs {
     }
 }
 
-/// The next window's number.
-pub struct NextWindow(pub AtomicU32);
-impl Default for NextWindow {
-    fn default() -> Self {
-        NextWindow(AtomicU32::new(1))
+/// The next window's number, never one of a folder left at launch (whatever its size): a folder waiting to be removed
+/// is no new window's.
+#[derive(Default)]
+pub struct NextWindow {
+    last: AtomicU32,
+    left: OnceLock<HashSet<u32>>,
+}
+impl NextWindow {
+    /// The folders left at launch, told once, before any window opens.
+    pub fn skip(&self, left: &[FoundDir]) {
+        let _ = self.left.set(left.iter().filter_map(|d| d.path.file_name()?.to_str()?.strip_prefix("doc-")?.parse().ok()).collect());
+    }
+    /// The next window's label.
+    pub fn take(&self) -> String {
+        loop {
+            let n = self.last.fetch_add(1, Ordering::SeqCst) + 1;
+            if !self.left.get().is_some_and(|l| l.contains(&n)) {
+                return format!("doc-{n}");
+            }
+        }
     }
 }
 
-/// The web view data folders of a previous launch's windows: removed (best effort) before any window opens.
-pub fn clear_webview_dirs(data: &Path) {
-    let _ = std::fs::remove_dir_all(data.join("webviews"));
+/// Which folder is at a path: another one made there later is not the same.
+#[derive(Debug, Clone, PartialEq)]
+struct FolderId(u64, u64, Option<std::time::SystemTime>);
+
+/// (the time it was made too: a file system may give a removed folder's inode to the next one)
+#[cfg(unix)]
+fn folder_id(dir: &Path) -> std::io::Result<FolderId> {
+    use std::os::unix::fs::MetadataExt;
+    let m = std::fs::symlink_metadata(dir)?;
+    Ok(FolderId(m.dev(), m.ino(), m.created().ok()))
+}
+
+/// The volume and the file id, never the time it was made: Windows may give a name made again within some seconds the
+/// time of the one removed (file system tunneling).  Opened for no access, so a folder in use can be asked about; no
+/// link is followed.
+#[cfg(windows)]
+fn folder_id(dir: &Path) -> std::io::Result<FolderId> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const BACKUP_SEMANTICS: u32 = 0x0200_0000; // (needed to open a folder)
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let f = std::fs::OpenOptions::new().access_mode(0).custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT).open(dir)?;
+    let i = winapi_util::file::information(&f)?;
+    Ok(FolderId(i.volume_serial_number(), i.file_index(), None))
+}
+
+/// A window's folder as it was found: its path, and which folder was there (none if that couldn't be read: such a
+/// folder is never removed, only waited for).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoundDir {
+    pub path: PathBuf,
+    id: Option<FolderId>,
+}
+impl FoundDir {
+    fn at(path: PathBuf) -> FoundDir {
+        let id = folder_id(&path).ok();
+        FoundDir { path, id }
+    }
+}
+
+/// Removes the web view data folders of windows no longer there, one by one (remove_found: none whose web view runs):
+/// at launch, before any window opens, and at the exit.  Gives those still there: on Windows the last launch's web view
+/// may hold its folder for a while after the app quit.  Only folders this module names; a `webviews` that is no real
+/// folder goes itself (a link is removed, never followed).
+pub fn clear_webview_dirs(data: &Path) -> Vec<FoundDir> {
+    let root = data.join("webviews");
+    if !std::fs::symlink_metadata(&root).is_ok_and(|m| m.file_type().is_dir()) {
+        let _ = std::fs::remove_dir_all(&root);
+        return Vec::new();
+    }
+    let labels = std::fs::read_dir(&root).into_iter().flatten().flatten().filter_map(|x| x.file_name().into_string().ok());
+    let found = labels.filter_map(|l| webview_dir(data, &l)).map(FoundDir::at).collect();
+    let left = remove_left(found, Duration::ZERO, Duration::ZERO, remove_found).into_iter().map(|(d, _)| d).collect();
+    // (the folder of them all, when it is empty)
+    let _ = std::fs::remove_dir(&root);
+    left
+}
+
+/// Whether the web view of folder `dir` runs: Chromium's lock file is there then, held by its process, and goes with it.
+/// One nothing holds was left by a computer that stopped (a power cut): Windows gives it for deletion then (asked, not
+/// done), and refuses while Chromium has it.  Any other error counts as running.
+#[cfg(windows)]
+fn web_view_runs(dir: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const DELETE: u32 = 0x0001_0000;
+    let lock = std::fs::OpenOptions::new().access_mode(DELETE).open(dir.join("EBWebView").join("lockfile"));
+    lock.is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+}
+
+/// (only WebView2 makes one)
+#[cfg(not(windows))]
+fn web_view_runs(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir.join("EBWebView").join("lockfile")).is_ok()
+}
+
+/// Removes a window's folder left by another run of the app: the one that was found, not one made at its path since (by
+/// this app started twice), and not while its web view runs.
+pub fn remove_found(dir: &FoundDir) -> std::io::Result<()> {
+    let now = match folder_id(&dir.path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        r => r?,
+    };
+    match &dir.id {
+        None => return Err(std::io::Error::other("which folder it was couldn't be read")),
+        // (the one found is gone)
+        Some(id) if *id != now => return Ok(()),
+        Some(_) => {}
+    }
+    if web_view_runs(&dir.path) {
+        return Err(std::io::Error::other("its web view is still running"));
+    }
+    std::fs::remove_dir_all(&dir.path)
+}
+
+/// Removes `dirs`, trying again every `every` until all are gone or `within` has passed: what is left, each with why.
+/// A folder that is gone is never tried again.
+pub fn remove_left(mut dirs: Vec<FoundDir>, within: Duration, every: Duration, remove: impl Fn(&FoundDir) -> std::io::Result<()>) -> Vec<(FoundDir, std::io::Error)> {
+    let deadline = Instant::now() + within;
+    loop {
+        let mut left = Vec::new();
+        for d in dirs {
+            match remove(&d) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && std::fs::symlink_metadata(&d.path).is_err() => {}
+                Err(e) => left.push((d, e)),
+            }
+        }
+        if left.is_empty() || Instant::now() >= deadline {
+            return left;
+        }
+        dirs = left.into_iter().map(|(d, _)| d).collect();
+        std::thread::sleep(every);
+    }
 }
 
 // ---- the page's commands (capabilities/default.json: "main" and "doc-*")
@@ -127,7 +253,7 @@ pub async fn window_open(app: tauri::AppHandle, port: tauri::State<'_, PagePort>
     if !crate::leave_begin_open(&app) {
         return Err("the app is quitting".into());
     }
-    let label = format!("doc-{}", next.0.fetch_add(1, Ordering::SeqCst));
+    let label = next.take();
     let built = crate::disk::data_dir(&app).and_then(|data| webview_dir(&data, &label).ok_or_else(|| "no window label".to_string())).and_then(|dir| {
         crate::page_window(&app, &label, url, port.0, false).data_directory(dir).build().map(|_| ()).map_err(|e| format!("the window didn't open: {e}"))
     });
@@ -187,6 +313,136 @@ pub fn closed(app: &tauri::AppHandle, label: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A new data folder with these windows' folders in it, each with a file.
+    fn data_with(name: &str, labels: &[&str]) -> PathBuf {
+        let data = std::env::temp_dir().join(format!("sb-webviews-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        for l in labels {
+            make(&data.join("webviews").join(l), "Cookies");
+        }
+        data
+    }
+    fn make(dir: &Path, file: &str) {
+        std::fs::create_dir_all(dir.join("EBWebView")).unwrap();
+        std::fs::write(dir.join("EBWebView").join(file), "x").unwrap();
+    }
+    /// The lock file of folder `dir`'s web view, held as Chromium holds it: others may read it, not remove it.
+    fn lock(dir: &Path) -> std::fs::File {
+        let mut o = std::fs::OpenOptions::new();
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut o, 1);
+        o.write(true).create(true).truncate(true).open(dir.join("EBWebView/lockfile")).unwrap()
+    }
+    /// The web view ends: its lock file goes with it.
+    fn unlock(dir: &Path, held: std::fs::File) {
+        drop(held);
+        std::fs::remove_file(dir.join("EBWebView/lockfile")).unwrap();
+    }
+    const MS: Duration = Duration::from_millis(1);
+
+    #[test]
+    fn a_folder_still_held_at_launch_is_removed_later() {
+        let data = data_with("held", &["doc-1", "doc-7", "doc-8"]);
+        let dirs: Vec<FoundDir> = ["doc-1", "doc-7", "doc-8"].iter().map(|l| FoundDir::at(webview_dir(&data, l).unwrap())).collect();
+        // (doc-7 held for the first two tries; a folder already gone isn't tried again)
+        let tried = std::cell::RefCell::new(Vec::new());
+        let held = |n: usize| {
+            let tried = &tried;
+            move |d: &FoundDir| {
+                tried.borrow_mut().push(d.path.file_name().unwrap().to_str().unwrap().to_string());
+                let times = tried.borrow().iter().filter(|x| *x == "doc-7").count();
+                if d.path.ends_with("doc-7") && times <= n { Err(std::io::Error::from_raw_os_error(32)) } else { std::fs::remove_dir_all(&d.path) }
+            }
+        };
+        assert!(remove_left(dirs.clone(), Duration::from_secs(60), MS, held(2)).is_empty());
+        assert_eq!(*tried.borrow(), ["doc-1", "doc-7", "doc-8", "doc-7", "doc-7"]);
+        assert!(dirs.iter().all(|d| !d.path.exists()));
+        // (held to the end: said, with why; one not there is gone)
+        make(&dirs[1].path, "Cookies");
+        tried.borrow_mut().clear();
+        let left = remove_left(dirs.clone(), Duration::ZERO, MS, held(usize::MAX));
+        assert_eq!(left.iter().map(|(d, e)| (d.clone(), e.raw_os_error())).collect::<Vec<_>>(), [(dirs[1].clone(), Some(32))]);
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn a_retry_removes_only_the_folder_it_found() {
+        let data = data_with("same", &["doc-1", "doc-2"]);
+        let locks = ["doc-1", "doc-2"].map(|l| lock(&data.join("webviews").join(l)));
+        let mut found = clear_webview_dirs(&data);
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(found.len(), 2);
+        for (d, l) in found.iter().zip(locks) {
+            unlock(&d.path, l);
+        }
+        // (doc-1 goes and a window of the app started twice makes it again, its lock file not there yet; made before the
+        // old one goes, so that it can't get its inode)
+        let new = data.join("new");
+        make(&new, "Cookies");
+        std::fs::remove_dir_all(&found[0].path).unwrap();
+        std::fs::rename(&new, &found[0].path).unwrap();
+        assert!(remove_left(found.clone(), Duration::ZERO, MS, remove_found).is_empty());
+        assert!(found[0].path.join("EBWebView/Cookies").exists());
+        assert!(!found[1].path.exists());
+        // (one that couldn't be told apart is left, with why)
+        let unread = FoundDir { path: found[0].path.clone(), id: None };
+        assert_eq!(remove_left(vec![unread], Duration::ZERO, MS, remove_found).len(), 1);
+        assert!(found[0].path.join("EBWebView/Cookies").exists());
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn the_clear_at_launch_leaves_a_folder_whose_web_view_runs() {
+        let data = data_with("clear", &["doc-1", "doc-2", "doc-999999999", "other"]);
+        assert!(clear_webview_dirs(&data.join("none")).is_empty());
+        let (one, web) = (data.join("webviews/doc-1"), data.join("webviews"));
+        let held = lock(&one);
+        let left = clear_webview_dirs(&data);
+        assert_eq!(left.iter().map(|d| d.path.clone()).collect::<Vec<_>>(), [one.clone()]);
+        assert!(one.join("EBWebView/Cookies").exists(), "a file of a web view that runs was removed");
+        assert!(!web.join("doc-2").exists() && !web.join("doc-999999999").exists() && web.join("other").exists());
+        // (its web view gone: removed, and `webviews` with the last)
+        unlock(&one, held);
+        std::fs::remove_dir_all(web.join("other")).unwrap();
+        assert!(clear_webview_dirs(&data).is_empty());
+        assert!(!web.exists());
+        // (a lock file nothing holds, left by a power cut: the folder is removed)
+        #[cfg(windows)]
+        {
+            make(&one, "lockfile");
+            assert!(clear_webview_dirs(&data).is_empty());
+            assert!(!one.exists());
+        }
+        // (a link in the place of `webviews` or of a window's folder: removed, never followed)
+        #[cfg(unix)]
+        {
+            let to = data.join("elsewhere");
+            make(&to.join("doc-1"), "Cookies");
+            std::os::unix::fs::symlink(&to, &web).unwrap();
+            assert!(clear_webview_dirs(&data).is_empty());
+            assert!(std::fs::symlink_metadata(&web).is_err());
+            std::fs::create_dir(&web).unwrap();
+            std::os::unix::fs::symlink(to.join("doc-1"), &one).unwrap();
+            assert!(clear_webview_dirs(&data).is_empty());
+            assert!(std::fs::symlink_metadata(&one).is_err());
+            assert!(to.join("doc-1/EBWebView/Cookies").exists());
+        }
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn a_new_window_never_has_a_waiting_folders_number() {
+        let next = NextWindow::default();
+        assert_eq!((next.take(), next.take()), ("doc-1".into(), "doc-2".into()));
+        let next = NextWindow::default();
+        let left: Vec<FoundDir> = ["doc-1", "doc-2", "doc-4", "doc-999999", "doc-1000000", "doc-999999999"].iter().map(|l| FoundDir { path: Path::new("/data/webviews").join(l), id: None }).collect();
+        next.skip(&left);
+        assert_eq!([next.take(), next.take(), next.take()], ["doc-3", "doc-5", "doc-6"]);
+        next.last.store(999_997, Ordering::SeqCst);
+        assert_eq!([next.take(), next.take()], ["doc-999998", "doc-1000001"]);
+    }
 
     #[test]
     fn a_window_opens_only_this_apps_pages() {

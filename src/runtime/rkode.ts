@@ -14,6 +14,7 @@
 // numpy.ts registers rkOde() in _numpy as _rk_ode, and odeItems()/odeSameItems() as _ode_items/_ode_same_items.
 import * as Obj from "./object";
 import * as O from "./ops";
+import { bindRk } from "./rk";
 
 const { T, raise } = Obj;
 
@@ -23,6 +24,7 @@ let ndarrayType: any = null;
 let newF64: ((n: number) => any) | null = null;
 export function bindRkOde(A: any, make: (n: number) => any): void {
   ndarrayType = A;
+  bindRk(A);
   newF64 = make;
 }
 
@@ -84,6 +86,18 @@ const floatsOf = (x: any, n: number): Float64Array | null => {
   }
   return r;
 };
+// a float64 1-d array's n values, or null for anything else
+const f64Of = (x: any, n: number): Float64Array | null => {
+  if (!(x instanceof Object) || Obj.typeOf(x) !== ndarrayType || x.dt?.name !== "float64" || x.shape.length !== 1 || x.shape[0] !== n) return null;
+  const r = new Float64Array(n);
+  for (let i = 0, p = x.offset; i < n; i++, p += x.strides[0]) r[i] = x.data[p];
+  return r;
+};
+const arrayOf = (v: Float64Array): any => {
+  const Y = newF64!(v.length);
+  (Y.data as Float64Array).set(v);
+  return Y;
+};
 const listOf = (v: Float64Array): any[] => {
   const r = new Array(v.length).fill(null);
   for (let i = 0; i < v.length; i++) r[i] = O.mkfloat(v[i]);
@@ -95,8 +109,9 @@ const listOf = (v: Float64Array): any[] => {
 // none of these names (no property, slot or class attribute to take them first) and keeps object's
 // __getattribute__ and __setattr__; through getattr/setattr otherwise, or for a name the instance doesn't hold.
 const hasOwn = Object.prototype.hasOwnProperty;
-const NAMES = ["t", "t_old", "t_bound", "direction", "status", "nfev", "h_abs", "h_previous", "_y", "_f", "_y_old", "_K", "n",
+const NAMES = ["t", "t_old", "t_bound", "direction", "status", "nfev", "h_abs", "h_previous", "y", "_f", "y_old", "_K", "n",
   "_complex", "vectorized", "max_step", "_first_step", "_rtol", "_atol", "_conv", "_error_exponent"];
+NAMES.push("_fa", "_fun_rule", "_keep_first");
 const plainVer = new WeakMap<object, number>();
 function plainInstance(o: any): boolean {
   const cls = o !== null && typeof o === "object" ? o.$cls : undefined;
@@ -175,6 +190,10 @@ class State {
   rtol!: Float64Array; atol!: Float64Array;
   status: string = "running"; nfev = 0;
   tab!: Tab;
+  // ode's dopri5 and dop853 (_fun_rule "dopri"): what f changes in place in the state's own array is kept (_keep)
+  keep = false;
+  // vode and lsoda: only what the first call after set_initial_value changes (_keep_first)
+  keepFirst = false;
   K: (Float64Array | null)[] = [];
 }
 
@@ -182,13 +201,14 @@ class State {
 // array of y (np.array(y, dtype=float)), f(t, ya, *args), and what f returned read as g reads it: a float64 ndarray
 // of shape (n,), or a 0-d one for n = 1 (rhs_floats' rule for ode's integrators), or an exact list of n ints, floats
 // or bools ([float(v) for v in r]) directly; anything else through g's own conversion (the solver's _conv), which
-// raises its errors.
-function fun(S: State, t: number, y: Float64Array): Float64Array {
+// raises its errors. own: y is the solver's state, and what f changes in it in place is kept.
+function fun(S: State, t: number, y: Float64Array, own = false): Float64Array {
   const n = S.n;
   S.nfev += 1;
   const Y = newF64!(n);
   (Y.data as Float64Array).set(y);
   const r = Obj.callObj(S.f, [O.mkfloat(t), Y, ...S.args]);
+  if (own) y.set((Y.data as Float64Array).subarray(0, n));
   const out = new Float64Array(n);
   if (r instanceof Object && Obj.typeOf(r) === ndarrayType && (r as any).dt?.name === "float64") {
     const sh = (r as any).shape;
@@ -282,7 +302,7 @@ function rkStep(S: State, t: number, y: Float64Array, f: Float64Array, h: number
     for (let k = 0; k < B.length; k++) acc += K[k]![j] * B[k];
     yNew[j] = y[j] + h * acc;
   }
-  K[tab.C.length] = fun(S, t + h, yNew);
+  K[tab.C.length] = fun(S, t + h, yNew, S.keep);
   return yNew;
 }
 
@@ -400,6 +420,8 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
   S.f = f;
   S.args = args as any[];
   S.conv = getA(P, solver, "_conv");
+  S.keep = getA(P, solver, "_fun_rule") === "dopri";
+  S.keepFirst = getA(P, solver, "_keep_first") === true;
   S.tab = tab;
   const maxStep = exactNum(getA(P, solver, "max_step"));
   const firstStepObj = getA(P, solver, "_first_step");
@@ -436,7 +458,7 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
     S.nfev = 0;
     S.yOld = null;
     // (_begin)
-    S.fy = fun(S, S.t, S.y);
+    S.fy = fun(S, S.t, S.y, S.keep || S.keepFirst);
     if (firstStep === null) {
       S.hAbs = initialStep(S, S.t, S.y, S.fy, S.direction, tab.errOrder, Math.abs(S.tBound - S.t), S.maxStep);
     } else {
@@ -453,9 +475,9 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
     const t = exactNum(getA(P, solver, "t")), tb = exactNum(getA(P, solver, "t_bound")), dir = exactNum(getA(P, solver, "direction"));
     const hAbs = exactNum(getA(P, solver, "h_abs")), errExp = exactNum(getA(P, solver, "_error_exponent"));
     const nfev = getA(P, solver, "nfev"), status = getA(P, solver, "status");
-    const y = floatsOf(getA(P, solver, "_y"), S.n), fy = floatsOf(getA(P, solver, "_f"), S.n);
+    const y = f64Of(getA(P, solver, "y"), S.n), fy = floatsOf(getA(P, solver, "_f"), S.n);
     if (t === undefined || tb === undefined || dir === undefined || hAbs === undefined || errExp === undefined || typeof nfev !== "number" || typeof status !== "string" || y === null || fy === null) return null;
-    if (getA(P, solver, "t_old") !== null || getA(P, solver, "_y_old") !== null || getA(P, solver, "h_previous") !== null) return null;
+    if (getA(P, solver, "t_old") !== null || getA(P, solver, "y_old") !== null || getA(P, solver, "h_previous") !== null) return null;
     S.t = t;
     S.tBound = tb;
     S.direction = dir;
@@ -493,12 +515,13 @@ export function rkOde(solver: any, f: any, args: any, restart: any, t0: any, y0:
     if (restart === true || stepped) {
       setA(P, solver, "t_old", S.tOld === null ? null : O.mkfloat(S.tOld));
       setA(P, solver, "t", O.mkfloat(S.t));
-      setA(P, solver, "_y", listOf(S.y));
+      setA(P, solver, "y", arrayOf(S.y));
       setA(P, solver, "status", S.status);
       setA(P, solver, "h_abs", O.mkfloat(S.hAbs));
       setA(P, solver, "_f", listOf(S.fy));
       setA(P, solver, "h_previous", S.hPrev === null ? null : O.mkfloat(S.hPrev));
-      setA(P, solver, "_y_old", S.yOld === null ? null : listOf(S.yOld));
+      setA(P, solver, "y_old", S.yOld === null ? null : arrayOf(S.yOld));
+      setA(P, solver, "_fa", null);
       setA(P, solver, "_K", S.K.map((k) => (k === null ? null : listOf(k))));
     }
     if (restart === true) {

@@ -47,9 +47,10 @@ import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped,
 import type { DocEntry } from "../docsearch";
 import { BoardCodes } from "./codes";
 import { overCap, sameOutputs } from "./preview";
+import { PICTURE_REFUSED } from "./refused";
 import { sizeOf, type CachedOutputs, type OutputCache } from "./outcache";
 import { PixelBudget } from "../image-size";
-import { loadRemotePicture } from "../safe-html";
+import { loadRemotePicture, safeImage } from "../safe-html";
 import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
@@ -59,7 +60,7 @@ import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
 import { boardFromText, toMermaid, toMermaidMarkdown } from "./mermaid";
 import { canvasLeftOut, toCanvas } from "./canvas";
-import { render as markdown } from "../markdown";
+import { render, type Options } from "../markdown";
 import { IMAGE_TYPES, prepare, type ImageStore } from "./images";
 import { COLORS } from "./colors";
 import type { Version } from "./history";
@@ -67,6 +68,9 @@ import { track, active } from "./focus";
 import { shortcutMode, EDIT_TITLE, EDITING_TITLE } from "../doc-mode";
 import { keepView, viewToRestore, type View, type ViewKey } from "../workspace/view-state";
 import css from "./board.css" with { type: "text" };
+
+// (a board's text: \(...\) is math in it, as in CoCalc's)
+const markdown = (s: string, o: Options = {}) => render(s, { texParens: true, ...o });
 
 /** Where a board's document comes from, and where its edits go. */
 export interface BoardStore {
@@ -128,6 +132,8 @@ export interface BoardHost {
   engineRecovery?(): (() => boolean) | null;
   /** KaTeX, loaded the first time a board has math */
   math?: () => Promise<{ typeset(el: Element): void }>;
+  /** The new Markdown editor's file, for a note's text (inplace.ts), asked for only with that option on. */
+  mdEditor?: () => Promise<import("./inplace").MdModule>;
   /** TimeTravel's history, asked for the first time it is needed */
   history?: (id: string | null) => Promise<BoardTimeTravel | null>;
   /** Forget the versions of the document named `id` (another document is shown in its place), opened or not. */
@@ -153,7 +159,7 @@ export interface BoardHost {
   /** the board as one HTML file (Download as HTML); with `python`, the file
    * carries the code's engine, so its code runs without the network; with
    * `outputs`, the slow items' outputs computed here (BoardCode.carry()) */
-  exportHtml?(d: BoardDoc, o?: { python?: boolean; outputs?: CachedOutputs[]; carried?: () => void }): Promise<string>;
+  exportHtml?(d: BoardDoc, o?: { python?: boolean; outputs?: CachedOutputs[]; carried?: (site?: string) => void }): Promise<string>;
   /** an edit made on this page changed the board's title (never a change from elsewhere, nor a load): the board page
    * renames its file to follow (William's B2) */
   titleEdited?(title: string): void;
@@ -529,6 +535,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   if (host.codeGate?.ref) globalThis.addEventListener?.("pagehide", onPageHide);
   /** the digest of the code shown, as last decided (Run approves it) */
   let shownDigest: string | null = null;
+  /** the board's language when its code was last decided on */
+  let shownMode: string | null = null;
   // (N1: a board whose last run the person stopped, or left running, opens paused until they run it)
   let stoppedHere = !!host.codeGate?.ref && wasStopped(host.codeGate.ref);
   let fallbacksHere = false, usesFallback = false;
@@ -567,13 +575,19 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const any = order.length > 0 || !empty;
       const sameBoard = codeEpoch === board.epoch;
       codeEpoch = board.epoch;
+      const recoloured = shownMode !== null && shownMode !== mode;
+      shownMode = mode;
       if (stoppedHere || (!confinedNow() && !mayRun(digest))) {
         // On a write to this board, keep the last outputs and the cells to
         // diff against on approval. Never sync held code. Retire a language
         // when its last item goes, even if there's no Run button left.
         if (code) {
-          code.hold(sameBoard && !stoppedHere ? order : []);
-          board.setCode(board.code);
+          code.hold(sameBoard && !stoppedHere ? order : [], d.seed);
+          // (states and outputs only: the items built again here, at every layout, changed their outputs' sizes, which
+          // laid the board out again, about 15 times a second while an item was being written. Built again once when the
+          // board's language has changed: their code is coloured by it, the one being written too)
+          if (recoloured) board.setCode(board.code);
+          else board.codeStates();
         }
         return holdCode(stoppedHere ? "stopped" : "unconfined", any);
       }
@@ -614,7 +628,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     let math: { typeset: (el: Element) => void } | null = null;
     if (host.math && hasMath(JSON.stringify(d))) {
       mathModule ??= host.math();
-      math = await mathModule;
+      // (it can't be loaded: the board shown, and a change to it kept, with its math as written; tried again next time)
+      try { math = await mathModule; } catch (e) { mathModule = null; console.warn("board: its math isn't drawn, KaTeX couldn't be loaded:", e); }
       if (over()) return false;
     }
     if (!view && !replacing && doc !== again) return false;
@@ -1184,6 +1199,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (fonts that came after notes were measured, KaTeX's among them: the
   // notes measured again, or their text would overflow them)
   if (document.fonts) on(document.fonts, "loadingdone", () => { heights.clear(); relayout(); });
+  // (and when a picture of a downloaded file is refused: its line takes another height, in an item drawn yet or not)
+  on(document, PICTURE_REFUSED, () => { heights.clear(); relayout(); });
 
   /** Show a document from the start: the whole board, or the page and step in the address (#N, #pP, #pP-N). */
   async function load(d: BoardDoc, stored = false) {
@@ -1264,6 +1281,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   /** Show page i (0-based), from its start (`end`: at its tour's last step). */
   async function page(i: number, end = false) {
     if (!doc) return;
+    // (a picture on its way is this page's: in first)
+    const coming = editor.arriving(), mine = loadGen;
+    if (coming) { await coming; if (mine !== loadGen || destroyed || !doc) return; }
     // (an item's id is its page's own: the drawer is closed on another page, and a click waiting forgotten)
     board.cancelClick();
     drawer?.close();
@@ -1337,6 +1357,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     go(async () => {
       const g = loadGen, other = l.page !== pageIx;
       if (other) {
+        await editor.arriving();
+        if (destroyed || g !== loadGen) return;
         const p = page(l.page), mine = pageGen;
         await p;
         // (the link is retired with its document, or when another page was
@@ -1536,6 +1558,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     remember(prev);
   }, (d) => pageOf(d, pageIx));
   editor.isActive = mine;
+  editor.which = () => loadGen;
   // a document from elsewhere (the store's: another person's change, or the
   // remote's, newer than the copy shown first): shown in place, the same
   // document (its camera, outputs and history kept), once the first is; the
@@ -1605,7 +1628,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (Tab's completions, from the interpreter of the code's language, as the notebook's; and the host's function search)
   editor.complete = (mode, before) => code?.complete(mode as BoardMode, before) ?? Promise.resolve(null);
   editor.docs = host.docs ?? null;
+  editor.mdEditor = host.mdEditor ?? null;
+  editor.picture = (src) => safeImage(src, { pixels: docPixels, remote: false });
+  editor.remotePictures = () => writtenHere;
+  editor.typeset = (el) => { if (board.typeset) board.typeset(el); else if (host.math) (mathModule ??= host.math()).then((m) => m.typeset(el)).catch(() => {}); };
   editor.images = images;
+  editor.say = (text) => say(esc(text));
   const editBtn = $("edit");
   // (the person's own toggle, by the button or the shortcut: kept by the host; Present, TimeTravel and a dropped
   // picture change the mode for their own reasons, and aren't kept)
@@ -1986,6 +2014,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   $("rmpage").onclick = async () => {
     if (!inEdit()) return;
+    await editor.arriving();
     const p = pageOf(doc!, pageIx);
     if (pageCount(doc!) < 2 || (p.nodes?.length && !confirm(`Delete the page “${p.title || "Page " + (pageIx + 1)}” and everything on it? (Undo brings it back.)`))) return;
     await editor.commit((d) => {
@@ -2081,13 +2110,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const a = document.createElement("a");
       const x = await toExport(outputs);
       const d = engine === undefined ? x.d : engine ? { ...x.d, engine } : (({ engine: _e, ...rest }) => rest)(x.d);
-      let carried = false;
-      a.href = URL.createObjectURL(new Blob([await host.exportHtml!(await images.inline(d as BoardDoc), { python, outputs: x.outputs, carried: () => { carried = true; } })], { type: "text/html" }));
+      let carried = false, far: string | undefined;
+      a.href = URL.createObjectURL(new Blob([await host.exportHtml!(await images.inline(d as BoardDoc), { python, outputs: x.outputs, carried: (site) => { carried = true; far = site; } })], { type: "text/html" }));
       a.download = fileName().replace(/\.board\.json$/, ".html");
       a.click();
       // (the app's engine not confirmed on sagebrush.space, unpublished or not checkable alike: the file carries it,
-      // larger, so that its code runs)
-      if (carried) { const size = host.exportPython?.(d as BoardDoc); say(`**Downloaded in offline mode${size ? ` (about ${size} larger)` : ""}:** this app couldn't confirm that sagebrush.space has its version of Sagebrush, so the file carries it, and its code runs.`); }
+      // larger, so that its code runs; or this site's address is one a downloaded file can't fetch from)
+      if (carried) { const size = host.exportPython?.(d as BoardDoc); say(`**Downloaded in offline mode${size ? ` (about ${size} larger)` : ""}:** ${far ? `a downloaded file can't fetch Sagebrush from this address (${far})` : "this app couldn't confirm that sagebrush.space has its version of Sagebrush"}, so the file carries it, and its code runs.`); }
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
       fail(e);
@@ -2796,8 +2825,10 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     bench,
     /** What is being written where it is, ended and kept in the document (the host saves it): before
      * the host leaves the board, whichever way (the correctness review's CORR-BCD-1). */
-    keepWriting: () => editor.keepWriting(),
+    keepWriting: () => editor.keepAll(),
     writing: () => editor.writing,
+    /** Whether a change made here hasn't been given to the host to save yet. */
+    unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */
     freeze: (on: boolean) => editor.holdForLeaving(on),
     /** The board's title made `t` if it is `was` (its file renamed by the

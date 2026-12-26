@@ -1,1 +1,1 @@
-allowBuilds: {}
+allowBuilds: { protobufjs: false }

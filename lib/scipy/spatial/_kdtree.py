@@ -408,7 +408,7 @@ class cKDTree:
         shape, points = self._queries(x, workers)
         # Assignment also accepts excess leading singleton axes on arrays.
         radii = np.empty(shape)
-        radii[...] = r
+        radii[...] = np.asarray(r)
         radii = radii.ravel().tolist()
         result = np.empty(len(points), dtype=np.intp if return_length else object)
         factor = 1 / _power(1 + eps, p)
@@ -470,6 +470,8 @@ class cKDTree:
             if weights is not None and self is not other:
                 raise ValueError("Two different trees are used. Specify weights for both in a tuple.")
             a = b = weights
+        # Products of the weights are double, whatever integer type they came in.
+        a, b = [None if w is None else np.asarray(w, dtype=float).tolist() for w in (a, b)]
         weighted = a is not None or b is not None
         if (a is not None and len(a) != self.n) or (b is not None and len(b) != other.n):
             raise ValueError("Number of weights differ from the number of data points")

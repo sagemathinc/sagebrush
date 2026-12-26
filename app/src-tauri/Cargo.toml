@@ -36,6 +36,10 @@ zeroize = "=1.9.2"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# (which folder is at a path, by its file id: src/windows.rs; through the safe API)
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1.11"
+
 # (the agent host's bundle check on a signed Mac build: the shipped Node's code signature, through the safe API; the
 # device key's store, the macOS Keychain only, and the runtime code-signature check of native_tier; pinned exactly)
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -48,6 +52,10 @@ core-foundation = "0.10.1"
 # tauri-build's `mobile`, exactly: lib.rs registers the plugin under cfg(mobile))
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-fs = "2"
+
+# (tiny_http 0.12.0 with one condition of its thread pool corrected: vendor/tiny_http/VENDORED.md)
+[patch.crates-io]
+tiny_http = { path = "vendor/tiny_http" }
 
 [profile.release]
 codegen-units = 1

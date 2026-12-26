@@ -1,0 +1,1082 @@
+// ci: web-runner order=494 runner=bun
+// A text file of a Files location beside the chat (location-doc.ts), against a stand-in location: edits written on
+// the version they started from; a change elsewhere never written over and never lost (Reload theirs, Keep mine, Save
+// as new); our own write never taken for someone else's; writes in order, the newest text written; a late read never
+// shown over newer text; a failed write said and tried again; Close keeps what couldn't be written as a copy beside it,
+// or hands it back where the location takes no new files.
+//   bun web/workspace/test-location-doc.mjs
+import { LocationDoc } from "./location-doc.ts";
+import { mergeText, resolveText } from "./review/merge3.ts";
+import { placesIn } from "./text-place.ts";
+
+let fails = 0, checks = 0;
+const ok = (cond, what, detail) => { checks++; if (!cond) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); } else console.log("ok   " + what); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const enc = new TextEncoder(), dec = new TextDecoder();
+const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+
+/** A stand-in location: files by path, a version per write, onChange told on every change (ours too, as a real one). */
+function stand(files = {}, o = {}) {
+  const f = new Map(Object.entries(files).map(([p, t]) => [p, { bytes: typeof t === "string" ? enc.encode(t) : t, v: 1 }]));
+  const subs = new Set();
+  let gen = 1;
+  const tell = () => { if (L.quiet) return; for (const s of [...subs]) s(); };
+  const L = {
+    id: "machine:test", label: "Test", kind: "machine", caps: {},
+    canWrite: true, quiet: false, fail: null, writeDelay: 0, readDelay: 0, writes: [], creates: [],
+    writable() { return L.canWrite; },
+    status() { return "online"; },
+    onChange(cb) { subs.add(cb); return () => subs.delete(cb); },
+    async list() { return []; },
+    async read(p) { if (L.readDelay) await sleep(L.readDelay); const x = f.get(p); if (!x) throw Object.assign(new Error(`${p}: no such file`), { code: "missing" }); return { bytes: x.bytes.slice(), version: String(x.v), sha256: await sha(x.bytes) }; },
+    async versions(ps) { return ps.map((p) => (f.has(p) ? { path: p, version: String(f.get(p).v) } : { path: p, missing: true })); },
+    async writeIfUnchanged(p, bytes, base) {
+      if (L.writeDelay) await sleep(L.writeDelay);
+      if (L.fail) { const e = L.fail; throw e; }
+      const x = f.get(p);
+      if (!x) return { missing: true };
+      const now = await sha(x.bytes);
+      if (now !== base) return { conflict: true, current: { version: String(x.v), sha256: now } };
+      x.bytes = bytes.slice(); x.v = ++gen;
+      L.writes.push(dec.decode(bytes));
+      tell();
+      return { ok: true, version: String(x.v), sha256: await sha(bytes) };
+    },
+    async create(p, bytes) {
+      if (L.fail) throw L.fail;
+      if (f.has(p)) throw Object.assign(new Error(`${p} exists`), { code: "exists" });
+      f.set(p, { bytes: bytes.slice(), v: ++gen }); L.creates.push(p); tell();
+      return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) };
+    },
+    async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async mkdir() { throw new Error("no"); }, async unlink() {},
+    // (test helpers: a change made elsewhere)
+    async theirs(p, t) { if (t === null) f.delete(p); else { const x = f.get(p); if (x) { x.bytes = enc.encode(t); x.v = ++gen; } else f.set(p, { bytes: enc.encode(t), v: ++gen }); } tell(); },
+    now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null),
+    poke: () => tell(),
+    subs: () => subs.size,
+  };
+  Object.assign(L, o);
+  return L;
+}
+function open(L, path) {
+  const shown = [];
+  let states = 0;
+  const d = new LocationDoc(L, path, { text: (t) => shown.push(t), state: () => states++ });
+  return { d, shown, states: () => states };
+}
+const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return true; await sleep(5); } return false; };
+
+// 1. opened: read and shown, clean
+{
+  const L = stand({ "/a.md": "hello" });
+  const { d, shown } = open(L, "/a.md");
+  ok(await until(() => d.state().kind === "clean") && shown.at(-1) === "hello", "opened: its text shown, clean");
+  // 2. an edit, saved on the version it started from; our own write is never taken for a change elsewhere
+  d.edit("hello world"); await d.save();
+  await sleep(20);
+  ok(L.now("/a.md") === "hello world" && d.state().kind === "clean" && !d.unsaved(), "an edit written; clean; our own write's change not a conflict", d.state());
+  // 3. writes in order, the newest text written; an older save after a newer one writes nothing older
+  d.edit("v1"); const p1 = d.save(); d.edit("v2"); const p2 = d.save(); await Promise.all([p1, p2]);
+  ok(L.now("/a.md") === "v2" && !L.writes.includes("v1"), "two saves at once: the newest text written, never an older over it", L.writes);
+}
+// 4. a change elsewhere while clean: read again and shown
+{
+  const L = stand({ "/b.txt": "one" });
+  const { d, shown } = open(L, "/b.txt");
+  await until(() => d.state().kind === "clean");
+  await L.theirs("/b.txt", "two");
+  ok(await until(() => shown.at(-1) === "two") && d.state().kind === "clean", "a change elsewhere with nothing unsaved: shown at once");
+}
+// 5. a change elsewhere while the person has unsaved text: asked, nothing written over theirs
+{
+  const L = stand({ "/c.txt": "base" });
+  const { d } = open(L, "/c.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/c.txt", "theirs");
+  ok(await until(() => d.state().kind === "conflict"), "a change elsewhere with unsaved text: the person is asked", d.state());
+  await d.save();
+  ok(L.now("/c.txt") === "theirs" && d.text() === "mine", "while asked: a save writes nothing over theirs; the person's text kept");
+  // 6. Keep mine: written over theirs (on theirs's sha)
+  await d.keepMine();
+  ok(L.now("/c.txt") === "mine" && d.state().kind === "clean", "Keep mine: the person's text written over theirs", d.state());
+}
+// 7. a write refused because the file changed under it: nothing written; Reload theirs drops the person's text
+{
+  const L = stand({ "/d.txt": "start" });
+  const { d, shown } = open(L, "/d.txt");
+  await until(() => d.state().kind === "clean");
+  // (a change elsewhere the page wasn't told of yet: the write itself finds it)
+  d.edit("edited");
+  // (theirs written without telling (a location that tells late))
+  L.quiet = true;
+  await L.theirs("/d.txt", "changed-there");
+  await d.save();
+  ok(d.state().kind === "conflict" && d.state().why === "changed" && L.now("/d.txt") === "changed-there", "a write on a stale version: refused, nothing written, the person asked", d.state());
+  await d.reloadTheirs();
+  ok(shown.at(-1) === "changed-there" && d.state().kind === "clean" && d.text() === "changed-there", "Reload theirs: the file as it is now, the person's text dropped by their choice");
+  L.quiet = false;
+}
+// 8. Keep mine when a third change lands between the refused write and the click: asked again, the third kept
+{
+  const L = stand({ "/e.txt": "0" });
+  const { d } = open(L, "/e.txt");
+  await until(() => d.state().kind === "clean");
+  L.quiet = true; // (a location that tells late: the write itself finds the change)
+  d.edit("mine");
+  await L.theirs("/e.txt", "theirs-1");
+  await d.save();
+  ok(d.state().kind === "conflict", "a refused write: asked", d.state());
+  await L.theirs("/e.txt", "theirs-2"); // (a third change, after the refusal, before the click)
+  await d.keepMine();
+  ok(L.now("/e.txt") === "theirs-2" && d.state().kind === "conflict", "Keep mine after a third change: refused (it's based on what the refusal saw), asked again, the third kept", { now: L.now("/e.txt"), st: d.state() });
+  await d.keepMine();
+  ok(L.now("/e.txt") === "mine" && d.state().kind === "clean", "…Keep mine again: written over the version now seen");
+  L.quiet = false;
+}
+// 9. the file went elsewhere while the person had unsaved text: Save as new
+{
+  const L = stand({ "/f.txt": "x" });
+  const { d } = open(L, "/f.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("keep me");
+  await L.theirs("/f.txt", null);
+  ok(await until(() => d.state().kind === "conflict" && d.state().why === "missing"), "the file went, text unsaved: asked (missing)", d.state());
+  await d.saveAsNew();
+  ok(L.now("/f.txt") === "keep me" && d.state().kind === "clean", "Save as new: the person's text is the file again");
+}
+// 10. the file went with nothing unsaved: said gone
+{
+  const L = stand({ "/g.txt": "x" });
+  const { d } = open(L, "/g.txt");
+  await until(() => d.state().kind === "clean");
+  await L.theirs("/g.txt", null);
+  ok(await until(() => d.state().kind === "gone"), "the file went, nothing unsaved: said gone", d.state());
+}
+// 11. a failed write: said, the text kept; Try again writes it
+{
+  const L = stand({ "/h.txt": "a" });
+  const { d } = open(L, "/h.txt");
+  await until(() => d.state().kind === "clean");
+  L.fail = new Error("offline");
+  d.edit("b"); await d.save();
+  ok(d.state().kind === "failed" && d.text() === "b" && L.now("/h.txt") === "a", "a failed write: said, the text kept, nothing written", d.state());
+  L.fail = null;
+  await d.retry();
+  ok(L.now("/h.txt") === "b" && d.state().kind === "clean", "Try again: written");
+}
+// 12. a read that answers after a write is never shown over it
+{
+  const L = stand({ "/i.txt": "one" });
+  const { d, shown } = open(L, "/i.txt");
+  await until(() => d.state().kind === "clean");
+  L.readDelay = 80;
+  await L.theirs("/i.txt", "two"); // (a re-read starts, slow)
+  L.readDelay = 0;
+  await sleep(5);
+  d.edit("three");
+  await d.save();
+  await sleep(150);
+  ok(d.text() === "three" && shown.at(-1) !== "two" && L.now("/i.txt") === "two" && d.state().kind === "conflict", "a slow read never replaces the person's newer text; their write on the old version is refused and they're asked", { shown, text: d.text(), file: L.now("/i.txt"), st: d.state() });
+}
+// 13. Close: the newest text written first
+{
+  const L = stand({ "/j.txt": "a" });
+  const { d } = open(L, "/j.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("typed just before close");
+  const kept = await d.close();
+  ok(kept === null && L.now("/j.txt") === "typed just before close" && L.subs() === 0, "Close: the newest text written, nothing kept aside, the watch let go");
+}
+// 14. Close during a conflict: the person's text kept as a copy beside the file, never dropped
+{
+  const L = stand({ "/k.md": "a" });
+  const { d } = open(L, "/k.md");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/k.md", "theirs");
+  await until(() => d.state().kind === "conflict");
+  const kept = await d.close();
+  ok(/^\/k\.md: your last changes weren't saved there; they're kept as \/k \(copy\)\.md\.$/.test(d.keptSay?.text ?? d.keptSay ?? "") && (d.keptSay?.as ?? "/k (copy).md") === "/k (copy).md", "…said, with the copy's name", d.keptSay);
+  ok(kept === null && L.now("/k.md (copy)") === null ? L.now("/k (copy).md") === "mine" : false, "Close in a conflict: the person's text kept as name (copy).ext", { kept, creates: L.creates });
+  ok(L.now("/k.md") === "theirs", "…theirs untouched");
+}
+// 14b. a write still going past the close's bound, a copy made meanwhile: what's said is so once the copy is there
+for (const [what, writeMs, copy, want, kept] of [
+  ["it landed while the copy was made", 120, 200, /^\/n\.txt: your last changes are saved; there's a copy of them too, \/n \(copy\)\.txt\.$/, null],
+  ["it's still going", 600, 0, /may not be saved there; they're kept as \/n \(copy\)\.txt\.$/, null],
+  ["it landed, and no copy could be made", 120, "no", /^$/, null],
+  ["it's still going, and no copy could be made", 600, "no", /^$/, "mine"],
+]) {
+  const L = stand({ "/n.txt": "a" }, { writeDelay: writeMs }), create = L.create;
+  L.create = async (...a) => { await sleep(copy === "no" ? 200 : copy); if (copy === "no") throw new Error("full"); return create(...a); };
+  const { d } = open(L, "/n.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  const r = await d.close(50), said = d.keptSay?.text ?? d.keptSay ?? "";
+  await sleep(writeMs === 600 ? 700 : 50);
+  ok(want.test(said) && (r?.text ?? null) === kept && L.now("/n.txt") === "mine", `closed with a slow write: ${what}`, { said, r, creates: L.creates });
+}
+// 15. Close where nothing new can be made: handed back, never dropped
+{
+  const L = stand({ "/l.txt": "a" });
+  const { d } = open(L, "/l.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/l.txt", "theirs");
+  await until(() => d.state().kind === "conflict");
+  L.canWrite = false;
+  const kept = await d.close();
+  ok(kept?.text === "mine", "Close where no copy can be made: the text handed back to the page (a download)", kept);
+  L.canWrite = true;
+  const again = await d.close();
+  ok(again === null && L.now("/l (copy).txt") === "mine", "…Try again once it can: kept as a copy then (the doc stayed open)", { again, creates: L.creates });
+}
+// 15b. a view that merges: a change elsewhere in another place than the unsaved text: both kept, nothing asked; in the same
+//      place: asked, as ever
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const L = stand({ "/mg.txt": "one\ntwo\nthree\n" }), shown = [];
+  const d = new LocationDoc(L, "/mg.txt", { text: (t) => shown.push(t), state: () => {}, merge });
+  await until(() => d.state().kind === "clean");
+  d.edit("one, mine\ntwo\nthree\n");
+  await L.theirs("/mg.txt", "one\ntwo\nthree\nfour\n");
+  const both = "one, mine\ntwo\nthree\nfour\n";
+  ok(await until(() => L.now("/mg.txt") === both && d.state().kind === "clean") && shown.at(-1) === both, "merged: told of a change in another place, both kept, shown and written", { file: L.now("/mg.txt"), st: d.state() });
+  // (found only by the save)
+  L.quiet = true;
+  await L.theirs("/mg.txt", both.replace("three", "3"));
+  L.quiet = false;
+  d.edit("one, mine too\ntwo\nthree\nfour\n");
+  await d.save();
+  ok(await until(() => L.now("/mg.txt") === "one, mine too\ntwo\n3\nfour\n" && d.state().kind === "clean"), "merged: a change only the save met, too", { file: L.now("/mg.txt"), st: d.state() });
+  d.edit("one, again\ntwo\n3\nfour\n");
+  await L.theirs("/mg.txt", "one, theirs\ntwo\n3\nfour\n");
+  ok(await until(() => d.state().kind === "conflict") && L.now("/mg.txt") === "one, theirs\ntwo\n3\nfour\n" && d.text() === "one, again\ntwo\n3\nfour\n", "the same line changed on both sides: asked, theirs untouched, the person's text kept", d.state());
+  d.dispose();
+}
+// 15c. a view that merges, and a write that landed without its answer: what's there may have in it what the person has
+//      undone since, so with another's change there too they're asked, nothing merged
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const now = "A\nb\nC\nd\ne\n", near = "A\nB\nc\nd\ne\n";
+  for (const [what, mine, told, theirs] of [["and more typed", "a\nb\nc\nd\nE\n", false, now], ["and more typed, told of theirs", "a\nb\nc\nd\nE\n", true, now], ["nothing else typed", "a\nb\nc\nd\ne\n", false, now], ["nothing else typed, theirs on the next line", "a\nb\nc\nd\ne\n", false, near], ["nothing else typed, told of it on the next line", "a\nb\nc\nd\ne\n", true, near]]) {
+    const L = stand({ "/un.txt": "a\nb\nc\nd\ne\n" }), write = L.writeIfUnchanged, shown = [];
+    const d = new LocationDoc(L, "/un.txt", { text: (t) => shown.push(t), state: () => {}, merge });
+    await until(() => d.state().kind === "clean");
+    L.quiet = true;
+    L.writeIfUnchanged = async (...a) => { await write(...a); throw Object.assign(new Error("no answer"), { code: "offline" }); };
+    d.edit("A\nb\nc\nd\ne\n"); await d.save();
+    L.writeIfUnchanged = write;
+    d.edit(mine);
+    L.quiet = !told;
+    await L.theirs("/un.txt", theirs);
+    L.quiet = false;
+    if (!told) await d.save();
+    ok(await until(() => d.state().kind === "conflict") && L.now("/un.txt") === theirs && d.text() === mine && shown.length === 1, `an unanswered write undone since (${what}), and theirs beside it: asked, what was undone isn't brought back`, { st: d.state(), file: L.now("/un.txt"), text: d.text() });
+    // (their text is in no file: kept as any that couldn't be saved; the place connected again first, once, reads it anew)
+    if (told) { await d.connect({ ...L, id: "machine:test" }); await sleep(20); }
+    const asks = d.unsaved() && d.state().kind === "conflict", r = await d.close();
+    ok(asks && r === null && L.now("/un (copy).txt") === mine && L.now("/un.txt") === theirs, `…and closed then (${what}): kept as a copy, theirs untouched`, { asks, r, copy: L.now("/un (copy).txt"), creates: L.creates });
+  }
+  // (…answered: Keep mine writes it, Reload theirs drops it, and it's saved then)
+  for (const keep of [true, false]) {
+    const L = stand({ "/un.txt": "a\nb\nc\n" }), write = L.writeIfUnchanged;
+    const d = new LocationDoc(L, "/un.txt", { text: () => {}, state: () => {}, merge });
+    await until(() => d.state().kind === "clean");
+    L.quiet = true;
+    L.writeIfUnchanged = async (...a) => { await write(...a); throw Object.assign(new Error("no answer"), { code: "offline" }); };
+    d.edit("A\nb\nc\n"); await d.save(); L.writeIfUnchanged = write; d.edit("a\nb\nc\n");
+    await L.theirs("/un.txt", "A\nb\nC\n"); L.quiet = false; await d.save();
+    await until(() => d.state().kind === "conflict");
+    await (keep ? d.keepMine() : d.reloadTheirs());
+    const want = keep ? "a\nb\nc\n" : "A\nb\nC\n";
+    ok(d.state().kind === "clean" && !d.unsaved() && L.now("/un.txt") === want && d.text() === want && (await d.close()) === null && !L.creates.length, `…${keep ? "Keep mine writes" : "Reload theirs drops"} what was undone: saved, no copy at its close`, { st: d.state(), file: L.now("/un.txt"), creates: L.creates });
+  }
+}
+// 15d. while an input method composes in the view, no text is given to it; what came meanwhile is once it's done
+{
+  const merge = (b, m, t) => { const r = mergeText(b, m, t); return r.conflicts ? null : resolveText(r, {}); };
+  const L = stand({ "/im.txt": "one\ntwo\nthree\n" }), shown = [];
+  let composing = false;
+  const d = new LocationDoc(L, "/im.txt", { text: (t) => shown.push(t), state: () => {}, merge, composing: () => composing });
+  await until(() => d.state().kind === "clean");
+  composing = true;
+  d.edit("one\ntwo\nthree ni\n");
+  await L.theirs("/im.txt", "1\ntwo\nthree\n");
+  await d.save(); // (the save that waited for a pause meets it too)
+  await sleep(30);
+  const during = [shown.length, L.now("/im.txt"), d.text(), d.state().kind];
+  d.edit("one\ntwo\nthree 你\n"); composing = false; d.lookAgain();
+  ok(await until(() => L.now("/im.txt") === "1\ntwo\nthree 你\n" && d.state().kind === "clean") && shown.at(-1) === "1\ntwo\nthree 你\n" && during.join("|") === ["1", "1\ntwo\nthree\n", "one\ntwo\nthree ni\n", "saving"].join("|"), "a change elsewhere while an input method composes: merged and shown once it's done", { during, file: L.now("/im.txt"), shown });
+  composing = true;
+  await L.theirs("/im.txt", "1\n2\nthree 你\n"); await sleep(20);
+  const held = shown.length;
+  composing = false; d.lookAgain();
+  ok(await until(() => shown.at(-1) === "1\n2\nthree 你\n") && held === 2, "…so is one with nothing unsaved", { held, shown });
+  d.dispose();
+}
+// 15e. where the caret and a selection are in a text changed elsewhere (| the caret, [ ] a selection)
+{
+  const caret = (a, b) => { const k = a.indexOf("|"), at = placesIn(a.replace("|", ""), b).at(k); return b.slice(0, at) + "|" + b.slice(at); };
+  const range = (a, b) => { const s = a.indexOf("["), e = a.indexOf("]") - 1, r = placesIn(a.replace(/[[\]]/g, ""), b).range(s, e); return b.slice(0, r[0]) + "[" + b.slice(...r) + "]" + b.slice(r[1]); };
+  for (const [f, what, a, want] of [
+    [caret, "beside a name that stays, all around it changed", "x=foo|+y", "total=foo|+bar"],
+    [caret, "within a name", "x=fo|o+y", "total=fo|o+bar"],
+    [caret, "at the start of a line that changed, a line put in above", "|x = 1\ny = 2\n", "import os\n|x = 5\ny = 2\n"],
+    [caret, "…and its first name with it", "|x = 1\ny = 2\n", "import os\n|z = 5\ny = 2\n"],
+    [caret, "…before its first word", "def f():\n    |a(1)\n", "def f():\n    b(2)\n    |a(3)\n"],
+    [caret, "…in the middle of the text, two lines", "a\n|x = 1\n", "a\nb\nc\n|x = 2\n"],
+    [caret, "…that begins as the next one does", "|import a1\n", "import os\n|import a2\n"],
+    [caret, "at the end of a line, one put in below", "x = 1|\n", "y = 1|\nz = 2\n"],
+    [caret, "at the text's end, a line added after it", "a\nb|", "a\nb|\nc"],
+    [caret, "in a word put into two lines", "one two thr|ee four", "one two\nthr|ee five"],
+    [range, "words put in before it", "pick [one] now", "pick just [one] now"],
+    [range, "words put in after it", "pick [one] now", "pick [one] only now"],
+    [range, "words put in within it", "pick [one now]", "pick [one just now]"],
+    [range, "words taken out within it", "pick [one just now] here", "pick [one now] here"],
+    [range, "a line put in above that begins the same", "[import a1]\n", "import os\n[import a1]\n"],
+    [range, "a line put in below that begins the same", "[import a1]\n", "[import a1]\nimport a12\n"],
+    [range, "lines put in above it and below: a caret", "a\n[b]\nc\n", "a\nx\nb[]\ny\nc\n"],
+    [range, "a name, another that begins with it in its place: a caret", "plot([x], x_fit)", "plot(x_fit, x[])"],
+    [range, "a line, one that begins with it in its place: a caret", "[import sys]\nimport sysconfig\n", "import sysconfig\nimport sys[]\n"],
+    [range, "a word, its line below another now: a caret", "[import] a\nimport b\n", "import b\nimport[] a\n"],
+    [range, "a line of the same put in beside it: a caret", "[b]\n", "b[]\nb\n"],
+    [range, "signs put in around it: a caret", "f([x])", "f(g(x[]), y)"],
+    [range, "its line's start, a line put in above and its end changed: a caret", "[x] = 1\n", "import os\nx[] = 2\n"],
+    [range, "two lines, the next one between them now: a caret", "[alpha\nbeta]\ngamma\n", "alpha\ngamma\nbeta[]\n"],
+    [range, "two of three, reordered: a caret", "f([red, green], blue)", "f(green[], red, blue)"],
+    [range, "one of three, reordered: a caret", "f([red], green, blue)", "f(green, red[], blue)"],
+    [caret, "after a name that moved in its line", "total = price| * count", "total = base + price|"],
+    [caret, "in a name that moved in its line", "total = pr|ice * count", "total = base + pr|ice"],
+    [caret, "after a name now the last of more", "f(a, bb|)", "f(x + y, z - 1, bb|)"],
+    [caret, "after a name whose two sides were swapped", "total = quantity*price| + tax", "total = price|*quantity + tax"],
+    [caret, "in it", "total = quantity*pr|ice + tax", "total = pr|ice*quantity + tax"],
+    [caret, "before it", "total = quantity*|price + tax", "total = |price*quantity + tax"],
+    [caret, "…its line one of two that are alike", "a = quantity*price|\nb = quantity*price\n", "a = price|*quantity\nb = price*quantity\n"],
+    [caret, "a name there twice now: where the rest of its line is", "x = a*price|", "x = price*a*price|"],
+    [caret, "a value that another line has now: with its line", "x = 1|\ny = 2\n", "x = 5|\ny = 1\n"],
+    [caret, "in a line that went below another", "x = o|ne\ny = two\n", "y = two\nx = o|ne\n"],
+    [range, "whose two sides were swapped: a caret", "total = quantity*[price] + tax", "total = price[]*quantity + tax"],
+    [range, "both of them, swapped: a caret", "total = [quantity*price] + tax", "total = price[]*quantity + tax"],
+    [range, "two names with another between them now", "[a, b], c", "a, c, b[]"],
+    [range, "its line's start, words put in before it", "[read]()\n", "data.[read]()\n"],
+    [range, "…and a line above: a caret", "[read]()\n", "import data\ndata.read[]()\n"],
+    [range, "a part of it changed, and a line elsewhere: a caret", "x = 1\n[one two]\n", "x = 2\none three two[]\n"],
+    [range, "its first word replaced: a caret after it all", "pick [one now] here", "pick two now[] here"],
+    [range, "its last word replaced", "pick [one now] here", "pick one then[] here"],
+    [range, "all of it replaced: a caret after that", "pick [one] now", "pick two[] now"],
+    [range, "taken out", "pick [one ]now", "pick []now"],
+  ]) { const got = f(a, want.replace(/[|[\]]/g, "")); ok(got === want, `where it is then, ${f === caret ? "the caret" : "a selection"}: ${what}`, { got, want }); }
+}
+// 15f. …at random: a caret after a word that's there still is after it
+{
+  let seed = 11;
+  const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; }, bad = [], N = 4000;
+  let kept = 0;
+  const word = (from, k) => [0, 1, 2].map((p) => String.fromCharCode(from + (Math.floor(k / 12 ** p) % 12))).join("") + String.fromCharCode(from + (k % 7));
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    // (each word once: the first text's of a-l, those put in of N-Y; signs, spaces and lines' ends as they fall)
+    const gap = () => [" ", " ", " ", "\n", "\n\n", " + ", ".", ", "][rnd(8)], n = 3 + rnd(14), W = Array.from({ length: n }, (_, i) => word(97, i * 5 + 1)), G = W.map(gap);
+    const place = []; let a = "";
+    W.forEach((w, i) => { place.push(a.length); a += w + G[i]; });
+    let put = 0, b = "";
+    const some = () => word(78, put++), out = W.map((w, i) => {
+      const x = rnd(9);
+      return (rnd(6) ? "" : some() + gap()) + (x === 0 ? "" : x === 1 ? some() + gap() : w + (rnd(8) ? G[i] : gap()));
+    });
+    b = out.join("");
+    const at = placesIn(a, b);
+    W.forEach((w, i) => { const k = b.indexOf(w); if (k < 0) return; kept++; if (at.at(place[i] + w.length) !== k + w.length) bad.push(["caret", a, b, w, at.at(place[i] + w.length)]); });
+  }
+  ok(!bad.length && kept > N, `${N} texts changed at random: a caret after a word that's there still is after it`, { kept, bad });
+}
+// 15g. …the words of a line in another order, some twice, some gone, some new: in a word that's there once the caret stays at
+//      its letter
+{
+  let seed = 23;
+  const rnd = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % n; }, bad = [], N = 4000;
+  const of = (from) => (k) => [k % 12, Math.floor(k / 12) % 12, (k * 7) % 12, (k * 5) % 12].map((x) => String.fromCharCode(from + x)).join(""), old = of(97), fresh = of(78);
+  let moved = 0;
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    const op = () => ["*", " * ", " + ", " ", ", ", " - ", ".", "/"][rnd(8)], L = 1 + rnd(3), W = [];
+    let a = "", b = "", put = 0;
+    for (let l = 0; l < L; l++) {
+      const its = Array.from({ length: 2 + rnd(6) }, () => { const w = old(W.length); W.push({ w, k: 0, l }); return W.at(-1); }), ops = its.map(op);
+      const line = (ws, f) => ws.map((w, i) => (f(w, i), w) + (i < ws.length - 1 ? ops[i % ops.length] : "")).join("");
+      let k = a.length;
+      a += its.map((x, i) => { x.k = k; const t = x.w + (i < its.length - 1 ? ops[i] : ""); k += t.length; return t; }).join("") + "\n";
+      // (swapped, moved, or all of them shuffled; one twice, taken out, or put in)
+      const now = its.map((x) => x.w), take = () => now.splice(rnd(now.length), 1)[0];
+      for (let n = rnd(3); n; n--) now.splice(rnd(now.length), 0, take());
+      if (!rnd(4)) { const i = rnd(now.length), j = rnd(now.length); [now[i], now[j]] = [now[j], now[i]]; }
+      if (!rnd(6)) for (let i = now.length - 1; i > 0; i--) { const j = rnd(i + 1); [now[i], now[j]] = [now[j], now[i]]; }
+      if (!rnd(5)) now.splice(rnd(now.length + 1), 0, now[rnd(now.length)]);
+      if (!rnd(5) && now.length > 1) take();
+      if (!rnd(4)) now.splice(rnd(now.length + 1), 0, fresh(put++));
+      if (!rnd(8)) b += fresh(put++) + " = " + fresh(put++) + "\n";
+      b += line(now, () => {}) + "\n";
+    }
+    const at = placesIn(a, b);
+    for (const x of W) {
+      const k = b.indexOf(x.w);
+      if (k < 0 || b.indexOf(x.w, k + 1) >= 0) continue;
+      moved++;
+      const got = [0, 1, 2, 3, 4].map((o) => at.at(x.k + o) - k);
+      if (got.join() !== "0,1,2,3,4") bad.push(["left its word", a, b, x.w, got]);
+    }
+  }
+  ok(!bad.length && moved > 2 * N, `${N} texts with their words in another order: the caret stays with its word`, { moved, bad });
+}
+// 15h. a selection after changes elsewhere, each name and each line followed by an identity of its own (not by its text;
+//      two lines whose names changed places are others than before):
+//      what's selected then has nothing that was there and wasn't selected, and leaves out nothing that was. Many names
+//      begin or end as another does. A change in other lines on one side of it leaves it
+{
+  let seed = 37, uid = 0;
+  const rnd = (n) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) % n; }, pick = (l) => l[rnd(l.length)];
+  const bad = [], N = 40000, seen = { same: 0, inside: 0, none: 0, beside: 0 }, stems = ["x", "a", "fit", "sys", "config", "os"];
+  for (let r = 0; r < N && bad.length < 3; r++) {
+    const used = new Set();
+    // (each name once in a text, ever)
+    const name = () => { for (let k = 0; ; k++) { let t = pick(stems); for (let n = rnd(3) + (k >> 3); n > 0; n--) t = pick([t + "_" + pick(stems), pick(stems) + "_" + t, t + pick(stems), t + rnd(10)]); if (!used.has(t)) { used.add(t); return { id: ++uid, t }; } } };
+    const say = (t) => ({ id: ++uid, t, sign: true });
+    const line = () => ({ id: ++uid, p: pick([() => [say("import "), name()], () => [say("import "), name()], () => [name(), say(" = plot("), name(), say(", "), name(), say(")")], () => [name(), say(", "), name(), say(", "), name()], () => [say("return "), name(), say("*"), name()], () => []])() });
+    const text = (doc, last) => { let t = ""; const at = []; doc.forEach((l, i) => { l.p.forEach((x, j) => { for (let k = 0; k < x.t.length; k++) at.push(/\w/.test(x.t[k]) ? [(x.sign ? "s" : "n") + x.id, k] : null); t += x.t; }); if (i < doc.length - 1 || last) { t += "\n"; at.push(null); } }); return [t, at.map((x) => x && x.join(":")), at.map((x) => x?.[0])]; };
+    let doc = Array.from({ length: 1 + rnd(6) }, line);
+    const last = !!rnd(3), was = doc, [a, ida, oa] = text(doc, last);
+    const names = (d) => d.flatMap((l, i) => l.p.flatMap((x, j) => (x.sign ? [] : [[i, j]]))), touched = [];
+    const ops = 1 + rnd(3);
+    for (let c = 0; c < ops; c++) {
+      doc = doc.map((l) => ({ ...l, p: [...l.p] }));
+      const i = rnd(doc.length), how = rnd(9), its = names(doc);
+      if (how < 2) { const l = doc.splice(i, 1 + rnd(2)), k = rnd(doc.length + 1); doc.splice(k, 0, ...l); touched.push("moved"); }
+      else if (how === 2) { const k = rnd(doc.length + 1); doc.splice(k, 0, line()); touched.push(["put", doc[k].id]); }
+      else if (how === 3 && doc.length > 1) touched.push(["gone", doc.splice(i, 1)[0].id]);
+      else if (how < 6 && its.length > 1) { const [i1, j1] = pick(its), here = its.filter(([x]) => how === 4 || x === i1), [i2, j2] = pick(here); [doc[i1].p[j1], doc[i2].p[j2]] = [doc[i2].p[j2], doc[i1].p[j1]]; if (i1 !== i2) for (const x of [i1, i2]) doc[x] = { id: ++uid, p: doc[x].p.map((y) => (y.sign ? say(y.t) : y)) }; touched.push("swapped"); }
+      else if (how === 6 && its.length) { const [i1, j1] = pick(its); doc[i1].p[j1] = name(); touched.push(["named", doc[i1].id]); }
+      else if (how === 7 && its.length) { const [i1, j1] = pick(its); doc[i1].p.splice(j1, 0, name(), say(", ")); touched.push(["named", doc[i1].id]); }
+      else if (its.length) { const [i1, j1] = pick(its); doc[i1].p.splice(j1, 1); touched.push(["named", doc[i1].id]); }
+    }
+    const [b, idb, ob] = text(doc, last), s = rnd(a.length), e = Math.min(a.length, s + 1 + rnd(pick([4, 12, 40])));
+    if (s >= e) continue;
+    const [p, q] = placesIn(a, b).range(s, e), sel = new Set(ida.slice(s, e).filter(Boolean)), now = new Set(idb.slice(p, q).filter(Boolean)), all = new Set(ida.filter(Boolean)), still = new Set(idb.filter(Boolean));
+    if (p === q) seen.none++;
+    else {
+      seen[b.slice(p, q) === a.slice(s, e) ? "same" : "inside"]++;
+      if ([...now].some((x) => all.has(x) && !sel.has(x))) bad.push(["more than was selected", a, b, a.slice(s, e), b.slice(p, q)]);
+      if ([...sel].some((x) => still.has(x) && !now.has(x))) bad.push(["less than was selected", a, b, a.slice(s, e), b.slice(p, q)]);
+    }
+    // (one change, in a line that has nothing of the selection; each line with its end;
+    //  not a blank one, which could be any beside it)
+    const t = touched[0], l = was.findIndex((x) => x.id === t?.[1]), k = l < 0 ? -1 : text(was.slice(0, l), true)[0].length;
+    if (last && ops === 1 && Array.isArray(t) && (l < 0 ? doc.find((x) => x.id === t[1])?.p : was[l].p)?.length && oa.slice(s, e).some((x) => x?.[0] === "n") && (l < 0 ? t[0] === "put" : e <= k || s > k + text([was[l]], false)[0].length)) {
+      seen.beside++;
+      const inside = l < 0 && ((x) => x > s && x < e)(text(doc.slice(0, doc.findIndex((x) => x.id === t[1])), true)[0].length);
+      if (!inside && b.slice(p, q) !== a.slice(s, e)) bad.push(["let go", a, b, a.slice(s, e), b.slice(p, q)]);
+    }
+  }
+  ok(!bad.length && seen.same > N / 5 && seen.inside > N / 100 && seen.none > N / 5 && seen.beside > N / 25, `${N} selections, the names and lines of the text followed by identity: nothing more is selected after a change, and nothing less, or nothing at all`, { ...seen, bad });
+}
+// 16. a copy's name never over another file
+{
+  const L = stand({ "/m.txt": "a", "/m (copy).txt": "older copy" });
+  const { d } = open(L, "/m.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/m.txt", "theirs");
+  await until(() => d.state().kind === "conflict");
+  await d.close();
+  ok(L.now("/m (copy).txt") === "older copy" && L.now("/m (copy 2).txt") === "mine", "a copy's name: the next free one, never over another", L.creates);
+}
+// 17. read only: no write ever goes
+{
+  const L = stand({ "/n.txt": "a" }, { canWrite: false });
+  const { d } = open(L, "/n.txt");
+  await until(() => d.state().kind === "clean");
+  ok(!d.writable(), "a read-only location: not writable");
+  d.edit("b"); await d.save();
+  ok(L.writes.length === 0 && L.now("/n.txt") === "a", "…a save writes nothing");
+}
+// 18. not text: said, nothing editable
+{
+  const L = stand({ "/o.bin": new Uint8Array([0xff, 0xfe, 0x00, 0x81]) });
+  const { d } = open(L, "/o.bin");
+  ok(await until(() => d.state().kind === "gone") && d.state().why === "not a text file", "not UTF-8: said so, never shown as text", d.state());
+}
+// 19. a file that isn't there: said
+{
+  const L = stand({});
+  const { d } = open(L, "/nope.txt");
+  ok(await until(() => d.state().kind === "gone"), "no such file: said", d.state());
+}
+// 20. Save as new, taken meanwhile: asked again, never over theirs
+{
+  const L = stand({ "/p.txt": "x" });
+  const { d } = open(L, "/p.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/p.txt", null);
+  await until(() => d.state().kind === "conflict");
+  L.quiet = true; // (theirs makes it again, without the page told)
+  await L.theirs("/p.txt", "theirs again");
+  await d.saveAsNew();
+  ok(L.now("/p.txt") === "theirs again" && d.state().kind === "conflict", "Save as new where the name is taken again: asked, theirs kept", d.state());
+  L.quiet = false;
+}
+
+// ---- the independent pre-review's cases (each failed before its fix)
+// P1: the person types while a change-elsewhere read is on its way: their text is never replaced; asked
+{
+  const L = stand({ "/p1.txt": "base" });
+  const { d, shown } = open(L, "/p1.txt");
+  await until(() => d.state().kind === "clean");
+  L.readDelay = 100;
+  await L.theirs("/p1.txt", "theirs"); // (a notice: versions, then a slow read)
+  await sleep(20);
+  d.edit("base + my typing"); // (typed; the debounce not fired yet)
+  await sleep(200);
+  ok(d.text() === "base + my typing" && shown.at(-1) !== "theirs" && d.state().kind === "conflict", "P1: typing during a re-read: the person's text kept, never replaced by theirs; asked", { text: d.text(), shown: shown.at(-1), st: d.state() });
+  L.readDelay = 0;
+  await d.keepMine();
+  ok(L.now("/p1.txt") === "base + my typing", "…Keep mine then writes it");
+}
+// P2: Keep mine fails (offline), then any change notice: the person's text never read over; close keeps it
+{
+  const L = stand({ "/p2.txt": "base" });
+  const { d, shown } = open(L, "/p2.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine");
+  await L.theirs("/p2.txt", "theirs");
+  await until(() => d.state().kind === "conflict");
+  L.fail = new Error("offline");
+  await d.keepMine();
+  ok(d.unsaved() && d.state().kind === "conflict" && /offline/.test(d.failedChoice ?? ""), "P2: a failed Keep mine: still asked, the person's text unsaved, why said", { st: d.state(), why: d.failedChoice });
+  L.fail = null;
+  await L.theirs("/p2.txt", "theirs2");
+  await sleep(50);
+  ok(d.text() === "mine" && shown.at(-1) !== "theirs2", "…a change notice after it: their text never read over", { text: d.text(), shown: shown.at(-1) });
+  const kept = await d.close();
+  ok(kept === null && L.now("/p2 (copy).txt") === "mine", "…Close keeps it as a copy", { kept, creates: L.creates });
+}
+// P3: a versions() answer from before our own write: never a false conflict
+{
+  const L = stand({ "/p3.txt": "base" });
+  const { d } = open(L, "/p3.txt");
+  await until(() => d.state().kind === "clean");
+  const realV = L.versions.bind(L);
+  L.versions = async (ps) => { const r = await realV(ps); await sleep(100); return r; };
+  await L.theirs("/p3.txt", "base"); // (a notice; its versions answer, slow, is from before what follows)
+  await sleep(10);
+  ok(await until(() => d.state().kind === "clean", 500), "P3 (setup): the base's own text again read in");
+  d.edit("mine"); await d.save();
+  d.edit("mine more");
+  await sleep(250);
+  ok(d.state().kind !== "conflict" && L.now("/p3.txt") === "mine", "P3: an answer from before our write: no false conflict, our write stands", { st: d.state(), file: L.now("/p3.txt") });
+}
+// P4: Keep mine in flight while the debounced save fires: one line, no false conflict, the newest text written
+{
+  const L = stand({ "/p4.txt": "base" });
+  const { d } = open(L, "/p4.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/p4.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  L.writeDelay = 50;
+  const k = d.keepMine(); await sleep(5);
+  d.edit("mine+typed"); const sv = d.save();
+  await Promise.all([k, sv]); await sleep(150);
+  ok(d.state().kind === "clean" && L.now("/p4.txt") === "mine+typed", "P4: Keep mine with a save right behind it: written in order, the newest text, no false conflict", { st: d.state(), file: L.now("/p4.txt") });
+  L.writeDelay = 0;
+}
+// P5: Reload theirs while the location is unreachable: away, not gone; back when it is
+{
+  const L = stand({ "/p5.txt": "base" });
+  const { d, shown } = open(L, "/p5.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/p5.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  const r = L.read; L.read = async () => { throw new Error("offline"); };
+  await d.reloadTheirs();
+  ok(d.state().kind === "away" && /offline/.test(d.state().why), "P5: Reload theirs while unreachable: said away (not gone), why given", d.state());
+  L.read = r; await L.theirs("/p5.txt", "theirs2");
+  // (the Reload never happened, so the person's text is still theirs: asked again, never dropped behind their back)
+  ok(await until(() => d.state().kind === "conflict") && d.text() === "mine", "…the location back (a change told): asked again, their text kept", { st: d.state(), text: d.text() });
+  await d.reloadTheirs();
+  ok(d.state().kind === "clean" && shown.at(-1) === "theirs2", "…Reload theirs now: the file shown", { st: d.state(), shown: shown.at(-1) });
+}
+// P5b: the first read while unreachable: away, then read on Try again
+{
+  const L = stand({ "/p5b.txt": "hi" });
+  const r = L.read; L.read = async () => { throw new Error("offline"); };
+  const { d, shown } = open(L, "/p5b.txt");
+  ok(await until(() => d.state().kind === "away"), "P5b: opened while unreachable: away, not gone", d.state());
+  L.read = r;
+  await d.retry();
+  ok(d.state().kind === "clean" && shown.at(-1) === "hi", "…Try again: read and shown");
+}
+// P6 (#21554 r1-27): typing while Reload theirs is on its way is newer than the choice: kept, and asked
+{
+  const L = stand({ "/p6.txt": "base" });
+  const { d, shown } = open(L, "/p6.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/p6.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  L.readDelay = 60;
+  const reload = d.reloadTheirs();
+  await sleep(10);
+  d.edit("typed after the choice");
+  await reload; L.readDelay = 0;
+  ok(d.text() === "typed after the choice" && d.state().kind === "conflict" && shown.at(-1) !== "theirs", "P6: typing while Reload theirs is on its way: the typing kept, asked (never replaced by theirs, never marked clean)", { st: d.state(), text: d.text(), shown: shown.at(-1) });
+}
+// P6b (#21554 r1-27): typing after a read failed (away), then Try again: the typing kept, asked
+{
+  const L = stand({ "/p6b.txt": "base" });
+  const { d, shown } = open(L, "/p6b.txt");
+  await until(() => d.state().kind === "clean");
+  const r = L.read; L.read = async () => { throw new Error("offline"); };
+  await L.theirs("/p6b.txt", "theirs");
+  await until(() => d.state().kind === "away");
+  d.edit("typed while away");
+  L.read = r;
+  await d.retry();
+  ok(d.text() === "typed while away" && d.unsaved() && d.state().kind === "conflict" && shown.at(-1) !== "theirs", "P6b: typing after a failed read, then Try again: the typing kept, asked (never replaced, never clean)", { st: d.state(), text: d.text(), shown: shown.at(-1) });
+}
+// P7 (#21554 r1-28): a save on its way, the person undoes back to the file's text, then closes: the file ends as shown
+{
+  const L = stand({ "/p7.txt": "start" });
+  const { d } = open(L, "/p7.txt");
+  await until(() => d.state().kind === "clean");
+  L.writeDelay = 60;
+  d.edit("mine"); const s = d.save();
+  await sleep(10);
+  d.edit("start");
+  const kept = await d.close();
+  await s; await sleep(100); L.writeDelay = 0;
+  ok(kept === null && L.now("/p7.txt") === "start", "P7: undo to the file's text while a save is on its way, then Close: the file has the text shown (start), never the undone one", { kept, file: L.now("/p7.txt"), writes: L.writes });
+}
+// close bounded: a location that never answers a create never holds Close forever; the text handed back
+{
+  const L = stand({ "/q.txt": "a" });
+  const { d } = open(L, "/q.txt");
+  await until(() => d.state().kind === "clean");
+  d.edit("mine"); await L.theirs("/q.txt", "theirs"); await until(() => d.state().kind === "conflict");
+  L.create = () => new Promise(() => {}); // (never answers)
+  const t0 = Date.now();
+  const kept = await d.close();
+  ok(kept?.text === "mine" && Date.now() - t0 < 15_000, "a hung create: Close ends within bounds, the text handed back", { kept, ms: Date.now() - t0 });
+}
+// restore: unsaved text kept across a page reload, on the same base: written; on another: asked
+{
+  const L = stand({ "/r.txt": "base" });
+  const { d } = open(L, "/r.txt");
+  await until(() => d.state().kind === "clean");
+  const sha0 = d.baseSha();
+  d.dispose();
+  const a = open(L, "/r.txt");
+  await a.d.restore("restored typing", sha0);
+  await sleep(20);
+  ok(L.now("/r.txt") === "restored typing" && a.d.state().kind === "clean", "restore on the same base: the kept text written");
+  await L.theirs("/r.txt", "theirs");
+  a.d.dispose();
+  const b = open(L, "/r.txt");
+  await b.d.restore("my old typing", sha0);
+  ok(b.d.state().kind === "conflict" && b.d.text() === "my old typing" && L.now("/r.txt") === "theirs", "restore on another base: asked, theirs untouched, the kept text shown");
+}
+
+// ---- the location editor's review (#21523): each failed before its fix
+// (as the page does: the unsaved text and the version it came from kept on every state, put back when the file opens)
+const store = new Map();
+function page(L, path) {
+  let d;
+  const keep = () => { if (!d) return; const k = d.state().kind; if (d.unsaved() || k === "conflict" || k === "failed") store.set(path, { text: d.text(), base: d.baseSha(), sent: d.unanswered?.() ?? null }); else store.delete(path); };
+  d = new LocationDoc(L, path, { text() {}, state: keep });
+  const b = store.get(path);
+  return { d, type: (t) => { d.edit(t); keep(); }, back: b ? d.restore(b.text, b.base, b.sent).then(keep) : Promise.resolve() };
+}
+const clean = (d) => until(() => d.state().kind === "clean");
+const asked = (d, why = "changed") => until(() => d.state().kind === "conflict" && d.state().why === why);
+const offline = async () => { throw Object.assign(new Error("offline"), { code: "offline" }); };
+// L1: a conflict left open over any number of reloads of the page: theirs never written over, still asked
+{
+  const L = stand({ "/l1.txt": "base" });
+  let p = page(L, "/l1.txt"); await clean(p.d);
+  p.type("mine"); await L.theirs("/l1.txt", "theirs"); await asked(p.d);
+  const seen = [];
+  for (let i = 0; i < 3; i++) { p.d.dispose(); p = page(L, "/l1.txt"); await p.back; await sleep(20); seen.push(p.d.state().kind, p.d.text()); }
+  ok(L.now("/l1.txt") === "theirs" && seen.every((x, i) => x === (i % 2 ? "mine" : "conflict")), "L1: a conflict, the page reloaded three times, nothing chosen: theirs untouched, still asked, the person's text kept", { file: L.now("/l1.txt"), seen });
+  await p.d.keepMine();
+  ok(L.now("/l1.txt") === "mine" && p.d.state().kind === "clean" && !store.has("/l1.txt"), "…then Keep mine: written, nothing kept aside any more", { file: L.now("/l1.txt"), st: p.d.state() });
+}
+// L2: told of a change, a further one (told or not) before the click: asked again about that one, never written over
+for (const told of [false, true]) {
+  const L = stand({ "/l2.txt": "base" });
+  const { d } = open(L, "/l2.txt"); await clean(d);
+  d.edit("mine"); await L.theirs("/l2.txt", "B"); await asked(d); await sleep(20);
+  L.quiet = !told; await L.theirs("/l2.txt", "C"); await sleep(20);
+  await d.keepMine();
+  ok(L.now("/l2.txt") === "C" && d.state().kind === "conflict" && d.text() === "mine" && /again/.test(d.failedChoice ?? ""), `L2: Keep mine after a further change (${told ? "told" : "not told"}): the further change kept, asked again, said why`, { file: L.now("/l2.txt"), st: d.state(), why: d.failedChoice });
+  await d.keepMine();
+  ok(L.now("/l2.txt") === "mine" && d.state().kind === "clean" && d.failedChoice === null, "…Keep mine again: written over the version asked about", { file: L.now("/l2.txt"), st: d.state() });
+}
+// L5: unsaved text, the page reloaded while the place can't be reached: kept, over a second reload too; then asked
+{
+  const L = stand({ "/l5.txt": "base" });
+  let p = page(L, "/l5.txt"); await clean(p.d);
+  p.type("mine"); await L.theirs("/l5.txt", "theirs"); await asked(p.d);
+  const read = L.read; L.read = offline;
+  const seen = [];
+  for (let i = 0; i < 2; i++) { p.d.dispose(); p = page(L, "/l5.txt"); await p.back; seen.push(p.d.state().kind, p.d.text(), store.get("/l5.txt")?.text, p.d.unsaved()); }
+  ok(JSON.stringify(seen) === JSON.stringify(["away", "mine", "mine", true, "away", "mine", "mine", true]), "L5: reloaded twice while the place can't be reached: the person's text shown and kept", seen);
+  p.type("mine, more"); // (and typed on while away)
+  L.read = read; await p.d.retry();
+  ok(p.d.state().kind === "conflict" && p.d.text() === "mine, more" && L.now("/l5.txt") === "theirs", "…reachable again: asked, theirs untouched", { st: p.d.state(), text: p.d.text() });
+}
+// L5b: the same, the file unchanged meanwhile: the text simply written once it can be reached
+{
+  const L = stand({ "/l5b.txt": "base" });
+  let p = page(L, "/l5b.txt"); await clean(p.d);
+  p.type("mine"); p.d.dispose();
+  const read = L.read; L.read = offline;
+  p = page(L, "/l5b.txt"); await p.back;
+  L.read = read; await p.d.retry();
+  ok(L.now("/l5b.txt") === "mine" && p.d.state().kind === "clean", "L5b: …the file still the version it came from: written, not asked", { file: L.now("/l5b.txt"), st: p.d.state() });
+}
+// L5c: reloaded, and the file is gone: the text kept, Save as new offered
+{
+  const L = stand({ "/l5c.txt": "base" });
+  let p = page(L, "/l5c.txt"); await clean(p.d);
+  p.type("mine"); p.d.dispose(); await L.theirs("/l5c.txt", null);
+  p = page(L, "/l5c.txt"); await p.back;
+  ok(p.d.state().kind === "conflict" && p.d.state().why === "missing" && store.get("/l5c.txt")?.text === "mine", "L5c: unsaved text, reloaded, the file gone: kept, asked (missing)", { st: p.d.state(), kept: store.get("/l5c.txt") });
+  await p.d.saveAsNew();
+  ok(L.now("/l5c.txt") === "mine" && p.d.state().kind === "clean", "…Save as new: written", { file: L.now("/l5c.txt"), st: p.d.state() });
+}
+// L7: a close that could keep nothing, then more typing: the text to download is the newest
+{
+  const L = stand({ "/l7.txt": "a\r\n" });
+  const { d } = open(L, "/l7.txt"); await clean(d);
+  L.fail = new Error("offline"); d.edit("first\n");
+  const kept = await d.close();
+  d.edit("first\nand more\n");
+  ok(kept !== null && d.fileText?.() === "first\r\nand more\r\n", "L7: a failed close, then typing: the text for a download is the newest, with the file's line endings", { kept, now: d.fileText?.() });
+}
+// L8: line endings and the byte-order mark: untouched when nothing's typed, the file's own when something is
+{
+  const eol = async (from, typed, want, what) => {
+    const L = stand({ "/l8.txt": from });
+    const { d } = open(L, "/l8.txt"); await clean(d);
+    const text = d.text().replace(/\r\n?/g, "\n"); // (as a textarea gives it)
+    d.edit(typed(text)); const kept = await d.close();
+    const raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode((await L.read("/l8.txt")).bytes);
+    ok(kept === null && raw === want && (want !== from || L.writes.length === 0), "L8: " + what, { raw, writes: L.writes.length });
+  };
+  const same = (t) => t;
+  await eol("a\r\nb\r\n", same, "a\r\nb\r\n", "CRLF, nothing typed, closed: not written");
+  await eol("a\r\nb\n\rc", same, "a\r\nb\n\rc", "mixed endings, nothing typed: not written");
+  await eol("a\r\nb\r\n", (t) => t + "c\n", "a\r\nb\r\nc\r\n", "CRLF, a line added: CRLF throughout");
+  await eol("a\nb\r\nc\r\n", (t) => t.replace("b", "B\nx"), "a\nB\r\nx\r\nc\r\n", "mixed: each line not touched keeps its ending, a new one the most common");
+  await eol("a\nb\n", (t) => t + "c\n", "a\nb\nc\n", "LF stays LF");
+  await eol("a\r\nb\nc\n\nd\r\ne\r\nf\r\n", (t) => "X" + t.replace("d", "d\nD").replace("f", "fY"), "Xa\r\nb\nc\n\nd\r\nD\r\ne\r\nfY\r\n", "mixed, changed in three places at once: the lines between keep theirs");
+  await eol("\uFEFFx\r\n", (t) => t + "y", "\uFEFFx\r\ny", "a byte-order mark kept");
+  // (any text over any mix of endings: what's written reads back as exactly what was typed)
+  let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const some = (parts, n) => Array.from({ length: rnd(n) }, () => parts[rnd(parts.length)]).join("");
+  let bad = null;
+  for (let i = 0; i < 300 && !bad; i++) {
+    const from = some(["a", "b", "\n", "\r", "\r\n"], 9), L = stand({ "/r": from });
+    const { d } = open(L, "/r"); await until(() => d.state().kind === "clean");
+    const t = d.text(), k = rnd(t.length + 1), to = t.slice(0, k) + some(["a", "\n"], 4) + t.slice(k + rnd(4));
+    d.edit(to); await d.save();
+    if (L.now("/r").replace(/\r\n?/g, "\n") !== to || (to === t && L.now("/r") !== from)) bad = { from, to, got: L.now("/r") };
+    d.dispose();
+  }
+  ok(!bad, "L8: 300 edits over mixed endings: each reads back as what was typed", bad);
+}
+// L9: Keep mine on its way, then Reload theirs, then typing, all before the first answers: the typing is newer than both
+{
+  const L = stand({ "/l9.txt": "base" });
+  const { d } = open(L, "/l9.txt"); await clean(d);
+  d.edit("mine"); await L.theirs("/l9.txt", "B"); await asked(d);
+  L.quiet = true; await L.theirs("/l9.txt", "C"); L.quiet = false; // (so Keep mine asks again, and writes nothing)
+  const read = L.read; let go; const hold = new Promise((r) => { go = r; });
+  L.read = async (p) => { await hold; return read(p); };
+  void d.keepMine(); await sleep(5);
+  const re = d.reloadTheirs();
+  d.edit("typed after both");
+  go(); await re;
+  ok(d.text() === "typed after both" && d.unsaved() && d.state().kind === "conflict" && L.now("/l9.txt") === "C", "L9: typed after Keep mine and Reload theirs were clicked, on a slow place: kept, asked", { text: d.text(), file: L.now("/l9.txt"), st: d.state() });
+}
+// L9b: clicked twice while the place is slow: the second click answers no question but the one it was asked
+{
+  const slow = async (f) => {
+    const L = stand({ "/l9b.txt": "base" });
+    const { d } = open(L, "/l9b.txt"); await clean(d);
+    d.edit("mine"); await L.theirs("/l9b.txt", "B"); await asked(d);
+    L.quiet = true; await L.theirs("/l9b.txt", "C"); L.quiet = false;
+    L.readDelay = 20;
+    await f(d); L.readDelay = 0;
+    return { file: L.now("/l9b.txt"), text: d.text(), st: d.state().kind, unsaved: d.unsaved(), creates: L.creates };
+  };
+  const keep = await slow((d) => Promise.all([d.keepMine(), d.keepMine()]));
+  ok(keep.file === "C" && keep.st === "conflict" && keep.text === "mine", "L9b: Keep mine clicked twice, a further change there: asked about it, never written over", keep);
+  const reload = await slow(async (d) => { const a = d.reloadTheirs(), b = d.reloadTheirs(); await sleep(5); d.edit("typed after"); await Promise.all([a, b]); });
+  ok(reload.text === "typed after" && reload.unsaved && reload.st === "conflict", "L9b: Reload theirs clicked twice, then typing: the typing kept, asked", reload);
+  const L = stand({ "/n9b.txt": "base" });
+  const { d } = open(L, "/n9b.txt"); await clean(d);
+  d.edit("mine"); await L.theirs("/n9b.txt", null); await asked(d, "missing");
+  await Promise.all([d.saveAsNew(), d.saveAsNew()]);
+  ok(d.state().kind === "clean" && L.now("/n9b.txt") === "mine", "L9b: Save as new clicked twice: written once, no question about our own file", { st: d.state(), creates: L.creates });
+}
+// L9b2: Keep mine clicked, then Reload theirs before it has written: the last click counts
+{
+  const L = stand({ "/m9b.txt": "base" });
+  const { d } = open(L, "/m9b.txt"); await clean(d);
+  d.edit("mine"); await L.theirs("/m9b.txt", "theirs"); await asked(d);
+  L.readDelay = 20; const a = d.keepMine(); await sleep(5); await Promise.all([a, d.reloadTheirs()]); L.readDelay = 0;
+  ok(L.now("/m9b.txt") === "theirs" && d.text() === "theirs" && d.state().kind === "clean", "L9b: Keep mine, then Reload theirs before it has written: theirs", { file: L.now("/m9b.txt"), text: d.text(), st: d.state() });
+  d.edit("mine 2"); await L.theirs("/m9b.txt", "theirs 2"); await asked(d);
+  L.readDelay = 20; const b = d.reloadTheirs(); await sleep(5); await Promise.all([b, d.keepMine()]); L.readDelay = 0; if (d.state().kind === "conflict") await d.keepMine();
+  ok(L.now("/m9b.txt") === "mine 2" && d.text() === "mine 2" && d.state().kind === "clean", "L9b: Reload theirs, then Keep mine while it reads: mine", { file: L.now("/m9b.txt"), text: d.text(), st: d.state() });
+}
+// L9c: a slow re-read from before Keep mine (or Save as new) answers after it: never shown over what was written
+for (const gone of [false, true]) {
+  const L = stand({ "/l9c.txt": "A" });
+  const { d, shown } = open(L, "/l9c.txt"); await clean(d);
+  const read = L.read; let go; const hold = new Promise((r) => { go = r; });
+  L.read = async (p) => { const r = await read(p); await hold; return r; };
+  await L.theirs("/l9c.txt", "B"); await sleep(10); // (nothing unsaved: read again, slowly)
+  L.read = read;
+  d.edit("mine"); await L.theirs("/l9c.txt", gone ? null : "B2"); await asked(d, gone ? "missing" : "changed");
+  await d.keepMine(); if (!gone && d.state().kind === "conflict") await d.keepMine();
+  go(); await sleep(20);
+  ok(d.text() === "mine" && L.now("/l9c.txt") === "mine" && d.state().kind === "clean" && shown.at(-1) !== "B", `L9c: a slow read from before ${gone ? "Save as new" : "Keep mine"} answers after it: the person's text stays`, { text: d.text(), file: L.now("/l9c.txt"), st: d.state() });
+}
+// L9d: a write that landed (now or later) but never answered: known for ours, never lost over, never "changed elsewhere"
+{
+  // (the answer lost: the write lands (at once, or when `land` is called) and the person's side sees only a failure)
+  const losing = (L, late = false) => {
+    const write = L.writeIfUnchanged; let land = null;
+    L.writeIfUnchanged = async (...x) => { L.writeIfUnchanged = write; if (late) land = () => write(...x); else await write(...x); throw new Error("no answer"); };
+    return () => land?.();
+  };
+  const start = async (p) => { const L = stand({ [p]: "A" }); const { d } = open(L, p); await clean(d); return { L, d }; };
+  { const { L, d } = await start("/u1.txt");
+    L.quiet = true; losing(L); d.edit("AB"); await d.save(); d.edit("A"); await d.save(); await clean(d);
+    ok(L.now("/u1.txt") === "A" && d.state().kind === "clean", "L9d: a save that landed without an answer, then undone: the file has the text shown", { file: L.now("/u1.txt"), st: d.state() }); }
+  { const { L, d } = await start("/u2.txt");
+    L.quiet = true; losing(L); d.edit("AB"); await d.save(); d.edit("A"); const kept = await d.close();
+    ok(kept === null && L.now("/u2.txt") === "A" && L.creates.length === 0, "L9d: …undone, then closed at once: the same", { kept, file: L.now("/u2.txt"), creates: L.creates }); }
+  { const { L, d } = await start("/u3.txt");
+    L.fail = new Error("quota exceeded"); d.edit("AB"); await d.save(); L.fail = null; d.edit("A"); await d.save(); await clean(d);
+    await L.theirs("/u3.txt", "AB"); await until(() => d.text() === "AB", 500); await sleep(30);
+    ok(L.now("/u3.txt") === "AB" && d.text() === "AB" && L.writes.length === 0, "L9d: a refused save, undone; later someone else makes that same change: theirs, shown, never taken for ours and undone", { file: L.now("/u3.txt"), text: d.text(), writes: L.writes }); }
+  { const L = stand({ "/u9.txt": "A" }); L.quiet = true; const { d } = open(L, "/u9.txt"); await clean(d);
+    const write = L.writeIfUnchanged;
+    L.writeIfUnchanged = async (...x) => { L.writeIfUnchanged = write; await write(...x); throw new Error("no answer"); };
+    d.edit("AB"); await d.save(); d.edit("ABC"); await d.save();
+    const t = Date.now(), kept = await d.close();
+    ok(kept === null && L.now("/u9.txt") === "ABC" && L.creates.length === 0 && Date.now() - t < 1000, "L9d: an unanswered save, then one that answered, then Close: no copy, no wait", { kept, creates: L.creates, ms: Date.now() - t }); }
+  { const { L, d } = await start("/u4.txt");
+    losing(L); d.edit("AB"); await d.save(); await until(() => d.state().kind === "clean", 500);
+    ok(d.state().kind === "clean" && L.now("/u4.txt") === "AB", "L9d: landed without an answer, its change told: Saved, not changed elsewhere", d.state()); }
+  { const { L, d } = await start("/u5.txt");
+    L.quiet = true; losing(L); d.edit("AB"); await d.save(); d.edit("ABC"); await d.save();
+    ok(d.state().kind === "clean" && L.now("/u5.txt") === "ABC", "L9d: …typed on, saved: written over our own, not asked about", { st: d.state(), file: L.now("/u5.txt") }); }
+  { const { L, d } = await start("/u6.txt");
+    L.quiet = true; losing(L); d.edit("AB"); await d.save(); await L.theirs("/u6.txt", "theirs"); d.edit("A"); await d.save(); await until(() => d.text() === "theirs", 300);
+    ok(L.now("/u6.txt") === "theirs", "L9d: …then someone else's change over it: theirs never written over", { file: L.now("/u6.txt"), st: d.state() }); }
+  { const L = stand({ "/u7.txt": "A" }); L.quiet = true; let p = page(L, "/u7.txt"); await clean(p.d);
+    let go; const hold = new Promise((r) => { go = r; }); const write = L.writeIfUnchanged;
+    L.writeIfUnchanged = async (...x) => { L.writeIfUnchanged = write; await hold; return write(...x); };
+    p.type("AB"); void p.d.save(); await sleep(5); p.type("A"); p.d.dispose(); go(); await sleep(10);
+    p = page(L, "/u7.txt"); await p.back; await clean(p.d);
+    ok(L.now("/u7.txt") === "A" && p.d.text() === "A", "L9d: undone while a save is on its way, the page reloaded: the file ends as the person left it", { file: L.now("/u7.txt"), text: p.d.text(), st: p.d.state() }); }
+  // (the page reloaded with a save on its way, that lands only after the file was read again, just before the kept text is
+  //  written; and the person's undo of it meanwhile)
+  for (const undo of [false, true]) {
+    const L = stand({ "/u9.txt": "A" }); L.quiet = true; let p = page(L, "/u9.txt"); await clean(p.d);
+    let land = null; const write = L.writeIfUnchanged;
+    L.writeIfUnchanged = (...x) => new Promise((_, no) => { land = async () => { await write(...x); no(new Error("page gone")); };
+      L.writeIfUnchanged = async (...y) => { L.writeIfUnchanged = write; await land(); if (undo) p.d.edit("A"); return write(...y); }; });
+    p.type("AB"); void p.d.save(); await sleep(5); p.d.dispose();
+    p = page(L, "/u9.txt"); await p.back; await clean(p.d);
+    const want = undo ? "A" : "AB";
+    ok(p.d.state().kind === "clean" && p.d.text() === want && L.now("/u9.txt") === want, "L9d: a save from before a reload of the page that lands after it: ours, not changed elsewhere" + (undo ? "; undone meanwhile: undone in the file" : ""), { st: p.d.state(), file: L.now("/u9.txt"), text: p.d.text() }); }
+  // (gone when the page was reloaded, there again by the time of Save as new, then Keep mine: the file's line endings kept)
+  { const L = stand({ "/u10.txt": "a\r\nb\r\n" }); let p = page(L, "/u10.txt"); await clean(p.d);
+    p.type("a\nb2\n"); await L.theirs("/u10.txt", null); await asked(p.d, "missing"); p.d.dispose();
+    p = page(L, "/u10.txt"); await p.back; await asked(p.d, "missing");
+    L.quiet = true; await L.theirs("/u10.txt", "c\r\nb\r\n"); await p.d.saveAsNew(); await asked(p.d, "changed"); await p.d.keepMine(); await clean(p.d);
+    ok(L.now("/u10.txt") === "a\r\nb2\r\n", "L9e: Keep mine over a file first read after a page reload: its line endings kept", { file: L.now("/u10.txt"), st: p.d.state() }); }
+  // (typed on after a reload of the page, before the file is read again)
+  { const L = stand({ "/u11.txt": "A" }); let p = page(L, "/u11.txt"); await clean(p.d); p.type("A1"); p.d.dispose();
+    p = page(L, "/u11.txt"); p.d.edit("A12"); void p.d.save(); await p.back; await clean(p.d);
+    ok(p.d.text() === "A12" && L.now("/u11.txt") === "A12", "L9f: typed on before the file is read again: written with the rest", { file: L.now("/u11.txt"), text: p.d.text() }); }
+  // (a version the view can't show, asked about, then the text put back: still asked, though the file is that version)
+  { const L = stand({ "/u13.txt": "A" }); let p = page(L, "/u13.txt"); await clean(p.d); await L.theirs("/u13.txt", "odd"); await until(() => p.d.text() === "odd"); p.d.edit("mine"); p.d.dispute();
+    const kept = { text: p.d.text(), base: p.d.baseSha() }; p.d.dispose(); const { d } = open(L, "/u13.txt"); void d.restore(kept.text, kept.base); await asked(d, "changed");
+    ok(L.now("/u13.txt") === "odd" && d.text() === "mine", "L15: asked about a version the view can't show, put back after a rename: asked again", { file: L.now("/u13.txt"), st: d.state() }); }
+  // (gone, typed over, back)
+  { const L = stand({ "/u14.txt": "A" }); const { d } = open(L, "/u14.txt"); await clean(d); await L.theirs("/u14.txt", null); await until(() => d.state().kind === "gone"); d.edit("AB");
+    ok(d.state().kind === "conflict" && d.state().why === "missing" && d.unsaved(), "L16: typed over a file that went: asked (Save as new)", d.state());
+    await d.saveAsNew(); await clean(d); ok(L.now("/u14.txt") === "AB", "…Save as new: written", L.now("/u14.txt")); }
+  // (undone, the file gone, then typed on (told by the view only when asked) while Reload theirs looks)
+  { const L = stand({ "/u15.txt": "A" }); let v = null; const d = new LocationDoc(L, "/u15.txt", { text: () => {}, state: () => {}, typed: () => v }); await clean(d);
+    d.edit("AB"); await L.theirs("/u15.txt", "B"); await asked(d, "changed"); v = "A"; await L.theirs("/u15.txt", null); L.readDelay = 40; const p = d.reloadTheirs(); await sleep(10); v = "AC"; await p;
+    ok(d.state().kind === "conflict" && d.state().why === "missing" && d.text() === "AC", "L17: typed while Reload theirs finds the file gone: asked (Save as new), the text kept", { st: d.state(), text: d.text() }); }
+  // (its place connected again: read and written through that one, the old one never again)
+  { const L = stand({ "/u12.txt": "A" }), N = stand({ "/u12.txt": "A" }); const { d } = open(L, "/u12.txt"); await clean(d);
+    await d.connect(N); d.edit("AB"); await d.save(); await clean(d);
+    ok(N.now("/u12.txt") === "AB" && L.now("/u12.txt") === "A", "L14: its place connected again: written there, never through the old one", { old: L.now("/u12.txt"), now: N.now("/u12.txt") });
+    d.edit("ABC"); const M = stand({ "/u12.txt": "other" }); await d.connect(M); await asked(d, "changed");
+    ok(M.now("/u12.txt") === "other" && d.text() === "ABC", "…another text there: asked, nothing written over it", { file: M.now("/u12.txt"), st: d.state() }); }
+  { const L = stand({ "/u8.txt": "A" }); const { d } = open(L, "/u8.txt"); await clean(d);
+    d.edit("mine"); await L.theirs("/u8.txt", null); await asked(d, "missing");
+    const create = L.create; L.create = async (...x) => { L.create = create; await create(...x); throw new Error("no answer"); };
+    await d.saveAsNew(); await d.saveAsNew();
+    ok(d.state().kind === "clean" && L.now("/u8.txt") === "mine", "L9d: Save as new that landed without an answer, asked again: ours, Saved", { st: d.state() }); }
+}
+// L10: a change told while the file is being opened, or while Reload theirs is reading: shown once that's done
+{
+  const L = stand({ "/l10.txt": "A" });
+  const read = L.read; let go; const hold = new Promise((r) => { go = r; });
+  L.read = async (p) => { const r = await read(p); await hold; return r; };
+  const { d } = open(L, "/l10.txt"); await sleep(10);
+  L.read = read; await L.theirs("/l10.txt", "B"); go();
+  ok(await until(() => d.text() === "B" && d.state().kind === "clean", 500), "L10: a change told while opening: shown once open", { text: d.text(), st: d.state() });
+  d.edit("mine"); await L.theirs("/l10.txt", "C"); await asked(d);
+  let go2; const hold2 = new Promise((r) => { go2 = r; });
+  L.read = async (p) => { const r = await read(p); await hold2; return r; };
+  const re = d.reloadTheirs(); await sleep(10);
+  L.read = read; await L.theirs("/l10.txt", "D"); go2(); await re;
+  ok(await until(() => d.text() === "D" && d.state().kind === "clean", 500), "…and one told while Reload theirs reads: shown too", { text: d.text(), st: d.state() });
+}
+// L11: a file gone and there again is shown again; a late "missing" never takes a file read since
+{
+  const L = stand({ "/l11.txt": "one" });
+  const { d } = open(L, "/l11.txt"); await clean(d);
+  await L.theirs("/l11.txt", null); await until(() => d.state().kind === "gone");
+  await L.theirs("/l11.txt", "again");
+  ok(await until(() => d.state().kind === "clean" && d.text() === "again", 500), "L11: deleted, then there again: shown", { st: d.state(), text: d.text() });
+  const versions = L.versions; let first = true;
+  L.versions = async (ps) => { const r = await versions(ps); if (first) { first = false; await sleep(80); } return r; };
+  L.quiet = true; await L.theirs("/l11.txt", null); L.quiet = false;
+  const f = L.theirs("/l11.txt", null); // (told: its answer, missing, comes late)
+  await sleep(10); await L.theirs("/l11.txt", "back"); await f;
+  await until(() => d.text() === "back", 500); await sleep(150);
+  ok(d.state().kind === "clean" && d.text() === "back", "L11: a late answer (missing) from before it was back: the file stays shown", { st: d.state(), text: d.text() });
+  await L.theirs("/l11.txt", null); await until(() => d.state().kind === "gone");
+}
+// L11b: replaced by something that isn't text, then text again; unsaved text over it isn't lost
+{
+  const L = stand({ "/l11b": "one", "/bin": new Uint8Array([0xff, 0xfe, 0]) });
+  const { d } = open(L, "/l11b"); await clean(d);
+  const read = L.read; L.read = async (p) => { const r = await read(p); return L.bin ? { ...r, bytes: new Uint8Array([0xff, 0xfe, 0]), sha256: "bin" } : r; };
+  L.bin = true; d.edit("mine"); await L.theirs("/l11b", "x"); await asked(d); await d.keepMine();
+  ok(d.state().kind === "conflict" && d.text() === "mine", "L11b: replaced by something that isn't text while the person has text unsaved: asked, their text kept", { st: d.state(), text: d.text() });
+  await d.reloadTheirs();
+  ok(d.state().kind === "gone" && !d.unsaved(), "…Reload theirs: said not text", d.state());
+  L.bin = false; await L.theirs("/l11b", "text again");
+  ok(await until(() => d.state().kind === "clean" && d.text() === "text again", 500), "…text again: shown", { st: d.state(), text: d.text() });
+}
+// L12: deleted while asked about a change: Keep mine finds it gone and offers Save as new
+{
+  const L = stand({ "/l12.txt": "base" });
+  const { d } = open(L, "/l12.txt"); await clean(d);
+  d.edit("mine"); await L.theirs("/l12.txt", "B"); await asked(d);
+  await L.theirs("/l12.txt", null); await d.keepMine();
+  ok(d.state().kind === "conflict" && d.state().why === "missing" && L.now("/l12.txt") === null, "L12: deleted while asked, Keep mine: asked again, now as missing (Save as new)", { st: d.state(), why: d.failedChoice });
+  await d.saveAsNew();
+  ok(L.now("/l12.txt") === "mine" && d.state().kind === "clean", "…Save as new: written");
+}
+// L13: closed twice while a copy is being made: one copy; typing during a save, then Close: no copy
+{
+  const L = stand({ "/l13.txt": "base" });
+  const { d } = open(L, "/l13.txt"); await clean(d);
+  d.edit("mine"); await L.theirs("/l13.txt", "theirs"); await asked(d);
+  const create = L.create; L.create = async (...x) => { await sleep(40); return create(...x); };
+  const a = d.close(); await sleep(10); const r = await Promise.all([a, d.close()]);
+  await sleep(100);
+  ok(L.creates.length === 1 && r.every((x) => x === null), "L13: Close clicked twice while the copy is made: one copy", { creates: L.creates, r });
+  const M = stand({ "/m13.txt": "A" });
+  const m = open(M, "/m13.txt"); await clean(m.d);
+  M.writeDelay = 40; m.d.edit("B"); void m.d.save(); await sleep(10); m.d.edit("C"); await m.d.close();
+  ok(M.now("/m13.txt") === "C" && M.creates.length === 0, "L13: typed during a save, then Close: written once, no copy", { file: M.now("/m13.txt"), creates: M.creates });
+}
+
+
+// a refusal when a change is looked at (a permission taken away): said (away), never "gone"; read again once it can be,
+// the file's text now shown
+{
+  const L = stand({ "/p.txt": "abc" });
+  const { d, shown } = open(L, "/p.txt");
+  await until(() => d.state().kind === "clean");
+  const realVersions = L.versions;
+  L.versions = async () => { throw Object.assign(new Error("permission denied"), { code: "denied" }); };
+  await L.theirs("/p.txt", "abc");
+  ok(await until(() => d.state().kind === "away") && /permission/.test(d.state().why ?? ""), "a refusal when a change is looked at: away, said (not gone)", d.state());
+  L.versions = realVersions;
+  await L.theirs("/p.txt", "DEF");
+  ok(await until(() => d.state().kind === "clean" && shown.at(-1) === "DEF"), "…and once it can be read: the text now shown, clean", { st: d.state(), shown: shown.at(-1) });
+  // (unreachable (offline): nothing changes here)
+  L.versions = async () => { throw Object.assign(new Error("not connected"), { code: "offline" }); };
+  await L.theirs("/p.txt", "DEF");
+  await sleep(30);
+  ok(d.state().kind === "clean", "unreachable when a change is looked at: nothing said, still clean", d.state());
+  d.dispose();
+}
+
+// text typed while away (a refusal), then Try again: never read over it. The file as it was: the text written; changed
+// elsewhere meanwhile: asked, the text kept; a change told while away and unsaved, the file as it was: written
+{
+  const denied = async () => { throw Object.assign(new Error("permission denied"), { code: "denied" }); };
+  for (const how of ["unchanged", "changed", "told"]) {
+    const L = stand({ "/q.txt": "abc" });
+    const { d } = open(L, "/q.txt");
+    await until(() => d.state().kind === "clean");
+    const realVersions = L.versions;
+    L.versions = denied;
+    L.poke();
+    await until(() => d.state().kind === "away");
+    d.edit("abc mine"); await d.save();
+    L.versions = realVersions;
+    if (how === "changed") { L.quiet = true; await L.theirs("/q.txt", "DEF"); L.quiet = false; }
+    if (how === "told") L.poke(); else await d.retry();
+    await sleep(30);
+    if (how === "changed") ok(d.state().kind === "conflict" && d.text() === "abc mine" && L.now("/q.txt") === "DEF", "away with text unsaved, the file changed meanwhile, Try again: asked, the text kept, theirs untouched", { st: d.state(), text: d.text(), file: L.now("/q.txt") });
+    else ok(await until(() => L.now("/q.txt") === "abc mine" && d.state().kind === "clean"), `away with text unsaved, the file as it was, ${how === "told" ? "a change told" : "Try again"}: the text written`, { st: d.state(), file: L.now("/q.txt") });
+    d.dispose();
+  }
+}
+
+// a file grown too large to be given whole: said so, never as a place that can't be reached; shown again once it's
+// smaller; text that isn't saved stays, and is asked about
+{
+  const grow = (L) => { const read = L.read; L.read = async () => { throw Object.assign(new Error("too large to open here (70 MB)"), { code: "too_large" }); }; return () => { L.read = read; }; };
+  const L = stand({ "/big.txt": "small" });
+  const { d, shown } = open(L, "/big.txt");
+  await until(() => d.state().kind === "clean");
+  let shrink = grow(L);
+  await L.theirs("/big.txt", "larger"); await sleep(20);
+  ok(d.state().kind === "gone" && d.state().large && !d.holds() && !d.unsaved(), "an open file grown too large: said to be too large", d.state());
+  await d.reload(); await d.retry();
+  ok(d.state().kind === "gone" && d.state().large, "\u2026and after Reload too", d.state());
+  shrink(); await L.theirs("/big.txt", "small again");
+  ok(await until(() => d.state().kind === "clean") && shown.at(-1) === "small again", "\u2026smaller again: shown", d.state());
+  d.edit("mine"); shrink = grow(L); L.quiet = true; await L.theirs("/big.txt", "larger"); L.quiet = false;
+  await d.reload();
+  ok(d.state().kind === "gone" && d.state().large && !d.unsaved(), "Reload, the edits dropped by the person's choice: too large", d.state());
+  shrink(); await L.theirs("/big.txt", "small"); await until(() => d.state().kind === "clean");
+  d.edit("mine"); shrink = grow(L); await L.theirs("/big.txt", "larger"); await sleep(20);
+  ok(d.state().kind === "conflict" && d.text() === "mine" && d.fileText() === "mine", "with text that isn't saved: asked, the text kept", { st: d.state(), text: d.text() });
+  await d.keepMine();
+  ok(d.state().kind === "conflict" && d.text() === "mine" && /too large/.test(d.failedChoice ?? "") && L.now("/big.txt") === "larger", "\u2026Keep mine: not written over what can't be read, said why, the text still here", { st: d.state(), why: d.failedChoice });
+  await d.reloadTheirs();
+  ok(d.state().kind === "gone" && d.state().large && !d.unsaved(), "\u2026Reload theirs: too large", d.state());
+  d.dispose();
+  const L2 = stand({ "/k.txt": "larger" }); grow(L2);
+  const { d: d2 } = open(L2, "/k.txt");
+  await d2.restore("kept", "old");
+  ok(d2.state().kind === "conflict" && d2.text() === "kept" && d2.unsaved(), "text kept over a reload of the page, the file too large since: asked, never can't be reached", d2.state());
+  d2.dispose();
+}
+
+console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} passed`);
+process.exit(fails ? 1 : 0);

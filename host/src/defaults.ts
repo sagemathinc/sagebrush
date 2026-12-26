@@ -23,7 +23,7 @@ export const DEFAULTS = {
 
   // ---- each connection to the host (transport.ts)
   /** time from a connection's channel to its hello */
-  helloMs: 10_000,
+  helloMs: 30_000,
   /** the largest message taken before hello (a hello is small) */
   helloBytes: 8192,
   /** a connection that sends nothing this long is closed (the client reconnects) */
@@ -61,7 +61,22 @@ export const DEFAULTS = {
     socketIdleS: 120,
     /** bytes a client may send before the host accepts */
     heldBytes: 256 << 10,
-    /** bytes waiting to be sent to one side of a pipe (a reader that stopped reading) before the pipe is closed */
-    bufferedBytes: 1 << 20,
+    /** bytes that may wait to be sent to one side of a pipe: more than the channel's largest message (16 MiB), which is
+     *  sent in one go and waits here when the reader's line is slow */
+    bufferedBytes: 20 << 20,
+    /** a side with more than this waiting has stopped reading when it takes nothing… */
+    stalledBytes: 1 << 20,
+    /** …for this many ms: then the pipe is closed */
+    stalledMs: 60_000,
+    /** bytes that may wait in all the pipes to one host id, both ways: past it, the pipe with the most waiting is closed */
+    bufferedBytesPerId: 64 << 20,
+    /** (ends that say what they've read, relay/marks.ts) a mark goes out once this much is unproven… */
+    markBytes: 256 << 10,
+    /** …a sender keeps at most this much unproven: a larger message goes in parts */
+    windowBytes: 2 << 20,
+    /** …the hosted relay, whose sockets don't say what waits, counts what's unproven for one host id: at most this */
+    unprovenBytesPerId: 32 << 20,
+    /** …and a reader has, besides stalledMs, the time at this rate */
+    slowestBytesPerS: 25_000,
   },
 } as const;

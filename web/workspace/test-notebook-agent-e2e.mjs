@@ -117,9 +117,10 @@ try {
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
     if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
     if (m.method === "Log.entryAdded" || m.method === "Runtime.consoleAPICalled") console_.push(JSON.stringify(m.params).slice(0, 300));
+    if (m.method === "Fetch.requestPaused" && failChunk) blocked++;
     if (m.method === "Fetch.requestPaused") send(failChunk ? "Fetch.failRequest" : "Fetch.continueRequest", failChunk ? { requestId: m.params.requestId, errorReason: "InternetDisconnected" } : { requestId: m.params.requestId });
   };
-  let failChunk = false;
+  let failChunk = false, blocked = 0;
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); sock.send(JSON.stringify({ id, method, params })); });
   const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }); if (!r.result || r.result.exceptionDetails) throw new Error(JSON.stringify(r.result?.exceptionDetails ?? r.error ?? r).slice(0, 400)); return r.result.result?.value; };
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(100); } return false; };
@@ -149,17 +150,23 @@ try {
   await shot("1-agent-button");
   ok(await ev(`document.querySelector("#agentbtn").title`) === "Connect an agent on this computer (Claude Code, Codex, …) to files you choose", "its title says the person chooses the files");
   // the chunk's fetch failing (the network down, or the site updated since the page loaded): said in one line, and the
-  // next press fetches it again
+  // next press fetches it again. The site's worker installs and claims this page during startup.
+  // Keep the failure on this target's network path, independent of the worker and its cached shell.
+  await send("Network.setBypassServiceWorker", { bypass: true });
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-agent.js*" }] });
   failChunk = true;
   // (the status line is the page's, which other messages replace: every text it shows is kept here)
   await ev(`(() => { const st = document.querySelector("#status"); window.__said = []; new MutationObserver(() => window.__said.push(st.textContent)).observe(st, { childList: true, characterData: true, subtree: true }); return true; })()`);
   await ev(`(document.querySelector("#agentbtn").click(), true)`);
-  ok(await until(`window.__said.includes("Couldn't load the agent connection. Try Agent or ⋯ ▸ Connect an agent… again, or reload the page.")`) && !(await ev(`!!document.querySelector(".sbag-box")`)), "the chunk's fetch failing: the page says so in one line", await ev(`window.__said`).catch(() => null));
+  ok(await until(`window.__said.includes("Couldn't load the agent connection. Try Agent or ⋯ ▸ Connect an agent… again, or reload the page.")`) && blocked > 0 && !(await ev(`!!document.querySelector(".sbag-box")`)), "the chunk's fetch failing: the page says so in one line", { blocked, said: await ev(`window.__said`).catch(() => null) });
   failChunk = false;
   await send("Fetch.disable");
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
+  await send("Network.setBypassServiceWorker", { bypass: false });
+  const retryStart = requests.length;
   await ev(`(document.querySelector("#agentbtn").click(), true)`);
-  ok(await until(`!!document.querySelector(".sbag-box")`) && requests.some(chunk), "the next press fetches the chunk again and opens Connect", requests.filter(chunk));
+  ok(await until(`!!document.querySelector(".sbag-box")`) && requests.slice(retryStart).some(chunk), "the next press fetches the chunk again and opens Connect", requests.filter(chunk));
   await shot("2-connect");
   await ev(`(document.activeElement?.blur(), document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), [...document.querySelectorAll(".sbag-box button")].find((b) => b.textContent === "Cancel")?.click(), true)`);
   ok(await until(`!document.querySelector(".sbag-box")`), "Cancel closes it");
@@ -215,8 +222,16 @@ try {
 
   // the person edits after it: both kept, and no "changed elsewhere" copy
   await ev(`(() => { const t = [...document.querySelectorAll(".ed textarea")].find((t) => t.value === "x = 1"); t.value = "x = 2"; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-  await ev(`window.sagebrush.notebook.flush()`);
-  await sleep(500);
+  // flush() only queues the write. Wait for the save before the agent's one read,
+  // or a slow store can still have x = 1 when the next write takes its base.
+  await ev(`(async () => {
+    let timer;
+    try {
+      await Promise.race([sagebrush.notebook.saved(), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("still saving x = 2: " + document.querySelector("#saved")?.textContent)), 20000);
+      })]);
+    } finally { clearTimeout(timer); }
+  })()`);
   const rd2 = await drive({ op: "req", method: "workspace.read", params: { path } });
   const srcs = (rd2.ok?.content?.json?.cells ?? []).map((c) => c.code);
   ok(srcs.includes("x = 2") && srcs.includes(MARK), "the person's later edit and the agent's cell are both saved", srcs);

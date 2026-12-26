@@ -277,6 +277,8 @@ for dtype in (int, str, object):
 a = np.arange(12).reshape(2, 2, 3).transpose(1, 2, 0)[:, ::-1]
 t("asarray K cast", lambda: copy_layout(a, dtype=float, order="K"))
 t("asarray A cast", lambda: copy_layout(a, dtype=float, order="A"))
+t("asarray A DType cast", lambda: copy_layout(a, dtype=np.dtypes.Float32DType, order="A"))
+t("array A implicit copy", lambda: np.array(a, dtype=float, order="A", copy=None).strides)
 t("asarray A", lambda: copy_layout(a, order="A"))
 t("asarray F", lambda: copy_layout(a, order="F"))
 t("asarray broadcast", lambda: copy_layout(np.broadcast_to(np.arange(3), (2, 3))))
@@ -381,3 +383,9 @@ for _base in (list, tuple):
             return lambda dtype=None, copy=None: np.array([1])
 
     print("sequence subclass lookups", _base.__name__, np.array(_SeqOnce([1]), dtype=object).tolist(), _SeqOnce.n)
+
+t("asarray-copy-order", lambda: np.asarray(np.arange(6).reshape(2, 3), copy=1, order="F").strides)
+t("copy-empty-string", lambda: np.asarray(np.arange(3), copy="", order="C"))
+t("buffer-copy-zero", lambda: np.asarray(bytearray(b"ab"), dtype=np.int16, copy=0))
+t("copy-flag-string", lambda: np.asarray(np.arange(3), copy="yes"))
+t("buffer-copy-false", lambda: np.asarray(bytearray(b"ab"), dtype=np.int16, copy=False))

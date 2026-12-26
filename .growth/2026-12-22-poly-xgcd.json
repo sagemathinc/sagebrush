@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "reason": "Extended gcds of polynomials in the engine: Euclid and half-gcd over F_p, and multimodular cofactors over Z and Q reconstructed past a proved bound. Fresh builds with the pinned toolchain grow the engine from 9428954 to 9478613 bytes, and with the Python layer the CLI from 29879359 to 29947830. Each allowance includes 64 bytes of slack.",
+  "bytes": {
+    "engine/sagebrush-engine.wasm": 49723,
+    "cli/pyjs.cjs": 68535
+  }
+}

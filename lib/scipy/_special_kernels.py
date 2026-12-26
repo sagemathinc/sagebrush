@@ -225,7 +225,10 @@ def _scaled_i(v, x, y, z, wronskian):
             total += term
         return total / math.sqrt(2 * math.pi * x)
 
-    # CF1 by modified Lentz, then I from I_v K_{v+1} + I_{v+1} K_v.
+    # The ratio I_{v+1}/I_v by its continued fraction 1/(b_1 + 1/(b_2 + ...)),
+    # b_k = 2(v + k)/x (from DLMF 10.29.1), by the modified Lentz method
+    # (I. J. Thompson and A. R. Barnett, J. Comput. Phys. 64 (1986) 490-509),
+    # then I from I_v K_{v+1} + I_{v+1} K_v = 1/x (DLMF 10.28.2).
     c = ratio = 2.0 ** -512
     d = 0.0
     k = 0

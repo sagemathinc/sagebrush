@@ -7,16 +7,59 @@ import { T, PyBytes, raise, objectType, tuple, typeName, typeOf, withExport } fr
 import { newBuiltinModule, importModule } from "./modules";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin, callObj, getattr, unexpectedKeyword } from "./object";
+import { sig, builtin, callObj, getattr, isinstance, unbox, unexpectedKeyword } from "./object";
+import { acquireExport } from "./re";
 import * as O from "./ops";
 
 let ZlibError: any;
 
-function bytesOf(b: any): Uint8Array {
-  if (b instanceof PyBytes) return b.a.subarray(0, b.n);
-  if (typeof b === "string") return new TextEncoder().encode(b);
-  raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+const viewBytes = (view: any): Uint8Array => {
+  const copy = callObj(getattr(view, "tobytes"), []);
+  return copy.a.subarray(0, copy.n);
+};
+// f with a reader of b's bytes, b's buffer asked for once, held while f runs and released on every path, as CPython's
+// Py_buffer argument (y*, PyBUF_SIMPLE): bytes and bytearray, a memoryview, an array, a Python class's __buffer__
+// (PEP 688).  A str is none (zlib.compress("a") and binascii.hexlify("a") are TypeErrors) but for a decoder, `ascii`,
+// which takes one of ASCII characters (a subclass's too) and has its own words for all it refuses (ascii_buffer_converter)
+function withBuffer<R>(b: any, ascii: boolean, f: (read: () => Uint8Array) => R): R {
+  if (ascii && isinstance(b, T.str)) {
+    const s: string = unbox(b);
+    if (/[^\x00-\x7f]/.test(s)) raise(T.ValueError, "string argument should contain only ASCII characters");
+    const bytes = new TextEncoder().encode(s);
+    return f(() => bytes);
+  }
+  const own = Ty.pyExporter(b);
+  if (!own && b instanceof PyBytes) return withExport(b, () => f(() => b.a.subarray(0, b.n)));
+  let held: { read: () => Uint8Array; release: () => void; view: any };
+  try {
+    if (own) {
+      const x = acquireExport(b, 0);
+      // (read through the view, as the memory is then, even where a write gave its bytearray new storage)
+      held = { ...x, read: () => (x.view.released ? x.read() : viewBytes(x.view)) };
+    } else {
+      // (a memoryview with steps is refused, as CPython does, not copied)
+      const view = callObj(T.memoryview, [b]);
+      if (!O.truth(getattr(view, "c_contiguous"))) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
+      held = {
+        read: () => viewBytes(view),
+        release: () => void callObj(getattr(view, "release"), []),
+        view,
+      };
+    }
+  } catch (e) {
+    if (ascii && isinstance(e, T.Exception)) raise(T.TypeError, `argument should be bytes, buffer or ASCII string, not '${typeName(b)}'`);
+    if (!own && isinstance(e, T.TypeError)) raise(T.TypeError, `a bytes-like object is required, not '${typeName(b)}'`);
+    throw e;
+  }
+  try {
+    // (a view doesn't count as an export of the bytearray it is of (memoryview.ts), which mustn't be re-sized meanwhile)
+    return withExport(getattr(held.view, "obj"), () => f(held.read));
+  } finally {
+    held.release();
+  }
 }
+// (b's bytes, its buffer released: a bytes' or bytearray's own storage, else a copy)
+const bytesOf = (b: any, ascii = false): Uint8Array => withBuffer(b, ascii, (read) => read());
 
 // ------------------------------------------------------------------ inflate
 
@@ -930,8 +973,6 @@ newBuiltinModule("zlib", (m) => {
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const B64INV = new Int16Array(256).fill(-1);
 for (let i = 0; i < 64; i++) B64INV[B64.charCodeAt(i)] = i;
-B64INV["-".charCodeAt(0)] = 62;
-B64INV["_".charCodeAt(0)] = 63;
 
 export function b64encode(a: Uint8Array): Uint8Array {
   const out = new Uint8Array(Math.ceil(a.length / 3) * 4);
@@ -953,29 +994,52 @@ export function b64encode(a: Uint8Array): Uint8Array {
   return out;
 }
 
-export function b64decode(a: Uint8Array): Uint8Array {
-  const out = new Uint8Array(Math.floor((a.length * 3) / 4) + 3);
-  let o = 0, acc = 0, n = 0;
+// The bytes of base64 text, or CPython 3.14's message for text it refuses (binascii.a2b_base64).  A character outside the
+// alphabet (- and _ too: base64.urlsafe_b64decode translates them first) is skipped, and refused if `strict`; padding is
+// checked at the end of the data, and if `strict` wherever it stands.
+export function b64decode(a: Uint8Array, strict = false): Uint8Array | string {
+  const out = new Uint8Array(Math.floor(a.length / 4) * 3 + 3);
+  let o = 0, left = 0, quad = 0, pads = 0;
+  const single = () => `Invalid base64-encoded string: number of data characters (${Math.floor(o / 3) * 4 + 1}) cannot be 1 more than a multiple of 4`;
   for (let i = 0; i < a.length; i++) {
-    const v = B64INV[a[i]];
-    if (v < 0) continue; // padding, newlines
-    acc = (acc << 6) | v;
-    if (++n === 4) {
-      out[o++] = (acc >> 16) & 255;
-      out[o++] = (acc >> 8) & 255;
-      out[o++] = acc & 255;
-      acc = 0;
-      n = 0;
+    const c = a[i];
+    if (c === 61) {
+      pads++;
+      if (!strict) continue;
+      if (quad === 1) return single();
+      if (quad === 0) return i === 0 ? "Leading padding not allowed" : "Excess padding not allowed";
+      if (quad + pads > 4) return "Excess padding not allowed";
+      continue;
+    }
+    const v = B64INV[c];
+    if (v < 0) {
+      if (strict) return "Only base64 data is allowed";
+      continue;
+    }
+    if (strict && pads > 0) return quad + pads === 4 ? "Excess data after padding" : "Discontinuous padding not allowed";
+    pads = 0;
+    if (quad === 0) {
+      left = v;
+      quad = 1;
+    } else if (quad === 1) {
+      out[o++] = (left << 2) | (v >> 4);
+      left = v & 15;
+      quad = 2;
+    } else if (quad === 2) {
+      out[o++] = (left << 4) | (v >> 2);
+      left = v & 3;
+      quad = 3;
+    } else {
+      out[o++] = (left << 6) | v;
+      quad = 0;
     }
   }
-  if (n === 2) out[o++] = (acc >> 4) & 255;
-  else if (n === 3) {
-    out[o++] = (acc >> 10) & 255;
-    out[o++] = (acc >> 2) & 255;
-  }
+  if (quad === 1) return single();
+  if (quad !== 0 && quad + pads < 4) return "Incorrect padding";
   return out.subarray(0, o);
 }
 
+const hexDigit = (c: number) => (c >= 48 && c <= 57 ? c - 48 : c >= 97 && c <= 102 ? c - 87 : c >= 65 && c <= 70 ? c - 55 : -1);
 newBuiltinModule("binascii", (m) => {
   m.Error = objectType("Error", [T.ValueError], new Map(), "binascii");
   m.Incomplete = objectType("Incomplete", [T.Exception], new Map(), "binascii");
@@ -987,12 +1051,13 @@ newBuiltinModule("binascii", (m) => {
   const b2a = (data: any, newline: any = true) => {
     // (as CPython: the buffer first, then newline's truth, which may run
     // Python code, then the encoding, of the buffer as it is then, CORR-644-1)
-    // (a bytearray's buffer is exported meanwhile, as CPython's: newline's
-    // __bool__ may write it but not re-size it, and the encoding reads the
+    // (the buffer is held meanwhile, as CPython's: newline's __bool__ may
+    // write a bytearray but not re-size it, and the encoding reads the
     // storage as it is after, CORR-59A-1, -2)
-    bytesOf(data);
-    const nl = withExport(data, () => O.truth(newline)); // (Python's truth: newline=[] is false, and __bool__'s errors propagate)
-    const e = b64encode(bytesOf(data));
+    const [e, nl] = withBuffer(data, false, (read) => {
+      const nl = O.truth(newline); // (Python's truth: newline=[] is false, and __bool__'s errors propagate)
+      return [b64encode(read()), nl];
+    });
     if (!nl) return new PyBytes(e);
     const out = new Uint8Array(e.length + 1);
     out.set(e);
@@ -1005,8 +1070,21 @@ newBuiltinModule("binascii", (m) => {
     for (const n of names) if (n !== "newline") unexpectedKeyword("b2a_base64", n, ["newline"]);
     return b2a(pos[0], names.includes("newline") ? values[names.indexOf("newline")] : true);
   };
-  fn("a2b_base64", (data: any) => new PyBytes(b64decode(bytesOf(data))));
-  fn("hexlify", (data: any) => {
+  const a2b = (data: any, strictMode: any = false) => {
+    // (the argument first, then strict_mode's truth, which may run Python code, then the data as it is then)
+    const got = withBuffer(data, true, (read) => {
+      const strict = O.truth(strictMode);
+      return b64decode(read(), strict);
+    });
+    return typeof got === "string" ? raise(m.Error, got) : new PyBytes(got);
+  };
+  fn("a2b_base64", (data: any) => a2b(data));
+  m.a2b_base64.$kw = (pos: any[], names: string[], values: any[]) => {
+    if (pos.length !== 1) raise(T.TypeError, `a2b_base64() takes exactly 1 positional argument (${pos.length} given)`);
+    for (const n of names) if (n !== "strict_mode") unexpectedKeyword("a2b_base64", n, ["strict_mode"]);
+    return a2b(pos[0], names.includes("strict_mode") ? values[names.indexOf("strict_mode")] : false);
+  };
+  const hexlify = () => (data: any) => {
     const a = bytesOf(data);
     const out = new Uint8Array(a.length * 2);
     const h = "0123456789abcdef";
@@ -1015,15 +1093,21 @@ newBuiltinModule("binascii", (m) => {
       out[2 * i + 1] = h.charCodeAt(a[i] & 15);
     }
     return new PyBytes(out);
-  });
-  m.b2a_hex = m.hexlify;
-  fn("unhexlify", (data: any) => {
-    const a = bytesOf(data);
+  };
+  fn("hexlify", hexlify());
+  fn("b2a_hex", hexlify());
+  const unhexlify = () => (data: any) => {
+    const a = bytesOf(data, true);
     if (a.length % 2) raise(m.Error, "Odd-length string");
     const out = new Uint8Array(a.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(String.fromCharCode(a[2 * i], a[2 * i + 1]), 16);
+    for (let i = 0; i < out.length; i++) {
+      const hi = hexDigit(a[2 * i]), lo = hexDigit(a[2 * i + 1]);
+      if (hi < 0 || lo < 0) raise(m.Error, "Non-hexadecimal digit found");
+      out[i] = 16 * hi + lo;
+    }
     return new PyBytes(out);
-  });
-  m.a2b_hex = m.unhexlify;
+  };
+  fn("unhexlify", unhexlify());
+  fn("a2b_hex", unhexlify());
   fn("crc32", (data: any, start: any = 0) => crc32(bytesOf(data), Number(start)));
 });

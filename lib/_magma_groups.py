@@ -117,12 +117,26 @@ def gens_of(G):
         return list(G.gens)
     if isinstance(G, _MDihedralGroup):
         return [p.images for p in G._gens()]
-    n = G.n
+    if isinstance(G, _QuotientSym):
+        show_points(G)
+    return _sym_gens(G.n)
+
+
+def _sym_gens(n):
     if n == 1:
         return []
     if n == 2:
         return [(2, 1)]
     return [tuple(list(range(2, n + 1)) + [1]), tuple([2, 1] + list(range(3, n + 1)))]
+
+
+def _used(G):
+    """G's generators as image tuples, used by an operation after which Magma prints a Sym(n) with them: Orbit, Orbits,
+    Stabilizer, DerivedSubgroup, IsAbelian, IsEven, IsOdd, and G given as a generator (not IsTransitive, IsSolvable, Index,
+    Ngens, sub< G | ... > or subset; checked one by one against Magma 2.18-5)."""
+    if not isinstance(G, MPermGroup):
+        G._shown = True
+    return gens_of(G)
 
 
 def generator(G, gens, i):
@@ -136,13 +150,19 @@ def generator(G, gens, i):
     return g if i > 0 else g._inverse()
 
 
+# the largest degree whose groups Magma prints with their generators
+_SHOWN_DEGREE = 100
+
+
 def generator_lines(G, gens):
-    for g in gens:
+    """The generators as a group prints them, one to a line, a long one going on 4 further in; none past
+    _SHOWN_DEGREE, as Magma's (gens, a function of no arguments, isn't called then)."""
+    if G.n > _SHOWN_DEGREE:
+        return
+    for g in gens():
         t = repr(_MPerm(G, g))
-        if len(t) + 4 > _m.WIDTH - 1:
-            # (Magma wraps a long generator, in a layout not modelled)
-            raise MagmaError("printing a permutation group whose generators are longer than a line is not supported yet")
-        yield "    " + t
+        # (in a string neither indented nor broken)
+        yield t if _m._making_string() else "    " + _m._wrap(t, 4, 8)
 
 
 def order(G):
@@ -158,7 +178,7 @@ def _known(G):
 
 
 class _MapNotModelled:
-    """The map PermutationGroup< ... > and sub< ... > also return (Magma
+    """The map PermutationGroup< ... > also returns (Magma
     prints it after the group when the constructor is printed): not
     modelled, so printing or using it is refused."""
 
@@ -180,65 +200,300 @@ class MPermGroup:
     _lazy_magma_type = "GrpPerm"
     _lazy_ext_type = "GrpPerm"
 
-    def __init__(self, n, gens, order=None, kind="Permutation group"):
-        self.n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
+    def __init__(self, n, gens, order=None, kind="Permutation group", up=None):
+        self._n, self.gens, self._order, self.kind = n, [tuple(g) for g in gens], order, kind
+        self.up = up  # (the group it was made in as a subgroup, sub< G | ... >'s G; None for one made alone)
+
+    @property
+    def n(self):
+        """The degree, for whatever shows it or compares it with another group's: refused for a quotient and what is made
+        in one (show_points).  What may work on the points without showing them reads _n."""
+        show_points(self)
+        return self._n
 
     def __repr__(self):
+        show_points(self)
         name = _global_name(self)
-        # (once its order is known to be n!, Magma names it the symmetric group)
-        kind = "Symmetric group" if self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
+        # (once its order is known to be n!, Magma names it the symmetric group; of degree 1, never)
+        kind = "Symmetric group" if self.n > 1 and self._order is not None and self._order == _m._math.factorial(self.n) else self.kind
         lines = ["%s %sacting on a set of cardinality %d" % (kind, name + " " if name else "", self.n)]
         if self._order is not None:
             lines.append(_order_text(self._order))
-        lines.extend(generator_lines(self, self.gens))
+        lines.extend(generator_lines(self, lambda: self.gens))
         return "\n".join(lines)
 
     def __hash__(self):
-        return hash(("GrpPerm", self.n))
+        return hash("GrpPerm")  # (not by its degree, which a quotient's isn't known to be)
 
     def _order_value(self):
         if self._order is None:
-            self._order = int(_call(["order"], self.n, self.gens)["order"])
+            self._order = int(_call(["order"], self._n, self.gens)["order"])
         return self._order
 
     def _magma_card(self):
         return self._order_value()
 
     def _identity(self):
-        return _MPerm(self, tuple(range(1, self.n + 1)))
+        return _MPerm(self, tuple(range(1, self._n + 1)))
 
     def _magma_gen(self, i):
         return generator(self, self.gens, i)
 
     def _has(self, images):
-        return bool(_call(["contains"], self.n, self.gens, g=[x - 1 for x in images])["contains"])
+        return bool(_call(["contains"], self._n, self.gens, g=[x - 1 for x in images])["contains"])
 
     def _magma_contains(self, x):
-        if isinstance(x, (_m.MTuple, _m._MCycles)):
+        if isinstance(x, (_m._MCycle, _m._MCycles)):
             # (cycles alone, (1, 2)(3, 4) in G: Magma has no group to make them in)
             raise MagmaError("No permutation group context in which to create cycle", "elt< ... >", True)
-        if not isinstance(x, _MPerm) or x.G.n != self.n:
-            raise MagmaError("Bad argument types\nArgument types given: %s, GrpPerm" % _m._ext_type(x), "'in'", True)
+        _m._perm_member(self, x)
         if x.G is self:
             return True
         _known(self)
         return self._has(x.images)
 
     def _magma_coerce(self, x):
-        p = x if isinstance(x, _MPerm) else _MSymGroup(self.n)._magma_coerce(x)
+        if isinstance(x, _MPerm):
+            same_points(self, x.G)
+        elif type(x) is not int:
+            show_points(self)
+        p = x if isinstance(x, _MPerm) else self._identity() if x == 1 and type(x) is int else _MSymGroup(self._n)._magma_coerce(x)
         if p.G is self:
             return p
-        if p.G.n != self.n:
+        if p.G._n != self._n:
             raise _m._no_covering_group()
+        if type(x) is int or above(self, p.G):
+            return _MPerm(self, p.images)  # (G!1, and a subgroup's element: no membership test)
         _known(self)
         if self._has(p.images):
             return _MPerm(self, p.images)
-        raise MagmaError("Illegal coercion\nLHS: GrpPerm\nRHS: GrpPermElt", "'!'", False)
+        raise _m._not_in_group(x)
+
+
+def quotient_above(G):
+    """The quotient group (quo< ... >) that G is, or was made in; None for one that acts on points given or known."""
+    while G is not None:
+        if getattr(G, "quotient", None) is not None:
+            return G.quotient
+        G = getattr(G, "up", None)
+    return None
+
+
+def show_points(x):
+    """Before anything that shows the points of a group or permutation: refused where a quotient acts on them, which
+    Magma chooses by no rule it documents (three for Sym(4) by its normal subgroup of order 4)."""
+    if quotient_above(x.G if isinstance(x, _MPerm) else x) is not None:
+        raise points_refusal()
+
+
+def points_refusal():
+    return _m._MMRefusal("the points on which Magma lets a quotient of a permutation group act, and so its elements as permutations, "
+                         "are not supported yet: orders, products, membership and the map are")
+
+
+def same_points(G, H):
+    """Before two groups or their elements are compared or multiplied: both act on given points, or in one quotient."""
+    if G is not H and quotient_above(G) is not quotient_above(H):
+        show_points(G)
+        show_points(H)
+
+
+def map_name(G):
+    """An unnamed group as a map prints it, its order once Magma knows it."""
+    show_points(G)
+    order = G._order if isinstance(G, MPermGroup) else G._magma_card()
+    return "GrpPerm: %s, Degree %d" % (_global_name(G) or "$", G.n) + (", Order " + _m._order_factors(order) if order is not None else "")
+
+
+class _Hom(_m.MMap):
+    """hom< G -> H | images >, printed as Magma's."""
+
+    def __init__(self, G, H, images, rule):
+        _m.MMap.__init__(self, G, H, rule=rule)
+        self.images = images
+
+    def __repr__(self):
+        G, H = self.dom, self.cod
+        head = "Endomorphism of %s induced by" % map_name(G) if G is H else "Homomorphism of %s into %s induced by" % (map_name(G), map_name(H))
+        return "\n".join([head] + ["    %r |--> %r" % (_MPerm(G, x), y) for x, y in zip(gens_of(G), self.images)])
+
+
+def above(G, H):
+    """Whether H was made as a subgroup of G, or of a subgroup of G, however far down."""
+    K = getattr(H, "up", None)
+    while K is not None:
+        if K is G:
+            return True
+        K = getattr(K, "up", None)
+    return False
+
+
+class _QuotientSym(_MSymGroup):
+    """The symmetric group on the points of a quotient, in which elements of two of its subgroups meet.  Its degree, and
+    so its order, generators and everything else but its elements' own values, are the points' (show_points).  Its degree
+    refuses, and every intrinsic refuses it (_marked, lib/_magma.py _guarded) but those of _m._MARKED_TAKEN."""
+
+    _marked = True
+
+    def __init__(self, G):
+        self._n = G._n
+        self.quotient = quotient_above(G)
+
+    @property
+    def n(self):
+        show_points(self)
+
+    def _refuse(self, *args):
+        show_points(self)
+
+    __repr__ = __iter__ = _magma_card = _magma_gen = _refuse
+
+    def __hash__(self):
+        return hash("GrpPerm")
+
+    def __eq__(self, other):
+        # (the two on one quotient's points are one group; whether a subgroup is all of it, its degree tells)
+        if other is self or isinstance(other, _QuotientSym) and other.quotient is self.quotient:
+            return True
+        if is_group(other):
+            show_points(self)
+        return False
+
+    def _magma_coerce(self, x):
+        if isinstance(x, _MPerm):
+            same_points(self, x.G)
+            return _MPerm(self, x.images)
+        if type(x) is int and x == 1:
+            return self._identity()
+        show_points(self)
+
+
+def _sym_over(G, H):
+    """The Sym(n) that G and H, two groups of degree n, meet in: G or H when it is one, else the one either was made in, else a new one."""
+    for K in (G, H):
+        if isinstance(K, _MSymGroup):
+            return K
+    for K in (G, H):
+        while K is not None:
+            if isinstance(K, _MSymGroup):
+                return K
+            K = getattr(K, "up", None)
+    return _MSymGroup(G.n) if quotient_above(G) is None else _QuotientSym(G)
+
+
+def cover(G, H):
+    """The parent of g*h, g in G and h in H, two groups of one degree, as Magma 2.18-5's: the larger one when the
+    other was made as its subgroup, at any depth; else Sym(n), for two subgroups of one group too, and for two
+    groups made apart that are eq (but two Sym(n) are one)."""
+    same_points(G, H)
+    if G is H or isinstance(G, _MSymGroup) or (_m._is_sym(G) and H == G) or above(G, H):
+        return G
+    return H if above(H, G) else _sym_over(G, H)
+
+
+def gather(U, H):
+    """The universe of a collection over the group U that elements of H are put with, as Magma 2.18-5's: U when H is
+    U or was made directly in U (sub< U | ... >), else Sym(n), even when H is further down in U."""
+    same_points(U, H)
+    if U is H or isinstance(U, _MSymGroup) or (_m._is_sym(U) and H == U) or getattr(H, "up", None) is U:
+        return U
+    return _sym_over(U, H)
+
+
+def into(items, U):
+    """The permutations items (undefined places among them), all of U's degree, as elements of U, which has them."""
+    return [x if x is _m._UNDEF or x.G is U else _MPerm(U, x.images) for x in items]
+
+
+# Magma's words for permutations that go in no one group (or with something else), by the kind of collection and
+# whether it is a comprehension
+_NONE_IN_COMMON = "No valid universe containing all elements"
+_COMP_WHERE = {"seq": "sequence construction", "set": "set construction", "indexed": "indexed set construction", "multi": "multiset construction"}
+
+
+def collected(items, kind, comp, pos=None):
+    """The items of a collection written without a universe, a permutation among them, and the group they are all
+    in, Magma's universe for it, whose elements they become; Magma's error where there is none (two degrees, or
+    a permutation with a number).  A sequence written out takes its universe from the last element back, a set, or a
+    comprehension (comp), from the first on: with H := sub< G | ... >, [h, g] is over G and [g, h] over Sym(n),
+    {g, h} over G and {h, g} over Sym(n), as Magma 2.18-5 has them."""
+    U, out = None, []
+    for k, x in enumerate(items):
+        if x is not _m._UNDEF:
+            x = _m._cyc_value(x)
+            if isinstance(x, _MPerm) and U is not None:
+                same_points(U, x.G)  # (before their degrees are compared)
+            if not isinstance(x, _MPerm) or (U is not None and x.G._n != U._n):
+                U = None
+            elif U is None:
+                U = x.G if all(y is _m._UNDEF for y in out) else None
+            elif x.G is not U:
+                U = gather(x.G, U) if kind == "seq" and not comp else gather(U, x.G)
+            if U is None:
+                if comp:
+                    raise MagmaError("There is no valid universe for the indexed set" if kind == "indexed" else _NONE_IN_COMMON, _COMP_WHERE[kind], False)
+                # (the first element that doesn't go with those before it: the 3rd of {1, 2, g})
+                n = k or next(i for i, y in enumerate(items) if isinstance(_m._cyc_value(y), _MPerm))
+                raise MagmaError(_NONE_IN_COMMON if kind == "seq" else "Cannot coerce argument %d into the universe" % (n + 1),
+                                 _m._UNIVERSE_FAIL[kind], True, pos)
+        out.append(x)
+    return into(out, U), U
+
+
+def universe(s):
+    """The permutation group the collection s is over, declared or its elements'; None when it is over none.  One
+    made without a universe is given its elements' here, for good: found from all of them, never the first alone,
+    since the others are taken for elements of it from then on (into)."""
+    U = getattr(s, "universe", None)
+    if U is None:
+        x = _m._first_defined(s) if isinstance(s, MSeq) else s.items[0] if isinstance(s, MSet) and s.items else None
+        if not isinstance(x, _MPerm):
+            return None
+        items = s if isinstance(s, MSeq) else s.items
+        U = x.G
+        for y in items:
+            if y is not _m._UNDEF and (not isinstance(y, _MPerm) or y.G is not U):
+                y, U = collected(list(items), "seq" if isinstance(s, MSeq) else s.kind, False)
+                items[:] = y
+                break
+        s.universe = U
+        return U
+    return U if _m._is_perm_group(U) else None
+
+
+def pair_universe(a, b, message, op, pos):
+    """The group the collections a and b, one of them over one, meet in: the one's when the other is empty with no
+    universe; Magma's error (message) when the other is over another degree or no group."""
+    U, V = universe(a), universe(b)
+    if U is not None and V is not None:
+        same_points(U, V)
+    if U is not None and V is not None and U._n == V._n:
+        return gather(U, V)
+    if (U is None) != (V is None):
+        s = a if U is None else b
+        if not isinstance(s, _m.MRange) and not len(s) and all(getattr(s, k, None) is None for k in ("universe", "_inf", "_wit", "sample")):
+            return V if U is None else U
+    raise MagmaError(message, "'%s'" % op, True, pos)
+
+
+def member(x, s, U, op, pos):
+    """x in the collection s, over the permutation group U: by value, x an element of any group of U's degree, or
+    what U!x takes (1, its identity, and the images of an element); Magma's error for anything else."""
+    if not isinstance(x, _MPerm):
+        try:
+            x = U._magma_coerce(x)
+        except MagmaError:
+            x = None
+    if x is not None:
+        same_points(U, x.G)
+    if x is None or x.G._n != U._n:
+        raise MagmaError(_NONE_IN_COMMON, "'%s'" % op, True, pos)
+    return x in s if isinstance(s, MSet) else any(y is not _m._UNDEF and x.images == y.images for y in s)
 
 
 def contains_all(G, H):
     """Whether every generator of H is in G (H a subgroup of G)."""
-    if G is H or isinstance(G, _MSymGroup):
+    if G is H or isinstance(G, _MSymGroup) or above(G, H):
         return True
     # (a generator of G's own is in G: no membership test, which a large degree may not afford)
     own = {tuple(g) for g in gens_of(G)}
@@ -255,7 +510,7 @@ def _has(G, images):
 
 class GroupKey:
     """A permutation group as a set or dictionary key: equal groups (the
-    same degree and elements, eq) are one key, as Magma's {Alt(4), Alt(4)}
+    same elements, eq) are one key, as Magma's {Alt(4), Alt(4)}
     has one element.  Being a key makes the group's order known, as in
     Magma."""
 
@@ -263,7 +518,7 @@ class GroupKey:
 
     def __init__(self, G):
         _known(G)
-        self.G, self._h = G, hash(("GrpPerm", G.n, order(G)))
+        self.G, self._h = G, hash(("GrpPerm", order(G)))  # (a quotient has an order, not a degree: eq refuses it)
 
     def __hash__(self):
         return self._h
@@ -273,9 +528,10 @@ class GroupKey:
 
 
 def subset(H, G):
-    """H subset G for permutation groups of one degree."""
-    if H.n != G.n:
-        raise MagmaError("Bad argument types\nArgument types given: GrpPerm, GrpPerm", "'subset'", True)
+    """H subset G for permutation groups; never for two degrees, as Magma's."""
+    same_points(H, G)
+    if H._n != G._n:
+        return False
     _known(G)
     return contains_all(G, H)
 
@@ -283,11 +539,43 @@ def subset(H, G):
 def equal(G, H):
     if G is H:
         return True
-    if G.n != H.n:
+    same_points(G, H)
+    if G._n != H._n:
         return False
     _known(G)
     _known(H)
     return order(G) == order(H) and contains_all(G, H)
+
+
+def _generators(G, gens, where, pos):
+    """The generators given to PermutationGroup< n | ... > (G is Sym(n)) or sub< G | ... >, as image tuples: each what
+    G!x takes, a group (its generators), or a sequence or set of generators."""
+    out = []
+
+    def one(x):
+        try:
+            out.append(x.images if isinstance(x, _MPerm) and x.G is G else G._magma_coerce(x).images)
+            return True
+        except MagmaError as e:
+            if "Illegal coercion" not in str(e) and "covering group" not in str(e):
+                raise
+            return False
+
+    for g in gens:
+        if is_group(g):
+            same_points(G, g)
+            ok = g._n == G._n and contains_all(G, g)
+            if ok:
+                _admit_points((len(out) + len(_used(g)) + 1) * G._n)
+                out.extend(_used(g))
+        else:
+            ok = one(g)
+            if not ok and isinstance(g, (MSeq, MSet)):
+                _admit_points((len(out) + len(g) + 1) * G._n)
+                ok = all(one(x) for x in (g.items if isinstance(g, MSet) else g))
+        if not ok:
+            raise MagmaError("Can not build a generator from the arguments given", where, True, pos)
+    return out
 
 
 def construct(n, gens, pos=None):
@@ -301,8 +589,7 @@ def construct(n, gens, pos=None):
     # (its generators and its identity are lists of n points: admitted
     # first, as one collection, before any is made)
     _admit_points((len(gens) + 1) * n)
-    S = _MSymGroup(n)
-    ims = [(g if isinstance(g, _MPerm) and g.G.n == n else S._magma_coerce(g)).images for g in gens]
+    ims = _generators(_MSymGroup(n), gens, "PermutationGroup< ... >", pos)
     return _m._multi([MPermGroup(n, ims), _MapNotModelled("PermutationGroup")])
 
 
@@ -311,17 +598,90 @@ def sub(G, gens, pos=None):
     G (an element not in G is Magma's Illegal coercion)."""
     if not is_group(G):
         raise MagmaError("sub< ... > of this structure is not supported yet", "sub< ... >", True, pos)
-    _admit_points((len(gens) + 1) * G.n)
-    ims = []
-    for g in gens:
-        try:
-            ims.append(G._magma_coerce(g).images)
-        except MagmaError as e:
-            if "Illegal coercion" not in str(e):
-                raise
-            # (an element not in G: Magma's words)
-            raise MagmaError("Can not build a generator from the arguments given", "sub< ... >", True, pos)
-    return _m._multi([MPermGroup(G.n, ims), _MapNotModelled("sub")])
+    if len(gens) == 1 and isinstance(gens[0], MSeq) and (not gens[0] or isinstance(gens[0][0], _MPerm)):
+        gens = gens[0]
+    _admit_points((len(gens) + 1) * G._n)
+    ims = _generators(G, gens, "sub< ... >", pos)
+    H = MPermGroup(G._n, ims, up=G)
+    return _m._multi([H, _m._MNaturalMap(H, G, rule=lambda x: _MPerm(G, x.images))])
+
+
+def _product(x, y):
+    return tuple(y[i - 1] for i in x)
+
+
+def _images(G, B, images, pos):
+    """Follow the generators from the identity. Revisiting a point by a
+    different word must give the same image, including at the identity."""
+    gens = gens_of(G)
+    if len(gens) != len(images):
+        return _m._unsupported("hom", pos)
+    n = G._n + B._n
+    _admit_points((len(gens) + 1) * n)
+    todo = [G._identity().images]
+    table = {todo[0]: B._identity().images}
+    for x in todo:
+        for g, h in zip(gens, images):
+            y = _product(x, g)
+            z = _product(table[x], h)
+            if y not in table:
+                _admit_points((len(todo) + 1) * n)
+                todo.append(y)
+                table[y] = z
+            elif table[y] != z:
+                raise MagmaError("The images do not define a homomorphism", "hom< ... >", True, pos)
+    return table
+
+
+def hom(G, B, images, pos):
+    _admit_points((len(images) + 1) * (G._n + B._n))
+    images = [B._magma_coerce(x) for x in images]
+    table = _images(G, B, [x.images for x in images], pos)
+    return _Hom(G, B, images, lambda x: _MPerm(B, table[x.images]))
+
+
+def quotient(G, gens, pos):
+    """The regular action on right cosets. The kernel must be the given
+    subgroup: refuse a non-normal subgroup instead of returning its core."""
+    H = gens[0] if len(gens) == 1 and is_group(gens[0]) else sub(G, gens, pos)[0]
+    same_points(G, H)
+    if H._n != G._n or not contains_all(G, H):
+        return _m._unsupported("quo", pos)
+    _admit_points(G._n)
+    gs, hs = gens_of(G), gens_of(H)
+    # Bound the points in the coset table and in the quotient generators
+    # before enumerating either. Each element occurs in exactly one coset.
+    size = order(G)
+    index = size // order(H)
+    _admit_points((size + len(hs)) * G._n + (len(gs) + 1) * index)
+    reps, coset = [], {}
+
+    def add(r):
+        if r in coset:
+            return
+        reps.append(r)
+        todo = [r]
+        coset[r] = len(reps)
+        for x in todo:
+            for h in hs:
+                y = _product(h, x)
+                if y not in coset:
+                    coset[y] = len(reps)
+                    todo.append(y)
+
+    add(G._identity().images)
+    for r in reps:
+        for g in gs:
+            add(_product(r, g))
+
+    def action(x):
+        return tuple(coset[_product(r, x)] for r in reps)
+
+    if any(coset[_product(r, h)] != i for i, r in enumerate(reps, 1) for h in hs):
+        return _m._unsupported("quo", pos)
+    Q = MPermGroup(index, [action(g) for g in gs], index)
+    Q.quotient = Q
+    return _m._multi([Q, _m._MNaturalMap(G, Q, rule=lambda x: _MPerm(Q, action(x.images)))])
 
 
 def alt(n):
@@ -366,14 +726,18 @@ def _orbit_points(G, x):
 
 
 def orbit(G, x):
+    show_points(G)
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
         raise MagmaError("Cannot apply permutation to this object", "'Orbit'", True, _m._call_pos("Orbit"))
+    _used(G)
     return _gset(_orbit_points(G, x))
 
 
 def orbits(G):
     """Magma's order: by size, then by the least point, each from its least
     point."""
+    show_points(G)
+    _used(G)
     seen, orbs = set(), []
     for x in range(1, G.n + 1):
         if x not in seen:
@@ -385,25 +749,29 @@ def orbits(G):
 
 
 def is_transitive(G):
+    show_points(G)
     return len(_orbit_points(G, 1)) == G.n
 
 
 def _engine_group(G, what, **extra):
-    return _call([what], G.n, gens_of(G), **extra)[what]
+    return _call([what], G._n, gens_of(G), **extra)[what]
 
 
 def stabilizer(G, x, name="Stabilizer"):
+    show_points(G)
     if isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= G.n:
         raise MagmaError("Cannot compute stabilizer of this object", "'%s'" % name, True, _m._call_pos(name))
     _known(G)
+    _used(G)
     r = _engine_group(G, "stabilizer", point=x - 1)
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
 
 
 def index(G, H):
     """Index(G, H): #G / #H for H a subgroup of G, as Magma's; groups of two degrees, or H not in G, Magma's errors,
     at the call."""
-    if G.n != H.n:
+    same_points(G, H)
+    if G._n != H._n:
         raise MagmaError("Could not find a covering group", "'Index'", True, _m._call_pos("Index"))
     # (a group's index in itself, the one object: 1, no order learned; else G's order is learned first, then H's only
     # if H is in G, as Magma prints them afterwards)
@@ -418,11 +786,19 @@ def index(G, H):
 
 def derived_subgroup(G):
     _known(G)
+    _used(G)
     r = _engine_group(G, "derived_subgroup")
-    return MPermGroup(G.n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]))
+    return MPermGroup(G._n, [tuple(y + 1 for y in g) for g in r["gens"]], int(r["order"]), up=G)
+
+
+def is_even(G):
+    """Whether every element of G is an even permutation: its generators are."""
+    show_points(G)
+    return all(_MPerm(G, g)._sign() == 1 for g in _used(G))
 
 
 def is_abelian(G):
+    _used(G)
     return bool(_engine_group(G, "is_abelian"))
 
 
@@ -432,4 +808,4 @@ def is_solvable(G):
 
 
 def ngens(G):
-    return len(gens_of(G)) if not isinstance(G, _MSymGroup) or G.n > 2 else (1 if G.n == 2 else 0)
+    return len(gens_of(G))

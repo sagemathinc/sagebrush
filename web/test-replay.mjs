@@ -74,8 +74,8 @@ try {
   // edit a cell without running it, then add a probe and run it
   await sleep(700);
   await a.ev(`(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[1], "a = 20\\nprint(a)"); return true; })()`);
-  await sleep(900);
   await a.ev("(() => { sagebrush.notebook.flush(); return true; })()");
+  await a.until("sagebrush.history.docOfHead().cells?.[1]?.code.startsWith('a = 20')", 10000); // (the edit's version, kept once its save is)
   const head = await a.ev("sagebrush.history.head()");
   await a.ev(`(() => { const nb = sagebrush.notebook; nb.addCell(${JSON.stringify(PROBE)}); return true; })()`);
   await sleep(900);
@@ -99,6 +99,7 @@ try {
   await a.ev(`(() => { const vs = sagebrush.history.versions(); const s = document.querySelector('#ttslider'); s.value = vs.findIndex((v) => v.time === ${JSON.stringify(head)}); s.dispatchEvent(new Event('input')); return true; })()`);
   // ---- resume, in a new tab (the address the former Resume from here button opened)
   const resumeUrl = (at) => a.ev(`location.pathname + "?resume=" + encodeURIComponent(localStorage.getItem("sagebrush-current")) + "&at=" + encodeURIComponent(${JSON.stringify(at)})`);
+  const own = await a.ev("localStorage.getItem('sagebrush-current')"); // (this tab's notebook, until the new tab opens its copy)
   const url = await resumeUrl(head);
   ok(/\?resume=.+&at=/.test(url ?? ""), "Resume from here opens " + url);
   const t2 = await (await fetch(`http://127.0.0.1:${port}/json/new?` + encodeURIComponent(new URL(url, base).href), { method: "PUT" })).json();
@@ -154,7 +155,7 @@ try {
     d.ws.close();
   } finally {
     chrome2.kill();
-    try { rmSync(profile2, { recursive: true, force: true }); } catch {}
+    try { rmSync(profile2, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
   }
   await a.send("Page.bringToFront");
 
@@ -172,12 +173,16 @@ try {
   // (a replay whose output differs said where: tested while Resume from here
   // was a button; the journal's replay is the pre-reactive notebook's, kept
   // behind ?reactive=0 for now)
-  // ---- reload: the journal is in IndexedDB
-  await a.send("Page.reload");
-  await a.until(ready);
+  // ---- loaded again: the journal is in IndexedDB
+  // (this tab's notebook by its id.  A plain reload opens the browser's last notebook, the copy resumed in the other
+  // tab: closed right after its probe ran, that copy may lack the probe's edit, and its plan then has the probe's run
+  // too, 10)
+  await a.ev("window.beforeLoad = true");
+  await a.send("Page.navigate", { url: new URL("?reactive=0&nb=" + encodeURIComponent(own), base).href });
+  await a.until("!window.beforeLoad && " + ready);
   await a.until("sagebrush.history !== null", 10000);
-  const after = await a.ev(`(() => { const p = sagebrush.history.replayPlan(${JSON.stringify(head)}); return p.runs; })()`);
-  ok(after === 9, "after a reload, the same version still resumes with its 9 runs");
+  const after = await a.ev(`(() => { const p = sagebrush.history.replayPlan(${JSON.stringify(head)}); return { runs: p.runs, blocking: p.blocking, own: localStorage.getItem("sagebrush-current") === ${JSON.stringify(own)} }; })()`);
+  ok(after.runs === 9 && after.blocking.length === 0 && after.own, "loaded again, the same version still resumes with its 9 runs: " + JSON.stringify(after));
 
   // ---- each notebook has its own interpreter: a new notebook in the same
   // tab does not see the first one's variables, and resuming it replays only

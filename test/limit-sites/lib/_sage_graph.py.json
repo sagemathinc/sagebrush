@@ -1,4 +1,9 @@
 {
+ "lib/_sage_graph.py :: GenericGraph._from_matrix :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a matrix entry that is no whole number is told apart, no size is limited"
+ },
  "lib/_sage_graph.py :: GenericGraph.cartesian_product :: if need > limit: #0": {
   "class": "2",
   "disposition": {
@@ -28,5 +33,110 @@
   },
   "owner": "Sage kernel",
   "reason": "Admit the enumeration or graph against a quarter of the session heap before allocation."
+ },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: NotImplementedError: Non injective relabeling #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: the docstring's example of the refusal below, no size is limited"
+ },
+ "lib/_sage_graph.py :: GenericGraph.relabel :: raise NotImplementedError(\"Non injective relabeling\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: Graph._single_edges :: raise NotImplementedError(\"this method does not support multiple edges yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "These graph algorithms take simple graphs; parallel edges are refused, not merged."
+ },
+ "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"explicit edge connectivity algorithm\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.edge_connectivity :: raise NotImplementedError(\"weighted edge connectivity\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.hamiltonian_cycle :: raise NotImplementedError(\"the Hamiltonian cycle algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's other algorithms for a Hamiltonian cycle; the default gives one"
+ },
+ "lib/_sage_graph.py :: Graph.independent_set :: \"\"\"A maximum independent set or its cardinality.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.is_planar :: raise NotImplementedError(\"a Kuratowski subgraph is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's kuratowski=True, a certificate; the answer itself is given"
+ },
+ "lib/_sage_graph.py :: Graph.matching :: \"\"\"Maximum cardinality matching.\"\"\" #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "The docstring describes the optimisation objective."
+ },
+ "lib/_sage_graph.py :: Graph.matching :: raise NotImplementedError(\"weighted matching\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
+ },
+ "lib/_sage_graph.py :: Graph.min_spanning_tree :: raise NotImplementedError(\"the spanning tree algorithm %r is not available in sagebrush yet\" % (algorithm,)) #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's other algorithms for a spanning tree; the default gives one of the same weight"
+ },
+ "lib/_sage_graph.py :: _GraphGenerators.__call__ :: raise NotImplementedError(\"the graphs of a given size are not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage graphs",
+  "reason": "an option that isn't written yet: Sage's size=, the graphs with that many edges; the graphs on n vertices are given"
+ },
+ "lib/_sage_graph.py :: _edge_weight :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: if need > memory_limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: memory_limit = heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _guard_graph_memory :: raise memory_guard(what, need, memory_limit, operation) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Sage graphs"
+ },
+ "lib/_sage_graph.py :: _real_number :: except (TypeError, ValueError, OverflowError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage graphs",
+  "reason": "text or an except clause: a label that is no number is told apart, no size is limited"
+ },
+ "lib/_sage_graph.py :: edge_coloring :: raise NotImplementedError(\"Vizing heuristic\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "The requested graph algorithm or weighting option is unavailable."
  }
 }

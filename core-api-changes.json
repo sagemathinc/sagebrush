@@ -306,6 +306,13 @@
    "pr": 17481
   },
   {
+   "name": "sage_all.MixedIntegerLinearProgram.new_variable",
+   "old": "(self, binary=, integer=, real=, nonnegative=, name=, indices=, **kwds=)",
+   "new": "(self, real=, binary=, integer=, nonnegative=, name=, indices=)",
+   "reason": "Sage 10.10 positional order; was binary-first. new_variable(True) now declares a real family and new_variable(False, True) a binary one, as in Sage; an unknown keyword raises TypeError, as in Sage.",
+   "pr": 20589
+  },
+  {
    "name": "sage_all.find_root",
    "old": "(f, a, b, var=, xtol=, maxiter=)",
    "new": "(f, a, b, xtol=, rtol=, maxiter=, full_output=)",
@@ -318,6 +325,797 @@
    "new": "(func, a, b=, algorithm=, max_points=, params=, eps_abs=, eps_rel=, rule=)",
    "reason": "Sage 10.10's own signature",
    "pr": 20257
+  },
+  {
+   "name": "sage_all.graphs",
+   "kind": true,
+   "old": "(constant)",
+   "new": "(function)",
+   "reason": "The existing graph generator object now accepts calls to enumerate graphs of a given order, as in Sage 10.10. Its named graph constructors remain available.",
+   "pr": 20164
+  },
+  {
+   "name": "numpy.random.MT19937",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "In NumPy, MT19937 is a class (isinstance(rng.bit_generator, np.random.PCG64)). The function that stood in for it takes the same calls. It returned a RandomState seeded the legacy way; the class is NumPy's bit generator, seeded by SeedSequence, whose stream differs, as NumPy's does.",
+   "pr": 22897
+  },
+  {
+   "name": "numpy.random.PCG64",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "In NumPy, PCG64 is a class (isinstance(rng.bit_generator, np.random.PCG64)). The function that stood in for it takes the same calls.",
+   "pr": 22897
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.pie",
+   "old": "(self, x, labels=, colors=, autopct=, startangle=, **kw=)",
+   "new": "(self, x, explode=, labels=, colors=, autopct=, pctdistance=, shadow=, labeldistance=, startangle=, radius=, counterclock=, wedgeprops=, textprops=, center=, frame=, rotatelabels=, *, normalize=, hatch=, data=)",
+   "reason": "Matplotlib's own pie signature (3.11.1): explode is its second parameter, and pie(sizes, explode) took explode for the labels; every other parameter was in **kw or ignored.",
+   "pr": 22963
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, xs, ys, *args=, zdir=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.plot signature (inspect.signature): xs, ys, *args, keyword-only zdir and axlim_clip. The 3-D Axes inherited the 2-D signature. Calling plot on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.scatter",
+   "old": "(self, x, y, s=, c=, marker=, cmap=, alpha=, label=, edgecolors=, color=, vmin=, vmax=, **kw=)",
+   "new": "(self, xs, ys, zs=, zdir=, s=, c=, depthshade=, *args=, depthshade_minalpha=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.scatter signature (inspect.signature): xs, ys, zs, zdir, s, c, depthshade, *args, keyword-only depthshade_minalpha and axlim_clip (its data= is taken in **kwargs here). The 3-D Axes inherited the 2-D signature, whose third positional argument is s where Matplotlib's is zs. Calling scatter on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.plot",
+   "old": "(self, *args=, **kw=)",
+   "new": "(self, xs, ys, *args=, zdir=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.plot signature (inspect.signature): xs, ys, *args, keyword-only zdir and axlim_clip. The 3-D Axes inherited the 2-D signature. Calling plot on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.scatter",
+   "old": "(self, x, y, s=, c=, marker=, cmap=, alpha=, label=, edgecolors=, color=, vmin=, vmax=, **kw=)",
+   "new": "(self, xs, ys, zs=, zdir=, s=, c=, depthshade=, *args=, depthshade_minalpha=, axlim_clip=, **kwargs=)",
+   "upstream": "matplotlib 3.11.1",
+   "reason": "Matplotlib 3.11.1's own Axes3D.scatter signature (inspect.signature): xs, ys, zs, zdir, s, c, depthshade, *args, keyword-only depthshade_minalpha and axlim_clip (its data= is taken in **kwargs here). The 3-D Axes inherited the 2-D signature, whose third positional argument is s where Matplotlib's is zs. Calling scatter on a 3-D Axes raised NotImplementedError before, so no call that worked changes its meaning.",
+   "pr": 15224
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile",
+   "kind": true,
+   "old": "(class)",
+   "new": "(function)",
+   "reason": "CPython 3.14.10's NamedTemporaryFile is a function that returns a _TemporaryFileWrapper; tempfile is now CPython's own module. The same calls work, with the same parameters; the class was Sagebrush's stand-in, and isinstance(f, tempfile.NamedTemporaryFile) is a TypeError in CPython.",
+   "pr": 23240
+  },
+  {
+   "name": "tempfile.NamedTemporaryFile.close",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "CPython 3.14.10",
+   "reason": "Never there upstream: NamedTemporaryFile is a function in CPython. The object it returns has close(), as before.",
+   "pr": 23240
+  },
+  {
+   "name": "scipy.integrate.OdeSolver.fun",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own fun in __init__. As a class member it hid the fun of a class later in the inheritance order (class S(OdeSolver, Rules)), whose wrapper was skipped.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.OdeSolver.y",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y in __init__. As a class member it hid the y property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.RK23.fun",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own fun in __init__. As a class member it hid the fun of a class later in the inheritance order (class S(OdeSolver, Rules)), whose wrapper was skipped.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.RK23.y",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y in __init__. As a class member it hid the y property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.RK23.y_old",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.RK45.fun",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own fun in __init__. As a class member it hid the fun of a class later in the inheritance order (class S(OdeSolver, Rules)), whose wrapper was skipped.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.RK45.y",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y in __init__. As a class member it hid the y property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.RK45.y_old",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.DOP853.fun",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own fun in __init__. As a class member it hid the fun of a class later in the inheritance order (class S(OdeSolver, Rules)), whose wrapper was skipped.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.DOP853.y",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y in __init__. As a class member it hid the y property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "scipy.integrate.DOP853.y_old",
+   "old": "(constant)",
+   "new": "(absent)",
+   "upstream": "SciPy 1.18.1",
+   "reason": "Sagebrush's own addition, not an upstream removal: SciPy's solver classes have no such attribute (1.18.1): each solver sets its own y_old in __init__. As a class member it hid the y_old property of a class later in the inheritance order.",
+   "pr": 22474
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 22970
+  },
+  {
+   "name": "matplotlib.axes.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 22970
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.grid",
+   "old": "(self, visible=, **kw=)",
+   "new": "(self, visible=, which=, axis=, **kw=)",
+   "reason": "Matplotlib's own grid signature (3.11.1): which and axis are its second and third parameters; both were in **kw and ignored.",
+   "pr": 22970
+  },
+  {
+   "name": "matplotlib.pyplot.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "mpl_toolkits.mplot3d.axes3d.Axes3D.text",
+   "old": "(self, x, y, s, fontsize=, color=, ha=, va=, rotation=, transform=, **kw=)",
+   "new": "(self, x, y, s, fontdict=, **kw=)",
+   "reason": "Matplotlib's own text signature (3.11.1): the fourth parameter is fontdict, a dictionary of text properties, and every property is a keyword. A number there is still taken as the font size.",
+   "pr": 22940
+  },
+  {
+   "name": "numpy.ufunc.accumulate",
+   "old": "(self, a, axis=, dtype=, out=)",
+   "new": "(self, a, axis=, dtype=, *args=, **kw=)",
+   "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out to distinguish these calls. Valid positional and keyword arguments still bind as before.",
+   "pr": 20760
+  },
+  {
+   "name": "numpy.ufunc.reduce",
+   "old": "(self, a, axis=, dtype=, out=, keepdims=, initial=, where=)",
+   "new": "(self, a, axis=, dtype=, *args=, **kw=)",
+   "reason": "NumPy 2.5.1 accepts Ellipsis and output tuples only by keyword. Capture the positional tail before binding out, keepdims, initial and where. Valid positional and keyword arguments still bind as before.",
+   "pr": 20760
+  },
+  {
+   "name": "numpy.empty_like",
+   "old": "(a, dtype=, order=, subok=, shape=)",
+   "new": "(prototype, dtype=, order=, subok=, shape=, *, device=)",
+   "reason": "The signature matches NumPy 2.5.1's empty_like(prototype, dtype=None, order='K', subok=True, shape=None, *, device=None), and since a= was never a NumPy keyword for empty_like, no NumPy-valid call changes meaning.",
+   "pr": 20917
+  },
+  {
+   "name": "numpy.bool.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.bool_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.byte.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.cdouble.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.character.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complex128.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complex64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complex_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.complexfloating.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.csingle.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.double.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.flexible.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float16.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float32.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.float_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.floating.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.generic.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.half.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.inexact.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int16.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int32.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int8.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.int_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.intc.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.integer.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.intp.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.long.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.longlong.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.number.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.object_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.short.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.signedinteger.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.single.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.str_.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.ubyte.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint16.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint32.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint64.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uint8.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uintc.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.uintp.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.ulonglong.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.unsignedinteger.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "numpy.ushort.astype",
+   "old": "(self, dt)",
+   "new": "(self, dtype=, order=, casting=, subok=, copy=, **kw=)",
+   "reason": "NumPy's own scalar astype signature (NumPy 2.5.1): its first parameter is dtype (np.int64(3).astype(dtype=float) works), with order, casting, subok and copy; the recorded parameter name dt was never NumPy's, so a call by keyword dt= was never NumPy code.",
+   "pr": 14843
+  },
+  {
+   "name": "sage_all.Graph.minimum_outdegree_orientation",
+   "old": "(self, use_edge_labels=, solver=, verbose=, **kwds=)",
+   "new": "(*args=, **kwds=)",
+   "reason": "Sage 10.10's own signature (by_weight, weight_function, check_weight, solver, verbose, integrality_tolerance), behind a wrapper that takes use_edge_labels as the old name of by_weight, as Sage does",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Factorization.append",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.append: factor(6).append raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).append still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.clear",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.clear: factor(6).clear raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).clear still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.extend",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.extend: factor(6).extend raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).extend still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.insert",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.insert: factor(6).insert raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).insert still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.pop",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.pop: factor(6).pop raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).pop still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.remove",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.remove: factor(6).remove raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).remove still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.Factorization.reverse",
+   "old": "(function)",
+   "new": "(absent)",
+   "upstream": "SageMath 10.10",
+   "reason": "Sage's factorizations have no list.reverse: factor(6).reverse raises AttributeError in Sage 10.10. They are immutable and hashable there, and are here since this change, so the inherited list method that could change one in place is gone; list(F).reverse still works.",
+   "pr": 22995
+  },
+  {
+   "name": "sage_all.QuadraticField",
+   "old": "(D, name=, names=, **kwds=)",
+   "new": "(D, name=, names=, embedding=, **kwds=)",
+   "reason": "Sage's own parameter embedding of QuadraticField (10.10): a value near the wanted root, or None for no embedding. The recorded signature took embedding= in **kwds and ignored it, so QuadraticField(5, embedding=None) gave the embedded field.",
+   "pr": 22995
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpec.subplots",
+   "old": "(self, **kw=)",
+   "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpec.update",
+   "old": "(self, **kw=)",
+   "new": "(self, *, left=, bottom=, right=, top=, wspace=, hspace=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.GridSpecFromSubplotSpec.subplots",
+   "old": "(self, **kw=)",
+   "new": "(self, *, sharex=, sharey=, squeeze=, subplot_kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): keywords only, and an unknown one is a TypeError; **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.gridspec.SubplotSpec.get_position",
+   "old": "(self, fig=)",
+   "new": "(self, figure)",
+   "reason": "Matplotlib's own signature (3.11.1): the parameter's name is figure.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.Figure.add_subplot",
+   "old": "(self, nrows=, ncols=, index=, **kw=)",
+   "new": "(self, *args=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): *args, for (rows, columns, index), a three-digit number, a SubplotSpec or an Axes.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.figure",
+   "old": "(num=, figsize=, dpi=, facecolor=, **kw=)",
+   "new": "(num=, figsize=, dpi=, facecolor=, *, clear=, **kw=)",
+   "reason": "clear is Matplotlib's own parameter (3.11.1); **kw took and ignored it.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.subplot",
+   "old": "(nrows=, ncols=, index=, **kw=)",
+   "new": "(*args=, **kw=)",
+   "reason": "Matplotlib's own signature (3.11.1): *args, as for Figure.add_subplot.",
+   "pr": 22848
+  },
+  {
+   "name": "matplotlib.pyplot.subplots",
+   "old": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, **kw=)",
+   "new": "(nrows=, ncols=, figsize=, sharex=, sharey=, squeeze=, dpi=, facecolor=, *, width_ratios=, height_ratios=, subplot_kw=, gridspec_kw=, num=, clear=, **kw=)",
+   "reason": "width_ratios, height_ratios, subplot_kw, gridspec_kw, num and clear are Matplotlib's own keywords (3.11.1); **kw took them before.",
+   "pr": 22848
+  },
+  {
+   "name": "sage_all.DiGraph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.DiGraph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.copy",
+   "old": "(self, immutable=)",
+   "new": "(self, weighted=, data_structure=, sparse=, immutable=, hash_labels=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edge_iterator",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.Graph.edges",
+   "old": "(self, vertices=, labels=, sort=, key=, sort_vertices=)",
+   "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
+   "reason": "Sage 10.10's own signature",
+   "pr": 22961
+  },
+  {
+   "name": "sage_all.IntegerListsLex.rank",
+   "old": "(self, c)",
+   "new": "(self, x)",
+   "reason": "Sage 10.10's own parameter name, probed: P = IntegerListsLex(4, length=2); P.rank(x=P([3, 1])) is 1 and P.rank(c=P([3, 1])) is a TypeError there, so a call by keyword c= was never Sage code. By position nothing changes.",
+   "pr": 19924
+  },
+  {
+   "name": "numpy.vectorize",
+   "kind": true,
+   "old": "(function)",
+   "new": "(class)",
+   "reason": "NumPy's vectorize is a class (NumPy 2.5.1), with the signature (pyfunc=, otypes=, doc=, excluded=, cache=, signature=) and the attributes pyfunc, otypes, excluded, signature and cache. The recorded function ignored excluded and signature, so a call that gave them had a wrong answer. Calls with pyfunc and otypes, by place or by keyword, keep their meaning.",
+   "pr": 23785
+  },
+  {
+   "name": "sage_all.srange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: srange(1, end=4) is 1, 2, 3 and srange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "sage_all.xsrange",
+   "old": "(start, stop=, step=)",
+   "new": "(start, end=, step=, universe=, *, coerce=, include_endpoint=, endpoint_tolerance=)",
+   "reason": "Sage 10.10's own signature, probed: xsrange(1, end=4) is 1, 2, 3 and xsrange(1, stop=4) is a TypeError there, so a call by keyword stop= was never Sage code. By position nothing changes.",
+   "pr": 23647
+  },
+  {
+   "name": "scipy.linalg.eigvals",
+   "old": "(a, b=, overwrite_a=, check_finite=, homogeneous_eigvals=)",
+   "new": "(a, b=, overwrite_a=, overwrite_b=, check_finite=, homogeneous_eigvals=)",
+   "reason": "SciPy 1.18.1's own signature: overwrite_b is its fourth parameter. The recorded one left it out, so check_finite was read from the fourth place, where SciPy reads overwrite_b. By keyword nothing changes.",
+   "pr": 19780
   }
  ]
 }

@@ -24,6 +24,11 @@
   "owner": "matlab",
   "reason": "refuses nothing: np.maximum(n - 1, 1) is the standard deviation's divisor, n - 1 and at least 1 (one value gives 0); not a limit"
  },
+ "lib/_matlab_data.py :: _del2_1.half :: back = np.maximum(np.abs(a), np.abs(b)) > 4 * np.abs(d) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the longer step of three coordinates, which tells whether their sum loses digits; not a limit"
+ },
  "lib/_matlab_data.py :: _fill_vector :: def _fill_vector(x, miss, t, method, param, endv, maxgap): #0": {
   "class": "none",
   "owner": "matlab",
@@ -104,6 +109,21 @@
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
  },
+ "lib/_matlab_data.py :: _mov.f :: if isinstance(ends, complex) and stat in (\"max\", \"min\", \"median\"): #0": {
+  "class": "coverage",
+  "owner": "matlab",
+  "reason": "a complex Endpoints value of movmax, movmin and movmedian, which Sagebrush does not cover; not a limit"
+ },
+ "lib/_matlab_data.py :: _mov_args :: movmax and movmin and kept in the others, as their pages say\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
+ },
+ "lib/_matlab_data.py :: _mov_args :: w, axis, omit, ends, pairs = 0, None, fname in (\"movmax\", \"movmin\"), \"shrink\", False #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
+ },
  "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
   "class": "none",
   "owner": "matlab",
@@ -113,6 +133,16 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in np.maximum; the line takes a moving maximum's (or minimum's) fill value into each window's statistic, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving :: v = {\"max\": -_math.inf, \"min\": _math.inf}.get(stat, _math.nan) if ends == \"fill\" else ends #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches max in the names cummax and movmax and in the statistic called max"
+ },
+ "lib/_matlab_data.py :: _moving_prod :: out = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
  },
  "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
   "class": "none",
@@ -233,6 +263,16 @@
   "class": "none",
   "owner": "matlab",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: missing_ :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "MATLAB front end",
+  "reason": "The string and missing-value functions check their inputs and options as the pages give them; the memory needed for padding is admitted before it is made"
+ },
+ "lib/_matlab_data.py :: normalize_ :: np.minimum(np.maximum((F / 2 - C / 2) / Sc * 2, a), b), N) #0": {
+  "class": "none",
+  "owner": "matlab",
+  "reason": "refuses nothing: rounding held inside normalize's range [a, b]; not a limit"
  },
  "lib/_matlab_data.py :: rescale_ :: \"\"\"R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default) #0": {
   "class": "none",
