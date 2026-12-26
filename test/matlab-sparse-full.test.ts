@@ -224,6 +224,7 @@ test("subsref, subsasgn, bsxfun and the others of the files loaded late take a s
 });
 
 test("every file loaded late has its built-ins take sparse matrices as the start's do, whether it is loaded before the first sparse matrix or after", () => {
+  // (a function registered with sparse=True, lib/_matlab_fn, takes them itself: test/matlab-fn.test.ts)
   // (a file that says it is loaded before it has registered all of them leaves the rest out: datevec, weekday)
   const names = (after: boolean) => {
     const r = spawnSync(process.execPath, [cli, "-c", [
@@ -233,7 +234,7 @@ test("every file loaded late has its built-ins take sparse matrices as the start
       ...(after ? [] : ["sp.activate()"]),
       "names = [n for mod in m._LAZY_FAMILIES for n in m._LAZY_FAMILIES[mod]]",
       "print(len(names) > 200, sorted(n for n in names if getattr(m._B[n].f, '_lazy_family', False)))",
-      "print(sorted(n for n in names if not getattr(m._B[n].f, '_expanding', False) and n not in sp._NATIVE and n not in sp._PASS))",
+      "print(sorted(n for n in names if not getattr(m._B[n].f, '_expanding', False) and n not in sp._NATIVE and n not in sp._PASS and not getattr(m._B[n].f, '_takes_sparse', False)))",
     ].join("\n")], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return r.stdout.trim();

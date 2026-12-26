@@ -15477,3 +15477,7 @@ _lazy_family("_matlab_more", ("split", "replace", "join", "extractBetween", "rep
                               "extractAfter", "extractBefore", "insertAfter", "insertBefore",
                               "erase", "reverse", "append", "splitlines", "strings", "dec2bin", "dec2hex",
                               "bin2dec", "hex2dec", "sub2ind", "ind2sub", "mat2cell"))
+# (lib/_matlab_fn/: a file for each area, its functions found in the files themselves; new functions go there)
+import _matlab_fn  # noqa: E402
+for _a, _n in _matlab_fn.TABLE.items():
+    _lazy_family("_matlab_fn." + _a, _n)

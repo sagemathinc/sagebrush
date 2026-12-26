@@ -44,7 +44,7 @@ export const LIB_FAMILIES = {
   "sage-more": ["_sage_*", "sage_*", "sagebrush/"],
   magma: ["_magma.py"],
   "magma-rest": ["_magma*"],
-  matlab: ["_matlab.py", "_matlab_files.py", "_matlab_numeric.py", "_matlab_special.py"],
+  matlab: ["_matlab.py", "_matlab_files.py", "_matlab_numeric.py", "_matlab_special.py", "_matlab_fn/__init__.py", "_matlab_fn/_table.py"],
   "matlab-more": ["_matlab*"],
   special: ["_special.py", "_special_ibeta.py"],
   numpy: ["numpy/"],

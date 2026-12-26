@@ -1018,6 +1018,30 @@ and returns text (the Python of a function file, or of a script, which runs
 in the caller's workspace). There is no `eval` of MATLAB text at run time,
 and `str2func` of an anonymous function's text is not supported.
 
+## Adding functions
+
+A new function goes into a file of its own area, and no list names it, so that many changes can be made at once without
+meeting in a file:
+
+- **The function**: `lib/_matlab_fn/<subject>_<area>.py`, for example `numeric_realpow.py`. The subject is one of
+  those in `web/lib-chunks.mts` (`MATLAB_SUBJECTS`): a page fetches a subject's files together, at the first call of
+  one of its functions. Each function is defined under `@bs("name")` (its arguments, one result) or
+  `@bi("name")` (`nargout` first, any number of results), on one line that starts at the margin; the names on those
+  lines are the registration. MATLAB's start registers a stub for each, and the first call imports the file. A source
+  tree reads the names from the files at the start; a build writes them into `_matlab_fn/_table.py`
+  (`scripts/build-id.mjs`), which is never committed. Code that several files share goes into a file whose name starts
+  with `_`.
+- **Sparse arguments** arrive as the full matrices they stand for. With `sparse=True` on that line the function
+  gets them as they are, and must return what MATLAB does for them.
+- **The catalog**: a file of its own too, `catalog/matlab/<name>.json`, with the entries of the area's functions.
+  Where `absent.json` still has the function, the new entry takes its place: `absent.json` needs no change. Each
+  entry's tag is one that `web/docs/coverage/matlab.json` already lists (and in one area there only). What the
+  function doesn't do yet is said in the entry's `differs`, not in the list below.
+- **Tests**: a file of its own, `test/matlab-fn-<area>.test.ts`. `test/matlab-fn.test.ts` checks every file here: each
+  name defined once, no built-in replaced, and a docstring for each.
+
+A function that MATLAB mode's start needs, or a change to one that exists, stays where the others are.
+
 ## Not yet
 
 What is not implemented is refused with an error, never answered with

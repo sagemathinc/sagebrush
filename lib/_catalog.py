@@ -107,7 +107,22 @@ def _read(mode, base=None):
 def load(mode, base=None):
     """[(group, entry)] for the mode, in file order: from the source tree's
     catalog/, else from the one the CLI bundle carries (a file that is no
-    JSON array has none: check() reports it)"""
+    JSON array has none: check() reports it).  In MATLAB mode, whose functions
+    have one entry each, an absent entry whose function another file has is
+    left out, so that a new function's file is the only one to write (elsewhere
+    a name can have an entry for each signature, one of them absent)"""
+    out = _entries(mode, base)
+    if mode != "matlab":
+        return out
+
+    def absent(e):
+        return isinstance(e, dict) and e.get("status") == "absent"
+    have = set(e.get("name") for _, e in out if isinstance(e, dict) and not absent(e))
+    return [(g, e) for g, e in out if not (absent(e) and e.get("name") in have)]
+
+
+def _entries(mode, base=None):
+    """[(group, entry)] of the mode's files, with every entry they have"""
     out = []
     for group, data, _ in _read(mode, base):
         if isinstance(data, list):
@@ -218,10 +233,13 @@ def check(modes=None, base=None):
         for group, data, why in _read(mode, base):
             if why is not None or not isinstance(data, list):
                 out.append("%s/%s.json: %s" % (mode, group, why or "the file must be a JSON array of entries"))
+        # (the form of every entry, also of an absent one that load leaves out)
+        for group, e in _entries(mode, base):
+            where = "%s/%s: %s" % (mode, group, e.get("name", "?") if isinstance(e, dict) else "?")
+            out.extend("%s: %s" % (where, p) for p in validate(e))
         seen = {}
         for group, e in load(mode, base):
             where = "%s/%s: %s" % (mode, group, e.get("name", "?") if isinstance(e, dict) else "?")
-            out.extend("%s: %s" % (where, p) for p in validate(e))
             if isinstance(e, dict):
                 key = (e.get("name"), e.get("signature"))
                 if key in seen:

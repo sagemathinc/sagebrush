@@ -37,3 +37,5 @@ wasm/*.local.json
 # (the notebook scorer's Chrome start tests: their own directories, removed after each test)
 /bench/notebooks/.test-tmp/
 web/dist-cocalc/
+# (the functions of lib/_matlab_fn/'s files: only in a build, scripts/build-id.mjs, never in the tree)
+lib/_matlab_fn/_table.py

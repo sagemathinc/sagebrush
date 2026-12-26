@@ -40,14 +40,18 @@ export type Row = {
 const read = (p: string) => JSON.parse(readFileSync(p, "utf8"));
 
 /** A mode's catalog entries, each with its file and tags (the top-level files only). */
-function catalogEntries(root: string, mode: string): { key: string; file: string; tags: string[]; status: string }[] {
+export function catalogEntries(root: string, mode: string): { key: string; file: string; tags: string[]; status: string }[] {
   const dir = join(root, "catalog", mode);
   if (!existsSync(dir)) return [];
-  const out: { key: string; file: string; tags: string[]; status: string }[] = [];
+  const out: { key: string; file: string; name: string; tags: string[]; status: string }[] = [];
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".json")).sort())
     for (const e of read(join(dir, file)) as { name: string; signature?: string; status: string; tags?: string[] }[])
-      out.push({ key: `${file}: ${e.name}${e.signature ? " " + e.signature : ""}`, file, tags: e.tags ?? [], status: e.status });
-  return out;
+      out.push({ key: `${file}: ${e.name}${e.signature ? " " + e.signature : ""}`, file, name: e.name, tags: e.tags ?? [], status: e.status });
+  // (in MATLAB mode an absent entry whose function another file has is left out: lib/_catalog.py load. In the others a
+  // name can have an entry for each signature, one of them absent: Magma's PrimesUpTo)
+  if (mode !== "matlab") return out;
+  const have = new Set(out.filter((e) => e.status !== "absent").map((e) => e.name));
+  return out.filter((e) => e.status !== "absent" || !have.has(e.name));
 }
 
 /** The cases of a recorded oracle suite under `dir` (held-out files excluded), and how many of them pass. */
