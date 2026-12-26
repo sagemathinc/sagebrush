@@ -325,6 +325,8 @@ try {
   await N.look();
   for (let i = 0; i < 80 && N.loads === n3; i++) await sleep(100);
   ok(await seen(N, `document.readyState === "complete" && !!document.querySelector(".sbacct-in") && !${MEM} && document.querySelector("#side-memory").hidden`, 8000) && N.loads > n3, "signed out: the page loads again, the Memory window is closed and its row gone", { said, loads: N.loads - n3 });
+  const TOLD = `/You are signed out\\. Your notes and board posts are still in this browser, hidden until you sign in again\\./.test(${NOTICE}?.innerText.replace(/\\s+/g, " "))`;
+  ok(await seen(N, TOLD, 5000) && await N.ev(`[...${NOTICE}.querySelectorAll("button")].map((b) => b.textContent).join("|") === "Sign in|Remove them from this browser"`), "…it says that they're still kept here, with a button to remove them", await N.ev(`${NOTICE}?.innerText`));
   await memory(N); await sleep(2000);
   ok(!(await N.ev(WORDS)) && await count(N) === held, "…the notes are shown nowhere, not in a Memory window opened then, and nothing is deleted", [await count(N), held, await N.ev(`${MEM}?.innerText`)]);
   who = "acct-1";
@@ -402,6 +404,18 @@ try {
   const there2 = await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000);
   await N.go("&board");
   ok(asks2 && there2 && N.loads === n7 + 1 && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "the board's own address, signed out: it asks to sign in, and is there once somebody has", { said, asks2, there2, loads: N.loads - n7 });
+  // (signed out with no computer paired: the notes are removed by the button, which asks first and says that they're only here;
+  //  nothing is said where nothing is kept)
+  who = "acct-1"; await N.go("&home"); await sleep(1500); await note();
+  ok(await count(N) > 0, "(a note once more)", said);
+  who = null; await N.go("&home");
+  const told = await seen(N, TOLD, 8000); asks.length = 0;
+  await N.ev(`(${NOTICE}?.querySelector(".so-remove")?.click(), true)`);
+  let c2 = -1; for (let i = 0; i < 80 && (c2 = await count(N)); i++) await sleep(100);
+  ok(told && asks.length === 1 && /^Remove your notes and board posts from this browser\? Some of them are only in this browser/.test(asks[0]) && c2 === 0 && await seen(N, `!${NOTICE}`, 3000), "Remove them from this browser: asks first, says that some are only here, and they are gone", { told, asks, c2 });
+  who = "acct-1"; await N.go("&home"); await sleep(2500);
+  const none = await count(N); who = null; await N.go("&home"); await seen(N, `!!document.querySelector(".sbacct-in")`, 8000); await sleep(2000);
+  ok(none === 0 && !(await N.ev(`!!${NOTICE}`)), "signed out with nothing kept here: nothing is said", { none, text: await N.ev(`${NOTICE}?.innerText`) });
   // (Remember stays where it is as this browser's notes come: a click on it doesn't land beside it)
   who = "acct-1"; await N.go("&home"); await sleep(1500); await note();
   await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`);
