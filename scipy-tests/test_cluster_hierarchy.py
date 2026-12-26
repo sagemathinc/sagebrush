@@ -15,6 +15,8 @@ for trial in range(21):
         R = H.inconsistent(Z); c, cz = H.cophenet(Z, Y) if Y.any() and n > 2 else (0, H.cophenet(Z))
         print(trial, m, h(Z), h(Z1), h(R), h(H.inconsistent(Z, 4)), h(cz), round(float(c), 10), h(H.leaves_list(Z)), H.is_monotonic(Z), h(H.maxdists(Z)), h(H.maxinconsts(Z, R)), h(H.maxRstat(Z, R, 1)))
         print([h(H.fcluster(Z, t)) for t in (0.5, 0.8, 1.1)], [h(H.fcluster(Z, t, "distance")) for t in (0, 0.3, 1.0, 9)], [h(H.fcluster(Z, t, "maxclust")) for t in (1, 2, 5, n)], h(H.to_mlab_linkage(Z)), h(H.from_mlab_linkage(H.to_mlab_linkage(Z))), H.to_tree(Z).pre_order()[:5], H.correspond(Z, Y))
+for trial in range(6):
+    X = rng.normal(size=(40, 2)); Z = H.linkage(X, M[trial]); print("depth", [H.fcluster(Z, t, depth=d).tolist() for d in (1, 3, 4, 9) for t in (0.75, 1.15)], H.fclusterdata(X, 1.1, depth=3, method=M[trial]).tolist())
 print(h(H.fclusterdata(X, 1.0)), H.fcluster(Z, 2, "maxclust").dtype, H.leaves_list(Z).dtype, H.num_obs_linkage(Z), H.is_isomorphic([1, 1, 2], [2, 2, 1]), H.is_isomorphic([1, 1, 2], [2, 1, 1]))
 def t(f):
     try: print(f())

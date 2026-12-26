@@ -36,6 +36,12 @@ dith ['0x1.858edcbbb45a2p+0', '-0x1.631914b1fc92ap-2'] -0x1.cbc5ea7dfbe07p-5 11 
 same ['0x1.85d68986fbb40p+0', '-0x1.63489ae83a3c2p-2'] -0x1.cbc1f2f3a7954p-5 8 270 True Optimization terminated successfully. -0x1.ab0279b5f1782p+0 0x1.1bea04007bfaep+5
 int ['0x1.0000000000000p+1', '-0x1.803ab3e30eab0p-2'] 0x1.600006bb00a50p-3 15 480 True Optimization terminated successfully. 0x1.4bf0626978ac3p+2 0x1.856fd41f8e559p+5
 intall ['0x1.0000000000000p+0', '-0x0.0p+0'] 0x1.4000000000000p-2 10 330 True Optimization terminated successfully. 0x1.2c00000000000p+3 0x1.0000000000000p+5
+given [0.0] [0.0] [1.0] [1.0] [2.0] [2.0] [3.0] [4.0]
+given ['0x1.0000000000000p+0', '-0x0.0p+0'] 0x1.4000000000000p-2 8 72 True Optimization terminated successfully. 0x1.4000000000000p+1 0x1.6000000000000p+3
+given ['0x1.7feb27826814bp+0', '0x0.0p+0'] 0x1.00001b28ab3ebp-4 13 112 True Optimization terminated successfully. 0x1.00079904c1382p-1 0x1.7fef88aa32028p+3
+given ['0x1.0000000000000p+0', '-0x0.0p+0'] 0x1.4000000000000p-2 8 72 True Optimization terminated successfully. 0x1.4000000000000p+1 0x1.6000000000000p+3
+given ['0x1.0000000000000p+1', '-0x1.80727d7148914p-2'] 0x1.60001999fb2e4p-3 7 64 True Optimization terminated successfully. 0x1.6043f5e32f985p+0 0x1.9eda92805ed9dp+3
+x0int ['0x1.0000000000000p+1', '0x0.0p+0'] 0x1.4000000000000p-2 1 60 False Maximum number of iterations has been exceeded. 0x1.c380000000000p+6 0x1.7000000000000p+5
 fix ['0x1.6155ea2269257p+0', '0x1.0000000000000p+1'] 0x1.5b00722a6573cp+2 5 90 True Optimization terminated successfully. 0x1.46c6406018444p+6 0x1.90c0e7b5465a4p+5
 bounds ['0x1.85bd563f69670p+0', '-0x1.6202f575d2230p-2'] -0x1.cbc99da3e9491p-5 15 480 True Optimization terminated successfully. -0x1.ac9f63b68c23fp+0 0x1.18dff4f634746p+5
 rev ['0x1.85bd563f69670p+0', '-0x1.6202f575d2230p-2'] -0x1.cbc99da3e9491p-5 15 480 True Optimization terminated successfully. -0x1.ac9f63b68c23fp+0 0x1.18dff4f634746p+5
@@ -52,6 +58,30 @@ cb2 ['0x1.236baa0ddc063p+0', '-0x1.a9c2e38a9792cp-2'] 0x1.95ec546c00d6cp-4 3 120
 polish [1.0, 1.0, 1.0, 1.0] True True 394 False 0x1.e000000000000p+7
 differential_evolution step 1: f(x)= 0.09980625589331887
 differential_evolution step 2: f(x)= 0.09980625589331887
+Generator MT19937 rng ['0x1.55f0b9ca3fbcbp+0', '-0x1.9507772e29438p-3'] -0x1.b0607afa5c900p-9 5 48 False Maximum number of iterations has been exceeded. 0x1.7e83175727323p+1 0x1.053be41877609p+3
+0x1.d74f9a7fa81cap-1
+Generator MT19937 seed ['0x1.55f0b9ca3fbcbp+0', '-0x1.9507772e29438p-3'] -0x1.b0607afa5c900p-9 5 48 False Maximum number of iterations has been exceeded. 0x1.7e83175727323p+1 0x1.053be41877609p+3
+0x1.d74f9a7fa81cap-1
+Generator PCG64 rng ['0x1.5894d5b9119a4p+0', '-0x1.14374bf72de60p-4'] 0x1.76515b9695967p-5 5 48 False Maximum number of iterations has been exceeded. 0x1.578948245ce90p+3 0x1.ad2a946597446p+3
+0x1.1faa8ce166898p-4
+Generator PCG64 seed ['0x1.5894d5b9119a4p+0', '-0x1.14374bf72de60p-4'] 0x1.76515b9695967p-5 5 48 False Maximum number of iterations has been exceeded. 0x1.578948245ce90p+3 0x1.ad2a946597446p+3
+0x1.1faa8ce166898p-4
+Generator Philox rng ['0x1.8f9a5ec0a2441p+0', '-0x1.ecd93aeec5a14p-2'] -0x1.2c9ec3e117fb5p-5 5 48 False Maximum number of iterations has been exceeded. 0x1.23e30268811ccp+0 0x1.38552b9f3e01ep+3
+0x1.b8fe2ff5eb7fep-1
+Generator Philox seed ['0x1.8f9a5ec0a2441p+0', '-0x1.ecd93aeec5a14p-2'] -0x1.2c9ec3e117fb5p-5 5 48 False Maximum number of iterations has been exceeded. 0x1.23e30268811ccp+0 0x1.38552b9f3e01ep+3
+0x1.b8fe2ff5eb7fep-1
+RandomState MT19937 rng ['0x1.55f0b9ca3fbcbp+0', '-0x1.9507772e29438p-3'] -0x1.b0607afa5c900p-9 5 48 False Maximum number of iterations has been exceeded. 0x1.7e83175727323p+1 0x1.053be41877609p+3
+0x1.d74f9a7fa81cap-1
+RandomState MT19937 seed ['0x1.a7ca16fd665d0p+0', '-0x1.2f014495aea6ep-1'] 0x1.2f8f349de2d18p-6 5 48 False Maximum number of iterations has been exceeded. 0x1.756c3c6ffddd1p+0 0x1.1daccb8cc567ep+3
+0x1.d74f9a7fa81cap-1
+RandomState PCG64 rng ['0x1.5894d5b9119a4p+0', '-0x1.14374bf72de60p-4'] 0x1.76515b9695967p-5 5 48 False Maximum number of iterations has been exceeded. 0x1.578948245ce90p+3 0x1.ad2a946597446p+3
+0x1.1faa8ce166898p-4
+RandomState PCG64 seed ['0x1.cfa3debf74d8ep+0', '-0x1.afd7c588300bap-2'] 0x1.f88e96d2f0bf8p-6 5 48 False Maximum number of iterations has been exceeded. 0x1.487c59ccfc49ap+2 0x1.6bf790c8afd7cp+3
+0x1.1faa8ce166898p-4
+RandomState Philox rng ['0x1.8f9a5ec0a2441p+0', '-0x1.ecd93aeec5a14p-2'] -0x1.2c9ec3e117fb5p-5 5 48 False Maximum number of iterations has been exceeded. 0x1.23e30268811ccp+0 0x1.38552b9f3e01ep+3
+0x1.b8fe2ff5eb7fep-1
+RandomState Philox seed ['0x1.628d7bf69e25bp+0', '-0x1.b3c633d96f09cp-2'] -0x1.e54d74ea1d314p-6 5 48 False Maximum number of iterations has been exceeded. 0x1.628a15f76f82ep+2 0x1.50c60cca80f60p+3
+0x1.b8fe2ff5eb7fep-1
 after 0x1.dfb4c662e8e44p-1
 after 0x1.759d20724a85ep-1
 KeyError 'mine'
@@ -62,6 +92,9 @@ ValueError bounds should be a sequence containing finite real valued (min, max) 
 ValueError Some entries in x0 lay outside the specified bounds
 ValueError The population supplied needs to have shape (S, len(x)), where S > 4.
 ValueError One of the integrality constraints does not have any possible integer values between the lower/upper bounds.
+ValueError Some entries in x0 lay outside the specified bounds
+ValueError Some entries in x0 lay outside the specified bounds
+ValueError Some entries in x0 lay outside the specified bounds
 TypeError differential_evolution() got multiple values for argument now known as `rng`. Specify one of `rng` or `seed`.
 ValueError The population initialization method must be one of 'latinhypercube' or 'random', or an array of shape (S, N) where N is the number of param
 ValueError 'a' cannot be used to seed a numpy.random.RandomState instance

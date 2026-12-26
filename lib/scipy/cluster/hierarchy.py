@@ -47,15 +47,16 @@ def _tree(op, Z, t=0, extra=None):
     return _done(_algos.tree(op, _floats(Z), float(t), None if extra is None else _floats(extra)))
 
 
-def _condensed(y, metric):
-    """the condensed distances of observations or of a condensed vector, finite"""
+def _condensed(y, metric, merges=True, order=False):
+    """the condensed distances of observations or of a condensed vector, finite; refused before they are computed if
+    there is no room for the merges or the order of the leaves"""
     if y.ndim == 1:
         distance.is_valid_y(y, throw=True, name="y")
     elif y.ndim == 2:
         if (y.shape[0] == y.shape[1] and np.allclose(np.diagonal(y), 0) and np.all(y >= 0) and np.allclose(y, y.T)):
             warnings.warn("The symmetric non-negative hollow observation matrix looks suspiciously like an "
                           "uncondensed distance matrix", ClusterWarning, stacklevel=3)
-        _algos.admit(len(y))
+        _algos.admit(len(y), merges, order)
         y = distance.pdist(y, metric)
     else:
         raise ValueError("`y` must be 1 or 2 dimensional.")
@@ -78,7 +79,7 @@ def linkage(y, method="single", metric="euclidean", optimal_ordering=False):
         raise ValueError(f"Invalid method: {method}")
     if method in _EUCLIDEAN and metric != "euclidean" and y.ndim == 2:
         raise ValueError(f"`method={method}` requires the distance metric to be Euclidean")
-    y = _condensed(y, metric)
+    y = _condensed(y, metric, True, optimal_ordering)
     Z = _done(_algos.linkage(y, distance.num_obs_y(y), 0, _METHODS[method]))
     return optimal_leaf_ordering(Z, y) if optimal_ordering else Z
 
@@ -185,8 +186,9 @@ def is_valid_im(R, warning=False, throw=False, name=None):
     return _valid_im(np.asarray(R), warning, throw, name)
 
 
-def _linkage_arg(Z):
-    Z = _floats(Z)
+def _linkage_arg(Z, doubles=False):
+    # (doubles: other numbers are refused, as where SciPy doesn't convert them)
+    Z = np.asarray(Z) if doubles else _floats(Z)
     _valid_linkage(Z, throw=True, name="Z")
     return Z
 
@@ -228,8 +230,8 @@ def is_isomorphic(T1, T2):
 
 def optimal_leaf_ordering(Z, y, metric="euclidean"):
     """The same tree with children exchanged so that neighbouring leaves are nearest in total."""
-    Z, y = _linkage_arg(Z), _floats(y)
-    y = _condensed(y, metric)
+    Z, y = _floats(_linkage_arg(Z, doubles=True)), _floats(y)
+    y = _condensed(y, metric, False, True)
     return _tree(7, Z, extra=y)[0]
 
 
@@ -326,13 +328,14 @@ def fclusterdata(X, t, criterion="inconsistent", metric="euclidean", depth=2, me
     X = _floats(X)
     if X.ndim != 2:
         raise TypeError("The observation matrix X must be an n by m array.")
+    _algos.admit(len(X), True, False)
     Z = linkage(distance.pdist(X, metric=metric), method=method)
     return fcluster(Z, criterion=criterion, depth=depth, R=inconsistent(Z, d=depth) if R is None else R, t=t)
 
 
 def leaves_list(Z):
     """The observations in the order of the tree's leaves, from left to right."""
-    return _tree(6, _linkage_arg(Z)).astype(np.int32)
+    return _tree(6, _linkage_arg(Z, doubles=True)).astype(np.int32)
 
 
 def from_mlab_linkage(Z):

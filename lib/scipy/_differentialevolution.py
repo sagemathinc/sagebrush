@@ -69,6 +69,8 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
         warnings.warn("differential_evolution: the 'vectorized' keyword has overridden updating='immediate' to "
                       "updating='deferred'", UserWarning, stacklevel=3)
         deferred = True
+    if not vectorized and not workers and int(workers) != 1:
+        raise RuntimeError("Number of workers specified must be -1, an int >= 1, or an object with a 'map' method")
     mapper = None if vectorized else _workers_map(workers)
 
     if (not np.all(np.isfinite(mutation)) or np.any(np.array(mutation) >= 2) or np.any(np.array(mutation) < 0)):
@@ -102,18 +104,14 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
     varying = n - np.count_nonzero((lo == hi) & ~(np.zeros(n, bool) if whole is None else whole))
     size = int(max(5, popsize * max(1, varying)))
 
-    # the units of the population: SciPy's limits for an integer variable are half a unit wider
-    left, right = lo.copy(), hi.copy()
-    if whole is not None:
-        left[whole] = np.nextafter(np.ceil(lo[whole]) - 0.5, np.inf)
-        right[whole] = np.nextafter(np.floor(hi[whole]) + 0.5, -np.inf)
-    width = np.fabs(left - right)
+    # the units of the population: of the bounds as given, for an integer variable too, as in SciPy (and in the kernel)
+    width = hi - lo
 
     def unit(points):
         with np.errstate(divide="ignore"):
             per = 1 / width
         per[~np.isfinite(per)] = 0
-        return (points - 0.5 * (left + right)) * per + 0.5
+        return (points - 0.5 * (lo + hi)) * per + 0.5
 
     members, start = None, 0
     if isinstance(init, str):
@@ -130,11 +128,14 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
         members, start = np.ascontiguousarray(np.clip(unit(given), 0, 1)), 2
         size = len(given)
     if x0 is not None:
-        x0 = np.ascontiguousarray(np.broadcast_to(np.asarray(x0, dtype=float), (n,)))
+        x0 = np.asarray(x0, dtype=float)
         t = unit(x0)
         if ((t > 1.0) | (t < 0.0)).any():
             raise ValueError("Some entries in x0 lay outside the specified bounds")
-        x0 = np.clip(x0, lo, hi)
+        # (a number for all, or one row in any shape, as NumPy assigns it)
+        row = np.empty(n)
+        row[:] = np.clip(x0, lo, hi)
+        x0 = row
 
     held = []
     for c in (constraints if hasattr(constraints, "__len__") else [constraints]):
@@ -209,7 +210,7 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
     options = np.array([_MUTATIONS[strategy[:-3]], strategy.endswith("exp"), popsize, *factors, recombination, tol,
                         atol, max(0, maxiter), -1, deferred, start, count], dtype=np.float64)
     got = _algos.diffevol(np.ascontiguousarray(lo), np.ascontiguousarray(hi), options, members, size, x0,
-                          None if whole is None else whole.astype(np.uint32), gen._g, population_values, violations,
+                          None if whole is None else whole.astype(np.uint32), gen, population_values, violations,
                           generation if callback or disp else None)
     if type(got) is int:
         raise ValueError("differential_evolution: " + _ERRORS.get(got, "the kernel refused the problem"))
@@ -219,7 +220,8 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
     res = result(x, fun, nit, message, status == 0, population, energies)
 
     if polished:
-        a, b = left, right
+        # (the bounds as they were given: polishing refuses reversed ones)
+        a, b = np.copy(limits)
         if whole is not None:
             a[whole] = b[whole] = res.x[whole]
         if held and np.any(violations(res.x) > 0):
@@ -231,10 +233,11 @@ def solve(func, bounds, args, strategy, maxiter, popsize, tol, mutation, recombi
                 return minimize(f, x, method="L-BFGS-B", bounds=bounds, constraints=constraints)
 
             def objective(x):
-                # (as SciPy's mapper: one row of a population)
+                # (as SciPy: one row of a population, through `workers`)
+                x = np.atleast_2d(x)
                 if vectorized:
-                    return np.atleast_1d(func(np.atleast_2d(x).T, *args))[0]
-                return func(x, *args)
+                    return np.atleast_1d(func(x.T, *args))[0]
+                return list(mapper(lambda x: func(x, *args), x))[0]
             if disp:
                 print("Polishing solution with 'L-BFGS-B'")
         better = pf(objective, np.copy(res.x), bounds=Bounds(lb=a, ub=b), constraints=constraints)

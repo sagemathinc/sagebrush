@@ -94,7 +94,7 @@ finally:
   assert.ok(S.ALGOS.algos === large && S.SKLTREE.algos === 0, `${S.ALGOS.algos} ${S.SKLTREE.algos}`);
 });
 
-test("a function that itself minimizes and clusters: each call has an instance of its own, and one is kept", () => {
+test("a function that itself minimizes and clusters: each call has an instance of its own, and is run in it again", () => {
   run(`
 def outer(x):
     Z = hierarchy.linkage(np.array([[0.0], [x[0]], [5.0]]), "average")
@@ -107,6 +107,52 @@ debt, retired = held()
 b = differential_evolution(outer, [(-3, 3)], rng=2, maxiter=3, popsize=5, polish=False)
 assert a.x.tolist() == b.x.tolist() and a.fun == b.fun and a.nfev == b.nfev
 `);
+});
+
+test("three calls deep, many times: nothing is given up, so nothing stays charged", () => {
+  run(`
+points = np.arange(12.0)[:, None] ** 2
+calls = [0]
+def middle(x):
+    calls[0] += 1
+    return float(hierarchy.linkage(points * x[0], "average")[-1, 2])
+def outer(x):
+    return x[0] ** 2 + differential_evolution(middle, [(1, 2)], rng=1, maxiter=1, popsize=5, polish=False).fun
+before = held()
+_skltree._test_bound(64 * 1024 * 1024)
+try:
+    r = differential_evolution(outer, [(-3, 3)], rng=2, maxiter=60, popsize=5, tol=0, atol=-1, polish=False)
+finally:
+    _skltree._test_bound(None)
+assert r.nfev > 300 and calls[0] > 3000 and held() == before, (r.nfev, calls, before, held())
+`);
+});
+
+test("calls within calls stay within the bound together: what each has grown to is charged before the next", () => {
+  // (a process of its own: nothing of the tests above waits to be collected)
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+MB = 1024 * 1024
+def run(depth, reached, size=2600):
+    def f(x):
+        reached.append(depth)
+        if depth > 1:
+            run(depth - 1, reached)
+        return x[0]
+    return differential_evolution(f, [(0.0, 1.0)] * 64, init=np.zeros((size, 64)), vectorized=True, updating="deferred", maxiter=0, polish=False, rng=0)
+_skltree._test_bound(20 * MB)
+for again in range(20):
+    reached = []
+    raises(MemoryError, lambda: run(4, reached))
+    assert 1 <= len(reached) < 4, reached
+    # (and what they leave is used again)
+    assert run(1, []).nfev == 1
+assert held() == (0, 0), held()
+_skltree._test_bound(64 * MB)
+assert run(4, []).nfev == 1
+print("ok")
+`], { encoding: "utf8" });
+  assert.equal(got, "ok\n");
 });
 
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {
@@ -227,6 +273,27 @@ print(hierarchy.linkage(X, "ward").shape)
 `], { encoding: "utf8" });
   for (const what of ["Hierarchical clustering", "k-means", "Differential evolution"]) assert.ok(got.includes(what), got);
   assert.ok(got.endsWith("(0, 0) (99, 4)\n(3999, 4)\n"), got);
+});
+
+test("memory: clustering by a metric of one's own is refused before the metric is called, with the order of the leaves too", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+${SETUP}
+calls = [0]
+def metric(a, b):
+    calls[0] += 1
+    return 1.0
+X, MB = np.arange(360.0)[:, None], 1024 * 1024
+Z = hierarchy.linkage(X)
+for bound, f in [(2, lambda: hierarchy.fclusterdata(X, 2, metric=metric)), (2, lambda: hierarchy.linkage(X, metric=metric)),
+                 (3, lambda: hierarchy.linkage(X, metric=metric, optimal_ordering=True)), (3, lambda: hierarchy.optimal_leaf_ordering(Z, X, metric=metric))]:
+    _skltree._test_bound(bound * MB)
+    raises(MemoryError, f)
+    assert calls == [0], calls
+_skltree._test_bound(None)
+assert hierarchy.linkage(X, metric=metric, optimal_ordering=True).shape == (359, 4) and calls == [360 * 359 // 2]
+print("ok")
+`], { encoding: "utf8" });
+  assert.equal(got, "ok\n");
 });
 
 test("near the bound: the same call again, a slightly smaller and a larger one use the memory the module has", async () => {
@@ -358,12 +425,40 @@ assert "2-D" in raises(ValueError, lambda: kmeans.fit(np.zeros(3), start))
 `);
 });
 
-for (const program of ["test_cluster_hierarchy", "test_differential_evolution"]) {
+for (const program of ["test_cluster_hierarchy", "test_differential_evolution", "test_differential_evolution_crossing"]) {
   test(`${program}: SciPy 1.18.1's pinned output`, () => {
     const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), join(root, "scipy-tests", program + ".py")], { encoding: "utf8" });
     assert.equal(got, readFileSync(join(root, "test", program + ".expected"), "utf8"));
   });
 }
+
+test("NumPy's integers and floats as arguments, and what SciPy refuses", () => {
+  run(`
+i, X = np.int64, np.arange(6.0).reshape(3, 2)
+u = np.random.RandomState(0).random(3)
+assert kmeans.seeds(X, i(2), u, trials=i(2)).tolist() == kmeans.seeds(X, 2, u, trials=2).tolist() == [1, 2]
+assert kmeans.fit(X, X[:2], max_iter=i(2), tol=np.float32(0))[0].tolist() == kmeans.fit(X, X[:2], max_iter=2, tol=0)[0].tolist() == [0, 1, 1]
+raises(TypeError, lambda: kmeans.fit(X, X[:2], max_iter=2.0))
+Z = hierarchy.linkage(X)
+assert hierarchy.fcluster(Z, i(1), "maxclust", depth=i(2)).tolist() == [1, 1, 1] and hierarchy.inconsistent(Z, i(3)).shape == (2, 4)
+a, b = [differential_evolution(bowl, box, rng=t(3), maxiter=t(4), popsize=t(5), tol=t(0), atol=t(0), mutation=(t(0), t(1)), recombination=t(1), polish=False) for t in (int, i)]
+assert a.x.tolist() == b.x.tolist() and a.nfev == b.nfev
+for f in (hierarchy.leaves_list, lambda Z: hierarchy.optimal_leaf_ordering(Z, X)):
+    assert "must contain doubles" in raises(TypeError, lambda: f(Z.astype(np.float32)))
+assert "Number of workers" in raises(RuntimeError, lambda: differential_evolution(bowl, box, workers=0))
+assert "upper bound" in raises(ValueError, lambda: differential_evolution(bowl, [(1, -1), (0, 2)], maxiter=1))
+one = differential_evolution(bowl, box, x0=[[0, 1]], rng=1, polish=False)
+assert one.x.tolist() == differential_evolution(bowl, box, x0=[0, 1], rng=1, polish=False).x.tolist()
+# polishing asks through the given worker, a point at a time
+asked = []
+def w(f, X):
+    X = list(X)
+    asked.append(len(X))
+    return list(map(f, X))
+r = differential_evolution(lambda x: (x[0] - 0.25) ** 2, [(0, 1)], workers=w, rng=0, maxiter=0, updating="deferred")
+assert asked == [15] + [1] * (r.nfev - 15) and len(asked) > 5, (asked, r.nfev)
+`);
+});
 
 test("what isn't here says so, before the function is called", () => {
   run(`

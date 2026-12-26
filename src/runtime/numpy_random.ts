@@ -846,13 +846,15 @@ function binomial(g: Gen, N: BinomN, p: number, legacy: boolean): number | bigin
 
 // ------------------------------------------------------------------ the module
 
-/** The single draws of a NumPy generator, for src/runtime/algos.ts: random(), integers(0, n) (RandomState: randint) and
- * the index of a shuffle's exchange, below n. */
-export function draws(g: any): { uniform(): number; below(n: number): number; exchange(n: number): number } | null {
-  if (!(g instanceof MT19937 || g instanceof PCG64)) return null;
+/** The single draws of a NumPy generator (a Generator or a RandomState, over any bit generator), for
+ * src/runtime/algos.ts: random(), integers(0, n) (RandomState: randint, which draws otherwise) and the index of a
+ * shuffle's exchange, below n. */
+export function draws(gen: any): { uniform(): number; below(n: number): number; exchange(n: number): number } | null {
+  const g: Gen = Obj.getattr(gen, "_g", null), legacy = Obj.getattr(gen, "_aug", null) !== null;
+  if (!(g instanceof MT19937 || g instanceof PCG64 || g instanceof Philox)) return null;
   return {
     uniform: () => g.nextDouble(),
-    below: (n) => (g instanceof MT19937 ? maskedBounded(g, n - 1) : lemireBounded(g, n - 1)),
+    below: (n) => (legacy ? maskedBounded(g, n - 1) : lemireBounded(g, n - 1)),
     exchange: (n) => randomInterval(g, n - 1),
   };
 }

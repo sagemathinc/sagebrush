@@ -23,6 +23,12 @@ show("dith", de(quad, b2, mutation=(0.9, 0.4), rng=2, polish=False))
 show("same", de(quad, b2, mutation=(0.5, 0.5), rng=2, polish=False))
 show("int", de(quad, b2, integrality=[True, False], rng=2, polish=False))
 show("intall", de(quad, [(-5, 5), (-3, 4)], integrality=True, rng=2))
+# (points given for integers: rounded, and the run after them is SciPy's; an x0 beside the bounds is refused)
+g8 = np.array([[0, -2.6], [0.2, 1.3], [1, 0.5], [1.2, 2.49], [2, -1.5], [2.3, 3.9], [3, 0], [4, -3]])
+print("given", *(de(lambda x: 1.0, [(0, 4)], init=g8[:, :1], integrality=True, rng=0, polish=False, maxiter=0).population.tolist()))
+for kw in [dict(integrality=True), dict(integrality=[False, True]), dict(integrality=True, polish=True), dict(integrality=[True, False], x0=[3.6, 2.5])]:
+    show("given", de(quad, [(0, 4), (-3.4, 4.7)], init=g8, rng=2, **{"polish": False, **kw}))
+show("x0int", de(quad, [(0, 4), (-3, 4)], x0=[4, -3], integrality=True, rng=2, polish=False, maxiter=1))
 show("fix", de(quad, [(-5, 5), (2, 2)], rng=2, polish=False))
 show("bounds", de(quad, Bounds([-5, -3], [5, 4]), rng=2, polish=False))
 show("rev", de(quad, [(5, -5), (-3, 4)], rng=2, polish=False))
@@ -38,6 +44,12 @@ seen = []
 r = de(quad, b2, rng=2, polish=False, callback=lambda x, convergence: seen.append(h(convergence)) or len(seen) > 2); show("cb2", r); print(seen)
 r = de(rosen, [(0, 2)] * 4, rng=3); print("polish", [round(v, 5) for v in r.x.tolist()], r.fun < 1e-10, r.success, int(r.nit), "jac" in r, h(np.sum(r.population)))
 de(quad, b2, rng=2, polish=False, maxiter=2, disp=True)
+# (a Generator and a RandomState draw a whole number in different ways, each over any bit generator)
+R = np.random
+for kind in (R.Generator, R.RandomState):
+    for bits in (R.MT19937, R.PCG64, R.Philox):
+        for name in ("rng", "seed"):
+            g = kind(bits(5)); show(f"{kind.__name__} {bits.__name__} {name}", de(quad, b2, polish=False, maxiter=5, popsize=4, **{name: g})); print(h(g.random()))
 g = np.random.default_rng(5); de(quad, b2, rng=g, polish=False, maxiter=5); print("after", h(g.random()))
 g = np.random.RandomState(5); de(quad, b2, seed=g, polish=False, maxiter=5); print("after", h(g.random_sample()))
 def bad(x): raise KeyError("mine")
@@ -46,6 +58,7 @@ def t(f):
     except BaseException as e: print(type(e).__name__, str(e)[:140])
 t(lambda: de(bad, b2)); t(lambda: de(lambda x: x, b2)); t(lambda: de(quad, b2, strategy="no")); t(lambda: de(quad, b2, mutation=2))
 t(lambda: de(quad, [(0, np.inf)])); t(lambda: de(quad, b2, x0=[9, 9])); t(lambda: de(quad, b2, init=np.zeros((3, 2)))); t(lambda: de(quad, [(0.2, 0.4)], integrality=True))
+for v in (4.4, -0.3, 4.000001): t(lambda: de(quad, [(0, 4), (-3, 4)], x0=[v, 0], integrality=True, rng=0))
 t(lambda: de(quad, b2, rng=1, seed=2)); t(lambda: de(quad, b2, init="no")); t(lambda: de(quad, b2, seed="a"))
 n = [0]
 def late(x):

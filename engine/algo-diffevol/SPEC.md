@@ -24,7 +24,8 @@ All members are evaluated, and the best is exchanged with member 0.
 
 ## Values
 f isn't evaluated where a constraint is violated; the energy is infinity there. A NaN of f counts as infinity. A violation of 0 or less means that the constraint is met; NaN counts as an
-infinite violation. `nfev` counts evaluations of f, never more than `maxfun` and never more than (nit + 1) S.
+infinite violation. `nfev` counts evaluations of f, never more than `maxfun`, and at most S more than those of the trials for each time all members are evaluated.
+`Problem::values` is also called for no points, where none of a population or of a generation of `Deferred` is feasible.
 
 **The best member** is the first one of least energy among those without violation; if there is none, the first with the least sum of violations, added in NumPy's order.
 It is member 0 whenever it has just been chosen. With `Immediate` and no feasible member it is chosen again only after a trial that could replace member 0, and at the start of a generation, so `x` can then be a member with a larger sum than another.
@@ -32,7 +33,7 @@ It is member 0 whenever it has just been chosen. With `Immediate` and no feasibl
 **A trial replaces a member** if: both are feasible and its energy is at most the member's; or only it is feasible; or it isn't, and none of its violations is larger (Lampinen's rule).
 
 ## A generation
-If all energies are infinite, the best member is chosen again. Then F is drawn: `Dither(a, b)` gives min + (max - min) u. With r0 ... r4 different members other than the target i,
+If all energies are infinite, all members are evaluated again, as at the start (not if f has been NaN), and the best member is chosen again. Then F is drawn: `Dither(a, b)` gives min + (max - min) u. With r0 ... r4 different members other than the target i,
 and 0 the best member, the mutants, coordinate by coordinate and summed from left to right, are
 
 | | |
@@ -73,19 +74,18 @@ Each was seen by running it.
 1. **Bounds.** For an integer variable with bounds that are not integers SciPy can return an integer outside of them: bounds (0.3, 2.6) and f(x) = x give x = 0. Here x = 1. Otherwise too, its
    points can be outside by a rounding error, when t is 0 or 1; here never.
 2. **Equal energies.** If all energies are equal but their mean is rounded (45 times 0.1), SciPy's deviation isn't 0, and with tol = atol = 0 it goes on.
-3. **All energies infinite.** SciPy evaluates the whole population again at the start of the next generation, so its `nfev` is larger; the points are the same.
-4. **NaN.** SciPy doesn't replace a member whose value is NaN, may choose it as the best, and doesn't converge. A NaN violation counts as met there.
-5. **`maxfun`** isn't an argument of SciPy's function, only of the class behind it, where `immediate` ends after maxfun + 1 evaluations. Here maxfun is the limit in both ways.
-6. **Very small or large energies.** Where the squares of the deviations underflow (energies below about 1e-162) or overflow (above about 1e154), SciPy's deviation is 0 or infinite; here it is scaled and right.
+3. **NaN.** SciPy doesn't replace a member whose value is NaN, may choose it as the best, and doesn't converge. A NaN violation counts as met there.
+4. **`maxfun`** isn't an argument of SciPy's function, only of the class behind it, where `immediate` ends after maxfun + 1 evaluations. Here maxfun is the limit in both ways.
+5. **Very small or large energies.** Where the squares of the deviations underflow (energies below about 1e-162) or overflow (above about 1e154), SciPy's deviation is 0 or infinite; here it is scaled and right.
    So SciPy can stop much too early: for minus the likelihood of 300 normal numbers, a value near -1e-278, it reports success after one generation, far from the minimum; here the run goes on. With
    large energies SciPy goes on longer: for 1e300 (1 + x^2) on [-1, 1] to `maxiter`, here for 2 to 5 generations. Or, where the sum of the energies overflows too, it stops at once, because its mean and its deviation are
    both infinite: for f(x) = x on [-8e307, 8e307] it reports success after 1 generation; here 5 to 16 are needed.
-7. **Bounds whose sum overflows**, as (1e308, 1.5e308): SciPy returns x = inf. Here the points are in the box.
-8. **Refused here, not there:** `x0` with NaN, or away from the value of a variable with lo = hi; NaN or infinity in a given population; a recombination outside [0, 1]; tolerances that are NaN or infinite; lo > hi;
+6. **Bounds whose sum overflows**, as (1e308, 1.5e308): SciPy returns x = inf. Here the points are in the box.
+7. **Refused here, not there:** `x0` with NaN, or away from the value of a variable with lo = hi; NaN or infinity in a given population; a recombination outside [0, 1]; tolerances that are NaN or infinite; lo > hi;
    hi - lo beyond the largest f64; `Rand2` with 5 members also when maxiter = 0; sizes above the limits below. An `x0` outside of the
    bounds by a rounding error is always refused here and often accepted there: x0 = 2.756856902451936 for the bounds (-2.7479281000940814, 2.7568569024519354). **Refused there, not here:** some `x0` equal to a bound, by a
    rounding error.
-9. **Not here:** the polishing (minimize from `x` with another method), Sobol and Halton starts (pass `Unit`), strategies given as functions, `workers`. The message on constraints is `feasible = false`.
+8. **Not here:** the polishing (minimize from `x` with another method), Sobol and Halton starts (pass `Unit`), strategies given as functions, `workers`. The message on constraints is `feasible = false`.
 
 ## Errors, limits, cost
 See `Error`. The population times n, and times the number of constraints, is at most 1/8 of the largest usize; memory is the caller's to bound: about (2 n + 4) S numbers without constraints, (4 n + 11) S with `Deferred`, and for m constraints

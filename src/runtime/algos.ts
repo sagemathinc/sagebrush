@@ -60,7 +60,12 @@ const FRESH_RATIO = 4;
 
 const NEEDS = "Sagebrush's clustering and minimization need";
 
-const idle = new Map<KernelModule, Instance>();
+// The instances no call runs in, the last used last: as many as there were calls open at once.  (A function that a kernel
+// calls may call one too, each time: its instance has to be there again, not to be made anew.)
+const idle = new Map<KernelModule, Instance[]>();
+// the calls that run now
+let open = 0;
+const idleOf = (of: KernelModule): Instance[] => idle.get(of) ?? (idle.set(of, []), idle.get(of)!);
 
 const asked = (): number => (INTR[0] & INTR_CTRL_C ? 1 : 0);
 const pollOnly: Host = () => asked();
@@ -94,24 +99,34 @@ interface Need {
   beside: bigint;
 }
 
-/** Where a call runs: in a new instance or the module's idle one, and the pages that may grow by.  `missing`: the pages an
- * idle instance has to grow by when the bounds don't allow it more; null pages: they don't allow even these.
+/** Where a call runs: in a new instance or one of the module's idle ones, and the pages that may grow by.  `missing`: the
+ * pages an idle instance has to grow by when the bounds don't allow it more; null pages: they don't allow even these.
+ * `drop`: the idle ones to give up.
  *
  * An idle instance's memory is free, in one piece but for what it started with.  Its heap grows by a whole array when
  * that doesn't fit into what is left of the piece, so a call may grow by all it needs.  Near the bounds, where that is
  * too much, the piece is made larger by the difference before the call (`widen`). */
-function plan(of: KernelModule, { all, beside }: Need): { inst?: Instance; pages: bigint | null; missing: bigint } {
-  const pages = pagesFor(all), inst = idle.get(of), start = BigInt(of.start), grow = pages * BigInt(PAGE);
-  if (inst === undefined) return { pages, missing: pages };
-  const bytes = BigInt(inst.bytes), fresh = algoLeft(of, 0, beside) - start - grow, left = algoLeft(of, inst.bytes, beside);
-  // (it is given up when it is much larger than the call needs, unless a call like its last large one then has no room:
-  // its memory stays charged until it is collected, which is not before the running program ends)
-  if (bytes > BigInt(FRESH_RATIO) * (start + grow) && fresh >= bytes) return { pages, missing: pages };
-  if (left >= grow) return { inst, pages, missing: 0n };
-  // (its address space has no room for the call beside what it holds, and the machine has room for both)
-  if (fresh >= 0n) return { pages, missing: pages };
-  const free = bytes - start, missing = all > free ? pagesFor(all - free) : 0n;
-  return { inst, pages: left >= missing * BigInt(PAGE) ? left / BigInt(PAGE) : null, missing };
+function plan(of: KernelModule, { all, beside }: Need): { inst?: Instance; pages: bigint | null; missing: bigint; drop: Instance[] } {
+  const pages = pagesFor(all), kept = idleOf(of), start = BigInt(of.start), grow = pages * BigInt(PAGE);
+  const fresh = algoLeft(of, 0, beside) - start - grow, drop: Instance[] = [];
+  let tight: { inst: Instance; missing: bigint } | null = null;
+  for (let i = kept.length - 1; i >= 0; i--) {
+    const inst = kept[i], bytes = BigInt(inst.bytes);
+    // (it is given up when it is much larger than the call needs, unless a call like its last large one then has no room:
+    // its memory stays charged until it is collected, which is not before the running program ends)
+    if (bytes > BigInt(FRESH_RATIO) * (start + grow) && fresh >= bytes) {
+      drop.push(inst);
+      continue;
+    }
+    if (algoLeft(of, inst.bytes, beside) >= grow) return { inst, pages, missing: 0n, drop };
+    const free = bytes - start, missing = all > free ? pagesFor(all - free) : 0n;
+    if (tight === null || missing < tight.missing) tight = { inst, missing };
+  }
+  // (an address space that has no room for the call beside what it holds, where the machine has room for both)
+  if (tight !== null && fresh >= 0n) return { pages, missing: pages, drop: [...drop, tight.inst] };
+  if (tight === null) return { pages, missing: pages, drop };
+  const left = algoLeft(of, tight.inst.bytes, beside);
+  return { ...tight, pages: left >= tight.missing * BigInt(PAGE) ? left / BigInt(PAGE) : null, drop };
 }
 
 /** Grow an idle instance's free piece by `pages`: arrays that fill it, others behind them, and all given back. */
@@ -127,33 +142,60 @@ function widen(inst: Instance, pages: number) {
   recount(inst);
 }
 
-/** An instance of a module with room for a call. */
-function acquire(of: KernelModule, what: string, need: Need): Instance {
+/** An instance of a module with room for a call.  One whose kernel calls a function of the caller's gets it all now: that
+ * function may call kernels too, and must neither take what this call was admitted for nor leave it to be refused halfway. */
+function acquire(of: KernelModule, what: string, need: Need, calls: boolean): Instance {
   algoArray(what, need.largest);
-  const old = idle.get(of), { inst: kept, pages, missing } = plan(of, need);
-  if (pages === null) algoRoom(of, what, kept!.bytes, missing * BigInt(PAGE), need.beside);
-  idle.delete(of);
-  if (old !== undefined && old !== kept) retire(old);
+  const { inst: kept, pages, missing, drop } = plan(of, need), rest = idleOf(of);
+  if (pages === null) {
+    // (refused: what the others hold is given back for a next call, unless this one is in the middle of another, which
+    // may be repeated many times)
+    if (open === 0) {
+      for (const old of rest) if (old !== kept) retire(old);
+      idle.set(of, [kept!]);
+    }
+    algoRoom(of, what, kept!.bytes, missing * BigInt(PAGE), need.beside);
+  }
+  for (const old of drop) retire(old);
+  idle.set(of, rest.filter((i) => i !== kept && !drop.includes(i)));
   const inst = kept ?? make(of);
   try {
     if (kept === undefined) algoRoom(of, what, inst.bytes, pages! * BigInt(PAGE), need.beside);
     const before = inst.bytes;
-    if (kept !== undefined && missing > 0n) widen(inst, Number(missing));
+    const free = BigInt(before - of.start), short = need.all > free ? pagesFor(need.all - free) : 0n;
+    if (short > 0n && (calls || (kept !== undefined && missing > 0n))) widen(inst, Number(short));
     const more = Number(pages) - (inst.bytes - before) / PAGE;
     inst.x.alg_begin(more);
     inst.granted = inst.bytes + more * PAGE;
   } catch (e) {
-    if (!idle.has(of)) idle.set(of, inst);
+    idleOf(of).push(inst);
     throw e;
   }
   return inst;
 }
 
+/** Runs a function of the caller's in the middle of a call: what the instance has grown to is charged before, since that
+ * function may call kernels too, and afterwards the instance may grow by no more than what they left. */
+function outside<T>(inst: Instance, beside: bigint, f: () => T): T {
+  recount(inst);
+  const { of } = inst, held = of.algos, given = of.debt.count;
+  try {
+    return f();
+  } finally {
+    if (of.algos !== held || of.debt.count !== given) {
+      const left = algoLeft(of, inst.bytes, beside), pages = Math.min((inst.granted - inst.bytes) / PAGE, left > 0n ? Number(left / BigInt(PAGE)) : 0);
+      inst.x.alg_begin(pages);
+      inst.granted = inst.bytes + pages * PAGE;
+    }
+  }
+}
+
 /** Run a kernel of a module in an instance of its own: the arrays in, the call, what `out` reads of the results.  A negative
  * code of the kernel's own is returned as it is. */
 function run(of: KernelModule, what: string, need: Need, arrays: [number, NDArray | null][], call: (x: Exports) => number, out: (inst: Instance) => any, host?: (inst: Instance) => Host, failure?: () => unknown): any {
-  const inst = acquire(of, what, need);
+  const inst = acquire(of, what, need, host !== undefined);
   let whole = false;
+  open++;
   try {
     if (host) inst.host = host(inst);
     for (const [i, a] of arrays) if (a !== null) put(inst, what, i, a);
@@ -175,12 +217,12 @@ function run(of: KernelModule, what: string, need: Need, arrays: [number, NDArra
     }
     throw e;
   } finally {
+    open--;
     inst.host = pollOnly;
     if (whole) {
       inst.x.alg_clear();
       recount(inst);
-      if (!idle.has(of)) idle.set(of, inst);
-      else retire(inst);
+      idleOf(of).push(inst);
     } else retire(inst);
   }
 }
@@ -244,13 +286,26 @@ function distances(a: any, b: any, root: any): any {
 /** What clustering takes: its input, the condensed distances if it makes them, and some lists of a number a point. */
 const clusterNeed = (points: bigint, given: bigint, pairs: bigint): Need => ({ all: given + pairs + 512n * points + SMALL, largest: most(given, pairs), beside: given + 32n * points });
 
-/** Refuse a clustering of n points (the explained MemoryError) before its distances are computed. */
-function admit(n: any): null {
-  const points = big(n), what = "Hierarchical clustering", need = clusterNeed(points, 4n * points * (points - 1n), 0n);
-  algoArray(what, need.largest);
-  const start = algoStart(ALGOS, NEEDS), { inst, pages, missing } = plan(ALGOS, need), grow = missing * BigInt(PAGE);
-  if (inst === undefined) algoRoom(ALGOS, what, 0, BigInt(start) + grow, need.beside);
-  else if (pages === null) algoRoom(ALGOS, what, inst.bytes, grow, need.beside);
+/** What work on the tree of n points takes: `given`, the bytes of its arrays.  (5: the distances; 7: two tables of n by n) */
+const treeNeed = (op: number, points: bigint, given: bigint): Need => ({
+  all: given + 512n * points + SMALL + (op === 5 ? 4n * points * points : op === 7 ? 17n * points * points : 0n),
+  largest: op === 5 ? 4n * points * (points - 1n) : op === 7 ? 8n * points * points : given,
+  beside: given + (op === 5 ? 4n * points * points : 32n * points),
+});
+
+/** Refuse a clustering of n points, the ordering of its leaves or both (the explained MemoryError) before its distances
+ * are computed. */
+function admit(n: any, merges: any, order: any): null {
+  const points = big(n), pairs = 4n * points * (points - 1n), asked: [string, Need][] = [];
+  if (O.truth(merges)) asked.push(["Hierarchical clustering", clusterNeed(points, pairs, 0n)]);
+  if (O.truth(order)) asked.push(["Work on a cluster tree", treeNeed(7, points, pairs + 32n * points)]);
+  const start = algoStart(ALGOS, NEEDS);
+  for (const [what, need] of asked) {
+    algoArray(what, need.largest);
+    const { inst, pages, missing } = plan(ALGOS, need), grow = missing * BigInt(PAGE);
+    if (inst === undefined) algoRoom(ALGOS, what, 0, BigInt(start) + grow, need.beside);
+    else if (pages === null) algoRoom(ALGOS, what, inst.bytes, grow, need.beside);
+  }
   return null;
 }
 
@@ -263,13 +318,7 @@ function linkage(x: any, n: any, dim: any, method: any): any {
 function tree(op: any, z: any, t: any, extra: any): any {
   const a = f64("Z", z), b = optional("extra", extra, ["float64"]), n = a.size / 4 + 1;
   const N = big(n), o = Number(op);
-  // (5: the distances; 7: two tables of n by n)
-  const given = 8n * big(a.size) + (b ? 8n * big(b.size) : 0n);
-  const need = {
-    all: given + 512n * N + SMALL + (o === 5 ? 4n * N * N : o === 7 ? 17n * N * N : 0n),
-    largest: o === 5 ? 4n * N * (N - 1n) : o === 7 ? 8n * N * N : given,
-    beside: given + (o === 5 ? 4n * N * N : 32n * N),
-  };
+  const need = treeNeed(o, N, 8n * big(a.size) + (b ? 8n * big(b.size) : 0n));
   return run(ALGOS, "Work on a cluster tree", need, [[0, a], [1, b]], (k) => k.alg_tree(o, O.fv(t) ?? Number(t)), (i) =>
     o === 4 ? take(i, 8, "float64", [n - 1, 4])
       : o === 5 ? take(i, 8, "float64", [(n * (n - 1)) / 2])
@@ -332,7 +381,7 @@ function diffevol(lo: any, hi: any, options: any, members: any, size: any, x0: a
       a.data.set(new Float64Array(inst.x.memory.buffer, at(p), a.data.length));
       return a;
     };
-    const ask = (f: any, args: any[]): any => Obj.callObj(f, args);
+    const ask = (f: any, args: any[]): any => outside(inst, need.beside, () => Obj.callObj(f, args));
     const answer = (r: any, p: number, count: number) => {
       const a = f64("the values", r);
       if (a.size !== count) Obj.raise(Obj.T.SystemError, `${a.size} values for ${count}`);

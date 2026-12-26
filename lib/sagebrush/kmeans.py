@@ -10,6 +10,8 @@ rules), in a WebAssembly module of its own area, compiled at the first call.
     kmeans.fit(X, X[:2])   # labels, inertia, centres, iterations
 """
 
+from operator import index
+
 import numpy as np
 import _algos as _a
 
@@ -57,6 +59,7 @@ def fit(X, centers, *, weights=None, algorithm="lloyd", max_iter=300, tol=1e-4):
         raise ValueError(_ERRORS[-10])
     if algorithm not in ("lloyd", "elkan"):
         raise ValueError("algorithm must be 'lloyd' or 'elkan'")
+    max_iter, tol = index(max_iter), float(tol)
     if not 0 < max_iter < 2**32:
         raise ValueError(_ERRORS[-17])
     labels, found, inertia, n_iter = _done(_a.kmeans(X, X.shape[0], X.shape[1], None, None, _weights(weights), centers,
@@ -71,6 +74,7 @@ def seeds(X, n_clusters, draws, *, weights=None, trials):
     `trials` for each further one, of which the best candidate is taken."""
     X = _points(X)
     draws = np.ascontiguousarray(np.asarray(draws, dtype=np.float64))
+    n_clusters, trials = index(n_clusters), index(trials)
     if draws.ndim != 1 or draws.size == 0 or n_clusters < 1 or trials < 1:
         raise ValueError(_ERRORS[-18])
     return _done(_a.seeds(X, X.shape[0], X.shape[1], None, None, _weights(weights), n_clusters, trials, draws)).astype(np.int64)

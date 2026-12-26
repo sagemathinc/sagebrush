@@ -1,9 +1,9 @@
 # Provenance
 
 ## Adapted (BSD 3-clause, full text in LICENSE-SCIPY.txt)
-- `src/evolve.rs`: the functions `start`, `energies_of`, `promote`, `accepts`, `select`, `mutate`, `choose`, `redraw`, `immediate`, `deferred`, `run` and `Scale` follow SciPy 1.18.1,
+- `src/evolve.rs`: the functions `start`, `energies_of`, `evaluate`, `promote`, `accepts`, `select`, `mutate`, `choose`, `redraw`, `immediate`, `deferred`, `run` and `Scale` follow SciPy 1.18.1,
   scipy/optimize/_differentialevolution.py (class `DifferentialEvolutionSolver`, by Andrew Nelson): the rules, the order of the random draws and of the floating-point operations.
-  Ours: the bounds kept exactly, the treatment of NaN and of violations, the evaluation limit, the polls, the refusals, one evaluation of each point.
+  Ours: the bounds kept exactly, the treatment of NaN and of violations, the evaluation limit, the polls, the refusals.
 - `src/stats.rs`, `converged` and `convergence`: the rules of the same class (`converged`, `convergence` and the measure in `solve`). Ours: the scaling, the case of equal energies.
 
 - `src/stats.rs`, `sum`: NumPy 2.5.1, numpy/_core/src/umath/loops_utils.h.src, `pairwise_sum` (BSD 3-clause, LICENSE-NUMPY.txt).

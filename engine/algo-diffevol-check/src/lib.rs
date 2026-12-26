@@ -95,6 +95,8 @@ struct Replay<'a> {
     g: Violations<'a>,
     draws: std::slice::Iter<'a, Draw>,
     evaluated: Vec<Vec<f64>>,
+    /// Whether f has been NaN.
+    nan: bool,
     pop: Vec<Member>,
     order: Vec<usize>,
 }
@@ -195,7 +197,9 @@ impl Replay<'_> {
             if m.ok() && self.s.maxfun.is_none_or(|l| (self.evaluated.len() as u64) < l) {
                 let e = (self.f)(&x);
                 self.evaluated.push(x);
-                if !e.is_nan() {
+                if e.is_nan() {
+                    self.nan = true;
+                } else {
                     m.e = e;
                 }
             }
@@ -312,6 +316,10 @@ impl Replay<'_> {
     fn generation(&mut self) -> Result<bool, String> {
         let s = self.s;
         if self.pop.iter().all(|m| m.e.is_infinite()) {
+            if !self.nan {
+                let again = self.pop.iter().map(|m| m.t.clone()).collect();
+                self.pop = self.judge(again);
+            }
             self.front();
         }
         let f = if s.factor.len() == 1 {
@@ -403,7 +411,7 @@ pub fn verify(s: &Setup, f: Value, g: Violations, draws: &[Draw], claim: &Claim)
         return Err("the best energy increases".into());
     }
 
-    let mut r = Replay { s, f, g, draws: draws.iter(), evaluated: vec![], pop: vec![], order: vec![] };
+    let mut r = Replay { s, f, g, draws: draws.iter(), evaluated: vec![], nan: false, pop: vec![], order: vec![] };
     r.first()?;
     let (mut nit, mut status) = (0, "iterations");
     let mut history: Vec<(f64, f64, f64)> = vec![];

@@ -123,6 +123,8 @@ struct Evolution<'a> {
     energies: Vec<f64>,
     violations: Vec<f64>,
     nfev: u64,
+    /// Whether f has been NaN.
+    nan: bool,
     /// The indices shuffled to choose members: every shuffle starts from the order the last one left.
     order: Vec<usize>,
     mutant: Vec<f64>,
@@ -190,6 +192,7 @@ pub fn minimize(
         energies: filled(size, f64::INFINITY)?,
         violations: filled(limits, 0.0)?,
         nfev: 0,
+        nan: false,
         order,
         mutant: filled(n, 0.0)?,
         chosen: filled(n, false)?,
@@ -319,15 +322,25 @@ impl Evolution<'_> {
         if let Some(limit) = self.options.maxfun {
             count = usize::try_from(limit.saturating_sub(self.nfev)).unwrap_or(usize::MAX).min(count);
         }
-        if count == 0 {
-            return Ok(());
-        }
+        // (none too are asked for, as SciPy does: a vectorized function counts its calls)
         let mut found = filled(count, f64::NAN)?;
         self.problem.values(&xs[..count * n], &mut found).ok_or(Error::Cancelled)?;
         self.nfev += count as u64;
         for (&i, y) in at.iter().zip(found) {
+            self.nan |= y.is_nan();
             energies[i] = if y.is_nan() { f64::INFINITY } else { y };
         }
+        Ok(())
+    }
+
+    /// All members are evaluated, and the best becomes member 0.
+    fn evaluate(&mut self) -> Result<(), Error> {
+        let unit = std::mem::take(&mut self.unit);
+        let mut violations = std::mem::take(&mut self.violations);
+        let mut energies = std::mem::take(&mut self.energies);
+        self.energies_of(&unit, &mut violations, &mut energies)?;
+        (self.unit, self.violations, self.energies) = (unit, violations, energies);
+        self.promote();
         Ok(())
     }
 
@@ -447,8 +460,13 @@ impl Evolution<'_> {
     /// One generation; false if the limit on evaluations ends it.
     fn generation(&mut self, work: &mut Work) -> Result<bool, Error> {
         if self.energies.iter().all(|e| e.is_infinite()) {
-            // needed when no member is feasible: replacements may have changed which one violates least
-            self.promote();
+            // SciPy takes the population for a new one, unless its energies are NaN; replacements may also have changed
+            // which member that isn't feasible violates least
+            if self.nan {
+                self.promote();
+            } else {
+                self.evaluate()?;
+            }
         }
         if let Factor::Dither(a, b) = self.options.factor {
             let (a, b) = (a.min(b), a.max(b));
@@ -479,6 +497,7 @@ impl Evolution<'_> {
             if self.violations_of(x, violations)? {
                 energy = self.problem.value(x).ok_or(Error::Cancelled)?;
                 if energy.is_nan() {
+                    self.nan = true;
                     energy = f64::INFINITY;
                 }
                 self.nfev += 1;
@@ -539,12 +558,7 @@ impl Evolution<'_> {
 
     fn run(mut self) -> Result<Minimum, Error> {
         let (n, m, size) = (self.n, self.m, self.size);
-        let unit = std::mem::take(&mut self.unit);
-        let mut violations = std::mem::take(&mut self.violations);
-        let mut energies = std::mem::take(&mut self.energies);
-        self.energies_of(&unit, &mut violations, &mut energies)?;
-        (self.unit, self.violations, self.energies) = (unit, violations, energies);
-        self.promote();
+        self.evaluate()?;
 
         let (together, drawn) = if self.options.updating == Updating::Deferred { (size, size) } else { (1, 0) };
         let mut work = Work {
