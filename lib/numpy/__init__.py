@@ -1963,6 +1963,8 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         start = asarray(start)
     if isinstance(stop, (list, tuple, range)) or (_linspace_kind(stop) is None and (hasattr(stop, "__array__") or _arange_object(stop))):
         stop = asarray(stop)
+    if _np.object_int(start, True) or _np.object_int(stop, True):
+        start, stop = asarray(start), asarray(stop)  # (in a session of Sage's, objects: exact)
     s, t = _linspace_kind(start), _linspace_kind(stop)
     if type(start) is str or type(stop) is str:
         result_type(asarray(start), asarray(stop), 0.0)  # (no common type: its DTypePromotionError)
@@ -3120,11 +3122,22 @@ class ufunc:
         if where is None:
             where = False  # (NumPy's: None computes no lane, out left as it is)
         # Share a boolean mask between loop selection, the iterator and the final store.
+        objects = self._object_loop(args, dtype, signature)
         if where is not True:
             where = _where_mask(None, where, None)
-            if out is None or where.shape != out.shape:
+            if objects:
+                pass  # (the loop's own checks come first)
+            elif out is None or where.shape != out.shape:
                 # A mask participates in broadcasting but cannot stretch out.
                 _float_out_shape([x.shape if isinstance(x, ndarray) else () for x in args], out, where)
+        if dtype is not None and self.nin == 2 and self._op[:8] == "logical_" and _dtype_of(dtype).kind == "b" and _builtins.any(
+                isinstance(x, ndarray) and x.dtype.kind == "O" for x in args):
+            args = tuple(x.astype(bool_) if isinstance(x, ndarray) and x.dtype.kind == "O" else x for x in args)  # (the loop OO->? : truth values)
+            if casting in ("no", "equiv"):
+                casting = "safe"
+        if objects:
+            from numpy._object_loops import call
+            return call(self, inputs, args, out, where, casting, order, subok, scalar, dtype is not None or signature is not None)
         # (the loop NumPy selects from dtype= or signature=, and casting='no' or 'equiv''s check of the inputs against the
         # loop their dtypes select: numpy._ufunc_loops, imported the first time a call gives dtype= or signature= other
         # than None, or casting='no' or 'equiv'; for any other call it selects nothing, sig and loop None)
@@ -3273,6 +3286,34 @@ class ufunc:
         if not scalar and self._op == "add" and isinstance(r, str):
             r = asarray(r, self._result_dtype(args))  # (the sum of the operands' widths, not the text's own)
         return _ufunc_result(self, inputs, r, subok, scalar)
+
+    def _object_loop(self, args, dtype, signature):
+        """whether a call computes in the loop of objects (numpy._object_loops): dtype= or signature= names it, or an
+        operand is one of objects; a comparison's without either gives bools, _np.binary's"""
+        if signature is not None:
+            if type(signature) is str:
+                return signature == ("O->O" if self.nin == 1 else "OO->O")
+            named = [x for x in signature if x is not None] if type(signature) is tuple else [signature]
+            return _builtins.bool(named) and _builtins.all(x is _builtins.object for x in named)
+        if dtype is not None:
+            if dtype is not _builtins.object:
+                try:
+                    if _dtype_of(dtype).kind != "O":
+                        return False
+                except NotImplementedError:  # (float16: refused by the loop selection, after NumPy's own checks)
+                    return False
+            return not _builtins.any(_np.is_text(x) for x in args)
+        if self._op in _LOOP_CMP:
+            return False
+        large = False
+        for x in args:
+            if isinstance(x, ndarray):
+                if x.dtype.kind == "O":
+                    return True
+            elif type(x) is int and not -4611686018427387904 < x < 4611686018427387904 and _np.object_int(x, self.nin == 2):
+                large = True
+        # (an int past int64 by itself; beside others, a session of Sage's only, where it is an object: with integers)
+        return large and (self.nin == 1 or _builtins.all(type(x) is _builtins.int or getattr(x, "dtype", float64).kind in "iub" for x in args))
 
     def _result_dtype(self, args):
         """The dtype the ufunc's loop gives for args, found before computing (no value is computed, so nothing warns):
@@ -3523,6 +3564,11 @@ class ufunc:
     def _reduce(self, a, axis, dtype, out, keepdims, initial, where):
         if self._op == "add" and _np.is_text(a):
             self._no_str_fold(a, out, "reduce")
+        if a.dtype.kind == "O" or (dtype is not None and _dtype_of(dtype).kind == "O") or (out is not None and _one_out(out).dtype.kind == "O"):
+            from numpy._object_loops import reduce
+            r = reduce(self, a, axis, dtype, out, keepdims, initial, where)
+            if r is not NotImplemented:
+                return r
         dtype_given = dtype is not None
         first = initial is None
         if first and out is None:
@@ -3903,8 +3949,20 @@ class ufunc:
     def _accumulate(self, a, axis, dtype, out):
         if a.ndim == 0:
             raise TypeError("cannot accumulate on a scalar")
+        # (one axis: its number, None or a tuple where that names one)
+        if axis is None and a.ndim == 1:
+            axis = 0
+        elif axis is None or isinstance(axis, tuple) and len(axis) != 1:
+            raise ValueError("accumulate does not allow multiple axes")
+        elif isinstance(axis, tuple):
+            axis = axis[0]
         if self._op == "add" and _np.is_text(a):
             self._no_str_fold(a, out, "accumulate")
+        if a.dtype.kind == "O" or (dtype is not None and _dtype_of(dtype).kind == "O") or (out is not None and _one_out(out).dtype.kind == "O"):
+            from numpy._object_loops import accumulate
+            r = accumulate(self, a, axis, dtype, out)
+            if r is not NotImplemented:
+                return r
         if out is not None:
             # (computed in dtype if given, else in the loop both the input's and out's dtypes convert to, as NumPy's: a
             # float array into an int out accumulates in float, each result cast into out; an invalid conversion
@@ -3966,6 +4024,8 @@ class ufunc:
         return self._result_dtype(self._bool_loop((empty((0,), dt1), empty((0,), dt2))))
 
     def outer(self, A, B, **kw):
+        if self.nin != 2:
+            raise ValueError("outer product only supported for binary functions")
         A, B = asarray(A), asarray(B)
         return self(A.reshape(A.shape + (1,) * B.ndim), B, **kw)
 
@@ -3992,6 +4052,10 @@ class ufunc:
             # (a copy: b may be a view of a, and NumPy takes its values
             # before a changes)
             bs = b.ravel().copy()
+        if a.dtype.kind == "O" or (b is not None and b.dtype.kind == "O"):
+            from numpy._object_loops import at
+            _out_writeable(a)
+            return at(self, a, pos.ravel(), None if b is None else bs)
         shape = a.shape
         for k, p in enumerate(pos.ravel().tolist()):
             # (the flat position's index in a, C order)
@@ -4000,12 +4064,7 @@ class ufunc:
                 p, c = divmod(p, n)
                 i.append(c)
             i = tuple(reversed(i))
-            if a.dtype.kind == "O":
-                # (by the object loop, whatever the element is)
-                one = a[_builtins.tuple(slice(j, j + 1) for j in i)].ravel()
-                r = (self(one) if self.nin == 1 else self(one, bs[k:k + 1]))[0]
-            else:
-                r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
+            r = self(a[i]) if self.nin == 1 else self(a[i], bs[k])
             a[i] = asarray(r).astype(a.dtype)[()]
 
 
@@ -4222,9 +4281,14 @@ def _float_power(x, y):
     gg->g, DD->D, GG->G) and their selection are numpy._ufunc_loops', imported at its first call"""
     from numpy._ufunc_loops import _LOOP_NAMES, _default_loop
     x, y = _default_operands((x, y))
+    if _np.object_int(x, True) or _np.object_int(y, True):
+        x, y = asarray(x), asarray(y)
     loop = _default_loop("float_power", "float_power", (x, y))
     if loop is None:
-        return power(_floats(x), y)  # (an object or string operand: as before)
+        if _builtins.any(asarray(v).dtype.kind == "O" for v in (x, y)):
+            from numpy._object_loops import unsupported
+            unsupported("float_power")
+        return power(_floats(x), y)  # (a string operand: as before)
     dt = _dtype_of(_LOOP_NAMES[loop[2]])
     pairs = _default_admit("float_power", (x, y), dt)
     r = asarray(power(*[asarray(a).astype(t) for a, t in pairs]))
@@ -4243,7 +4307,7 @@ def _conjugate(x):
     if x.dtype.kind == "b":
         x = x.astype(int8)
     result = x.astype(x.dtype.name) if x.dtype.kind in "iuf" else x.conj()
-    return result if x.ndim else result[()]
+    return result if x.ndim or x.dtype.kind == "O" else result[()]
 
 
 conj = conjugate
@@ -4406,6 +4470,15 @@ round = around
 round_ = _removed_alias(around, "round_", "np.round")
 
 
+def _object_bound(x):
+    """whether a bound of clip's makes its loop one of objects"""
+    if type(x) is _builtins.int:
+        return not -9223372036854775808 <= x < 9223372036854775808 and _np.object_int(x, True)
+    if isinstance(x, ndarray):
+        return x.dtype.kind == "O"
+    return not isinstance(x, (generic, _builtins.int, _builtins.float, _builtins.complex, _builtins.str)) and asarray(x).dtype.kind == "O"
+
+
 def clip(a, a_min=None, a_max=None, out=None, **kw):
     if a_min is None and "min" in kw:
         a_min = kw["min"]
@@ -4431,12 +4504,25 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
     if kw:
         _general_dtype(kw.get("dtype"))
     # (strings refused: NumPy has no clip loop for them, even with no bounds)
-    r = asarray(a)
-    if r.dtype.kind != "O":
+    r = a if type(a) is ndarray else asarray(a)
+    kind = r.dtype.kind
+    if kind == "O" or kw and kw.get("dtype") is object or \
+            not (a_min is None or type(a_min) is float or type(a_min) is int and -4611686018427387904 < a_min < 4611686018427387904) and _object_bound(a_min) or \
+            not (a_max is None or type(a_max) is float or type(a_max) is int and -4611686018427387904 < a_max < 4611686018427387904) and _object_bound(a_max):
+        if kw.get("dtype") is None or _dtype_of(kw["dtype"]).kind == "O":
+            from numpy._object_loops import clip
+            return clip(a, r, a_min, a_max, None if out is None else _ufunc_out(out), where, casting, kw.get("order") or "K")
+        if casting != "unsafe":
+            raise _UFuncTypeError("Cannot cast ufunc 'clip' input 0 from dtype('O') to %r with casting rule '%s'" % (_dtype_of(kw["dtype"]), casting))
+        r = r.astype(kw["dtype"])
+        kind = r.dtype.kind
+    if kind not in "biufc":
         r = _np.numeric(r)
+    if a_min is None and a_max is None:
+        r = positive(r)  # (a new array, never a itself; bools refused)
     # Two-sided float clip keeps the input on equality (including its zero sign).
     # Real maximum/minimum take the second operand on ties, also for one-sided clip.
-    if a_min is not None and a_max is not None and r.dtype.kind == "f":
+    if a_min is not None and a_max is not None and kind == "f":
         r = minimum(a_max, maximum(a_min, r))
     else:
         if a_min is not None:
@@ -5059,7 +5145,9 @@ def _sum0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoValu
     if out is not None:
         # (NumPy's sum into out is add.reduce's (B74): a float32 sum into a float64 out adds in float64)
         return add.reduce(a, axis, dtype, out, keepdims, initial, where)
-    if initial is None or initial is _NoValue and where is not True and a.dtype.kind == "O":
+    if (initial is not _NoValue or where is not True) and (a.dtype.kind == "O" or dtype is not None and _dtype_of(dtype).kind == "O"):
+        return add.reduce(a, axis, dtype, None, keepdims, initial, where)
+    if initial is None:
         _no_identity(a, axis, where, "add")
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
     m = None if where is True else _where_mask(a, where, axis)
@@ -5110,7 +5198,9 @@ def _prod0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, initial=_NoVal
     if out is not None:
         # (NumPy's prod into out is multiply.reduce's (B74): out's shape checked, the loop resolved from out's dtype)
         return multiply.reduce(a, axis, dtype, out, keepdims, initial, where)
-    if initial is None or initial is _NoValue and where is not True and a.dtype.kind == "O":
+    if (initial is not _NoValue or where is not True) and (a.dtype.kind == "O" or dtype is not None and _dtype_of(dtype).kind == "O"):
+        return multiply.reduce(a, axis, dtype, None, keepdims, initial, where)
+    if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
         initial = None
@@ -5160,6 +5250,8 @@ def _root(r):
             loop = {1: "float16", 2: "float32"}.get(r.dtype.itemsize, "float64")
             raise _UFuncTypeError("Cannot cast ufunc 'sqrt' output from dtype('%s') to dtype('%s') with casting rule "
                                   "'same_kind'" % (loop, r.dtype.name))
+        if r.dtype.kind == "O":
+            return sqrt(r, out=r)  # (each element's root as it is)
         r[...] = sqrt(r)
         return r
     if not isinstance(r, generic):
@@ -5217,13 +5309,11 @@ def _sq_dev(a, arrmean, given):
     return x.transpose(back)
 
 
-def _object_quotient(r, n):
-    # (a sum of objects, Python's or Sage's own number, by the count, as the object loop divides them; a Python float is
-    # np.float64, as int / np.intp is in NumPy)
-    if not n and isinstance(r, (int, float)):
-        return float64(r) / n
-    q = true_divide(array([r], dtype=object), int(n))[0]
-    return float64(q) if type(q) is float else q
+def _object0(x):
+    # (x, whatever it is, as the one element of an object array without dimensions)
+    a = empty((), dtype=object)
+    a[()] = x
+    return a
 
 
 def _divided(r, n):
@@ -5232,8 +5322,6 @@ def _divided(r, n):
     if isinstance(r, ndarray):
         r[...] = r / n
         return r
-    if not isinstance(r, generic):
-        return _object_quotient(r, n)
     if type(r) is float64 and type(n) is int and n:
         # (a float64 sum by a nonzero int count: the double quotient itself, as NumPy's loop gives it; any other
         # divisor (an array of counts, a ddof-derived number) takes the general path)
@@ -5260,6 +5348,10 @@ def _mean0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, *, where=_NoVa
         _high_out(out)
     if not plain:
         a = asarray(a)
+    kind = a.dtype.kind
+    if kind == "O" and dtype is None or dtype is not None and _dtype_of(dtype).kind == "O":
+        from numpy._object_loops import mean
+        return mean(a, axis, dtype, out, keepdims, where)
     if where is not True:
         # (where=, #2088, as NumPy's _mean: the kept elements counted (intp), summed (into out if given), divided)
         n = _count_where(a, axis, keepdims, where)
@@ -5271,7 +5363,7 @@ def _mean0(a, axis=None, dtype=None, out=None, keepdims=_NoValue, *, where=_NoVa
             return _divided(add.reduce(a, axis, dtype, out, keepdims, where=where), n)
         return _divided(_sum0(a, axis, dtype, None, keepdims, where=where), n)
     n = _count(a, axis)
-    if dtype is None and a.dtype.kind in "biu":
+    if dtype is None and kind in "biu":
         dtype = float64
     if out is not None:
         # (as NumPy's _mean: the sum reduced into out, then divided there, converted back to out's dtype: a float32 out
@@ -5339,6 +5431,9 @@ def _var0(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, wher
         a = asarray(a)
     if out is not None:
         _high_out(out)
+    if a.dtype.kind == "O" or dtype is not None and _dtype_of(dtype).kind == "O":
+        from numpy._object_loops import var
+        return var(a, axis, dtype, out, ddof, keepdims, where, mean)
     n = None
     if mean is None:
         if where is True:
@@ -5360,8 +5455,6 @@ def _var0(a, axis=None, dtype=None, out=None, ddof=0, keepdims=_NoValue, *, wher
             return float64(r) / _builtins.max(n - ddof, 0)  # (out is None here)
     x = _sq_dev(a, arrmean, False)  # (laid out as NumPy lays them out, #2088)
     r = _np.sum(x, axis, keepdims, dtype)
-    if not isinstance(r, (ndarray, generic)):
-        return _object_quotient(r, _builtins.max(n - ddof, 0))
     return r / _builtins.max(n - ddof, 0)
 
 
@@ -5560,6 +5653,8 @@ def _amaxmin(a, axis, out, keepdims, initial, where, is_max):
         _high_out(out)
     if _type(a) is not ndarray:
         a = asarray(a)  # (converted once, as sum's)
+    if (out is not None or initial is not None or where is not True) and (a.dtype.kind == "O" or isinstance(out, ndarray) and out.dtype.kind == "O"):
+        return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, _NoValue if initial is None else initial, where)
     if out is not None and initial is not None and not _backwards(a):
         # (into out from initial: the loop resolved from out's dtype, initial converted to it, B74)
         return (maximum if is_max else minimum).reduce(a, axis, None, out, keepdims, initial, where)
@@ -5669,7 +5764,10 @@ def _arg_out(r, out, name):
 
 def ptp(a, axis=None, out=None, keepdims=False):
     if out is None:
-        return _amax0(a, axis, keepdims=keepdims) - _amin0(a, axis, keepdims=keepdims)
+        hi, lo = _amax0(a, axis, keepdims=keepdims), _amin0(a, axis, keepdims=keepdims)
+        if not isinstance(hi, (ndarray, generic)) and (asarray(hi).dtype.kind == "O" or asarray(lo).dtype.kind == "O"):
+            hi, lo = _object0(hi), _object0(lo)  # (elements of an object array that are no numbers of NumPy's)
+        return subtract(hi, lo)
     # (NumPy's: the maximum reduced into out, then out minus the minimum written into out by subtract, under its
     # same_kind rule, so a float array's range into an int out is refused after out holds the maximum)
     return subtract(_amax0(a, axis, out=out, keepdims=keepdims), _amin0(a, axis, keepdims=keepdims), out=out)
@@ -6314,6 +6412,9 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
     if axis is not None:
         # (NumPy's normalize_axis_tuple: a list, an array or a range taken; mean then gets the tuple)
         axis = _normalize_axis_tuple(axis, a.ndim, argname="axis")
+    if weights is None and a.dtype.kind == "O":
+        from numpy._object_loops import average
+        return average(a, axis, None, returned, keepdims)
     if weights is None:
         avg = _mean0(a, axis, keepdims=keepdims)
         # (as NumPy: the weight count in the average's own type, sum_of_weights being of retval's type; a.size over
@@ -6330,6 +6431,9 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
                 raise ValueError("Shape of weights must be consistent with shape of a along specified axis.")
             w = _np.transpose(w, sorted(range(len(axis)), key=lambda i: axis[i]))
             w = w.reshape(tuple(n if ax in axis else 1 for ax, n in enumerate(a.shape)))
+        if a.dtype.kind == "O" or w.dtype.kind == "O":
+            from numpy._object_loops import average
+            return average(a, axis, w, returned, keepdims)
         # (as NumPy: products and sums in the result dtype, float64 at least for integer or bool values, so integer
         # weights never wrap; and weights summing to zero are refused, not divided by)
         rd = result_type(a.dtype, w.dtype, "f8") if a.dtype.kind in "iub" else result_type(a.dtype, w.dtype)
@@ -6344,6 +6448,17 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
             scl = broadcast_to(scl, avg.shape).copy()
         return avg, scl
     return avg
+
+
+def _object_numbers(x):
+    # (x as an array for gradient, which subtracts objects exactly, as NumPy; text and None are refused)
+    try:
+        a = asarray(x)
+    except NotImplementedError:
+        return asarray(x, dtype=float64)
+    if a.dtype.kind == "O":
+        _number_array(a)
+    return a
 
 
 def _number_array(x):
@@ -8409,7 +8524,7 @@ def _gradient_edge(out, i, v):
 def gradient(f, *varargs, axis=None, edge_order=1):
     # (ported from NumPy 2.5.1's, numpy/lib/_function_base_impl.py, BSD 3-Clause; NOTICE.md: in f's own dtype when it
     # is floating or complex, float64 for any other; dates are not supported here)
-    f = _number_array(f)
+    f = _object_numbers(f)
     axes = tuple(range(f.ndim)) if axis is None else _normalize_axis_tuple(axis, f.ndim)
     n = len(varargs)
     if n == 0:
@@ -8420,7 +8535,7 @@ def gradient(f, *varargs, axis=None, edge_order=1):
         # (each spacing a scalar, or 1-D coordinates as long as its axis)
         steps = list(varargs)
         for i, x in enumerate(steps):
-            x = _number_array(x)
+            x = _object_numbers(x)
             if x.ndim == 0:
                 continue
             if x.ndim != 1:
@@ -9048,22 +9163,40 @@ def _dot_args(a, b):
     return asarray(a, dtype=dt) if own(a) else x, asarray(b, dtype=dt) if own(b) else y
 
 
+def _dot_into(a, b, out):
+    # (dot's out=, NumPy's manual: exactly the array dot would return, of its dtype, dimensions and C-contiguous; a
+    # product by a 0-d operand is multiply's, whose out takes any shape and dtype that casting allows)
+    if not isinstance(out, ndarray):
+        raise TypeError("'out' must be an array")
+    objects = a.dtype.kind == "O" or b.dtype.kind == "O"
+    if (a.ndim == 0 or b.ndim == 0) and (objects or out.dtype.kind == "O"):
+        r = multiply(a, b, out=out)
+        return r if r.ndim else r[()]
+    _out_writeable(out)
+    r = dot(a, b)
+    given, shape = r if isinstance(r, (ndarray, generic)) and not objects else None, r.shape if isinstance(r, ndarray) else ()
+    if out.dtype != (_dtype_of(object) if given is None else given.dtype) or out.ndim != len(shape) or not out.flags.c_contiguous:
+        raise ValueError("output array is not acceptable (must have the right datatype, number of dimensions, and be a C-Array)")
+    if out.shape != shape:
+        raise ValueError("output array has wrong dimensions")
+    out[...] = r if given is not None or shape else _object0(r)
+    return out if out.ndim else out[()]
+
+
 def dot(a, b, out=None):
     a, b = _dot_args(a, b)
+    if out is not None:
+        return _dot_into(a, b, out)
     if a.ndim == 0 or b.ndim == 0:
         r = multiply(a, b)
-        return _out(r if r.ndim else r[()], out)
+        return r if type(r) is not ndarray or r.ndim else r[()]
     if b.ndim > 2:
-        return _out(_tensordot(a, b, [a.ndim - 1], [b.ndim - 2], False), out)
+        return _tensordot(a, b, [a.ndim - 1], [b.ndim - 2], False)
     if a.ndim > 2:
         # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
-        return _out(_np.matmul(a, b, True), out)
+        return _np.matmul(a, b, True)
     r = _dot2(a, b)
-    if type(r) is not ndarray:
-        if not isinstance(r, generic):  # (an element of object arrays)
-            return _out(r, out)
-        r = asarray(r)
-    return _out(r if r.ndim else r[()], out)
+    return r if type(r) is not ndarray or r.ndim else r[()]
 
 
 def matmul(*args, out=_NoValue, **kw):

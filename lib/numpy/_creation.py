@@ -274,11 +274,12 @@ def linspace(start, stop, num, endpoint, dtype, axis):
     stop, start = [np.broadcast_to(x, shape).ravel().tolist() for x in ends]
     delta = [b - a for a, b in zip(start, stop)]
     empty((num,) + shape, object)  # (its size admitted before a sample is computed)
-    step = [d / div for d in delta] if div > 0 else None
+    over = lambda p, q: _np.obj_loop("true_divide", [np._object0(p), np._object0(q)])[()]
+    step = [over(d, div) for d in delta] if div > 0 else None
     if step is None:
         y = [i * d + a for i in range(num) for a, d in zip(start, delta)]
     elif _builtins.any(s == 0 for s in step):
-        y = [i / div * d + a for i in range(num) for a, d in zip(start, delta)]
+        y = [over(i, div) * d + a for i in range(num) for a, d in zip(start, delta)]
     else:
         y = [i * s + a for i in range(num) for a, s in zip(start, step)]
     if endpoint and num > 1:

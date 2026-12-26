@@ -41,3 +41,44 @@ rows("sums, products, order", ["np.sum([A, A])", "np.array([A, two]).sum()", "np
   "np.array([[A, one], [two, three]]).sum(axis=one)", "np.array([[A, one], [two, three]]).max(axis=one - one)", "np.polyval([one, two], A)", "np.isin(A, [A])", "np.array_equal([A], [A])"])
 rows("beside lists, truth values and floats", ["np.%s(%s)" % (f, x) for f in ("maximum", "minimum", "add", "less") for x in ("A, [one, two]", "[A, one], [two, C]",
   "np.array([True, False]), A", "A, np.array([1.5, 2.5])", "np.array([A, one]), np.array([1.5, 2.5])")] + ["np.add([one, two], A)", "np.array([True, False]) * A", "np.equal(A, np.array([True, False]))"])
+
+# (from here each row is Sage code of its own, so its literals are Integers)
+def exact(title, names):
+    print("#", title)
+    for n in names: show_sage(n)
+def show_sage(name):
+    try:
+        r = sage_eval(name, globals())
+        if isinstance(r, np.ndarray): t = "%r | %s %s" % (r.tolist(), r.dtype, r.shape)
+        else: t = "%s | %s" % (r, kind(r))
+    except Exception as e:
+        t = type(e).__name__
+    print(name, "->", t)
+def done(f, a, *args):
+    f(a, *args)
+    return a
+def iadd(a, b):
+    a += b
+    return a
+def imatmul(a, b):
+    a @= b
+    return a
+def zeros(*shape):
+    return np.zeros(shape, dtype=object)
+exact("a large integer beside others: each by its own function", ["np.%s(%s)" % (f, x) for f in ("exp", "log", "sqrt")
+  for x in ("[A, 1]", "[A, 0]", "[(A+1)^2, 1]", "[[A, 1], [2, 3]]", "[A, 1.5]", "[A, pi]", "np.array([1, 3], dtype=object)", "[A, None]", "[A, 'a']")]
+  + ["np.log([A, 1/2])", "np.sqrt([A, 1/4])", "np.log([1, 4])", "np.sqrt([1/2, 1/4])"])
+exact("reductions", ["np.sum([A, -A, 2^62], initial=2^62)", "np.sum([2^62], initial=2^62, dtype=object)", "np.prod([A, 2], initial=1/2)", "np.subtract.reduce([A, 1])",
+  "np.sum([[A, 1], [2, 3]], axis=0, initial=A)", "np.sum([A, 1], where=[True, False], initial=0)", "np.sum([A, 1], where=[True, False])", "np.max([A, 1], initial=A + 1)",
+  "np.max([1, 2], initial=A, dtype=object)", "np.logical_or.reduce([A, 0])", "np.logical_and.reduce([A, 2])", "np.sum(zeros(0))", "np.prod(zeros(0), where=False)",
+  "np.sum([A, 1], out=zeros())", "np.sum([A, 1], out=np.zeros(()))", "np.add.reduce([[A, 1], [2, 3]], axis=None, keepdims=True)"])
+exact("mean, average, variance", ["np.mean([A, 1], out=zeros())", "np.mean([A, 1])", "np.mean([[A, 1], [2, 3]], axis=0)", "np.average([A])", "np.average([A, 1])",
+  "np.average([A, 1], weights=[1, 3])", "np.average([A, 1], weights=[1, -1])", "np.var([A, 1])", "np.var([A, A + 2], ddof=1)", "np.mean([A, 1/2])"])
+exact("accumulate and at", ["np.maximum.accumulate([A, 2])", "np.subtract.accumulate([A, 1])", "np.add.accumulate([[A, 1], [2, 3]], axis=1)", "np.add.accumulate([[A, 1]], axis=None)",
+  "done(np.add.at, np.array([2^62], dtype=object), [0], 2^62)", "done(np.add.at, np.array(A), (), 2)", "done(np.negative.at, np.array([A, 1]), [0])"])
+exact("where= and casting=", ["np.divide([A, A], [1, 0], where=[True, False], out=zeros(2))", "np.divide([A, A], [1, 0], where=[True, False])", "np.sqrt([A^2, None], where=[True, False])",
+  "np.negative([A, 1], where=[False, True])", "np.add([A, 1], np.array([1, 2]), casting='no')", "np.add([A, 1], [1, 2], out=np.zeros(2))"])
+exact("dot, @, clip", ["np.dot(np.array(A), np.array(3))", "np.dot([A, 1], [1, 2], out=zeros())", "np.dot([A, 1], [1, 2], out=np.zeros(()))", "imatmul(np.array([[A, 1], [0, 1]]), np.array([[A, 1], [0, 1]]))",
+  "np.clip([A, 1], 2, A - 1)", "np.clip([A, 1], None, 5)", "np.clip([A, 1], None, None)"])
+exact("beside other arrays", ["np.equal(2^63 + 1, np.array([float(2^63)]))", "np.array([float(2^63)]) < 2^63 + 1", "iadd(np.array([2^63], dtype=np.uint64), 2^63)", "iadd(np.array([A]), 1)",
+  "np.gradient([2^63 + 1, 2^63])", "np.linspace(2^63, 2^63 + 2, 3)", "np.float_power(np.array([1], dtype=object), 2)", "np.float_power([A], 2)"])

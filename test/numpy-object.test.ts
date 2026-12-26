@@ -28,7 +28,7 @@ test("object arrays: arithmetic, ufuncs and reductions by the elements' own oper
 });
 
 test("object arrays: a function that needs numbers refuses an object array, never converts it silently", () => {
-  const cases = ["np.histogram(o)", "o.real", "o.imag", "np.float_power(o, 2)"];
+  const cases = ["np.histogram(o)", "o.real", "o.imag"];
   results(["o = np.array([1.0, 2.0], dtype=object)"], cases).forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
 });
 

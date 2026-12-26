@@ -150,3 +150,69 @@ for name, f in [
         print(name, "->", repr(f()).replace("\n", ""))
     except Exception as e:
         print(name, "!!", type(e).__name__, e)
+
+
+# One path for every form of an object loop: where=, out=, initial=, dtype=, casting=, axis, the order in memory.
+def O(x, **k):
+    return np.array(x, dtype=object, **k)
+
+
+def changed(f, *args):
+    r = f(*args)
+    return args[0] if r is None else r
+
+
+def itself(x):
+    y = x
+    y @= x
+    return y
+
+
+ROWS = [
+    # at, of 0-d arrays as well, results past 64 bits
+    'changed(np.add.at,O(3),(),2)', 'changed(np.add.at,O([2**62]),[0],1)', 'changed(np.add.at,O([2**62]),[0,0],2**62)',
+    'changed(np.negative.at,O(3),())', 'changed(np.multiply.at,O([[1,2],[3,4]]),(0,[0,0]),3)', "changed(np.add.at,O(['a','b']),[1,1],'c')",
+    # the mask of a call: elements only where it holds, None elsewhere
+    'np.negative(O([1,2,3]),where=[True,False,True])', "np.add(O([1,'a']),1,where=[True,False])", 'np.negative(O(1),where=False)',
+    'np.divide(O([1,1]),O([1,0]),where=[True,False])', 'np.divide(O([1,1]),O([1,0]),where=[True,False],out=np.zeros(2,dtype=object))',
+    'np.less(O([1,2]),2,where=[True,False],out=np.zeros(2,bool))', 'np.add(O([1,2]),1,where=[True,False,True])',
+    # initial= as it is given, first
+    'np.sum(O([1]),initial=0.5)', "np.sum(O(['a','b']),initial='X')", 'np.prod(O([2]),initial=Q(1,2))', "np.sum(O(['a']),initial=1)",
+    'np.max(O([1,2]),initial=2.5)', 'np.subtract.reduce(O([1,2]),initial=10)', 'np.sum(O([]),initial=None)',
+    # the order in memory
+    "O([['a','b'],['c','d']]).T.sum()", 'O([[1e20,1.],[-1e20,2.]]).T.sum()', "O([['a','b'],['c','d']]).T.sum(axis=0)",
+    "np.add.reduce(O([['a','b'],['c','d']],order='F'),axis=None)", "O(['a','b','c'])[::-1].sum()",
+    # out= of another dtype
+    'np.sum(O([0.6,0.6]),out=np.zeros((),int))', 'np.prod(O([1.9,1.9]),out=np.zeros((),int))', 'np.sum(O([1,2]),out=np.zeros(()))',
+    'np.sum(O([[1,2],[3,4]]),axis=0,out=np.zeros(2))', 'np.add(O([1,2]),1,out=np.zeros(2))',
+    # the logical reductions give an element
+    'np.logical_or.reduce(O([3,0]))', "np.logical_and.reduce(O(['a','b']))", 'np.logical_or.reduce(O([]))', 'np.logical_and.reduce(O([]))',
+    'np.any(O([0,3]))', 'np.all(O([1,[]]))', 'np.logical_xor.reduce(O([3,0]))',
+    # masks of a reduction, and the identities
+    'np.sum(O([3,0]),where=[True,False],dtype=float)', 'np.sum([1,2],where=[True,False],dtype=object)', 'np.sum(O([]),where=False)',
+    'np.prod(O([]),where=False)', 'np.sum(O([1,2]),where=[True,False],initial=0)', 'np.sum(O([1,2]),where=[True,False])',
+    'np.max(O([1,2]),where=[True,False],initial=0)', 'np.max(O([]),where=False)', 'np.subtract.reduce(O([]))', 'np.subtract.reduce(O([[1,2]]),axis=None)',
+    # accumulate
+    'np.subtract.accumulate(O([3,0]))', 'np.subtract.accumulate(O([3,0]),dtype=object)', 'np.maximum.accumulate(O([2**63,2]))',
+    'np.add.accumulate(O([[1,2],[3,4]]),axis=None)', 'np.add.accumulate([[1,2],[3,4]],axis=None)', 'np.add.accumulate(O(1))',
+    'np.add.accumulate(O([1,2]),axis=())', "np.add.accumulate(O(['a','b','c']))", 'np.cumsum(O([[1,2],[3,4]]).T)',
+    # mean, var, average
+    'np.var(O([1.,3.]),ddof=0.5)', 'np.var(O([1j,-1j]))', 'np.std(O([1j,-1j]))', 'np.var(O([1+1j,2]))', 'np.var(O([1,3]))',
+    'np.var(O([[1,2],[3,4]]),axis=0)', 'np.mean(O([1,2]),out=np.zeros(()))', 'np.mean(O([Q(1,2),1]))', 'np.average(O([1,2]))',
+    'np.average(O([1,2]),weights=[1,3])', 'np.average(O([1,2]),weights=[1,-1])', 'np.mean(O([1,2]),out=O(0))',
+    # dot and @
+    'np.dot(O(3),O(3))', 'np.dot(O([1,2]),O([1,2]),out=np.zeros(()))', 'np.dot(O([1,2]),O([1,2]),out=O([0]))',
+    'np.dot(O([1,2]),O([1,2]),out=O(0))', 'np.dot([1.,2.],[1.,2.],out=np.zeros(1))', 'np.dot(O([1]),O([2]),out=5)',
+    'itself(O([[1,2],[3,4]]))', 'itself(O([[1,2],[3,4]]).T)',
+    # casting=
+    "np.add(O([1,2]),np.array([1,2]),casting='no')", "np.add(O([1,2]),1,casting='no')", "np.add(O([1,2]),O([1,2]),casting='no')",
+    "np.add(O([1,2]),np.int64(1),casting='equiv')", "np.add(O([1,2]),np.array([1,2]),casting='safe')",
+    # clip
+    '[np.clip(x,None,None) is x for x in [O([1,2])]]', 'np.clip(O([1,2]),None,None)', 'np.clip(O([1,2,3]),2,None)', "np.clip(O(['a','c']),'b','d')",
+    'np.clip(O([1,5]),2,3,where=[True,False],out=O([7,8]))', 'np.clip(O([1,2]),2,3,out=np.zeros(2))',
+    'np.ptp(O(Q(5)))', 'np.ptp(O([Q(1,2),Q(1,3)]))', 'np.clip(np.arange(3),1,Q(3,2))', 'np.var(O([2-1j,1.5]),dtype=complex)', 'np.dot(O([1]),O([1,2]))',
+    'np.logical_xor(O([1,2]),[0,3],dtype=bool)', 'np.conjugate(O(1j))', 'np.equal.reduce(O([1,2]))',
+    # a function without a loop of objects, or without a method
+    'np.float_power(O([1]),2)', 'np.exp(2**64)', 'np.sqrt(2**64)', 'np.exp(O([1,2]))', 'O([1+2j]).conjugate()', 'O([1+2j]).conj()',
+]
+show(ROWS, dict(O=O, changed=changed, itself=itself))

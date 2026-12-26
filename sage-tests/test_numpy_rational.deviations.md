@@ -58,12 +58,11 @@ Counted over a larger grid of 1353 rows: 66 differ (groups 1 to 6). Groups 7 to 
 | `np.log([1/2, b])` | [log(1/2), log(9223372036854775808)], object | [-0.6931471805599453, 43.66827237527655], float64 |
 | `np.log(-b)` | I*pi + log(9223372036854775808), symbolic | nan, float64 |
 
-**8. `np.invert` and `np.float_power` of whole numbers past int64.** For Sage `~b` is the inverse of `b`; NumPy's `invert` flips bits, which a Rational has none of. `np.float_power` refuses in both.
+**8. `np.invert` and `np.float_power` of whole numbers past int64.** For Sage `~b` is the inverse of `b`; NumPy's `invert` flips bits, which a Rational has none of. `np.float_power` has no loop of objects; both refuse with a TypeError.
 
 | Input | Sage 10.10 | Sagebrush |
 |---|---|---|
 | `np.invert(b)` | 1/9223372036854775808 | TypeError |
-| `np.float_power(b, QQ(4))` | TypeError | NotImplementedError |
 
 **9. Rounding whole numbers past int64 (by choice).** `np.floor` of a whole number is that number. Sage's answer for `factorial(25)/2` is another one, 35651584 too large. `np.trunc` is the same rule; Sage's Rational has no `__trunc__`.
 

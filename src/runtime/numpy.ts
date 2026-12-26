@@ -1470,11 +1470,10 @@ function checkMatmulDims(a: NDArray, b: NDArray) {
 // each operand's dimensions (b at least 2-D: NumPy's in-place message), the core dimensions of the inputs, then of
 // the output, then the batch dimensions broadcast (the inputs together, then a against them: a missing dimension
 // NumPy's iterator calls a reduction, a 1 a non-broadcastable output)
-// (an object array: its product, as before, a new array; a string array: no loop, as NumPy's)
+// (an object array: the product of objects; a string array: no loop, as NumPy's)
 // The one a @= b: lib/numpy's ndarray.__imatmul__ is a wrapper that checks the slot's arguments and calls this, with
 // check its errstate check of the product (None, or a callable of a, b and the product, called before a is written)
 function imatmul(a: any, o: any, check: any): any {
-  if (isO(a)) return matmul(a, o);
   // The Python wrapper has already dispatched __array_ufunc__, including its None refusal.
   if (matmulDefers(o) && Obj.lookupType(Obj.typeOf(o), "_pyjs_inplace_operand") === undefined) return NotImplemented;
   // (b converted as np.asarray converts it, whatever it is: a range, a list, a generator, a memoryview, an
@@ -1490,10 +1489,11 @@ function imatmul(a: any, o: any, check: any): any {
   // refuses under same_kind; a string b: no loop)
   // (a string a: no loop, whatever b is)
   if (isS(a)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('<U${a.dt.n}'), ${isS(bc) ? `dtype('<U${bc.dt.n}')` : isO(bc) ? "dtype('O')" : `dtype('${bc.dt.name}')`}) -> None`);
-  if (isO(bc)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
-  if (isS(bc)) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
+  const objects = isO(a);
+  if (isO(bc) && !objects) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+  if (isS(bc) && !objects) ufuncTypeError(`ufunc 'matmul' did not contain a loop with signature matching types (dtype('${a.dt.name}'), dtype('<U${bc.dt.n}')) -> None`);
   const b: NDArray = bc;
-  const rt = promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
+  const rt: any = isO(a) ? a.dt : promote(a.dt, b.dt), ct = rt.kind === "b" ? D.bool : rt;
   if (ct !== a.dt && !sameKind(ct, a.dt)) ufuncTypeError(`Cannot cast ufunc 'matmul' output from dtype('${ct.name}') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
   const sig = "with gufunc signature (n?,k),(k,m?)->(n?,m?)";
   checkMatmulDims(a, b);
@@ -1522,6 +1522,10 @@ function imatmul(a: any, o: any, check: any): any {
     }
   for (let d = 0; d < nd; d++)
     if (at(aB, d) === -1 && S[d] !== 1) raise(T.ValueError, "output operand requires a reduction along dimension -1, but the reduction is not enabled. The dimension size of 1 does not match the expected output shape.");
+  if (objects) {
+    objSetitem(a, Obj.Ellipsis, objReshape(objMatmul(a, b), a.shape));
+    return a;
+  }
   const r = matmul(a, b);
   // (lib/numpy's check of the loop's floating-point errors under np.errstate, which it keeps: called with a, b and
   // the product before a is written, so an error it raises leaves a and its views as they were)
@@ -11531,18 +11535,47 @@ const objSide = (x: any): ObjArray => {
     return objOperandK(x);
   }
 };
-const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => {
-  const X = objSide(x), Y = objSide(y), shape = broadcastShapes(X.shape, Y.shape), order = ufuncPerm([NO(X), NO(Y)], "K");
-  if (order !== null && order.length === shape.length) {
-    // (the operands' memory order, the result laid out so)
-    const C = order.slice().reverse(), at = (v: number[]): number[] => C.map((i) => v[i]), od: any[] = objEmpty(shape).data;
-    loop2(at(shape), at(bstrides(NO(X), shape)), X.offset, at(bstrides(NO(Y), shape)), Y.offset, (p, q, k) => (od[k] = f(X.data[p], Y.data[q])));
-    return new ObjArray(OBJ_DT, od, shape, stridesInOrder(shape, order), 0, null);
+// The one elementwise loop of objects: f of the operands' elements at each place where a mask holds (everywhere without
+// one), in the order NumPy's iterator visits them (ufuncPerm: the operands', out's and the mask's memory order), into
+// out, an object array, or a new one laid out in that order, None at the places the mask leaves out. Elements before one
+// that fails are written, as NumPy's; an operand that shares out's memory otherwise laid out is read before.
+const eachPlace = (shape: number[], sts: number[][], offs: number[], f: (at: number[]) => void): void => {
+  const n = prod(shape), nd = shape.length, m = sts.length, at = offs.slice(), idx = new Array(nd).fill(0);
+  for (let k = 0; k < n; k++) {
+    if ((k & 65535) === 65535) O.pollInterrupt();
+    f(at);
+    for (let d = nd - 1; d >= 0; d--) {
+      if (++idx[d] < shape[d]) {
+        for (let j = 0; j < m; j++) at[j] += sts[j][d];
+        break;
+      }
+      idx[d] = 0;
+      for (let j = 0; j < m; j++) at[j] -= sts[j][d] * (shape[d] - 1);
+    }
   }
-  const out = objEmpty(shape), od = out.data;
-  loop2(shape, bstrides(NO(X), shape), X.offset, bstrides(NO(Y), shape), Y.offset, (p, q, k) => (od[k] = f(X.data[p], Y.data[q])));
-  return out;
 };
+const objEach = (f: (...v: any[]) => any, xs: ObjArray[], where: NDArray | null = null, out: ObjArray | null = null, order = "K"): ObjArray => {
+  const arrs = [...xs.map(NO), ...(out === null ? [] : [NO(out)]), ...(where === null ? [] : [where])];
+  const shape = broadcastShapes(...arrs.map((a) => a.shape)), perm = ufuncPerm(arrs, order);
+  if (out !== null && (out.ndim !== shape.length || out.shape.some((n, i) => n !== shape[i]))) {
+    raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(out.shape)} doesn't match the broadcast shape ${shapeStr(shape)}`);
+  }
+  const X = xs.map((x) => (out !== null && x.data === out.data && !(x.offset === out.offset && x.ndim === out.ndim && x.strides.every((s, i) => s === out.strides[i] && x.shape[i] === out.shape[i])) ? objCopy(x) : x));
+  const r = out ?? (perm === null ? objEmpty(shape) : new ObjArray(OBJ_DT, objEmpty(shape).data, shape.slice(), stridesInOrder(shape, perm), 0, null));
+  if (out === null && where !== null) r.data.fill(null);
+  const C = perm === null ? shape.map((_, i) => i) : perm.slice().reverse(), rd = r.data, m = xs.length, wd = where?.data;
+  const ops = [...X.map(NO), NO(r), ...(where === null ? [] : [where])], sts = ops.map((a) => {
+    const st = bstrides(a, shape);
+    return C.map((i) => st[i]);
+  });
+  const D0 = X[0].data, D1 = m > 1 ? X[1].data : D0;
+  eachPlace(C.map((i) => shape[i]), sts, ops.map((a) => a.offset), (at) => {
+    if (wd !== undefined && !wd[at[m + 1]]) return;
+    rd[at[m]] = m === 1 ? f(D0[at[0]]) : m === 2 ? f(D0[at[0]], D1[at[1]]) : f(...X.map((x, i) => x.data[at[i]]));
+  });
+  return r;
+};
+const objArith = (x: any, y: any, f: (x: any, y: any) => any): ObjArray => objEach(f, [objSide(x), objSide(y)]);
 // (a @ b of objects, each entry the sum of products by Python's operators; the shapes and their errors matmul's own)
 const objMatmul = (x: any, y: any): any => {
   const X = objSide(x), Y = objSide(y), r = matmul(empty(X.shape, D.bool), empty(Y.shape, D.bool));
@@ -11600,7 +11633,8 @@ const ratioLog = (n: bigint, d: bigint): number => {
 const rationalLog = (a: ObjArray): NDArray | null => {
   const vals: any[] = [];
   loop1(a.shape, a.strides, a.offset, (p) => vals.push(a.data[p]));
-  if (!vals.some(isRational)) return null;
+  // (beside an integer each element is exact: objUnaryFunction)
+  if (!vals.some(isRational) || vals.some((x) => O.isPyInt(x) && typeof x !== "boolean")) return null;
   const out = empty(a.shape, D.float64);
   for (let k = 0; k < vals.length; k++) {
     const x = vals[k];
@@ -11629,60 +11663,111 @@ const numberUnary = (op: string, a: ObjArray): any => {
   return xs === null ? null : unary(op, xs);
 };
 const SAGE_FUNCTIONS = new Set(["exp", "log", "sqrt"]);
+const ownUnary = (op: string): boolean => OBJ_UNARY[op] !== undefined || /^(floor|ceil|trunc)$/.test(op);
+const NO_OBJECT_LOOP = /^(is|signbit|spacing|float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)/;
+// (the object loop's function of one element: Python's operator, else the element's method of the ufunc's name. In a
+// session of Sage's, exp, log and sqrt of an integer or a Rational are Sage's own, exact, as Sage 10.10 prints them, and
+// a number whose type has no such method, for which Sage raises a TypeError, gives its float64 value (numberUnary's))
+const objUnaryFunction = (op: string): ((x: any) => any) => {
+  if (NO_OBJECT_LOOP.test(op)) unsupportedInput(op);
+  if (OBJ_UNARY[op] !== undefined) return OBJ_UNARY[op];
+  if (/^(floor|ceil|trunc)$/.test(op)) return (x) => (O.isPyInt(x) && typeof x !== "boolean" ? x : Obj.callObj(Obj.getattr(Obj.hooks.importModule("math"), op), [x]));
+  const sage = op !== "conjugate" && sageInts();
+  return (x) => {
+    if (sage && SAGE_FUNCTIONS.has(op) && typeof x !== "boolean" && (O.isPyInt(x) || isRational(x))) return Obj.callObj(sageGlobal(op), [x]);
+    const m = Obj.getattr(x, op, NO_ATTR);
+    if (m !== NO_ATTR) return Obj.callObj(m, []);
+    const r = sage && typeof x !== "boolean" && !anyArray(x) && pyScalar(x, true) !== null ? numberUnary(op, objFull([], x)) : null;
+    return r === null ? noMethod(op, x) : O.mkfloat(r.data[r.offset]);
+  };
+};
+// (whether each element is computed by its own function: exp, log and sqrt, where an element is an integer or has the
+// method. Else an array of numbers gives the float64 array)
+const exactElements = (op: string, a: ObjArray): boolean => {
+  let own = false;
+  if (SAGE_FUNCTIONS.has(op)) loop1(a.shape, a.strides, a.offset, (p) => (own ||= (O.isPyInt(a.data[p]) && typeof a.data[p] !== "boolean") || Obj.getattr(a.data[p], op, NO_ATTR) !== NO_ATTR));
+  return own;
+};
 const objUnary = (op: string, a: ObjArray): any => {
-  const own = OBJ_UNARY[op] !== undefined || /^(floor|ceil|trunc|conjugate)$/.test(op), sage = !own && sageInts();
-  if (sage) {
-    // (exp, log and sqrt of integers past int64 alone: Sage's, exact)
-    let large = SAGE_FUNCTIONS.has(op) && a.size > 0;
-    if (large) loop1(a.shape, a.strides, a.offset, (p) => (large &&= objectInt(a.data[p])));
-    const r = large ? null : numberUnary(op, a);
+  if (!ownUnary(op) && op !== "conjugate" && (a.size || NO_OBJECT_LOOP.test(op)) && sageInts() && !exactElements(op, a)) {
+    const r = numberUnary(op, a);
     if (r !== null) return r;
   }
-  if (/^(is|signbit|spacing)/.test(op)) unsupportedInput(op);
-  const whole = (x: any) => (O.isPyInt(x) && typeof x !== "boolean" ? x : Obj.callObj(Obj.getattr(Obj.hooks.importModule("math"), op), [x]));
-  const f = OBJ_UNARY[op] ?? (/^(floor|ceil|trunc)$/.test(op) ? whole : (x: any) => {
-    if (sage && SAGE_FUNCTIONS.has(op) && O.isPyInt(x)) return Obj.callObj(sageGlobal(op), [x]);
-    const m = Obj.getattr(x, op, NO_ATTR);
-    return m === NO_ATTR ? noMethod(op, x) : Obj.callObj(m, []);
-  });
-  const p = likePerm(NO(a), "K"), v = p === null ? NO(a) : transpose(NO(a), p.slice().reverse()), out = objEmpty(v.shape);
-  loop1(v.shape, v.strides, v.offset, (i, k) => (out.data[k] = f(a.data[i])));
-  return p === null ? out : new ObjArray(OBJ_DT, out.data, a.shape.slice(), stridesInOrder(a.shape, p), 0, null);
+  return objEach(objUnaryFunction(op), [a]);
 };
-// (of an int NumPy makes an object of: the object the loop gives; the number of a function that has none)
+// (of an int NumPy makes an object of: the object the loop gives)
 const intUnary = (op: string, x: any): any => {
-  const a = objFromPy(x, true);
-  if (OBJ_UNARY[op] === undefined && !/^(floor|ceil|trunc|conjugate)$/.test(op) && !(sageInts() && SAGE_FUNCTIONS.has(op))) return ret0(numberUnary(op, a));
-  const r = objUnary(op, a);
+  const r = objUnary(op, objFromPy(x, true));
   return isO(r) ? r.data[r.offset] : ret0(r);
 };
 // ------------------------------------------------------------------ reductions of objects
 // From NumPy's manual, "Universal functions (ufunc)": ufunc.reduce and ufunc.accumulate, and answers printed by
 // NumPy 2.5.1. The first element, then the operator with each of the others in turn; an identity only for none.
 const objPick = (max: boolean) => (u: any, v: any): any => (O.truth(max ? O.ge(u, v) : O.le(u, v)) ? u : v);
-const objFold = (a: ObjArray, axis: any, keepdims: boolean, f: (u: any, v: any) => any, name: string, identity: any, start: any, mask: NDArray | null): any => {
-  const every = a.shape.map((_, i) => i), axes = axesArg(axis, a.ndim), red = axes === null ? every : every.filter((i) => axes.includes(i));
-  const kept = every.filter((i) => !red.includes(i)), perm = [...kept, ...red], v = transpose(NO(a), perm);
-  const count = prod(red.map((i) => a.shape[i])), shape = keepdims ? a.shape.map((n, i) => (red.includes(i) ? 1 : n)) : kept.map((i) => a.shape[i]);
-  const out = objEmpty(shape), none = {}, od = out.data.fill(start === undefined ? none : start);
-  const ms = mask === null ? null : bstrides(mask, a.shape);
-  loop2(v.shape, v.strides, v.offset, ms === null ? v.strides : perm.map((i) => ms[i]), mask === null ? v.offset : mask.offset, (p, q, k) => {
-    if ((k & 65535) === 65535) O.pollInterrupt();
-    if (mask !== null && !mask.data[q]) return;
-    const j = Math.floor(k / count);
-    od[j] = od[j] === none ? a.data[p] : f(od[j], a.data[p]);
+const objClip = (x: any, lo: any, hi: any): any => objPick(false)(objPick(true)(x, lo), hi);
+// (the identities, given only where there is no element; the ufuncs not here have none)
+const OBJ_IDENTITY = new Map<string, any>([["add", 0], ["multiply", 1], ["logical_or", false], ["logical_and", true], ["logical_xor", false], ["bitwise_or", 0], ["bitwise_xor", 0],
+  ["bitwise_and", -1], ["hypot", 0]]);
+// The one reduction of objects, over the axes red: from start (NONE: from the first element, copied), then the operator
+// with each of the others where the mask holds, in the order NumPy's iterator visits them (iterAxisOrder over the strides
+// of the operand, out and the mask). Into an out of another dtype the partial results live in out: the first is cast into
+// it and read back, and so are all after each 8192 elements, NumPy's buffer. The result is an object array, not yet
+// written into out.
+const NONE = {};
+const objReduce = (f: (u: any, v: any) => any, name: string, a: ObjArray, red: number[], keepdims: boolean, start: any = NONE, mask: NDArray | null = null, out: any = null): ObjArray => {
+  const nd = a.ndim, kept = a.shape.map((_, i) => i).filter((i) => !red.includes(i)), small = (st: number[]) => st.map((s, i) => (a.shape[i] === 1 ? 0 : s));
+  // (a result's strides by the operand's axes, 0 along a reduced one)
+  const along = (st: number[]): number[] => a.shape.map((_, i) => (red.includes(i) ? 0 : st[keepdims ? i : kept.indexOf(i)]));
+  const perm = iterAxisOrder(nd, [a.strides, ...(out === null ? [] : [along(out.strides)]), ...(mask === null ? [] : [mask.strides])].map(small));
+  const shape = keepdims ? a.shape.map((n, i) => (red.includes(i) ? 1 : n)) : kept.map((i) => a.shape[i]);
+  const inner = keepdims ? perm : perm.filter((i) => !red.includes(i)).map((i) => kept.indexOf(i)), size = prod(shape);
+  if (a.size === 0 && size > 0 && start === NONE) raise(T.ValueError, `zero-size array to reduction operation ${name} which has no identity`);
+  const r = new ObjArray(OBJ_DT, objEmpty(shape).data, shape, stridesInOrder(shape, inner), 0, null), rd: any[] = r.data;
+  const other = out !== null && !isO(out);
+  const through = (): void => {
+    const at: number[] = [];
+    for (let j = 0; j < size; j++) if (rd[j] !== NONE) at.push(j);
+    const v = toObj(objAstype(new ObjArray(OBJ_DT, at.map((j) => rd[j]), [at.length], [1], 0, null), out.dt) as any).data;
+    at.forEach((j, i) => (rd[j] = v[i]));
+  };
+  rd.fill(start);
+  if (start !== NONE && other && size > 0) through();
+  const C = perm.slice().reverse(), rs = along(r.strides), sts = [a.strides, rs, ...(mask === null ? [] : [mask.strides])].map((st) => C.map((i) => st[i]));
+  let k = 0;
+  if (a.size > 0) eachPlace(C.map((i) => a.shape[i]), sts, [a.offset, 0, ...(mask === null ? [] : [mask.offset])], (at) => {
+    const j = at[1], x = a.data[at[0]];
+    if (mask === null || mask.data[at[2]]) {
+      if (rd[j] !== NONE) rd[j] = f(rd[j], x);
+      else if (other) rd[j] = toObj(objAstype(new ObjArray(OBJ_DT, [x], [], [], 0, null), out.dt) as any).data[0];
+      else rd[j] = x;
+    }
+    if (++k % 8192 === 0 && other) through();
   });
-  for (let j = 0; j < od.length; j++) if (od[j] === none) od[j] = identity === undefined ? raise(T.ValueError, `zero-size array to reduction operation ${name} which has no identity`) : identity;
-  return out.ndim === 0 ? od[0] : out;
+  return r;
+};
+// (the element of a result without dimensions)
+const objValue = (r: any): any => (isO(r) && r.ndim === 0 ? r.data[r.offset] : r);
+// (sum, prod, max and min of a whole object array, no start or mask given)
+const objFold = (f: (u: any, v: any) => any, name: string, a: ObjArray, axis: any, keepdims: boolean, first = false): any => {
+  const start = a.size === 0 && !first && OBJ_IDENTITY.has(name) ? OBJ_IDENTITY.get(name) : NONE;
+  return objValue(objReduce(f, name, a, axesArg(axis, a.ndim) ?? a.shape.map((_, i) => i), keepdims, start));
 };
 const objAccumulate = (a: ObjArray, axis: any, f: (u: any, v: any) => any): ObjArray => {
   if (axis !== null) refuseBoolAxis(axis, "an integer is required for the axis");
   if (axis !== null) normAxis(intNum(axis), Math.max(a.ndim, 1));
   if (axis === null || a.ndim === 0) a = objReshape(a, [a.size]);
-  const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), out = objEmpty(a.shape), step = out.strides[ax], n = a.shape[ax];
-  loop1(a.shape, a.strides, a.offset, (p, k) => {
-    if ((k & 65535) === 65535) O.pollInterrupt();
-    out.data[k] = Math.floor(k / step) % n === 0 ? a.data[p] : f(out.data[k - step], a.data[p]);
+  const ax = axis === null ? 0 : normAxis(intNum(axis), a.ndim), n = a.shape[ax], perm = likePerm(NO(a), "K");
+  const out = objEmpty(a.shape), od = out.data;
+  if (perm !== null) out.strides = stridesInOrder(a.shape, perm);
+  if (a.size === 0) return out;
+  // (each line along the axis in turn, the lines in the memory order)
+  const C = (perm === null ? a.shape.map((_, i) => i) : perm.slice().reverse()).filter((i) => i !== ax), sa = a.strides[ax], so = out.strides[ax];
+  eachPlace(C.map((i) => a.shape[i]), [a.strides, out.strides].map((st) => C.map((i) => st[i])), [a.offset, 0], (at) => {
+    let v = (od[at[1]] = a.data[at[0]]);
+    for (let i = 1; i < n; i++) {
+      if ((i & 65535) === 65535) O.pollInterrupt();
+      v = od[at[1] + i * so] = f(v, a.data[at[0] + i * sa]);
+    }
   });
   return out;
 };
@@ -12429,23 +12514,45 @@ newBuiltinModule("_numpy", (m) => {
     return t === T.range || t === T.bytearray || t === T.memoryview || o instanceof PyArray ? fromPy(o, null, undefined, true) : o;
   };
   // (a ufunc of two operands, one a sequence of objects)
-  const objBinary = (op: string, x: any, y: any): any => {
+  const objFunction = (op: string): ((u: any, v: any) => any) => {
+    if (NO_OBJECT_LOOP.test(op)) unsupportedInput(op);
     const py = BINOPS.find((b) => b[1] === op)?.[0];
-    if (py !== undefined) return objArith(x, y, (u, v) => objOp(u, v, py));
-    if (/^f?(max|min)/.test(op)) return objArith(x, y, objPick(/max/.test(op)));
+    if (py !== undefined) return (u, v) => objOp(u, v, py);
+    if (/^f?(max|min)/.test(op)) return objPick(/max/.test(op));
     // (the operand Python's own and and or give)
-    if (op === "logical_and") return objArith(x, y, (u, v) => (O.truth(u) ? v : u));
-    if (op === "logical_or") return objArith(x, y, (u, v) => (O.truth(u) ? u : v));
-    if (/^(arctan2|hypot|fmod|logical_xor)$/.test(op)) return objArith(x, y, (u, v) => Obj.callObj(Obj.getattr(u, op), [v]));
-    return /^(float_power|copysign|nextafter|logaddexp2?|ldexp|heaviside)$/.test(op) ? unsupportedInput(op) : objRefuse();
+    if (op === "logical_and") return (u, v) => (O.truth(u) ? v : u);
+    if (op === "logical_or") return (u, v) => (O.truth(u) ? u : v);
+    if (OBJ_CMP[op]) return (u, v) => O.richCompare(u, v, OBJ_CMP[op]);
+    return /^(arctan2|hypot|fmod|logical_xor)$/.test(op) ? (u, v) => Obj.callObj(Obj.getattr(u, op), [v]) : objRefuse();
   };
-  const objValue = (r: any): any => (isO(r) && r.ndim === 0 ? r.data[r.offset] : r);
+  const objBinary = (op: string, x: any, y: any): any => objArith(x, y, objFunction(op));
   // (an int NumPy makes an object of beside an array of integers, in a session of Sage's: the object loop)
   const besideLarge = (a: any, o: any): boolean => objectInt(o) && a instanceof NDArray && /[iub]/.test(a.dt.kind) && sageInts();
   // (its result for Python: of two operands without dimensions the object itself)
-  const objResult = (op: string, x: any, y: any): any => {
-    return objValue(objBinary(op, x, y));
-  };
+  const objResult = (op: string, x: any, y: any): any => objValue(objBinary(op, x, y));
+  // (lib/numpy/_object_loops.py's kernels: f a ufunc's name, or a Python function of the elements)
+  const loopOf = (f: any, n: number): ((...v: any[]) => any) => (typeof f !== "string" ? (...v) => Obj.callObj(f, v) : f === "clip" ? objClip : n === 1 ? objUnaryFunction(f) : objFunction(f));
+  fn("obj_loop", (f: any, xs: any, where: any = null, out: any = null, order: any = "K") => {
+    const X = (xs as any[]).map(objSide);
+    return objEach(loopOf(f, X.length), X, opt(where), opt(out), String(order));
+  });
+  fn("obj_reduce", (f: any, name: string, a: any, axes: any, keepdims: any, start: any = null, mask: any = null, out: any = null) =>
+    objReduce(loopOf(f, 2), name, objSide(a), (axes as any[]).map(intNum), !!keepdims, start === null ? NONE : start[0], opt(mask), opt(out)));
+  fn("obj_identity", (op: string) => (OBJ_IDENTITY.has(op) ? tuple([OBJ_IDENTITY.get(op)]) : null));
+  fn("obj_accumulate", (f: any, a: any, axis: any) => objAccumulate(objSide(a), axis, loopOf(f, 2)));
+  // (ufunc.at: a's elements at the flat positions pos, one after the other, each result cast to a's dtype at once)
+  fn("obj_at", (f: any, a: any, pos: any, b: any = null) => {
+    const own = isO(a), A = own ? a : toObj(a), P = asarray(pos), B = b === null ? null : objSide(b), g = loopOf(f, b === null ? 1 : 2);
+    loop1(P.shape, P.strides, P.offset, (p, k) => {
+      if ((k & 65535) === 65535) O.pollInterrupt();
+      const q = flatPos(A, P.data[p]), v = B === null ? g(A.data[q]) : g(A.data[q], B.data[flatPos(B, k)]);
+      A.data[q] = own ? v : toObj(objAstype(new ObjArray(OBJ_DT, [v], [], [], 0, null), a.dt) as any).data[0];
+    });
+    if (!own) assign(a, objAstype(A, a.dt) as NDArray);
+    return null;
+  });
+  // (.real of an object array for np.var: a Python complex number's real part, any other element itself)
+  fn("obj_real", (a: any) => objEach((x) => (x instanceof PyComplex ? O.mkfloat(x.re) : x), [a]));
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
   // (a decimal.Decimal or fractions.Fraction operand, one of a subclass too: no number NumPy discovers, so NumPy's
   // operator takes it as a 0-d object array and runs the object loop, stdNumberLoop)
@@ -12501,8 +12608,8 @@ newBuiltinModule("_numpy", (m) => {
     return { v: r };
   };
   const compare = (op: string, x: any, y: any, ufunc: boolean, where: NDArray | null = null, inLoop = false): any => {
-    // (an Integer of Sage's past int64 beside bools, or past the doubles)
-    if (sageInts() && [[x, y], [y, x]].some(([u, v]) => objectInt(u) && v instanceof NDArray && (v.dt.kind === "b" || !Number.isFinite(Number(u))))) return objCompareOut(op, objOperandK(x), y, false, where);
+    // (an Integer of Sage's past int64 beside an array: the object loop, by value)
+    if ([[x, y], [y, x]].some(([u, v]) => objectInt(u) && v instanceof NDArray) && sageInts()) return objCompareOut(op, objOperandK(x), y, false, where);
     const X = cmpSide(x), Y = cmpSide(y);
     const special = (s: CmpSide) => s.v instanceof StrArray || s.bytes === true;
     const arrays = (): any[] => [X.v, Y.v].filter((v) => v instanceof NDArray || v instanceof StrArray || v instanceof ObjArray);
@@ -12717,7 +12824,7 @@ newBuiltinModule("_numpy", (m) => {
       // (a DataFrame's values are assigned into the array, which takes a (1, n) one as its n)
       const assigned = priorityDefers(o);
       o = arithOperand(bufferArray(o));
-      if (isO(o) && !isO(a) && !isS(a)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
+      if ((isO(o) || besideLarge(a, o)) && !isO(a) && !isS(a)) ufuncTypeError(`Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       if (isO(a) && isRational(o)) {
         // (element by element: those before one that fails are changed)
         const f = besideRational(o, false, py);
@@ -12727,10 +12834,9 @@ newBuiltinModule("_numpy", (m) => {
       }
       if (isO(a)) {
         outWritable(NO(a));
-        const r = objArith(a, o, (x, y) => objOp(x, y, py));
-        if (r.ndim !== a.ndim || r.shape.some((n, i) => n !== a.shape[i])) raise(T.ValueError, `non-broadcastable output operand with shape ${shapeStr(a.shape)} doesn't match the broadcast shape ${shapeStr(r.shape)}`);
-        const v = transpose(NO(a), a.shape.map((_: number, i: number) => i)), w = NO(r);
-        loop2(a.shape, v.strides, v.offset, w.strides, w.offset, (p, q) => (a.data[p] = r.data[q]));
+        const y = objSide(o);
+        broadcastShapes(a.shape, y.shape, a.shape);
+        objEach((u, v) => objOp(u, v, py), [a, y], null, a);
         return a;
       }
       if (isO(o)) objRefuse();
@@ -12935,8 +13041,8 @@ newBuiltinModule("_numpy", (m) => {
     }
     return null;
   });
-  M("conj", (a: NDArray) => (isO(a) ? objUnary("conjugate", a) : conj(a)));
-  M("conjugate", (a: NDArray) => conj(a));
+  M("conj", (a: NDArray) => (isO(a) ? objValue(objUnary("conjugate", a)) : conj(a)));
+  M("conjugate", (a: NDArray) => (isO(a) ? objValue(objUnary("conjugate", a)) : conj(a)));
   M("__buffer__", (_a: NDArray, _flags: any) => raise(T.NotImplementedError, "NumPy ndarray buffer export is not supported yet"));
   M("view", (a: NDArray, dtype: any = undefined) => {
     const dt = dtype === undefined ? a.dt : anySpec(dtype);
@@ -13575,8 +13681,10 @@ newBuiltinModule("_numpy", (m) => {
     return null;
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
-    ({ a, dtype } = reduced(a, opt(dtype)));
-    if (isO(a)) return objFold(a, opt(axis), !!keepdims, (u, v) => objOp(u, v, "add"), "add", first ? undefined : 0, opt(start) ?? undefined, opt(mask) === null ? null : asarray(mask));
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objFold(objFunction("add"), "add", a, opt(axis), !!keepdims, !!first);
+    }
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
     sumHasStart = opt(start) !== null;
     const x = loopArray(asarray(a));
@@ -13658,8 +13766,10 @@ newBuiltinModule("_numpy", (m) => {
     return 0 + pairwiseSqDev(a.data, a.offset, a.size, toNum(m));
   });
   fn("prod", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, initial: any = null, where: any = null) => {
-    ({ a, dtype } = reduced(a, dtype));
-    if (isO(a)) return objFold(a, axis, !!keepdims, (u, v) => objOp(u, v, "mul"), "multiply", 1, initial ?? undefined, where === null ? null : asarray(where));
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objFold(objFunction("multiply"), "multiply", a, axis, !!keepdims);
+    }
     let x = loopArray(asarray(a));
     const rt = dtype !== null ? toDtype(dtype) : sumType(x.dt);
     // (a complex operand in a real dtype: its real parts with NumPy's ComplexWarning, as sum's (a bool dtype both parts))
@@ -13744,8 +13854,8 @@ newBuiltinModule("_numpy", (m) => {
     }
     return true;
   });
-  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(a, opt(axis), !!keepdims, objPick(true), "maximum", undefined, opt(initial) ?? undefined, opt(mask) === null ? null : asarray(mask)) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
-  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(a, opt(axis), !!keepdims, objPick(false), "minimum", undefined, opt(initial) ?? undefined, opt(mask) === null ? null : asarray(mask)) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
+  fn("amax", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(objPick(true), "maximum", a, opt(axis), !!keepdims) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, true, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
+  fn("amin", (a: any, axis: any = null, keepdims: any = false, initial: any = null, first: any = false, model: any = true, src: any = null, mask: any = null) => isO(a) ? objFold(objPick(false), "minimum", a, opt(axis), !!keepdims) : minmax(loopArray(asarray(a)), opt(axis), !!keepdims, false, opt(initial), !!first, !!model, opt(src) && asarray(src), opt(mask) && asarray(mask)));
   fn("argmax", (a: any, axis: any = null) => isO(a) ? objArgPick(a, opt(axis), true) : argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), true));
   fn("argmin", (a: any, axis: any = null) => isO(a) ? objArgPick(a, opt(axis), false) : argminmax(isS(a) ? N(a) : loopArray(asarray(a)), opt(axis), false));
   // (all's or any's answer for a whole real C-contiguous array: the first element that decides it ends the search)
@@ -13773,12 +13883,20 @@ newBuiltinModule("_numpy", (m) => {
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 0, (p, v) => +(p !== 0 || v !== 0)), axis, !!keepdims);
   });
   fn("cumsum", (a: any, axis: any = null, dtype: any = null) => {
-    ({ a, dtype } = reduced(a, opt(dtype)));
-    return isO(a) ? objAccumulate(a, opt(axis), (u, v) => objOp(u, v, "add")) : cumulative(loopArray(asarray(a)), opt(axis), false, dtype);
+    dtype = opt(dtype);
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objAccumulate(a, opt(axis), (u, v) => objOp(u, v, "add"));
+    }
+    return cumulative(loopArray(asarray(a)), opt(axis), false, dtype);
   });
   fn("cumprod", (a: any, axis: any = null, dtype: any = null) => {
-    ({ a, dtype } = reduced(a, opt(dtype)));
-    return isO(a) ? objAccumulate(a, opt(axis), (u, v) => objOp(u, v, "mul")) : cumulative(loopArray(asarray(a)), opt(axis), true, dtype);
+    dtype = opt(dtype);
+    if (isO(a) || (dtype !== null && objSpec(dtype))) {
+      ({ a, dtype } = reduced(a, dtype));
+      if (isO(a)) return objAccumulate(a, opt(axis), (u, v) => objOp(u, v, "mul"));
+    }
+    return cumulative(loopArray(asarray(a)), opt(axis), true, dtype);
   });
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
@@ -13883,6 +14001,10 @@ newBuiltinModule("_numpy", (m) => {
   fn("imatmul", (a: any, o: any, check: any = null) => imatmul(a, o, check));
   fn("matmul", (a: any, b: any, c: any = false, d: any = null) => {
     const k = d === null ? "" : String(d);
+    if ((c || k === "dot") && a?.shape?.length && b?.shape?.length) {
+      const i = a.shape.length - 1, j = Math.max(b.shape.length - 2, 0), n = a.shape[i], m = b.shape[j];
+      if (n !== m) raise(T.ValueError, `shapes ${shapeStr(a.shape)} and ${shapeStr(b.shape)} not aligned: ${n} (dim ${i}) != ${m} (dim ${j})`);
+    }
     if (isO(a) || isO(b)) return objMatmul(a, b);
     return matmul(a, b, !c, k === "dot" ? "dot" : c || k === "plain" ? "none" : "matmul");
   });
