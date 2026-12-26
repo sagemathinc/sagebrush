@@ -53,9 +53,7 @@ def _numeric_op(op, a, b):
         if other == "n0/1;":
             return "n1/1;"
     if other.startswith("z"):
-        if value.parent() is AA:
-            raise TypeError("Use QQbar to combine a real algebraic number with I.")
-        number = QQbar(Expression(other))
+        value, number = QQbar(value), QQbar(Expression(other))
     else:
         number = _py_number(other)
     return _atom_s(_apply(symbol, value, number, reverse))
@@ -242,6 +240,11 @@ def _rational_powers(s):
 def _algebraic_call(op, args):
     if op in ("degree", "coefficients", "coefficient", "expand", "diff"):
         args = (_rational_powers(args[0]), *args[1:])
+    if op in ("str", "enclose_ball", "n") and _atom(args[0]) is None:
+        # (a rational constant prints and is evaluated as the exact number: x, not 1*x)
+        args = (_function_argument(args[0]), *args[1:])
+        if not isinstance(args[0], _AlgebraicWire):
+            return _engine(op, *args)
     if op == "str":
         return [_atom_text(args[0])]
     if op == "operator" and _atom(args[0]) is not None:
@@ -252,6 +255,8 @@ def _algebraic_call(op, args):
         r = _numeric_op(op, *args)
         if r is not None:
             return [r]
+        if op == "div" and _atom(args[1]) is not None and not _atom(args[1]):
+            raise ZeroDivisionError("Symbolic division by zero")
     if op == "neg" and _atom(args[0]) is not None:
         return [_atom_s(-_atom(args[0]))]
     if op == "fun" and args[0] == "abs" and _atom(args[1]) is not None:
