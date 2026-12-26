@@ -205,13 +205,14 @@ export function planShards(plan, k, { engineTogether = true, units = false, engi
   //  capped, so a guard on the shards' weights sees the growth in review)
   // (an own number only: a job may be named "constructor"; the long tier's plan (masterPlan's long) against the long
   //  tier's timeouts, timeout_minutes_long, so a job the long tier gives a longer timeout isn't a raise there)
-  // (but a raise to at most ROOM times the job's slowest green run (durations' slowest) is room for a slow machine: the
+  // (but a raise to at most ROOM times the job's slowest green run (durations' slowest_seconds) is room for a slow machine: the
   //  job takes no longer, so its median stands.  A job with no slowest run recorded has no such room, and one with no
   //  median weighs its timeout, below, so a new slow job is never weighed as a fast one)
   const rec = plan.long === true ? durations?.timeout_minutes_long : durations?.timeout_minutes;
   const was = (n) => (rec && Object.hasOwn(rec, n) && typeof rec[n] === "number" ? rec[n] : NaN);
-  const slowest = (n) => (durations?.slowest && Object.hasOwn(durations.slowest, n) && typeof durations.slowest[n] === "number" ? durations.slowest[n] : 0);
-  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name) && j.timeout_minutes > ROOM * slowest(j.name);
+  const slow = durations?.slowest_seconds;
+  const slowest = (n) => (slow && Object.hasOwn(slow, n) && typeof slow[n] === "number" ? slow[n] : 0);
+  const raised = (j) => Number.isFinite(was(j.name)) && j.timeout_minutes > was(j.name) && j.timeout_minutes * 60 > ROOM * slowest(j.name);
   const perRun = (j) => {
     const cap = Math.min(j.timeout_minutes, WEIGHT_CAP);
     if (!(Number.isFinite(med(j.name)) && med(j.name) >= 0)) return Math.min(estimated(j, { durations, estimates }) ?? cap, cap);
