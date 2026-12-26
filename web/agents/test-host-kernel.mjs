@@ -12,7 +12,7 @@ const locks = new Set();
 Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: { async request(name, _o, f) { if (locks.has(name)) return f(null); locks.add(name); try { return await f({ name }); } finally { locks.delete(name); } } } });
 globalThis.document ??= { body: { classList: { toggle() {} } } };
 globalThis.location ??= new URL("http://127.0.0.1/agents/"); // (what the page's modules touch as they load)
-const { HostKernelWorker, ranMark, sameSent, sameText, stopThere, takeBack } = await import("./page/host-kernel.ts");
+const { HostKernelWorker, ranMark, sameSent, sameText, STOPPED, stopsThere, stopThere, takeBack } = await import("./page/host-kernel.ts");
 const { WorkerKernel } = await import("../notebook/worker-kernel.js");
 const { ok, done } = check("host-kernel");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -281,5 +281,150 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   ok((await ends(q2)) === "none" && made === 1, "the kernel ends with only a completion waiting: it ends too, and no new kernel is started", made);
   ok((await ends(ask())) === "none" && made === 1 && k.pending.size === 0, "a completion asked of an ended kernel is answered at once", [made, k.pending.size]);
   k.worker?.terminate();
+}
+
+// Stop, as the notebook has it: two seconds from the host's answer, however late or cut off that is
+{
+  const sink = (over) => ({ start() {}, out() {}, display() {}, interact() {}, clear() {}, done: () => over.push("done"), stopped: () => over.push("restarted") });
+  /** A cell that runs on a host whose answers to a Stop are `answers`, one after another (the last for all after it). */
+  const running = async (...answers) => {
+    let stops = 0; const h = fakeHost({ "kernel.interrupt": () => answers[Math.min(stops++, answers.length - 1)]() }), over = [], said = [];
+    const k = new WorkerKernel({ createWorker: () => new HostKernelWorker({ place: h.place, path: PATH, status() {}, say() {}, ended() {}, cannot: async () => false, install: async () => false, cellOf: () => undefined }) });
+    stopsThere(k, () => (k.worker && !k.worker.dead ? k.worker : null), () => false, "box", (t) => said.push(t));
+    k.start(); await started(h);
+    const id = h.called("kernel.start")[0].id;
+    let n = 1; const tell = (m) => h.tell("kernel.msg", { id, n: n++, m });
+    tell({ ready: true, version: "1" });
+    k.execute("loop()", { mode: "python" }, sink(over)); await sleep(20);
+    const run = h.called("kernel.send").at(-1).m.id, t0 = performance.now(), at = (t) => sleep(Math.max(0, t0 + t - performance.now()));
+    k.interrupt();
+    return { h, k, over, said, at, stops: () => stops, ends: (which = run) => tell({ id: which, done: true, ms: 1 }), next: (over2) => { k.execute("after()", { mode: "python" }, sink(over2)); return run + 1; }, last: () => n - 1, since: () => Math.round(performance.now() - t0), close: () => k.worker?.terminate() };
+  };
+  const yes = (ms) => () => sleep(ms).then(() => ({ result: {} })), late = (ms) => () => sleep(ms).then(() => ({ timeout: true }));
+
+  await Promise.all([
+    (async () => {
+      const r = await running(yes(1600));
+      await r.at(2600); r.ends(); await r.at(4200);
+      ok(r.over.join() === "done" && r.h.called("kernel.start").length === 1 && !r.said.length, "Stop answered after 1.6 s, the cell over one second later: its interpreter stays", [r.over, r.said]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(yes(1600));
+      await until(() => r.over.length, 6000);
+      ok(r.over.join() === "restarted" && r.since() >= 3500 && r.since() < 4600, "…one that goes on is ended two seconds after the answer", [r.over, r.since()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(yes(3000));
+      await r.at(2500);
+      ok(!r.over.length && /hasn't answered yet/.test(r.said.join()), "Stop not answered yet: nothing is ended, and that's said", [r.over, r.said]);
+      await until(() => r.over.length, 6000);
+      ok(r.over.join() === "restarted" && r.since() >= 4900, "…two seconds after the answer it is", [r.over, r.since()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(late(1000), yes(0));
+      await until(() => r.over.length, 8000);
+      ok(r.over.join() === "restarted" && r.stops() === 2 && r.since() >= 3400, "a Stop whose answer doesn't come is said again, and counts from the answer to that", [r.over, r.stops(), r.since()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(late(1000));
+      await until(() => r.over.length, 8000);
+      ok(r.over.join() === "restarted" && r.stops() === 2 && r.since() >= 4400, "…answered neither time, by a host that's connected: the cell is ended all the same", [r.over, r.stops(), r.since()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(() => ({ error: { code: -32005, message: "it came too late, and wasn't done" } }), yes(0));
+      await r.at(1500); r.ends(); await r.at(3000);
+      ok(r.over.join() === "done" && r.stops() === 2, "a Stop the host refused as too late is said again", [r.over, r.stops()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(yes(400));
+      await r.at(500); r.h.set(false);
+      await r.at(3500);
+      ok(!r.over.length && /can't be reached now/.test(r.said.join()), "the connection gone after the answer: nothing is ended meanwhile, and that's said", [r.over, r.said]);
+      r.h.set(true);
+      await until(() => r.over.length, 1500);
+      ok(r.over.join() === "restarted" && r.stops() === 1, "…back, the cell still going on: ended then", [r.over, r.stops()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(yes(400));
+      await r.at(500); r.h.set(false);
+      await r.at(3000);
+      r.h.on["kernel.attach"] = (p) => { r.ends(); return { result: { id: p.id, n: r.last(), seq: 99 } }; };
+      r.h.set(true); await sleep(300);
+      ok(r.over.join() === "done" && r.h.called("kernel.start").length === 1, "…back, and the cell had stopped meanwhile: its interpreter stays", r.over);
+      r.close();
+    })(),
+    (async () => {
+      let go; const r = await running(() => new Promise((f) => (go = f)), yes(0));
+      await r.at(300); r.h.set(false); go({ closed: { code: 1006 } });
+      await r.at(2500); r.h.set(true);
+      await until(() => r.stops() === 2, 2000); const back = r.since();
+      await until(() => r.over.length, 4000);
+      ok(r.over.join() === "restarted" && r.stops() === 2 && r.since() - back >= 1900, "the connection gone before the answer: said again once it's back, and the two seconds are from there", [r.over, r.stops(), back, r.since()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(yes(1300)), over2 = [];
+      await r.at(600); const b = r.next(over2);
+      await r.at(1700); r.h.set(false);
+      await r.at(3600);
+      r.h.on["kernel.attach"] = (p) => { r.ends(); return { result: { id: p.id, n: r.last(), seq: 99 } }; };
+      r.h.set(true); await r.at(6300);
+      ok(r.over.join() === "done" && !over2.length && r.h.called("kernel.start").length === 1, "a cell queued after Stop, going on as the connection is back: its interpreter stays, the stopped one over", [r.over, over2]);
+      r.ends(b); await sleep(20);
+      ok(over2.join() === "done", "…and it ends by itself", over2);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(() => ({ error: { code: -32005, message: "it came too late, and wasn't done" } }), yes(0)), over2 = [];
+      await r.at(200); r.ends(); const b = r.next(over2);
+      await r.at(3000);
+      ok(r.over.join() === "done" && r.stops() === 1 && !over2.length, "a refused Stop whose cell ended before it's said again: not said, the next cell goes on", [r.over, r.stops(), over2]);
+      r.ends(b); r.close();
+    })(),
+    (async () => {
+      const r = await running(() => ({ error: { code: -32005, message: "it came too late, and wasn't done" } }), yes(1100));
+      await r.at(100); r.h.set(false); await r.at(300); r.h.set(true);
+      await r.at(1300);
+      ok(r.stops() === 2, "a refused Stop, the connection gone and back at once: said once more, not twice", r.stops());
+      r.ends(); await r.at(3500);
+      ok(r.over.join() === "done" && r.stops() === 2, "…and the cell that stopped then keeps its interpreter", [r.over, r.stops()]);
+      r.close();
+    })(),
+    (async () => {
+      const r = await running(yes(1400), yes(5200)), over2 = [];
+      await r.at(600); r.next(over2);
+      await r.at(1000); r.k.interrupt();
+      await until(() => r.over.length, 8000);
+      ok(r.over.join() === "restarted" && over2.join() === "restarted" && r.since() >= 3300 && r.since() < 4400, "Stop pressed twice: the first one's answer counts for the first", [r.over, over2, r.since()]);
+      r.close();
+    })(),
+    // (Stop as the notebook is taken back, before the cell is there again that the run is of)
+    (async () => {
+      const h = fakeHost({ "kernel.attach": (p) => ({ result: { id: p.id, n: 5, seq: 9, runs: [3] } }) }), over = [];
+      store.set("sb-host-kernels-v1", JSON.stringify({ [`${h.place.id}\0${PATH}`]: { kernels: [{ id: "nbback", next: 3, runs: [{ id: 3, cell: "c", from: 1 }] }] } }));
+      const took = await takeBack(h.place, PATH); let first = took;
+      const k = new WorkerKernel({ createWorker: () => { const w = new HostKernelWorker({ place: h.place, path: PATH, ...(first ? { took: first } : {}), status() {}, say() {}, ended() {}, cannot: async () => false, install: async () => false, cellOf: () => "c" }); first = null; return w; } });
+      stopsThere(k, () => (k.worker && !k.worker.dead ? k.worker : null), () => !k.pending.size, "box", () => {});
+      k.start(); await until(() => k.worker.reachable, 3000);
+      const t0 = performance.now();
+      k.interrupt(); await sleep(800);
+      k.execute("loop()", { mode: "python", cell: "c" }, sink(over));
+      await until(() => over.length, 6000);
+      const ms = performance.now() - t0;
+      ok(over.join() === "restarted" && h.called("kernel.interrupt").length === 1 && h.called("kernel.interrupt")[0].upTo === 3 && ms >= 1900 && ms < 3200, "Stop before the page before's cell is back: one that goes on is ended two seconds after the answer too", [over, h.called("kernel.interrupt"), ms]);
+      k.worker?.terminate();
+    })(),
+  ]);
+}
+{
+  const { readFileSync } = await import("node:fs");
+  ok(readFileSync(new URL("../notebook/worker-kernel.js", import.meta.url), "utf8").includes(`const STOPPED = ${JSON.stringify(STOPPED)};`), "what a run that didn't stop is told: the kernel's own words");
 }
 done();
