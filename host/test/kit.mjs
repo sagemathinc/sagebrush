@@ -1,6 +1,7 @@
 // The host's test kit: what every host suite needs, in one place (the landing plan's P0).
 //   - check(): a suite's reporter. ok(cond, what, detail) prints "ok" or "FAIL" per row; done() prints the count and
-//     exits 1 if any row failed.
+//     exits 1 if any row failed. part() runs a section of a suite beside its others, in a process of its own; once()
+//     makes what they share.
 //   - tempHome(): a fresh HOME for one suite (never the real one), removed at exit unless KEEP=1.
 //   - freePort(): a port nothing listens on, from the OS.
 //   - spawnTracked(): a child process in a process group of its own, which the kit kills (by its id) at exit, even
@@ -10,25 +11,93 @@
 // Later slices add: a host started from source in a temp HOME, the stub agents (Claude, Codex), a fake gh and a fake
 // model API, and the page through web/test-port.mjs and a headless browser.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export function check(name) {
-  let n = 0, failed = 0;
+export function check(name, { atOnce = 8 } = {}) {
+  let n = 0, failed = 0, quiet = PART !== null;
   const ok = (cond, what, detail) => {
+    if (quiet && cond) return true; // (outside its part, in a part's process: the suite's own process says it)
     n++;
     if (!cond) failed++;
     console.log(`${cond ? "ok  " : "FAIL"} ${what}${!cond && detail !== undefined ? `  ${JSON.stringify(detail)?.slice(0, 400)}` : ""}`);
     return !!cond;
   };
-  const done = () => {
-    console.log(failed ? `${name}: ${failed} of ${n} FAILED` : `${name}: all ${n} passed`);
+  const names = new Set(), all = [];
+  let running = 0;
+  const waiting = [];
+  const run = (part, k) => new Promise((resolve) => {
+    const file = join(shareDir(), `part-${k}.json`), t0 = Date.now(), out = [];
+    // (a process group of its own, as spawnTracked's; asked to end, it ends what it started itself)
+    const p = spawn(process.execPath, [process.argv[1]], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, SB_SUITE_PART: JSON.stringify({ part, file, shared }) } });
+    if (p.pid) partGroups.add(p.pid);
+    p.stdout.on("data", (d) => out.push(d)); p.stderr.on("data", (d) => out.push(d));
+    let over = false;
+    const end = (how) => {
+      if (over) return;
+      over = true;
+      if (p.pid) { partGroups.delete(p.pid); try { process.kill(-p.pid, "SIGKILL"); } catch {} }
+      let r = null; try { r = JSON.parse(readFileSync(file, "utf8")); } catch {}
+      if (r && r.part !== part) throw new Error(`"${part}" was given the result of "${r.part}"`);
+      const text = Buffer.concat(out).toString();
+      process.stdout.write(`---- ${part} (${((Date.now() - t0) / 1000).toFixed(1)} s)\n${text}${text && !text.endsWith("\n") ? "\n" : ""}`);
+      if (r) { n += r.n; failed += r.failed; }
+      // (a part that ended before its end, or did nothing, is a failure, whatever it said)
+      if (!r || !r.n || (how !== 0) !== (r.failed > 0)) ok(false, `the part "${part}" didn't run to its end (${how})`);
+      resolve(r?.value);
+    };
+    p.on("error", (e) => end(e.message));
+    p.on("close", (code, signal) => end(signal ?? code));
+  });
+  const next = () => { while (running < atOnce && waiting.length) { running++; waiting.shift()().finally(() => { running--; next(); }); } };
+  /** An independent section of a suite, in a process of its own (its own home folder, environment and limits), beside the
+   *  suite's other parts. `await part(...)`: in that process, the section, to its end; in the suite's own, it's only
+   *  begun: `(await part(...)).value` is a promise of what it returned (as JSON). What's outside the parts runs in every
+   *  one of these processes: definitions and quick set-up only. */
+  const part = async (what, fn) => {
+    if (names.has(what)) throw new Error(`two parts named "${what}"`);
+    names.add(what);
+    if (PART === null) {
+      const k = names.size, value = new Promise((resolve) => waiting.push(() => run(what, k).then(resolve)));
+      all.push(value);
+      next();
+      return { value };
+    }
+    if (PART.part !== what) return { value: undefined };
+    quiet = false;
+    let value;
+    try { value = await fn(); } catch (e) { ok(false, `${what}: threw`, e?.stack ?? String(e)); }
+    writeFileSync(PART.file, JSON.stringify({ part: what, n, failed, value }));
     cleanup();
     process.exit(failed ? 1 : 0);
   };
-  return { ok, done };
+  const done = () => {
+    if (PART !== null) { console.log(`FAIL no part named "${PART.part}" was reached`); process.exit(1); }
+    const say = () => {
+      console.log(failed ? `${name}: ${failed} of ${n} FAILED` : `${name}: all ${n} passed`);
+      cleanup();
+      process.exit(failed ? 1 : 0);
+    };
+    if (!all.length) say();
+    return Promise.all(all).then(say);
+  };
+  return { ok, done, part };
+}
+
+// (which part this process is, if any: not for what it starts to see)
+const PART = process.env.SB_SUITE_PART ? JSON.parse(process.env.SB_SUITE_PART) : null;
+delete process.env.SB_SUITE_PART;
+const shared = PART?.shared ?? {}, partGroups = new Set();
+let share = null;
+const shareDir = () => (share ??= tempHome("sbparts-"));
+/** What every part needs and takes long to make (a build): made once, by the suite's own process, before its parts;
+ *  they have what `fn` returned (as JSON). */
+export async function once(name, fn) {
+  if (PART === null) shared[name] = await fn();
+  else if (!(name in shared)) throw new Error(`"${name}" was to be made before the parts`);
+  return shared[name];
 }
 
 const homes = [];
@@ -71,6 +140,7 @@ export function cleanup() {
   cleaned = true;
   // (every group, by its id, never by a name pattern; ESRCH: that group is already gone)
   for (const pgid of groups) { try { process.kill(-pgid, "SIGKILL"); } catch {} }
+  for (const pgid of partGroups) { try { process.kill(-pgid, "SIGTERM"); } catch {} }
   if (process.env.KEEP !== "1") for (const d of homes) rmSync(d, { recursive: true, force: true });
 }
 process.on("exit", cleanup);
