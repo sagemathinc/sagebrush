@@ -131,7 +131,7 @@ try {
     const shown = async (n) => { await a.ev(`(${NAME(n)}.click(), true)`); await a.until(`${HEAD}?.querySelector(".place-name").textContent === ${J(n)}`, 20000); return a.ev(`${HEAD}.querySelector(".place-where").textContent.trim()`); };
     const on = await shown("early.ipynb"), chip = await a.ev(`document.querySelector("#chip80 .chip-place").textContent`);
     // (run, so that it's the same one that goes on under its new name)
-    await a.ev(`(() => { const t = [...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7"); t.focus(); return true; })()`);
+    await a.until(`(() => { const t = [...document.querySelectorAll("#artifacts .cell textarea")].find((x) => x.value === "6 * 7"); t?.focus(); return !!t; })()`, 20000);
     for (const type of ["keyDown", "keyUp"]) await a.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
     await a.until(`[...document.querySelectorAll("#artifacts .cell")].some((c) => /\\b42\\b/.test(c.innerText))`, 60000);
     await a.ev(`(() => { const r = ${NAME("early.ipynb")}; r.focus(); r.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true })); return true; })()`);
