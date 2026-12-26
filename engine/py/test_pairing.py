@@ -1048,21 +1048,15 @@ def test_concurrent_first_calls_one_link():
         PM.Pairing = real
 
 # Test files that run after this one, from its end, because CI's engine-cpython job runs a fixed list of test files.
-# The remote runner's tests (design remote-v1, build step (a)): this is the pairing's successor.
-# (A ci.yml line of their own is the cleanup: a review evidence folder.)
-REMOTE_TESTS = (
-    "test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
-    "test_remote_gateway.py", "test_remote_pair.py", "test_remote_enroll.py", "test_remote_relay_fd.py", "test_remote_fd.py",
-    "test_remote_relay.py", "test_remote_agent.py", "test_remote_agent_page.py", "test_remote_terminal.py",
-    "test_remote_engine_page.py", "test_remote_admission.py", "test_remote_agent_runtime.py", "test_remote_runtime.py")
+# The tests of the command and of the kernel on a host of the older fleet page (sagebrush/remote/): this is the
+# pairing's successor.  (A ci.yml line of their own is the cleanup: a review evidence folder.)
+REMOTE_TESTS = ("test_cli.py", "test_remote_es256.py", "test_remote_dpop.py", "test_remote_mangle.py", "test_remote_child.py",
+                "test_remote_gateway.py", "test_remote_fd.py")
 # Tests of other parts of the package, each in a process of its own: they load the Sage layer, and the two interrupt
 # tests end with sys.exit, which would end this file too.  (19 s together.)
 OTHER_TESTS = ("test_farey.py", "test_ffmat_packed_threads.py", "test_interrupt.py", "test_mp_interrupt.py", "test_sigma.py")
-# Test files that nothing runs, each with the reason.
-NOT_RUN = {
-    "test_remote_jupyter_child.py": "goes away with sagebrush remote --jupyter",
-    "test_remote_terminal_output.py": "goes away with the terminals of sagebrush remote",
-}
+# Test files that nothing runs, each with the reason ("test_x.py": "why").
+NOT_RUN = {}
 
 
 def test_every_test_file_is_run():

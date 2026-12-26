@@ -2,8 +2,7 @@
 // The permission digest's canonical JSON, the page's copy (agent-canon.ts), against the agent's own fixtures
 // (agent-canon-fixtures.json: sagebrush-agent 0.4.0's test/canon-fixtures.json, its sha named there): every case's
 // verdict, its canonical text, and the digest of a card holding it. Lone surrogates are accepted and escaped, as the
-// agent does; a non-finite number, 33 levels and over 16 KiB are refused. The same inputs through the vendored agent's
-// own permissionDigest are compared in engine/py/test_remote_agent_page.py (the shared vector).
+// agent does; a non-finite number, 33 levels and over 16 KiB are refused.
 //   bun web/workspace/test-agent-canon.mjs
 import { readFileSync } from "node:fs";
 import { canon, permissionText, permissionDigest, CANON_MAX, CANON_DEPTH, DIGEST_DOMAIN } from "./agent-canon.ts";
