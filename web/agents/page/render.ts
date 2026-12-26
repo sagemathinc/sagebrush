@@ -15,6 +15,7 @@ import { chatHeld } from "./first-paint";
 import { renderHeader } from "./header";
 import { fileOpened, hooks } from "./hooks";
 import { renderArtifacts } from "./pane";
+import { atEnd, keepPlace, letGo, watchSize } from "./read-place";
 import { answer } from "./send";
 import { agentName, current, isRunning, queues, session } from "./session";
 import { renderSidebar } from "./sidebar";
@@ -40,7 +41,8 @@ export function schedule() {
 
 let mathModule: Promise<MathModule> | null = null;
 /** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
+export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
@@ -49,6 +51,8 @@ export function typeset(el: Element, thread?: Thread) {
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
+  // (at once if it's there: what's below has its place then)
+  if (mathHere) return void mathHere.typeset(el);
   loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 
@@ -105,7 +109,12 @@ export function renderAll() {
 
 // What's in the DOM, by entry, so a streaming turn re-renders alone.
 const rendered = new Map<string, { node: HTMLElement; key: string }>();
-let renderedThread = "";
+let renderedThread = "", renderedPart = false;
+/** The nodes of the chat drawn, by entry (its order is the chat's only by their place in the page), and which chat that is. */
+export const renderedEntries = (): Map<string, HTMLElement> => new Map([...rendered].map(([k, r]) => [k, r.node] as const).sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)));
+export const drawnChat = () => renderedThread;
+/** Whether what's drawn of it is a part of the chat, far back (page/host-past.ts), in place of its live end. */
+export const drawnPart = () => renderedPart;
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
@@ -122,6 +131,10 @@ export function renderThread() {
   const thread = drawnThread(), instead = thread !== current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
+  // (another chat, or a part of this one in place of its live end, or that end again: each has its own place)
+  if (renderedThread !== thread.id || renderedPart !== instead) keepPlace();
+  if (renderedPart !== instead) letGo();
+  renderedPart = instead;
   if (renderedThread !== thread.id) {
     for (const r of rendered.values()) r.node.remove();
     rendered.clear();
@@ -150,7 +163,7 @@ export function renderThread() {
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
     //  one never redraws it)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
@@ -169,7 +182,7 @@ export function renderThread() {
     //  turn) can't be relied on to be where the chat puts it)
     const after: Element = prev ?? $("#empty");
     if (after.nextElementSibling !== r.node) after.after(r.node);
-    if (made) typeset(r.node, thread);
+    if (made) { typeset(r.node, thread); watchSize(r.node); }
     prev = r.node;
   }
   let gone = false;
@@ -244,6 +257,7 @@ export function mountToEnd() {
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
+  if (force) atEnd();
 }
 
 /** What the person can do with a message of the chat shown that the page won't send by itself. */
@@ -270,6 +284,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
     md: (s: string) => md(s), said,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
+    ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)

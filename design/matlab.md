@@ -347,7 +347,8 @@ ones, but not `KeyboardInterrupt` (Ctrl-C) or `SystemExit`.
     which takes the class of the value;
   - concatenation takes the leftmost integer class, then char, then single;
   - `sum` and `prod` of integers are double unless `'native'` is given (as
-    MATLAB's documentation says).
+    MATLAB's documentation says). In the integer class (`'native'`, `cumsum`,
+    `cumprod`) every step saturates: `sum(int8([100 100 -100]), 'native')` is 27.
 - **`colon`** computes `a:d:b` with the second half of the elements
   counted back from the end point, consistent with MATLAB's observed
   output (`0:0.1:0.5` holds exactly 0.3); its tolerance and middle element
@@ -1012,6 +1013,10 @@ and `str2func` of an anonymous function's text is not supported.
 
 What is not implemented is refused with an error, never answered with
 something plausible. Examples:
+- values outside the domain a function's page gives: complex `X` or `N` in
+  `nthroot`, complex, NaN or `Inf` `N` in `primes` (`-Inf` gives an empty
+  row), all but whole numbers in `gcd` and all but positive ones in `lcm`;
+- complex `'Endpoints'` values of `movmax`, `movmin` and `movmedian`;
 - `linsolve` options other than TRANSA, LT, UT and RECT, and UHESS, SYM or
   POSDEF for a matrix without that property;
 - `funm` of a defective matrix except by exp, cos, sin, cosh, sinh, log and
@@ -1062,7 +1067,8 @@ The rest:
   -0.5772. These functions, `erfcx`, `erfinv`, `erfcinv`, `expint`,
   `gammainc`, `besselj`, `bessely`, `ellipke`, `ellipj` and `legendre` are thin wrappers
   (lib/_matlab_special.py) over the shared numerics in lib/_special.py
-  (design/special.md). `ellipke` and `ellipj` refuse M outside [0, 1], as
+  (design/special.md), except `erfinv` and `erfcinv`, which have rational approximations of
+  their own there, fast on arrays. `ellipke` and `ellipj` refuse M outside [0, 1], as
   their pages require (Octave answers), and accept `tol` but always
   compute to full accuracy; `ellipj` also refuses an infinite U, where
   Octave gives NaN;

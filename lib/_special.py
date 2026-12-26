@@ -4027,7 +4027,8 @@ def legendre_all(n, x, normalization="unnorm"):
         raise NotCovered("legendre_all: Sagebrush covers real x in [-1, 1]")
     n = int(n)
     res = []
-    near = n * n * (1 - abs(x)) / 2 <= 1
+    # (P_1 = x itself: the series in 1 - |x| would lose a small x)
+    near = n != 1 and n * n * (1 - abs(x)) / 2 <= 1
     col = _legendre_column_near_1(n, x) if near else _legendre_column(n, x)
     for m, (y, E) in enumerate(col):
         if normalization == "unnorm" or y == 0:
@@ -4067,7 +4068,7 @@ def _assoc_legendre_p1(n, m, x):
     if isinstance(x, complex) or not -1 <= x <= 1:
         raise NotCovered("assoc_legendre_p: Sagebrush covers real x in [-1, 1]")
     k = -m
-    col = _legendre_column_near_1(n, x) if n * n * (1 - abs(x)) / 2 <= 1 else _legendre_column(n, x)
+    col = _legendre_column_near_1(n, x) if n != 1 and n * n * (1 - abs(x)) / 2 <= 1 else _legendre_column(n, x)
     y, E = col[k]
     # (DLMF 14.9.3: P_n^(-k) = (-1)^k (n-k)!/(n+k)! P_n^k, from the
     # column's y 2^E and the exact integer ratio, rounded once, so that

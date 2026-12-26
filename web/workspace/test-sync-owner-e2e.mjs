@@ -1,13 +1,14 @@
 // ci: web-sync.5 order=21 chrome
-// The sync owner's start, end to end or not (web/workspace/sync-owner.ts with sync-e2e.ts; plan notes
+// The sync owner's start, never without the account's keys (web/workspace/sync-owner.ts with sync-e2e.ts; plan notes
 // m1-page-keys-plan M1d), in headless Chromium with a real Workspace in IndexedDB, sync on here and the session the
 // namespace's account (through the owner's fetch):
-//   - the E2E routes off (404, asked through the owner's own fetch and origin): a plain client, as before;
+//   - the E2E routes off (404, asked through the owner's own fetch and origin): no client, sync not available here;
+//   - an empty chain: no client, and that sync is to be set up; startSync itself makes no client without keys;
 //   - a chain and no device here (the real chunk path: sagebrush-e2e.js fetched, its DeviceKeys.load giving none): no
 //     client, and the reason shown, never plain;
 //   - as shipped, a chain and a device is a sealed client, with the device's keys and the whole kit;
 //   - this browser's E2E state for the account (a device record): the server answering 404 or an empty chain gets no
-//     client, never a plain one (a downgrade refused);
+//     client either, with the reason (a downgrade refused);
 //   - a refused chain (forked): no client, the reason, and no try again; an unreadable one: no client, tried again;
 //   - a decision that hangs: given up after the owner's wait, no client, tried again.
 //   CHROME=google-chrome node web/workspace/test-sync-owner-e2e.mjs
@@ -28,9 +29,11 @@ const J = JSON.stringify;
 const dir = mkdtempSync(join(tmpdir(), "sb-owner-e2e-"));
 const entry = join(dir, "entry.ts");
 writeFileSync(entry, [
+  `export { SyncClient } from ${J(join(here, "sync-client.ts"))};`,
   `export { SyncOwner, startSync } from ${J(join(here, "sync-owner.ts"))};`,
   `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
   `export { Workspace } from ${J(join(here, "api.ts"))};`,
+  `export { PROTO } from ${J(join(here, "sync-old.ts"))};`,
   `export * as S from ${J(join(here, "sync-e2e.ts"))};`,
   `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
   `export { pageDocKeys } from ${J(join(here, "doc-keys.ts"))};`,
@@ -68,7 +71,7 @@ let n = 0;
 window.owned = async (opts = {}) => {
   const w = await Workspace.open({ name: "oe-" + ++n, mainName: "oem-" + n });
   const ns = (await accountHash(${J(ACCOUNT)})) + ":main";
-  await new Promise((res, rej) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put({ ns }, "sync:current"); tx.objectStore("meta").put(1, "sync:epoch"); tx.objectStore("meta").put(2, "sync:proto"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  await new Promise((res, rej) => { const tx = w.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put({ ns }, "sync:current"); tx.objectStore("meta").put(1, "sync:epoch"); tx.objectStore("meta").put(PROTO, "sync:proto"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
   const o = SyncOwner.of(w, { origin: location.origin, fetch: fetchFake, clock, ...opts });
   window.o = o;
   o.start();
@@ -106,14 +109,26 @@ try {
     await P.until(`window.ready === true`, 10000);
   };
   await load();
-  const S = await P.ev(`({ NO_DEVICE: S.NO_DEVICE, FORKED: S.FORKED, UNREADABLE: S.UNREADABLE, DOWNGRADED: S.DOWNGRADED, WRONG_ACCOUNT: S.WRONG_ACCOUNT, CONTENTS_PENDING: S.CONTENTS_PENDING })`);
+  const S = await P.ev(`({ NO_DEVICE: S.NO_DEVICE, FORKED: S.FORKED, UNREADABLE: S.UNREADABLE, DOWNGRADED: S.DOWNGRADED, WRONG_ACCOUNT: S.WRONG_ACCOUNT, CONTENTS_PENDING: S.CONTENTS_PENDING, NOT_HERE: S.NOT_HERE, SETUP_NEEDED: S.SETUP_NEEDED })`);
 
-  // ---- the routes off: plain, asked through the owner's fetch and origin; the chunk never fetched
+  // ---- the routes off: no client, asked through the owner's fetch and origin; the chunk never fetched
+  // (what waits is the limit of one question beside it, whether the site syncs anybody's files at all: no next try)
   {
     const r = await P.ev(`(async () => { const s = await owned(); return { ...s, asked: asked.filter((u) => u.includes("/e2e/")), loads: window.chunkLoads ?? 0, store: (await indexedDB.databases()).some((d) => d.name === "sagebrush-e2e-v1") }; })()`);
-    ok(r.client && r.e2e === null && J(r.asked) === J([ORIGIN + "/api/sync/v1/e2e/chain?from=0"]) && r.loads === 0,
-      "the E2E routes off (404, read through the owner's fetch at its origin): a plain client, as before, and the E2E chunk not fetched", r);
+    ok(!r.client && r.own.state === "off" && r.own.reason === S.NOT_HERE && r.retries === 0 && J(r.waiting) === J([15000]) && J(r.asked) === J([ORIGIN + "/api/sync/v1/e2e/chain?from=0"]) && r.loads === 0,
+      "the E2E routes off (404, read through the owner's fetch at its origin): no client, sync isn't available on this site, and the E2E chunk not fetched", r);
     ok(r.store === false, "and checking this browser's E2E state made no E2E store (a browser with none keeps none)", r);
+  }
+
+  // ---- no chain yet: no client, sync to be set up; and no client is made without keys, whoever asks
+  {
+    await load();
+    const r = await P.ev(`(async () => { chain = { status: 200, body: { entries: [] } }; const s = await owned(); const other = asked.filter((u) => !u.endsWith("/api/share/me") && !u.endsWith("/api/sync/v1/e2e/chain?from=0")); let threw = null; try { startSync(o.w, { origin: location.origin, fetch: fetchFake }); } catch (e) { threw = e.message; } return { ...s, other, threw, loads: window.chunkLoads ?? 0 }; })()`);
+    ok(!r.client && r.own.state === "off" && r.own.reason === S.SETUP_NEEDED && r.waiting.length === 0 && r.other.length === 0 && r.loads === 0, "an empty chain, no keys here: no client, sync to be set up, nothing else asked of the server", r);
+    ok(/without the account's keys/.test(r.threw ?? ""), "startSync refuses to make a client without keys", r.threw);
+    // (what isn't there: a client all the same, sending files as they are, as this test's own hook makes one)
+    const c = await P.ev(`(async () => { S.SYNC_E2E_HOOK.client = (w, opts) => { window.made = (window.made ?? 0) + 1; return new SyncClient(w, opts); }; const s = await owned(); delete S.SYNC_E2E_HOOK.client; return { client: s.client, e2e: s.e2e, made: window.made }; })()`);
+    ok(c.client && c.e2e === null && c.made === 1, "(the control: a client without keys, made by the tests' hook alone, is seen by this check)", c);
   }
 
   // ---- a chain and no device here, through the real chunk path: no client, the reason, no try again
@@ -135,10 +150,10 @@ try {
 
   // ---- this browser's E2E state for the account (a device record, as genesis leaves it): the server now saying there's
   // no chain (404, or empty) gets no client and the reason, never a plain one, and nothing past the checks is asked
-  for (const [what, c] of [["404", "{ status: 404, body: {} }"], ["an empty chain", "{ status: 200, body: { entries: [] } }"]]) {
+  for (const [what, c, reason] of [["404", "{ status: 404, body: {} }", S.DOWNGRADED], ["an empty chain", "{ status: 200, body: { entries: [] } }", S.DOWNGRADED]]) {
     await load();
     const r = await P.ev(`(async () => { await seedDevice(); chain = ${c}; const s = await owned(); return { ...s, other: asked.filter((u) => !u.endsWith("/api/share/me") && !u.endsWith("/api/sync/v1/e2e/chain?from=0")) }; })()`);
-    ok(!r.client && r.own.reason === S.DOWNGRADED && r.waiting.length === 0 && r.other.length === 0,
+    ok(!r.client && r.own.reason === reason && r.waiting.length === 0 && r.other.length === 0,
       `this browser's device for the account, and the server answering ${what}: no client (never plain), the reason, no try again, and nothing else asked`, r);
   }
 
@@ -158,7 +173,7 @@ try {
     const f = await P.ev(`owned({ e2eStart: async () => ({ kind: "blocked", reason: S.FORKED, retry: false }) })`);
     ok(!f.client && f.own.reason === S.FORKED && f.waiting.length === 0, "a refused chain (forked): no client, the reason shown, and no try again", f);
     await load();
-    const u = await P.ev(`(async () => { let calls = 0; const s = await owned({ e2eStart: async () => (++calls === 1 ? { kind: "blocked", reason: S.UNREADABLE, retry: true } : { kind: "plain" }) }); const waits = s.waiting; fire(waits[0]); for (let i = 0; i < 100 && !o.client; i++) await new Promise((r) => setTimeout(r, 20)); await o.reconciling; return { first: s, waits, then: state(), calls }; })()`);
+    const u = await P.ev(`(async () => { let calls = 0; const s = await owned({ e2eStart: async () => (++calls === 1 ? { kind: "blocked", reason: S.UNREADABLE, retry: true } : { kind: "sealed", e2e: { keys: {}, kit: {} }, recoveryUnconfirmed: false }) }); const waits = s.waiting; fire(waits[0]); for (let i = 0; i < 100 && !o.client; i++) await new Promise((r) => setTimeout(r, 20)); await o.reconciling; return { first: s, waits, then: state(), calls }; })()`);
     ok(!u.first.client && u.first.own.reason === S.UNREADABLE && J(u.waits) === J(RETRY_AND_ASK) && u.then.client && u.calls === 2 && u.then.retries === 1,
       "keys that can't be checked: no client and the reason at once, though the site never says whether it syncs at all; then tried again after the owner's wait, and the client starts once they can be", u);
   }
@@ -179,13 +194,12 @@ try {
   }
 
   // ---- the page's document keys (doc-keys.ts pageDocKeys) come from the client the owner started, read once that
-  // start is decided: none for a plain start or a blocked one, and the sealed client's own keys for a sealed one, so a
+  // start is decided: none with no client, and the sealed client's own keys for a sealed one, so a
   // DocSync made then seals every patch; an end-to-end client never connects a DocSync made without keys
   {
     await load();
-    // (this browser's E2E state from the rows above gone first: with it, a 404 is a downgrade, not a plain start)
-    const plain = await P.ev(`(async () => { await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-e2e-v1"); q.onsuccess = q.onerror = q.onblocked = r; }); chain = { status: 404, body: {} }; const s = await owned(); const k = pageDocKeys(o); return { client: s.client, keys: o.e2eKeys(), dk: k === undefined, sealed: new DocSync({ keys: k }).sealed }; })()`);
-    ok(plain.client && plain.keys === null && plain.dk && plain.sealed === false, "a plain start: the owner has no keys, the page's document keys are none, and a DocSync made then sends patches as before", plain);
+    const none = await P.ev(`(async () => { await new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-e2e-v1"); q.onsuccess = q.onerror = q.onblocked = r; }); chain = { status: 404, body: {} }; const s = await owned(); const k = pageDocKeys(o); return { client: s.client, keys: o.e2eKeys(), dk: k === undefined, sealed: new DocSync({ keys: k }).sealed }; })()`);
+    ok(!none.client && none.keys === null && none.dk, "sync not available: no client, no keys, no document keys", none);
     await load();
     const blocked = await P.ev(`(async () => { const s = await owned({ e2eStart: async () => ({ kind: "blocked", reason: S.FORKED, retry: false }) }); return { client: s.client, keys: o.e2eKeys(), dk: pageDocKeys(o) === undefined }; })()`);
     ok(!blocked.client && blocked.keys === null && blocked.dk, "a blocked start: no client, no keys, no document keys", blocked);

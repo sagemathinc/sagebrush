@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReferenceServer, SESSION_COOKIE } from "../sync-protocol/reference-server.ts";
+import { chainRoutes, turnOn } from "./ref-chain.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.SITE ?? join(here, "..", "dist");
@@ -53,7 +54,7 @@ if (ssl.status !== 0) { console.log("FAIL openssl: " + ssl.stderr.slice(0, 300))
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 
 // ---- the server, and the front (a session's account socket refused while it is in `refused`)
-const ref = new ReferenceServer();
+const ref = new ReferenceServer(), chain = chainRoutes(ref);
 const refused = new Set(), sockets = new Set();
 const sessionOf = (req) => (req.headers.get("cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(SESSION_COOKIE + "="))?.slice(SESSION_COOKIE.length + 1) ?? null;
 front = Bun.serve({
@@ -69,7 +70,8 @@ front = Bun.serve({
       const h = new Headers();
       for (const k of ["cookie", "content-type", "content-length", "x-sync-account", "x-sync-generation", "x-sb-ct-sha256"]) { const v = req.headers.get(k); if (v) h.set(k, v); }
       const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
-      const r = await ref.fetch(new Request(ORIGIN + p + u.search, { method: req.method, headers: h, body }));
+      const q = new Request(ORIGIN + p + u.search, { method: req.method, headers: h, body });
+      const r = (await chain(q, s ? ACCOUNT : null)) ?? (await ref.fetch(q));
       const out = new Headers();
       for (const k of ["content-type", "cache-control", "retry-after", "location", "set-cookie", "content-length"]) { const v = r.headers.get(k); if (v !== null) out.set(k, v); }
       for (const [k, v] of r.headers) if (/^x-sync-/.test(k)) out.set(k, v);
@@ -158,21 +160,16 @@ async function bothWays(from, to, p, what) {
 try {
   const A = new Browser("A"), B = new Browser("B");
   await A.start(); await B.start();
-  for (const b of [A, B]) {
+  for (const [b, by] of [[A, null], [B, A]]) {
     check(await b.go(), `${b.name}: the notebook page opens as ${ORIGIN}`);
     const signed = await b.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account_id: ${J(ACCOUNT)} }) }).then((r) => r.status)`);
     await b.ev(`localStorage.setItem("sagebrush-files-sidebar", "1")`);
     check(signed === 204 && (await b.go()), `${b.name}: signed in (${signed}), reloaded`);
     b.session = (await b.send("Network.getCookies", { urls: [ORIGIN + "/"] })).cookies?.find((c) => c.name === SESSION_COOKIE)?.value ?? null;
     check(!!b.session, `${b.name}: holds the session cookie`);
-    // (Files, ⋯, Storage…, "Turn on sync…", the confirm accepted)
-    check(await b.until(`!!document.querySelector("#wssidebar .fh button[aria-label=More]")`, 10_000), `${b.name}: the Files sidebar is shown`);
-    await b.ev(`document.querySelector("#wssidebar .fh button[aria-label=More]").click()`);
-    await b.until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Storage…")`, 5000);
-    await b.ev(`[...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === "Storage…").click()`);
-    check(await b.until(`[...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Turn on sync…" && !x.disabled)`, 15_000), `${b.name}: the Storage panel offers "Turn on sync…"`);
-    await b.ev(`[...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Turn on sync…").click()`);
-    check(await b.until(`[...document.querySelectorAll("button")].some((x) => x.textContent.trim() === "Turn off sync here")`, 20_000), `${b.name}: sync is on`);
+    // (Files, ⋯, Storage…, "Turn on sync…": A makes the account's keys and saves the code, B is set up from A)
+    const how = await turnOn(b, by);
+    check(how === (by ? "added" : "first"), `${b.name}: sync is on (${how})`);
   }
   // ---- 1. after a reload
   for (const b of [A, B]) {
