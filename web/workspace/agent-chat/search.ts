@@ -5,7 +5,7 @@
 // thinking, cards and artifacts aren't.
 //
 // The Turns view (reader.ts) reuses it: filterTurns(thread, query) is the turns (and messages) that match, in order.
-import { codeLine, type Thread, type Turn, type UserEntry } from "./events";
+import { asText, codeLine, type Thread, type Turn, type UserEntry } from "./events";
 
 export interface SearchOptions {
   /** exact case (default: case doesn't matter) */
@@ -63,7 +63,7 @@ export interface SearchResult { hits: Hit[]; capped: boolean; total: number }
 export const toolLine = (t: { tool: string; name?: string; summary?: string }) => (t.tool === "terminal" ? t.summary ?? t.name ?? "" : `${t.name ?? t.tool} ${t.summary ?? ""}`);
 
 function userField(u: UserEntry, turn?: string): SearchField {
-  return { entry: u.id, kind: "user", part: -1, time: u.time, ...(turn ? { turn } : {}), field: "text", key: "", text: u.text };
+  return { entry: u.id, kind: "user", part: -1, time: u.time, ...(turn ? { turn } : {}), field: "text", key: "", text: asText(u.text) };
 }
 
 /** Every searchable text of the thread, in the order the chat shows them (a steer inside the turn it went into). */
@@ -85,14 +85,14 @@ function* turnFields(t: Turn, users: Map<string, UserEntry>): Generator<SearchFi
   const calls = new Set<string>();
   for (let i = 0; i < t.parts.length; i++) {
     const p = t.parts[i];
-    if (p.kind === "message") yield { ...base, part: i, field: "text", key: p.id, text: p.text };
+    if (p.kind === "message") yield { ...base, part: i, field: "text", key: p.id, text: asText(p.text) };
     else if (p.kind === "tool") {
       const c = Object.hasOwn(t.tools, p.call) ? t.tools[p.call] : undefined;
       if (!c || calls.has(p.call)) continue;
       calls.add(p.call);
-      yield { ...base, part: i, field: "summary", key: p.call, text: toolLine(c.tool === "run_python" && !c.summary?.trim() ? { ...c, summary: codeLine(c.input) } : c) };
+      yield { ...base, part: i, field: "summary", key: p.call, text: asText(toolLine(c.tool === "run_python" && !c.summary?.trim() ? { ...c, summary: codeLine(c.input) } : c)) };
       const body = c.diff ? `${c.diff.path}\n${c.diff.after}` : c.output;
-      if (body) yield { ...base, part: i, field: "body", key: p.call, text: body };
+      if (body) yield { ...base, part: i, field: "body", key: p.call, text: asText(body) };
     } else if (p.kind === "steer") {
       const u = users.get(p.id);
       if (u) yield userField(u, t.turn_id);

@@ -246,7 +246,18 @@ __all__ = [
     "factorial",
     "fibonacci",
     "catalan_number",
+    "BinaryTree",
+    "BinaryTrees",
+    "SetPartitions",
+    "OrderedSetPartitions",
     "IntegerListsLex",
+    "IntegerVectors",
+    "WeightedIntegerVectors",
+    "StandardTableaux",
+    "SymmetricFunctions",
+    "AlternatingSignMatrices",
+    "oeis",
+    "view",
     "attrcall",
     "Arrangements",
     "cartesian_product",
@@ -264,6 +275,7 @@ __all__ = [
     "Permutation",
     "Permutations",
     "Poset",
+    "Posets",
     "number_of_partitions",
     "stirling_number1",
     "stirling_number2",
@@ -7220,6 +7232,11 @@ def _sorted_dict_repr(d, seen=()):
         s = _sorted_dict_repr(x, seen)
         return repr(x) if s is None else s
     return "{" + ", ".join("%r: %s" % (k, value(d[k])) for k in keys) + "}"
+
+
+def view(obj, *args, **kwds):
+    """Viewing a LaTeX rendering requires an external viewer."""
+    raise NotImplementedError("view requires an external LaTeX installation and viewer")
 
 
 class _UnavailableInterface:
