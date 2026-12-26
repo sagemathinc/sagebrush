@@ -153,6 +153,10 @@
   .new-menu button:hover, .new-menu button:focus { background: rgba(0,0,0,.05); outline: none; }
   .new-menu button:disabled { color: var(--muted); cursor: default; background: transparent; }
   .new-menu button span { font-size: 12px; color: var(--muted); }
+  /* (a computer's: its name, how it is now beside it, and what can be done there) */
+  .new-menu button.on-host { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; } .new-menu .on-host b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .new-menu .on-host > span:last-child { grid-column: 1 / -1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .host-state { white-space: nowrap; } .new-menu .host-state { align-self: center; }
+  .host-state .conn { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; margin-right: 5px; border: 1px solid var(--muted); } .host-state .conn.on { border: 0; background: var(--ok); } .host-state .conn.wait { border: 0; background: #e5b567; }
   #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e5b567; border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
   /* (a host's own window, page/host-page.ts: every line one line high from the start, whatever comes to be in it; its top
      stays where it is when its details are opened) */
