@@ -36,7 +36,7 @@ try {
   };
 
   // ======================================================================== #1615: the draft, by chat
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?ui=old`);
   await P.draft("draft in chat one");
   // (reloaded at once: within the 300 ms the draft waits to be written, so it is the page's leaving that keeps it)
   await P.reload();
@@ -55,7 +55,7 @@ try {
   await P.ev(`(document.querySelector('#files-big').click(), true)`);
   for (const t = Date.now(); (await P.ev(`location.pathname`).catch(() => "")) !== "/" && Date.now() - t < 15000; ) await sleep(100);
   ok((await P.ev(`location.pathname`).catch(() => "")) === "/", "D3: Files… left the Agents page");
-  await P.navigate(`${site}/agents/`);
+  await P.navigate(`${site}/agents/?ui=old`);
   ok((await P.composer()) === "second draft", "D3: back from Files, the chat shown has its draft", await P.composer());
   await chat(1);
   ok((await P.composer()) === "draft in chat one", "D3: and the other chat has its own", await P.composer());
@@ -161,7 +161,7 @@ try {
   // ======================================================================== #1617: Saving… only while a change is saved
   // (from a page of no chats: the pairing link's dialog, as a first visit shows it)
   await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
-  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-box h2')].some((h) => h.textContent === 'Allow this agent?')`, 30000);

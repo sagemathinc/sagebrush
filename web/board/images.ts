@@ -28,6 +28,9 @@ export interface ImageInfo {
   src?: string;
 }
 
+export const ONLY_PICTURES = "Only PNG, JPEG, GIF, WebP and SVG pictures can be added.";
+/** said when the note, or the board, a picture was for has gone while it was read */
+export const PICTURE_GONE = "The picture wasn't added: the note or board it was for is gone.";
 /** The pictures a board takes: raster images, as a browser shows them in <img>. */
 export const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 /** How large a picture is kept: a larger one is scaled down on the way in. */

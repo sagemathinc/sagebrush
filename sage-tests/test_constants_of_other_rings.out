@@ -263,19 +263,19 @@ is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precis
 is_square Univariate Polynomial Ring in x over Real Field with 53 bits of precision -1 -> False
 Univariate Polynomial Ring in x over Finite Field of size 7 0 True True
 Univariate Polynomial Ring in x over Finite Field of size 7 2 True True
-Univariate Polynomial Ring in x over Finite Field of size 7 3 False True
+Univariate Polynomial Ring in x over Finite Field of size 7 3 False None
 Univariate Polynomial Ring in x over Finite Field of size 7 4 True True
 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 0 True True
 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 2 True True
-Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 3 False True
+Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 3 False None
 Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7 4 True True
 Multivariate Polynomial Ring in s, t over Finite Field of size 7 0 True True
 Multivariate Polynomial Ring in s, t over Finite Field of size 7 2 True True
-Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 False True
+Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 False None
 Multivariate Polynomial Ring in s, t over Finite Field of size 7 4 True True
 Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 0 True True
 Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 2 True True
-Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 False True
+Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 3 False None
 Fraction Field of Multivariate Polynomial Ring in s, t over Finite Field of size 7 4 True True
 Univariate Polynomial Ring in x over Finite Field in a of size 7^2 0 True True
 Univariate Polynomial Ring in x over Finite Field in a of size 7^2 2 True True
@@ -286,20 +286,20 @@ Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size
 Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2 3 True True
 Fraction Field of Univariate Polynomial Ring in x over Finite Field in a of size 7^2 4 True True
 Univariate Polynomial Ring in x over Rational Field 0 True True
-Univariate Polynomial Ring in x over Rational Field 2 False True
-Univariate Polynomial Ring in x over Rational Field 3 False True
+Univariate Polynomial Ring in x over Rational Field 2 False None
+Univariate Polynomial Ring in x over Rational Field 3 False None
 Univariate Polynomial Ring in x over Rational Field 4 True True
 Fraction Field of Univariate Polynomial Ring in x over Rational Field 0 True True
-Fraction Field of Univariate Polynomial Ring in x over Rational Field 2 False True
-Fraction Field of Univariate Polynomial Ring in x over Rational Field 3 False True
+Fraction Field of Univariate Polynomial Ring in x over Rational Field 2 False None
+Fraction Field of Univariate Polynomial Ring in x over Rational Field 3 False None
 Fraction Field of Univariate Polynomial Ring in x over Rational Field 4 True True
 Multivariate Polynomial Ring in s, t over Rational Field 0 True True
-Multivariate Polynomial Ring in s, t over Rational Field 2 False True
-Multivariate Polynomial Ring in s, t over Rational Field 3 False True
+Multivariate Polynomial Ring in s, t over Rational Field 2 False None
+Multivariate Polynomial Ring in s, t over Rational Field 3 False None
 Multivariate Polynomial Ring in s, t over Rational Field 4 True True
 Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 0 True True
-Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 2 False True
-Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 3 False True
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 2 False None
+Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 3 False None
 Fraction Field of Multivariate Polynomial Ring in s, t over Rational Field 4 True True
 Cyclotomic Field of order 3 and degree 2(1.50000000000000) -> 3/2
 1.50000000000000 in -> True
