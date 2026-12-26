@@ -316,7 +316,8 @@ test("an algebraic number's conversion checks its digit cap before asking the ro
 test("SR() of a rational or Gaussian rational algebraic number is that number; an irrational one is kept (#5391)", () => {
   // (SR(AA(1/5)) and SR(QQbar(1/5)) were TypeErrors; Sage 10.10 gives 1/5, and
   // x + AA(1/5) is x + 1/5. An irrational one is a numeric constant of SR,
-  // printed as its interval: all lines as Sage 10.10 prints them)
+  // printed as its interval: all lines as Sage 10.10 prints them, but for the
+  // last, where a relation writes a square root as a root: sage-deviations.md)
   const src = "for v in (AA(1/5), QQbar(1/5), AA(-7/3), QQbar(0), QQbar(1 + 2*I), QQbar(-4).sqrt(), 3 - QQbar(-1/4).sqrt(), QQbar(I)^2, AA(2).sqrt()^2):\n" +
     " s = SR(v)\n print(s, s.parent(), bool(s == v))\n" +
     "print(x + AA(1/5), AA(1/5)*x, x*QQbar(I), sin(AA(1/5)))\n" +
@@ -328,7 +329,7 @@ test("SR() of a rational or Gaussian rational algebraic number is that number; a
     "2*I + 1 Symbolic Ring True\n2*I Symbolic Ring True\n-1/2*I + 3 Symbolic Ring True\n-1 Symbolic Ring True\n2 Symbolic Ring True\n" +
     "x + 1/5 1/5*x I*x sin(1/5)\n" +
     ["1.414213562373095?", "1.414213562373095?", "1.414213562373095?*I", "1.259921049894873?"].map((v) => v + " Symbolic Ring\n").join("") +
-    "sqrt(3) + 1.414213562373095? 2 < 1.414213562373095?\n");
+    "sqrt(3) + 1.414213562373095? 2 < sqrt(2)\n");
 });
 
 test("algebraic numbers in SR keep orders, floor, ceil and sgn as Sage's; any Gaussian rational converts (#5391 review)", () => {

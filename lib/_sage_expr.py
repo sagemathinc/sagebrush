@@ -4400,6 +4400,11 @@ class _SymbolicRing:
             terms = (((k,), c) for k, c in enumerate(v._c) if c)
             return _atoms()._algebraic_polynomial([self.var(v.variable_name())], terms)
         if _algebraic(v):
+            # (1 + I from any generator, QQbar(2*I).sqrt(), is written as such)
+            g = v._gaussian_value()
+            if g is not None:
+                K = v.parent()
+                v = K(g[0]) + K(g[1]) * K(I)
             return Expression(_atom_s(v))
         return _expr(v)
 
