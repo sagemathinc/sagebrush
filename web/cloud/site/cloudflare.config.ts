@@ -122,6 +122,8 @@ export default defineConfig({
               // person's command-line devices sign in with their own key and join with a one-time code (sync/cli-on.ts).
               // Per IP: what they ask before anything is known of them, a joining one's waiting included, 300 a minute
               // (a code itself is good for 120); and those of it that fail, 10 a minute
+              // (never on production for the notebook page's own sync, which My files replaces there: a notebook's or a board's
+              //  edit that a device emptying its Trash hadn't read goes with it. Were that sync wanted after all, this first)
               SYNC_E2E: bindings.text("1"),
               CLOUD_CLI: bindings.text("1"),
               CLOUD_CLI_JOIN: bindings.text("1"),
