@@ -128,8 +128,8 @@ const PKG_CMDS = [];
 //  API is what brings the table, so a chunk can't register without it; this one refuses before the table is there)
 export function registerPackageCommands(spec) {
   if (!IMPLIED) throw new Error("packageCommands: import it from ./implied.mjs (the implied-loads table isn't installed)");
-  // (each command guarded as the machine's own are: an unfinished argument drops the command, never the text after it)
-  PKG_CMDS.push({ ...spec, commands: Object.fromEntries(Object.entries(spec.commands || {}).map(([cs, fn]) => [cs, guardRunaway(cs, fn)])) });
+  // (each command guarded as the machine's own are: an unfinished argument drops the command, never the text after it; x: expandable)
+  PKG_CMDS.push({ ...spec, commands: Object.fromEntries(Object.entries(spec.commands || {}).map(([cs, fn]) => [cs, Object.assign(guardRunaway(cs, fn), { x: fn.x })])) });
 }
 // (the packages a class or package loads itself, so their registered commands are defined with it: implied.mjs, from
 //  pdfLaTeX's own file list for each (scripts/latex-implied-loads.mjs), each list already whole;
@@ -252,9 +252,9 @@ const NOT_YET = new Set(["relax", "protect"]);   // (what may stand between \glo
 //  through render.mjs installDocNames; null until a document needs it)
 // (LaTeX's own programming commands, engine/internals.mjs's, a chunk of their own: here their names, and one run before the chunk
 //  is there asks for it)
-export const INTERNALS = "@setfontsize @setsize markoverwith ULon ProvidesPackage ProvidesFile NeedsTeXFormat DeclareOption ExecuteOptions AtEndOfPackage OptionNotUsed ProcessOptions @startsection MakeLinkTarget g@addto@macro @for MakeShortVerb DefineShortVerb DeleteShortVerb UndefineShortVerb".split(" ");
+export const INTERNALS = "@setfontsize @setsize markoverwith ULon ProvidesPackage ProvidesFile NeedsTeXFormat DeclareOption ExecuteOptions AtEndOfPackage OptionNotUsed ProcessOptions @startsection MakeLinkTarget g@addto@macro @for MakeShortVerb DefineShortVerb DeleteShortVerb UndefineShortVerb counterwithin counterwithout @addtoreset".split(" ");
 let internals = null;
-export function installInternals(m) { internals = m.install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES }); }
+export function installInternals(m) { internals = m.install({ CAT, mkChar, isCs, catOf, isB, isE, meaning, strip, commaParts, BoundError, LEVELS, SHORTVERB_CLASSES, lineCounted: (c) => c === LAZY_COUNTER || !!LINE_COUNTERS[c] }); }
 export const hasInternals = () => !!internals;
 let DOC_NAMES = null;
 export function setDocNames(x) { DOC_NAMES = x; }
@@ -271,6 +271,7 @@ export class Machine extends CoreMachine {
     this.mathToks = new Map([["(", "open"], ["[", "open"], [")", "close"], ["]", "close"], ["par", "close"], ["arraybackslash", "rows"],
       ..."centering raggedright raggedleft Centering RaggedRight RaggedLeft".split(" ").map((n) => [n, "lines"]), ..."left right middle".split(" ").map((n) => [n, n])].map(([n, k]) => [this.csTok(n), k]));
     this.installDemoPrimitives(); this.nwTok = this.csTok("numberwithin"); this.slTok = this.csTok("setlist"); this.valTok = this.csTok("value"); this.nxTok = this.csTok("numexpr");
+    this.extraPrims?.(this);   // (engine/programming.mjs's, once installed)
   }
   // Counter-dependent table templates cannot be replayed from already-expanded text. Retain one marker per
   // nested table group; ordinary documents and ungrouped row commands emit no additional events.
@@ -540,9 +541,9 @@ export class Machine extends CoreMachine {
     //  AMS classes' \numberwithin under nomath too)
     const own = kind === "cls" && IMPLIED ? new Set((IMPLIED["cmd:" + name] || "").split(" ")) : null;
     // (defined in the group it is loaded in, as LaTeX's \newcommand and \def do: only "loaded" itself is global)
-    // (named by the registration too: two packages' commands of one name are different ones to \ifx)
+    // (named by the registration too: two packages' commands of one name are different ones to \ifx; fn.x: expandable)
     PKG_CMDS.forEach((spec, i) => { for (const [cs, fn] of Object.entries(spec.commands)) if (owns(spec, kind, name) || own?.has(cs))
-      if (this.unset(cs)) this.setS("m:" + cs, meaning("prim", { name: i + ":" + cs, fn, pkg: true }), false); });
+      if (this.unset(cs)) this.setS("m:" + cs, meaning(fn.x ? "xprim" : "prim", { name: i + ":" + cs, fn, pkg: true }), false); });
   }
   // (a name a package's command may take: one without a meaning, or \relax, as \csname leaves it)
   unset(cs) { const m = this.getS("m:" + cs); return m === undefined || (m.type === "prim" && m.name === "relax"); }
@@ -1348,9 +1349,11 @@ export class Machine extends CoreMachine {
     //  the core's
     // (natbib's other citations, defined as it loads: a document without it, or before it, may define these names itself;
     //  and after it: loaded again, natbib defines nothing)
-    const NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar"], REV_ALT = ["onlinecite", "textcite"];   // (the last two REVTeX's own)
+    // (\Citet and the others with a capital are those without, their first author's capital; \citefullauthor is \citeauthor*)
+    const NAT_CAP = ["Citet", "Citep", "Citealt", "Citealp", "Citeauthor"], NAT_ALT = ["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "citenum", "citefullauthor", "citetalias", "citepalias", ...NAT_CAP], REV_ALT = ["onlinecite", "textcite"];   // (the last two REVTeX's own)
     const NAT_SET = { setcitestyle: 1, bibpunct: 6, citestyle: 1 };
-    const natAlts = (m, more = []) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, ...more]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
+    // (\citetext and \defcitealias leave the document's own, defined before it, as natbib does; the others replace it)
+    const natAlts = (m, more = []) => { if (m.getS("sb:natalt")) return; m.setS("sb:natalt", "1", true); for (const nm of [...NAT_ALT, ...more]) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); for (const nm of ["citetext", "defcitealias"]) if (m.getS("m:" + nm) === undefined) m.setS("m:" + nm, m.getS("m:sb@" + nm), true); };
     // (\natexlab{a}, the letter BibTeX gives a year: natbib defines it at \begin{document}, over the document's own, and
     //  again at each of these settings there, for its group: a macro that drops the letter by number, else prints it. sb:natnum
     //  the mode: the options', then the last setting's; \bibpunct's and \citestyle's outlive their group, \setcitestyle's
@@ -1361,12 +1364,12 @@ export class Machine extends CoreMachine {
     //  outlives the group (natbib.mjs natSet). One given again in the same group, or after its group ended with none still open
     //  given since (which may have read what it left), counts where it is last, so the list doesn't grow with the source; an argument past 1,000 characters is cut)
     for (const nm in NAT_SET) P.prim("sb@" + nm, function () {
-      const o = nm === "bibpunct" ? this.readOptRaw() : null, a = Array.from({ length: NAT_SET[nm] }, () => this.readArgShortRaw()), g = nm !== "setcitestyle", bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
+      const o = nm === "bibpunct" ? this.readOptRaw() : null, g = nm !== "setcitestyle", a = Array.from({ length: NAT_SET[nm] }, () => { const t = this.readArgShortRaw(); return g ? t : ungroup(t); }), bp = nm === "bibpunct", s = a.map((t) => { const r = bp ? this.toks2str(t) : ""; return (bp && !r.includes("@") ? r : this.toks2str(this.expanded(t))).slice(0, 1000); }), x = bp ? this.toks2str(a[3]).slice(0, 1000) : s[0];   // (expanded; \bibpunct's where it is used, natNow, unless a name has an @)
       if (bp) s[3] = x;
-      let v;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
+      let v, d = 0;   // (the mode it sets, undefined for none; null for a \citestyle natbib doesn't know, which changes nothing)
       if (nm === "bibpunct") v = /^[ns]$/.test(x);
       else if (nm === "citestyle") { const s = NAT_STYLES.exec(x) ?? (this.getS("sb:acm") && /^acm(?:(numeric)|authoryear)$/.exec(x)); v = s ? !!s[1] : null; }
-      else for (const o of x.split(",")) if (o === "authoryear") v = false; else if (/^(numbers|super)$/.test(o)) v = true;
+      else for (const o of x.replace(/\\[^]|[^]/g, (c) => { d += (c === "{") - (c === "}"); return c === "," && d > 0 ? ";" : c; }).split(",")) if (/^{?authoryear}?$/.test(o)) v = false; else if (/^{?(numbers|super)}?$/.test(o)) v = true;
       if (v !== null) { if (v !== undefined) { this.setS("sb:natset", "1", g); this.setS("sb:natnum", v ? "1" : "", g); } if (this.getS("sb:indoc")) natLab(this); }
       const op = JSON.stringify([nm, this.getS("sb:indoc") ? 1 : 0, o && this.toks2str(o).slice(0, 1000), ...s]), depth = this.groups.length;
       const all = JSON.parse(this.getS("sb:nst") || "[]"), here = JSON.parse(this.getS("sb:nsl") || "[]"), id = 1 + (all.at(-1)?.[0] ?? 0);
@@ -1462,7 +1465,7 @@ export class Machine extends CoreMachine {
     //  \autoref*, \nameref* and cleveref's \cref*, \Cref*, a reference without a link (marked star); natbib's \cite*,
     //  \citet*, \citep*, with every author and still linked (not marked); its \citeyear and \citeyearpar have none, and take
     //  a "*" for their key, as LaTeX does. \eqref has none, as in LaTeX)
-    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor", ...REV_ALT]);
+    const STARRED = new Set(["ref", "pageref", "autoref", "nameref", "cref", "Cref", "cite", "citep", "citet", "citealt", "citealp", "citeauthor", ...NAT_CAP, ...REV_ALT]);
     const CITES = new Set(["cite", "citep", "citet", ...NAT_ALT, ...REV_ALT]);
     // (the classes that load natbib themselves, exactly those probed with pdflatex (\ifdefined\citeauthor just after each
     //  loads; the same set as the generated table of classes' implied packages). It goes when that table lands: then
@@ -1492,14 +1495,26 @@ export class Machine extends CoreMachine {
       // (natbib's two notes, \citep[see][p.~5]{k}: the first before the citation, the second after it; one alone is the
       //  note after. Only where natbib is loaded: elsewhere LaTeX's \cite takes one)
       if (opt !== null && CITES.has(nm) && this.getS("sb:natbib") === "1") { const o2 = this.readOptRaw(); if (o2 !== null) { pre = opt; opt = o2; } pre = ungroup(pre); opt = ungroup(opt); }
-      const key = this.readArgString(), ns = CITES.has(nm) && natNow(this);
+      const al = /alias$/.test(nm), key = al ? aliasKey(this) : this.readArgString(), ns = CITES.has(nm) && natNow(this);
       // (a note's own macros expanded, as LaTeX typesets it: \cite[\apj]{k} with \newcommand{\apj}{Local} is [1, Local];
       //  what the machine leaves, a command the renderer draws, stays as written for it)
       const noteOf = (ts) => { if (!ts || !ts.length) return ts; this.pushList([mkChar(CAT.BGROUP, 123), ...ts, mkChar(CAT.EGROUP, 125)]); return this.readGroupExpanded(); };
       pre = noteOf(pre); opt = noteOf(opt);
       // (natbib's \citep* and \citet*: every author, the long form of an author-year label (marked all), still linked)
-      this.mark({ k: "ref", cmd: nm, key, opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(star && CITES.has(nm) ? { all: true } : {}) });
+      const full = nm === "citefullauthor", cap = NAT_CAP.includes(nm), lz = al && key.includes("\\"), as = al ? (lz ? JSON.parse(this.getS("sb:cals") || "[]") : key.split(",").filter((k) => k.trim())) : null;   // (lz: a picture's loop variable in the key: every alias, for the renderer to choose from)
+      this.mark({ k: "ref", cmd: full ? "citeauthor" : cap ? nm.toLowerCase() : nm, key, ...(cap ? { cap: true } : {}), ...(as ? { as: as.length } : {}), ...(lz ? { al: as } : {}), opt: opt ? this.toks2str(opt) : null, ...(ns ? { ns } : {}), ...(pre ? { pre: this.toks2str(pre) } : {}), ...(star && !CITES.has(nm) ? { star: true } : {}), ...(full || (star && CITES.has(nm)) ? { all: true } : {}) });
+      // (each key's alias after it, a group, expanded and typeset as text is: render.mjs aliases)
+      if (as) this.pushList(as.flatMap((k) => [mkChar(CAT.BGROUP, 123), ...(this.getS("sb:cal:" + k.trim())?.data ?? this.str2toks("(alias?)")), mkChar(CAT.EGROUP, 125)]));
     });
+    // (\defcitealias{key}{Paper~I}: what \citetalias and \citepalias print for it; the key's macros expanded)
+    const aliasKey = (m) => m.toks2str(m.expanded(m.readArgRaw())).trim();
+    P.prim("sb@defcitealias", function () { const key = aliasKey(this); this.setS("sb:cal:" + key, meaning("data", { data: this.readArgRaw() })); this.setS("sb:cals", JSON.stringify([...JSON.parse(this.getS("sb:cals") || "[]").filter((k) => k !== key), key].slice(-500))); });
+    // (natbib's \citetext{see \citealp{k}}: its text between the citations' brackets, each a citation without a key)
+    P.prim("sb@citetext", function () {
+      const a = this.readArgRaw(); this.citeBracket(0); this.pushList([...a, this.csTok("sb@citetextend")]);
+    });
+    P.prim("sb@citetextend", function () { this.citeBracket(1); });
+    P.citeBracket = function (end) { const ns = natNow(this); this.mark({ k: "ref", cmd: "citetext", key: "", opt: null, end, ...(ns ? { ns } : {}) }); };
     // \newcommand (and \newcommand*) on a name that already has a meaning: LaTeX's "already defined" error, and the old
     // meaning stays (the core's own prim reported E-ALREADY-DEFINED but redefined anyway); the arguments are consumed
     // (\newtheorem{c}[shared]{Title}[within], read by the renderer: \the<c> defined as LaTeX's, a format it fills in)
@@ -1524,13 +1539,6 @@ export class Machine extends CoreMachine {
       this.pushList([...g(a, B, E), ...g(sh, L, R), ...g(title, B, E), ...g(w, L, R)]);
     });
     P.prim("sb@numberwithin", function () { const f = this.readOptRaw(), c = this.expName(this.readArgRaw()), p = this.expName(this.readArgRaw()); if ((c === LAZY_COUNTER || LINE_COUNTERS[c])) this.mark({ k: "own", kind: "command", name: "numberwithin" }); else this.formatWithin(f, c, p); });
-    // (one a lazy renderer counts, an algorithm's: not numbered within another yet, and said)
-    for (const nm of ["counterwithin", "counterwithout", "@addtoreset"]) P.prim(nm, function () {
-      const s = this.skipSpacesRaw(), star = s === mkChar(CAT.OTHER, 42); if (!star && s !== null) this.back(s);
-      const f = this.readOptRaw(), c = this.readCounterName(), p = this.readCounterName(), off = nm === "counterwithout";
-      if ((c === LAZY_COUNTER || LINE_COUNTERS[c])) { this.mark({ k: "own", kind: "command", name: nm }); return; }
-      if (star || nm[0] === "@") this.resetWithin(c, p, off); else this.formatWithin(f, c, p, off);
-    });
     P.prim("sb@setlist", function () { this.put(this.slTok); this.setlArgs(); });
     // (and \def and \let of one, \def\theequation{\thesection.\arabic{equation}}. \let\thefootnote to a character, or to a
     //  command the renderer draws (\dag), is \def's with it as the text; an \edef's \c@footnote keeps the value it has there:
@@ -1680,28 +1688,6 @@ export class Machine extends CoreMachine {
       if (!o) this.stepCounterRef("footnote");
       this.emit(this.csTok("footnotemark")); if (o) this.pushList([mkChar(CAT.OTHER, 91), ...(INT.test(n) ? this.str2toks(n) : o), mkChar(CAT.OTHER, 93)]);
     });
-    // (the matter switches, \sb@frontmatter...: \frontmatter and the others defined as them by the classes that have them
-    //  only (documentclass), so a document's own \frontmatter elsewhere is its own. scrbook's sections have no chapter's
-    //  number outside the main matter; memoir's front and back matter number no heading (secnumdepth -10), its main matter
-    //  to \maxsecnumdepth, and its \backmatter counts figures and tables from 1)
-    ["mainmatter", "frontmatter", "backmatter"].forEach((nm, v) => P.prim("sb@" + nm, function () {
-      const cls = this.getS("sb:cls");
-      this.setS("sb:matter", v, true); this.mark({ k: "ctr", name: "sb@matter", v });
-      if (cls === "scrbook") this.defThe("sbpre", v ? "" : "\\thechapter.");
-      if (cls === "memoir") {
-        if (v < 2) { const s = this.skipSpacesRaw(); if (s !== mkChar(CAT.OTHER, 42) && s !== null) this.back(s); }
-        this.setDepth(v ? -10 : this.getS("sb:maxnum") ?? 1);
-        for (const c of ["figure", "table"]) { const d = this.getS("fmtbase:the" + c); if (d) { this.setS("m:the" + c, d, true); this.mark({ k: "fmt", name: "the" + c, tpl: null }); } }
-        if (v > 1) this.pushList(this.tokenizeString("\\setcounter{figure}{0}\\setcounter{table}{0}"));
-      }
-    }));
-    // memoir's \setsecnumdepth{subsection} and \maxsecnumdepth: secnumdepth now, and (the first in the preamble only) what
-    //  \mainmatter sets it to
-    for (const nm of ["setsecnumdepth", "maxsecnumdepth"]) P.prim("sb@" + nm, function () {
-      const a = this.readArgString().trim(), d = a === "all" ? 5 : LEVELS.indexOf(a) - 1;
-      if (nm[0] === "m" || !this.getS("sb:indoc")) this.setS("sb:maxnum", d, true);
-      this.setDepth(d);
-    });
     // \@plus and \@minus, the kernel's words for glue (0pt \@plus 1pt), and \z@, its zero register: 0 and a marker,
     // \sb@zpt, that ends a number there (\ifnum\z@>1 is 0 > 1, \number\z@ 0) and that the renderer reads as pt after
     // a number (\kern\z@, \z@\@plus 1pt) and shows as nothing
@@ -1823,7 +1809,7 @@ export class Machine extends CoreMachine {
     });
     // (engine/internals.mjs's, asked for: a package's declarations, its options, \@startsection, \@for, short verbatim)
     this.verbPrim = core("verb");
-    for (const nm of [...INTERNALS, "sb@nextopt", "sb@shortverb", "sb@svclass"]) P.prim(nm, function (t) { if (internals) internals[nm].call(this, t); else this.mark({ k: "internals" }); });
+    for (const nm of [...INTERNALS, ..."nextopt shortverb svclass mainmatter frontmatter backmatter setsecnumdepth maxsecnumdepth".split(" ").map((x) => "sb@" + x)]) P.prim(nm, function (t) { if (internals) internals[nm].call(this, t); else this.mark({ k: "internals" }); });
     // \index and \glossary read their argument with the short verbatim characters as other characters, as LaTeX's
     // \@sanitize does (makeindex's "|" in \index{x|(}, amsldoc's first index entry, was a \verb to the end of the line
     // that took the closing brace); then the command and its argument go on as before (render.mjs GOBBLE drops them)

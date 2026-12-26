@@ -998,6 +998,87 @@ async function keptThenMoved() {
     w.close();
   }
 }
+/** A save still in the queue as a rebuild begins, numbered past what the server took: it goes up by its own record, and not
+ * once more from the rebuild's journal, though its echo comes before the journal's turn; but if the server's own copy
+ * of it can't be (the op did nothing there), its text goes up from the journal. */
+async function upByQueue() {
+  for (const nothing of [false, true]) {
+    const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" }), what = `a save in the queue, a rebuild, its echo first${nothing ? ", an op that did nothing" : ""}`;
+    await ob.scan();
+    const [c] = await ob.records(), e = t.echo(c);
+    await ob.confirmed([c.dseq]);
+    await t.apply([e]);
+    for (const s of ["Y", "Z"]) { await w.write("/f.txt", s); await ob.scan(); }
+    const [first, second] = await ob.records();
+    t.echo({ dseq: first.dseq, op: { op: "mkdir", path: "/z", kind: "folder", fid: hex(16), dseq: first.dseq, t: 1, by: "person" } });
+    t.op({ op: "write", path: "/f.txt", kind: "file", fid: f.fid, base: f.sha256, sha256: await shaOf("T"), size: 1 });
+    await obligateNow(w, ns);
+    const d = await pass(w, ns, second.dseq, t.log.slice()), left = await ob.records();
+    check(d === "committed" && left.length === 1 && left[0].dseq === second.dseq, `${what}: (the second save waits): ${J([d, left.map((r) => r.op)])}`);
+    const up = t.echo(left[0]);
+    if (nothing) up.sha256 = await shaOf("not taken"), up.op = "mkdir", up.kind = "folder", up.path = "/z", up.fid = hex(16);
+    await ob.confirmed([up.dseq], new Map(), new Map([[up.dseq, up.seq]]));
+    const early = await ob.drainJournal(), none = (await ob.records()).length;
+    check(early.wait === true && early.more && early.made === 0 && none === 0, `${what}: nothing from the journal before that page is applied: ${J([early, none])}`);
+    await t.apply([up]);
+    for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+    const z = await shaOf("Z"), again = (await ob.records()).filter((r) => r.op.sha256 === z), files = (await w.list("/", { recursive: true })).filter((x) => x.kind === "file").map((x) => x.sha256 === z);
+    check(nothing ? again.length === 1 : again.length === 0 && files.length === 2 && files.filter(Boolean).length === 1, `${what}: ${nothing ? "sent from the journal" : "not sent once more: both texts, each once"}: ${J([again.map((r) => r.op), files])}`);
+    w.close();
+  }
+}
+/** A text saved, another after it, and the first once more as a rebuild begins, that not looked at yet: it goes up, made from
+ * the other, which is the server's by then, however the two come back: in one page or in two. */
+async function backToAnEarlierText() {
+  for (const pages of ["one page", "two pages", "two answers"]) {
+    const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" }), what = `a text gone back to as a rebuild begins, ${pages}`;
+    await ob.scan();
+    const [c] = await ob.records(), e = t.echo(c);
+    await ob.confirmed([c.dseq]);
+    await t.apply([e]);
+    for (const s of ["Y", "Z", "Q"]) { await w.write("/f.txt", s); await ob.scan(); }
+    await w.write("/f.txt", "Z");
+    const [first, z, q] = await ob.records();
+    t.echo({ dseq: first.dseq, op: { op: "mkdir", path: "/z", kind: "folder", fid: hex(16), dseq: first.dseq, t: 1, by: "person" } });
+    await obligateNow(w, ns);
+    const d = await pass(w, ns, z.dseq, t.log.slice()), left = (await ob.records()).map((r) => r.dseq);
+    check(d === "committed" && J(left) === J([z.dseq, q.dseq]), `${what}: (two saves wait): ${J([d, left])}`);
+    const recs = (await ob.records()).map((r) => t.echo(r)), seqs = new Map(recs.map((o) => [o.dseq, o.seq]));
+    if (pages === "two answers") for (const o of recs) { await ob.confirmed([o.dseq], new Map(), seqs); await ob.drainJournal(); await t.apply([o]); }
+    else {
+      await ob.confirmed(recs.map((o) => o.dseq), new Map(), seqs);
+      if (pages === "two pages") for (const o of recs) { await t.apply([o]); await ob.drainJournal(); }
+      else await t.apply(recs);
+    }
+    for (let i = 0; i < 20 && (await ob.drainJournal()).more; i++);
+    await ob.scan();
+    const [zs, qs] = [await shaOf("Z"), await shaOf("Q")], here = await w.stat("/f.txt"), ups = (await ob.records()).map((r) => [r.op.op, r.op.sha256 === zs, r.op.base === qs]);
+    check(here?.sha256 === zs && !here.remote && J(ups) === J([["write", true, true]]), `${what}: here still, and sent, made from the other: ${J([here?.sha256 === zs, here?.sha256 === qs, here?.remote, ups])}`);
+    w.close();
+  }
+}
+/** Nothing of the log applied any more (a large move's halt): what waits for a page goes up without it. */
+async function noPageToWaitFor() {
+  const t = await setup(), { w, ns, ob } = t, f = await w.create("/f.txt", { content: "X" });
+  await ob.scan();
+  const [c] = await ob.records(), e = t.echo(c);
+  await ob.confirmed([c.dseq]);
+  await t.apply([e]);
+  for (const s of ["Y", "Z"]) { await w.write("/f.txt", s); await ob.scan(); }
+  const [first, z] = await ob.records();
+  t.echo({ dseq: first.dseq, op: { op: "mkdir", path: "/z", kind: "folder", fid: hex(16), dseq: first.dseq, t: 1, by: "person" } });
+  await obligateNow(w, ns);
+  await pass(w, ns, z.dseq, t.log.slice());
+  const up = t.echo((await ob.records())[0]);
+  await ob.confirmed([up.dseq], new Map(), new Map([[up.dseq, up.seq]]));
+  const waits = await ob.drainJournal(true, true);
+  for (let i = 0; i < 20 && (await ob.drainJournal(true, false)).more; i++);
+  const sent = (await ob.records()).filter((r) => r.op.sha256 === z.op.sha256).length, left = await metaGet(w.ws, `sync:${ns}:journal`);
+  await w.create("/later.txt", { content: "L" });
+  await ob.scan();
+  check(waits.wait === true && sent === 1 && left === undefined && (await ob.records()).some((r) => r.op.path === "/later.txt"), `no page applied any more: the journal goes on, and what is new after it: ${J([waits, sent, left])}`);
+  w.close();
+}
 /** Every record of `store`, rewritten by `f`. */
 const rewrite = (db, store, f) => new Promise((ok, no) => { const tx = db.transaction(store, "readwrite"), c = tx.objectStore(store).openCursor(); c.onsuccess = () => { if (c.result) { c.result.update(f(c.result.value)); c.result.continue(); } }; tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
 
@@ -1199,7 +1280,7 @@ export async function run(wide = "") {
     try { await bigForget(wide === "forget-wide"); } catch (e) { check(false, `bigForget: threw ${e?.stack ?? e}`); }
     return results;
   }
-  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, modelRuns, () => bigMove(wide)]) {
+  for (const t of [remoteCreate, remoteMoves, collisions, theirRenameNotOurs, intentsKept, keptNotDeleted, traceA4, strayPosition, strayPass, lateEchoes, resetGenerations, traceA3, nCasRestartPins, drainOrder, journalCursorReplaced, writeBases, writeBasesMore, rebuildBases, heldRebuilds, doubtKept, keptThenMoved, upByQueue, backToAnEarlierText, noPageToWaitFor, modelRuns, () => bigMove(wide)]) {
     try { await t(); } catch (e) { check(false, `${t.name}: threw ${e?.stack ?? e}`); }
   }
   return results;

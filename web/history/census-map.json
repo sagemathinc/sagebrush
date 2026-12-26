@@ -193,7 +193,7 @@
    "class": "TOKEN",
    "why": "a rebuild's view page: applyView, each change with logServer()"
   },
-  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-rebuild.ts|1|const r = await inTx(w.ws, [\"outbox\", \"adoptJournal\", \"syncLedger\", \"syncIndex\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes (no entry names them) deleted"
   },
@@ -305,7 +305,7 @@
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
-  "workspace/sync-outbox.ts|2|await inTx(this.w.ws, [\"outbox\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
+  "workspace/sync-outbox.ts|1|await inTx(this.w.ws, [\"outbox\", \"adoptJournal\", \"syncIndex\", \"syncLedger\", ...RELEASE_STORES], \"readwrite\", async (tx) => {": {
    "class": "EXEMPT",
    "why": "RELEASE_STORES: pins released; only orphaned bytes deleted"
   },
@@ -420,6 +420,10 @@
   "workspace/hostlink/device-key.ts|1|try { await req(db.transaction(STORE, \"readwrite\").objectStore(STORE).delete(ID)); } finally { db.close(); }": {
    "class": "NOT-SOURCE",
    "why": "the pairing key's one record removed from that database: no source store"
+  },
+  "workspace/hostlink/sign-key.ts|1|try { return await run(db.transaction(STORE, \"readwrite\").objectStore(STORE)); } finally { db.close(); }": {
+   "class": "NOT-SOURCE",
+   "why": "this browser's key for signing what the person says to all their agents, kept in the same database as the pairing key: no source store"
   }
  }
 }

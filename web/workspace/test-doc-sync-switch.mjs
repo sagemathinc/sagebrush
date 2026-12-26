@@ -290,6 +290,11 @@ const lastRo = (t) => t.ro.at(-1);
   t.ch.onmessage({ data: { pull: 5 } });
   check(J(t.kicks.slice(2)) === J(["n3!", "n4!"]) && J(t.posted.slice(2)) === J([{ pull: "n3" }]), "enable: a page's pull kicks this DocSync to start it here and is told on the channel; another tab's pull the same; anything else ignored: " + J({ kicks: t.kicks, posted: t.posted }));
   check(t.DOC.stoppedOf("n9")?.code === "chain" && t.DOC.stoppedOf("n1") === null, "enable: what this DocSync stopped, by id (never said to be still arriving): " + J(t.DOC.stoppedOf("n9")));
+  {
+    const n = t.kicks.length;
+    t.docs[0].absent = new Set(["n8"]);
+    check(t.DOC.stoppedOf("n8")?.code === "plain_doc" && J(t.kicks.slice(n)) === J(["n8!"]), "enable: one no device has sent since the account was encrypted: said, and asked for again: " + J(t.kicks.slice(n)));
+  }
   check(t.all === 1, "enable: another tab's `on` kicks every notebook started on this DocSync (this tab may hold the connection: that tab's reopened notebook was told to no one, #266 r5's case 14): " + t.all);
 }
 {

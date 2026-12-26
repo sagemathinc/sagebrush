@@ -7,15 +7,14 @@
     plot_vector_field((-y, x), (x, -2, 2), (y, -2, 2))
     plot_slope_field(x - y, (x, -3, 3), (y, -3, 3))
 
-The grid is sampled once; contours come from linear interpolation on
-triangles (each grid cell split in two), so filled bands and their
-boundary lines agree exactly.
+Contours come from linear interpolation on triangles (each grid cell
+split in two), so filled bands and their boundary lines agree exactly.
 """
 
 import math
 
 from collections.abc import Mapping as _Mapping
-from _graphics import Line, Patches, Segments, colormap, nice_ticks, to_color
+from _graphics import Line, Patches, Segments, colormap, mpl_ticks, nice_ticks, to_color
 from sage_plot import Graphics, _split, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
 
 __all__ = ["complex_plot", "contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
@@ -250,7 +249,7 @@ def _isolines(xs, ys, vals, level):
             pts = []
             for k in range(3):
                 p, q = tri[k - 1], tri[k]
-                if (p[2] < level) != (q[2] < level):
+                if (p[2] <= level) != (q[2] <= level):
                     pts.append(_mix(p, q, level))
             if len(pts) == 2:
                 segs.append(((pts[0][0], pts[0][1]), (pts[1][0], pts[1][1])))
@@ -320,8 +319,14 @@ def _levels(lo, hi, contours):
         ticks, _ = nice_ticks(lo, hi, 8)
         return [t for t in ticks if lo < t < hi] or [(lo + hi) / 2]
     if isinstance(contours, (int,)) and not isinstance(contours, bool):
-        k = max(1, int(contours))
-        return [lo + (hi - lo) * (i + 1) / (k + 1) for i in range(k)]
+        from sage_plot import _admit_samples
+        intervals = int(contours) + 1
+        if intervals < 0:
+            raise ValueError("math domain error")
+        if intervals == 0:
+            raise ZeroDivisionError("float division by zero")
+        _admit_samples(intervals + 2)
+        return mpl_ticks(lo, hi, intervals, contour=True)
     return sorted(float(c) for c in contours)
 
 
@@ -460,6 +465,14 @@ class _ContourPlot(Patches):
         return "ContourPlot defined by a %d x %d data grid" % self._shape
 
     def svg(self, P):
+        cmap = self.options.get("cmap")
+        if isinstance(cmap, (list, tuple)) and any(c is None for c in cmap):
+            raise TypeError("'None' must be a Color, list, tuple, or string")
+        if self.options.get("fill"):
+            # A flat field uses the first entry as a color, even if the
+            # original cmap was the name of a palette.
+            from sage_plot import _plot_colors
+            _plot_colors(cmap)
         return "".join(layer.svg(P) for layer in self._layers)
 
     def describe(self):
@@ -603,7 +616,7 @@ def complex_plot(f, x_range, y_range, contoured=False, tiled=False, cmap=None,
     return Graphics([_ComplexPlot(data, box)], **_frame_opts(gopts, box))
 
 
-def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap="gray",
+def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap=None,
                  linewidths=None, linestyles=None, labels=False, colorbar=False, **options):
     """Level curves of f(x, y), filled between levels by default (Sage's
     gray colormap; cmap='viridis', 'coolwarm', ...)."""
@@ -624,22 +637,58 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
         return Graphics([_ContourPlot(nx, ny, box, [])], **_frame_opts(gopts, box))
     lo, hi = min(fin), max(fin)
     levels = _levels(lo, hi, contours)
+    # A single level tangent to the sampled surface need not separate
+    # any two vertices. Sage moves it a quarter grid step into the
+    # surface and refines a scalar resolution, keeping explicit grids.
+    if not fill and len(levels) == 1 and isinstance(contours, (tuple, list)):
+        step = max(abs(xs[1] - xs[0]), abs(ys[1] - ys[0])) / 4
+        level = levels[0]
+        # If every sample is within that step, moving the level would
+        # leave no crossings. Sage fills the original grid in one color.
+        if level - step <= lo and hi <= level + step:
+            color = cmap[0] if isinstance(cmap, (list, tuple)) else cmap or "gray"
+            layer = _filled(xs, ys, vals, [], [to_color(color)], "filled contour", box)
+            prim = _ContourPlot(nx, ny, box, [layer])
+            prim.options.update(fill=True, contours=(contours[0] - 1, contours[0]), cmap=["white", color])
+            return Graphics([prim], **_frame_opts(gopts, box))
+        negate = hi <= level
+        near, far = (-hi, -lo) if negate else (lo, hi)
+        if level <= near < level + step < far:
+            levels = [level + step]
+            if not isinstance(plot_points, (list, tuple)):
+                nx, ny = _grid_shape(4 * nx, *box)
+                xs, ys, vals = _sample(F, *box, nx - 1, ny - 1)
+        if negate:
+            for row in vals:
+                for i, v in enumerate(row):
+                    if v is not None:
+                        row[i] = -v
     prims = []
     what = "contour plot of %s with %d levels" % (f, len(levels)) if hasattr(f, "_names") else "contour plot with %d levels" % len(levels)
     nb = len(levels) + 1
     if fill:
-        colors = [colormap(k / max(1, nb - 1), cmap) for k in range(nb)]
+        colors = [colormap(k / max(1, nb - 1), cmap or "gray") for k in range(nb)]
         prims.append(_filled(xs, ys, vals, levels, colors, what, (xa, xb, ya, yb)))
-    for k, lev in enumerate(levels):
+    for lev in levels:
         lx, ly = _isolines(xs, ys, vals, lev)
-        if not lx:
+        if not lx or linewidths == 0:
             continue
         if fill:
             color, th = "#000000", 0.6
         else:
-            color = p.get("color") or colormap((k + 1) / max(1, nb - 1), cmap if cmap != "gray" else "viridis")
+            t = (lev - levels[0]) / (levels[-1] - levels[0]) if levels[-1] > levels[0] else 0.0
+            if cmap is None and contours is not None:
+                # The default palette has one shade per requested level,
+                # even when the locator returns more levels than requested.
+                n = int(contours) if isinstance(contours, int) else len(levels)
+                shade = min(int(t * n), n - 1) / max(1, n)
+                color = p.get("color") or to_color((shade,) * 3)
+            elif isinstance(cmap, (list, tuple)):
+                color = cmap[min(int(t * len(cmap)), len(cmap) - 1)]
+            else:
+                color = p.get("color") or colormap(t, cmap or "gray")
             th = 1.2
-        prims.append(Line(lx, ly, color=color, thickness=float(linewidths or th), alpha=0.6 if fill else None,
+        prims.append(Line(lx, ly, color=color, thickness=float(th if linewidths is None else linewidths), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
     return Graphics([_ContourPlot(nx, ny, box, prims)], **_frame_opts(gopts, box))
 
@@ -678,43 +727,37 @@ def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):
     return Graphics([Patches(polys, cols, what=what, bbox=(xa, xb, ya, yb))], **_frame_opts(gopts, (xa, xb, ya, yb)))
 
 
-class _ImplicitCurve(Line):
-    # A contour primitive spans the entire sampling rectangle, including
-    # any part where the level set is empty.
-    def _minmax(self):
-        return self.bbox()
+_DEFAULT_COLOR = object()
 
 
-def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color="blue", linewidth=None, fill=False, **options):
+def implicit_plot(f, xrange, yrange, plot_points=150, contours=(0,), color=_DEFAULT_COLOR, linewidth=None, fill=False, **options):
     """The curve f(x, y) = 0 (or lhs == rhs): implicit_plot(x^2 + y^2 == 1, (x, -2, 2), (y, -2, 2))."""
     gopts, p = _split(options)
+    if isinstance(f, (list, tuple)):
+        raise TypeError("unable to convert %s to a symbolic expression" % (f,))
     if hasattr(f, "is_relational") and f.is_relational():
         f = f.lhs() - f.rhs()
+    width = linewidth if linewidth is not None else p.pop("thickness", 1)
+    style = p.pop("linestyle", "-")
+    # An explicit None takes precedence over cmap and fails at draw time.
+    cmap = p.get("cmap", ["blue"]) if color is _DEFAULT_COLOR else [color]
+    if color is _DEFAULT_COLOR:
+        color = "blue"
+    if not fill:
+        gopts.setdefault("axes", False)
+        g = contour_plot(f, xrange, yrange, plot_points=plot_points, fill=False, contours=contours,
+                         cmap=cmap, linewidths=float(width) * 1.5, linestyles=style, **gopts)
+        g[0].options.setdefault("contours", contours)
+        g[0].options.setdefault("cmap", cmap)
+        g[0].options["linewidths"] = linewidth
+        if p.get("legend_label"):
+            g[0].options.update(legend_label=p["legend_label"], color=color or "blue")
+        return g
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     F = _fn(f, [xn, yn])
-    n = max(4, int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0]))
-    xs, ys, vals = _sample(F, xa, xb, ya, yb, n)
-    prims = []
-    if fill:
-        polys, cols = _bands(xs, ys, vals, [0.0], [to_color(p.pop("fillcolor", color), "blue"), None])
-        prims.append(Patches(polys, cols, what="region f < 0", bbox=(xa, xb, ya, yb), alpha=0.4))
-    th = float(linewidth if linewidth is not None else p.pop("thickness", 1)) * 1.5
-    # All levels share one contour primitive. _isolines already ends
-    # each path with a separator, including the last path of a level.
-    lx, ly = [], []
-    for lev in contours if isinstance(contours, (list, tuple)) else (contours,):
-        px, py = _isolines(xs, ys, vals, float(lev))
-        lx.extend(px)
-        ly.extend(py)
-    if lx:
-        box = (min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb))
-        prims.append(_ImplicitCurve(lx, ly, data_box=box, color=to_color(color, "blue"),
-                                    thickness=th, linestyle=p.pop("linestyle", "-"),
-                                    legend_label=p.pop("legend_label", None)))
-    if not prims:
-        prims.append(Patches([], [], what="no curve in the range", bbox=(xa, xb, ya, yb)))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+    return _region(lambda x, y: -F(x, y), (xa, xb, ya, yb), plot_points, gopts, "region f < 0",
+                   p.get("fillcolor", color or "blue"), None, color or "blue", width, style, p.get("alpha", 1))
 
 
 def _condition(c, names):
@@ -745,15 +788,28 @@ def region_plot(f, xrange, yrange, plot_points=100, incol="blue", outcol=None, b
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
     G = _condition(f, [xn, yn])
-    n = max(4, int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0]))
-    xs, ys, vals = _sample(G, xa, xb, ya, yb, n)
-    prims = [_filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
-                     "region where %s" % (f,), (xa, xb, ya, yb), alpha if alpha != 1 else None)]
-    if bordercol or borderwidth:
+    return _region(G, (xa, xb, ya, yb), plot_points, gopts, "region where %s" % (f,),
+                   incol, outcol, bordercol, borderwidth, p.get("borderstyle"), alpha)
+
+
+def _region(G, box, plot_points, gopts, what, incol, outcol, bordercol, borderwidth, borderstyle, alpha):
+    # Fill and optional boundary are separate contour primitives on the same grid,
+    # even when the boundary misses the window.
+    nx, ny = _grid_shape(plot_points, *box)
+    xs, ys, vals = _sample(G, *box, nx - 1, ny - 1)
+    layer = _filled(xs, ys, vals, [0.0], [to_color(outcol) if outcol else None, to_color(incol, "blue")],
+                    what, box, alpha if alpha != 1 else None)
+    prims = [_ContourPlot(nx, ny, box, [layer])]
+    if bordercol or borderwidth or borderstyle:
         lx, ly = _isolines(xs, ys, vals, 0.0)
-        if lx:
-            prims.append(Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+        layers = [Line(lx, ly, color=to_color(bordercol, "black"), thickness=float(borderwidth or 1) * 1.5,
+                       linestyle=borderstyle or "-")] if lx else []
+        border = _ContourPlot(nx, ny, box, layers)
+        border.options["cmap"] = [bordercol]
+        prims.append(border)
+    gopts.setdefault("frame", False)
+    gopts.setdefault("axes", True)
+    return Graphics(prims, **_frame_opts(gopts, box))
 
 
 def plot_vector_field(f_g, xrange, yrange, plot_points=20, color="blue", **options):

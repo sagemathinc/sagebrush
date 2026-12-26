@@ -17,11 +17,12 @@
 // (first: the pairing code leaves the address bar before anything else runs)
 // (first: whether the next UI is on, before anything draws; page/ui-flag.ts)
 import { uiNext } from "./page/ui-flag";
+import { isHostChat } from "../workspace/hostlink/sign-out";
 import "../workspace/pair-link";
 // (a host's pairing link: its fragment read and taken out of the address bar before anything else reads the URL)
 import "./page/hosts";
 import "./page/host-files";
-import { newChatMenu } from "./page/host-agents";
+import { awaited, newChatMenu } from "./page/host-agents";
 import "../workspace/space-gate";
 import "../board/blocks";
 import "../markdown";
@@ -76,8 +77,9 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw, takenAsNew } from "./page/first-paint";
-import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, scrollToEnd, typeset, typesetBox } from "./page/render";
+import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
+import { copyText, fileLinks, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -467,6 +469,7 @@ try {
 renderHeader();
 // (the chat list and the chat, drawn before anything below that waits, over what first-paint.js drew: page/first-paint.ts)
 let offered: Promise<unknown> | null = null; // (the in-browser agents, asked for)
+mountReadPlaces();
 firstDraw();
 // The workspace, and the pairing with an agent on this computer (a ?pair=CODE&port=N link opens it at once).
 // (a workspace that can't be opened is said, in words, with its error and a [Retry]: never a silent demo, which hid
@@ -583,6 +586,9 @@ renderHeader();
     save();
     renderAll();
   }
+  // (a link to a chat that isn't here: said, as another chat is shown; one of a host's: page/host-agents.ts says it.
+  //  Said already with a message that wasn't sent for it: that stays)
+  if (uiNext() && want && !session.chat(want) && !isHostChat(want) && !awaited(want) && state.current === startedOn && !unsentShown()) toast("The chat this link names isn't in this browser: it was deleted, or it's in another browser.", 10_000);
   if (q.has("new")) newFromFiles(true);
   // (the next UI: the address says the place from now on, page/home.ts)
   // (not in a document that is over: it loads afresh where the address says)
@@ -595,8 +601,9 @@ mountLayout();
 {
   // (drawn already, and read since: left where it is)
   const at = drawnAt(), log = $("#log"), was = log.scrollTop;
+  keepPlace();
   renderAll();
-  if (at !== "kept") scrollToEnd(true); else log.scrollTop = was;
+  if (at !== "kept") toPlace(current().id); else log.scrollTop = was;
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
 //  come in the message box, and Enter send them)

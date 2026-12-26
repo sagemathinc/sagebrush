@@ -470,6 +470,9 @@ const groupSources = { latex: [/^web\/board\/page\.ts$/] };
 const testedBy = (group) => matches(groupSources[group]);
 const webGroups = [
   ["notebook", webRuntime || suiteGroups.has("notebook")],
+  // (the reactive notebook's suites, web/test-reactive*.mjs, about 11 min: their own group beside notebook's, selected as
+  // notebook is, since Dec 25 2026: with them notebook's suites had grown from 14.5 to 23.7 min in two days)
+  ["reactive", webRuntime || suiteGroups.has("reactive")],
   // (background loading's page test, about 2 min: its own group beside notebook's, selected as notebook is, so the
   // notebook group stays inside PR CI's 10 min (#862's run: notebook 632 s, 114 s of it this test))
   ["preload", webRuntime || suiteGroups.has("preload")],
@@ -493,12 +496,14 @@ const webGroups = [
 // the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
 // groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
 // and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
-// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
+// before terminal; notebook, 10.0, alone, the longest.  Since Dec 25 2026 the reactive notebook's suites (11.1) are out
+// of notebook's (23.7 with them, 12.6 without) and beside remote-preview, the shortest job (4.8 whole).  Every group is
+// in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
   ["board", ["board-a", "board-c"]],
   ["board-b", ["board-b", "board-unit", "preload"]],
   ["notebook", ["notebook"]],
-  ["remote-preview", ["remote-preview"]],
+  ["remote-preview", ["reactive", "remote-preview"]],
   ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];

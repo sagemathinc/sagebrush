@@ -122,7 +122,7 @@ test("the site's articles and blog are web's core: the web jobs and checks, not 
     const o = classify([f]);
     assert.deepEqual(suites(o), { node: "true", web: "true", modes: "false", engine_smoke: "false", docs_only: "false" }, f);
     assert.deepEqual([o.wasm_build, o.engine_full, o.engine_cpython, o.unsafe_sweep], ["false", "false", "false", "false"], f);
-    assert.deepEqual(JSON.parse(o.web_groups).length, 10, f);
+    assert.deepEqual(JSON.parse(o.web_groups).length, 11, f);
   }
 });
 
@@ -704,7 +704,7 @@ test("a train that changes the Agents page, its link to a host, its terminal or 
 });
 
 test("the web jobs by area (CI speed plan option 7): a change inside one area runs that area's suites", () => {
-  const ALL = ["notebook", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
+  const ALL = ["notebook", "reactive", "preload", "latex", "board-a", "board-b", "board-c", "board-unit", "terminal", "remote-preview", "space"];
   const pick = (files: string[]) => {
     const o = classify(files);
     return { groups: JSON.parse(o.web_groups), runner: o.web_runner, export: o.web_export, lookalike: o.web_lookalike };
@@ -820,14 +820,14 @@ test("a changed suite runs on its own pull request: its `// ci:` job, and the fu
   assert.deepEqual(JSON.parse(classify(["web/board/page.ts"]).web_groups), ["latex", "board-a", "board-b", "board-c", "board-unit"]);
   assert.deepEqual(JSON.parse(classify(["web/board/frame.ts"]).web_groups), ["board-a", "board-b", "board-c", "board-unit"]);
   // (the web-browser jobs: every selected group in exactly one of six jobs (the CI capacity ruling, Nov 22 2026; board
-  // and remote-terminal each in two since Dec 1 2026); latex alone, on its own build; notebook alone, the longest
-  // group; terminal last in its job, since it rebuilds web/dist)
+  // and remote-terminal each in two since Dec 1 2026); latex alone, on its own build; notebook alone; the reactive
+  // notebook with remote-preview, the shortest job, since Dec 25 2026; terminal last in its job, since it rebuilds web/dist)
   const matrix = JSON.parse(classify(["web/index.html"]).web_matrix);
   assert.deepEqual(matrix, [
     { name: "board", groups: "board-a board-c" },
     { name: "board-b", groups: "board-b board-unit preload" },
     { name: "notebook", groups: "notebook" },
-    { name: "remote-preview", groups: "remote-preview" },
+    { name: "remote-preview", groups: "reactive remote-preview" },
     { name: "terminal", groups: "space terminal" },
     { name: "latex", groups: "latex" },
   ]);
