@@ -2380,10 +2380,10 @@ class PermutationGroup:
                 sub = [other._images(g) for g in self.gens()]
             except KeyError:
                 return False
-            if what == "is_subgroup" and other._natural_action():
+            if what == "is_subgroup" and isinstance(other, (SymmetricGroup, AlternatingGroup)):
                 return all(other._contains_images(g) for g in sub)
             return other._q(what, sub=sub)
-        if what == "is_subgroup" and other._natural_action():
+        if what == "is_subgroup" and isinstance(other, (SymmetricGroup, AlternatingGroup)):
             # The points moved and the parity decide: no stabilizer chain, which takes a minute for 150 points.
             m = other._n
             return all(all(x == i for i, x in enumerate(g[m:], m)) and other._contains_images(g) for g in self._gens)
