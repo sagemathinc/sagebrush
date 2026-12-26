@@ -66,7 +66,8 @@ try {
     await load(P, i);
     return P;
   };
-  const title = (P, t, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(t)}`, ms).catch(async (e) => { throw new Error(`no dialog ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), await P.ev("location.href"), P.errors.slice(-3)])}: ${e.message}`); });
+  // (the window itself, not its title alone: that is there first, what it says up to 2 s later)
+  const title = (P, t, ms = 30000) => P.until(`${DLG}?.querySelector("h3")?.textContent === ${J(t)} && !!${DLG}.querySelector("h3 + div")?.childElementCount`, ms).catch(async (e) => { throw new Error(`no dialog ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), await P.ev("location.href"), P.errors.slice(-3)])}: ${e.message}`); });
   const text = (P) => P.ev(`${DLG}?.innerText ?? null`);
   const has = (P, t, ms = 30000) => P.until(`(${DLG}?.innerText ?? "").includes(${J(t)})`, ms).catch(async (e) => { throw new Error(`the dialog doesn't say ${J(t)}: ${J([await line(P), await text(P), await P.ev(NOTE), P.errors.slice(-3)])}: ${e.message}`); });
   const press = (P, label) => P.ev(`(() => { const b = [...${DLG}.querySelectorAll("button")].find((b) => b.textContent === ${J(label)}); if (!b) throw new Error("no button ${label} in " + ${DLG}.innerText); b.click(); return true; })()`);
