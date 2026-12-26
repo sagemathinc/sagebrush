@@ -434,6 +434,12 @@ def _sum_with_i(e):
             and all(t._s.startswith("z") or _finite_real(t) for t in terms))
 
 
+def _operand(v):
+    """v as an argument of a symbolic function: _expr(v), and an element of QQbar or AA as itself (exp(QQbar(2).sqrt())
+    is e^1.414213562373095?)."""
+    return SR_parent(v) if _algebraic(v) else _expr(v)
+
+
 def _nonreal_algebraic(e):
     """Whether the expression e is a constant algebraic number that is not
     real (I, 3 + I/2), as QQbar reads it."""
@@ -1732,7 +1738,7 @@ class Expression:
                         raise TypeError("Cannot compare a real algebraic number with this complex sum.")
                 if a.is_numeric() and b.is_numeric() and not (a._s.startswith("z") or b._s.startswith("z")):
                     return self.operator()(a.pyobject(), b.pyobject())
-                if a._s == b._s:
+                if a._s == b._s or _atoms()._signs_out((a - b)._s, True) == "n0/1;":
                     return self.operator()(0, 0)
             try:
                 return bool(Expression(self._s.image()))
@@ -2384,6 +2390,8 @@ class Expression:
         result = _one("subs", self._s, *(pairs + extra))
         if self._keeps_operand and result._s == self._s:
             return self
+        if isinstance(result._s, _AlgebraicWire):
+            result = Expression(_atoms()._signs_out(result._s))
         if "sage:" in result._s:
             result = _reduce_calls(result, "sage:", _BUILTIN_CALLS)
         if "F4:@max" in result._s:
@@ -6791,7 +6799,9 @@ def _function(name, numeric=None, cnumeric=None):
             h = getattr(args[0], name, None) if args else None
             if h is not None:
                 return h()
-            raise
+            if name in ("sgn", "heaviside", "dirac_delta") and _algebraic(args[0]):
+                return _atoms()._sign_function(name, args[0])
+            ss = [_operand(a)._s for a in args]
         r = Expression(_call("fun", name, *ss)[0])
         if _ASSUMPTIONS and name in ("sin", "cos", "tan") and len(args) == 1 and r._op()[0] == "fun:" + name:
             k = _integer_multiple_of_pi(_expr(args[0]))
@@ -6894,7 +6904,7 @@ def _special_function(name, nargs=(1,)):
                     return ComplexNumber(v.real, v.imag)
                 from _sage_lang import RealNumber
                 return RealNumber(v)
-        r = Expression(_call("fun", name, *[_expr(a)._s for a in args])[0])
+        r = Expression(_call("fun", name, *[_operand(a)._s for a in args])[0])
         if all(not isinstance(a, Expression) and not _is_poly(a) for a in args):
             v = _py_number(r._s)
             if v is not None:
@@ -8161,7 +8171,7 @@ def _argument(v):
     """An argument of a formal function as an Expression: no text and no containers, as in Sage."""
     if not isinstance(v, (str, bytes)):
         try:
-            return _expr(v)
+            return _operand(v)
         except TypeError:
             pass
     of = getattr(v, "parent", None)
@@ -10981,10 +10991,10 @@ def max_symbolic(*args):
             if isinstance(args[0], Expression):
                 raise TypeError("'sage.symbolic.expression.Expression' object is not iterable")
             return args[0]
-        return _symbolic_max([_expr(v) for v in args])
+        return _symbolic_max([_operand(v) for v in args])
     if all(isinstance(v, (int, _Fraction)) for v in args):
         return max(args)
-    return _symbolic_max([_expr(v) for v in args])
+    return _symbolic_max([_operand(v) for v in args])
 
 
 def _symbolic_max(terms):

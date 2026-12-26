@@ -253,6 +253,15 @@ def _placed(text, s, op):
     return text
 
 
+def _sign_function(name, v):
+    """sgn, heaviside or dirac_delta of an irrational or non-real algebraic number: an integer if it is real, else formal."""
+    if not v._is_real():
+        return Expression(_combine("fun", name, _atom_s(v)))
+    from sage_all import Integer
+    k = 1 if v > 0 else -1
+    return Integer(k if name == "sgn" else k > 0 if name == "heaviside" else 0)
+
+
 # rewritten from public sources: Sage 10.10 printed answers, DECISIONS-10 §§2–4
 def _atom_substitutions(s, pairs):
     # A rule for the entire atom shields its private argument from substitution.
@@ -318,6 +327,56 @@ def _rational_powers(s):
     return _combine("subs", s, *rules) if rules else s
 
 
+# whether a function is even; arccos(-v) is pi - arccos(v), the others are odd
+_PARITY = {"cos": True, "sec": True, "cosh": True, "sech": True, **dict.fromkeys((
+    "sin", "tan", "cot", "csc", "arctan", "arcsin", "arccos", "arccot", "arccsc", "sinh", "tanh", "coth", "csch",
+    "arcsinh", "arctanh"), False)}
+# f(I*v) is I^k*g(v)
+_TURNED = {"cos": ("cosh", 0), "tan": ("tanh", 1), "cot": ("coth", 3), "sec": ("sech", 0), "csc": ("csch", 3),
+           "sinh": ("sin", 1), "cosh": ("cos", 0), "tanh": ("tan", 1), "coth": ("cot", 3), "sech": ("sec", 0),
+           "csch": ("csc", 3)}
+
+
+def _positive_argument(name, value):
+    """The function called name at value, written with -value."""
+    r = Expression(_call("fun", name, _atom_s(-value))[0])
+    return (r if _PARITY[name] else pi - r if name == "arccos" else -r)._s
+
+
+def _signs_out(s, every=False):
+    """s with each odd or even function of a number rewritten as a call of that function writes it: cos(x) at x = -v is
+    cos(v). With every, also where the call keeps a negative number, so that equal sums become equal texts."""
+    if not isinstance(s, _AlgebraicWire) or "{F" not in s:
+        return s
+    rules = []
+    for t, value in s.atoms.items():
+        x = value.real()
+        negative = x < 0 if x else value.imag() < 0
+        for name in _PARITY:
+            f = "F%d:%s1{%s}" % (len(name), name, t)
+            if f in s:
+                f = _with_atoms(f, s.atoms)
+                r = _positive_argument(name, value) if every and negative else _call("fun", name, _atom_s(value))[0]
+                if r != f:
+                    rules.extend((f, r))
+    return _combine("subs", s, *rules) if rules else s
+
+
+_NUMBERS = {}   # (parent, text) -> the first number with them that was a function's argument
+
+
+def _same_number(s):
+    """The atom s, or the one of an equal number with the same text that a function had before (cos(a) - cos(b) is 0 for
+    equal numbers a and b)."""
+    value = _atom(s)
+    if value is None:
+        return s
+    if len(_NUMBERS) > 1000:
+        _NUMBERS.clear()
+    first = _NUMBERS.setdefault((value.parent(), str(value)), value)
+    return _atom_s(first) if first is not value and str(first) == str(value) and first == value else s
+
+
 def _algebraic_call(op, args):
     if op in ("degree", "coefficients", "coefficient", "expand", "diff"):
         args = (_rational_powers(args[0]), *args[1:])
@@ -342,8 +401,10 @@ def _algebraic_call(op, args):
         return [_atom_s(-_atom(args[0]))]
     if op == "fun" and args[0] == "abs" and _atom(args[1]) is not None:
         return [_atom_s(abs(_atom(args[1])))]
+    if op in ("is_zero", "zero_status") and _signs_out(args[0], True) == "n0/1;":
+        return ["1"]
     if op == "fun":
-        reduced = (args[0],) + tuple(_function_argument(t) for t in args[1:])
+        reduced = (args[0],) + tuple(_same_number(_function_argument(t)) for t in args[1:])
         if reduced != args:
             return _call(op, *reduced)
     if op == "fun" and args[0] == "sin":
@@ -355,6 +416,13 @@ def _algebraic_call(op, args):
                 return [(I * sinh(SR(value.parent()(value.imag())) * Expression(body)))._s]
             if c == t and value._is_real() and value.real() < 0:
                 return [(-sin(SR(-value)))._s]
+    if op == "fun" and args[0] in _PARITY and _atom(args[1]) is not None:
+        value = _atom(args[1])
+        if args[0] in _TURNED and not value.real() and value.imag():
+            name, k = _TURNED[args[0]]
+            return [(I**k * Expression(_call(op, name, _atom_s(value.parent()(value.imag())))[0]))._s]
+        if args[0] not in ("cot", "arccsc") and value._is_real() and value.real() < 0:
+            return [_positive_argument(args[0], value)]
     if op == "enclose_ball":
         from _sage_real import _algebraic_box
         try:
