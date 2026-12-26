@@ -132,7 +132,7 @@ export function unboxValue(t: Ty, x: any, wide = true): any {
   return r;
 }
 // (float("nan") is an object of its own, with the bits compiled code gives a NaN)
-const noPayload = (x: any): boolean => x.nanBits === undefined || x.nanBits === 0x7ff8000000000000n;
+export const noPayload = (x: any): boolean => x.nanBits === undefined || x.nanBits === 0x7ff8000000000000n;
 export function unbox(k: string, x: any): any {
   switch (k) {
     case "int:py":
