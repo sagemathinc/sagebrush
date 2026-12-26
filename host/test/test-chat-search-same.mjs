@@ -122,8 +122,8 @@ let looks = 0, found = 0, asked = 0;
 const wrong = [];
 const differ = (what, d) => { if (wrong.length < 5) wrong.push({ what, ...d }); };
 const slow = () => performance.now();
-const byIndex = openXchat({ dir: join(home, "x1"), chats: { get: (id) => logs.get(id), ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, index: () => I, now: slow });
-const byScan = openXchat({ dir: join(home, "x2"), chats: { get: (id) => logs.get(id), ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, now: slow });
+const byIndex = openXchat({ dir: join(home, "x1"), chats: { get: (id) => logs.get(id), titleOf: (id) => logs.get(id)?.meta.title ?? "", ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, index: () => I, now: slow });
+const byScan = openXchat({ dir: join(home, "x2"), chats: { get: (id) => logs.get(id), titleOf: (id) => logs.get(id)?.meta.title ?? "", ids: () => [...logs.keys()], list: () => chats.map((c) => c.l.meta), isRunning: () => false }, now: slow });
 
 // (the clock is the conversations', so not Date's)
 const until = async (f, what) => { const end = performance.now() + 20_000; while (!f()) { if (performance.now() > end) { differ(`${what}: never`, { said, problem: I.problem }); return; } await new Promise((r) => setTimeout(r, 2)); } };
