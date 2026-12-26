@@ -52,7 +52,10 @@ class NumberField_relative(QuotientRing_, _ParentMethods):
             if x.parent() != self:
                 if _below(x.parent(), self):
                     from _sage_nf_convert import _descend
-                    return _descend(x, self)
+                    try:
+                        return _descend(x, self)
+                    except ValueError as e:
+                        raise TypeError(str(e)) from None
                 raise TypeError("no natural map between relative fields")
         if getattr(x, "_is_ffmatrix", False) or type(x).__name__ in ("Polynomial_ff", "Series"):
             raise TypeError("not a scalar in this number field")
