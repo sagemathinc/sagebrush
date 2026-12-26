@@ -286,6 +286,7 @@ TABLE = {
     "Codomain": (["maps"], "The codomain of a map."),
     "Image": (["maps"], "The set of images of a map given by its graph."),
     "Inverse": (["maps"], "The inverse of a map given by a rule; applying it needs an inverse rule."),
+    "Error": (["structures"], "An error object whose Object is x, for the error statement; try ... catch e gives one for the error it caught."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1347,6 +1348,10 @@ Rational Field""",
 > g := Inverse(f);
 > g(10);
 6""",
+    "Error": """\
+> e := Error("too small"); e`Object; try error e; catch f print "caught:", f`Object; end try;
+too small
+caught: too small""",
 }
 
 

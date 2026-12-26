@@ -54,3 +54,11 @@ With `J := Matrix(GF(3), [[1]])`, `{* J, J *} eq {* 1, 4 *}` is `true`. Magma 2.
 | `{* J, J *} eq {* 4, 4 *}` | `true` | `true` |
 
 Equality is symmetric. In the common universe, the matrices over `GF(3)`, both 1 and 4 are `J`, so both multisets hold `J` twice, and `true` is the answer in either order. Sets and indexed sets follow Magma, which compares the lengths first: `{J} eq {1, 4}` is `false` in both orders.
+
+## try ... catch
+
+A refusal of Sagebrush's own (an intrinsic, a type or a form it doesn't have yet, a bound on memory or depth) is not an error of the program's: `catch` doesn't take it, and it is reported as outside a `try`. Going on in the handler would give an answer that Magma, which has the function, doesn't give.
+
+``e`Traceback`` of an error caught inside a function lists the calls from that function on. Magma's lists the calls around it too: with `h` catching the error and `k` calling `h`, Magma shows `k`, `h`, and Sagebrush `h`.
+
+An undeclared name in a `try` is reported when it is reached, after what the statements before it printed; Magma rejects the whole statement before it runs.

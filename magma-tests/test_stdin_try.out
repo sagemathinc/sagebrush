@@ -1,0 +1,294 @@
+
+>> try x := 1/0; print "no"; catch e print "caught"; end try; print "after";
+              ^
+User error: Illegal zero denominator
+boom
+Err
+Runtime error: boom
+a 5 [ 1, 2 ]
+
+>> try x := 1/0; catch e e`Object; e`Position; e`Type; end try;
+              ^
+User error: Illegal zero denominator
+
+>> try x := 1/0; catch e e; end try;
+              ^
+User error: Illegal zero denominator
+1
+1/2
+-1
+inner in
+outer out
+1
+5
+RngIntElt
+
+>> try y := undefinedthing; catch e print e`Object; end try;
+            ^
+User error: Identifier 'undefinedthing' has not been declared or assigned
+3
+3
+Runtime error in '[]': Index 1 (5) should be in the range [1 .. 2]
+
+<1, 2>
+Tup
+Err
+abc
+abc
+>> e := Error("abc"); Type(e); e`Object; e; error e;
+                                            ^
+Runtime error: abc
+
+>> try error "x"; catch err end try;
+                            ^
+User error: bad syntax
+left
+6
+
+>> try error "x"; end try;
+                  ^
+User error: bad syntax
+Runtime error in 'Factorization': Bad argument types
+Argument types given: MonStgElt
+
+>> try Factorization("a"); catch e e`Object; e`Position; e`Traceback; end try;
+                    ^
+
+
+
+one
+two
+Runtime error: one
+two
+Runtime error in 'GF': Argument 1 (6) is not a prime power
+
+MonStgElt
+5
+MonStgElt
+5 6
+MonStgElt
+[ 1, 2 ]
+MonStgElt
+x y
+Runtime error in assert: Assertion failed
+MonStgElt
+
+>> try assert 1 eq 2; catch e e`Object; Type(e`Object); e; end try;
+       ^
+Runtime error in assert: Assertion failed
+cond 3
+7
+1
+3
+3
+x
+5
+5
+[ 9, 2 ]
+[ 9, 2 ]
+[ 1, 2, 3 ]
+Runtime error in '/': Division by zero
+
+
+>> if false then 1/0; end if; f := func<| 1/0>;
+                   ^
+User error: Illegal zero denominator
+Runtime error in '+': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+Runtime error in '+': Bad argument types
+Argument types given: RngIntElt, SeqEnum[RngIntElt]
+
+Runtime error in '+': Bad argument types
+Argument types given: BoolElt, RngIntElt
+
+Runtime error in '^': Argument 1 is not invertible
+
+Runtime error in 'Matrix': Sequence should have length 4
+
+Runtime error in '*': Arguments are not compatible
+Argument types given: AlgMatElt[RngInt], AlgMatElt[RngInt]
+
+c: in case
+true
+false
+true
+Err
+true
+true
+true
+Err
+Runtime error: x
+>> try Factorization("a"); catch e error e; end try;
+                                   ^
+Runtime error: Runtime error in 'Factorization': Bad argument types
+Argument types given: MonStgElt
+
+Runtime error: again: x
+Runtime error: Runtime error: x 5
+5
+Runtime error: a
+a
+Err
+1
+done
+
+>> try x := undefinedfn(3); catch e "c"; end try; "after";
+            ^
+User error: Identifier 'undefinedfn' has not been declared or assigned
+after
+true
+Runtime error: 
+Runtime error: 
+a
+d
+e
+100
+77
+77
+
+>> 1/0; -1/0; 1/(1-1); 3 div 0; x := 5; x/0; 2/00; 1/0*3; [1/0];
+     ^
+User error: Illegal zero denominator
+Runtime error: y
+7
+Runtime error: y
+5
+1
+15
+15
+5
+7
+Runtime error: z
+6
+<2, 2>
+410
+-1
+b a
+b
+a
+5
+1
+1
+2
+2
+a
+1
+2
+3
+<1, 2>
+1
+2
+c
+cr
+"q"
+<1, 2> { 3 }
+[ 1 .. 50 ]
+Caught: 5 is bad
+Error: Runtime error: 5 is bad
+bad
+bad2
+ErrUser
+MonStgElt
+
+>> e := Error(1); e`Type; Type(e`Type); e`foo := 5;
+                                         ^
+Runtime error in :=: Bad LHS for indexed assign
+9
+3
+3 7
+a 3
+1
+4
+a
+1
+a
+2
+
+>> for i in [1,2] do try i := 5; catch e 1; end try; end for;
+                         ^
+User error: Bad use of identifier 'i'
+
+>> for i in [1,2] do try error "x"; catch e i := 5; end try; end for;
+                                            ^
+User error: Bad use of identifier 'i'
+true
+2
+1
+2
+x
+Runtime error: up up up deep
+x 2
+Runtime error in '/': Division by zero
+
+1 2
+1 2
+c
+0
+
+>> p := procedure(~a) Append(~a, 1); a[7] := 2/0; end procedure;
+                                               ^
+User error: Illegal zero denominator
+Runtime error: b
+[* Runtime error in '/': Division by zero
+, 1 *]
+zero
+2
+in
+x
+2.00000000000000000000000000000
+[]
+c
+1
+2
+2
+a 2
+2
+Error: not found: 4
+3: full
+4: full
+[ 1, 2 ]
+[ -1, 10, 5, 3 ]
+singular
+Runtime error in 'div': Division by zero
+
+zero
+zeror
+Runtime error in 'StringToInteger': String "abc" does not represent an number in
+base 10
+
+Runtime error in 'StringToInteger': Bad argument types
+Argument types given: RngIntElt
+
+Runtime error in '[]': Index 1 (3) should be in the range [1 .. 2]
+
+Runtime error in :=: New component not in cartesian product
+Runtime error in '[]': Index 1 (4) should be in the range [1 .. 1]
+
+Runtime error in '!': Illegal coercion
+LHS: RngInt
+RHS: MonStgElt
+Runtime error in '!': Illegal coercion
+LHS: FldRat
+RHS: MonStgElt
+p
+Runtime error in 'Max': Argument 1 is not non-empty
+
+Runtime error in 'Max': Argument 1 is not non-empty
+
+Runtime error in 'Random': Argument 1 is not non-empty
+
+Runtime error in '&+': Illegal null sequence
+
+Runtime error in 'Log': Argument 1 is not positive
+
+Runtime error in 'Log': Argument 1 is not positive
+
+Runtime error in 'Factorial': Argument 1 (-1) should be >= 0
+
+0
+b
+g failed: Runtime error in 'div': Division by zero
+
+Runtime error: g failed: Runtime error in 'div': Division by zero
+
