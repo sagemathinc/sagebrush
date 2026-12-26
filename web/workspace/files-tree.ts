@@ -1702,12 +1702,17 @@ export function createFiles(hooks: TreeHooks) {
     };
     window.addEventListener("online", online);
     root.addEventListener("pointerdown", (e) => { if (e.button === 0) pressed = true; });
-    const released = () => { if (!pressed) return; pressed = false; drawSoon(); };
+    // (a press on one row takes the keyboard from another: that blur isn't the window's, and the button is still held)
+    const released = (e: Event) => { if (!pressed || (e.type === "blur" && e.target !== window)) return; pressed = false; drawSoon(); };
     for (const t of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(t, released, true);
+    /** Whether the row is one whose new name was given and isn't listed yet: what a click on it opened would be its old
+     *  name, so it selects it and opens nothing. */
+    const beingRenamed = (r: Row) => !!r.editing || renames.some((x) => !x.taken && x.was === r.key);
     root.addEventListener("click", (e) => {
       const re = (e.target as Element).closest<HTMLElement>(".ft-row");
       const r = rowOf(re?.dataset.key);
-      if (!r || r.kind === "note" || r.editing) return;
+      // (a row whose name is being typed; one whose new name was given, still drawn so until the place answers, is selected)
+      if (!r || r.kind === "note" || (r.editing && (editing || r.editing.kind !== "rename"))) return;
       if (r.kind === "slot") { focusRow(r.key); return; }
       if (r.kind === "trash") { focusRow(r.key); void showTrash(r); return; }
       if (e.metaKey || e.ctrlKey) {
@@ -1723,11 +1728,12 @@ export function createFiles(hooks: TreeHooks) {
       focusRow(r.key);
       // (a file: a single click opens it in the preview tab; the click of a double click, nothing more: its dblclick
       //  keeps it)
+      if (beingRenamed(r)) return;
       if (r.kind === "dir" || r.kind === "place") toggle(r); else if (e.detail < 2) openFile(r, { preview: true });
     });
     root.addEventListener("dblclick", (e) => {
       const r = rowOf((e.target as Element).closest<HTMLElement>(".ft-row")?.dataset.key);
-      if (!r || r.editing || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
+      if (!r || beingRenamed(r) || e.metaKey || e.ctrlKey || e.shiftKey || (r.kind !== "file" && r.kind !== "link")) return;
       openFile(r, { pin: true });
     });
     root.addEventListener("contextmenu", (e) => {
