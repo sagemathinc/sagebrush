@@ -3298,6 +3298,16 @@ try {
     ok(s3.state === "idle" && texts.includes("made here") && texts.includes(there.text(only)) && there.text(only) !== "made here", "…a file made here under such a name: both are kept: " + JSON.stringify([s2.conflicts, there.names(), d.names(), s3.no_room]));
   }
 
+  // (room for one more, and the first of two can't be opened here: the other comes, by the same sync)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    d.sync.most = 1;
+    there.put("a", "later than this browser"); there.put("b", "b"); await o.sync();
+    const r = await s.sync();
+    ok(r.state === "idle" && d.paths().join() === "b" && r.unread?.join() === "a" && !r.no_room, "My files, nearly full, and a file it can't open: it takes no other's room: " + JSON.stringify([r, d.paths()]));
+  }
   // (one deleted here, another made in its place; the one deleted was changed there, and changed back or not)
   for (const back of [true, false]) {
     const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");

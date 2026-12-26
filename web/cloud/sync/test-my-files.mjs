@@ -1275,6 +1275,13 @@ try {
     ok(J(await p.ev(`mf.view.noRoom`)) === J(["top-62.txt"]) && (await p.ev(`made62`)) === 0, "62: a file at the top, where Trash has the last place: only in Cloud, and not tried", await p.ev(`[mf.view, made62]`));
     await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
     ok((await p.ev(`get("/top-62.txt")`)) === "at the top", "62: …and it comes once there is room");
+    // (a board larger than one may be here: that's no want of room, and it isn't tried again and again)
+    await p.ev(`(ws.limits.maxBoardBytes = 20, made62 = 0, true)`);
+    await a.ev(`board("/large-62.board.json", ["an idea"])`); await trySend(a); await trySend(p); await trySend(p);
+    const large = await p.ev(`[mf.view.state, mf.view.unread?.includes("large-62.board.json"), !!mf.view.noRoom, made62]`);
+    ok(J(large) === J(["saved", true, false, 1]), "62: a board larger than one may be here: said to be only in Cloud, tried once", large);
+    await a.ev(`ws.remove("/large-62.board.json")`); await trySend(a); await trySend(p);
+    await p.ev(`(ws.limits.maxBoardBytes = 64 * 2 ** 20, true)`);
     // (a file in the place of a folder. Trash has room for what goes)
     await p.ev(`ws.emptyTrash()`);
     await a.ev(`Promise.all([put("/swap-62/sub/x.txt", "x"), put("/swap-62/b.txt", "b"), put("/swap-62/c.txt", "c")])`); await trySend(a); await trySend(p);
