@@ -706,6 +706,42 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations are N-API calls on the outermost export's env on this thread (ASK_ENV) with local out-pointers: get the referenced source, call it with no arguments, read its result as a UTF-8 string into a local Vec sized by a first length query, and clear any pending JS exception on each failure path. It returns the text (or None); total_answer parses it and the ledger receives a HostAnswer by value through its safe API."
   },
   {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn hold",
+   "hash": "f7062352b7bff03423f4211a990ee934a31361af68d65465db656ff2c8cdb8f3",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It asks System for one block of `size` bytes (never zero, a valid layout, checked), writes the size in its first word, and puts it in the slot its caller names (this module's SPARE or SESSION). The block is fresh and no other code has its address; nothing else is ever written in it."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn free",
+   "hash": "4a77a3a08a3279d487b98a8d551d18027e667d29ce670f676fb09e24c5e05ca1",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It frees one block that its caller took out of SPARE or SESSION by an atomic swap, so no other thread can hold it, with System and the layout `hold` made it with (the size read back from its first word). The address never leaves this module."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "impl GlobalAlloc for Spared",
+   "hash": "539f75c195ef5e7d13889a5642b61464ed15a8261e9865d7e7367d2c2d5c79e7",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The addon's global allocator: System's, each call passed on with its own arguments; a failed one is tried again by the again_ functions, one of LARGE bytes or more may make the spare block. It sees the ledger's allocations, as any allocator does, and reads and writes none of their contents. It neither allocates through itself nor panics."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn again_alloc",
+   "hash": "5e3bf0ab5e281f3140284e740abb924b37486329958849819acfed5885d35af9",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's alloc once more, with the caller's own layout, after the spare block was given back: the contract is GlobalAlloc::alloc's, passed on. It touches only this module's atomics and Stop's request flag."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn again_zeroed",
+   "hash": "3100314d0816a57cc1c7ee5150c683c848273bc15db17a883e7940fa1b6613a5",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's alloc_zeroed once more, with the caller's own layout, after the spare block was given back: the contract is GlobalAlloc::alloc_zeroed's, passed on. It touches only this module's atomics and Stop's request flag."
+  },
+  {
+   "file": "engine/node/src/spare.rs",
+   "item": "fn again_realloc",
+   "hash": "1068ee0858d0c042544286f0c7f79216cfe7fecb0cb13afbe2b99b8845c1eee6",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's realloc once more, with the caller's own block, layout and size, after the spare block was given back: a failed realloc leaves the old block as it was, so the contract, GlobalAlloc::realloc's, still holds. It touches only this module's atomics and Stop's request flag."
+  },
+  {
    "file": "engine/poly/src/lib.rs",
    "item": "mod alloc_spy > impl GlobalAlloc for Spy",
    "hash": "5324744e1018309d37f89870d24af343ed9d4964301eac742994ee7bbfe7cc76",
