@@ -891,7 +891,9 @@ async function agents(seed, count) {
   return null;
 }
 
-const h = await startCloud({ accounts: [A, B], cloud: true });
+// (an account may have VOLUME.perAccount cloud drives, and there are more here: past MANY, a new one is the next account's)
+const MORE = Array.from({ length: 9 }, (_, i) => `c1c1c1c1-0007-4c1c-8c1c-c1c1c1c1c1${10 + i}`), MANY = 90;
+const h = await startCloud({ accounts: [A, B, ...MORE], cloud: true });
 try {
   const browser = (cookie, o = {}) => (u, init = {}) => {
     const path = u.slice(h.url.length);
@@ -901,7 +903,16 @@ try {
     return h.fetchAt(h.url, path, { ...init, headers });
   };
   const cA1 = await h.signIn(A), cA2 = await h.signIn(A), cB = await h.signIn(B);
-  const client1 = new CloudClient(h.url, { fetch: browser(cA1) }), client2 = new CloudClient(h.url, { fetch: browser(cA2) });
+  // (the two devices, each signed in to all of MORE too: a request goes as the account its volume is of)
+  const made = new Map(), signed = [[cA1, cA2]];
+  const device = (i) => async (u, init = {}) => {
+    const now = Math.floor(made.size / MANY);
+    signed[now] ??= [await h.signIn(MORE[now - 1]), await h.signIn(MORE[now - 1])];
+    const r = await browser(signed[made.get(/\/volumes\/([a-z2-7]{26})/.exec(u)?.[1]) ?? now][i])(u, init);
+    if (r.ok && /\/volumes$/.test(u)) made.set((await r.clone().json()).vid, now);
+    return r;
+  };
+  const client1 = new CloudClient(h.url, { fetch: device(0) }), client2 = new CloudClient(h.url, { fetch: device(1) });
   const pass = "correct horse battery staple";
 
   // ---- a volume: made with its key file, unlocked by its passphrase, not by another

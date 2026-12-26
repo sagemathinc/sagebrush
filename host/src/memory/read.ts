@@ -103,6 +103,8 @@ export const INDEX_BUDGET = 6000, INDEX_LINE = 180, INDEX_ALL = 40_000;
 export const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Zl}\p{Zp}\u0085]+/gu, " ").replace(/\s+/g, " ").trim();
 /** …of at most so many characters: cut, it's still one line, with no space at its end nor half a character */
 export const cutLine = (s: string, max: number) => oneLine(s).slice(0, max).replace(/[\ud800-\udbff]$/, "").trimEnd();
+/** What another host, a browser or a relay said, for the log or an error: one short line, whatever it is. */
+export const theirLine = (x: unknown): string => (typeof x === "string" ? cutLine(x.slice(0, 1000).replace(/\p{Cf}+/gu, " "), 200) : "");
 /** a note's text, quoted line by line (every kind of line break starts a quoted line) */
 export const quoteBlock = (s: string, pre = "  > ") => pre + s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => l.replace(/[\p{Cc}]/gu, " ")).join("\n" + pre);
 

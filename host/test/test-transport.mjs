@@ -69,7 +69,7 @@ let A;
   ok(ver.error?.code === ERR.PROTOCOL_UNSUPPORTED && ver.error.data?.protocol?.max === 1, "no version in common: PROTOCOL_UNSUPPORTED with the host's range", ver);
   const hk = await connectClient({ ...at, device: newDevice() });
   const hostKind = await hk.client.call("hello", { protocol: 1, client: { kind: "host" }, code: T.pairing().code });
-  ok(hostKind.error?.code === ERR.BAD_PARAMS, "a client saying it's a peer host: refused (host to host isn't in this slice)", hostKind);
+  ok(hostKind.error?.code === ERR.NOT_ALLOWED, "a client saying it's another host: refused, as none works with this one", hostKind);
   const evil = await fetch(`http://127.0.0.1:${T.loopbackPort}/sagebrush`, { headers: { origin: "https://evil.example" } });
   ok(evil.status === 403, "a browser page from an origin not on the list: refused before the handshake");
   const g = await connectClient({ ...at, device: newDevice() });
@@ -313,6 +313,35 @@ console.log("stopped " + T.link.state);
   ok(p.reply?.result?.paired === "new", "(paired)");
   ok((await within(p.client.closed)).code === 4408, "a paired connection idle past its limit: closed (4408)");
   T2.stop();
+}
+
+// ---- another host of the person's that stops being one, nobody having said so to this transport (hostsChanged)
+{
+  let linked = true, came = 0; const waits = [], verbs = new VerbTable(), device = newDevice();
+  verbs.register({ name: "peer.wait", peers: ["host"], params: () => ({}), handler: () => new Promise((r) => { waits.push(r); }) });
+  const T3 = startTransport({ stateDir: join(home, "state3"), verbs, host: { name: "h3" }, loopback: { port: await freePort(), origins: [] }, log: () => {}, hosts: { linked: (k) => linked && k === keyOf(device), came: () => { came++; } } });
+  const at3 = { url: `ws://127.0.0.1:${T3.loopbackPort}/sagebrush`, hostId: T3.keys.id, hostKey: T3.keys.noise.raw, device };
+  const { client } = await connectClient(at3);
+  const h = await client.hello({ kind: "host" });
+  const one = client.call("peer.wait", {}); await until(() => waits.length === 1); waits[0]({ n: 1 });
+  ok(h.result?.host.id === T3.keys.id && (await one).result?.n === 1 && came === 1, "a linked host: let in, and answered", h);
+  const by = (via) => { let kind = null; const conn = { key: keyOf(device), via, id: "x", paired: false, pair: (k) => { kind = k; } }; return verbs.call("hello", { protocol: 1, client: { kind: "host" } }, { peer: { kind: "browser", id: conn.key }, protocol: 0, signal: new AbortController().signal, conn }).then((r) => [kind, r.error?.data?.reason]); };
+  ok((await by("relay")).join() === "host," && (await by("direct")).join() === ",unknown", "…over the relay; over a direct connection it isn't", [await by("relay"), await by("direct")]);
+  let answer = null; void client.call("peer.wait", {}).then((r) => { answer = r; });
+  await until(() => waits.length === 2);
+  linked = false; waits[1]({ n: 2 }); T3.notify("global.new", {});
+  await sleep(300);
+  ok(answer === null && !client.notes.length && client.closeInfo === null, "not one any more while a call of its is under way: no answer, and it's told nothing", [answer, client.notes]);
+  const next = await client.call("ping", {});
+  ok(!next.result && (await within(client.closed)).code === 4403, "…and its next call ends the connection", next);
+  T3.stop();
+}
+// ---- what a relay says as it closes: one short line in the log
+{
+  const lines = [], S = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r, s) => (s.upgrade(r) ? undefined : new Response("no")), websocket: { open(ws) { ws.close(4429, "no\nmore\u2028hosts\x1b[2K"); }, message() {} } });
+  const T4 = startTransport({ stateDir: join(home, "state4b"), verbs: new VerbTable(), host: { name: "h4" }, relay: { url: `ws://127.0.0.1:${S.port}` }, log: (l) => lines.push(l) });
+  ok(await until(() => lines.some((l) => /refused this host: no more hosts \[2K$/.test(l))) && !lines.some((l) => /[\n\u2028\x1b]/.test(l)), "why a relay closed: one line", lines);
+  T4.stop(); S.stop(true);
 }
 T.stop();
 done();

@@ -22,6 +22,7 @@ import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
 import { isQuiet, onQuiet } from "./host-live";
 import { openShellIn } from "./host-term";
+import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
 import { type OpenInto, openInto, stillThere, type TabHow } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
@@ -32,6 +33,9 @@ import { lf, withEnds } from "../../workspace/line-ends";
 import { locations, onLocations, registerLocation, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { CLOUD_PLACE } from "../../workspace/address";
 import { browserLocation } from "../../workspace/location-browser";
+import { openVersions } from "./host-versions";
+import { agoWords } from "../../workspace/copied";
+import { hostRecords } from "../../workspace/hostlink/hosts";
 import { openGallery } from "../../examples/open";
 import { spaceOffered } from "../../workspace/space-gate";
 import { uiNext } from "./ui-flag";
@@ -478,12 +482,13 @@ const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "💻" : loc.
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
-  const st = loc.status();
-  if (st === "offline") return "offline";
+  const st = loc.status(), c = loc.copied?.();
+  if (st === "offline") return c ? `offline · read only copy, ${agoWords(c.time)}` : "offline";
   if (st === "locked") return "locked: sign in to read it";
   if (silentHost(loc)) return "not answering…";
   if (loc.kind === "browser") return loc.writable() ? "on this device" : "read only (its storage needs attention)";
-  return loc.writable() ? "connected" : "read only here";
+  const saving = loc.kind === "machine" ? driveLine(loc.id.slice("machine:".length)) : null;
+  return saving ?? (loc.writable() ? "connected" : "read only here");
 }
 // (the tree's messages: the page's toast, with Undo where what was done can be undone, as the prototype's)
 const treeToast = (text: string, o: { ms?: number; undo?: () => unknown; near?: boolean } = {}) => toast(text, o.ms ?? 2500, o.undo ? { label: "Undo", run: o.undo } : undefined, o.near);
@@ -565,7 +570,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   //  Offline it stays usable (local first): only its line says offline)
   const places = (): TreePlace[] => locations().map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine ? "connected" : loc.status() === "online" ? "connected" : "offline", slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc), line: mine ? mine.line : placeLine(loc), icon: mine ? "☁" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, draws: loc.kind === "browser" };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
@@ -624,6 +629,14 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
     // (a folder of one of the person's hosts: a shell there, page/host-term.ts)
     terminalIn: (place) => place.startsWith("machine:"),
     terminal: (a) => openShellIn(a.place, a.path),
+    // (a host, or a folder of one while none is saved: its saving in Cloud, page/host-drive.ts; a file in the saved
+    //  folder: as it was before, page/host-versions.ts)
+    acts: (a, kind) => {
+      const id = a.place.startsWith("machine:") ? a.place.slice("machine:".length) : "", rec = id && hostRecords().find((r) => r.id === id);
+      if (rec && kind === "file") { const abs = driveHas(id, a.path); return abs ? [{ label: "Earlier versions…", run: () => openVersions(id, abs) }] : []; }
+      if (!rec || !driveHere(id) || (kind === "folder" && (driveOn(id) || locations().some((l) => l.id === a.place && l.status() !== "online")))) return [];
+      return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
+    },
     // (the file shown beside the chat: its row highlighted)
     shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
@@ -643,6 +656,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
+  onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
   onMyFiles(() => { tree?.redraw(); myFilesNotice(); });
   myFilesNotice();
