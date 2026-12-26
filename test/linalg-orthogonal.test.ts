@@ -125,5 +125,7 @@ print([raises(lambda a: f(a, hermitian=np.bool_(False)), a) for f in (np.linalg.
 print(np.linalg.svd(np.ones((3, 2)), full_matrices=np.bool_(False))[0].shape)
 a = np.zeros((3, 3)); a[0, 2] = np.nan
 print(np.linalg.svd(a, hermitian=True)[1], np.linalg.matrix_rank(a, hermitian=True))
-`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n");
+# (a NaN on the diagonal: the values alone too, where NumPy 2.5.1's are the finite [0, 0]; they were [1, 0] here)
+print(np.linalg.svd(np.array([[np.nan, 0], [0, 1.0]]), compute_uv=False, hermitian=True))
+`, "{'SVD did not converge'}\n[nan] [nan] [[0.0]] 0\n[[nan], [nan]] [[nan], [nan]] [[[0.0]], [[0.0]]] [0, 0]\n['SVD did not converge', 'SVD did not converge', 'SVD did not converge']\n(3, 2)\n[0. 0. 0.] 0\n[nan nan]\n");
 });
