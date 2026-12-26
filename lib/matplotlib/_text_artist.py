@@ -76,6 +76,11 @@ class _TextArtist(_Artist, _Boxed):
     def get_position(self):
         return (self._prim.x, self._prim.y)
 
+    def set_transform(self, t):
+        """What the position's coordinates are: its Axes' transData, transAxes, get_xaxis_transform()..., as matplotlib's."""
+        self._prim._drawn_in._moved([self._prim], t)
+        self._prim.options.pop("coords", None)  # (the place moved to says it)
+
     def get_visible(self):
         return not self._prim.options.get("hidden")
 
