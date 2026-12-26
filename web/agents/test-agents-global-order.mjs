@@ -1,15 +1,15 @@
+// ci: checks.1 order=63 runner=bun
 // What the person's agents are given of the shared memory and the board (the standing notes, the index, a brief, their
 // instructions, the threads), word for word the same in every copy that has the same records, whatever its clock says and
 // in whatever order they came: two hosts and two browsers that read, with two hosts and the browsers that write, each
 // clock days off and put forward and back.
 //   bun web/agents/test-agents-global-order.mjs [first seed] [seeds]
-// ci: checks.1 order=63 runner=bun
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { openGlobal } from "../../host/src/global/store.ts";
 import { bridgeBoard, withSigned } from "../../host/src/global/board.ts";
 import { bridgeMemory } from "../../host/src/global/memory.ts";
 import { openMemory } from "../../host/src/memory/store.ts";
+import { openFolder } from "../../host/src/state-file.ts";
 import { openBoard } from "../../host/src/board/store.ts";
 import { openPerson } from "../../host/src/board/person.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
@@ -28,7 +28,7 @@ const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>
 
 /** A host's memory and board as it has them (main.ts), with a clock of its own. */
 function openHost(dir, id, now, signers) {
-  mkdirSync(join(dir, "board"), { recursive: true });
+  openFolder(join(dir, "board"));
   const macKey = new Uint8Array(32).fill(7), global = openGlobal({ dir: join(dir, "global"), macKey, signers: () => signers, now }), me = () => ({ host: id, name: `the ${id}` });
   const memory = openMemory({ dir: join(dir, "memory"), host: id, macKey, now, place: global.place }), person = withSigned(openPerson({ dir: join(dir, "board"), seqFile: join(dir, "seq.json"), macKey, host: id, now }), global, now);
   const bridge = bridgeBoard({ global, board: () => board, me, now }), board = openBoard({ dir: join(dir, "board"), macKey, now, person, global: bridge.write, claims: bridge.claims, place: global.place, reaches: () => false });

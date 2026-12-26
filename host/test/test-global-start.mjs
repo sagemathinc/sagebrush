@@ -32,6 +32,8 @@ const base = join(home, "base"), N = {};
   // (without records, a host said itself what replaces what)
   const M = openMemory({ dir: join(base, "memory"), host: "lite", macKey, shared: () => false }), w = (x, who) => { const r = M.write({ scope: "global", body: "", ...x }, who); if (!r.ok) throw new Error(r.why); return r.note.id; }, c = (id, x) => { const r = M.change(id, x, P); if (!r.ok) throw new Error(r.why); };
   N.pinned = w({ kind: "decision", description: "Pinned by the person", body: "Use blue." }, P); c(N.pinned, { pinned: true });
+  N.large = w({ kind: "decision", description: "Too large to share", body: "\u0001".repeat(9000) }, P); c(N.large, { pinned: true });
+  N.task = w({ kind: "task", description: "Mend the door", pr: { repo: "a/b", number: 3 } }, a);
   N.first = w({ kind: "decision", description: "Tabs" }, P); N.second = w({ kind: "decision", description: "Spaces", replaces: N.first }, P);
   N.guide = w({ kind: "brief", name: "guide", description: "A guide", body: "original" }, a); c(N.guide, { approve: true });
   N.newer = w({ kind: "brief", name: "guide", description: "A guide", body: "replacement", replaces: N.guide }, P);
@@ -45,9 +47,10 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
   const away = (k) => !!(n(k).archived || n(k).superseded_by);
   ok(away("first") && !away("second") && away("guide") && !away("newer") && away("hidden") && !one.memory.index(s, a).includes("Tabs"), "one that was replaced on this host stays away: its agents aren't given both", [["first", "second", "guide", "newer", "hidden"].map(away), one.memory.index(s, a)]);
   ok(!n("pinned").pinned && n("pinned").provenance === "relayed" && !one.memory.standing(s).includes("Pinned by the person") && one.memory.standing(s).includes("This host only") && n("here").pinned, "one pinned here is no pin on every host till they say so there; this host's own stays pinned");
+  ok(!n("large").pinned && n("large").provenance === "relayed" && !one.global.of(N.large).length && n("task").pr?.number === 3, "…nor is one too large for a record; and a task keeps its pull request, which no record says", [n("large").pinned, n("task")]);
   ok([1, 2].every(() => state(start(join(home, "one"))) === want), "started again, twice: the same");
   const differs = [];
-  for (let stop = 0; stop < 27; stop += 2) {
+  for (let stop = 0; stop < 29; stop += 2) {
     const d = copied(base, `stop${stop}`);
     let i = 0;
     const make = (mk) => (...x) => { if (i++ >= stop) throw Object.assign(new Error("stopped"), { stop: true }); return mk(...x); };
@@ -60,7 +63,7 @@ const one = start(copied(base, "one")), want = state(one), s = new Set(["global"
 // ================= a disk that takes no more
 {
   const d = copied(base, "full"), S = start(d, (g) => { g.make = full; });
-  ok(S.memory.all().length === one.memory.all().length && /26 notes for every host are on that one only/.test(S.bridge.trouble()) && S.logs.filter((x) => /until its disk takes them/.test(x)).length === 1, "a full disk: the host starts with all its notes, says it once in its log, and in the page", [S.memory.all().length, S.bridge.trouble(), S.logs]);
+  ok(S.memory.all().length === one.memory.all().length && /28 notes for every host are on that one only/.test(S.bridge.trouble()) && S.logs.filter((x) => /until its disk takes them/.test(x)).length === 1, "a full disk: the host starts with all its notes, says it once in its log, and in the page", [S.memory.all().length, S.bridge.trouble(), S.logs]);
   ok(state(start(d)) === want, "…and the next start with room ends as if there had been");
   if (process.getuid?.() !== 0) {
     const r = copied(base, "locked"), L = start(r, () => chmodSync(join(r, "global", "records"), 0o500));
