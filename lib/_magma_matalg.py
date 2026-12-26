@@ -3,6 +3,9 @@ that mix integers (or rationals, or finite field elements) with square matrices.
 _magma imports this module when a collection first holds a matrix, so a session
 without one does not hold it."""
 
+import math
+
+import _magma as _m
 import _sage_ffsub as _ffsub
 from _magma import (MRange, MReal, _FFRefusal, _MModSpace, _check_ff_presentation, _eq, MSeq, MSet, MTuple, MagmaError, Parent, _FFLIN, _Fraction, _MFFMat, _MFFMatSpace, _MFFPoly, _MFFVec, _MFinField,
                     _MMatrix, _MModMat, _NOINF, _QQ, _UNDEF, _UNIVERSE_FAIL, _ZZ, _admit_matrix_lifts,
@@ -596,3 +599,156 @@ def in_space(x, s, pos, op="in"):
     if r is None:
         raise error(apart)
     return r
+
+
+def _over_field(M, F):
+    """The matrix M over the integers or the rationals as one of the algebra over the finite field F, or None (a
+    denominator is 0 there)."""
+    if any(v.denominator % F.p == 0 for r in M._rows for v in r):
+        return None
+    return _m._MFFMat(F, _m._ffm_matrix(F, (M._rows,)).M)
+
+
+def beside_scalar(op, a, b, pos):
+    """The matrix and the scalar a and b (one of each, in any order) under op, one of + - / and, for an element of a
+    finite field, *, as Magma: the scalar goes into the matrix algebra by value, else both go where their rings meet;
+    a module of matrices takes only products and units.  An algebra's +:= and the like go by the scalar's ring.
+    None for what the shared operations do."""
+    o, first = op[0], isinstance(a, _m._MATRICES)
+    M, c = (a, b) if first else (b, a)
+    ff, over_ff = _is_ff(c), isinstance(M, _MFFMat)
+    if over_ff:
+        algebra = M.is_algebra()
+        if o == "/" and (ff or _m._num(c) and not isinstance(c, (bool, MReal))):
+            if not first and algebra:
+                raise _no_quotient("FldFin", pos)
+            if first and c == 0:
+                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+        if not ff or _ffwrap(c.parent()) is M.F:
+            return None
+    else:
+        R = M.base_ring()
+        x = next((v for r in M._rows for v in r if isinstance(v, (_m._sp.Polynomial, _m._NFElt))), None)
+        if x is not None and first and o == "/" and isinstance(c, (int, _Fraction)) and not isinstance(c, bool):
+            # (of polynomials or number field elements: by a rational number)
+            if c == 0 or isinstance(x, _m._sp.Polynomial) and _m._base(x.parent().base_ring()) == "Z" and c not in (1, -1):
+                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+            return _m._mul(M, _m._qelt(1) / c if c not in (1, -1) else int(c), pos)
+        if x is not None or R is not _sa.ZZ and R is not _sa.QQ:
+            return None
+        ring = isinstance(c, (_m._sp.Polynomial, _m._NFElt))
+        if not (ff or ring or isinstance(c, (_m._MResElt, MReal)) or _m._num(c) and not isinstance(c, bool)):
+            return None
+        algebra = M.is_square() and not isinstance(M, _MModMat)
+    if not algebra and (o in "+-" or not first and o == "/"):
+        return _bad(op, a, b, pos)
+    apart = _m._incompatible("C", o, a, b, pos)
+    if over_ff:
+        K = _ffwrap(c.parent())
+        k = _ff_into(M.F, c) if K.p == M.F.p else None
+        if K.p != M.F.p:
+            raise apart
+        if k is None:
+            if not algebra or _m._ff_unrelated(M.F, K):
+                raise apart
+            if o == "/":
+                raise _no_quotient("FldFin", pos)
+            z = K.K(0)
+            c = _m._ffm_new(K, [[c if i == j else z for j in range(M.ncols())] for i in range(M.nrows())])
+        else:
+            c = k
+        return _combine(o, M, c, first, pos)
+    mutate = op.endswith(":=") and algebra
+    if not first and o == "/":
+        if R is _sa.QQ and isinstance(c, _m._MResElt):
+            return _bad(op, a, b, pos)
+        if R is _sa.QQ and _m._ext_type(c) == "RngUPolElt[RngInt]":
+            raise apart
+        raise _no_quotient("FldRat" if type(c) is int and R is _sa.QQ else _m._ext_type(c).replace("Elt", "", 1), pos)
+    if isinstance(c, MReal):
+        k = _whole(c) if R is _sa.ZZ else None
+    else:
+        v = _m._rational(c)  # (a number field's element that is one)
+        k = None if mutate and ff or isinstance(v, _m._NFElt) else _m._into_zq(R, v)
+    if k is not None and (not mutate or type(c) is int or R is _sa.QQ):
+        if o == "*":
+            return _m._scaled(M, _m._qelt(k), pos) if isinstance(c, MReal) else None
+        if o == "/":
+            if not k or R is _sa.ZZ and k not in (1, -1):
+                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+            return _m._scaled(M, _sa.QQ(1) / k if R is _sa.QQ else _m._qelt(k), pos) if k != 1 else M
+        return _diagonal(R, M._rows, M, k, o, first)
+    if ff and algebra:
+        F = _ffwrap(c.parent())
+        N = _over_field(M, F)
+        if N is None:
+            raise apart
+        if o == "/" and not mutate:
+            raise _no_quotient("FldFin", pos)
+        return _combine(o, N, c, first, pos)
+    if isinstance(c, _m._MResElt) or not algebra or R is _sa.QQ and _m._ext_type(c) == "RngUPolElt[RngInt]":
+        raise apart
+    if o == "*":
+        return None
+    if o == "/" and not (mutate and isinstance(c, _Fraction)):
+        raise _no_quotient(_m._ext_type(c).replace("Elt", "", 1), pos)
+    if isinstance(c, _Fraction):
+        rows = [[_sa.QQ(v) for v in r] for r in M._rows]
+        N = _m._MMatrix(_sa.QQ, rows, M.ncols())
+        if o == "/":
+            return beside_scalar("/", N, c, pos)
+        return _diagonal(_sa.QQ, rows, M, _sa.QQ(c), o, first)
+    if isinstance(c, MReal):
+        N = _m._mul(M, c, pos)
+        for i, r in enumerate(N._rows):  # (N is this function's own, just made: only its parent is kept)
+            for j, v in enumerate(M._rows[i]):
+                v = MReal.of(v, c.prec)
+                v = -v if o == "-" and not first else v
+                r[j] = v if i != j else v - c if o == "-" and first else v + c
+        return N
+    return None
+
+
+def _bad(op, a, b, pos):
+    raise _m._bad_types(op, (a, b), pos)
+
+
+def _no_quotient(ring, pos):
+    return MagmaError("Arguments are not compatible\nArgument types given: AlgMatElt[%s], AlgMatElt[%s]" % (ring, ring), "'/'", True, pos)
+
+
+def _diagonal(R, rows, M, k, o, first):
+    """M + k, M - k or, with the scalar first, k - M, over the ring R."""
+    if o == "-":
+        if first:
+            k = -k
+        else:
+            rows = [[-v for v in r] for r in rows]
+    return _m._MMatrix(R, [[v + k if i == j else v for j, v in enumerate(r)] for i, r in enumerate(rows)], M.ncols())
+
+
+def _combine(o, M, c, first, pos):
+    if o == "/":
+        if c == 0:
+            raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+        return _m._mul(M, 1 / c, pos)
+    return {"+": _m._add, "-": _m._sub, "*": _m._mul}[o](*((M, c) if first else (c, M)), pos)
+
+
+def text(M):
+    """The matrix M, not over the integers or the rationals alone, as Magma prints it: the columns all of one width; real
+    entries one space apart."""
+    rows = [[(_m._inline(v), v) for v in r] for r in M._rows]
+    if any(isinstance(v, MReal) for r in M._rows for v in r):
+        return "\n".join("[" + " ".join(t for t, _ in r) + "]" for r in rows)
+    long = lambda t, v: _long(v) if isinstance(v, _m._NFElt) else len(t)
+    rows = [[(t, long(t, v)) for t, v in r] for r in rows]
+    width = max(n for r in rows for _, n in r)
+    return "\n".join("[" + " ".join(" " * (width - n) + t for t, n in r) + "]" for r in rows)
+
+
+def _long(x):
+    """The room Magma gives the number field element x in a matrix: that of 1/d*(...), d its denominator, though it
+    prints 1/2*i and 3/2."""
+    d = math.lcm(*(int(_Fraction(v).denominator) for v in x.list()))
+    return len(_m._inline(x)) if d == 1 else len("1/%d*(%s)" % (d, _m._inline(x * d)))

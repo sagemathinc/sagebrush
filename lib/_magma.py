@@ -4953,8 +4953,6 @@ def _rule_add(A, B, a, b, err, unsupported):
         raise err("C")
     if A[0] == B[0] == "M" and (A[1], A[2]) != (B[1], B[2]):
         raise err("C" if _sq(A) and _sq(B) else "B")
-    if (A[0] == "M") != (B[0] == "M"):
-        raise unsupported("adding a scalar to a matrix")
     _poly_rings(A, B, a, b, unsupported)
 
 
@@ -5019,7 +5017,7 @@ def _rule_mul(A, B, a, b, err, pos, unsupported):
         if ky == "M" and kx != "M":
             if kx == "P" and X[1] == "Z" and Y[3] == "Q":
                 raise err("C")
-            if not _sq(Y):
+            if not _sq(Y) or isinstance(b if X is A else a, _MModMat):
                 # a scalar of the matrix's base ring (by value) only
                 vb = _value_base(x)
                 if vb is None or (vb == "Q" and Y[3] == "Z") or vb == "R":
@@ -5171,6 +5169,10 @@ def _add(a, b, pos=None, op="+"):
         return _fun_binary("+", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("+", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("+", a, b, pos)
@@ -5193,6 +5195,10 @@ def _sub(a, b, pos=None, op="-"):
         return _fun_binary("-", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("-", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("-", a, b, pos)
@@ -5220,6 +5226,10 @@ def _mul(a, b, pos=None, op="*"):
         return _fun_binary("*", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("*", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES) and (_is_ff(a) or _is_ff(b) or isinstance(a, MReal) or isinstance(b, MReal)):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     if isinstance(a, _MATRIX_VALUES) != isinstance(b, _MATRIX_VALUES):
         r = _scaled(a, b, pos, op)
         if r is not None:
@@ -5297,6 +5307,10 @@ def _div1(a, b, pos, op):
         return _fun_binary("/", a, b, pos)
     if isinstance(a, _MMPoly) or isinstance(b, _MMPoly):
         return _MMPoly.binary("/", a, b, pos)
+    if isinstance(a, _MATRICES) != isinstance(b, _MATRICES):
+        r = _matalg().beside_scalar(op, a, b, pos)
+        if r is not None:
+            return r
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("/", a, b, pos)
@@ -8271,6 +8285,9 @@ def _inline1(v, in_tuple):
         return _ff_str(v)
     if _user_fn(v):
         return _fn_text(v)
+    if (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False)) and v.ncols() and any(
+            not isinstance(x, (int, _Fraction)) for r in v._rows for x in r):
+        return _matalg().text(v)
     return repr(v)
 
 
@@ -8355,7 +8372,7 @@ def _str1(v, indent, col, tail):
     if isinstance(v, (_smat.Matrix, _MFFMat)) and (v.nrows() == 0 or v.ncols() == 0):
         m, n = v.nrows(), v.ncols()
         return "Matrix with %d row%s and %d column%s" % (m, "" if m == 1 else "s", n, "" if n == 1 else "s"), False  # (as Magma prints one)
-    if indent and (isinstance(v, _smat.Matrix) or _is_perm_group(v)):
+    if indent and (isinstance(v, _smat.Matrix) or getattr(v, "_is_ffmatrix", False) or _is_perm_group(v)):
         # (inside a collection: each line at the element's indentation)
         return ("\n" + " " * indent).join(_inline(v).split("\n")) + tail, True
     if isinstance(v, _smat.MatrixSpace_):
@@ -8472,7 +8489,7 @@ def _str1(v, indent, col, tail):
 
 def _in_block(v):
     """Whether v is a matrix, or a tuple with such a part: an empty line follows it in a sequence or a tuple."""
-    return isinstance(v, (_smat.Matrix, _MFFMat)) or isinstance(v, MTuple) and _nested(v, lambda: any(_in_block(p) for p in v))
+    return isinstance(v, _MATRICES) or getattr(v, "_is_ffmatrix", False) or isinstance(v, MTuple) and _nested(v, lambda: any(_in_block(p) for p in v))
 
 
 def _multiline(v, depth=0):
@@ -17650,6 +17667,7 @@ def _ffm_like(c, x):
     return None
 
 
+_MATRICES = (_smat.Matrix, _MFFMat)
 _FFLIN = (_MFFMat, _MFFVec)
 _FFLINALL = (_MFFMat, _MFFVec, _MFFMatSpace, _MFFVecSpace)
 
