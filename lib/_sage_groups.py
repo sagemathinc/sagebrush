@@ -429,9 +429,8 @@ class AbelianGroup:
         if isinstance(other, AbelianGroup):
             return _invariant_factors(self._orders) == _invariant_factors(other._orders)
         from sage_permgroup import PermutationGroup
-        if isinstance(other, _MatrixParent):
-            raise NotImplementedError("isomorphism of an AbelianGroup with a matrix group")
-        if not isinstance(other, PermutationGroup):
+        matrices = isinstance(other, _MatrixParent)
+        if not matrices and not isinstance(other, PermutationGroup):
             return False
         if not self.is_finite() or not other.is_abelian() or self.order() != other.order():
             return False
@@ -444,7 +443,18 @@ class AbelianGroup:
             return False
         if exponent == self.order():
             return True
-        return self.permutation_group().is_isomorphic(other)
+        if not matrices:
+            return self.permutation_group().is_isomorphic(other)
+        # A finite abelian group is determined by its number of elements of
+        # each order.
+        count = {}
+        for g in other:
+            m = int(g.order())
+            count[m] = count.get(m, 0) + 1
+        for g in self:
+            m = int(g.order())
+            count[m] = count.get(m, 0) - 1
+        return not any(count.values())
 
     def permutation_group(self):
         """An isomorphic permutation group: a disjoint cycle for each
