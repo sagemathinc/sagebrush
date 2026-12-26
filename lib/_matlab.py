@@ -15372,6 +15372,8 @@ def _handle_blocks(v):
     if not getattr(v, "valid", True):
         # (closed or deleted: what close(f1); f1 shows)
         return ["  handle to deleted %s" % name], []
+    if hasattr(v, "blocks"):
+        return v.blocks()
     if name == "Figure":
         name = "Figure (%d)" % int(_scalar(v.props.get("Number", 1.0)))
     keys = list(v.props)[:12]

@@ -6396,7 +6396,7 @@ def figure_scene(fig):
                 return None
         elif type(c) is Stem and _m._numel(c.props["ZData"]):
             _scene_stem(c, objs)
-        elif type(c) is Line:
+        elif type(c) is Line or c.TYPE == "parameterizedfunctionline":
             _scene_line(c, objs)
         elif type(c) is Scatter:
             _scene_scatter(c, cmap, clim, objs)
