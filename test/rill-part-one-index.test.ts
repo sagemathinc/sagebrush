@@ -238,15 +238,17 @@ def cell(src):
     try: _rill.run_cell(src)
     finally: sys.stderr = sys.__stderr__
     return mem.open_bytes()
-cell("m <- matrix(logical(2000000)); a <- array(FALSE, c(1000, 2000, 1)); x <- logical(2000000)")
+cell("m <- matrix(logical(2000000)); a <- array(FALSE, c(1000, 2000, 1)); x <- logical(2000000); w <- character(2000000)")
 mem._allowance = lambda: (32 << 20, None)
-open_ = [cell("y <- " + r) for r in ("m[, integer(0)]", "m[-1, integer(0)]", "m[TRUE, 0]", "a[, , 0]", "a[TRUE, TRUE, 0]", "x[array(-1)]")]
+open_ = [cell("y <- " + r) for r in ("m[, integer(0)]", "m[-1, integer(0)]", "m[TRUE, 0]", "a[, , 0]", "a[TRUE, TRUE, 0]", "m[-1]", "I(x)[w]")]
 mem._allowance = lambda: (1 << 30, None)
 open_.append(cell("y <- m[, integer(0)]"))
 print(json.dumps(["".join(out), open_]))`]));
   const errors = text.match(/^Error: cannot allocate vector of size [\d.]+ Mb\nNot enough memory for this computation\.\n/gm);
-  assert.equal(errors?.length, 6, text);
-  assert.deepEqual(open, [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(errors?.length, 7, text);
+  assert.deepEqual(open, [0, 0, 0, 0, 0, 0, 0, 0]);
+  // (what the first list that doesn't fit needs: each is refused before it is made, not when a later one is)
+  assert.deepEqual([...text.matchAll(/ needs about (\d+ MB)/g)].map((m) => m[1]), ["165 MB", "82 MB", "82 MB", "83 MB", "83 MB", "82 MB", "82 MB"]);
 });
 
 test("§8.5: the measured peak of each form stays within what it reserves", { timeout: 120000 }, () => {
