@@ -2304,6 +2304,8 @@ class Polynomial:
             z, q = (a, b) if a._base is ZZ else (b, a)
             if z._implementation == "NTL" and q._sparse:
                 raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (a, b))
+            if q._implementation is None and q._sparse == (a._sparse and b._sparse):
+                return q  # (without the constructor, which costs more than a small product)
             return PolynomialRing(QQ, a._name, sparse=a._sparse and b._sparse, _internal=True)
         return _preferred_parent(a, b)
 

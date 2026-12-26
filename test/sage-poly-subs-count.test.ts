@@ -48,3 +48,20 @@ for d in (20, 80):
 `);
   assert.equal(out, "20 0 True\n80 0 True\n");
 });
+
+test("sums and products of polynomials over QQ and ZZ find their ring without its constructor", () => {
+  const out = sage(`
+import _sage_poly
+z = ZZ['x'].gen(); q = QQ['x'].gen()
+calls = [0]
+make = _sage_poly.PolynomialRing
+def counted(*args, **kwds):
+    calls[0] += 1
+    return make(*args, **kwds)
+_sage_poly.PolynomialRing = counted
+r = [q*z, z*q, q + z, z - q, q*(z + 1)]
+_sage_poly.PolynomialRing = make
+print(calls[0], all(f.parent() is q.parent() for f in r))
+`);
+  assert.equal(out, "0 True\n");
+});
