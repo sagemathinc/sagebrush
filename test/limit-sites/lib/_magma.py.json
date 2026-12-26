@@ -463,6 +463,26 @@
   "owner": "Magma compatibility",
   "reason": "The maximal order provides the integral basis and parent of a prime ideal or its generators."
  },
+ "lib/_magma.py :: _abelian_perm_group :: if isinstance(Q, MRange) and Q.size() > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
+ "lib/_magma.py :: _abelian_perm_group :: if sum(Q) * sum(d > 1 for d in Q) > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "Magma compatibility/runtime memory"
+ },
  "lib/_magma.py :: _admit_field_cat :: allow = _COLLECT_MAX * _COLLECT_COST #0": {
   "class": "2",
   "disposition": {
@@ -672,7 +692,7 @@
   "explained": true,
   "owner": "Magma compatibility",
   "reason": "the same walk counts the entries of vectors as it does those of matrices"
-  },
+ },
  "lib/_magma.py :: _ff_promote :: paid = _ff_collection_budget(U, xs, where) #0": {
   "class": "none",
   "owner": "Magma compatibility",

@@ -1,0 +1,258 @@
+Permutation group G acting on a set of cardinality 5
+Order = 6 = 2 * 3
+    (1, 2)
+    (3, 4, 5)
+6
+GrpPerm
+Permutation group G acting on a set of cardinality 6
+Order = 6 = 2 * 3
+    (1, 2)
+    (4, 5, 6)
+2
+[
+    (1, 2),
+    (4, 5, 6)
+]
+6
+3
+(1, 2)
+(4, 5, 6)
+
+>> G.1; G.2; G.3;
+              ^
+Runtime error in '.': Argument 2 (3) should be in the range [-2 .. 2]
+
+(1, 2)
+(3, 4, 5)
+(1, 2)(3, 4, 5)
+6
+(1, 2)
+
+>> G!(1,3);
+    ^
+Runtime error in '!': Illegal coercion
+LHS: GrpPerm
+RHS: GrpPermElt
+Symmetric group acting on a set of cardinality 1
+Order = 1
+Symmetric group acting on a set of cardinality 1
+Order = 1
+Permutation group acting on a set of cardinality 2
+Order = 1
+Symmetric group acting on a set of cardinality 2
+Order = 2
+Permutation group acting on a set of cardinality 3
+Order = 2
+    (2, 3)
+Permutation group acting on a set of cardinality 3
+Order = 3
+    (1, 2, 3)
+Permutation group acting on a set of cardinality 9
+Order = 24 = 2^3 * 3
+    (1, 2)
+    (3, 4, 5)
+    (6, 7, 8, 9)
+Symmetric group acting on a set of cardinality 1
+Order = 1
+Permutation group acting on a set of cardinality 30
+Order = 216 = 2^3 * 3^3
+    (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+    (13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+true
+false
+true
+
+>> AbelianGroup(GrpPerm, [0,2]);
+               ^
+Runtime error in 'AbelianGroup': Argument 2 index 1 (0) should be >= 1
+
+
+>> AbelianGroup(GrpPerm, [2,0,-3]);
+               ^
+Runtime error in 'AbelianGroup': Argument 2 index 2 (0) should be >= 1
+
+Abelian Group isomorphic to Z/6
+Defined on 2 generators
+Relations:
+    2*A.1 = 0
+    3*A.2 = 0
+6
+GrpAb
+a + b
+12
+true true true
+Symmetric group G acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+24
+GrpPerm
+(1, 2, 3)
+Symmetric group acting on a set of cardinality 2
+Order = 2
+Symmetric group acting on a set of cardinality 5
+Order = 120 = 2^3 * 3 * 5
+Permutation group acting on a set of cardinality 4
+Order = 12 = 2^2 * 3
+    (1, 2)(3, 4)
+    (1, 2, 3)
+Permutation group acting on a set of cardinality 2
+Symmetric group acting on a set of cardinality 3
+Order = 6 = 2 * 3
+
+>> Sym(GrpPerm, 0);
+      ^
+Runtime error in 'Sym': Argument 2 (0) should be >= 1
+
+
+>> SymmetricGroup(GrpPerm, -1);
+                 ^
+Runtime error in 'SymmetricGroup': Argument 2 (-1) should be >= 1
+
+
+>> Alt(GrpPerm, -1);
+      ^
+Runtime error in 'Alt': Argument 2 (-1) should be >= 1
+
+
+>> AbelianGroup(GrpPerm);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm]
+
+
+>> AbelianGroup(GrpPerm, 3);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm], RngIntElt
+
+
+>> AbelianGroup(GrpPerm, {2});
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm], SetEnum[RngIntElt]
+
+
+>> AbelianGroup(GrpPerm, <2,3>);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm], Tup
+
+
+>> AbelianGroup(GrpPerm, [2,1/1]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm], SeqEnum[FldRatElt]
+
+
+>> AbelianGroup(GrpPerm, [Rationals()|]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPerm], SeqEnum[FldRatElt]
+
+
+>> AbelianGroup(GrpAb, [GF(5)|2,3]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpAb], SeqEnum[FldFinElt]
+
+
+>> AbelianGroup(GrpFP, [2,1/2]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpFP], SeqEnum[FldRatElt]
+
+
+>> AbelianGroup(GrpPC, ["a"]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPC], SeqEnum[MonStgElt]
+
+
+>> AbelianGroup(GrpFP, [2,3], 4);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpFP], SeqEnum[RngIntElt], RngIntElt
+
+
+>> AbelianGroup(GrpPermElt, [2,3]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[GrpPermElt], SeqEnum[RngIntElt]
+
+
+>> AbelianGroup(RngInt, [2]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: Cat[RngInt], SeqEnum[RngIntElt]
+
+
+>> AbelianGroup(3, [2,3]);
+               ^
+Runtime error in 'AbelianGroup': Bad argument types
+Argument types given: RngIntElt, SeqEnum[RngIntElt]
+
+
+>> Sym(GrpPC, 4);
+      ^
+Runtime error in 'Sym': Bad argument types
+Argument types given: Cat[GrpPC], RngIntElt
+
+
+>> Sym(GrpFP, {1..4});
+      ^
+Runtime error in 'Sym': Bad argument types
+Argument types given: Cat[GrpFP], SetEnum[RngIntElt]
+
+
+>> Sym(GrpPerm, 1/2);
+      ^
+Runtime error in 'Sym': Bad argument types
+Argument types given: Cat[GrpPerm], FldRatElt
+
+
+>> Sym(GrpPerm, true);
+      ^
+Runtime error in 'Sym': Bad argument types
+Argument types given: Cat[GrpPerm], BoolElt
+
+
+>> Sym(GrpPerm);
+      ^
+Runtime error in 'Sym': Bad argument types
+Argument types given: Cat[GrpPerm]
+
+
+>> Sym(4, 5);
+      ^
+Runtime error in 'Sym': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> SymmetricGroup(GrpAb, 4);
+                 ^
+Runtime error in 'SymmetricGroup': Bad argument types
+Argument types given: Cat[GrpAb], RngIntElt
+
+
+>> SymmetricGroup(GrpFP, 1/2);
+                 ^
+Runtime error in 'SymmetricGroup': Bad argument types
+Argument types given: Cat[GrpFP], FldRatElt
+
+
+>> Alt(GrpGPC, 4);
+      ^
+Runtime error in 'Alt': Bad argument types
+Argument types given: Cat[GrpGPC], RngIntElt
+
+
+>> Alt(GrpPerm, {1..4});
+      ^
+Runtime error in 'Alt': Bad argument types
+Argument types given: Cat[GrpPerm], SetEnum[RngIntElt]
+
+
+>> Alt(GrpPermElt, 4);
+      ^
+Runtime error in 'Alt': Bad argument types
+Argument types given: Cat[GrpPermElt], RngIntElt
+
