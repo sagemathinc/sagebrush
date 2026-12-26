@@ -94,6 +94,8 @@ try {
     window.__analyze = () => { sessionStorage.removeItem("slow-analyzer"); for (const f of held.splice(0)) f(); return true; };
     window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-analyze/.test(u)) this.slow = true; } postMessage(...a) { if (this.slow && sessionStorage.getItem("slow-analyzer")) held.push(() => super.postMessage(...a)); else super.postMessage(...a); } };
   })()` });
+  // (whether "Saved in" was shown since __saved was last set to false: it may be there for a moment only)
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver((l) => { for (const r of l) for (const n of r.addedNodes) if (r.target.classList?.contains("hnb-saved") && /^Saved in /.test(n.textContent)) window.__saved = true; }).observe(document, { subtree: true, childList: true })` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `hnb-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
@@ -469,6 +471,44 @@ try {
     ok("NB-both-asks", wasAsked && readFileSync(join(home, "proj", "walk.ipynb"), "utf8") === theirs, "the cell typed in here run in the file meanwhile: asked, and the file is left as it is", [wasAsked, texts()]);
     await click(`[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`);
     await until(`!(${question}) && [...${nb}.querySelectorAll(".cell .out")].some((o) => /x is theirs/.test(o.innerText))`, 10000);
+    // (two cells changed, one here and one in another tab, and each side run whole: the outputs are of two interpreters,
+    //  also where one side's are as they were. The file says of a cell that was edited whether it was run since)
+    {
+      Object.assign(CODE, { p1: "p = 0", q1: "q = 1", pq: "print(p * q)", p2: "p = 2", q5: "q = 5" });
+      const at = join(home, "proj", "twice.ipynb"), book = () => JSON.parse(readFileSync(at, "utf8")), its = (id) => book().cells.find((c) => c.id === id);
+      writeFileSync(at, JSON.stringify({ ...JSON.parse(notebook), cells: ["p1", "q1", "pq"].map((id) => ({ cell_type: "code", id, metadata: {}, source: CODE[id], execution_count: null, outputs: [] })) }));
+      const all = () => press(`[...document.querySelectorAll('#artifacts [data-nb="runall"]')].find((b) => b.offsetParent)`);
+      const edit = (from, to) => ev(`(() => { const t = ${cell(from)}.querySelector("textarea"); t.focus(); t.value = ${JSON.stringify(CODE[to])}; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      const text = (id) => [].concat(its(id).source).join(""), prints = () => its("pq").outputs.map((o) => [].concat(o.text).join("")).join("").trim(), time = (id) => its(id).metadata.sagebrush?.ms;
+      await until(`!!${row("twice.ipynb")}`, 15000);
+      await press(row("twice.ipynb"));
+      await until(`!!${nb} && !!${cell("pq")}`, 20000);
+      await all();
+      const first = await onHost(() => prints() === "0" && ["p1", "q1", "pq"].every((id) => time(id) !== undefined), 60000);
+      await sleep(1500);
+      await edit("q1", "q5");
+      const only = await onHost(() => text("q1") === CODE.q5) && time("q1") === undefined && time("p1") !== undefined;
+      await sleep(1500);
+      await all();
+      ok("NB-ran-or-not", first && only && await onHost(() => time("q1") !== undefined, 20000), "a cell edited and not run yet has no time in the file, and has one once it's run", { first, only, cells: book().cells.map((c) => [c.source, c.metadata]) });
+      await until(`${idle("pq")} && ${idle("q5")}`, 20000);
+      await sleep(1500);
+      const was = readFileSync(at, "utf8"), call = VerbTable.prototype.call, held = [];
+      VerbTable.prototype.call = async function (name, ...a) { if (name === "fs.write") await new Promise((go) => held.push(go)); return call.call(this, name, ...a); };
+      await edit("p1", "p2");
+      await all();
+      await until(`${out("pq")}.trim() === "10" && ${idle("pq")}`, 20000);
+      // (the other tab's: q = 1 there, run whole: it prints 0, as before)
+      const other = was.replace(CODE.q5, CODE.q1);
+      writeFileSync(at, other);
+      VerbTable.prototype.call = call;
+      for (const go of held.splice(0)) go();
+      const asked2 = await seen(question, 10000);
+      await sleep(1500);
+      ok("NB-two-runs", other !== was && asked2 && readFileSync(at, "utf8") === other, "p changed here and q in the file, each side run whole, the output there as it was: asked, and the file is left as it is", { asked2, cells: book().cells.map((c) => [c.source, c.outputs, c.metadata]) });
+      await click(`[...document.querySelectorAll("#artifacts button")].find((b) => b.textContent === "Reload theirs" && b.offsetParent)`);
+      await until(`!(${question}) && !!${cell("p1")} && !!${cell("q1")}`, 10000);
+    }
   }
   // ---- the file changed by another program while a Run waits, or goes on with no page
   {
@@ -482,7 +522,8 @@ try {
     // (left once what ended is in the file: what isn't is kept, and shown again over the file as it's changed below)
     const away = async () => { await sleep(1000); await seen(`!Object.keys(localStorage).some((k) => /file-kept.*late\\.ipynb/.test(k))`, 15000); await send("Page.navigate", { url: "about:blank" }); await onHost(() => kernels()[0]?.open === false); };
     const again = async (k) => { await go(`${origin}/agents/?chat=${here}&speed=20`); await openLate(k); };
-    const saved = `/Saved in /.test(document.querySelector("#artifacts").innerText)`;
+    const saved = `window.__saved === true || /Saved in /.test(document.querySelector("#artifacts").innerText)`;
+    const unsaid = () => ev(`!(window.__saved = false)`);
     const written = async (k) => { await until(`!!${take} || !!${cell(k)}`, 15000); if (await ev(`!!${take}`)) await press(take); await until(`!!${cell(k)}`, 15000); };
     await openLate("l1");
     await run("l2");
@@ -491,7 +532,7 @@ try {
     H.kernels.attach = async (...a) => { asks++; await answered; try { return attach(...a); } catch (e) { throw new VerbError(ERR.NOT_ALLOWED, e.message, { reason: e.reason, ...e.more }); } };
     for (const all of [false, true]) {
       // (changed once the page has saved what it has, and taken by the page: text that isn't saved is kept, and shown again)
-      if (all) { await until(saved, 15000); late("l1", "l2", "l3"); await sleep(500); await written("l1"); await until(saved, 15000); }
+      if (all) { await until(saved, 15000); await unsaid(); late("l1", "l2", "l3"); await sleep(500); await written("l1"); await until(saved, 15000); }
       await away();
       for (const k of kernels()) H.kernels.stop({ device: "" }, k.id, true);
       await onHost(() => kernels().length === 0);
@@ -508,7 +549,7 @@ try {
         await until(idle("l3"), 20000);
         await run("l2");
         ok("NB-late-again", await onHost(() => wrote("made") === "1 7" && wrote("used") === "1 1", 40000), "…till Run is pressed again", [wrote("made"), wrote("used")]);
-      } else if (!kernels().length) { await run("l3"); await onHost(() => wrote("other") === "3", 40000); rmSync(join(home, "proj", "other.txt"), { force: true }); }
+      } else if (!kernels().length) { await unsaid(); await run("l3"); await onHost(() => wrote("other") === "3", 40000); rmSync(join(home, "proj", "other.txt"), { force: true }); }
       await until(`${idle("l2")} && ${idle("l3")}`, 20000);
     }
     H.kernels.attach = attach;

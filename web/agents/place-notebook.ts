@@ -162,6 +162,8 @@ export function mountPlaceNotebook(o: {
   let onHost = !!host && !runsHere(host, o.path), took: Taken | null = null;
   // (the cells its kernel there ran without an error, and what each ran: kept for a page that takes it back)
   let ran = new Map<string, string>();
+  // (…and those whose run ended on this page, however it ended)
+  const endedHere = new Set<string>();
   if (host) void stopThere(host);
   const runOn = (there: boolean) => {
     if (!host || there === onHost) return;
@@ -279,7 +281,7 @@ export function mountPlaceNotebook(o: {
     state: said,
     typed,
     // (changed there and here: put together where that is plain, else asked)
-    merge: (base, mine, there) => (merged = comp && mod ? mergeNotebookText(mod, name, base, mine, there, late.includes(textMark("", there))) : null),
+    merge: (base, mine, there) => (merged = comp && mod ? mergeNotebookText(mod, name, base, mine, there, late.includes(textMark("", there)), endedHere) : null),
   });
   if (o.kept) { void doc.restore(o.kept.text, o.kept.base, o.kept.sent ?? null); const f = first! as (t: string) => void; first = null; f(doc.text()); }
 
@@ -300,7 +302,8 @@ export function mountPlaceNotebook(o: {
         if (m) { c.id = m.id; taken.add(m.id); }
       });
     }
-    for (const c of d.cells) if (!c.type) c.metadata = mod.withMark(c.metadata, "hostOutputs", true);
+    // (no time: none, also in place of the one shown)
+    for (const c of d.cells) if (!c.type) { c.metadata = mod.withMark(c.metadata, "hostOutputs", true); c.ms ??= null; }
     return d;
   }
   /** The file changed where it is, and nothing of the person's was unsaved in the doc: shown in place (an agent's edit
@@ -413,7 +416,7 @@ export function mountPlaceNotebook(o: {
         const w = k.worker;
         // (till it ends, it isn't as it ran: a page that takes the kernel back meanwhile runs it again)
         ran.delete(cell); saveRan();
-        sink.done = (ms: number, info: any) => { if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
+        sink.done = (ms: number, info: any) => { endedHere.add(cell); if (w === k.worker) { if (info?.error) ran.delete(cell); else ran.set(cell, mark); } return done.call(sink, ms, info); };
       }
       if (onHost && cell && code) {
         const c = comp.cells().find((x: any) => x.id === cell);
@@ -480,7 +483,7 @@ export function mountPlaceNotebook(o: {
       if (l.has("")) { void comp.runAll({ seen }); return; }
       for (const c of comp.cells()) if (l.has(c.id)) void comp.run(c, { seen });
     };
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { pressedNow(ids, seen); for (const id of ids ?? [""]) early?.add(id); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { pressedNow(ids, seen); for (const id of ids ?? [""]) early?.add(id); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the
@@ -619,7 +622,7 @@ export function mountPlaceNotebook(o: {
       return !alive || (!me.unsaved() && (!comp || !shownText || now() === shownText));
     },
     async flush() { if (alive && comp) { comp.flush(); await comp.saved(); } },
-    text: () => (comp && mod ? mod.toIpynb(comp.snapshot()) : doc.text()),
+    text: () => (comp && mod ? now() : doc.text()),
     isRunning: () => running > 0 || !!left(),
     kernel: () => (alive && kernel?.worker && !kernel.worker.dead && !kernel.worker.asleep ? { running: me.isRunning(), ...(onHost ? { host: host!.label, id: kernel.worker.id as string } : {}) } : null),
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome.kernelStatus("ended"); o.kernelChanged?.(); } },
