@@ -13,10 +13,9 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet or whether an element is in one is answered 'no'; refuses nothing"
  },
- "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"factorization over the symbolic ring\") #0": {
+ "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"Cannot factor polynomials over the symbolic ring. Substitute exact values and change the coefficient ring first.\") #0": {
   "class": "coverage",
-  "owner": "Sage polynomials",
-  "reason": "This coefficient domain or symbolic operation has no implementation."
+  "owner": "Sage order and equality"
  },
  "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"nonlinear factors over a number field\") #0": {
   "class": "coverage",

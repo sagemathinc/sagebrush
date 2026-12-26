@@ -31,12 +31,12 @@
 // the approved one running).
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { INVISIBLE, quote } from "../checks/checks.ts";
 import { isBusy, placeFor } from "../share.ts";
-import { readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
+import { openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
 import type { WakeSource, Watches } from "../watches/watches.ts";
 import { checkSchedule, describeSchedule, MIN_MINUTES, MIN_SCRIPT_MINUTES, nextAllowed, nextRun, type Schedule } from "./schedule.ts";
 
@@ -170,12 +170,12 @@ export type Sensors = ReturnType<typeof openSensors>;
 
 export function openSensors(o: SensorsOptions) {
   const dir = o.dir, adir = join(dir, "approved"), sdir = join(dir, "state");
-  for (const d of [dir, adir, sdir]) mkdirSync(d, { recursive: true, mode: 0o700 });
   // (runs: each in a fresh folder of its own under the system's temp folder (0700, removed after), named for this host)
   const runPrefix = `sb-sensor-${createHash("sha256").update(dir).digest("hex").slice(0, 10)}-`;
   const path = join(dir, "sensors.json");
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
+  for (const d of [dir, adir, sdir]) openFolder(d, log);
   const which = o.which ?? ((n: string) => Bun.which(n, { PATH: SYSTEM_PATH }));
   // (whether a node has module.registerHooks: asked once per interpreter, from a neutral folder)
   // (null: it didn't say, on a machine too busy to run it: asked again the next time)

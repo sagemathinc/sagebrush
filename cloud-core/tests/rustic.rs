@@ -63,6 +63,8 @@ fn change(path: &str, bytes: Option<Vec<u8>>) -> Change {
         path: path.into(),
         mtime_ms: 1234567890123,
         mode: Some(0o640),
+        from: None,
+        of: None,
         bytes,
     }
 }
