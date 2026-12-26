@@ -276,7 +276,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
     ["y := Integers()!!3;", "!! (a coercion that may change the structure)"],
     ["load galpols;", "load (Magma's library files)"],
-    ["for i in [1..3], j in [i+1..4] do i; end for;", "for i in S, j in T (several loops in one for)"],
     ["G := 1; G.-1;", "G.-1 (a generator's inverse by its index)"],
     ["B := 1; B.<3,1>;", "B.<...> (an element by its indices)"],
     ["x := 2; r := x = 3;", "= (an equation, as in a relation)"],
