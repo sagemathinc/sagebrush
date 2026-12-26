@@ -538,19 +538,19 @@ def slots_equal(a, b, mats, apart):
     return same
 
 
-def _scalar_in(x, base):
-    """Whether the number x is in the ring base of a matrix algebra; None where Magma has no common structure."""
+def _scalar_in(x, base, K):
+    """Whether the scalar x is in the ring of a matrix algebra (base, of the kind K), by its value; None where Magma has no
+    common structure.  The pairs of rings are those of two algebras (_BY_VALUE)."""
     if _int(x):
         return True
     if isinstance(base, _MFinField):
         return _ff_into(base, x) is not None if _is_ff(x) and _ffwrap(x.parent()).p == base.p else None
-    if base is _sa.QQ:
-        return True if isinstance(x, _Fraction) else False if isinstance(x, MReal) else None
-    if base is not _sa.ZZ:
-        return None
     if _is_ff(x):
-        return _ffsub.prime_value(x) is not None
-    return x == int(x) if isinstance(x, _Fraction) else _whole(x) is not None if isinstance(x, MReal) else None
+        return _ffsub.prime_value(x) is not None if base is _sa.ZZ else None
+    J = _value_kind(x)
+    if J and K and (_same_kind(J, K) or (J[0], K[0]) in _BY_VALUE):
+        return _in_ring(x, K) is not None
+    return None
 
 
 def _whole(x):
@@ -582,7 +582,7 @@ def in_space(x, s, pos, op="in"):
     base, m, n = _matrix_space_data(s)
     algebra = m == n and not getattr(s, "mod", False) and not isinstance(s, _MModSpace)
     if not isinstance(x, (_smat.Matrix, _MFFMat)):
-        r = _scalar_in(x, base) if algebra else None
+        r = _scalar_in(x, base, getattr(s, "_magma_ring", None) or _base_kind(base)) if algebra else None
         if r is None:
             raise error("Bad argument types")
         return r
