@@ -48,7 +48,7 @@ ok(RELEASE_SHA256[rc.v[0]] !== undefined && JSON.stringify(rc.sha) === JSON.stri
 // (the docs the vendored agent's sagebrush_docs verb may fetch, its lib/docs-paths.json: each one a file this site
 //  serves, on sagebrush.space, so the agent's list and the site can't drift apart. The agent is the release these pages
 //  name, through one chain: the pages' version (rc.v) -> that release's reviewed SHA-256 (RELEASE_SHA256) -> the
-//  fixture engine/py/test_remote_agent.py names (its version and its pin, both equal to those) -> the fixture's bytes
+//  fixture engine/py/fixtures/sagebrush-agent.json names (its version and its pin, both equal to those) -> the fixture's bytes
 //  (hashed) -> the docs list read out of them.)
 /** A docs path's problem, or null: it must be a canonical URL path (one URL parsing leaves byte for byte, with no query
  *  or fragment, so no dot, encoded-dot or doubled-slash segment), naming a regular file inside `distDir` (lstat: not a
@@ -70,9 +70,7 @@ function docsPathProblem(p, distDir) {
   const { createHash } = await import("node:crypto");
   const { execFileSync } = await import("node:child_process");
   const py = join(web, "..", "engine", "py");
-  const pins = readFileSync(join(py, "test_remote_agent.py"), "utf8");
-  const name = /^VENDORED = os\.path\.join\(HERE, "fixtures", "sagebrush-agent-([0-9]+\.[0-9]+\.[0-9]+)\.tgz"\)$/m.exec(pins);
-  const version = name?.[1], pin = /^VENDORED_SHA256 = "([0-9a-f]{64})"$/m.exec(pins)?.[1];
+  const { version, sha256: pin } = JSON.parse(readFileSync(join(py, "fixtures", "sagebrush-agent.json"), "utf8"));
   const tgz = join(py, "fixtures", `sagebrush-agent-${version}.tgz`);
   const chain = { pages: rc.v[0], fixture: version, release: RELEASE_SHA256[rc.v[0]], pin };
   const bound = version === rc.v[0] && typeof pin === "string" && pin === RELEASE_SHA256[version] && existsSync(tgz) && createHash("sha256").update(readFileSync(tgz)).digest("hex") === pin;
