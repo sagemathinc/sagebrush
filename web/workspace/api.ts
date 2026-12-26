@@ -3064,11 +3064,11 @@ export class Workspace {
    * page (a notebook deleted from the Open dialog, as before Trash is in
    * the UI).  For the pages only: not offered to agents.  `still`, asked holding the lock: false, and nothing is
    * dropped, which it resolves to. */
-  async forget(p: string, opts: { still?: () => boolean } & Collect = {}): Promise<boolean> {
+  async forget(p: string, opts: { still?: () => boolean | Promise<boolean> } & Collect = {}): Promise<boolean> {
     const q = path(p), collect = sinkOf(opts.collect);
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only the page itself forgets entries");
     return this.locked(async () => {
-      if (opts.still && !opts.still()) return false;
+      if (opts.still && !(await opts.still())) return false;
       const ops: Op[] = [];
       await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
