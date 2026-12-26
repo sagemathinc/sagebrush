@@ -264,6 +264,7 @@ const NESTED: [string, string][] = [
   // (options(scipen) in what "unused argument" shows, and in the call)
   ["options(scipen = 100); f <- function(x) x; f(1, 1e10)", "Error in f(1, 10000000000) : unused argument (10000000000)\n"],
   ["options(scipen = -5); f <- function(x) x; f(1, 1000)", "Error in f(1e+00, 1e+03) : unused argument (1e+03)\n"],
+  ["options(scipen = 100); nlevels(1, 1e10)", "Error in nlevels(1, 10000000000) : unused argument (10000000000)\n"],
   ["options(scipen = 100); clamp(1, 2, 3, 1e10)", "Error in clamp(1, 2, 3, 10000000000) : unused argument (10000000000)\n"],
   ["options(scipen = 100); k <- function(...) mean(money(1), 1, ...); k(1e10)", "Error in mean.money(money(1), 1, ...) : unused argument (10000000000)\nCalls: k -> mean\n"],
   ["h <- function(z) z; h(clamp(1, 2, 3, 4))", "Error in clamp(1, 2, 3, 4) : unused argument (4)\nCalls: h\n"],
