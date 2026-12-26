@@ -22,34 +22,21 @@ multivariate rational fields remain later reviewed stages.
   `PartialFractionDecomposition` reproduce the Chapter 39 Magma examples,
   including denominator clearing back into `Z[x]`.
 
-## Admission table
+## Quotients of polynomials, and size
 
-Every public arithmetic operation owns one non-resetting work/live ledger.
-All degree, bit and output envelopes are checked before the corresponding
-normalization, gcd, factorization or result allocation.
+`f/g` of two univariate polynomials over `Q`, `Z` or a prime field is an
+element of the ring's field of fractions, also when `g` divides `f`, as in
+Magma: `(t^2 - 1)/(t - 1)` is `t + 1` there, `Numerator` and `Denominator`
+are polynomials, and `Q!f` takes a polynomial back.  `h /:= g` stays in the
+polynomial ring.  A field without a name takes the polynomials' at the first
+quotient.  Sessions: `magma-tests/test_stdin_polynomial_quotient*` and
+`test_stdin_rational_functions`.
 
-| quantity | cap |
-|---|---:|
-| aggregate scalar work | `2^26` |
-| aggregate live size-dependent memory | 16 MiB |
-| input fractions / dense coefficients | 1024 / 32768 |
-| Q input/result x-degree | 512 / 1024 |
-| GF(p) input/result x-degree | 2048 / 4096 |
-| one Q coefficient / total Q input bits | `2^16` / `2^23` bits |
-| absolute exponent | 4096, also subject to the result envelope |
-| partial-fraction factors/output terms | 1024 / 4096 |
-| parent/source discovery | 64 strong parent LRU entries (4 MiB); at most 64 weak source-ring entries |
-
-The normalization charge is `8*(D+1)^3*C`, with the roadmap's
-`C_Q(B)=(1+ceil(B/30))^2` (and its prime-field analogue).  Therefore the aggregate work
-cap is intentionally stricter than the standalone degree cap for some
-inputs: with unit-size rational coefficients, degree 127 is admitted exactly
-at `2^26` and degree 128 is refused before normalization.  Tests pin this intersection of
-the limits, the coefficient and exponent boundaries, and post-refusal cache
-and name atomicity.  `test/function-field-alloc-sites.json` registers every
-new R0 iteration/materialization site as a change detector.  Direct live
-spies pin every result family one byte below and exactly at its preflight
-envelope; the source-ring discovery table is both weak-valued and bounded.
+Rational functions have no limits of their own on degree, coefficients,
+exponent or work.  (R0a had a work and memory ledger: `x^300` and a sum of 20
+fractions `1/(x + i)` were refused.)  A power too large to hold is the
+polynomials' explained error, and Stop ends a long operation:
+`test/function-fields.test.ts` has a test for each.
 
 ## Clean-room oracle provenance
 
@@ -100,12 +87,3 @@ Thus `R` is below 12 MiB and the measured peak is below 64 MiB.  The rebuilt
 wasm SHA-256 is
 `6079bda5d7814c975178620eaabeff4ecfb5c9f9094f5387de8e2d054c79bdac`;
 `node cdn/build.mjs --check` verifies that the committed CDN module embeds it.
-
-The real compiled CLI separately retains a 4 MiB value, fills and churns the
-64-entry parent LRU while keeping every weak identity live, performs the
-largest admitted normalization (degree 127), refuses degree 128, then makes
-a clean call.  On this project host it took 3.09 s and peaked at 284,600 KiB
-RSS.  A one-line baseline was 277,552 KiB and retaining the 4 MiB value alone
-was 283,088 KiB, so the measured cache-and-call increment over the retained
-case was 1,512 KiB.  V8's resident runtime is not wasm linear memory; both
-paths nevertheless use the same R0a acceptance caps.
