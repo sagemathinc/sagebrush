@@ -521,7 +521,7 @@ class SeriesRing_(_ParentMethods):
             if not x.is_constant():
                 raise TypeError("%s is not a constant polynomial" % (x,))
             return self._element(x[0], prec)
-        if type(x).__name__ == "FractionFieldElement":
+        if type(x).__name__ == "FractionFieldElement" and not (type(x.numerator()).__name__ == "_TowerPolynomial" and self._in_base(x)):
             num, den = self(x.numerator()), self(x.denominator())
             r = num / den
             return r.add_bigoh(prec) if prec is not None else r
@@ -542,9 +542,16 @@ class SeriesRing_(_ParentMethods):
                 return self._base(c.lift())
             raise
 
+    def _in_base(self, x):
+        """Whether x, over polynomials in two levels, lies in the base with its variables in their order."""
+        from _sage_common_ring import lies_in
+        return lies_in(x.parent(), self._base)
+
     def _var_poly(self, x):
         """Whether x is a polynomial in the series variable that is not an element of the base
         (nor of a ring that coerces into it): it converts by its coefficients, not as a scalar."""
+        if type(x).__name__ == "_TowerPolynomial" and not x.parent()._symbolic:
+            return not self._in_base(x)
         if _poly_elt(x):
             # (a polynomial that does not coerce into the base gives its coefficients, whatever its
             # variable: Sage's S(QQ['y'].gen()) over K['x'] is the series x; one that coerces into
@@ -614,6 +621,11 @@ def _defers(s, o):
     if type(f).__name__ not in ("_TowerPolynomial", "_SeriesPolynomial") or f._ring._symbolic:
         return False
     B = s._R._base
+    import _sage_common_ring
+    if type(f).__name__ == "_TowerPolynomial" and (_sage_common_ring.involved(B) or _sage_common_ring.outer_variable(s._R, o.parent())):
+        # (coefficients with fractions; x of k[y][x] beside a series in x over k[x,y] or k[x][y], the series
+        # variable: the common ring, by the names of the variables)
+        return False
     if type(f).__name__ == "_TowerPolynomial" and (_series_base(B) or (f._ring._field or f is not o) and f._ring._name == s._R._name
                                                    or type(B).__name__ == "_TowerRing" and sorted(_levels(B)) == sorted(_levels(f._ring))):
         # (y of k[x][y] beside a series in y over k[[x]], y/x beside one in y over k[x] or one over k[x][y]: a ring of
@@ -841,7 +853,12 @@ def _vector_ring(R, F, op=None):
     if apart and (_finite(p) or _finite(q)) and not (_sage_common_ring.involved(R) or _sage_common_ring.involved(F)):
         return False
     try:
-        if _sage_common_ring.involved(R) or _sage_common_ring.involved(F) or isinstance(F, SeriesRing_):
+        if _sage_common_ring.outer_variable(R, F):
+            try:
+                P = _sage_common_ring.common_parent(R, F)
+            except _sage_common_ring.NoCommonRing:
+                P = None
+        elif _sage_common_ring.involved(R) or _sage_common_ring.involved(F) or isinstance(F, SeriesRing_):
             P = common_ring(R, F)
         else:
             if _is_scalar_ring(F):
@@ -890,7 +907,8 @@ def _is_scalar_ring(F):
 def _entry(P, a, F):
     """The entry a, of the ring F, in the ring of series P."""
     import _sage_common_ring
-    if _sage_common_ring.involved(P):
+    if _sage_common_ring.involved(P) or type(a).__name__ == "_TowerPolynomial":
+        # (by the names of the variables; P(a) could give a's coefficients to the series variable)
         return _sage_common_ring.convert(a, F, P)
     if isinstance(a, Series) and a._R._name != P._name:
         return _constant_in(P, a)
@@ -4355,7 +4373,7 @@ def _term(c, e, name, laurent=False):
     full = repr(_out(c))
     neg = full.startswith("-")
     s = full[1:] if neg else full
-    compound = "+" in s or "-" in s if isinstance(c, Series) else " + " in s or " - " in s
+    compound = "+" in s or "-" in s if isinstance(c, Series) else " + " in s or " - " in s or "(-" in s
     if e == 0 and not (laurent and compound):
         # (Sage parenthesizes no constant term of a power series, 5 + O(5^4)
         # + O(5)*T, but a compound one of a Laurent series: t^-1 + (a + 1))
