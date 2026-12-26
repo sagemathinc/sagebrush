@@ -173,6 +173,11 @@
   "owner": "series rings",
   "reason": "LaurentSeriesRing with a count of 0 (Sage makes a ring that cannot print itself, L39): refused rather than guessed; not a cap"
  },
+ "lib/_sage_series.py :: _inner_variable :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "where describe() doesn't know the coefficients, the name of the variable alone decides; nothing is refused here"
+ },
  "lib/_sage_series.py :: _knows :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "series rings",

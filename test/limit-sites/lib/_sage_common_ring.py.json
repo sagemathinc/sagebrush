@@ -19,6 +19,11 @@
   "owner": "series rings",
   "reason": "a division by this element isn't available yet (an unsupported feature, not a cap)"
  },
+ "lib/_sage_common_ring.py :: _twice :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "series rings",
+  "reason": "a ring that describe() doesn't know isn't said to have two variables of one name; the question is answered with False, nothing is refused here"
+ },
  "lib/_sage_common_ring.py :: _unsupported :: def _unsupported(R): #0": {
   "class": "coverage",
   "owner": "series rings",
