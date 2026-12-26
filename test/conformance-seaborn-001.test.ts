@@ -33,7 +33,8 @@ function check(got: any, want: any, known?: { reason: string; observed: any }): 
   if ("legend" in got && "legend" in want) assert.ok(equal(got.legend, want.legend), "legend differs from seaborn's");
   if (equal(got, want)) return "match";
   assert.ok(known, "unmarked mismatch");
-  assert.deepEqual(got, known.observed, "KNOWN drift; replay the real reference before updating");
+  // A pinned observation replays under the same float tolerance as the reference check (#3936).
+  assert.ok(equal(got, known.observed), "KNOWN drift; replay the real reference before updating");
   return "KNOWN";
 }
 const number = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); return { float64: b.toString("hex") }; };
@@ -64,6 +65,8 @@ test("seaborn 001 matcher: values, counts, structure, warnings and KNOWN control
   const known = { reason: "control", observed: wrong };
   assert.equal(check(wrong, want, known), "KNOWN");
   assert.throws(() => check({ ...wrong, value: [number(3)] }, want, known), /KNOWN drift/);
+  assert.equal(check({ ...wrong, value: [number(2 * (1 + 2 ** -52))] }, want, known), "KNOWN", "one-ULP drift of a pin is within tolerance");
+  assert.throws(() => check({ ...wrong, warnings: ["warning"] }, want, known), /KNOWN drift/);
   assert.equal(check(want, want, known), "match", "a corrected observation goes green");
 });
 

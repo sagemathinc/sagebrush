@@ -102,7 +102,8 @@ test("SciPy 1.18.1 tutorial conformance", async t => {
         assert.equal(pin, undefined, "now conforms; remove its KNOWN entry to ratchet");
         matched++;
       } else if (pin) {
-        assert.deepEqual(got, pin.observed, "KNOWN observation changed; compare with golden");
+        // A pinned observation replays under the case's own tolerance (#3936).
+        assert.ok(conforms(got, pin.observed, tolerance), "KNOWN observation changed; compare with golden");
         pinned++;
         sub.diagnostic(pin.reason);
       } else {
