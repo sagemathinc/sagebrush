@@ -1511,4 +1511,3 @@ entries, and Sagebrush the empty ones too.
 All pairs that differ are in `sage-tests/test_matrix_joins.deviations.md`, `test_matrix_join_basic.deviations.md` and
 `test_matrix_join_rings.deviations.md`. Pinned by "matrices side by side are over the ring where their two rings meet, as one below the other" in
 `test/sage-deviations.test.ts`.
-||||||| 53a93ec9357
