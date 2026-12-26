@@ -65,8 +65,11 @@ show("rows given", lambda: (matrix(K, 2, [1, 2, 3, 4]), matrix(K, 2, (1, 2)), ma
 show("no rows", lambda: [M.dimensions() for M in (matrix(F, 0, 1).change_ring(GF(16)), matrix(K, 0, 3).change_ring(QQ), matrix(K, [[1, 2]])[:0, :], matrix(K, [[1, 2]])[:0, 1], matrix(K, [[1, 2]])[:0, :1], matrix(K, 0, 3).lift(), matrix(K, 3, 0).change_ring(QQ))])
 show("stack", lambda: matrix(GF(2), [[1]]).stack(vector(F, [a])))
 show("stack ZZ", lambda: matrix(K, [[1]]).stack(vector(ZZ, [8])))
-show("stack GF(3)", lambda: matrix(GF(2), [[1]]).stack(vector(GF(3), [1])))
-show("stack, wrong length", lambda: matrix(K, [[1, 2]]).stack(vector(K, [1])))
+for M, v in [(matrix(GF(2), [[1]]), vector(GF(3), [1])), (matrix(K, [[1, 2]]), vector(K, [1]))]:
+    try:
+        print(M.stack(v))
+    except TypeError:
+        print("no stack: TypeError")
 show("row_space(base_ring)", lambda: matrix(F, [[1, 1]]).row_space(base_ring=GF(2)))
 def echelonized(A):
     r = A.echelonize()

@@ -1440,3 +1440,34 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
+
+## Matrices beside each other are over the ring where their two rings meet
+
+`A.augment(B)` and `A.stack(B)` give a matrix over the ring where the two base rings meet, the ring of a sum of two
+entries. That is the rule in Sage's reference manual for both methods. Sage 10.10 follows it in `stack` and `block_matrix`; its `augment`
+keeps the ring of `A` when `A` is over ZZ or GF(2), and converts the entries of `B` into it: residues become integers,
+1/3 becomes 1 in GF(2), 1/2 and `a` in GF(4) are refused. Over GF(4), GF(8), ... it refuses a `B` over ZZ or GF(2) and reduces a vector over QQ.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))` | `TypeError` | `[  1 1/2]` |
+| `matrix(ZZ, [[3]]).augment(matrix(GF(2), [[1]])).base_ring()` | `Integer Ring` | `Finite Field of size 2` |
+| `matrix(ZZ, 2, 1, [2, 3]).augment(vector(GF(5), [3, 2])).det()` | `-5` | `0` |
+| `matrix(GF(2), [[1]]).augment(matrix(QQ, [[1/3]]))` | `[1 1]` | `TypeError` |
+| `matrix(GF(2), [[1]]).augment(matrix(GF(5), [[3]]))` | `[1 1]` | `TypeError` |
+| `matrix(GF(2), [[1]]).augment(matrix(F, [[a]]))`, `a` the generator of `F = GF(4)` | `ValueError` | `[1 a]` |
+| `matrix(F, [[a]]).augment(matrix(ZZ, [[3]]))`, `a` the generator of `F = GF(4)` | `TypeError` | `[a 1]` |
+| `matrix(F, [[a]]).augment(vector(QQ, [1/3]))`, `a` the generator of `F = GF(4)` | `[a 1]` | `TypeError` |
+| `matrix(ZZ, [[2^53 + 3]]).stack(matrix(RDF, [[0]]))[0, 0]`, `a` the generator of `F = GF(4)` | `9007199254740994.0` | `9007199254740996.0` |
+| `matrix(RR, [[1]]).augment(matrix(AA, [[AA(2).sqrt()]]))` | `[1.00000000000000 1.41421356237309]` | `[1.00000000000000 1.41421356237310]` |
+| `matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()` | `TypeError` | `Algebraic Field` |
+| `matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()` | `Symbolic Ring` | `TypeError` |
+| `matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]` | `3` | `TypeError` |
+
+A sum of numbers from the two rings decides in the same way: QQ and GF(5) have no common ring, so there is no matrix of both.
+An integer or an algebraic number goes to the nearest number of RR or RDF. For `matrix(SR, 0, 1)` and residues Sage refuses every matrix that has
+entries, and Sagebrush the empty ones too.
+
+All pairs that differ are in `sage-tests/test_matrix_joins.deviations.md`, `test_matrix_join_basic.deviations.md` and
+`test_matrix_join_rings.deviations.md`. Pinned by "matrices side by side are over the ring where their two rings meet, as one below the other" in
+`test/sage-deviations.test.ts`.

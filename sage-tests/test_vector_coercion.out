@@ -668,8 +668,6 @@ beside AA R100 Real Field with 100 bits of precision 1.7321+0.0000i 0.2500+0.000
 beside AA AA Algebraic Real Field 1.7321+0.0000i 1.7321+0.0000i 1.0000+0.0000i 1.0000+0.0000i True
 beside AA QQbar Algebraic Field 1.7321+0.0000i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
 beside AA K Algebraic Real Field 1.7321+0.0000i 1.4142+0.0000i 1.0000+0.0000i 0.5000+0.0000i True
-beside AA C3 refused True
-beside AA C8 refused True
 beside AA GF5 refused True
 beside QQbar ZZ Algebraic Field 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
 beside QQbar QQ Algebraic Field 0.0000+1.7321i 0.5000+0.0000i 1.0000+0.0000i 3.0000+0.0000i True
@@ -701,7 +699,6 @@ beside C3 RR Complex Field with 53 bits of precision -0.5000+0.8660i 0.1000+0.00
 beside C3 RDF Complex Double Field -0.5000+0.8660i 0.1000+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
 beside C3 CC Complex Field with 53 bits of precision -0.5000+0.8660i 0.1000+2.0000i 2.0000+0.0000i 1.0000+0.0000i True
 beside C3 R100 Complex Field with 100 bits of precision -0.5000+0.8660i 0.2500+0.0000i 2.0000+0.0000i 2.0000+0.0000i True
-beside C3 AA refused True
 beside C3 QQbar Algebraic Field -0.5000+0.8660i 0.0000+1.7321i 2.0000+0.0000i 1.0000+0.0000i True
 beside C3 K refused True
 beside C3 C3 Cyclotomic Field of order 3 and degree 2 [zeta3, zeta3, 2, 2] True
@@ -713,7 +710,6 @@ beside C8 RR Complex Field with 53 bits of precision 0.7071+0.7071i 0.1000+0.000
 beside C8 RDF Complex Double Field 0.7071+0.7071i 0.1000+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
 beside C8 CC Complex Field with 53 bits of precision 0.7071+0.7071i 0.1000+2.0000i 1.0000+0.0000i 1.0000+0.0000i True
 beside C8 R100 Complex Field with 100 bits of precision 0.7071+0.7071i 0.2500+0.0000i 1.0000+0.0000i 2.0000+0.0000i True
-beside C8 AA refused True
 beside C8 QQbar Algebraic Field 0.7071+0.7071i 0.0000+1.7321i 1.0000+0.0000i 1.0000+0.0000i True
 beside C8 K Cyclotomic Field of order 8 and degree 4 [zeta8, -zeta8^3 + zeta8, 1, 1/2] True
 beside C8 C3 Cyclotomic Field of order 24 and degree 8 [zeta24^3, zeta24^4 - 1, 1, 2] True

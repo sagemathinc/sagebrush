@@ -501,3 +501,26 @@ test("ideals of polynomials over a ring of polynomials: membership and equality"
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" });
   assert.equal(out, "True True False\nTrue False False\n");
 });
+
+test("matrices side by side are over the ring where their two rings meet, as one below the other", () => {
+  // [input, Sage 10.10, Sagebrush]
+  const rows: [string, string, string][] = [
+    ["matrix(ZZ, [[1]]).augment(matrix(QQ, [[1/2]]))", "TypeError", "[  1 1/2]"],
+    ["matrix(ZZ, [[3]]).augment(matrix(GF(2), [[1]])).base_ring()", "Integer Ring", "Finite Field of size 2"],
+    ["matrix(ZZ, 2, 1, [2, 3]).augment(vector(GF(5), [3, 2])).det()", "-5", "0"],
+    ["matrix(GF(2), [[1]]).augment(matrix(QQ, [[1/3]]))", "[1 1]", "TypeError"],
+    ["matrix(GF(2), [[1]]).augment(matrix(GF(5), [[3]]))", "[1 1]", "TypeError"],
+    ["matrix(GF(2), [[1]]).augment(matrix(F, [[a]]))", "ValueError", "[1 a]"],
+    ["matrix(F, [[a]]).augment(matrix(ZZ, [[3]]))", "TypeError", "[a 1]"],
+    ["matrix(F, [[a]]).augment(vector(QQ, [1/3]))", "[a 1]", "TypeError"],
+    ["matrix(ZZ, [[2^53 + 3]]).stack(matrix(RDF, [[0]]))[0, 0]", "9007199254740994.0", "9007199254740996.0"],
+    ["matrix(RR, [[1]]).augment(matrix(AA, [[AA(2).sqrt()]]))", "[1.00000000000000 1.41421356237309]", "[1.00000000000000 1.41421356237310]"],
+    ["matrix(AA, [[AA(2).sqrt()]]).augment(matrix(QuadraticField(-1, 'i'), [[1]])).base_ring()", "TypeError", "Algebraic Field"],
+    ["matrix(SR, 0, 1).stack(matrix(GF(5), 0, 1)).base_ring()", "Symbolic Ring", "TypeError"],
+    ["matrix(QQ, [[1/2]]).stack(matrix([[1/GF(5)['x'].gen()]]))[0, 0]", "3", "TypeError"],
+  ];
+  const src = ["F.<a> = GF(4)", "def show(f):", "    try: print(str(f()))", "    except (TypeError, ValueError) as e: print(type(e).__name__)",
+    ...rows.map((r) => `show(lambda: ${r[0]})`)].join("\n") + "\n";
+  assert.deepEqual(runSage(src).trimEnd().split("\n"), rows.map((r) => r[2]));
+  assert.ok(rows.every((r) => r[1] !== r[2]));
+});

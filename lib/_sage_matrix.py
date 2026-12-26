@@ -1474,7 +1474,7 @@ def _sr_operand(o):
     # (a vector or matrix over SR; not a matrix of polynomials, whose SR
     # stands for a ring that isn't recorded)
     if isinstance(o, Matrix):
-        return o._base is _sa().SR and not _ffmat()._loose(o)
+        return o._base is _sa().SR and not _ffmat()._unrecorded(o)
     if not isinstance(o, Vector) or isinstance(o, SeriesVector):
         return False
     R = getattr(o, "_ring", None)
@@ -1917,15 +1917,6 @@ def _set_column(M, j, values):
             from sage_all import parent
             raise TypeError("Cannot set column with %s elements over %s, use change_ring first."
                             % (parent(values[i]), M.base_ring())) from None
-
-
-def _joins(A, B):
-    """Whether A.augment(B) and A.stack(B) go through _sage_ffmat._joined: B
-    over a field or Z/nZ of its own, or either over SR (which stands for
-    a ring that isn't recorded too)."""
-    if getattr(B, "_is_ffmatrix", False):
-        return True
-    return isinstance(B, Matrix) and _sa().SR in (A._base, B._base)
 
 
 @_meet_symbolic
@@ -2479,75 +2470,46 @@ class Matrix:
     get_subdivisions = subdivisions
 
     def augment(self, right, subdivide=False):
-        """[self | right] (right a matrix or a vector, as a column).
+        """The matrix with right, a matrix or a vector (as one column), on
+        its right.  The base ring is the one where the two rings meet.  With
+        subdivide=True a line is drawn between the two; the column lines of
+        both are kept, the row lines where both have the same.
 
         EXAMPLES::
 
-            sage: F1 = matrix(QQ, 2, 2, [0, 1, 1, 0]); F2 = matrix(QQ, 2, 2, [1, 2, 3, 4])
-            sage: F1.augment(F2)
-            [0 1 1 2]
-            [1 0 3 4]
-            sage: F1.augment(vector([7, 8]))
-            [0 1 7]
-            [1 0 8]
-            sage: matrix(QQ, [[1], [2]]).augment(vector([0.5, 0.25]))
-            [ 1.00000000000000 0.500000000000000]
-            [ 2.00000000000000 0.250000000000000]
+            sage: A = matrix(QQ, 2, [0, 2, 4, 6, 8, 10]); A.augment(vector(QQ, [100, 200]))
+            [  0   2   4 100]
+            [  6   8  10 200]
+            sage: matrix(QQ, 3, range(12)).augment(matrix(QQ, 3, range(15)), subdivide=True)
+            [ 0  1  2  3| 0  1  2  3  4]
+            [ 4  5  6  7| 5  6  7  8  9]
+            [ 8  9 10 11|10 11 12 13 14]
+            sage: matrix(QQ, 2, [1, 2]).augment(matrix(RR, 2, [1/2, 3])).base_ring()
+            Real Field with 53 bits of precision
         """
-        if _is_ffvector(right):
-            right = _ffmat().FFMatrix(right._base, [[x] for x in right], 1)
-        elif isinstance(right, Vector) and not isinstance(right, SeriesVector) and len(right) == self.nrows():
-            right = _ffmat()._vector_matrix(right, column=True)
-        if _joins(self, right):
-            m = _ffmat()._joined(self, right, "augment")
-            if subdivide:
-                m._subdiv = ([], [self.ncols()])
-            return m
-        if not isinstance(right, Matrix):
-            try:
-                # (one column, also of no rows: a vector of length 0 adds one)
-                right = Matrix(self._base, [[x] for x in _bounded_list(right, self.nrows())], 1)
-            except ValueError:
-                raise TypeError("the vector has more entries than the matrix has rows (%d)" % self.nrows())
-        if right.nrows() != self.nrows():
-            raise TypeError("number of rows must be the same, %d != %d" % (self.nrows(), right.nrows()))
-        _shape(self.nrows(), self.ncols() + right.ncols())
-        m = _over_both(self, right, [list(r) + list(t) for r, t in zip(self._rows, right._rows)], self.ncols() + right.ncols())
-        if subdivide:
-            m._subdiv = ([], [self.ncols()])
-        return m
+        import _sage_join
+        return _sage_join.join(self, right, "augment", subdivide)
 
     def stack(self, bottom, subdivide=False):
-        """self above bottom (a matrix or a vector, as a row).
+        """The matrix with bottom, a matrix or a vector (as one row), below
+        it.  The base ring is the one where the two rings meet.  With
+        subdivide=True a line is drawn between the two; the row lines of both
+        are kept, the column lines where both have the same.
 
         EXAMPLES::
 
-            sage: matrix(QQ, 2, 2, [0, 1, 1, 0]).stack(matrix(QQ, 1, 2, [3, 1]))
-            [0 1]
-            [1 0]
-            [3 1]
+            sage: A = matrix(QQ, 3, 2, [0, 2, 4, 6, 8, 10]); A.stack(vector(QQ, [100, 200]))
+            [  0   2]
+            [  4   6]
+            [  8  10]
+            [100 200]
+            sage: matrix(ZZ, 1, 3, [1, 2, 3]).stack(matrix(GF(5), 1, 3, [4, 4, 6]), subdivide=True)
+            [1 2 3]
+            [-----]
+            [4 4 1]
         """
-        if _is_ffvector(bottom):
-            bottom = _ffmat().FFMatrix(bottom._base, [list(bottom)])
-        elif isinstance(bottom, Vector) and not isinstance(bottom, SeriesVector) and len(bottom) == self.ncols():
-            bottom = _ffmat()._vector_matrix(bottom)
-        if _joins(self, bottom):
-            m = _ffmat()._joined(self, bottom, "stack")
-            if subdivide:
-                m._subdiv = ([self.nrows()], [])
-            return m
-        if not isinstance(bottom, Matrix):
-            try:
-                bottom = Matrix(self._base, [_bounded_list(bottom, self.ncols())])
-            except ValueError:
-                raise TypeError("number of columns must be the same: more than %d entries" % self.ncols())
-        if bottom.ncols() != self.ncols():
-            raise TypeError("number of columns must be the same, %d != %d" % (self.ncols(), bottom.ncols()))
-        _shape(self.nrows() + bottom.nrows(), self.ncols())
-        m = _over_both(self, bottom, [list(r) for r in self._rows] + [list(r) for r in bottom._rows], self.ncols())
-        if subdivide:
-            m._subdiv = ([self.nrows()], [])
-        return m
+        import _sage_join
+        return _sage_join.join(self, bottom, "stack", subdivide)
 
     def _latex_(self):
         import _sage_expr

@@ -1,0 +1,12 @@
+{
+ "lib/_sage_join.py ::  :: _FAILS = (TypeError, ValueError, ArithmeticError, AttributeError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices",
+  "reason": "the errors by which two rings say that they have no sum, generator or map; the next way is tried, and without one the join is refused by name; not a cap"
+ },
+ "lib/_sage_join.py :: _common :: raise NotImplementedError(\"the common base ring of %s and %s isn't available\" % (R, S)) #0": {
+  "class": "coverage",
+  "owner": "Sage-mode matrices",
+  "reason": "Sage has the common ring (intervals or p-adic numbers with polynomials, series or symbols) and Sagebrush has none yet; independent of size"
+ }
+}
