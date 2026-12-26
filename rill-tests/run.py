@@ -601,9 +601,34 @@ def foreign_warnings(code, text):
     return [m for m in found if not _own_header(code, m)]
 
 
+# what a program writes to stderr with, by name
+WRITES = re.compile(r"\b(?:message|packageStartupMessage|warning|stop|stderr|sink|simpleError|simpleWarning|simpleCondition|signalCondition"
+                    r"|errorCondition|warningCondition)\b")
+
+
+def _foreign_stderr(code, text):
+    """Whether text, the stderr to be recorded of a program that writes there itself, has a call that isn't the
+    program's.  (R's own messages name functions too: without such writing the headers are all there is to look at.)  Of
+    a program that takes a condition's call as a value every line has to be the program's, or a header with its text."""
+    if not WRITES.search(code):
+        return False
+    if any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(text)):
+        return True
+    if not re.search(r"\bconditionCall\b|\blast\.warning\b", code):
+        return False
+    strings = _strings(code)
+    for line in text.split("\n"):
+        line = re.sub(r"^(?:Error|Warning)(?: in .*?)? ?: |^ ?\d+: ", "", line).strip()
+        if line and not re.match(r"Calls: |Execution halted$|In addition: |Warning messages?:$|In .* :", line) and not own_call(
+                code, line) and not any(line in s for s in strings):
+            return True
+    return False
+
+
 def shows_r_source(code, stdout, stderr=""):
     """Whether a recorded case still may show source of one of R's own functions: a printed function's marks, a header or
-    a printed condition with a call that isn't the program's, or such a call anywhere in its printed output."""
+    a printed condition with a call that isn't the program's, or such a call anywhere in its printed output or in what
+    it writes to stderr."""
     both = stdout + "\n" + stderr
     if re.search(r"\bconditionCall\(|\blast\.warning\b|(?<!names\()\bwarnings\(", code) and not all(
             own_call(code, x) for x in stdout.split("\n") if not re.match(r"\s*$|NULL$|\[\[|\$|Warning message", x)):
@@ -615,7 +640,7 @@ def shows_r_source(code, stdout, stderr=""):
         re.search(r"(?m)^Backtrace:$", both) is not None and not any(re.search(r"(?m)^Backtrace:$", x) for x in _strings(code)) or \
         _writes_header(code, "Backtrace") and BACKTRACE.search(stderr) is not None or \
         bool(foreign_warnings(code, stdout) or foreign_warnings(code, stderr)) or \
-        any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout))
+        any(not own_call(code, c, False) and not _notation(code, c) for c in shown_calls(stdout)) or _foreign_stderr(code, stderr)
 
 
 def record_results(prov, paths, cases, results, everything):

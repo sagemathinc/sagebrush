@@ -354,6 +354,12 @@ for c,o,e in (('message("Warning message:"); foo()','','Warning message:\\nWarni
   ('foo()','','checkingWarning in inner(zz) : m\\n'),('foo(1); w <- warnings; print(w())','Warning message:\\nIn foo(numeric(0), a = FALSE) : m\\n',''),
   ('cat("Back", "trace:")','Backtrace:\\n  step\\n',''),('foo(1); print(last.warning[[1]])','foo(numeric(0), a = FALSE)\\n','')):
     if not run.shows_r_source(c,o,e): bad+=1; print('BAD accepted',c)
+# (what a program writes to stderr itself is looked at as its printed output is; R's own messages name functions too)
+E = 'e <- tryCatch(foo(), error = identity); '
+for c,e,no in ((E+'message(deparse(conditionCall(e)))','inner(zz)\\n',True),(E+'message(deparse(conditionCall(e)))','foo()\\n',False),
+  (E+'write(format(conditionCall(e)), stderr())','if (zz) y\\n',True),(E+'stop(deparse(conditionCall(e)))','Error: zz$y\\nExecution halted\\n',True),
+  ('message(deparse(sys.calls()))','inner(zz)\\n',True),('message("see inner(zz)")','see inner(zz)\\n',False),('foo()','Error: use inner(zz) first\\n',False)):
+    if run.shows_r_source(c,'',e) != no: bad+=1; print('BAD stderr',c,repr(e))
 print('bad',bad)
 `;
   const r = spawnSync("python3", ["-I", "-B", "-c", src, root], { encoding: "utf8", timeout: 60000 });
