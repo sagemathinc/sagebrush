@@ -458,6 +458,8 @@ fn descend(f: &mut dyn Residuals, start: &[f64], set: &Settings) -> Result<Outco
     let mut offset_before = f64::INFINITY;
     let mut trial = vec![0.0; p];
     let mut rt = vec![0.0; n];
+    // how many steps in a row went towards a bound of each parameter
+    let mut towards = vec![0u8; p];
     for iteration in 0..set.max_iter {
         // the weighted model at t
         // (j itself is only needed again for the acceleration)
@@ -516,7 +518,13 @@ fn descend(f: &mut dyn Residuals, start: &[f64], set: &Settings) -> Result<Outco
                 }
             }
             for k in 0..p {
-                trial[k] = step.hit[k].unwrap_or(t[k] + d[k]);
+                trial[k] = match step.hit[k] {
+                    // The first steps to a bound end nine tenths of the way there: on it a model may have no derivative with
+                    // respect to another parameter (k in x^n / (k^n + x^n) at k = 0), and the search would stay there.
+                    Some(b) if !fine && towards[k] < 4 => t[k] + 0.9 * (b - t[k]),
+                    Some(b) => b,
+                    None => t[k] + d[k],
+                };
                 if let Some(w) = set.bounds {
                     trial[k] = trial[k].clamp(w[k].0, w[k].1);
                     if frozen[k] {
@@ -557,6 +565,9 @@ fn descend(f: &mut dyn Residuals, start: &[f64], set: &Settings) -> Result<Outco
                     std::mem::swap(&mut t, &mut trial);
                     std::mem::swap(&mut r, &mut rt);
                     c = ct;
+                    for (n, hit) in towards.iter_mut().zip(&step.hit) {
+                        *n = if hit.is_some() { n.saturating_add(1) } else { 0 };
+                    }
                     accepted = true;
                     break;
                 }

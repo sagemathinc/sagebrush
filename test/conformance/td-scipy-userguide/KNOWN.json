@@ -2,30 +2,6 @@
   "format": 1,
   "validated_base": "171b6294b4710cefcfddde178ea1d84e8e671223",
   "cases": {
-    "optimize-linprog-infeasible": {
-      "reason": "Missing scipy.optimize.linprog.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linprog' from 'scipy.optimize': scipy.optimize.linprog is not in Sagebrush yet (to find what is: sagebrush --search linprog --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "optimize-linprog-infeasible",
-        "warnings": []
-      }
-    },
-    "optimize-linprog-feasible": {
-      "reason": "Missing scipy.optimize.linprog.",
-      "observed": {
-        "error": {
-          "class": "ImportError",
-          "message": "cannot import name 'linprog' from 'scipy.optimize': scipy.optimize.linprog is not in Sagebrush yet (to find what is: sagebrush --search linprog --mode python, or the search box)",
-          "phase": "setup"
-        },
-        "id": "optimize-linprog-feasible",
-        "warnings": []
-      }
-    },
     "special-sici": {
       "reason": "Missing scipy.special.sici.",
       "observed": {
@@ -35,6 +11,24 @@
           "phase": "expression"
         },
         "id": "special-sici",
+        "warnings": []
+      }
+    },
+    "integrate-gaussian-wide": {
+      "reason": "The same value; SciPy's error estimate is 0.0, since its running sum of the panels' errors loses all those below 1e-16 of the first one. The kernel adds the last panels' errors anew: 4e-203, twice the value.",
+      "observed": {
+        "id": "integrate-gaussian-wide",
+        "value": {
+          "sequence": "tuple",
+          "values": [
+            {
+              "float64": "15d8c569af8bfb16"
+            },
+            {
+              "float64": "15e8a05523337703"
+            }
+          ]
+        },
         "warnings": []
       }
     }

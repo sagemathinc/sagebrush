@@ -66,6 +66,7 @@ for i, m in enumerate((12, 99, 101, 400)):
     show(f"roots {m}", lambda: UnivariateSpline(x, y, s=.02 * m).roots())
 show("roots of degree 5", lambda: PPoly([[1.], [0], [-5], [0], [4], [0]], [-2.5, 2.5]).roots()[[0, 1, 2, 3, 4]])
 show("solve", lambda: CubicSpline(np.arange(6), [[0, 1], [2, 0], [0, 3], [1, 1], [4, 0], [0, 2]]).solve(.5, extrapolate=False))
+show("roots of a long piece", lambda: PPoly([[1.], [-6], [11], [-6]], [0., 1e6]).roots(extrapolate=False).round(4))
 show("solve twice zero", lambda: PPoly([[0.], [0], [0], [0]], [1., 2]).roots())
 
 # surfaces

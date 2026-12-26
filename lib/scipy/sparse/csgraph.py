@@ -393,7 +393,8 @@ def minimum_spanning_tree(csgraph, overwrite=False):
         return i
 
     edges = []
-    for i, j, w in sorted(graph._entries(), key=lambda e: e[2]):
+    # NaN weights last, as NumPy sorts them.
+    for i, j, w in sorted(graph._entries(), key=lambda e: (e[2] != e[2], e[2])):
         x, y = root(i), root(j)
         if x != y:
             parent[x] = y

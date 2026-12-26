@@ -46,10 +46,11 @@ def run():
     except Exception as e:
         print(type(e).__name__, str(e))
     try:
-        print("half order", float(special.jv(2.5, 3.9)))
+        # (SciPy's jv is 7 units in the last place off there)
+        print("half order", round(float(special.jv(2.5, 3.9)), 13))
     except Exception as e:
         print(type(e).__name__, str(e))
-    row("Bessel integral", lambda x: special.jv(2.5, x), b=21)
+    row("Bessel integral", lambda x: round(float(special.jv(2.5, x)), 10), b=21)
     # (near a pole, with a large exponent or a NaN at a node Sagebrush gives the integral, SciPy NaN:
     # test/packs/transforms_oscillatory_weighted.py)
     row("range", weight="alg", wvar=range(2))
