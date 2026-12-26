@@ -870,6 +870,7 @@ try {
     await has(n, "They match");
     await press(q, "They match");
     await has(q, "is adding this one", 30000);
+    await q.until(`window.__sbAccountHooks.begun()`, 30000); // (written down a moment after it is said)
     await load(q, 9);
     await note(q, /is adding this one/);
     const at = q.loads;
