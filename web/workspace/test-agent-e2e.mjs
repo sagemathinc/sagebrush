@@ -45,11 +45,18 @@ const putAgentGrant = ws.putAgentGrant.bind(ws);
 // (it offers git_branch, as the Agents and board pages do: chat plan PR 3)
 // (and the run verbs, with no sandbox (this page isn't the site's): the pairing's dispatch and the grant's run checked
 //  for real, the run itself refused before anything is read: chat plan PR 4a)
+if (new URLSearchParams(location.search).get("closed") === "read") { const read = ws.agentGrants.bind(ws); let first = true; (ws as any).agentGrants = async () => { const all = await read(); if (first) { first = false; ws.close(); } return all; }; }
 const runs = { load: async () => runVerbs, host: () => ({ ws, WorkerKernel: class {}, RunnerWorker: class {}, runnerSrc: "runner/", sandbox: "none", docTrees: () => [] }) } as any;
+const unhandled: string[] = (window as any).__unhandled = [];
+addEventListener("unhandledrejection", (e) => unhandled.push(String(e.reason?.message ?? e.reason)));
 const ui = mountAgentPairing(ws as any, { branches: gitBranches, runVerbs: runVerbsFor(runs), ...(new URLSearchParams(location.search).has("r") ? { reload: { scope: { workspace: "e2e", page: "/" } } } : {}) });
-// (?closed=1: the workspace's database closed just as the page starts, as a newer version of the page in another tab does)
+// (?closed=1: the workspace closed before the remembered grants are read, as when the page is left while it opens)
+//  ?closed=read: once they're read, before anything is done with them)
+const closed = new URLSearchParams(location.search).get("closed");
+if (closed === "1") ws.close();
+// (?dbclosed=1: the workspace's database closed just as the page starts, as a newer version of the page in another tab does)
 window.addEventListener("unhandledrejection", (e) => { ((window as any).__lost ??= []).push(String(e.reason)); });
-if (new URLSearchParams(location.search).has("closed")) (ws as any).ws.close();
+if (new URLSearchParams(location.search).has("dbclosed")) (ws as any).ws.close();
 // (a second page's attempt, made the same way the dialog makes one)
 const tryPair = async (code: string, port: number) => {
   const p = new AgentPairing(port, { code }, { verbsFor: (a) => ws.forAgent(a) as any, store: ws as any, trashEntry: async () => null, page: { origin: location.origin, path: "/" } });
@@ -788,9 +795,49 @@ try {
     await ev(`(async () => { for (const id of Object.keys(await T.ws.agentGrants())) await T.ws.putAgentGrant(id, null); return true; })()`);
   }
 
+  // ---- the page left as it opens: its workspace is closed before the remembered grants are read
+  ok(await open("?closed=1"), "a page whose workspace closes as it opens");
+  await sleep(500);
+  const shut = await ev(`T.ws.agentGrants().then(() => "read", (e) => e.name).then((read) => ({ read, unhandled: window.__unhandled, bar: !!document.querySelector(".sbag-bar") }))`);
+  ok(shut.read === "InvalidStateError" && !shut.unhandled.length && !shut.bar, `…no grant is remembered then, and nothing is thrown on the page (${JSON.stringify(shut)})`);
+
+  // …or once they're read: with one past its end before one in force, neither is asked for; with the one in force alone,
+  // the agent answers, but its grant can't be kept: it's let go, not left connected with nothing on the page to end it
+  {
+    const ago = await drive({ op: "code" });
+    ok(await open(`?pair=${ago.code}&port=${ago.port}`), "closed once read: a new code's link, to remember the agent");
+    const dialog = nextDialog("Allow this agent?");
+    await click(".sbag-box button.primary");
+    ok((await dialog).ok, "closed once read: the grant dialog");
+    await ev(`(() => { { const all = document.querySelector(".sbag-box .folders input"); if (all.checked) all.click(); } document.querySelector('.sbag-box input[value="/A"]').click(); const s = document.querySelector(".sbag-box select"); s.value = "3600000"; s.dispatchEvent(new Event("change")); const r = [...document.querySelectorAll(".sbag-box label")].find((l) => /Remember this agent/.test(l.textContent)).querySelector("input"); if (!r.checked) r.click(); return true; })()`);
+    await click(".sbag-box button.primary");
+    ok(await until(`!!document.querySelector(".sbag-bar")`) && await grantedAtServer(), "closed once read: allowed, remembered");
+    const kept = (more) => ev(`T.ws.agentGrants().then((a) => Object.keys(a).filter((id) => id !== "000000000000").length === 1 && ("000000000000" in a) === ${more})`);
+    const now = async () => ({ ...await ev(`({ state: T.ui.pairing?.state ?? "none", bar: !!document.querySelector(".sbag-bar"), boxes: document.querySelectorAll(".sbag-box").length, unhandled: window.__unhandled })`), server: (await drive({ op: "status" })).ok });
+    const quiet = (x) => !x.bar && !x.boxes && !x.unhandled.length && !x.server.paired && !x.server.granted;
+    await ev(`T.ws.putAgentGrant("000000000000", { grant: { folders: ["/A"], write: false, expires: Date.now() - 1000 }, session: "s".repeat(43), port: ${PORT} }).then(() => true)`);
+    ok(await kept(true), "closed once read: one past its end is remembered before it");
+    await drive({ op: "hellos" });
+    ok(await open("?closed=read"), "closed once read: two remembered");
+    await sleep(1500);
+    const two = { ...await now(), hellos: (await drive({ op: "hellos" })).ok.length };
+    ok(two.state === "none" && !two.hellos && quiet(two), `closed once read: the one past its end can't be removed, and no other is asked for (${JSON.stringify(two)})`);
+
+    ok(await open("") && await until(`!!document.querySelector(".sbag-bar")`) && await grantedAtServer() && await kept(false), "…opened again: that one is removed, and the other agent is back");
+    await drive({ op: "grants" });
+    ok(await open("?closed=read"), "closed once read: one remembered");
+    const over = await until(`T.ui.pairing?.state === "closed"`, 8000); await sleep(300);
+    // (the agent had its grant: one that never got so far as to be given it would be as quiet)
+    const one = { ...await now(), hellos: (await drive({ op: "hellos" })).ok.length, grants: (await drive({ op: "grants" })).ok.filter(([port]) => port === ago.port).length };
+    ok(over && one.hellos > 0 && one.grants > 0 && quiet(one), `closed once read: the agent answers and is given its grant, its grant can't be kept, and it's let go (${JSON.stringify(one)})`);
+    ok(await open("") && await until(`!!document.querySelector(".sbag-bar")`) && await grantedAtServer(), "…opened again: it's remembered still, and back");
+    await click(".sbag-bar button");
+    ok(await until(`!document.querySelector(".sbag-bar")`), "closed once read: revoked");
+  }
+
   // ---- the workspace closed as the page starts: nothing remembered to connect with, no error, and Connect still there
   {
-    ok(await open("?closed=1"), "closed workspace: a page whose workspace closes as it starts");
+    ok(await open("?dbclosed=1"), "closed workspace: a page whose workspace closes as it starts");
     await sleep(500);
     const r = await ev(`(async () => ({ read: await T.ws.agentGrants().then(() => "read", (e) => String(e)), again: await T.ui.useRemembered().then((g) => g, (e) => String(e)), lost: window.__lost ?? [] }))()`);
     ok(/closing/.test(r.read) && r.again === null && r.lost.length === 0, `closed workspace: nothing is connected, and no error is left over (${JSON.stringify(r)})`);

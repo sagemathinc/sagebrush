@@ -1,4 +1,4 @@
-// ci: web-browser/notebook order=82
+// ci: web-browser/reactive order=82
 // The reactive notebook's package-state PROPERTY (round 15), on random notebooks and random actions, in headless
 // Chromium on the full page (web/dist), against an oracle that shares nothing with the scheduler: after every action,
 //   - every cell not marked stale shows exactly what a FRESH Run all gives: a new CPython process, the cells' current
@@ -38,14 +38,13 @@ let n = 0; const waiting = new Map();
 ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
-const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(15); } throw new Error("timeout: " + expr); };
 const ready = "window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready";
 const set = (codes) => ev(`(() => { const nb = sagebrush.notebook; const cs = ${JSON.stringify(codes)}; for (let i = 0; i < cs.length; i++) { if (cs[i] === null) continue; while (nb.cells().length <= i) nb.addCell(''); nb.setInput(nb.cells()[i], cs[i]); } return true; })()`);
 const fileNew = async () => {
   const k = await ev("sagebrush.kernel.uid");
   await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
   await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 15000);
-  await sleep(300);
   await allowFiles(send, ev); // (the writers write report.txt: the person allows it, as a person does)
 };
 // (the person's next Run after allowing applies the widening: a new interpreter (confinement phase 2))

@@ -19,7 +19,9 @@ import { HOST_ANSWERS } from "../../workspace/hostlink/sign-out";
 import { mountAttach } from "../attach";
 import { $, toast } from "./dom";
 import { addUnsent } from "./drafts";
+import { hooks } from "./hooks";
 import { md, renderedNode, typeset } from "./render";
+import { letGo } from "./read-place";
 import { revealEntry } from "./search-turns";
 import { state } from "./session";
 import { fileMode } from "./home";
@@ -282,8 +284,16 @@ function where(turn: string) {
   if (!renderedNode(turn)?.getClientRects().length) revealEntry(turn);
   const n = renderedNode(turn);
   if (!n?.getClientRects().length) { toast("That part of the chat isn't shown now.", 3000); return; }
+  letGo();
   n.scrollIntoView({ block: n.getBoundingClientRect().height > $("#log").clientHeight ? "end" : "center" });
-  n.classList.remove("ask-here"); void n.offsetWidth; n.classList.add("ask-here");
+  n.classList.remove("ask-here"); n.style.animationDelay = ""; void n.offsetWidth; n.classList.add("ask-here");
+  shown = { turn, at: performance.now() };
+}
+/** (the turn marked last: one that runs is drawn anew meanwhile, and stays marked for as long as it would have been) */
+let shown = { turn: "", at: 0 };
+function stillMarked(node: HTMLElement, turn: string) {
+  const ms = Math.round(performance.now() - shown.at);
+  if (turn === shown.turn && ms < 2000) { node.style.animationDelay = `-${ms}ms`; node.classList.add("ask-here"); }
 }
 
 const newId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
@@ -369,6 +379,15 @@ function place() {
   if (!side) return;
   main.style.setProperty("--ask-w", `${Math.round(Math.min(width, r.width - W.chat))}px`);
   main.style.setProperty("--ask-top", `${Math.round($(".top").getBoundingClientRect().bottom - r.top)}px`);
+}
+/** What was typed or taken out a moment ago, kept now; and what this tab has words for, by chat and question. */
+export function keepAnswers(): string[] {
+  for (const b of boxes.values()) if (b.timer) keep(b, true);
+  return [...boxes.values()].filter((b) => b.editor.value.trim()).map((b) => b.key);
+}
+/** The answers begun and not sent, by chat and question, every tab's: the person's own words in each, as they were typed ("": only choices). */
+export function answersKept(): Map<string, string> {
+  return new Map(Object.entries(kept()).filter(([, k]) => { const t = answerText(k.picks, k.text); return !!t && !(k.sent?.went && !k.sent.lost && k.sent.text === t); }).map(([key, k]) => [key, k.text.trim() && k.text]));
 }
 export function hide() {
   // (what was typed or taken out a moment ago is kept first: the bar goes by what's kept, and nothing may draw it again soon)
@@ -493,6 +512,7 @@ export function forgetAnswers(chat: string, forever = false) {
 }
 
 export function mountQuestions(a: Asker) {
+  hooks.entryNode.push((node, _, e) => { if (e.kind === "turn") stillMarked(node, e.turn_id); });
   A = a;
   setInterval(() => { for (const e of document.querySelectorAll<HTMLElement>(".ask-ago[data-at]")) { const t = ago(Number(e.dataset.at)); if (e.textContent !== t) e.textContent = t; } }, 30_000);
   // (another tab wrote for one, sent it or let it go)

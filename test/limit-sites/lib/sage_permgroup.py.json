@@ -4,10 +4,25 @@
   "owner": "permutation groups",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.__contains__ :: except (TypeError, ValueError, KeyError, AssertionError, NameError, AttributeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.__init__ :: ValueError: the permutation has length 2 but its maximal element is 4. Some element may be repeated, or an element is missing, but there is something wrong with its length. #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
+ },
  "lib/sage_permgroup.py :: PermutationGroup.cayley_graph :: elts = [self._elt(g) for g in self._q(\"elements\", limit=int(self.order()))] #0": {
   "class": "none",
   "owner": "Sage groups",
   "reason": "Enumerate the exact group order for the graph vertex set."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.cayley_graph.bounded :: raise NotImplementedError(\"a Cayley graph with more than 10000 generators or elements is not supported in Sagebrush\") #0": {
+  "class": "none",
+  "owner": "Sage ranges",
+  "reason": "text of an error or an except clause: a value of another kind, or steps that can't be counted, are told apart, no size is limited"
  },
  "lib/sage_permgroup.py :: PermutationGroup.cycle_index :: counts = self.cycle_type_counts(limit=order, samples=0) #0": {
   "class": "none",
@@ -106,10 +121,35 @@
   "owner": "permutation groups",
   "reason": "Each point can retain a relabeling of the parent orbit. Charge the next one before constructing it."
  },
+ "lib/sage_permgroup.py :: _count :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
+ },
+ "lib/sage_permgroup.py :: _cycle :: n = _sys.maxsize # (or more) #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "a stand-in for a length that isn't known; the memory guard decides, nothing is refused for a number of ours"
+ },
  "lib/sage_permgroup.py :: _decided_sums.rational :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",
   "owner": "permutation groups",
   "reason": "a catch around the value of a symbolic term as a double: without one the checks after it decide; no cap"
+ },
+ "lib/sage_permgroup.py :: _decimal :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
+ },
+ "lib/sage_permgroup.py :: _generator_images :: raise ValueError(\"the permutation has length %d but its maximal element is %s. Some element may be repeated, \" #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
+ },
+ "lib/sage_permgroup.py :: _outside :: except (ValueError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
  },
  "lib/sage_permgroup.py :: _projective :: if cost <= limit: #0": {
   "class": "none",
@@ -169,6 +209,16 @@
   "explained": true,
   "owner": "permutation groups",
   "reason": "Projective points, transversals and enumeration each check a quarter of the session heap before allocation."
+ },
+ "lib/sage_permgroup.py :: _text_cycles :: if len(stack) > _sys.getrecursionlimit(): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "brackets inside each other deeper than the interpreter's recursion limit are a RecursionError, as in Sage; no size of ours"
+ },
+ "lib/sage_permgroup.py :: _whole :: except (TypeError, ValueError, ArithmeticError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "Sage permutation groups",
+  "reason": "text of an error or an except clause: an input that is no permutation or no point is told apart, no size is limited"
  },
  "lib/sage_permgroup.py :: _whole_decimals :: except (TypeError, ValueError, ArithmeticError, NotImplementedError): #0": {
   "class": "none",

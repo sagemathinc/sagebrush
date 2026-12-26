@@ -1,0 +1,111 @@
+transData, plot | plain 400 400 : 167 272 167 272 | tight 280 300 : 117 222 137 242 | tight 280 300 : 117 222 137 242 | tight 150 420 450 : 175 334 205 364
+transData, scatter | plain 400 400 : 165 275 165 275 | tight 280 300 : 115 225 135 245 | tight 280 300 : 115 225 135 245 | tight 150 420 450 : 172 338 202 368
+transData, text | plain 400 400 : 171 203 260 269 | tight 280 300 : 121 153 230 239 | tight 280 300 : 121 153 230 239 | tight 150 420 450 : 182 230 345 359
+transData, patch | plain 400 400 : 170 270 170 270 | tight 280 300 : 120 220 140 240 | tight 280 300 : 120 220 140 240 | tight 150 420 450 : 179 330 209 360
+transData, 150 dpi first | plain 400 400 : 167 272 167 272 | tight 150 420 450 : 175 334 205 364 | tight 280 300 : 117 222 137 242
+transData, cut at the Axes | plain 400 400 : 167 272 167 272 | tight 280 300 : 117 222 137 242
+twin transData, plot | plain 400 400 : none | tight 280 300 : 117 222 141 238 | tight 280 300 : 117 222 141 238 | tight 150 420 450 : 175 334 211 358
+twin transData, scatter | plain 400 400 : none | tight 280 300 : 115 225 140 240 | tight 280 300 : 115 225 140 240 | tight 150 420 450 : 172 338 209 361
+twin transData, text | plain 400 400 : none | tight 280 300 : 121 153 226 234 | tight 280 300 : 121 153 226 234 | tight 150 420 450 : 182 230 338 352
+twin transData, patch | plain 400 400 : none | tight 280 300 : 120 220 145 235 | tight 280 300 : 120 220 145 235 | tight 150 420 450 : 179 330 216 353
+twin transData, 150 dpi first | plain 400 400 : none | tight 150 420 450 : 175 334 211 358 | tight 280 300 : 117 222 141 238
+twin transData, cut at the Axes | plain 400 400 : none | tight 280 300 : 117 222 141 238
+other transData, plot | plain 400 400 : none | tight 280 300 : 39 100 23 56 | tight 280 300 : 39 100 23 56 | tight 150 420 450 : 59 150 34 85
+other transData, scatter | plain 400 400 : none | tight 280 300 : 38 102 21 59 | tight 280 300 : 38 102 21 59 | tight 150 420 450 : 56 154 32 88
+other transData, text | plain 400 400 : none | tight 280 300 : 44 76 44 52 | tight 280 300 : 44 76 44 52 | tight 150 420 450 : 66 115 66 79
+other transData, patch | plain 400 400 : none | tight 280 300 : 43 97 26 54 | tight 280 300 : 43 97 26 54 | tight 150 420 450 : 63 146 39 80
+other transData, 150 dpi first | plain 400 400 : none | tight 150 420 450 : 59 150 34 85 | tight 280 300 : 39 100 23 56
+other transData, cut at the Axes | plain 400 400 : none | tight 280 300 : none
+transAxes, plot | plain 400 400 : 157 240 177 262 | tight 280 300 : 107 190 147 232 | tight 280 300 : 107 190 147 232 | tight 150 420 450 : 160 286 220 349
+transAxes, scatter | plain 400 400 : 155 245 175 265 | tight 280 300 : 105 195 145 235 | tight 280 300 : 105 195 145 235 | tight 150 420 450 : 157 293 217 353
+transAxes, text | plain 400 400 : 161 193 250 259 | tight 280 300 : 111 143 220 229 | tight 280 300 : 111 143 220 229 | tight 150 420 450 : 167 215 330 344
+transAxes, patch | plain 400 400 : 160 240 180 260 | tight 280 300 : 110 190 150 230 | tight 280 300 : 110 190 150 230 | tight 150 420 450 : 164 285 224 345
+transAxes, 150 dpi first | plain 400 400 : 157 240 177 262 | tight 150 420 450 : 160 286 220 349 | tight 280 300 : 107 190 147 232
+transAxes, cut at the Axes | plain 400 400 : 157 240 177 262 | tight 280 300 : 107 190 147 232
+other transAxes, plot | plain 400 400 : 81 134 55 84 | tight 280 300 : 31 84 25 54 | tight 280 300 : 31 84 25 54 | tight 150 420 450 : 46 127 37 82
+other transAxes, scatter | plain 400 400 : 79 137 53 87 | tight 280 300 : 29 87 23 57 | tight 280 300 : 29 87 23 57 | tight 150 420 450 : 43 131 34 85
+other transAxes, text | plain 400 400 : 85 117 72 81 | tight 280 300 : 35 67 42 51 | tight 280 300 : 35 67 42 51 | tight 150 420 450 : 53 101 63 77
+other transAxes, patch | plain 400 400 : 84 132 58 82 | tight 280 300 : 34 82 28 52 | tight 280 300 : 34 82 28 52 | tight 150 420 450 : 50 123 41 78
+other transAxes, 150 dpi first | plain 400 400 : 81 134 55 84 | tight 150 420 450 : 46 127 37 82 | tight 280 300 : 31 84 25 54
+other transAxes, cut at the Axes | plain 400 400 : none | tight 280 300 : none
+transFigure, plot | plain 400 400 : 77 242 117 282 | tight 280 300 : 27 192 87 252 | tight 280 300 : 27 192 87 252 | tight 150 420 450 : 40 289 130 379
+transFigure, scatter | plain 400 400 : 75 245 115 285 | tight 280 300 : 25 195 85 255 | tight 280 300 : 25 195 85 255 | tight 150 420 450 : 37 293 127 383
+transFigure, text | plain 400 400 : 81 113 270 279 | tight 280 300 : 31 63 240 249 | tight 280 300 : 31 63 240 249 | tight 150 420 450 : 47 95 360 374
+transFigure, patch | plain 400 400 : 80 240 120 280 | tight 280 300 : 30 190 90 250 | tight 280 300 : 30 190 90 250 | tight 150 420 450 : 44 285 134 375
+transFigure, 150 dpi first | plain 400 400 : 77 242 117 282 | tight 150 420 450 : 40 289 130 379 | tight 280 300 : 27 192 87 252
+transFigure, cut at the Axes | plain 400 400 : 120 242 120 242 | tight 280 300 : 70 192 90 212
+IdentityTransform, plot | plain 400 400 : 87 182 247 342 | tight 280 320 : 87 182 167 262 | tight 280 320 : 87 182 167 262 | tight 150 420 510 : 85 184 355 454
+IdentityTransform, scatter | plain 400 400 : 85 185 245 345 | tight 280 325 : 85 185 170 270 | tight 280 325 : 85 185 170 270 | tight 150 428 518 : 82 188 360 466
+IdentityTransform, text | plain 400 400 : 91 123 330 339 | tight 280 323 : 91 123 253 262 | tight 280 323 : 91 123 253 262 | tight 150 420 515 : 92 140 440 454
+IdentityTransform, patch | plain 400 400 : 90 180 250 340 | tight 280 320 : 90 180 170 260 | tight 280 320 : 90 180 170 260 | tight 150 420 510 : 89 180 359 450
+IdentityTransform, 150 dpi first | plain 400 400 : 87 182 247 342 | tight 150 420 510 : 85 184 355 454 | tight 280 320 : 87 182 167 262
+IdentityTransform, cut at the Axes | plain 400 400 : 120 182 247 312 | tight 280 300 : 87 182 147 242
+None, plot | plain 400 400 : 87 182 247 342 | tight 280 320 : 87 182 167 262 | tight 280 320 : 87 182 167 262 | tight 150 420 510 : 85 184 355 454
+None, scatter | plain 400 400 : 85 185 245 345 | tight 280 325 : 85 185 170 270 | tight 280 325 : 85 185 170 270 | tight 150 428 518 : 82 188 360 466
+None, text | plain 400 400 : 91 123 330 339 | tight 280 323 : 91 123 253 262 | tight 280 323 : 91 123 253 262 | tight 150 420 515 : 92 140 440 454
+None, patch | plain 400 400 : 90 180 250 340 | tight 280 320 : 90 180 170 260 | tight 280 320 : 90 180 170 260 | tight 150 420 510 : 89 180 359 450
+None, 150 dpi first | plain 400 400 : 87 182 247 342 | tight 150 420 510 : 85 184 355 454 | tight 280 320 : 87 182 167 262
+None, cut at the Axes | plain 400 400 : 120 182 247 312 | tight 280 300 : 87 182 147 242
+xaxis, plot | plain 400 400 : 167 272 177 262 | tight 280 300 : 117 222 147 232 | tight 280 300 : 117 222 147 232 | tight 150 420 450 : 175 334 220 349
+xaxis, scatter | plain 400 400 : 165 275 175 265 | tight 280 300 : 115 225 145 235 | tight 280 300 : 115 225 145 235 | tight 150 420 450 : 172 338 217 353
+xaxis, text | plain 400 400 : 171 203 250 259 | tight 280 300 : 121 153 220 229 | tight 280 300 : 121 153 220 229 | tight 150 420 450 : 182 230 330 344
+xaxis, patch | plain 400 400 : 170 270 180 260 | tight 280 300 : 120 220 150 230 | tight 280 300 : 120 220 150 230 | tight 150 420 450 : 179 330 224 345
+xaxis, 150 dpi first | plain 400 400 : 167 272 177 262 | tight 150 420 450 : 175 334 220 349 | tight 280 300 : 117 222 147 232
+xaxis, cut at the Axes | plain 400 400 : 167 272 177 262 | tight 280 300 : 117 222 147 232
+yaxis, plot | plain 400 400 : 157 242 167 272 | tight 280 300 : 107 192 137 242 | tight 280 300 : 107 192 137 242 | tight 150 420 450 : 160 289 205 364
+yaxis, scatter | plain 400 400 : 155 245 165 275 | tight 280 300 : 105 195 135 245 | tight 280 300 : 105 195 135 245 | tight 150 420 450 : 157 293 202 368
+yaxis, text | plain 400 400 : 161 193 260 269 | tight 280 300 : 111 143 230 239 | tight 280 300 : 111 143 230 239 | tight 150 420 450 : 167 215 345 359
+yaxis, patch | plain 400 400 : 160 240 170 270 | tight 280 300 : 110 190 140 240 | tight 280 300 : 110 190 140 240 | tight 150 420 450 : 164 285 209 360
+yaxis, 150 dpi first | plain 400 400 : 157 242 167 272 | tight 150 420 450 : 160 289 205 364 | tight 280 300 : 107 192 137 242
+yaxis, cut at the Axes | plain 400 400 : 157 242 167 272 | tight 280 300 : 107 192 137 242
+data, pixels, plot | plain 400 400 : 167 272 247 342 | tight 280 320 : 117 222 167 262 | tight 280 320 : 117 222 167 262 | tight 150 420 510 : 175 334 355 454
+data, pixels, scatter | plain 400 400 : 165 275 245 345 | tight 280 300 : 115 225 145 245 | tight 280 300 : 115 225 145 245 | tight 150 420 450 : 172 338 292 398
+data, pixels, text | plain 400 400 : 171 203 330 339 | tight 280 323 : 121 153 253 262 | tight 280 323 : 121 153 253 262 | tight 150 420 515 : 182 230 440 454
+data, pixels, patch | plain 400 400 : 170 270 250 340 | tight 280 320 : 120 220 170 260 | tight 280 320 : 120 220 170 260 | tight 150 420 510 : 179 330 359 450
+data, pixels, 150 dpi first | plain 400 400 : 167 272 247 342 | tight 150 420 510 : 175 334 355 454 | tight 280 320 : 117 222 167 262
+data, pixels, cut at the Axes | plain 400 400 : 189 272 247 319 | tight 280 300 : 117 222 147 242
+pixels, twin data, plot | plain 400 400 : none | tight 280 300 : 87 182 141 238 | tight 280 300 : 87 182 141 238 | tight 150 420 450 : 85 184 212 357
+pixels, twin data, scatter | plain 400 400 : none | tight 280 300 : 85 185 140 240 | tight 280 300 : 85 185 140 240 | tight 150 420 450 : 82 188 209 361
+pixels, twin data, text | plain 400 400 : none | tight 280 300 : 91 123 226 234 | tight 280 300 : 91 123 226 234 | tight 150 420 450 : 92 140 338 352
+pixels, twin data, patch | plain 400 400 : none | tight 280 300 : 90 180 145 235 | tight 280 300 : 90 180 145 235 | tight 150 420 450 : 89 180 216 353
+pixels, twin data, 150 dpi first | plain 400 400 : none | tight 150 420 450 : 85 184 212 357 | tight 280 300 : 87 182 141 238
+pixels, twin data, cut at the Axes | plain 400 400 : none | tight 280 300 : 87 182 141 238
+figure, axes, plot | plain 400 400 : 77 241 177 262 | tight 280 300 : 27 191 147 232 | tight 280 300 : 27 191 147 232 | tight 150 420 450 : 40 289 220 349
+figure, axes, scatter | plain 400 400 : 75 245 175 265 | tight 280 300 : 25 195 145 235 | tight 280 300 : 25 195 145 235 | tight 150 420 450 : 37 293 217 353
+figure, axes, text | plain 400 400 : 81 113 250 259 | tight 280 300 : 31 63 220 229 | tight 280 300 : 31 63 220 229 | tight 150 420 450 : 47 95 330 344
+figure, axes, patch | plain 400 400 : 80 240 180 260 | tight 280 300 : 30 190 150 230 | tight 280 300 : 30 190 150 230 | tight 150 420 450 : 44 285 224 345
+figure, axes, 150 dpi first | plain 400 400 : 77 241 177 262 | tight 150 420 450 : 40 289 220 349 | tight 280 300 : 27 191 147 232
+figure, axes, cut at the Axes | plain 400 400 : 120 241 177 242 | tight 280 300 : 70 191 147 212
+pixels, figure, plot | plain 400 400 : 87 182 117 282 | tight 280 300 : 87 182 87 252 | tight 280 300 : 87 182 87 252 | tight 150 420 450 : 85 184 130 379
+pixels, figure, scatter | plain 400 400 : 85 185 115 285 | tight 280 300 : 85 185 85 255 | tight 280 300 : 85 185 85 255 | tight 150 420 450 : 82 188 127 383
+pixels, figure, text | plain 400 400 : 91 123 270 279 | tight 280 300 : 91 123 240 249 | tight 280 300 : 91 123 240 249 | tight 150 420 450 : 92 140 360 374
+pixels, figure, patch | plain 400 400 : 90 180 120 280 | tight 280 300 : 90 180 90 250 | tight 280 300 : 90 180 90 250 | tight 150 420 450 : 89 180 134 375
+pixels, figure, 150 dpi first | plain 400 400 : 87 182 117 282 | tight 150 420 450 : 85 184 130 379 | tight 280 300 : 87 182 87 252
+pixels, figure, cut at the Axes | plain 400 400 : 120 182 120 230 | tight 280 300 : 87 182 90 252
+annotate, data | plain 400 400 : 171 203 260 269 | tight 280 300 : 121 153 230 239 | tight 280 300 : 121 153 230 239 | tight 150 420 450 : 182 230 345 359
+annotate, offset pixels from data | plain 400 400 : 131 163 235 244 | tight 280 300 : 81 113 205 214 | tight 280 300 : 81 113 205 214 | tight 150 420 450 : 142 190 320 334
+annotate, offset from data | plain 400 400 : 116 148 225 234 | tight 280 300 : 66 98 195 204 | tight 280 300 : 66 98 195 204 | tight 150 420 450 : 99 147 293 307
+annotate, axes fraction | plain 400 400 : 161 193 250 259 | tight 280 300 : 111 143 220 229 | tight 280 300 : 111 143 220 229 | tight 150 420 450 : 167 215 330 344
+annotate, offset pixels from axes fraction | plain 400 400 : 121 153 225 234 | tight 280 300 : 71 103 195 204 | tight 280 300 : 71 103 195 204 | tight 150 420 450 : 127 175 305 319
+annotate, offset from axes fraction | plain 400 400 : 106 138 215 224 | tight 280 300 : 56 88 185 194 | tight 280 300 : 56 88 185 194 | tight 150 420 450 : 84 132 278 292
+annotate, axes pixels | plain 400 400 : 141 173 280 289 | tight 280 300 : 91 123 250 259 | tight 280 300 : 91 123 250 259 | tight 150 420 450 : 127 175 390 404
+annotate, offset pixels from axes pixels | plain 400 400 : 101 133 255 264 | tight 280 300 : 51 83 225 234 | tight 280 300 : 51 83 225 234 | tight 150 420 450 : 87 135 365 379
+annotate, offset from axes pixels | plain 400 400 : 86 118 245 254 | tight 280 300 : 36 68 215 224 | tight 280 300 : 36 68 215 224 | tight 150 420 450 : 44 92 338 352
+annotate, axes points | plain 400 400 : 149 181 269 277 | tight 280 300 : 99 131 239 247 | tight 280 300 : 99 131 239 247 | tight 150 420 450 : 149 197 358 371
+annotate, offset pixels from axes points | plain 400 400 : 109 141 244 252 | tight 280 300 : 59 91 214 222 | tight 280 300 : 59 91 214 222 | tight 150 420 450 : 109 157 333 346
+annotate, offset from axes points | plain 400 400 : 94 125 234 242 | tight 280 300 : 44 75 204 212 | tight 280 300 : 44 75 204 212 | tight 150 420 450 : 65 114 306 319
+annotate, figure fraction | plain 400 400 : 121 153 350 359 | tight 280 343 : 121 153 293 302 | tight 280 343 : 121 153 293 302 | tight 150 420 515 : 182 230 440 454
+annotate, offset pixels from figure fraction | plain 400 400 : 81 113 325 334 | tight 280 318 : 81 113 243 252 | tight 280 318 : 81 113 243 252 | tight 150 420 490 : 142 190 390 404
+annotate, offset from figure fraction | plain 400 400 : 66 98 315 324 | tight 280 308 : 66 98 223 232 | tight 280 308 : 66 98 223 232 | tight 150 420 462 : 99 147 335 349
+annotate, figure pixels | plain 400 400 : 91 123 330 339 | tight 280 323 : 91 123 253 262 | tight 280 323 : 91 123 253 262 | tight 150 420 515 : 92 140 440 454
+annotate, offset pixels from figure pixels | plain 400 400 : 51 83 305 314 | tight 290 300 : 51 83 205 214 | tight 290 300 : 51 83 205 214 | tight 150 460 490 : 52 100 390 404
+annotate, offset from figure pixels | plain 400 400 : 36 68 295 304 | tight 305 300 : 36 68 195 204 | tight 305 300 : 36 68 195 204 | tight 150 503 462 : 9 57 335 349
+annotate, figure points | plain 400 400 : 126 158 307 315 | tight 280 300 : 126 158 207 215 | tight 280 300 : 126 158 207 215 | tight 150 420 450 : 190 238 310 324
+annotate, offset pixels from figure points | plain 400 400 : 86 118 282 290 | tight 280 300 : 86 118 182 190 | tight 280 300 : 86 118 182 190 | tight 150 420 450 : 150 198 285 299
+annotate, offset from figure points | plain 400 400 : 71 103 272 281 | tight 280 300 : 71 103 172 181 | tight 280 300 : 71 103 172 181 | tight 150 420 450 : 106 155 258 272
+another figure's transData | plain 400 400 : 127 232 259 324 | tight 280 302 : 127 232 161 226 | tight 280 302 : 127 232 161 226 | tight 150 420 492 : 125 234 349 418
+another figure's transAxes and data | plain 400 400 : 277 399 301 324 | tight 640 302 : 277 639 167 226 | tight 640 302 : 277 639 167 226 | tight 150 620 492 : 276 619 359 417
+frame, twin transData | plain 400 400 : none | tight 326 326 : 134 242 142 241 | tight 326 326 : 134 242 142 241 | tight 150 488 489 : 201 363 214 363
+frame, IdentityTransform | plain 400 400 : 173 187 213 227 | tight 326 326 : 173 187 139 153 | tight 326 326 : 173 187 139 153 | tight 150 488 489 : 169 190 298 319
+contourf past a log axis | plain 400 400 : 0 179 270 319 | tight 280 300 : 0 129 240 289 | tight 280 300 : 0 129 240 289 | tight 150 420 450 : 0 194 360 434
+contourf past a log axis, inverted | plain 400 400 : 260 399 270 319 | tight 280 300 : 210 279 240 289 | tight 280 300 : 210 279 240 289 | tight 150 420 450 : 315 419 360 434

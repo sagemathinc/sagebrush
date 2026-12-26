@@ -134,8 +134,9 @@ try {
 
   await go(`${origin}/agents/?speed=20&setup=1`);
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
+  await go(`${origin}/agents/?speed=20&n=1`);
   exceptions = [];
-  ok("B-none", await ev(`document.querySelector("#side-board").hidden`), "no computer paired: no Board in the sidebar");
+  ok("B-none", await seen(`!document.querySelector("#side-board").hidden && !document.querySelector("#side-board .bcount").textContent`, 10000), "no computer paired: the Board for every host is there, and nothing in it needs the person");
   for (const [h, name] of [[H, "lab box"], [H2, "workshop"]]) {
     await go(`${origin}/agents/?speed=20&n=${name.length}#${h.transport.pairing().query}`);
     await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
@@ -170,7 +171,9 @@ try {
   const tick = async (q, name) => { await ev(`(document.querySelector(${JSON.stringify(q + " .whom")}).open = true)`); await has(q + " .whom-l", new RegExp("@" + name), 5000); await ev(`([...document.querySelectorAll(${JSON.stringify(q + " .whom-l label")})].find((l) => l.textContent === "@${name}").click(), true)`); };
   const choose = (q, v) => ev(`(() => { const s = document.querySelector(${JSON.stringify(q)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change")); return s.value; })()`);
   const FORM = `${P}.form`, TITLE = `${FORM} input[type=text]`, WORDS = `${FORM} textarea`, FOR = `${FORM} select[aria-label=For]`;
-  const newOne = async () => { await press("Post an instruction", P + ".list-top"); await has(FORM, /every agent there/, 5000); };
+  // (a new one is for every host until another place was chosen once: test-agents-global.mjs)
+  let chose = false;
+  const newOne = async () => { await press("Post an instruction", P + ".list-top"); if (!chose) { chose = true; await until(`!!document.querySelector(${JSON.stringify(`${FORM} select[aria-label=Computer] option[value="${ID}"]`)})`, 5000); await choose(`${FORM} select[aria-label=Computer]`, ID); } await has(FORM, /every agent there/, 5000); };
   const slow = await verb(c1, "board.post", { title: "Slow answers", text: "One." }), slow2 = await verb(c1, "board.post", { thread: slow.thread.id, text: "Two." });
   ok("B-two", await has(row(slow.thread.id), /no end date · and 1 more/, 5000), "a thread with two instructions that hold says there's one more", await text(LIST));
   await click(row(slow.thread.id)); await has(MAIN, /Two\./, 5000);
@@ -331,6 +334,14 @@ try {
   const T1 = mine + " textarea", D1 = mine + " input[type=date]", first = async () => (await read(rank))[0], olderHost = (raw) => ("seen" in raw ? { error: { code: -32602, message: "there's no field seen" } } : undefined);
   const setDate = (v) => ev(`(() => { const d = document.querySelector(${JSON.stringify(D1)}); d.value = "${v}"; d.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   const unheard = async (text) => { const x = H.board.person.get((await first()).id), r = H.board.person.change(x.id, { text, until: Date.now() + 100 }, { device: x.device }); if (!r.ok) throw new Error(r.why); await sleep(200); };
+  /** After a refused Save the page reads the thread again: that read, and any other once "Not saved" is shown, is held here
+   *  until `go`. (What it reads before, to compare, and a read for a change it only now heard of, are answered.) Those asked
+   *  for after `pass` are answered too. */
+  const holdAgain = () => {
+    let go, n = 0, on = true; const slow = new Promise((r) => (go = r));
+    before["board.thread"] = async (raw) => { if (on && !raw.before && (await ev(`/Not saved/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`)) && on) { n++; await slow; } };
+    return { held: async () => { for (let i = 0; i < 100 && !n; i++) await sleep(50); return n > 0; }, pass: () => { on = false; }, go: () => { delete before["board.thread"]; go(); } };
+  };
   const closed = () => seen(`!document.querySelector(${JSON.stringify(T1)})`, 5000);
   for (const old of [false, true]) for (const seenMine of [false, true]) {
     const id = `B-edit-unheard${seenMine ? "-mine" : ""}${old ? "-older" : ""}`, theirs = `Theirs, unheard of (${id}).`, own = `Mine (${id}).`, post = (await first()).id, day = `${new Date().getFullYear() + 2}-03-04`;
@@ -341,14 +352,11 @@ try {
     await unheard(theirs);
     // (and it's further back in its thread than one answer goes. Once it's refused the page reads the thread again: the
     //  host is slow with that one, and what it says and the choice are there with the words that say so)
-    let go1, reads = 0, slow = 0; const held = new Promise((r) => (go1 = r)), edits = before["board.edit"];
-    before["board.edit"] = (raw) => { reads = 0; return edits?.(raw); };
-    before["board.thread"] = (raw) => { raw.max = 1; if (!raw.before && ++reads === 2) { slow++; return held; } };
+    const slow = holdAgain(), hold = before["board.thread"];
+    before["board.thread"] = (raw) => { raw.max = 1; return hold(raw); };
     await press("Save", mine);
     const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000), t = await text(mine);
-    for (let i = 0; i < 100 && !slow; i++) await sleep(50);
-    const waits = slow === 1;
-    delete before["board.thread"]; if (edits) before["board.edit"] = edits; else delete before["board.edit"]; go1();
+    const waits = await slow.held(); slow.go();
     const x = await first();
     ok(id, said && waits && t.includes(theirs) && /Keep theirs/.test(t) && /Keep mine/.test(t) && (await val(T1)) === own && (await val(D1)) === day && x.text === theirs && x.holds === false, `a change elsewhere the page hasn't heard of${seenMine ? ", after one to the very words typed here" : ""}${old ? ", an older host" : ""}: the first Save shows both at once and saves neither`, [said, waits, t, await val(T1), x]);
     await sleep(700); await press("Keep mine", mine); const shut = await closed(), y = await first();
@@ -357,26 +365,43 @@ try {
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ · until /.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
   }
   // (the choices come with the sentence, not once the thread has been read again, which takes long on a slow line)
-  { const theirs = "Theirs, on a slow line.", own = "Mine, on a slow line.", post = (await first()).id; let go, n = 0; const slow = new Promise((r) => (go = r));
+  { const theirs = "Theirs, on a slow line.", own = "Mine, on a slow line.", post = (await first()).id;
     await press("Edit", mine); await type(T1, own); await unheard(theirs);
-    before["board.thread"] = () => (n++ ? slow : undefined);
+    const slow = holdAgain();
     await press("Save", mine);
-    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000) && await has(mine, /Keep theirs/, 5000) && await has(mine, /Keep mine/, 5000), t = await text(mine), late = n; go(); delete before["board.thread"];
-    ok("B-edit-at-once", said && late > 1 && t.includes(theirs) && (await val(T1)) === own, "a refused Save shows the other text and the choices at once, the thread still being read again", [said, late, t]);
+    const said = await has(mine, /Not saved: it was changed elsewhere since you began this/, 5000) && await has(mine, /Keep theirs/, 5000) && await has(mine, /Keep mine/, 5000), t = await text(mine), late = await slow.held(), kept = await val(T1); slow.go();
+    ok("B-edit-at-once", said && late && t.includes(theirs) && kept === own, "a refused Save shows the other text and the choices at once, the thread still being read again", [said, late, t]);
     await sleep(700); await press("Keep mine", mine);
     ok("B-edit-at-once-kept", await closed() && (await first()).text === own, "...and Keep mine keeps the person's words", (await first()).text);
     // (its date had passed elsewhere: it holds again)
     await verb(c1, "board.edit", { post, until: null }); await has(mine, /Edit/, 5000); }
   // (…and chosen before it has been read again: theirs is shown; mine is saved, and nothing says it wasn't)
-  for (const choice of ["Keep theirs", "Keep mine"]) { const theirs = `Theirs, then ${choice}.`, own = `Mine, then ${choice}.`, post = (await first()).id; let go, n = 0; const slow = new Promise((r) => (go = r));
+  for (const choice of ["Keep theirs", "Keep mine"]) { const theirs = `Theirs, then ${choice}.`, own = `Mine, then ${choice}.`, post = (await first()).id;
     await verb(c1, "board.edit", { post, until: null }); await seen(`!/ended: its date/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000);
     await press("Edit", mine); await type(T1, own); await unheard(theirs);
-    before["board.thread"] = () => (n++ === 1 ? slow : undefined);
+    const slow = holdAgain();
     await ev(`(window.__toasts = [], new MutationObserver(() => window.__toasts.push(document.querySelector("#toast")?.textContent ?? "")).observe(document.querySelector("#toast"), { childList: true, characterData: true, subtree: true }), true)`);
-    await press("Save", mine); await has(mine, /Keep theirs/, 5000); await sleep(710); await press(choice, mine); const shut = await closed(), t = await text(mine), want = choice === "Keep theirs" ? theirs : own;
-    go(); await sleep(600); delete before["board.thread"]; const said = await ev(`window.__toasts.filter((x) => /Not saved/.test(x))`), end = await text(mine);
-    ok("B-edit-at-once-chosen", n > 1 && shut && t.includes(want) && end.includes(want) && !said.length && (await first()).text === want, `${choice}, before the thread has been read again: that is what's shown and kept, and nothing else is said`, { n, shut, t, end, said, now: (await first()).text }); }
+    await press("Save", mine); await has(mine, /Keep theirs/, 5000); const waits = await slow.held(); await sleep(710); slow.pass(); await press(choice, mine); const shut = await closed(), t = await text(mine), want = choice === "Keep theirs" ? theirs : own;
+    slow.go(); await sleep(600); const said = await ev(`window.__toasts.filter((x) => /Not saved/.test(x))`), end = await text(mine);
+    ok("B-edit-at-once-chosen", waits && shut && t.includes(want) && end.includes(want) && !said.length && (await first()).text === want, `${choice}, before the thread has been read again: that is what's shown and kept, and nothing else is said`, { waits, shut, t, end, said, now: (await first()).text }); }
   await verb(c1, "board.edit", { post: (await first()).id, until: null }); await has(mine, /Edit/, 5000);
+  // (whom it's for, chosen before a refused Save, stays chosen after it, and is what Keep mine saves)
+  { const theirs = "Theirs, for all.", own = "Mine, for one.", post = (await first()).id, sum = () => text(mine + " .whom summary");
+    await sleep(650); await press("Edit", mine); await type(T1, own);
+    await ev(`(document.querySelector(${JSON.stringify(mine + " .whom")}).open = true)`); await seen(`!!document.querySelector(${JSON.stringify(mine + " .whom input")})`, 5000);
+    const ticked = await ev(`(() => { const l = [...document.querySelectorAll(${JSON.stringify(mine + " .whom label")})].find((x) => x.textContent.trim() === "@docs"); l?.querySelector("input").click(); return !!l; })()`);
+    await unheard(theirs); await press("Save", mine); const said = await has(mine, /Not saved: it was changed elsewhere/, 5000) && await has(mine, /Keep theirs/, 5000), then = await sum(), stored = await first();
+    await sleep(700); await press("Keep mine", mine); const shut = await closed(), x = await first();
+    ok("B-edit-whom-refused", ticked && said && /@docs/.test(then) && stored.text === theirs && !stored.to?.length && shut && x.text === own && x.to?.join() === "docs", "whom it's for, chosen before a Save that's refused: nothing of it saved then, still chosen after it, and saved by Keep mine", [ticked, said, then, stored, shut, x]);
+    await verb(c1, "board.edit", { post, to: [], until: null }); await seen(`!/@docs|ended: its date/.test(document.querySelector(${JSON.stringify(mine)})?.innerText ?? "")`, 5000); }
+  // (a Save that failed, then one that worked before the thread was read again after the first: only the second counts)
+  { const own = "Mine, at the second try."; let go, n = 0; const slow = new Promise((r) => (go = r));
+    await sleep(650); await press("Edit", mine); await type(T1, own); await ev(`(window.__toasts = [], true)`);
+    before["board.edit"] = () => ({ error: { code: -32000, message: "the board is busy just now" } }); before["board.thread"] = () => (n++ === 1 ? slow : undefined);
+    await press("Save", mine); const said = await has(mine, /busy just now/, 5000); for (let i = 0; i < 100 && n < 2; i++) await sleep(50);
+    delete before["board.edit"]; await press("Save", mine); const shut = await closed(), late = n;
+    go(); await sleep(600); delete before["board.thread"]; const again = await ev(`window.__toasts.filter((x) => /busy just now/.test(x))`), x = await first();
+    ok("B-edit-second-try", said && late > 1 && shut && x.text === own && !again.length, "a Save that failed and was tried again with success: the first one's failure isn't said after it", [said, late, shut, again, x]); }
   // (what it says now can't be read: said, and nothing is written)
   for (const old of [false, true]) {
     const was = await first(), own = `Mine, unchecked${old ? " there" : ""}.`;
@@ -502,7 +527,7 @@ try {
   ok("B-form-off", (await val(`${FORM} select[aria-label=Computer]`)) === ID2 && (await val(WORDS)) === "Clean the bench." && await ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " button")})].find((b) => b.textContent === "Post").disabled`), "a form for a computer that's off stays for that one, and can't be posted to another by itself", await text(FORM));
   ok("B-errors", exceptions.length === 0, "no error in the page", exceptions);
   await ev(`(() => { localStorage.removeItem("sb-hosts-v1"); dispatchEvent(new Event("sb-hosts-forgotten")); return true; })()`);
-  ok("B-out", await seen(`!document.body.classList.contains("board-on") && document.querySelector("#side-board").hidden && !/tonight|gcd|rank test/.test(document.querySelector("#board-page").textContent)`, 5000), "signed out: nothing of the boards is left on the page", await ev(`document.querySelector("#board-page").textContent`));
+  ok("B-out", await seen(`!document.body.classList.contains("board-on") && !document.querySelector("#side-board .bcount").textContent && !/tonight|gcd|rank test/.test(document.querySelector("#board-page").textContent)`, 5000), "signed out: nothing of the boards is left on the page", await ev(`document.querySelector("#board-page").textContent`));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

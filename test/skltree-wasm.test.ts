@@ -209,13 +209,14 @@ test("the scanner reads a plain module and refuses each planted SIMD, atomic, sh
   assert.throws(() => scan(planted([0x12, 0x00])), /opcode 0x12/);
 });
 
-test("the shipped kernel has no SIMD, no atomics, no shared memory, one exported memory and no start function", () => {
-  const bytes = new Uint8Array(readFileSync(join(root, "wasm", "sagebrush-skltree.wasm")));
+// (sagebrush-algos.wasm, engine/algos: the clustering and minimization kernels, held to the same)
+for (const [module, imports] of [["skltree", ["sagebrush.interrupted"]], ["algos", ["sagebrush.algo_host"]]] as [string, string[]][]) test(`the shipped ${module} module has no SIMD, no atomics, no shared memory, one exported memory and no start function`, () => {
+  const bytes = new Uint8Array(readFileSync(join(root, "wasm", `sagebrush-${module}.wasm`)));
   const s = scan(bytes);
   assert.ok(s.functions > 10, `${s.functions} functions`);
-  // its one import: Stop's flag (engine/interrupt's wasm-host)
-  assert.deepEqual(s.imports, ["sagebrush.interrupted"]);
-  // and it instantiates with only that import
-  const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes as any), { sagebrush: { interrupted: () => 0 } });
+  // its imports: Stop's flag (engine/interrupt's wasm-host), and the callback of src/runtime/algos.ts
+  assert.deepEqual([...s.imports].sort(), imports);
+  // and it instantiates with only those
+  const inst = new WebAssembly.Instance(new WebAssembly.Module(bytes as any), { sagebrush: { interrupted: () => 0, algo_host: () => 1 } });
   assert.ok(inst.exports.memory instanceof WebAssembly.Memory);
 });

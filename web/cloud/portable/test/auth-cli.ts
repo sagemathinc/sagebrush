@@ -234,6 +234,26 @@ ok(resumed.status === 0 && otpOf(resumed.stdout) && JSON.parse(readFileSync(join
   }
 }
 
+// ---- a place for hosts' folders: off at first; on makes its two keys once, and off keeps them (what's stored needs them)
+{
+  const site = join(root, "drives"), file = join(site, "config.json"), drive = (...a: string[]) => run("drive", "--data", site, ...a);
+  type D = { on: boolean; accounts: unknown; store_key: string; admin_key: string; bytes?: number };
+  const cfg = () => (JSON.parse(readFileSync(file, "utf8")) as { drives?: D }).drives, edit = (f: (d: D) => void) => { const c = JSON.parse(readFileSync(file, "utf8")); f(c.drives); writeFileSync(file, JSON.stringify(c)); };
+  ok(run("init", "--data", site, "--admin-email", "admin@example.org").status === 0 && cfg() === undefined, "a new site has none");
+  for (const bad of [[], ["maybe"], ["on", "off"], ["off", "--bytes", "5"], ["on", "--bytes", "lots"], ["on", "--bytes", "-1"], ["on", "--accounts", "nobody"], ["on", "--accounts", ","], ["on", "--acounts", "a@example.org"], ["on", "--accounts"]])
+    ok(drive(...bad).status !== 0 && cfg() === undefined, `drive ${bad.join(" ")}: refused, nothing changed`);
+  const on = drive("on", "--accounts", "Ann@example.org,bob@example.org", "--bytes", "5000000000"), a = cfg()!;
+  ok(on.status === 0 && a.on === true && JSON.stringify(a.accounts) === '["ann@example.org","bob@example.org"]' && a.bytes === 5e9 && [a.store_key, a.admin_key].every((k) => /^[\w-]{43}$/.test(k)) && a.store_key !== a.admin_key, "on for two accounts, with a limit and two keys of its own");
+  ok(!(on.stdout + on.stderr).includes(a.store_key) && !(on.stdout + on.stderr).includes(a.admin_key) && /5 GB/.test(on.stdout), "which are never printed");
+  ok(drive("off").status === 0 && cfg()!.on === false && cfg()!.store_key === a.store_key, "off keeps the keys");
+  ok(drive("on").status === 0 && cfg()!.on && cfg()!.accounts === "*" && cfg()!.store_key === a.store_key && cfg()!.admin_key === a.admin_key && cfg()!.bytes === 5e9, "on again: the same keys, every account");
+  edit((d) => { d.accounts = []; });
+  ok(drive("on", "--accounts", "ann@example.org").status === 0 && cfg()!.store_key === a.store_key, "a list that isn't one is mended by it");
+  edit((d) => { d.store_key = "short"; d.accounts = []; });
+  const lost = drive("on");
+  ok(lost.status !== 0 && /put back the ones a backup has/.test(lost.stderr) && cfg()!.store_key === "short", "a key that isn't one: refused, never made anew over what's stored");
+}
+
 // ---- two commands that change the config at once: neither loses the other's change.  The first is stopped at its read of
 //      the config (a FIFO in its place, which its open waits on), the second is run to its end, then the first goes on
 {

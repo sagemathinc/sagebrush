@@ -1389,9 +1389,9 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 // had 2 and 3, not 1.38 and 3.62.  So a matrix with rows of very different sizes, by UNEVEN or more, is taken apart: the
 // parts that no nonzero entry connects are solved each by itself.
 const UNEVEN = 2 ** 20;
-function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
+function symEig(A: Float64Array, n: number, upper = false): [Float64Array, Float64Array] {
   const size = rowSizes(A, n), [least, most] = range(size);
-  if (!(most >= UNEVEN * least && most < Infinity)) return evenSymEig(A, n, most);
+  if (!(most >= UNEVEN * least && most < Infinity)) return evenSymEig(A, n, most, upper);
   const values = new Float64Array(n), rows: Float64Array[] = [];
   const met = new Uint8Array(n);
   let done = 0;
@@ -1422,7 +1422,7 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
         found = qlSymEig(B, m);
         if (found.some((x) => x.some((v) => !Number.isFinite(v)))) found = null;
       }
-      found ??= evenSymEig(B, m, high);
+      found ??= evenSymEig(B, m, high, upper, n <= SMALL_EIG);
     }
     const [w, V] = found;
     for (let c = 0; c < m; c++) {
@@ -1434,10 +1434,229 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   }
   const order = Array.from(values.keys()).sort((x, y) => values[x] - values[y]);
   const vec = new Float64Array(n * n);
+  // (each vector's sign as LAPACK's has it)
+  const like = n <= SMALL_EIG ? smallSymEig(A, n, upper) : null;
   order.forEach((src, dst) => {
-    for (let i = 0; i < n; i++) vec[i * n + dst] = rows[src][i];
+    let dot = 0;
+    if (like) for (let i = 0; i < n; i++) dot += rows[src][i] * like[1][i * n + dst];
+    for (let i = 0; i < n; i++) vec[i * n + dst] = dot < 0 ? -rows[src][i] : rows[src][i];
   });
   return [Float64Array.from(order, (i) => values[i]), vec];
+}
+
+// LAPACK's dsyevd of n <= SMALL_EIG rows (dsytd2, dsteqr on the tridiagonal, dormtr), for a finite A: the eigenvalues
+// (ascending) and the eigenvectors (columns), with the signs NumPy's have. upper: as from the upper triangle, whose
+// reduction is the lower one's of the reversed matrix. Null when it doesn't converge.
+const SMALL_EIG = 25;
+function smallSymEig(A: Float64Array, n: number, upper: boolean): [Float64Array, Float64Array] | null {
+  const a = new Float64Array(n * n), d = new Float64Array(n), e = new Float64Array(n), tau = new Float64Array(n);
+  const at = (i: number) => (upper ? n - 1 - i : i);
+  // (its scaling, by a factor that is no power of 2: [[9, 15], [15, 25]] * 2^600 has the eigenvalue 0 with it)
+  const [, most] = range(rowSizes(A, n));
+  const scale = most > 0 && most < 2 ** -485 ? 2 ** -485 / most : most > 2 ** 485 ? 2 ** 485 / most : 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a[j * n + i] = A[at(i) * n + at(j)] * scale;
+  for (let i = 0; i < n - 1; i++) {
+    const c = i * n, t = larfg(a, c + i + 1, c + i + 2, n - i - 2, 1), len = n - i - 1;
+    e[i] = a[c + i + 1];
+    if (t !== 0) {
+      const v = lvec(a, c + i + 1, 1, len), w = new Float64Array(len);
+      // (the upper triangle's matrix lies reversed here: its loops run from the other end, by sg)
+      const top = (i + 1) * (n + 1), sg = upper ? -1 : 1, v0 = upper ? len - 1 : 0, a0 = top + v0 * (n + 1);
+      symv(len, t, a, a0, n, v, v0, sg, w);
+      let dot = 0;
+      for (let j = 0; j < len; j++) dot += w[j] * v[v0 + sg * j];
+      const half = -0.5 * t * dot;
+      for (let j = 0; j < len; j++) w[j] += half * v[v0 + sg * j];
+      for (let j = 0; j < len; j++) {
+        const vj = -v[j], wj = -w[v0 + sg * j];
+        // (two updates, each rounded, as dsyr2's)
+        for (let k = j, q = top + j * n; k < len; k++) a[q + k] = a[q + k] + vj * w[v0 + sg * k] + wj * v[k];
+      }
+    }
+    tau[i] = t;
+  }
+  for (let i = 0; i < n; i++) d[i] = a[i * n + i];
+  if (upper) {
+    flip(d, 0, n);
+    flip(e, 0, n - 1);
+  }
+  // (row j of z: the tridiagonal's eigenvector j)
+  const z = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) z[i * n + i] = 1;
+  if (!steqr(n, d, e, z)) return null;
+  if (upper) for (let j = 0; j < n; j++) flip(z, j * n, n);
+  for (let i = n - 2; i >= 0; i--) larfLeft(a, i * n + i + 1, 1, n - i - 1, tau[i], z, n, i + 1, 0, n);
+  const V = new Float64Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) V[at(i) * n + j] = z[j * n + i];
+  if (scale !== 1) for (let i = 0; i < n; i++) d[i] *= 1 / scale;
+  return [d, V];
+}
+
+// OpenBLAS's dsymv, w = t A x from the lower (or upper) triangle, in its order of operations (four columns at a time in
+// the lower one): the signs of the eigenvectors, and an eigenvalue that is exactly 0, depend on the last bits of the
+// reduction.  Up to 13 rows its kernels for every processor give these
+function symv(n: number, t: number, a: Float64Array, a0: number, ld: number, x: Float64Array, x0: number, sg: number, w: Float64Array): void {
+  // (the entry in row r, column c is a[a0 + sg (c ld + r)], x's entry i x[x0 + sg i]; sg -1: the upper triangle)
+  w.fill(0);
+  let j = 0;
+  if (sg > 0) for (; j + 4 <= n; j += 4) {
+    const c0 = a0 + j * ld, c1 = c0 + ld, c2 = c1 + ld, c3 = c2 + ld;
+    const p0 = t * x[x0 + j], p1 = t * x[x0 + j + 1], p2 = t * x[x0 + j + 2], p3 = t * x[x0 + j + 3];
+    let q0 = 0, q1 = 0, q2 = 0, q3 = 0;
+    w[j] += p0 * a[c0 + j];
+    w[j + 1] += p1 * a[c1 + j + 1];
+    w[j + 2] += p2 * a[c2 + j + 2];
+    w[j + 3] += p3 * a[c3 + j + 3];
+    for (let i = j + 1; i < n; i++) {
+      const xi = x[x0 + i];
+      let y = w[i] + p0 * a[c0 + i];
+      q0 += a[c0 + i] * xi;
+      if (i > j + 1) {
+        y += p1 * a[c1 + i];
+        q1 += a[c1 + i] * xi;
+      }
+      if (i > j + 2) {
+        y += p2 * a[c2 + i];
+        q2 += a[c2 + i] * xi;
+      }
+      if (i > j + 3) {
+        y += p3 * a[c3 + i];
+        q3 += a[c3 + i] * xi;
+      }
+      w[i] = y;
+    }
+    w[j] += t * q0;
+    w[j + 1] += t * q1;
+    w[j + 2] += t * q2;
+    w[j + 3] += t * q3;
+  }
+  for (; j < n; j++) {
+    const p = t * x[x0 + sg * j], c = a0 + sg * j * ld;
+    let q = 0;
+    if (sg > 0) w[j] += p * a[c + j];
+    for (let i = sg > 0 ? j + 1 : 0, to = sg > 0 ? n : j; i < to; i++) {
+      const e = a[c + sg * i];
+      w[i] += p * e;
+      q += e * x[x0 + sg * i];
+    }
+    w[j] += sg > 0 ? t * q : p * a[c - j] + t * q;
+  }
+}
+
+// the len entries of x from o, in the opposite order
+function flip(x: Float64Array, o: number, len: number): void {
+  for (let i = o, j = o + len - 1; i < j; i++, j--) [x[i], x[j]] = [x[j], x[i]];
+}
+
+// LAPACK's dsteqr: the eigenvalues of the symmetric tridiagonal d (n), e (n - 1) into d, ascending, the rows of z (n x n)
+// rotated with them, by QL or QR on each block, whichever starts from its smaller end. False when it doesn't converge
+function steqr(n: number, d: Float64Array, e: Float64Array, z: Float64Array): boolean {
+  const eps2 = LS_EPS * LS_EPS, big = Math.sqrt(1 / LS_SAFMIN) / 3, small = Math.sqrt(LS_SAFMIN) / eps2;
+  const cs = new Float64Array(n), sn = new Float64Array(n);
+  let left = 30 * n;
+  for (let start = 0; start < n; ) {
+    let stop = start;
+    for (; stop < n - 1; stop++) {
+      const t = Math.abs(e[stop]);
+      if (t <= Math.sqrt(Math.abs(d[stop])) * Math.sqrt(Math.abs(d[stop + 1])) * LS_EPS) {
+        e[stop] = 0;
+        break;
+      }
+    }
+    const first = start, len = stop - start + 1;
+    if (len === 1) {
+      start++;
+      continue;
+    }
+    let norm = 0;
+    for (let i = first; i <= stop; i++) norm = Math.max(norm, Math.abs(d[i]), i < stop ? Math.abs(e[i]) : 0);
+    const to = norm > big ? big : norm < small ? small : norm;
+    const rescale = (from: number, to: number) => {
+      lascl(d, from, to, first, len);
+      lascl(e, from, to, first, len - 1);
+    };
+    if (to !== norm) rescale(norm, to);
+    // dir 1: QL, l going up to end; -1: QR, l going down. off(i): the entry of e between i and i + dir
+    const dir = Math.abs(d[stop]) < Math.abs(d[first]) ? -1 : 1, off = dir === 1 ? 0 : -1;
+    const end = dir === 1 ? stop : first;
+    let l = dir === 1 ? first : stop;
+    while ((end - l) * dir >= 0) {
+      let m = l;
+      for (; m !== end; m += dir) {
+        const t = Math.abs(e[m + off]);
+        if (t * t <= eps2 * Math.abs(d[m]) * Math.abs(d[m + dir]) + LS_SAFMIN) {
+          e[m + off] = 0;
+          break;
+        }
+      }
+      if (m === l) {
+        l += dir;
+        continue;
+      }
+      const lo = Math.min(l, m);
+      if (m === l + dir) {
+        [d[lo], d[lo + 1], cs[0], sn[0]] = laev2(d[lo], e[lo], d[lo + 1]);
+        e[lo] = 0;
+        lasrRows(false, z, n, lo, 2, cs, sn);
+        l += 2 * dir;
+        continue;
+      }
+      if (left-- === 0) return false;
+      pollInterrupt();
+      let p = d[l], g = (d[l + dir] - p) / (2 * e[l + off]);
+      g = d[m] - p + e[l + off] / (g + fsign(lapy2(g, 1), g));
+      let s = 1, c = 1;
+      p = 0;
+      for (let i = m - dir; (i - l) * dir >= 0; i -= dir) {
+        const f = s * e[i + off], b = c * e[i + off];
+        let r: number;
+        [c, s, r] = lartg(g, f);
+        if (i !== m - dir) e[i + dir + off] = r;
+        g = d[i + dir] - p;
+        r = (d[i] - g) * s + 2 * c * b;
+        p = s * r;
+        d[i + dir] = g + p;
+        g = c * r - b;
+        cs[i + off - lo] = c;
+        sn[i + off - lo] = -s * dir;
+      }
+      lasrRows(dir === 1, z, n, lo, Math.abs(m - l) + 1, cs, sn);
+      d[l] -= p;
+      e[l + off] = g;
+    }
+    if (to !== norm) rescale(to, norm);
+    start = stop + 1;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    let k = i;
+    for (let j = i + 1; j < n; j++) if (d[j] < d[k]) k = j;
+    if (k === i) continue;
+    [d[i], d[k]] = [d[k], d[i]];
+    for (let j = 0; j < n; j++) [z[i * n + j], z[k * n + j]] = [z[k * n + j], z[i * n + j]];
+  }
+  return true;
+}
+
+// LAPACK's dlaev2: [[a, b], [b, c]]'s eigenvalues rt1 (the larger in size) and rt2, and rt1's unit vector (cs, sn)
+function laev2(a: number, b: number, c: number): [number, number, number, number] {
+  const sm = a + c, df = a - c, adf = Math.abs(df), tb = b + b, ab = Math.abs(tb);
+  const [mx, mn] = Math.abs(a) > Math.abs(c) ? [a, c] : [c, a];
+  const rt = adf > ab ? adf * Math.sqrt(1 + (ab / adf) ** 2) : adf < ab ? ab * Math.sqrt(1 + (adf / ab) ** 2) : ab * Math.SQRT2;
+  const s1 = sm < 0 ? -1 : 1, s2 = df >= 0 ? 1 : -1;
+  const rt1 = 0.5 * (sm + s1 * rt), rt2 = sm === 0 ? -0.5 * rt : (mx / rt1) * mn - (b / rt1) * b;
+  const q = df + s2 * rt;
+  let cs1: number, sn1: number;
+  if (Math.abs(q) > ab) {
+    const ct = -tb / q;
+    sn1 = 1 / Math.sqrt(1 + ct * ct);
+    cs1 = ct * sn1;
+  } else if (ab === 0) [cs1, sn1] = [1, 0];
+  else {
+    const tn = -q / tb;
+    cs1 = 1 / Math.sqrt(1 + tn * tn);
+    sn1 = tn * cs1;
+  }
+  return s1 === s2 ? [rt1, rt2, -sn1, cs1] : [rt1, rt2, cs1, sn1];
 }
 
 // the largest size of an entry in each row
@@ -1469,8 +1688,11 @@ function timesPower2(x: Float64Array, k: number): Float64Array {
   return y;
 }
 
-// qlSymEig, the largest entry, of size most, brought to about 1 where its square may be out of range
-function evenSymEig(A: Float64Array, n: number, most: number): [Float64Array, Float64Array] {
+// smallSymEig (small: the whole matrix has at most SMALL_EIG rows), or qlSymEig with the largest entry, of size most,
+// brought to about 1 where its square may be out of range
+function evenSymEig(A: Float64Array, n: number, most: number, upper: boolean, small = n <= SMALL_EIG): [Float64Array, Float64Array] {
+  const found = small && most < Infinity ? smallSymEig(A, n, upper) : null;
+  if (found) return found;
   if (!(most > 2 ** 400 || most < 2 ** -400) || most === 0 || most === Infinity) return qlSymEig(A, n);
   const k = ilogb(most), [w, V] = qlSymEig(timesPower2(A, -k), n);
   return [timesPower2(w, k), V];
@@ -2915,7 +3137,7 @@ newBuiltinModule("_nplinalg", (m) => {
     // use one triangle, as LAPACK (UPLO='L' by default)
     const S = new Float64Array(n * n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) S[i * n + j] = upper ? (i <= j ? A[i * n + j] : A[j * n + i]) : i >= j ? A[i * n + j] : A[j * n + i];
-    const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    const [w, v] = n ? symEig(S, n, !!upper) : [new Float64Array(0), new Float64Array(0)];
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
   // the eigenvalues of a, with `vectors` (them, the eigenvectors); real arrays where the eigenvalues are real

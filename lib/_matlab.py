@@ -867,8 +867,35 @@ def _div(A, B):
             re_ = np.where(A.real == 0, 0.0, A.real / B)
             im = np.where(A.imag == 0, 0.0, A.imag / B)
         return _cplx(re_, im)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return A / B
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        r = A / B
+        return _div_extremes(A, B, r) if B.dtype.kind == "c" else r
+
+
+def _div_extremes(A, B, r):
+    """r = A ./ B for a complex B, the elements computed again that numpy's division (Smith's: by c + d (d / c), the
+    larger part of the denominator c) spoils: finite operands whose quotient has a wrong part because a step left the
+    double range, divided again scaled by powers of 2, which changes no digit; and an infinite operand
+    that made both parts NaN, by the rule of the C standard (Annex G), as _cmul follows it for a product: a finite value
+    over an infinite one is 0, an infinite one over a finite one infinite"""
+    # (first whether there may be such an element, at little cost beside the division's: none where every part of the
+    # quotient is between 2^-60 and 2^60, unless both operands are next to the smallest doubles)
+    if B.size == 1 and r.size == 1:
+        a, b = A.item(), B.item()
+        if all(t == 0 or 2.0 ** -340 < abs(t) < 2.0 ** 340 for t in (a.real, a.imag, b.real, b.imag)):
+            return r
+    else:
+        p, q = r.real, r.imag
+        p, q = p * p, q * q
+        s = p + q
+        # (s / (p q) is 1/p + 1/q)
+        if float(s.sum()) < 2.0 ** 120 and float((s / (p * q)).sum()) < 2.0 ** 120:
+            return r
+        # (a part 0 fails that: nothing is spoiled either where every part of the operands is 0 or in this range)
+        if all(np.max(v) < 2.0 ** 340 and np.all((v > 2.0 ** -340) | (v == 0)) for v in map(np.abs, (A.real, A.imag, B.real, B.imag)) if v.size):
+            return r
+    from _matlab_extremes import divide_again
+    return divide_again(A, B, r)
 
 
 def _cpow_int(A, B, r):
@@ -904,6 +931,15 @@ def _cpow_int(A, B, r):
         re, im = np.where(zero, np.inf, re), np.where(zero, np.nan, im)
         inv = np.empty(acc.shape, np.complex128)
         inv.real, inv.imag = re, im  # (re + 1j * im would lose a -0 imaginary part)
+        # (an infinite base, whose powers may have NaN parts, to a negative power is 0)
+        inv = np.where(np.isinf(A.real) | np.isinf(A.imag), 0.0, inv)
+        # (a finite base whose power, or c + d q above, left the double range has lost it or one of its parts: NaN, for
+        # _matlab_cpow.rescue to compute it, but 0 where it is far below the smallest double)
+        a1, a2 = np.abs(A.real), np.abs(A.imag)
+        a1, a2, n = np.maximum(a1, a2), np.minimum(a1, a2), np.abs(B)
+        a1, a2 = np.log2(np.where(a1 > 0, a1, 1.0)), np.where(a2 > 0, np.log2(np.where(a2 > 0, a2, 1.0)), a1)
+        lost = (inv == 0) | np.isnan(inv) | ((n - 1) * a1 + a2 < -1010) | (a2 - a1 < -1010)
+        inv = np.where(lost & np.isfinite(A) & (A != 0), np.where(n * a1 >= 1080, 0.0, np.nan), inv)
         acc = np.where(B < 0, inv, acc)
     return np.where(m, acc, r), m
 
@@ -2005,7 +2041,17 @@ def cond(v):
     return bool(np.all(A != 0))
 
 
-def transpose(a):
+def transpose(a, ctx=None):
+    """a.' (ctx: the class whose method it is in, for its private methods)"""
+    if type(a) is Obj or type(a) is ObjArr:
+        m = _cd().overload("transpose", (a,), ctx)
+        if m is not None:
+            return _call(m, [a])
+    return _transposed(a)
+
+
+def _transposed(a):
+    """a's rows as columns, whatever its class defines (rot90 and the others that only move elements)"""
     t = type(a)
     if isinstance(a, ValueObj):
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
@@ -2034,7 +2080,8 @@ def transpose(a):
     raise _optype("transpose", a)
 
 
-def ctranspose(a):
+def ctranspose(a, ctx=None):
+    """a' (ctx: as transpose's)"""
     t = type(a)
     if isinstance(a, ValueObj):
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
@@ -2043,15 +2090,18 @@ def ctranspose(a):
             raise _err("Transpose on ND array is not defined. Use PERMUTE instead.")
         pos = np.arange(len(a.a)).reshape(d[1], d[0]).T.reshape(-1)
         return a._like(a.a[pos], (d[1], d[0]))
-    if t is float or t is bool or t is Obj:
+    if t is float or t is bool:
         return a
+    if t is Obj or t is ObjArr:
+        m = _cd().overload("ctranspose", (a,), ctx)
+        return _call(m, [a]) if m is not None else _transposed(a)
     if t is complex:
         return a.conjugate()
     if t is np.ndarray and a.dtype.kind == "c":
-        return _box(np.conj(transpose(a)))
+        return _box(np.conj(_transposed(a)))
     if t is Sparse:
         return _sp.transpose(a, conj=True)
-    return transpose(a)
+    return _transposed(a)
 
 # ------------------------------------------------------------------ the colon operator
 
@@ -2249,7 +2299,7 @@ def frange3(a, d, b):
     return columns(colon(a, d, b)) if v is None else _colon_iter(*v)
 
 
-def columns(v):
+def columns(v, ctx=None):
     """the values a for loop takes: the columns of v, its own copy (src/matlab.ts: the body may change the variable)"""
     t = type(v)
     if t is float or t is bool or t is complex:
@@ -2269,17 +2319,14 @@ def columns(v):
             col = flat[j * r:(j + 1) * r].reshape((1, r)).copy()
             yield Char(col) if t is Char else _box(col)
         return
+    if t is Obj or t is ObjArr:
+        _cd().guard(v.cls, "subsref", ctx)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr or isinstance(v, ValueObj):
         for j in range(ncol):
             yield v._like(v.a[j * r:(j + 1) * r], (r, 1))
         return
     if t is Sparse:
         yield from _sp.columns(v)
-        return
-    if isinstance(v, ValueObj):
-        # (for d = t1:t2, a value class's range or array)
-        for j in range(ncol):
-            yield v._like(v.a[j * r:(j + 1) * r].copy(), (r, 1))
         return
     yield v
 
@@ -2574,8 +2621,8 @@ class ObjArr:
 _CD_CTORS = {}
 _CDM = {}
 _CD_GEN = [0]
-# (the class whose method is assigning, for its access checks: _m.cassign)
-_CD_CTX = [None]
+# (the class whose method is assigning, for its access checks, and whether that is its constructor: _m.cassign)
+_CD_CTX = [None, False]
 
 
 def _cd():
@@ -2599,7 +2646,7 @@ def mfield(obj, name, ctx=None):
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
         if name in obj.cls.props or name in obj.cls.consts:
-            _one_base(len(obj.a), "f")
+            _cd().one_base(obj, ctx)
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
@@ -2612,7 +2659,7 @@ def mfield(obj, name, ctx=None):
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
     if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _one_base(len(obj.a), "f")
+        _cd().one_base(obj, ctx)
     return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
@@ -2627,14 +2674,15 @@ def cfield(obj, name, ctx):
     return field(obj, name)
 
 
-def cassign(base, path, v, ctx):
-    """an assignment in a class's methods: with that class's access"""
-    old = _CD_CTX[0]
-    _CD_CTX[0] = ctx
+def cassign(base, path, v, ctx, making=False):
+    """an assignment in a class's methods: with that class's access (making: in its constructor, which alone sets
+    immutable properties)"""
+    old = _CD_CTX[:]
+    _CD_CTX[:] = [ctx, making]
     try:
         return assign(base, path, v)
     finally:
-        _CD_CTX[0] = old
+        _CD_CTX[:] = old
 
 
 class Sparse:
@@ -2873,13 +2921,13 @@ class Function:
 def jit(fun, tree, names, look):
     """The function fun was marked %#jit: its calls go through the compiler (src/jit/matlab-dispatch.ts), which runs
     fun.f where it has no code for them. tree: its syntax tree, names: the Python names of its file's functions, both
-    JSON; look(name): the function a name in it is."""
+    JSON (None: the mark before gave them, or the tree says why there is no code); look(name): the function a name in it is."""
     import _mjit
 
     def builtin(name):
         return look(name) is _B.get(name, _MISS)
 
-    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names, builtin, _jit_admit)
+    fun.f = _mjit.mark(fun, fun.f, fun.name, tree, names or "", builtin, _jit_admit)
 
 
 def _jit_admit(need):
@@ -3324,6 +3372,9 @@ def paren(obj, args, nargout=1):
             if type(a) is Undef:
                 # (the arguments are evaluated before any call: isempty(x), like f(x), of an x with no value is an error)
                 raise _undefined(a.name)
+            if a is COLON:
+                # (a function gets a bare colon as the character ':')
+                args = [Char(":") if b is COLON else b for b in args]
         r = obj.call(nargout, args)
         if nargout == 1 and r is NOVAL:
             raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
@@ -3835,9 +3886,11 @@ def _quoted_colons(args):
     return args
 
 
-def index(obj, args):
-    """obj(args)"""
+def index(obj, args, own=False):
+    """obj(args) (own: the built-in way, whatever its class)"""
     t = type(obj)
+    if (t is Obj or t is ObjArr) and not own:
+        _cd().guard(obj.cls, "subsref")
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
@@ -3963,6 +4016,8 @@ def brace_cs(obj, args):
         return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
+    if t is Obj or t is ObjArr:
+        _cd().guard(obj.cls, "subsref")
     raise _err("Brace indexing is not supported for variables of this type.", "MATLAB:cellRefFromNonCell")
 
 
@@ -4002,7 +4057,7 @@ def field_b(obj, name):
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
     elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _one_base(len(obj.a), "f")
+        _cd().one_base(obj)
     return field(obj, name)
 
 
@@ -4016,6 +4071,7 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
+        _cd().guard(obj.cls, "subsref", ctx)
         if name not in obj.cls.props and name not in obj.cls.consts:
             # (a method, called once with the array)
             return [_cd().get_array(obj, name, ctx, True)]
@@ -4083,24 +4139,25 @@ def cs_list(*vals):
 
 
 def cs_one(vals, kind):
-    """the one value of c{...} or s.f where only one is allowed (an operand of && or ||);
-    a list of several values is MATLAB's error, as its comma-separated-lists page words
-    it for a brace list, not the list's first value"""
-    if len(vals) == 1:
-        return vals[0]
-    if not vals:
-        raise _err("Expected one output from a curly brace or dot indexing expression, but there were 0 results.")
-    raise _err("A %s indexing expression produced a comma-separated list with %d values where only a single "
-               "value is allowed." % ("brace '{}'" if kind == "brace" else "dot '.'", len(vals)))
+    """the one value of c{...} or s.f where only one is allowed"""
+    return vals[0] if len(vals) == 1 else _cd().not_one(vals, kind)
+
+
+def brace_one(obj, args):
+    """c{args} where only one value is allowed: an operand, a condition, what for, switch and case take"""
+    if type(obj) is Cell and len(args) == 1 and type(args[0]) is float:
+        a0 = args[0]
+        k = int(a0) if 1 <= a0 <= len(obj.a) else _NOIX
+        if k == a0:
+            return obj.a[k - 1]
+    return cs_one(brace_cs(obj, args), "brace")
 
 
 def field_one(obj, name, ctx=None):
-    """obj.name where only one value is allowed (an operand of && or ||): a property of an
-    object or struct array is a comma-separated list, one value an element (cs_one), but a
-    method of an object array is called once, with the whole array, as obj.name is anywhere"""
-    if type(obj) is ObjArr and name not in obj.cls.props and name not in obj.cls.consts:
-        return _cd().get_array(obj, name, ctx, True)
-    return cs_one(field_cs(obj, name, ctx), "dot")
+    """obj.name where only one value is allowed"""
+    if type(obj) is Struct and len(obj.a) == 1 and name in obj.a[0]:
+        return obj.a[0][name]
+    return _cd().field_one(obj, name, ctx)
 
 # ------------------------------------------------------------------ assignment
 
@@ -4125,7 +4182,7 @@ def peek(base, path, ctx=None):
             if type(cur) in (Builtin, Function, Namespace, MapObj) or type(cur) is Struct and arg not in cur.fields:
                 return None
         try:
-            cur = field(cur, arg) if kind == "f" else index(cur, arg) if kind == "p" else brace(cur, arg)
+            cur = field(cur, arg) if kind == "f" else index(cur, arg, True) if kind == "p" else brace(cur, arg)
         except MatlabError:
             return None
     return cur
@@ -4169,6 +4226,8 @@ def cs_select(base, path, name, ctx=None):
     output that an ordinary assignment stores. ctx: the class whose method this is"""
     prefix, subs, f = _cs_split(path)
     cur = peek(base, prefix, ctx)
+    if type(cur) is Obj or type(cur) is ObjArr:
+        _cd().guard(cur.cls, "subsasgn", ctx)
     there = cur is not None and not isinstance(cur, Undef)
     if not there or _isempty_double(cur):
         cur = None
@@ -4308,8 +4367,10 @@ def _new_field(name):
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
+    if type(cur) is Obj or type(cur) is ObjArr:
+        _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     if kind == "f" and type(cur) is Obj:
-        return _cd().set_member(cur, arg, path, i, v, _CD_CTX[0])
+        return _cd().set_member(cur, arg, path, i, v, *_CD_CTX)
     if kind == "f" and isinstance(cur, ValueObj):
         # (a value class's property: t.Format = ..., t.Month = 3; one level deeper, t.Format(1) = ..., through it)
         return cur.setprop(arg, v if last else _asg(cur.getprop(arg), path, i + 1, v))
@@ -4383,7 +4444,7 @@ def _asg(cur, path, i, v):
             if cur is None:
                 arg = [1.0 if a is COLON else a for a in arg]
         try:
-            inner = index(cur, arg) if cur is not None else None
+            inner = index(cur, arg, True) if cur is not None else None
         except MatlabError:
             inner = None
         if inner is not None and _isempty_double(inner):
@@ -4658,6 +4719,8 @@ def _assign_paren(cur, args, v, brace=False):
         elif (tv is Obj or tv is ObjArr) and (cur is None or isinstance(cur, Undef) or _isempty_double(cur)):
             # (objects into a new variable, or into []: an empty array of their class first)
             cur = ObjArr(v.cls, [], (0, 0))
+        if type(cur) is ObjArr:
+            _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     return _assign_paren_any(cur, args, v, brace)
 
 
@@ -5028,8 +5091,8 @@ def class_(v):
 # ------------------------------------------------------------------ concatenation
 
 
-def hcat(vals, narrow=True, keep=None):
-    """[a, b, ...] (narrow false for a row of a matrix literal, which vcat finishes; keep: _cat)"""
+def hcat(vals, narrow=True, keep=None, ctx=None):
+    """[a, b, ...] (narrow false for a row of a matrix literal, which vcat finishes; keep: _cat; ctx: transpose's)"""
     if not vals:
         return np.zeros((0, 0))
     n = len(vals)
@@ -5047,17 +5110,25 @@ def hcat(vals, narrow=True, keep=None):
             break
     if allf:
         return np.array(vals).reshape((n, 1))
+    if _CDM.get("horzcat"):
+        m = _cd().overload("horzcat", vals, ctx)
+        if m is not None:
+            return _call(m, list(vals))
     return _cat(vals, 2, narrow, keep)
 
 
-def vcat(rows, keep=None):
-    """[a; b; ...] (each already a row; keep: _cat)"""
+def vcat(rows, keep=None, ctx=None):
+    """[a; b; ...] (each already a row; keep: _cat; ctx: transpose's)"""
     n = len(rows)
     if n == 1:
         return cp(rows[0])
     # (a column of doubles: [a; b] of scalars, as hcat's row of them)
     for v in rows:
         if type(v) is not float:
+            if _CDM.get("vertcat"):
+                m = _cd().overload("vertcat", rows, ctx)
+                if m is not None:
+                    return _call(m, list(rows))
             return _cat(rows, 1, True, keep)
     return np.array(rows).reshape((1, n))
 
@@ -5537,7 +5608,7 @@ def _hex_double(x, single=False):
     keeps its quiet bit clear, which a Python float would set (Codex train review on #12160)"""
     import struct as _struct
     if x != x and not _nan_payload(float(x), single):
-        return "fff80000"[:8] if single else "fff8000000000000"
+        return "ffc00000" if single else "fff8000000000000"
     if single:
         if isinstance(x, np.float32):
             return "%08x" % int.from_bytes(x.tobytes(), "little")
@@ -5617,6 +5688,15 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
         def part(x):
             n, d = _rat1(x)
             return str(n), ("" if d == 1 else "/%d" % d)
+        ps = [part(float(x)) for x in R.reshape(-1)]
+        pi_ = [part(abs(float(x))) for x in I.reshape(-1)] if cplx else []
+        # (two blanks at least between a denominator and the next numerator)
+        gap = 2 if cols > 1 else 0
+        wn = max([8] + [len(p[0]) + gap for p in ps])
+        wd = max([7] + [len(p[1]) for p in ps])
+        # (a complex number's imaginary part: its numerator in 5, /denominator and i in 7)
+        win = max([5] + [len(p[0]) for p in pi_])
+        wid = max([7] + [len(p[1]) + 1 for p in pi_])
         if cplx:
             texts = []
             for j in range(cols):
@@ -5625,10 +5705,10 @@ def _alt_blocks(M, a, cls, scalar, rows, cols):
                     rn, rd = part(float(R[i, j]))
                     im = float(I[i, j])
                     inum, iden = part(abs(im))
-                    col.append(rn.rjust(8) + rd.ljust(7) + " " + ("-" if im < 0 else "+") + inum.rjust(5) + (iden + "i").ljust(7))
+                    col.append(rn.rjust(wn) + rd.ljust(wd) + " " + ("-" if im < 0 else "+") + inum.rjust(win) + (iden + "i").ljust(wid))
                 texts.append(col)
         else:
-            texts = [[(lambda p: p[0].rjust(8) + p[1].ljust(7))(part(float(R[i, j]))) for i in range(rows)] for j in range(cols)]
+            texts = [[(lambda p: p[0].rjust(wn) + p[1].ljust(wd))(part(float(R[i, j]))) for i in range(rows)] for j in range(cols)]
         return _matrix_rows(texts, max(len(t) for c in texts for t in c) if rows and cols else 0, rows, cols)
     if mode == "hex":
         if cplx:
@@ -5694,32 +5774,39 @@ def _dimstr(d):
     return "×".join(str(x) for x in d)
 
 
-def _short_scalar(x):
-    """a double in format short without its padding (struct fields, cells)"""
+def _short_scalar(x, single=False):
+    """a double, or a single's value, without its padding (struct fields, cells)"""
     if type(x) is complex:
-        f, _ = _fmt_complex_parts(np.array([[x]]), True)
+        if _format["num"] == "bank":
+            return _alt_scalar(x.real, single)
+        if _format["num"] == "hex":
+            return "%s   %si" % (_hex_double(x.real, single), _hex_double(x.imag, single))
+        if _format["num"] in ("shortG", "longG", "shortE", "longE", "shortEng", "longEng"):
+            # (each part with its digits, 1.0000e+00 + 2.0000e+00i, whole numbers too)
+            return "%s %s %si" % (_alt_scalar(x.real + 0.0, single, False), "-" if x.imag < 0 else "+", _alt_scalar(abs(x.imag), single, False))
+        f, _ = _fmt_complex_parts(np.array([[x]]), True, single)
         return "%s %s %si" % (f(x.real), "-" if x.imag < 0 else "+", f(abs(x.imag)))
     mode = _format["num"]
     if mode in ("bank", "hex", "shortG", "longG", "shortE", "longE", "shortEng", "longEng") and type(x) is not complex:
-        return _alt_scalar(x)
-    nf = _NumFmt(np.array([[x]]), True, _format["num"] == "long")
+        return _alt_scalar(x, single)
+    nf = _NumFmt(np.array([[x]]), True, _format["num"] == "long", single)
     return nf.fmt(x)
 
 
-def _alt_scalar(x):
-    """a double in format bank, hex, shortG, longG, shortE or longE, without padding"""
+def _alt_scalar(x, single=False, whole=True):
+    """a double in format bank, hex, shortG, longG, shortE or longE, without padding (whole: a whole number as 1)"""
     mode = _format["num"]
     if mode == "hex":
-        return _hex_double(x)
+        return _hex_double(x, single)
     if x != x or x in (_math.inf, -_math.inf):
         return _special(x)
     if mode == "bank":
         return "0" if x == 0 else "%.2f" % x
     if mode.endswith("Eng"):
         return _eng(x, mode == "longEng")
-    if x == _math.floor(x) and abs(x) < 1e9:
+    if x == 0 or whole and x == _math.floor(x) and abs(x) < 1e9:
         return "%d" % x
-    prec = 15 if mode.startswith("long") else (5 if mode.endswith("G") else 4)
+    prec = (7 if single else 15) if mode.startswith("long") else (5 if mode.endswith("G") else 4)
     return ("%%.%d%s" % (prec, "g" if mode.endswith("G") else "e")) % x
 
 
@@ -5793,8 +5880,12 @@ def _brief(v, in_cell):
                 s = "%d" % int(a)
             elif cls in _INTS:
                 s = "%d" % int(a)
+            elif cls == "single" and _format["num"] == "hex":
+                # (the stored bits: a double would quiet a signaling NaN)
+                S = _arr(v).reshape(-1)
+                s = _hex_double(a, True) if S.dtype.kind != "c" else "%s   %si" % (_hex_double(S.real[0], True), _hex_double(S.imag[0], True))
             else:
-                s = _short_scalar(complex(a) if a.dtype.kind == "c" else float(a)) if hasattr(a, "dtype") else _short_scalar(a)
+                s = _short_scalar(complex(a) if a.dtype.kind == "c" else float(a), cls == "single") if hasattr(a, "dtype") else _short_scalar(a)
             return "[%s]" % s if in_cell else s
         if len(d) == 2 and d[0] == 1 and _arr(v).dtype.kind != "c" and not in_cell:
             # (a struct's row vector field: as much of it as fits, each element as a scalar shows
@@ -5804,7 +5895,7 @@ def _brief(v, in_cell):
             if cls == "logical" or cls in _INTS:
                 items = ["%d" % int(x) for x in A]
             else:
-                items = [_short_scalar(float(x)) for x in A]
+                items = [_hex_double(x, True) if cls == "single" and _format["num"] == "hex" else _short_scalar(float(x), cls == "single") for x in A]
             if _doc_layout():
                 return "[%s]" % " ".join(items)
             # (the width it may take: about the window's less the field name; MATLAB's exact rule
@@ -5821,8 +5912,8 @@ def _brief(v, in_cell):
         # layout, as the Live Editor shows {[0 0 0 1 0 0 0 0 0 1 0 0 0]})
         if len(d) == 2 and d[0] == 1 and (n <= 10 or _doc_layout()) and in_cell and _arr(v).dtype.kind != "c":
             A = _arr(v).reshape(-1)
-            if cls == "double" and _format["num"] == "bank":
-                return "[%s]" % " ".join(_alt_scalar(float(x)) for x in A)
+            if _format["num"] in ("bank", "shortG", "longG", "shortE", "longE") and cls in ("double", "single"):
+                return "[%s]" % " ".join(_alt_scalar(float(x), cls == "single") for x in A)
             if _format["num"] == "hex":
                 return "%s %s" % (_dimstr(d), cls)
             if cls == "logical" or cls in _INTS or _isint_arr(A.astype(np.float64)):
@@ -5830,9 +5921,12 @@ def _brief(v, in_cell):
             if cls == "double":
                 # (format short, the row's common format, when it needs no scale factor)
                 nf = _NumFmt(A.reshape((1, -1)).astype(np.float64), False, _format["num"] == "long")
-                if nf.scale is None:
+                if nf.scale is None and (nf.kind == "int" or all(x == 0 or abs(x) >= 0.5 * 10.0 ** -nf.dec for x in A if x == x)):
                     # (an integer element without decimals: [1.5000 2.2500 3])
                     return "[%s]" % " ".join("%d" % x if np.isfinite(x) and x == np.floor(x) else nf.fmt(float(x)) for x in A)
+                if nf.scale is None:
+                    # (an element that would show as 0.0000: each in its own format, as in a struct's field)
+                    return "[%s]" % " ".join(_short_scalar(float(x)) for x in A)
             return "%s %s" % (_dimstr(d), cls)
         return "%s %s" % (_dimstr(d), cls) if in_cell else "[%s %s]" % (_dimstr(d), cls)
     if t is MException:
@@ -6021,8 +6115,23 @@ def _is_nd(v):
     return (t is np.ndarray or t is Char) and _arr(v).ndim > 2 and _numel(v) > 0
 
 
-def display(name, v):
-    """a value's display under its name, or (display of an expression) with no name line for None"""
+def display(name, v, ctx=None):
+    """a value's display under its name, or (display of an expression) with no name line for None (ctx: transpose's)"""
+    if type(v) is Obj or type(v) is ObjArr:
+        # (a class's own display, or its disp under the name)
+        m = _cd().overload("display", (v,), ctx)
+        if m is not None and name is not None:
+            _call(m, [v], 0)
+            return
+        m = _cd().overload("disp", (v,), ctx)
+        if m is not None:
+            loose = _format["spacing"] == "loose"
+            if name is not None:
+                _write(("\n%s = \n\n" if loose else "%s = \n") % _written(name))
+            _call(m, [v], 0)
+            if loose:
+                _write("\n")
+            return
     if name is None and not _is_nd(v):
         head, body, _ = _blocks(v)
         loose = _format["spacing"] == "loose" and not _doc_layout()
@@ -6230,6 +6339,14 @@ def _int_arg(v, what="argument"):
     if x != _math.floor(x):
         raise _err("Size inputs must be integers." if what == "size" else "Expected an integer %s." % what)
     return int(x)
+
+
+def _positive_dim(v):
+    """a dimension argument: a positive integer scalar"""
+    d = _int_arg(v, "dimension")
+    if d < 1:
+        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
+    return d
 
 
 def _dimsarg(args, fname):
@@ -6537,9 +6654,9 @@ def sagebrush_figures_(mode=None):
     default: an SVG, unless it would be over 1 MiB, then a PNG drawn at twice the size, said under it), 'svg', 'png'
     (drawn at twice the size, sharp on a high-density screen) or 'both'; 'reset', the default again.  Without an
     argument, the current one."""
-    import _graphics
+    import _figures
     # (a char vector 'png' or a string "png")
-    m = _graphics.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
+    m = _figures.figures(None if mode is None else mode.text() if isinstance(mode, Char) else mode.s if isinstance(mode, Str) else str(mode))
     return Char(m)
 
 
@@ -6576,8 +6693,13 @@ def linspace_(a, b, n=100.0):
         return _finish(np.array([[x2]]), cls)
     # (admitted first: the index vector, the points and the class's copy)
     with _made((1, n), (16 if cplx else 8) // (2 if cls == "single" else 1), native=16 if cplx else 8, copies=3):
-        h = (x2 - x1) / (n - 1)
-        y = x1 + np.arange(n, dtype=np.float64) * h
+        def points(p, q):
+            # (end points so far apart that q - p overflows: a quarter of each, and the points times 4)
+            t, d = np.arange(n, dtype=np.float64), q - p
+            return p + t * (d / (n - 1)) if np.isfinite(d) else (p / 4 + t * ((q / 4 - p / 4) / (n - 1))) * 4
+        # (such complex ones part by part)
+        y = points(x1, x2) if np.isfinite(x2 - x1) or not cplx else _cplx(points(x1.real, x2.real), points(x1.imag, x2.imag))
+        y[0] = x1
         y[-1] = x2
         return _finish(y.reshape((n, 1)), cls)
 
@@ -7124,6 +7246,14 @@ def _sind(A):
     return _sincosd(A)[0]
 
 
+def _sec_csc(A, sine):
+    """1 ./ cos(A), or (sine) 1 ./ sin(A), a complex A by _matlab_extremes"""
+    if A.dtype.kind != "c":
+        return 1 / (np.sin(A) if sine else np.cos(A))
+    from _matlab_extremes import sec_csc
+    return sec_csc(A, sine)
+
+
 def _cosd(A):
     return _sincosd(A)[1]
 
@@ -7154,8 +7284,8 @@ _unary("acosh", np.arccosh, lambda A: A < 1)
 # (for real x outside [-1, 1], MATLAB's atanh is odd: atanh(-3) = -0.3466 - 1.5708i, the
 # conjugate of what the complex -3 + 0i gives)
 _unary("atanh", np.arctanh, lambda A: np.abs(A) > 1, real_fix=lambda A, r: np.where(A < -1, np.conj(r), r))
-_unary("sec", lambda A: 1 / np.cos(A))
-_unary("csc", lambda A: 1 / np.sin(A))
+_unary("sec", lambda A: _sec_csc(A, False))
+_unary("csc", lambda A: _sec_csc(A, True))
 _unary("cot", lambda A: 1 / np.tan(A))
 _unary("sind", _sind)
 _unary("cosd", _cosd)
@@ -7732,8 +7862,9 @@ _B["mldivide"] = Builtin(lambda n, a, b: mldivide(a, b), "mldivide")
 _B["mpower"] = Builtin(lambda n, a, b: mpower(a, b), "mpower")
 _B["uminus"] = Builtin(lambda n, a: uminus(a), "uminus")
 _B["uplus"] = Builtin(lambda n, a: uplus(a), "uplus")
-_B["transpose"] = Builtin(lambda n, a: transpose(a), "transpose")
-_B["ctranspose"] = Builtin(lambda n, a: ctranspose(a), "ctranspose")
+# (called by name, a class's own method is found before these: _matlab_classdef.dispatcher)
+_B["transpose"] = Builtin(lambda n, a: _transposed(a), "transpose")
+_B["ctranspose"] = Builtin(lambda n, a: _transposed(a) if type(a) is Obj or type(a) is ObjArr else ctranspose(a), "ctranspose")
 _B["eq"] = Builtin(lambda n, a, b: eq(a, b), "eq")
 _B["ne"] = Builtin(lambda n, a, b: ne(a, b), "ne")
 _B["lt"] = Builtin(lambda n, a, b: lt(a, b), "lt")
@@ -7789,11 +7920,13 @@ def _gcd1(x, y):
 
 
 def _whole_pair(a, b, name):
-    """gcd's and lcm's arguments: real integers of any numeric class, as their pages say"""
+    """gcd's and lcm's arguments: real integers of any numeric class, lcm's positive, as their pages say"""
     for x in (a, b):
         v = _farr(x, name)
         if v.dtype.kind == "c" or not np.all(np.isfinite(v) & (v == np.floor(v))):
             raise _err("Input arguments must contain real integers.", "MATLAB:%s:NonIntInputs" % name)
+        if name == "lcm" and np.any(v < 1):
+            raise _err("lcm: the inputs must be real, positive integers.")
 
 
 @_bs("lcm")
@@ -7801,9 +7934,7 @@ def lcm_(a, b):
     _whole_pair(a, b, "lcm")
 
     def l(x, y):
-        x, y = abs(int(x)), abs(int(y))
-        if x == 0 or y == 0:
-            return 0.0
+        x, y = int(x), int(y)
         return float(x // int(_gcd1(x, y)) * y)
     return _pairwise(a, b, l, "lcm")
 
@@ -7836,10 +7967,15 @@ def primes_(n):
     if _numel(n) != 1:
         raise _err("N must be a scalar.")
     cls = class_(n)
-    if cls in _INTS or cls == "single":
+    if cls in _INTS or cls == "single" and _farr(n).dtype.kind != "c":
         r = primes_(float(_scalar(n)))
         return _convert(r, cls)
-    n = int(_math.floor(_scalar(n)))
+    if _farr(n).dtype.kind == "c":
+        raise _err("primes: N must be real.")
+    n = _scalar(n)
+    if n != n or n == _math.inf:
+        raise _err("primes: N must be finite.")
+    n = int(_math.floor(n)) if n >= 2 else 0
     if n < 2:
         return np.zeros((0, 1))
     s = [True] * (n + 1)
@@ -8003,20 +8139,23 @@ def _nan_flags(args):
 def sum_(x, *args):
     if type(x) is float and not args:
         return x
-    if class_(x) in ("int64", "uint64") and any(_istext(a) and _text(a).lower() == "native" for a in args) and \
-            np.sum(np.abs(_farr(x))) >= 2.0 ** 53:
-        # (the running double sum would round: each sum exact, rounded once)
-        return _reduce(x, args, _fsum_axis, "sum")
+    if _native_int(x, args):
+        return _reduce(x, args, lambda A, ax: _int_running(A, ax, class_(x), False, True), "sum")
     if _nan_flags(args):
         return _reduce(x, args, lambda A, ax: np.sum(np.where(np.isnan(A), 0, A), axis=ax), "sum")
     return _reduce(x, args, lambda A, ax: np.sum(A, axis=ax), "sum")
 
 
-def _fsum_axis(A, ax):
-    """the sums along axis ax, each the exact sum rounded once"""
-    B = np.moveaxis(A, ax, -1)
-    return np.array([_math.fsum(row.tolist()) for row in B.reshape((_prod(B.shape[:-1]), B.shape[-1]))],
-                    dtype=np.float64).reshape(B.shape[:-1])
+def _native_int(x, args):
+    """whether a sum or product of x is computed in its integer class"""
+    t = [_text(a).lower() for a in args if _istext(a)] if class_(x) in _INTS else ()
+    return "native" in t and "double" not in t
+
+
+def _int_running(*args):
+    """the running sums or products of an integer class's values, each step saturating (_matlab_extremes)"""
+    from _matlab_extremes import int_running
+    return int_running(*args)
 
 
 def _single_work(A):
@@ -8130,6 +8269,8 @@ def _cmul_arr(A, B, single):
 
 @_bs("prod")
 def prod_(x, *args):
+    if _native_int(x, args):
+        return _reduce(x, args, lambda A, ax: _int_running(A, ax, class_(x), True, True), "prod", 1.0)
     if _nan_flags(args):
         return _reduce(x, args, lambda A, ax: _prod_axis(np.where(np.isnan(A), 1, A), ax), "prod", 1.0)
     return _reduce(x, args, lambda A, ax: _prod_axis(A, ax), "prod", 1.0)
@@ -8451,7 +8592,7 @@ def _cum(x, args, f, name):
     elif "omitnan" in flags:
         A = np.where(np.isnan(A), 1.0 if name == "cumprod" else 0.0, A)
     if dim > A.ndim:
-        return _finish(A.copy(), oc)
+        return _finish(A.copy(), oc) if cls not in _INTS else cp(x)
     ax = A.ndim - dim
     if "reverse" in flags:
         r = np.flip(f(np.flip(A, axis=ax), ax), axis=ax)
@@ -8606,6 +8747,11 @@ def _fftn_core(x, sizes, inverse, name, nd=None, symmetric=False):
     them for fftn), each page beyond them apart, X padded or cut to sizes first"""
     dims = len(_dims(x)) if nd is None else nd
     sz = sizes  # (parsed and checked by _fft_parse)
+    if nd is None and sz is not None:
+        # (fftn and ifftn: a length for each dimension of X, and for dimensions of size 1 beyond them, zero-padded)
+        if len(sz) < dims:
+            raise _err("%s: the size vector must have at least ndims(X) = %d elements." % (name, dims))
+        dims = len(sz)
     # (X made dense only after the sizes are checked: an invalid size is refused at once)
     A = _farr(x, name)
     while A.ndim < dims:
@@ -8718,9 +8864,7 @@ _fft_entry("ifftn", True, None)
 def _fftshift_call(x, dim, inverse):
     """the zero frequency to the middle (fftshift: each axis rolled by floor(n/2)) or back"""
     A = _arr(x)
-    if dim is not None and _int_arg(dim, "dimension") < 1:
-        raise _err("Dimension argument must be a positive integer scalar within indexing range.", "MATLAB:getdimarg:invalidDim")
-    axes = range(A.ndim) if dim is None else [A.ndim - _int_arg(dim, "dimension")]
+    axes = range(A.ndim) if dim is None else [A.ndim - _positive_dim(dim)]
     r = A
     for ax in axes:
         if 0 <= ax < r.ndim:
@@ -8743,11 +8887,15 @@ def ifftshift_(x, dim=None):
 
 @_bs("cumsum")
 def cumsum_(x, *args):
+    if class_(x) in _INTS:
+        return _cum(x, args, lambda A, ax: _int_running(A, ax, class_(x), False, False), "cumsum")
     return _cum(x, args, lambda A, ax: np.cumsum(A, axis=ax), "cumsum")
 
 
 @_bs("cumprod")
 def cumprod_(x, *args):
+    if class_(x) in _INTS:
+        return _cum(x, args, lambda A, ax: _int_running(A, ax, class_(x), True, False), "cumprod")
     return _cum(x, args, _cumprod_axis, "cumprod")
 
 
@@ -9357,61 +9505,6 @@ def repmat_(x, *args):
     return Char(out) if t is Char else _box(out)
 
 
-@_bs("repelem")
-def repelem_(x, *args):
-    """repelem as documented: repelem(v, n) repeats each element of the
-    scalar or vector v n times, or v(k) n(k) times for a vector n as long as
-    v (the result oriented as v, a row for a scalar); repelem(A, r1, ..., rN)
-    repeats the elements of A along dimension k r_k times each, r_k a scalar
-    or one count per index of that dimension"""
-    x = ObjArr(x.cls, [x], (1, 1)) if type(x) is Obj else x
-    if not args:
-        raise _err("Not enough input arguments.")
-    if type(x) is Str:
-        x = StrArr([x.s], (1, 1))
-    t = type(x)
-    d = list(_dims(x))
-
-    def counts(v, size):
-        # (integer-valued numeric scalars or vectors, as documented: not
-        # char, logical or a matrix)
-        if class_(v) not in ("double", "single") and class_(v) not in _INTS:
-            raise _err("Replication factors must be numeric.")
-        if not (_numel(v) == 1 or _isvec(v)):
-            raise _err("Replication factors must be scalars or vectors.")
-        c = _farr(v).reshape(-1)
-        if c.dtype.kind == "c" or not np.all(np.isfinite(c)) or np.any(c < 0) or np.any(c != np.floor(c)):
-            raise _err("Replication factors must be nonnegative integers.")
-        c = [int(e) for e in c]
-        if len(c) == 1:
-            return c * size
-        if len(c) != size:
-            raise _err("A vector of replication factors must have one for each element along its dimension.")
-        return c
-    if len(args) == 1:
-        if not (_isvec(x) or _numel(x) <= 1):
-            raise _err("For two input arguments, the first must be a scalar or a vector.")
-        n = _numel(x)
-        idx = np.repeat(np.arange(n, dtype=np.int64), counts(args[0], n))
-        col = len(d) == 2 and d[1] == 1 and d[0] != 1
-        shape = (idx.size, 1) if col else (1, idx.size)
-    else:
-        nd = max(len(d), len(args))
-        d = d + [1] * (nd - len(d))
-        idx = np.arange(int(np.prod(d)), dtype=np.int64).reshape(tuple(reversed(d)))
-        for k in range(nd):
-            idx = np.repeat(idx, counts(args[k] if k < len(args) else 1, d[k]), axis=nd - 1 - k)
-        shape = tuple(reversed(idx.shape))
-    flat = idx.reshape(-1)
-    if t is ObjArr:
-        _cd().admit_copies(x, flat)
-    if t is Cell or t is Struct or t is StrArr or t is ObjArr:
-        return x._like([cp(x.a[int(k)]) for k in flat], shape)
-    out = _arr(x).reshape(-1)[flat].reshape(tuple(reversed(shape)))
-    out = _canon(_contig(out))
-    return Char(out) if t is Char else _box(out)
-
-
 @_bs("cat")
 def cat_(dim, *args):
     k = _dim_of(dim, "cat")
@@ -9494,7 +9587,7 @@ def rot90_(x, k=1.0):
         return r
     r = cp(x)
     for _ in range(k):
-        r = flipud_(transpose(r))
+        r = flipud_(_transposed(r))
     return r
 
 
@@ -9565,33 +9658,6 @@ def trace_(x):
     # (sum(diag(A)): real when the sum has no imaginary part)
     return complex(s) if M.dtype.kind == "c" and s.imag != 0 else float(s.real)
 
-
-@_bi("ndgrid")
-def ndgrid_(nargout, *vs):
-    """[X1,...,Xn] = ndgrid(x1,...,xn): Xk varies along dimension k (one vector: used n times)"""
-    if not vs:
-        raise _err("Not enough input arguments.")
-    if len(vs) == 1:
-        if nargout <= 1:
-            # (one grid vector and one output: a 1-D grid, numel(x1)-by-1)
-            return _unmat(_farr(vs[0]).reshape((-1, 1)))
-        vs = vs * nargout
-    vecs = [_farr(v).reshape(-1) for v in vs]
-    if len(vecs) == 2:
-        xv, yv = vecs
-        X = np.tile(xv.reshape((-1, 1)), (1, yv.size))
-        Y = np.tile(yv.reshape((1, -1)), (xv.size, 1))
-        return _unmat(X) if nargout <= 1 else [_unmat(X), _unmat(Y)]
-    dims = [v.size for v in vecs]
-    nd = len(dims)
-    shape = tuple(reversed(dims))
-    out = []
-    for k, v in enumerate(vecs):
-        # (MATLAB's dimension k is the stored array's axis nd-1-k)
-        ax = nd - 1 - k
-        a = v.reshape(tuple(dims[k] if i == ax else 1 for i in range(nd)))
-        out.append(_box(np.tile(a, tuple(1 if i == ax else shape[i] for i in range(nd)))))
-    return out[0] if nargout <= 1 else out[:nargout]
 
 # ---- linear algebra
 
@@ -9903,7 +9969,11 @@ def display_b(nargout, x):
 def display_as(f, name):
     """the function of a call display(X), X the variable called name (src/matlab.ts): the built-in shows that name"""
     if f is not _B["display"]:
-        return f
+        # (a loaded class defines display: its method for its objects, the built-in with the name for the rest)
+        g = _cd().builtin_after(f, "display") if "display" in _CDM else None
+        if g is not _B["display"]:
+            return f
+        return Builtin(lambda nargout, x: f.call(nargout, [x]) if type(x) is Obj or type(x) is ObjArr else (display(name, x), NOVAL)[1], "display")
     return Builtin(lambda nargout, x: (display(name, x), NOVAL)[1], "display")
 
 
@@ -11990,10 +12060,9 @@ def _size_key(d):
 
 def _element(a, k):
     t = type(a)
-    if t is ObjArr:
-        return a.a[k]
-    if t is Obj:
-        return a
+    if t is Obj or t is ObjArr:
+        _cd().guard(a.cls, "subsref")
+        return a if t is Obj else a.a[k]
     if t is Cell:
         return Cell([a.a[k]], (1, 1))
     if t is Struct:
@@ -12711,6 +12780,8 @@ def iskeyword_(s=None):
 def nthroot_(x, n):
     X = _farr(x)
     N = _farr(n)
+    if X.dtype.kind == "c" or N.dtype.kind == "c":
+        raise _err("nthroot: X and N must be real.")
     with np.errstate(invalid="ignore", divide="ignore"):
         if np.any((X < 0) & (np.mod(N, 2) != 1)):
             raise _err("If X is negative, N must be an odd integer.", "MATLAB:nthroot:NegXNotOddIntegerN")
@@ -12804,6 +12875,8 @@ def ws_call(name, ns, args, nargout, decl=None, pv=None, prompt=False):
     name, which may give one)"""
     for a in args:
         given(a)
+    # (a bare colon is the character ':' here too, as in paren)
+    args = [Char(":") if a is COLON else a for a in args]
     if prompt and name == "clear" and [_text(a) for a in args] in (["all"], ["-all"]) and "all" not in _ws_vars(ns) and ws_own(name, pv) is None:
         # (at the prompt, a cell's own code, clear all clears the import list too)
         _base_imports.clear()
@@ -13234,7 +13307,13 @@ _CMATH = {"sqrt": _cmath.sqrt, "exp": _cmath.exp, "log": _cmath.log, "log10": _c
           "log2": lambda z: _cmath.log(z) / _math.log(2), "log1p": lambda z: _cmath.log(1 + z), "expm1": lambda z: _expm1c(z),
           "sin": _cmath.sin, "cos": _cmath.cos, "tan": _cmath.tan, "asin": _cmath.asin, "acos": _cmath.acos, "atan": _cmath.atan,
           "sinh": _cmath.sinh, "cosh": _cmath.cosh, "tanh": _cmath.tanh, "asinh": _cmath.asinh, "acosh": _cmath.acosh,
-          "atanh": _cmath.atanh, "sec": lambda z: 1 / _cmath.cos(z), "csc": lambda z: 1 / _cmath.sin(z), "cot": lambda z: 1 / _cmath.tan(z)}
+          "atanh": _cmath.atanh, "sec": lambda z: _recip1(z, _cmath.cos), "csc": lambda z: _recip1(z, _cmath.sin), "cot": lambda z: 1 / _cmath.tan(z)}
+
+
+def _recip1(z, f):
+    """1 / f(z), f cmath's cos or sin, at the ends of the double range as the array form does it"""
+    w = f(z) if abs(z.imag) < 650 else 0.0
+    return 1 / w if max(abs(w.real), abs(w.imag)) > 1e-280 or z == 0 else complex(_sec_csc(np.array([[z]]), f is _cmath.sin).item())
 
 
 def _expm1c(z):
@@ -13471,33 +13550,6 @@ def gcd_n(nargout, a, b):
     cls = _arith_class(a, b, "gcd")
     outs = [_finish(np.array([float(r[k]) for r in res]).reshape(A.shape), cls) for k in range(3)]
     return outs[:nargout]
-
-
-@_bi("meshgrid")
-def meshgrid_n(nargout, x, y=None, z=None):
-    # (each grid is copies of its own coordinate vector, so of that vector's class, single or
-    # an integer class, as MathWorks' meshgrid page has it: meshgrid(uint8(255)) + 1 saturates)
-    if nargout > 2 and y is not None and z is None:
-        # (the page's three-output forms are meshgrid(x) and meshgrid(x, y, z))
-        raise _err("Not enough input arguments.", "MATLAB:minrhs")
-    y = y if y is not None else x
-    def kept(v, a):
-        c = class_(v)
-        return _finish(_farr(a), c) if c == "single" or c in _INTS else a
-    xv = _farr(x).reshape(-1)
-    yv = _farr(y).reshape(-1)
-    if nargout <= 2 and z is None:
-        X = kept(x, _unmat(np.tile(xv.reshape((1, -1)), (yv.size, 1))))
-        Y = kept(y, _unmat(np.tile(yv.reshape((-1, 1)), (1, xv.size))))
-        return X if nargout <= 1 else [X, Y]
-    z = z if z is not None else x
-    zv = _farr(z).reshape(-1)
-    # MATLAB size: numel(y)-by-numel(x)-by-numel(z); stored with the axes reversed
-    shape = (zv.size, xv.size, yv.size)
-    X = np.broadcast_to(xv.reshape((1, -1, 1)), shape)
-    Y = np.broadcast_to(yv.reshape((1, 1, -1)), shape)
-    Z = np.broadcast_to(zv.reshape((-1, 1, 1)), shape)
-    return [kept(x, _box(np.array(X))), kept(y, _box(np.array(Y))), kept(z, _box(np.array(Z)))][:max(1, nargout)]
 
 
 @_bi("bounds")
@@ -15005,96 +15057,6 @@ def perms_(v):
     return _box(out) if out.dtype == np.float64 else out
 
 
-# (the most multiply-adds one xcorr may do, lengths times lags, and the most lags)
-_XCORR_WORK = 20_000_000
-_XCORR_LAGS_MAX = 1_000_000
-
-
-
-@_bi("xcorr")
-def xcorr_(nargout, x, *args):
-    """xcorr as its page describes for vectors: r(m) = sum over n of x(n+m) conj(y(n)), the
-    shorter vector padded with zeros, at lags -maxlag..maxlag (N - 1 by default, N the
-    longer length), with scaleopt 'none', 'biased' (r/N), 'unbiased' (r/(N - |m|)) or
-    'normalized' (or 'coeff': r over the zero-lag autocorrelations' geometric mean, so an
-    autocorrelation is 1 at lag 0); [r, lags] gives the lags too. r is oriented as x"""
-    args = list(args)
-    scale = "none"
-    if args and _istext(args[-1]):
-        scale = _text(args.pop()).lower()
-        scale = {"coeff": "normalized"}.get(scale, scale)
-        if scale not in ("none", "biased", "unbiased", "normalized"):
-            raise _err("xcorr: scaleopt must be 'none', 'biased', 'unbiased' or 'normalized'.")
-    y = None
-    maxlag = None
-    if args and _numel(args[0]) > 1 or (args and len(args) == 2):
-        y = args.pop(0)
-    if args:
-        maxlag = _int_arg(args.pop(0), "maximum lag")
-        if maxlag < 0:
-            raise _err("xcorr: the maximum lag must be a nonnegative integer.")
-    if args:
-        raise _err("xcorr: too many input arguments.")
-    for v in (x, y):
-        if v is None:
-            continue
-        c = class_(v)
-        if c not in ("double", "single", "logical"):
-            raise _err("xcorr of %s input is not supported; it takes double or single vectors." % c)
-        d = _dims(v)
-        if len(d) > 2 or (d[0] > 1 and d[1] > 1):
-            raise _err("xcorr of a matrix (the correlations of all its columns) is not supported in Sagebrush; give it vectors.")
-    X = _farr(x).reshape(-1).astype(np.complex128 if _farr(x).dtype.kind == "c" else np.float64)
-    Y = X if y is None else _farr(y).reshape(-1)
-    if Y.dtype.kind == "c" and X.dtype.kind != "c":
-        X = X.astype(np.complex128)
-    N = max(X.size, Y.size)
-    if scale != "none" and y is not None and X.size != Y.size:
-        raise _err("xcorr: with scaleopt '%s', x and y must have the same length." % scale)
-    if N == 0:
-        raise _err("xcorr of empty vectors is not supported in Sagebrush.")
-    L = N - 1 if maxlag is None else maxlag
-    if 2 * L + 1 > _XCORR_LAGS_MAX:
-        raise _err("xcorr at %d lags is not supported in Sagebrush: at most %d." % (2 * L + 1, _XCORR_LAGS_MAX))
-    if N * (2 * min(L, N) + 1) > _XCORR_WORK:
-        raise _err("xcorr of vectors of %d elements is not supported in Sagebrush: too much work." % N)
-    Xp = np.concatenate([X, np.zeros(N - X.size, dtype=X.dtype)])
-    Yp = np.concatenate([Y, np.zeros(N - Y.size, dtype=Y.dtype)])
-    if scale == "normalized":
-        # (normalized: x and y each scaled by its largest magnitude first, so that the
-        # scale cancels exactly and the energies can't overflow or underflow)
-        sx = float(np.max(np.abs(Xp)))
-        sy = float(np.max(np.abs(Yp)))
-        if sx == 0 or sy == 0 or not (_math.isfinite(sx) and _math.isfinite(sy)):
-            raise _err("xcorr: 'normalized' needs vectors that are finite and not all zero.")
-        Xp = Xp / sx
-        Yp = Yp / sy
-    cplx = Xp.dtype.kind == "c" or Yp.dtype.kind == "c"
-    out = np.zeros(2 * L + 1, dtype=np.complex128 if cplx else np.float64)
-    for j, m in enumerate(range(-L, L + 1)):
-        if abs(m) >= N:
-            continue
-        if m >= 0:
-            s_ = np.sum(Xp[m:] * np.conj(Yp[:N - m]))
-        else:
-            s_ = np.sum(Xp[:N + m] * np.conj(Yp[-m:]))
-        out[j] = s_
-    if scale == "biased":
-        out = out / N
-    elif scale == "unbiased":
-        lags_abs = np.abs(np.arange(-L, L + 1))
-        out = np.where(lags_abs < N, out / np.maximum(N - lags_abs, 1), 0)
-    elif scale == "normalized":
-        out = out / _math.sqrt(float(np.sum(np.abs(Xp) ** 2)) * float(np.sum(np.abs(Yp) ** 2)))
-    if out.dtype.kind == "c" and not np.any(out.imag):
-        out = out.real
-    cls = "single" if "single" in (class_(x), class_(y) if y is not None else "double") else "double"
-    col = _dims(x)[1] == 1 and _dims(x)[0] > 1
-    r = _finish(out.reshape((1, -1)) if col else out.reshape((-1, 1)), cls)
-    lags = _box(np.arange(-L, L + 1, dtype=np.float64).reshape((-1, 1)))
-    return [r, lags] if nargout >= 2 else r
-
-
 def _lazy_builtin(module, name):
     """a built-in that lives in a lazily loaded module: the first call imports it, which registers the real
     built-in over this stub, and is then that built-in's"""
@@ -15135,42 +15097,36 @@ for _n in ("addpath", "rmpath", "genpath", "path", "pkg", "import"):
 
 
 # (lib/_matlab_numeric_more.py: not imported by MATLAB mode's start, so in the lazy matlab-more chunk)
-for _n in ("rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart",
-           "vecnorm", "dec2base", "residue", "validatestring", "isoutlier", "rmoutliers", "paddata",
-           "trimdata", "resize", "allfinite"):
-    _B[_n] = _lazy_builtin("_matlab_numeric_more", _n)
+_lazy_family("_matlab_numeric_more", (
+    "rref", "nextpow2", "cumtrapz", "unwrap", "deg2rad", "rad2deg", "cart2pol", "pol2cart", "vecnorm", "dec2base", "residue",
+    "validatestring", "isoutlier", "rmoutliers", "paddata", "trimdata", "resize", "allfinite"))
 
 # (lib/_matlab_everyday.py: lazy too)
-for _n in ("atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr",
-           "polyarea", "inpolygon", "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes",
-           "pagetranspose", "pagectranspose", "swapbytes", "rgb2hsv", "hsv2rgb"):
-    _B[_n] = _lazy_builtin("_matlab_everyday", _n)
+_lazy_family("_matlab_everyday", (
+    "atan2d", "cart2sph", "sph2cart", "ipermute", "shiftdim", "strjust", "strvcat", "rms", "rmse", "iqr", "polyarea", "inpolygon",
+    "topkrows", "uniquetol", "ismembertol", "findgroups", "splitapply", "pagemtimes", "pagetranspose", "pagectranspose",
+    "swapbytes", "rgb2hsv", "hsv2rgb"))
 
 # (lib/_matlab_krylov.py: the Krylov solvers, lazy too)
 for _n in ("pcg", "minres", "gmres", "bicgstab", "lsqr"):
     _B[_n] = _lazy_builtin("_matlab_krylov", _n)
 
 # (lib/_matlab_json.py: jsonencode and jsondecode, lazy too)
-for _n in ("jsonencode", "jsondecode"):
-    _B[_n] = _lazy_builtin("_matlab_json", _n)
+_lazy_family("_matlab_json", ("jsonencode", "jsondecode"))
 
 # (lib/_matlab_extra.py: fread and fwrite, containers.Map and its functions, and the elementary, text and file
 # functions after them; lazy too)
-for _n in ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
-           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"):
-    _B[_n] = _lazy_builtin("_matlab_extra", _n)
+_lazy_family("_matlab_extra", ("fread", "fwrite", "containers.Map", "keys", "values", "isKey", "remove", "sinpi", "cospi", "reallog",
+           "realsqrt", "num2hex", "bsxfun", "compose", "readmatrix", "substruct", "subsref", "subsasgn"))
 
 # (lib/_matlab_signal.py: the windows and the spectral analysis functions, lazy too)
-for _n in ("hamming", "hann", "freqz", "pwelch", "spectrogram"):
-    _B[_n] = _lazy_builtin("_matlab_signal", _n)
+_lazy_family("_matlab_signal", ("hamming", "hann", "freqz", "pwelch", "spectrogram"))
 
 # (lib/_matlab_optim.py: optimoptions and the Optimization Toolbox solvers fsolve, fminunc, lsqcurvefit and linprog)
-for _n in ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"):
-    _B[_n] = _lazy_builtin("_matlab_optim", _n)
+_lazy_family("_matlab_optim", ("optimoptions", "fsolve", "fminunc", "lsqcurvefit", "linprog"))
 
 # (lib/_matlab_ode_stiff.py: the stiff ODE solvers)
-for _n in ("ode15s", "ode23s"):
-    _B[_n] = _lazy_builtin("_matlab_ode_stiff", _n)
+_lazy_family("_matlab_ode_stiff", ("ode15s", "ode23s"))
 
 
 def _keep_single(name, data=(0,), keep=()):
@@ -15391,6 +15347,8 @@ _lazy_family("_matlab_str2num", ("str2num",))
 _lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null"))
 _lazy_family("_matlab_poly", ("nchoosek", "rat", "mode", "polyval", "polyfit", "roots", "conv", "deconv", "magic",
                               "histc", "trapz", "accumarray", "interp1", "factor"))
+_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast", "height", "width", "repelem", "meshgrid",
+                                "ndgrid"))
 # (declared before the next line's snapshot, so that lib/_matlab_sparse.py finds them there)
 
 
@@ -15490,7 +15448,7 @@ import _matlab_numeric  # noqa: E402,F401  (more numerical built-ins)
 # (lib/_matlab_data.py, data analysis and signal functions: lazy, its own chunk matlab-data (web/lib-chunks.mts),
 # imported by the first call of one of its built-ins; design/matlab.md, one lazy group per family)
 _lazy_family("_matlab_data", ("filter", "conv2", "filter2", "gradient", "del2", "detrend", "cov", "corrcoef", "prctile", "quantile",
-           "normalize", "rescale", "zscore", "smoothdata", "fillmissing", "rmmissing",
+           "normalize", "rescale", "xcorr", "zscore", "smoothdata", "fillmissing", "rmmissing",
            "missing", "ismissing", "anymissing", "standardizeMissing", "curl", "divergence",
            "writematrix", "movsum", "movmean", "movprod", "movmax", "movmin", "movmedian", "movvar", "movstd",
            "maxk", "mink"))
@@ -15510,7 +15468,6 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
-_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast", "height", "width"))
 _lazy_family("_matlab_text", ("strtok", "base2dec", "isStringScalar", "convertStringsToChars", "convertCharsToStrings"))
 _lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf", "textscan"))
 import _matlab_special  # noqa: E402,F401  (special functions)

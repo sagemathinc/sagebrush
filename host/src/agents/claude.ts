@@ -16,9 +16,10 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
 import { claudeModel } from "./claude-models.ts";
 import { heldFolder } from "./folder.ts";
+import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { claudeModeArgs } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, endOf, steerReads, tailOf, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 const LANGS: Record<string, string> = { py: "python", sage: "python", m: "matlab", mag: "magma", js: "javascript", ts: "typescript", tex: "latex", json: "json", sh: "bash", r: "r", rs: "rust", c: "c", cpp: "cpp", go: "go", html: "html", css: "css", toml: "toml", yaml: "yaml", yml: "yaml" };
@@ -31,30 +32,34 @@ const FLUSH_MS = 200;
 const ARTIFACT_MAX = 256 << 10;
 
 const configBase = (configDir?: string) => configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
-// (Claude Code names a working folder's project folder by the folder, every character but a letter or digit as -; a
-//  name longer than this is cut, and Claude Code adds a short hash of its own after it)
+// (Claude Code names a working folder's project folder by the folder's real path, links followed, every character but a
+//  letter or digit as -; a name longer than this is cut, and Claude Code adds a short hash of its own after it)
 const PROJECT_NAME_MAX = 200;
-const projectName = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
+const dashed = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
+const projectName = (cwd: string) => { try { return dashed(realpathSync(cwd)); } catch { return dashed(cwd); } };
 
 /** Where Claude Code keeps a session's transcript for a working folder: projects/<the folder, every character but a
  *  letter or digit as ->/<session>.jsonl (on Windows too: C:\Users\x -> C--Users-x). For a folder whose name is longer
  *  than Claude Code keeps, its project folder is the one already there that starts with the cut name, or null if there
  *  isn't one yet (its hash isn't ours to guess). */
-export function transcriptPath(cwd: string, session: string, configDir?: string): string | null {
+export const transcriptPath = (cwd: string, session: string, configDir?: string): string | null => transcriptPaths(cwd, session, configDir)[0] ?? null;
+/** Every place that may be it: more than one only where folders with long names begin alike, which the hash alone tells
+ *  apart. */
+function transcriptPaths(cwd: string, session: string, configDir?: string): string[] {
   const projects = join(configBase(configDir), "projects"), name = projectName(cwd);
-  if (name.length <= PROJECT_NAME_MAX) return join(projects, name, `${session}.jsonl`);
+  if (name.length <= PROJECT_NAME_MAX) return [join(projects, name, `${session}.jsonl`)];
   const cut = name.slice(0, PROJECT_NAME_MAX);
-  try { for (const d of readdirSync(projects)) if (d.startsWith(cut + "-") && d.length > cut.length + 1) return join(projects, d, `${session}.jsonl`); } catch {}
-  return null;
+  try { return readdirSync(projects).filter((d) => d.startsWith(cut + "-") && d.length > cut.length + 1).map((d) => join(projects, d, `${session}.jsonl`)); } catch { return []; }
 }
 /** The session's transcript wherever Claude Code put it (projects/<any>/<session>.jsonl, the newest), or null. `cwd`: the
- *  working folder, whose own is found also where the folder of them all can't be listed. */
+ *  working folder, whose own is found also where the folder of them all can't be listed (and one that an older host put
+ *  under the folder's path as given, where that is a link). */
 export function findTranscript(session: string, configDir?: string, cwd?: string): string | null {
   if (!/^[0-9A-Za-z-]{1,64}$/.test(session)) return null;
   const projects = join(configBase(configDir), "projects");
   let best: string | null = null, at = -1;
   const look = (f: string | null) => { try { const st = f ? statSync(f) : null; if (st?.isFile() && st.mtimeMs > at) { best = f; at = st.mtimeMs; } } catch {} };
-  if (cwd !== undefined) look(transcriptPath(cwd, session, configDir));
+  if (cwd !== undefined) { look(transcriptPath(cwd, session, configDir)); look(join(projects, dashed(cwd), `${session}.jsonl`)); }
   try { for (const d of readdirSync(projects)) look(join(projects, d, `${session}.jsonl`)); } catch {}
   return best;
 }
@@ -74,17 +79,22 @@ const PROJECT_RE = /^[A-Za-z0-9-]{1,255}$/;
  *  conversation). False when there's nowhere it can go (never a throw). */
 export function placeTranscript(from: string, cwd: string, session: string, configDir?: string): boolean {
   try {
-    let to = transcriptPath(cwd, session, configDir);
-    // (a long folder new to this account: the project folder named as where the transcript came from, if that's this
-    //  folder's cut name and a hash)
-    if (!to) {
-      const name = existsSync(projectNote(from)) ? readFileSync(projectNote(from), "utf8").trim() : basename(dirname(from)), cut = projectName(cwd).slice(0, PROJECT_NAME_MAX);
-      if (PROJECT_RE.test(name) && name.startsWith(cut + "-")) to = join(configBase(configDir), "projects", name, `${session}.jsonl`);
+    if (!existsSync(from)) return false;
+    const to = new Set(transcriptPaths(cwd, session, configDir)), cut = projectName(cwd);
+    // (a long folder: also the project folder named as where the transcript came from, if that's this folder's cut name
+    //  and a hash: it may be new to this account, which may have another's that begins alike)
+    if (cut.length > PROJECT_NAME_MAX) {
+      const name = existsSync(projectNote(from)) ? readFileSync(projectNote(from), "utf8").trim() : basename(dirname(from));
+      if (PROJECT_RE.test(name) && name.startsWith(cut.slice(0, PROJECT_NAME_MAX) + "-")) to.add(join(configBase(configDir), "projects", name, `${session}.jsonl`));
     }
-    if (!to || !existsSync(from)) return false;
-    mkdirSync(join(to, ".."), { recursive: true });
-    if (!existsSync(to) || statSync(from).mtimeMs > statSync(to).mtimeMs) copyRecord(from, to);
-    return true;
+    let put = false;
+    // (another folder's place that can't be written keeps nothing from this one's)
+    for (const f of to) try {
+      mkdirSync(join(f, ".."), { recursive: true });
+      if (!existsSync(f) || statSync(from).mtimeMs > statSync(f).mtimeMs) copyRecord(from, f);
+      put = true;
+    } catch {}
+    return put;
   } catch { return false; }
 }
 
@@ -106,6 +116,8 @@ type Proc = {
   asks: Asks;
   /** it has said anything yet: before that, nothing of the turn has been done */
   said: boolean;
+  /** what earlier turns left running, as this one began (null: not known) */
+  before: Commands | null;
   // (the message streaming now: its id; per content block, the text not yet sent; the streamed text blocks' indexes in
   //  order, and how many of them a whole message has replaced so far)
   live: { id: string; buf: Map<number, string>; timer?: ReturnType<typeof setTimeout>; texts: number[]; replaced: number } | null;
@@ -229,11 +241,16 @@ export class ClaudeDriver {
     // (one this host doesn't know throws: nothing starts)
     const mode = claudeModeArgs(o.mode, this.o.quiet ?? []);
     const s = this.o.session(chat);
+    // (there before its transcripts are looked for: their folder is named by its real path)
+    mkdirSync(cwd, { recursive: true });
     // (the newest there is: the host's copy; or Claude Code's own, which is in another place when it last ran in another
     //  folder, and has more than the copy after a turn that was cut short, or that a host was killed in; or another
     //  account's, when that ran it last)
     const from: { f: string; at: number }[] = [], may = (f: string | null) => { try { if (f) from.push({ f, at: statSync(f).mtimeMs }); } catch {} };
-    if (s.started && this.o.kept) { may(this.o.kept(chat)); may(findTranscript(s.id, account.configDir, cwd)); }
+    if (s.started && this.o.kept) may(this.o.kept(chat));
+    // (this account's own too where the start wasn't noted: an older host may have put it under a linked folder's given path)
+    const mine = findTranscript(s.id, account.configDir, cwd);
+    if (s.started ? this.o.kept : hasBegun(mine)) may(mine);
     for (const d of new Set((this.o.configDirs?.() ?? []).map((c) => configBase(c)))) {
       const f = d === configBase(account.configDir) ? null : findTranscript(s.id, d, cwd);
       if (f && (s.started || hasBegun(f))) may(f);
@@ -252,7 +269,6 @@ export class ClaudeDriver {
       ...(began ? ["--resume", s.id] : ["--session-id", s.id]),
       "--model", model, ...(o.effort ? ["--effort", o.effort] : []),
     ];
-    mkdirSync(cwd, { recursive: true });
     const dirs = this.o.pathDirs?.() ?? [];
     const env: Record<string, string | undefined> = {
       ...agentEnv(), ...(this.o.env?.(chat) ?? {}), DISABLE_AUTOUPDATER: "1",
@@ -267,7 +283,7 @@ export class ClaudeDriver {
     let p: Proc["p"];
     try { p = spawn(place.argv, { cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe", env }); } catch (e) { place.over(); throw e; }
     void p.exited.then(() => place.over());
-    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, live: null, asks: new Asks(this.o.approve, chat) };
+    const me: Proc = { p, place, account, cwd, opts, owner: null, pending: 0, idle: undefined, model: null, stale: false, dead: false, switched: false, said: false, before: programNow(p.pid), live: null, asks: new Asks(this.o.approve, chat) };
     this.procs.set(chat, me);
     this.all.add(me);
     this.o.onProcess?.(p.pid, true);
@@ -475,7 +491,8 @@ export class ClaudeDriver {
 
   /** A turn: `prompt` to the conversation's process, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: () => void): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, _anew?: () => string, handing?: (text: string) => string): Turn {
+    emit = thoughtsApart(emit);
     let finish!: (o: string) => void;
     const done = new Promise<string>((r) => (finish = r));
     let me: Proc | null = null, began = false;
@@ -524,9 +541,10 @@ export class ClaudeDriver {
         return t.end("error", `Couldn't start Claude Code: ${e?.message ?? e}`);
       }
       me.owner = t; t.cwd = me.cwd;
+      if (me.said) me.before = commandsNow(me.p.pid);
       if (me.model) emit({ type: "turn_info", model: me.model });
       me.pending += lines.length;
-      try { if (!handed) { handed = true; handing?.(); } for (const l of lines) self.write(me, l); } catch (e: any) {
+      try { if (!handed) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const l of lines) self.write(me, l); } catch (e: any) {
         // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
         const its = me;
         setTimeout(() => { if (me === its && its.owner === t) self.release(chat, its, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }, its.said ? 0 : GONE_MS);
@@ -551,11 +569,12 @@ export class ClaudeDriver {
         t.reads.add(read);
         return true;
       },
-      // (only this turn's own process, and only while this turn runs: a late interrupt never touches a later turn)
+      // (only this turn's own process, and only while this turn runs: a late interrupt never touches a later turn; the
+      //  commands it began first, for they'd go on without it)
       interrupt() {
         if (t.ended) return;
         const p = me;
-        if (p && p.owner === t) { p.owner = null; self.retire(chat, p); }
+        if (p && p.owner === t) { p.owner = null; holdCommands(p.p.pid, p.before)(); self.retire(chat, p); }
         t.end("interrupted");
       },
       done,

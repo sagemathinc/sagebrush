@@ -576,6 +576,8 @@ export function importStar(m: any, g: any) {
     const d = getattr(m, "__dict__", null);
     if (d === null) raise(T.ImportError, "from-import-* object has no __dict__ and no __all__");
     names = O.toArray(d).filter((k: any) => typeof k === "string" && !k.startsWith("_") && !k.startsWith("$"));
+    // (a session's names not loaded yet too, each loaded here; into the session itself, nothing to do)
+    if (realGlobals(g) !== m) names.push(...Ty.lazyUnloaded(m).filter((k) => !k.startsWith("_")));
   }
   for (const k of names) {
     if (typeof k !== "string") raise(T.TypeError, `Item in ${m.__name__}.__all__ must be str, not ${typeName(k)}`);
@@ -3435,7 +3437,8 @@ newBuiltinModule("os", (m) => {
   wrap("mkdir", (p: any, mode: any = 0o777, dir_fd: any = null) => {
     noDirFd(dir_fd);
     const q = pathStr(p), md = cInt(mode);
-    fs.mkdirSync(at(q), { mode: md });
+    // (its lowest bits alone, as the system reads them: -1 is all of them)
+    fs.mkdirSync(at(q), { mode: md & 0o7777 });
     return null;
   });
   m.mkdir.$sig = { args: ["path", "mode"], posonly: 0, vararg: null, kwonly: ["dir_fd"], kwarg: null, defaults: [0o777], kwdefaults: { dir_fd: null } };

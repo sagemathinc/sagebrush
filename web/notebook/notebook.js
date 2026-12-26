@@ -17,7 +17,8 @@
 import css from "./notebook.css" with { type: "text" };
 import { render as renderMarkdown, renameAttachmentRefs } from "../markdown.ts";
 import { BlockEditor } from "../board/blocks.ts";
-import { loadRemotePicture, safeHtml } from "../safe-html.ts";
+import { cocalcBlobUrl, loadRemotePicture, safeHtml, safeImage } from "../safe-html.ts";
+import { fetchEditor, mdWanted } from "../mdedit/option.ts";
 import { closePickerWithin, openColorPicker, openPicker, parseColor, toHex } from "../color-picker.ts";
 import { PixelBudget, dataUrl, imageSize, imageSizeOf, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
@@ -338,6 +339,7 @@ export function createNotebook(root, opts = {}) {
       if (cell.el.classList.contains("rendered")) void renderMd(cell);
       // (a cell being written: its blocks drawn again only while the person isn't in them, so nothing moves under the caret)
       else if (cell.blocks && !cell.blocks.el.contains(document.activeElement)) cell.blocks.value = cell.ta.value;
+      if (cell.blocks?.editor) cell.blocks.editor.refresh(); // (the new editor keeps its caret)
     }
   }
   // Remote pictures in Markdown: shown at once in a document written in this
@@ -426,8 +428,11 @@ export function createNotebook(root, opts = {}) {
   const locked = () => !!(opts.readOnly || opts.runOnly);
   // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
   let wantReadOnly = !!opts.readOnly, editLocks = 0, lockedBefore = false, reopen = false;
+  // (the numbers of a notebook loaded while it was read-only, still to be stored (load): once it can be edited)
+  let renumberLater = null;
   function applyReadOnly() {
     const ro = wantReadOnly || editLocks > 0, held = editLocks > 0, changed = ro !== !!opts.readOnly;
+    if (ro) for (const c of cells()) if (c.blocks?.editor) c.blocks.settle(); // (what an input method has so far: written before the lock)
     opts.readOnly = ro; root.classList.toggle("readonly", ro);
     // (a Markdown cell being written as blocks, when the first edit lock is taken: its editor closed (the text is in
     //  the cell's own, now read-only), and opened again once no lock is held and the notebook is editable, so nothing
@@ -442,6 +447,7 @@ export function createNotebook(root, opts = {}) {
     lockedBefore = held;
     dropGestures();
     guard();
+    if (!ro) { const go = renumberLater; renumberLater = null; go?.(); }
     // (the page's own controls of the notebook, its title and settings, follow)
     if (changed) emit("readonly", ro);
   }
@@ -2087,7 +2093,11 @@ export function createNotebook(root, opts = {}) {
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
   // significant digits, changed only when it changes noticeably (a rerun
-  // taking about as long leaves the document as it was).
+  // taking about as long leaves the document as it was). `cell.timed`: the
+  // code it is of. A cell edited since is saved without it where the page asks
+  // for that (opts.timesOfCode: a notebook that is a file, web/agents/place-notebook.ts),
+  // so the file says whether the code in it was run.
+  const timeOf = (cell) => (opts.timesOfCode && cell.timed !== cell.ta.value ? null : cell.ms ?? null);
   function rememberTime(cell, ms) {
     const r = ms < 10 ? Math.round(ms) : Number(ms.toPrecision(2));
     if (cell.ms == null || Math.abs(r - cell.ms) > Math.max(50, cell.ms / 4)) cell.ms = r;
@@ -2153,7 +2163,7 @@ export function createNotebook(root, opts = {}) {
       cell.out.before(bar);
     });
   }
-  // (the cells to run first, said; null when a slow one was asked about and declined; `ask` false: none asked)
+  // (the cells to run first; null when a slow one was asked about and declined; `ask` false: none asked)
   async function upstreamFirst(cell, pending, ask = true) {
     const r = kernel?.reactive;
     if (!r || opts.readOnly) return [];
@@ -2163,7 +2173,6 @@ export function createNotebook(root, opts = {}) {
     if (!need.length) return need;
     const slow = need.map((id) => r.times.get(id) ?? 0).filter((ms) => ms > UPSTREAM_SLOW_MS);
     if (ask && slow.length && !(await askUpstream(cell, need.length, slow))) return null;
-    sayUpstream(cell, need.length);
     return need;
   }
   // (where the dependencies the analyzer sees miss one, exec, globals(), a star import: a NameError for a name another
@@ -2232,7 +2241,7 @@ export function createNotebook(root, opts = {}) {
       // (and it runs the texts the person sees now: `seen`)
       const pending = [...pendingCells(cell), ...editedCells(cell)], seen = seenThen ?? scheduler.seenNow();
       return upstreamFirst(cell, pending, !too).then((need) => need === null || scheduler !== kernel?.reactive || scheduler.session !== session ? undefined
-        : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending, seen })
+        : scheduler.run([cell.id], { ...(gesture ? consentFor([cell.id, ...need]) : {}), pending, seen, first: (ids) => sayUpstream(cell, ids.length) })
           .then((report) => {
             // (its own action left it stale (held while it waited): said now)
             if (cell.waitingRun && report?.stale?.includes(cell.id)) { cell.waitingRun = false; showStatus(cell, { state: "stale", why: "ancestor" }); }
@@ -2302,7 +2311,7 @@ export function createNotebook(root, opts = {}) {
     // doesn't reach keeps its saved outputs and execution count)
     const grouped = typeof extra?.stopGroup === "string";
     // (the run prompt it had: a reactive cell shows its position instead, setPrompt)
-    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText;
+    const before = cell.position == null ? cell.n.textContent : cell.classicPrompt, ranBefore = cell.ranText, timedBefore = cell.timed;
     if (!viaWave && !grouped && !keep) clear();
     else if (grouped && before !== "[*]") cell.nBefore = before;
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
@@ -2310,7 +2319,7 @@ export function createNotebook(root, opts = {}) {
     // input that produced this code, even if the editor has changed since submission.
     const registered = scoped && runK.reactive?.registration(cell.id);
     const source = registered?.code === code ? registered.source : code;
-    cell.ranText = source;
+    cell.ranText = cell.timed = source;
     // (a blank cell runs nothing and isn't counted, as in Jupyter: its output cleared, no execution count; not in the
     // reactive notebook or a remote wave, whose runs the engine plans)
     if (!code.trim() && !reactive() && !viaWave) {
@@ -2487,6 +2496,7 @@ export function createNotebook(root, opts = {}) {
         kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
+        cell.timed = source;
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
         if (rFailed(info)) setFailed(cell, true);
         // (a fallback runtime says how the run ended: its stderr is also R's messages and Python's warnings, not errors)
@@ -2522,6 +2532,7 @@ export function createNotebook(root, opts = {}) {
         if (grouped && !cleared) {
           setPrompt(cell, before === "[*]" ? cell.nBefore ?? "[ ]" : before);
           cell.ranText = ranBefore;
+          cell.timed = timedBefore;
           // (GNU R: a cell above it ran again, so its output may be out of date: stale, as done says of the cells below)
           if (runMode === "gnur" && cell.el.isConnected) {
             markStale(cell);
@@ -3417,6 +3428,7 @@ export function createNotebook(root, opts = {}) {
     if (trash.length > 50) trash.shift();
     if (comp?.cell === cell) closeCompleter();
     cell.el.remove();
+    dropNew(cell);
     runOver(cell); // (a deleted cell's run, queued or under way, no longer counts)
     if (active === cell) activate(null);
     if (!cells().length) addCell("", null, true);
@@ -3435,6 +3447,7 @@ export function createNotebook(root, opts = {}) {
     else cellsEl.appendChild(t.el);
     adoptInteracts(t.el); // (a widget its run drew while it was deleted)
     relabel();
+    ensureBlocks(t.el.cell); // (one deleted while it was written in, its editor closed since)
     select(t.el.cell);
     announce("Cell restored");
     reactiveSync();
@@ -3526,6 +3539,7 @@ export function createNotebook(root, opts = {}) {
     Object.assign(dropline.style, { top: `${y + scrollY - 2}px`, left: `${box.left + scrollX}px`, width: `${box.width}px` });
     dropline.hidden = false;
   });
+  // (seen before a Markdown cell's own editor sees it, which would take the dragged cell's text in)
   cellsEl.addEventListener("drop", (e) => {
     if (!dragCell) return;
     e.preventDefault();
@@ -3538,7 +3552,7 @@ export function createNotebook(root, opts = {}) {
     reactiveSync();
     select(cell);
     announce(`Moved to position ${cell.position ?? index(cell) + 1}`);
-  });
+  }, true);
   cellsEl.addEventListener("dragend", endDrag);
 
   // ---------------------------------------------------------- Markdown cells
@@ -3722,6 +3736,7 @@ export function createNotebook(root, opts = {}) {
   // Markdown put into a cell as the person would type it: at the caret of the block or editor being written in, else
   // after the cell's text (kept as it is, every space of it), then drawn; an input event, so it is saved and recorded.
   function insertMd(cell, text) {
+    if (cell.blocks?.editor) return cell.blocks.insert(text);
     const field = cell.blocks?.field ?? (cell.el.classList.contains("rendered") ? null : cell.ta);
     if (field && field.isConnected) {
       // (an image is a paragraph of its own: a blank line before and after it, unless the caret is already there)
@@ -3810,10 +3825,54 @@ export function createNotebook(root, opts = {}) {
   // each shown rendered until it is clicked, then its own Markdown, as a
   // board's text is.  The cell's textarea keeps the text: what is saved,
   // merged, recorded and run; the blocks write to it, and follow it (paint).
+  // (with the option on (web/mdedit/option.ts), in the new Markdown editor instead: md-editor.ts, fetched the first time a
+  // cell is written in; the blocks until it is there. A MyST notebook keeps the blocks: they draw its directives)
+  let mdModule = null, mdLoading = null, composing = false;
+  const mdNew = new Set(); // (the cells open in it)
+  for (const t of ["compositionstart", "compositionend"]) root.addEventListener(t, (e) => { composing = e.type === "compositionstart"; if (!composing && mdModule) setTimeout(swapBlocks, 0); }, true);
+  function newEditor() {
+    if (!mdWanted() || meta.metadata?.sagebrush?.myst) return null;
+    mdLoading ??= fetchEditor(asset("sagebrush-mdeditor.js")).then((m) => { mdModule = m; swapBlocks(); }, () => { mdLoading = null; });
+    return mdModule;
+  }
+  // (what is being written goes on in the new editor, its caret and focus too; never under an input method's work)
+  function swapBlocks() {
+    if (composing || locked() || !newEditor()) return;
+    for (const cell of cells()) {
+      const b = cell.blocks, f = b?.field;
+      if (!b || b.editor) continue;
+      const text = cell.ta.value; // (a block left drops an empty one at its end: the text stays as it was written)
+      const at = f && document.activeElement === f && b.caretIn(text), past = b.past;
+      closeBlocks(cell);
+      if (cell.ta.value !== text) { setText(cell, text); cell.ta.dispatchEvent(new Event("input")); }
+      if (openBlocks(cell, past) && at) cell.blocks.focus(at);
+    }
+  }
+  function openNew(cell, module, past) {
+    // (a cell deleted, or another notebook shown: its editor listens to nothing more)
+    for (const c of mdNew) if (!c.el.isConnected) closeBlocks(c);
+    const b = module.open({
+      value: cell.ta.value, past, locked,
+      placeholder: "Text: Markdown, with math: $x^2$",
+      onChange: (v, how) => {
+        if (locked() || how.refused) { queueMicrotask(() => { if (cell.blocks === b && b.value !== cell.ta.value) b.refuse(cell.ta.value); }); return; }
+        store?.inputJournal?.typed(how, cell.id, b.editor.m.f);
+        typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
+      },
+      onCaret: (e, at) => { if (!locked()) store?.inputJournal?.moved(e, cell.id, at); },
+      onKey: (e) => mdKey(cell, e),
+      onEdge: (up) => { const to = up ? prevCell(cell) : nextCell(cell); if (!to) return false; edit(to, up ? "end" : "start"); return true; },
+      picture: (src) => cocalcBlobUrl(src, cocalcBlobs) ?? safeImage(src, { attachments: cell.attachments, fileImage, fileFolder, pixels, remote: false }),
+      remote: remotePictures() === true,
+      typeset: (el) => typesetMath(el),
+    });
+    mdNew.add(cell);
+    return b;
+  }
   const ensureBlocks = (cell) => (cell.type === "markdown" && !cell.el.classList.contains("rendered") && cell.el.isConnected ? openBlocks(cell) : cell.blocks);
-  function openBlocks(cell) {
+  function openBlocks(cell, past) {
     if (cell.blocks || locked()) return cell.blocks;
-    const b = new BlockEditor(cell.ta.value, {
+    const module = newEditor(), b = module ? openNew(cell, module, past) : new BlockEditor(cell.ta.value, {
       render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
       highlight: (src) => highlightMarkdown(src, isSage()),
@@ -3824,6 +3883,12 @@ export function createNotebook(root, opts = {}) {
       // (read-only (setReadOnly, an edit lock): nothing typed is taken, the blocks shown as the cell's text again)
       onChange: (v) => {
         if (locked()) { queueMicrotask(() => { if (cell.blocks && cell.blocks.value !== cell.ta.value) cell.blocks.value = cell.ta.value; }); return; }
+        if (mdLoading && !mdModule) { // (the new editor on its way: its Undo goes back through what is typed until then)
+          const p = (b.past ??= []);
+          if (p.at(-1) !== cell.ta.value) p.push(cell.ta.value);
+          p.push(v);
+          if (p.length > 200) p.splice(0, p.length - 200);
+        }
         typed = true; cell.blocksText = v; setText(cell, v); cell.ta.dispatchEvent(new Event("input"));
       },
       onKey: (e) => mdKey(cell, e),
@@ -3834,10 +3899,14 @@ export function createNotebook(root, opts = {}) {
     cell.blocksText = cell.ta.value;
     cell.ta.closest(".ed").before(b.el);
     cell.el.classList.add("blocks");
+    b.settled?.();
     return b;
   }
+  // (a cell taken off the page: its new editor listens to nothing more, its menu gone; undelete opens it again)
+  const dropNew = (cell) => { if (mdNew.has(cell)) closeBlocks(cell); };
   function closeBlocks(cell) {
     if (!cell.blocks) return;
+    if (mdNew.delete(cell)) cell.blocks.destroy();
     cell.blocks.el.remove();
     cell.blocks = cell.blocksText = null;
     cell.el.classList.remove("blocks");
@@ -3846,6 +3915,7 @@ export function createNotebook(root, opts = {}) {
   // the text (and go on), Esc is command mode, Alt+↑/↓ move the cell.
   function mdKey(cell, e) {
     const mod = e.ctrlKey || e.metaKey;
+    if (e.isComposing) return false; // (an input method's own)
     if (e.key === "Enter" && (e.shiftKey || mod || e.altKey)) {
       e.preventDefault();
       run(cell, true);
@@ -4342,7 +4412,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: textOf(c), ...(c.attachments ? { attachments: c.attachments } : {}) }
-            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, ...(held(c) ? keptResult(c) : resultOf(c)), ...(timeOf(c) !== null ? { ms: c.ms } : {}) }),
         ...((metadata) => (metadata ? { metadata } : {}))(c.type === "code" && held(c) ? keptMetadata(c) : c.metadata),
       }))),
     };
@@ -4769,7 +4839,7 @@ export function createNotebook(root, opts = {}) {
       renderMd(cell);
     } else {
       loadOutputs(cell.out, c.outputs);
-      cell.ranText = cell.ta.value;
+      cell.ranText = cell.timed = cell.ta.value;
       if (c.n != null) setPrompt(cell, `[${c.n}]`);
       cell.ms = typeof c.ms === "number" && c.ms >= 0 ? c.ms : null;
       // (and one this interpreter's scheduler left stale while the notebook wasn't shown: a run it stopped then)
@@ -4784,6 +4854,7 @@ export function createNotebook(root, opts = {}) {
     loading = true;
     onScreen = null;
     shown = { synced: null, remoteSeen: 0 }; // (another document: its own)
+    renumberLater = null;
     leftChanged();
     pixels = new PixelBudget();
     const { cells: list, mode: m, rev, baseRev: _b, ...rest } = doc;
@@ -4819,11 +4890,14 @@ export function createNotebook(root, opts = {}) {
       // A local workspace record can predate numbering or contain an unnumbered insertion.
       // Bring it up to date once, like missing ids. A journal must keep the incoming revision
       // intact until an edit, as a whole write may already be based on it.
-      const renumber = source === store && source?.loadRecord && !source.journaled && reactive() && !opts.readOnly &&
+      // (read-only now, as while the page is still opening it: once it no longer is, if it is still the one shown)
+      const renumber = source === store && source?.loadRecord && !source.journaled && reactive() &&
         given.some((c, i) => cellType(c) === "code" && (String(c.n) !== snap.cells[i].n ||
           c.outputs?.some((o) => o.output_type === "execute_result" && o.execution_count !== Number(snap.cells[i].n))));
       // (and a cell's file text that its text no longer is, which an older page kept: out of the stored record too)
-      if ((idsGiven || renumber || fitCells(given) !== given) && store && !store.readOnly) { lastJson = null; schedule(); }
+      const save = () => { if (store && !store.readOnly) { lastJson = null; schedule(); } }, me = shown;
+      if (idsGiven || fitCells(given) !== given || (renumber && !opts.readOnly)) save();
+      else if (renumber) renumberLater = () => { if (shown === me && source === store) save(); };
     }); // after the observer's records for this
     reactiveLoad();
     typed = false; // (another document shown: nothing typed in it yet; one left with saves to make is the page's to ask)
@@ -4900,6 +4974,7 @@ export function createNotebook(root, opts = {}) {
     const place = r.executed?.numbered && c.position == null ? cells().filter((x) => x.type === "code").indexOf(c) + 1 : r.n;
     setPrompt(c, `[${place}]`);
     if (!r.interrupted) rememberTime(c, r.ms);
+    c.timed = c.ta.value;
     freshen(c);
     c.time.textContent = `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms`;
     // Another GNU R run or the scheduler may have invalidated this parked result.
@@ -4960,7 +5035,7 @@ export function createNotebook(root, opts = {}) {
     shown.remoteSeen++;
     loading = true;
     const base = keepLocal ? shown.synced?.cells ?? null : null;
-    let dirty = false;
+    let dirty = false, half = false;
     // An opening read can miss another write. When merging revisions, keep a local
     // title, setting, language, move or paste if that field is unchanged from the merge base.
     // An unversioned update can explicitly request the old order or settings.
@@ -5051,12 +5126,15 @@ export function createNotebook(root, opts = {}) {
       // kept; otherwise the incoming one, unless it has none (cleared by a replacement that says so, `ms: null`, or by a
       // synced copy that no longer has the one both had)
       if (c.type === "code") {
-        const lt = c.ms ?? null, rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null;
+        const lt = timeOf(c), rt = typeof rc.ms === "number" && rc.ms >= 0 ? rc.ms : null, code = (rc.code ?? "").replace(/\r\n?/g, "\n");
+        // (the same time on both: of the code there, unless only this side changed it)
+        if (rt !== null && lt === rt && (L === code || b?.code !== rc.code)) c.timed = code;
         if (lt !== rt) {
           if (rt === null && (keepLocal ? b?.ms === lt : rc.ms === null)) c.ms = null;
           else if (rt === null || (b && b.ms === rt)) dirty = true;
           else {
             c.ms = rt;
+            c.timed = code;
             kernel?.reactive?.times.set(c.id, rt);
           }
         }
@@ -5120,7 +5198,11 @@ export function createNotebook(root, opts = {}) {
           if (mark !== localMark) redrawAs(c.out, mark, rc.outputs);
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && named) dirty = true;
-      } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
+      } else if (c.type === "code") {
+        setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
+        // (saved as it had only part of them: its result is saved at its end, also when that's the one it had before)
+        if (outputKey((c.kept ? keptResult(c) : resultOf(c)).outputs) !== outputKey(rc.outputs ?? [])) half = true;
+      }
       const fit = fitSource(c.metadata, c.ta.value); // (an older page's edit, which kept the file's text: not kept here)
       if (fit !== c.metadata) { c.metadata = fit; dirty = true; }
       if (c.el.previousElementSibling !== prev) {
@@ -5142,6 +5224,7 @@ export function createNotebook(root, opts = {}) {
       if (keep) { dirty = true; continue; }
       if (active === c) activate(null);
       c.el.remove();
+      dropNew(c);
       runOver(c); // (a cell gone with its run queued or under way: that run no longer counts)
     }
     // kept cells go back after the cell they followed here
@@ -5160,7 +5243,7 @@ export function createNotebook(root, opts = {}) {
     relabel();
     // (a revert is not the store's document: the base stays until it is saved)
     if (keepLocal) shown.synced = syncedOf(rev, { ...doc, mode: m ?? mode });
-    lastJson = dirty ? null : JSON.stringify(snapshot(true)); // a merged change still has to be saved
+    lastJson = dirty || half ? null : JSON.stringify(snapshot(true)); // a merged change still has to be saved
     // (a save of it was refused, and what it had is in this record, written by another: no longer unsaved)
     const stored = record && prior && rev !== undefined && !dirty && !shown.inflight, refused = stored && failed.has(shown);
     if (refused) { failed.delete(shown); busy.delete(shown); shown.busyError = null; }
@@ -5274,6 +5357,7 @@ export function createNotebook(root, opts = {}) {
       if (agent) store?.inputJournal?.agent(agent, cell.id, cell.ta.value, "");
       if (active === cell) activate(null);
       cell.el.remove();
+      dropNew(cell);
       runOver(cell);
       if (cell.type === "code") removed.push(id);
     }
@@ -5785,6 +5869,7 @@ export function createNotebook(root, opts = {}) {
       guarded = false;
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("selectionchange", onSelectionChange);
+      for (const c of [...mdNew]) closeBlocks(c);
       for (const el of [completer, menu, dropline, keysDlg]) el.remove();
       activate(null);
       forgetInteracts(root);

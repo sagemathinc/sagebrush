@@ -14,8 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
+import { browserCall, clearDatabases, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +41,7 @@ try {
     let t;
     for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
     const cdp = new WebSocket(t.webSocketDebuggerUrl);
-    await new Promise((r) => (cdp.onopen = r));
+    await socketOpen(cdp);
     let n = 0;
     const waiting = new Map(), T = { held: [], hold: false, me: null, meWait: 0, mathWait: 0, exceptions: [] };
     cdp.onmessage = async (e) => {
@@ -49,6 +51,10 @@ try {
         const { requestId, request } = m.params;
         if (/\/agents(-[0-9a-f]+)?\.js/.test(request.url)) { if (T.hold) T.held.push(requestId); else void T.send("Fetch.continueRequest", { requestId }); return; }
         if (/sagebrush-math\.js/.test(request.url)) { await sleep(T.mathWait); void T.send("Fetch.continueRequest", { requestId }); return; }
+        if (m.params.resourceType === "Document") {
+          const body = T.page(await (await fetch(request.url)).text());
+          return void T.send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "text/html; charset=utf-8" }], body: Buffer.from(body).toString("base64") });
+        }
         // (the site's accounts: who is signed in, as T.me says; nobody asked for: 404, as a site without them)
         await sleep(T.meWait);
         const signOut = /logout/.test(request.url);
@@ -57,22 +63,24 @@ try {
       } else if (m.method === "Page.javascriptDialogOpening") void T.send("Page.handleJavaScriptDialog", { accept: true });
       else if (m.method === "Runtime.exceptionThrown") T.exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     };
-    T.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+    T.send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw pageError(r.exceptionDetails, expression); return r.result?.value; };
-    T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(30); } return false; };
+    T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(notYet)) return true; await sleep(30); } return false; };
     T.release = async () => { T.hold = false; for (const requestId of T.held.splice(0)) await T.send("Fetch.continueRequest", { requestId }); };
-    T.go = async (path, ready) => { await T.send("Page.navigate", { url: origin + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't come up: " + path); };
+    T.go = async (path, ready, at = origin) => { await T.send("Page.navigate", { url: at + path }); if (ready && !(await T.until(`location.pathname === ${JSON.stringify(path.split("?")[0])} && document.readyState === 'complete' && (${ready})`))) throw new Error("the page didn't come up: " + path); };
     T.type = (text) => T.send("Input.insertText", { text });
     T.click = async (sel) => { const p = await T.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
     T.close = () => fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).then(() => cdp.close());
     await T.send("Runtime.enable");
-    await T.send("Page.enable");
+    await T.send("Page.enable"); await plainBox(T.send);
     await T.send("Network.enable");
     await T.send("Network.setCacheDisabled", { cacheDisabled: true });
     await T.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }] });
     await T.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     return T;
   };
+  // (what the browser counts as moved, by itself)
+  const SHIFTS = `try { new PerformanceObserver((l) => { for (const e of l.getEntries()) (window.__shifts ??= []).push([Math.round(e.startTime), e.value, ...e.sources.map((s) => (s.node?.id || s.node?.className || s.node?.nodeName) + "")]); }).observe({ type: "layout-shift", buffered: true }); } catch {}`;
   const A = await newTab();
   const REAL = `!document.body.classList.contains('first') && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread], #threads .thost')`, BLANK = "/agents/connect/";
   // (each frame of every load: what is shown, and where; `__hide`: a chat's words that mustn't be seen)
@@ -81,12 +89,12 @@ try {
     const look = () => { requestAnimationFrame(look); if (!document.body || !document.querySelector("#first-note") || F.length > 900) return;
       const log = document.querySelector("#log"), R = log.getBoundingClientRect(), msgs = [...log.querySelectorAll(":scope > .user, :scope > .turn")].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > R.top && r.top < R.bottom; });
       F.push({ t: Math.round(performance.now()), first: !!document.querySelector("#first-box"), words: document.body.innerText, bars: !!box(document.querySelector("#first-log")),
-        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")) },
+        at: { side: box(document.querySelector("nav.side")), agents: box(document.querySelector("#side-agents .sec-h")), newChat: box(document.querySelector("#new")), files: box(document.querySelector("#side-files .sec-h")), board: box(document.querySelector("#side-board")), memory: box(document.querySelector("#side-memory")), who: box(document.querySelector("#who")), menu: box(document.querySelector("#menu")), close: [document.querySelector("#chat-close")].filter((e) => e && getComputedStyle(e).visibility === "visible").map(box)[0] ?? null, top: box(document.querySelector("main > .top")), composer: box(document.querySelector(".composer")), send: box(document.querySelector("#send")), start: [...document.querySelectorAll("#home > *, #home .start > *")].map((e) => [(e.id || e.textContent).slice(0, 20), box(e)]).filter((x) => x[1]) },
         rows: [...document.querySelectorAll("#threads > *")].map((e) => [(e.querySelector(".thread, .thost-name") ?? e).textContent.replace("\\u200b", ""), ...box(e) ?? []]),
         msgs: msgs.map((e) => [e.className, e.textContent.replace(/\\s+/g, " ").slice(0, 30), ...box(e)]),
         lines: msgs.slice(-1).flatMap((e) => [...e.querySelectorAll(".msg > *")].map((x) => [x.tagName, ...box(x) ?? []])) }); };
     requestAnimationFrame(look);
-    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) (window.__shifts ??= []).push([Math.round(e.startTime), e.value, ...e.sources.map((s) => (s.node?.id || s.node?.className || s.node?.nodeName) + "")]); }).observe({ type: "layout-shift", buffered: true }); } catch {}
+    ${SHIFTS}
   }` });
   const LONG = "Some words to fill a paragraph of an answer, as agents write them. ".repeat(5);
   const answer = (j) => `Answer ${j} with **bold**, \`code\` and a [link](https://example.com/):\n\n- one\n- two *slanted*\n\n${LONG}\n\n\`\`\`python\ndef f(x):\n    return x + ${j}  # a comment\n\`\`\`\n\n| a | b |\n|---|---|\n| 1 | ${j} |\n\n${LONG}`;
@@ -95,11 +103,11 @@ try {
     { kind: "turn", turn_id: `${id}t${j}`, agent: "Claude", state: "done", outcome: "completed", attention: {}, tools: { [`c${j}`]: { call: `c${j}`, tool: "terminal", name: "Bash", summary: `curl -H token-${j}-SECRETCOMMAND`, status: "ok", output: "SECRETOUTPUT of a file", duration_ms: 400 } }, parts: [{ kind: "tool", call: `c${j}` }, { kind: "message", text: more.text?.(j) ?? answer(j) }] },
   ]).flat(), ...more.fields });
   /** The chats put in the store by a page of the site that opens no database of its own, everything else cleared. */
-  const seed = async (T, threads, local = {}) => {
-    await T.go(BLANK, "true");
+  const seed = async (T, threads, local = {}, at = origin) => {
+    await T.go(BLANK, "true", at);
+    await clearDatabases(T.send, at);
     await T.ev(`(async () => {
       localStorage.clear(); sessionStorage.clear();
-      await new Promise((r) => { const q = indexedDB.deleteDatabase("${DB}"); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       const db = await new Promise((r) => { const q = indexedDB.open("${DB}", 1); q.onupgradeneeded = () => { q.result.createObjectStore("threads", { keyPath: "id" }); q.result.createObjectStore("meta", { keyPath: "key" }); }; q.onsuccess = () => r(q.result); });
       await new Promise((r) => { const tx = db.transaction("threads", "readwrite"); let i = 0; for (const t of ${JSON.stringify(threads)}) tx.objectStore("threads").put({ id: t.id, rev: 1, at: ++i, json: JSON.stringify(t) }); tx.oncomplete = r; });
       db.close();
@@ -139,8 +147,9 @@ try {
     const fr = await reload(A), early = fr.filter((f) => f.first), late = fr.filter((f) => !f.first);
     ok("FP-frames", early.length >= 5 && late.length >= 5, "(frames before and after the page's script)", { early: early.map((f) => f.t), late: late.length });
     ok("FP-first-frame", fr[0].rows.map((r) => r[0]).join("|") === "Pinned|Beta chat|Recent|Formulas|Gamma chat|Alpha <b>chat</b>" && fr[0].at.side[2] === 420 && fr[0].msgs.length >= 1, "the first frame: the side panel as wide as it was, their chats, the end of their chat", { rows: fr[0].rows, side: fr[0].at.side, msgs: fr[0].msgs });
-    const bad = fr.map((f, i) => [i, f.words]).filter(([, w]) => WRONG.test(w));
-    ok("FP-words", !early.some((f) => WRONG.test(f.words) || /Loading/.test(f.words)) && !bad.some(([i]) => i < early.length + 2), "no frame says a demo, a greeting or an agent it isn't sure of", bad.slice(0, 2).map(([i, w]) => [i, w.match(WRONG)[0]]));
+    // (the page itself may say them, as this chat has no agent: then it goes on saying them; words that come and go flashed)
+    const said = fr.map((f) => (f.words.match(new RegExp(WRONG, "g")) ?? []).join("|")), since = said.findIndex(Boolean);
+    ok("FP-words", !early.some((f) => WRONG.test(f.words) || /Loading/.test(f.words)) && (since < 0 || said.slice(since).every((w) => w === said[since])), "no frame says a demo, a greeting or an agent it isn't sure of", { early: early.length, said: said.map((w, i) => [i, w]).filter(([i, w]) => w !== said[i - 1]).slice(0, 6) });
     for (const k of ["side", "agents", "newChat", "board", "files", "top", "who", "composer", "send"]) { const s = still(fr, spot(k)); ok(`FP-still-${k}`, s.same, `not a pixel's move: ${k}`, s.was); }
     { const s = still(fr, (f) => f.rows); ok("FP-still-rows", s.same, "…the chat list's rows", s.was); }
     { const s = still(fr, (f) => f.msgs.map((m) => [m[0].split(" ")[0], ...m.slice(2)])); ok("FP-still-messages", s.same, "…the messages on the screen", s.was); }
@@ -236,6 +245,32 @@ try {
     ok("FP-other", early.length > 3 && early.every((f) => f.rows.length === 6 && !f.msgs.length && f.bars && !WRONG.test(f.words) && !/Gamma chat.*in|Question/.test(f.words)) && still(fr, (f) => f.rows).same && fr.at(-1).msgs.length > 0, "another chat's address: the chat list, and grey bars for the chat", { early: early.length, f: early[0]?.rows, msgs: early[0]?.msgs, bars: early[0]?.bars });
     const h = await reload(A, { path: "/agents/?home&ui=next" }), he = h.filter((f) => f.first || !f.at.who);
     ok("FP-home", he.length > 3 && h.every((f) => !f.at.top && !f.msgs.length) && still(h, (f) => f.rows.map((r) => r.slice(0, 5))).same, "Home: no chat in any frame", still(h, (f) => f.rows).was);
+    const hs = still(h, (f) => f.at.start);
+    ok("FP-home-start", he.length > 3 && h[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && hs.same, "…and its buttons are all there from the first frame, where they stay", hs.was);
+    // (a first visit, and one with "Add a host" there)
+    await seed(A, [], {});
+    const v = await reload(A, { path: "/agents/?ui=next" }), vs = still(v, (f) => f.at.start);
+    ok("FP-home-visit", v.length > 3 && v[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && vs.same, "a first visit: the same", vs.was);
+    await seed(A, [], { "sb-hosts-preview": "1" });
+    const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
+    ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Add a host among them, where the page offers it", ws.was);
+    // (a build that names this site's installer has it written into the page: web/build.ts)
+    const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
+    let built = "";
+    A.page = (html) => html.replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
+    await seed(A, [], {});
+    await A.send("Fetch.enable", { patterns: [...kept, { urlPattern: "*/agents/?ui=next", resourceType: "Document" }] });
+    const x = await reload(A, { path: "/agents/?ui=next" });
+    await A.send("Fetch.enable", { patterns: kept });
+    ok("FP-home-site", x[0].at.start.some((e) => e[0] === "sb-hosts-home") && !v[0].at.start.some((e) => e[0] === "sb-hosts-home"), "…or where the build says the site has a host's installer, and nowhere else", { built, was: x[0].at.start.map((e) => e[0]) });
+    // (a build without the 3D view says so in the page: its buttons never shown before the page's script is there)
+    let had3d = null;
+    A.page = (html) => html.replace(/(<section id="home" data-3d=")([^"]*)"/, (_, a, sites) => { had3d = sites; return `${a}"`; });
+    await seed(A, [], {});
+    await A.send("Fetch.enable", { patterns: [...kept, { urlPattern: "*/agents/?ui=next", resourceType: "Document" }] });
+    const y = await reload(A, { path: "/agents/?ui=next" }), ye = y.filter((f) => f.first);
+    await A.send("Fetch.enable", { patterns: kept });
+    ok("FP-home-flat", had3d === "*" && ye.length > 3 && ye.every((f) => f.at.start.length > 2 && !f.at.start.some((e) => /3D/.test(e[0]))), "…and where the build has no 3D view, neither of its buttons while the page starts", { had3d, n: ye.length, was: ye[0]?.at.start.map((e) => e[0]) });
     await A.go(URL_("gamma"), REAL); await sleep(1500);
     await seed(A, CHATS, { ...WIDE, "sb-ui": "next" });
     const n = await reload(A, { path: URL_("gamma"), wait: 2500 }), ne = n.filter((f) => f.first);
@@ -299,7 +334,7 @@ try {
     const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === "sb-ui" ? (document.readyState === "loading" ? "next" : "classic") : get.call(this, k); }; }` });
     let had = false;
     await reload(A, { path: "/agents/?chat=gamma&speed=20", meanwhile: async () => { had = await A.ev(`!!document.querySelector("#first-box") && !!document.querySelector(".first-was")`); } });
-    ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
+    ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && document.querySelector("#side-board").hidden && document.querySelector("#side-memory").hidden && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
     await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
@@ -447,6 +482,27 @@ try {
     const early = await reload(A, { wait: 2500, meanwhile: async () => { await A.type("typed early"); await sleep(60); } });
     ok("FP-host-typed", early.length && /typed early/.test(await A.ev(`document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText`)), "words typed meanwhile in a host's chat are in its box", await A.ev(`document.querySelector("#editor").innerText`));
     A.meWait = 0;
+  }
+
+  // ---- the page itself in two pieces, as on a slow line: not shown half
+  {
+    const cut = createServer(async (q, res) => {
+      const r = await fetch(origin + q.url, { method: q.method }), b = Buffer.from(await r.arrayBuffer()), at = q.url.startsWith("/agents/?") ? b.indexOf("<script>__sbFirst.draw()") : -1;
+      res.writeHead(r.status, Object.fromEntries(["content-type", "content-security-policy"].flatMap((k) => (r.headers.get(k) ? [[k, r.headers.get(k)]] : []))));
+      if (at < 0) return void res.end(b);
+      halves++; res.write(b.subarray(0, at)); setTimeout(() => res.end(b.subarray(at)), 500);
+    });
+    let halves = 0;
+    await new Promise((r) => cut.listen(0, "127.0.0.1", r));
+    const T = await newTab(), at = `http://127.0.0.1:${cut.address().port}`;
+    await T.send("Page.addScriptToEvaluateOnNewDocument", { source: SHIFTS });
+    await seed(T, CHATS, WIDE, at);
+    await T.go(URL_("gamma"), REAL, at); await sleep(2500);
+    await T.ev("window.__old = 1"); await T.send("Page.reload");
+    await T.until(`!window.__old && ${REAL}`); await sleep(900);
+    const was = await T.ev(`({ shifts: window.__shifts ?? [], first: performance.getEntriesByName("first-paint")[0]?.startTime ?? 0, sent: performance.getEntriesByType("navigation")[0].responseStart })`);
+    ok("FP-halves", halves === 2 && was.first - was.sent > 400 && !was.shifts.some((s) => s[1] > 0), "the page comes in two pieces: shown once it's whole, and nothing in it moves", { halves, ...was });
+    await T.close(); cut.closeAllConnections?.(); cut.close();
   }
   ok("FP-count", checks > 50, "(all of it ran)", checks);
   code = fails ? 1 : 0;

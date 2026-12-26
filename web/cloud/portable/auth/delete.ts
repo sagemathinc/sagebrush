@@ -11,6 +11,7 @@
 // Kept: the log of what admins did (selfhost_audit), with the email it was done to; and every backup made before.
 import type { Database } from "bun:sqlite";
 import { bindPurge, scheduled, type ShareEnv } from "../../share/server.ts";
+import { heldHostDrives, hostDriveScheduled, orphanedHostDrives, type HostDriveEnv } from "../../hostdrive/server.ts";
 import { change, OpRefused, type Actor, type Revoke } from "./machine.ts";
 import { audit, byId } from "./store.ts";
 import { deletionBegun, hashOf } from "./deletion-begun.ts";
@@ -21,6 +22,8 @@ export interface Holdings {
   synced_files: number; synced_bytes: number; synced_total: number | null;
   /** shares, and the files and bytes stored for them */
   shares: number; shared_files: number; shared_bytes: number;
+  /** folders its hosts saved here (web/cloud/hostdrive), and their bytes (null: not known) */
+  host_folders: number; host_bytes: number | null;
   remotes: number; relay_tokens: number; sessions: number;
 }
 /** The deletion as it stands: done, or the parts that are still there, in words */
@@ -48,8 +51,9 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
   const syncedState = (h: string) => (db.query("SELECT state FROM sync_accounts WHERE account_hash = ?").get(h) as { state: string } | null)?.state ?? "none";
   async function plan(account: string): Promise<Holdings> {
     const h = hashOf(account), s = await stored(`s/${h.slice(0, 32)}/`), a = await stored(`a/${h.slice(0, 32)}/`);
-    const on = !["none", "purged"].includes(syncedState(h));
+    const on = !["none", "purged"].includes(syncedState(h)), saved = await heldHostDrives(env as HostDriveEnv, account);
     return {
+      host_folders: saved.copies, host_bytes: saved.bytes,
       synced_files: s.files, synced_bytes: s.bytes, synced_total: on ? await o.usedBytes(h, account).catch(() => null) : s.bytes,
       shares: num("SELECT COUNT(*) AS n FROM collections WHERE owner = ?", account), shared_files: a.files, shared_bytes: a.bytes,
       remotes: num("SELECT COUNT(*) AS n FROM remotes WHERE account = ?", account),
@@ -65,6 +69,9 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
     if (p.shares || p.shared_files) out.push(`what it shared (${p.shares} share${p.shares === 1 ? "" : "s"}, ${files(p.shared_files, p.shared_bytes)})`);
     const uploads = num("SELECT COUNT(*) AS n FROM reservations WHERE account_id = ?", account);
     if (uploads) out.push(`an upload that hasn't ended (${uploads})`);
+    // (once cut off from the account they carry no name, so another deleted account's count too)
+    const folders = p.host_folders + (await orphanedHostDrives(env as HostDriveEnv));
+    if (folders) out.push(`folders that hosts saved here, still being removed (${folders})`);
     if (p.remotes) out.push(`its connected computers (${p.remotes})`);
     if (p.relay_tokens) out.push(`its relay tokens (${p.relay_tokens})`);
     if (p.sessions) out.push(`its sessions (${p.sessions})`);
@@ -85,6 +92,7 @@ export function deleter(db: Database, env: ShareEnv, revoke: Revoke, o: { usedBy
     const until = Date.now() + (o.waitMs ?? 5000);
     for (;;) {
       await scheduled(env);
+      await hostDriveScheduled(env as HostDriveEnv, o.waitMs ?? 5000);
       // (its sign-in identities, once the purge has used them: the account's own row can't go while one names it)
       if (db.query("SELECT 1 FROM purges WHERE account_hash = ? AND kind = 'admin' AND status IN ('files', 'done')").get(h)) db.query("DELETE FROM identities WHERE account_id = ?").run(account);
       const l = await left(account);

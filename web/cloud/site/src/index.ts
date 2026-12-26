@@ -16,8 +16,9 @@ setServed((BUILD_ID as { RELEASE?: unknown }).RELEASE);
 import { handleGhPage, handleSharePage } from "./preview.ts";
 import { handleAdmin, type AdminEnv } from "./admin/server.ts";
 import { handleActive, type ActiveEnv } from "./active.ts";
-import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
+import { handleRemote } from "../../remote/server.ts";
 import { handleHostRelay, type HostRelayServerEnv } from "../../hostrelay/server.ts";
+import { handleHostDrive, hostDriveScheduled, type HostDriveEnv } from "../../hostdrive/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
 import { publicSignedWriteRefusal } from "../../share/signer.ts";
@@ -64,13 +65,16 @@ export default {
     if (active) return active;
     const shared = await handleShare(request, env as ShareEnv, ctx);
     if (shared) return shared;
-    // (remotes, web/remote: enrollment (b1); inert, 404, until its bindings are set)
-    const remote = await handleRemote(request, env as RemoteEnv, ctx);
+    // (the older way to one's own computer, web/cloud/remote: its routes have ended)
+    const remote = handleRemote(request);
     if (remote) return remote;
     // (the hosted relay for Sagebrush hosts, web/cloud/hostrelay: /relay/v1/* and /api/relay/v1/*; inert, 404, until
     // its bindings are set)
     const hostRelay = await handleHostRelay(request, env as HostRelayServerEnv, ctx);
     if (hostRelay) return hostRelay;
+    // (hosts' folders saved to the account, web/cloud/hostdrive: /api/drive/v1/*; inert, 404, until its bindings are set)
+    const hostDrive = await handleHostDrive(request, env as HostDriveEnv, ctx);
+    if (hostDrive) return hostDrive;
     // (the fleet, core's web/cloud/fleet: only /api/fleet/v1/*, and inert, 404, until its D1 is bound (cloudflare.config.ts
     // fleetBindings); the person's routes read the site's own session, as fleet/worker.ts does)
     if (url.pathname.startsWith("/api/fleet/v1/") && (env as FleetEnv).FLEET_DB) {
@@ -100,7 +104,7 @@ export default {
   // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
   // bindings aren't (the flag, §11), so this changes nothing until sync is bound.
   async scheduled() {
-    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv)]);
+    const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv), hostDriveScheduled(env as HostDriveEnv)]);
     // (a failure still fails the run, as Cloudflare's cron status should show, once both have settled)
     const failed = jobs.filter((j): j is PromiseRejectedResult => j.status === "rejected");
     if (failed.length) throw new AggregateError(failed.map((j) => j.reason), "a scheduled job failed");

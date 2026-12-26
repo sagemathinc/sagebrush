@@ -18,7 +18,8 @@ import types
 
 _SOURCES = ["sage_all", "_sage_modular", "_sage_dirichlet", "_sage_ff", "_sage_ffmat", "_sage_qqbar", "_sage_mpoly", "_sage_frac", "_sage_real", "_sage_rdf", "_sage_series", "_sage_graph", "_sage_graph_plot", "_sage_sandpile", "_sage_lie", "_sage_crystals", "_sage_polyhedra", "_sage_coding", "_sage_manifolds", "_sage_milp", "_sage_poly", "_sage_nf",
             "_sage_nf_ideal", "_sage_nf_classgroup",
-            "_sage_matrix", "_sage_free_module", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup"]
+            "_sage_matrix", "_sage_free_module", "_sage_expr", "_sage_lang", "sage_plot", "sage_plot3d", "sage_permgroup",
+            "_sage_families"]
 
 
 # In these packages prefer the submodule over a same-named Sage-layer
@@ -105,26 +106,58 @@ def _child_exists(parent, name):
     return name in CHILDREN.get(parent, ())
 
 
+# rewritten from public sources: Sage's reference manual, Sat (SAT Functions
+# for Boolean Polynomials) and Propositional Calculus; the names Sage prints.
+# Modules below sage.sat, sage.logic and propcalc: what `import *` takes of
+# the names Sagebrush has. The session's solve, for equations, is not theirs.
+_ONLY = {"sage.sat": ("all",),
+         "sage.sat.boolean_polynomials": ("solve", "learn", "PolynomialSequence"),
+         "sage.sat.solvers": ("satsolver", "dimacs", "cryptominisat"),
+         "sage.sat.solvers.dimacs": ("Path", "sleep", "sys", "tmp_filename"),
+         "sage.sat.solvers.picosat": ("solve",),
+         "sage.sat.solvers.sat_lp": ("MixedIntegerLinearProgram", "MIPSolverException"),
+         "sage.sat.converters": ("anf2cnf",),
+         "sage.sat.converters.polybori": ("ZZ", "Permutations", "Random", "ceil", "cached_function", "cached_method"),
+         "sage.logic": ("all", "booleval", "boolformula", "logic", "logicparser", "logictable", "propcalc"),
+         "sage.logic.propcalc": ("boolformula", "logicparser")}
+_PYTHON = {"Path": "pathlib", "sleep": "time", "sys": "sys", "Random": "random"}
+
+
+def _only(module):
+    """The names of a module that has few, None for any other module."""
+    return _ONLY.get(module, () if module.startswith("sage.sat.") else None)
+
+
+def _no_sat(name):
+    def refuse(*args, **kwds):
+        raise NotImplementedError("sagebrush has no SAT solver, so sage.sat's %s is not available" % name)
+    refuse.__name__ = name
+    return refuse
+
+
 class _SageModule(types.ModuleType):
     """A sage.* module: attribute lookup in Sagebrush's Sage layer."""
 
     def __getattr__(self, name):
+        only = _only(self.__name__)
         if name == "__all__":
             # asked for by `from sage.x import *` only: every public name of
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
-            # (sage.sat's modules have no solve here: see below)
-            left_out = "sage" if self.__name__ == "sage" else "solve" if self._is_sat() else None
+            if only is not None:
+                self.__all__ = list(only)
+                return self.__all__
+            left_out = "sage" if self.__name__ == "sage" else None
             self.__all__ = [n for n in _star_names() if n != left_out and _gives(self.__name__, n)]
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
-        if name == "sage" and self.__name__ != "sage":
+        if name == "sage" and self.__name__ != "sage" and only is None:
             # sage_all adds this to __all__ when it starts with the shim installed;
             # every module but the root has it (from sage import sage is an
             # ImportError, as Sage's; star imports of the others take it), except
-            # one with a submodule of that name (sage.ext_data.magma.sage)
+            # those of _only and one with a submodule of that name (sage.ext_data.magma.sage)
             if _child_exists(self.__name__, name):
                 return self._submodule(name)
             return __import__("sage")
@@ -133,9 +166,20 @@ class _SageModule(types.ModuleType):
             return self._submodule(name)
         if name in _OWN.get(self.__name__, ()):
             return _OWN[self.__name__][name]
-        if name == "solve" and self._is_sat():
-            # (its own solve, of Boolean systems, which there is none of here: not the symbolic one)
-            raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
+        if only is not None:
+            if name in ("solve", "learn") and name in only:
+                setattr(self, name, _no_sat(name))
+                return self.__dict__[name]
+            if _child_exists(self.__name__, name):
+                return self._submodule(name)
+            if name not in only:
+                raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
+            if name in _PYTHON:
+                m = __import__(_PYTHON[name])
+                return getattr(m, name, m)
+            home = self.__name__.rpartition(".")[0]
+            if _child_exists(home, name):  # (propcalc's logicparser)
+                return sys.modules[home]._submodule(name)
         if not name.startswith("_") and _gives(self.__name__, name):
             src = _source_of(name)
             if src is not None:
@@ -145,9 +189,6 @@ class _SageModule(types.ModuleType):
             if name.islower() and _child_exists(self.__name__, name):
                 return self._submodule(name)
         raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
-
-    def _is_sat(self):
-        return (self.__name__ + ".").startswith("sage.sat.")
 
     def _submodule(self, name):
         full = self.__name__ + "." + name
@@ -207,6 +248,12 @@ def install():
         sage: from sage.rings.finite_rings.finite_field_constructor import GF  # sagebrush only
         sage: GF(7)  # sagebrush only
         Finite Field of size 7
+        sage: from sage.logic.propcalc import *; logicparser.__name__  # sagebrush only
+        'sage.logic.logicparser'
+        sage: from sage.sat.solvers.dimacs import sage  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        ImportError: cannot import name 'sage' from 'sage.sat.solvers.dimacs'
     """
     if not _INSTALLED:
         f = _Finder()

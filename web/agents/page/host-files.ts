@@ -14,16 +14,19 @@ import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 
 type Mounted = { key: string; off: () => void; close: () => void };
 const mounted = new Map<string, Mounted>();
-// (a record is mounted as it is: a host renamed, or paired again with new ways in, is mounted afresh)
-const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? "", r.port ?? 0]);
+// (a record is mounted as it is: a host renamed, or paired again with new ways in, is mounted afresh. Not for another port
+//  of its own, which the page learns from the host: the link reads that as it opens, and the files open here stay)
+const keyOf = (r: HostRecord) => JSON.stringify([r.name, r.key, r.relay ?? ""]);
 
 export function syncHostFiles() {
-  const now = new Map((ourHosts() ?? []).map((r) => [r.id, r]));
+  // (signed out, or not known yet whose they are: away, and their files' tabs stay for when they're back)
+  const ours = ourHosts(), now = new Map((ours ?? []).map((r) => [r.id, r]));
   for (const [id, m] of mounted) {
     const r = now.get(id);
     if (r && keyOf(r) === m.key) continue;
     m.off(); m.close(); mounted.delete(id);
-    if (!r) { dropLink(id); dropTabsOf((p) => p === `machine:${id}`, false); forgetPlaces((p) => p === `machine:${id}`); }
+    if (!r) dropLink(id);
+    if (!r && ours) { dropTabsOf((p) => p === `machine:${id}`, false); forgetPlaces((p) => p === `machine:${id}`); }
   }
   for (const [id, r] of now) {
     if (mounted.has(id)) continue;

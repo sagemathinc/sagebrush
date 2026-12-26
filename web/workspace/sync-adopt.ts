@@ -22,7 +22,7 @@ import { entriesOf, type EntriesView } from "./sync-rewrite";
 import { TRASH, nameOf, parentOf, within } from "./paths";
 import { noCopyFrom } from "./sync-nocopy";
 import { wireOf } from "./sync-outbox";
-import { pendingOf, pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
+import { underLease, pendingOf, pinOfCurrent, pinPresent, sameAgain, type Pin } from "./sync-pins";
 import { withBase, type JournalRecord } from "./sync-view";
 import { keepPicked, pickKept } from "./sync-kept";
 import { keptIn } from "./sync-kept-list";
@@ -68,12 +68,16 @@ export async function trashedHere(tx: IDBTransaction, ns: string, device: string
   });
 }
 
-/** A journal record of `e`'s present state (its folder's identity, or "" for the root, or for Trash itself). */
-async function recordOf(ev: EntriesView, jp: string, e: Entry): Promise<JournalRecord> {
+/** What the files edited here and not synced yet were made from, as this browser's sync was started over (sync-reset.ts): by
+ * identity, the SHA-256 of the texts each was made from, the newest last (sync-reset.ts madeFrom).  Kept until the first sync after it has drained. */
+export const MADE_FROM = "sync:madeFrom";
+/** A journal record of `e`'s present state (its folder's identity, or "" for the root, or for Trash itself). A file whose
+ * bytes never came here wasn't edited here (`bases` empty): the account's version of it is taken.  `from`: MADE_FROM. */
+async function recordOf(ev: EntriesView, jp: string, e: Entry, from: Record<string, string[]>): Promise<JournalRecord> {
   let parent = "";
   const folder = parentOf(e.path);
   if (!e.trashed && folder !== "/" && folder !== TRASH) parent = (await ev.get(folder))?.fid ?? "";
-  return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
+  return { ns: jp, id: e.ident!, parent, name: nameOf(e.path), kind: e.kind, ...(e.kind === "file" ? { sha256: e.sha256, size: e.size, ...(e.remote ? { bases: [] } : Object.hasOwn(from, e.ident!) && from[e.ident!].length && !from[e.ident!].includes(e.sha256!) ? { bases: from[e.ident!] } : {}) } : {}), trashed: !!e.trashed, ...(e.trashed ? { from: e.trashed.from } : {}) };
 }
 
 /** Whether `ns` has begun syncing (its watermark is set) and its adoption, if any, is captured. */
@@ -84,14 +88,15 @@ export async function adopted(w: Workspace, ns: string): Promise<boolean> {
   });
 }
 
-/** The capture run to its end (each step its own transactions, resumable after a crash). */
-export async function capture(w: Workspace, ns: string): Promise<void> {
+/** The capture run to its end (each step its own transactions, resumable after a crash), each under the lease (`underLease`). */
+export async function capture(w: Workspace, ns: string, lease?: number): Promise<void> {
   // (start: W0 and the watermark, once)
   const begun = await inTx(w.ws, META, "readonly", (tx) => req(tx.objectStore(META).getKey(`sync:${ns}:scanned`)));
   const kept = begun === undefined ? await pickKept(w) : null;
   await inTx(w.ws, [META, "ops"], "readwrite", async (tx) => {
     const meta = tx.objectStore(META);
     if ((await req(meta.get(`sync:${ns}:scanned`))) !== undefined) return;
+    await underLease(meta, ns, lease);
     const W0 = await new Promise<number>((ok, no) => { const c = tx.objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok((c.result?.key as number | undefined) ?? 0); c.onerror = () => no(c.error); });
     meta.put(W0, `sync:${ns}:scanned`);
     // (after a reset the log is read again from its start: this device's writes before now aren't new conflicts, #22928)
@@ -107,8 +112,9 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
     if (s.step === "walk") {
       await inTx(w.ws, [META, "entries", "adoptJournal", "pins"], "readwrite", async (tx) => {
         const meta = tx.objectStore(META), st = tx.objectStore("entries"), j = tx.objectStore("adoptJournal");
+        await underLease(meta, ns, lease);
         // (through the read model: the tree as it is after a large move being applied (D11))
-        const ev = await entriesOf(tx), kept = new Set(await keptIn(meta));
+        const ev = await entriesOf(tx), kept = new Set(await keptIn(meta)), from = ((await req(meta.get(MADE_FROM))) as Record<string, string[]> | undefined) ?? {};
         // (by identity: a rename or a move during the walk doesn't change an identity's place in this order, so
         // nothing is hidden or seen twice)
         const list = await new Promise<Entry[]>((ok, no) => {
@@ -124,7 +130,7 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
         });
         for (const e of list) {
           if (!e.ident || kept.has(e.ident)) continue;
-          j.put(await recordOf(ev, jp, e));
+          j.put(await recordOf(ev, jp, e, from));
           // (its bytes pinned for the journal until it drains: the pin on them now, else a new one)
           if (e.kind === "file" && e.migrated && e.sha256 && e.fid && !e.remote) {
             const cur = await pinOfCurrent(tx, e.fid, e.sha256);
@@ -138,12 +144,14 @@ export async function capture(w: Workspace, ns: string): Promise<void> {
     } else if (s.step === "close") {
       // (the boundary: inside the lock, every local change's op is either at most W1 or after it, never both)
       await w.locked(() => inTx(w.ws, [META, "ops"], "readwrite", async (tx) => {
+        await underLease(tx.objectStore(META), ns, lease);
         const W1 = await new Promise<number>((ok, no) => { const c = tx.objectStore("ops").openKeyCursor(null, "prev"); c.onsuccess = () => ok((c.result?.key as number | undefined) ?? 0); c.onerror = () => no(c.error); });
         tx.objectStore(META).put({ ...s, step: "replay", W1, at: s.W0 } satisfies State, stateKey(ns));
       }));
     } else {
       await inTx(w.ws, [META, "ops", "entries", "adoptJournal"], "readwrite", async (tx) => {
         const meta = tx.objectStore(META), j = tx.objectStore("adoptJournal"), st = tx.objectStore("entries");
+        await underLease(meta, ns, lease);
         const from = s.at as number, kept = new Set(await keptIn(meta));
         const ops = from < s.W1! ? ((await req(tx.objectStore("ops").getAll(IDBKeyRange.bound(from, s.W1!, true, false), ADOPT.replayPage))) as Op[]) : [];
         let at = from;
