@@ -33,6 +33,12 @@ def _own_element(x, i):
     return v
 
 
+def _classed_bytes(n, *vectors):
+    """What n results may hold beyond their list where one of the vectors is a date or a time difference: its elements may
+    stay, each with a class of its own."""
+    return mem.PART_BYTES * n if any(isinstance(x, RVector) and x.attrs and "class" in x.attrs for x in vectors) else 0
+
+
 def _names(names):
     return {"names": names} if names is not None else None
 
@@ -187,8 +193,7 @@ def _iterate(sess, call, args, name, callback=None):
         elif names is None and isinstance(x, RVector) and x.type == "character":
             names = x
         return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
-    # (the elements of a date or a time difference may stay, each with a class of its own)
-    with mem.reserve(n, "list", extra_bytes=mem.PART_BYTES * n if isinstance(x, RVector) and x.attrs and "class" in x.attrs else 0):
+    with mem.reserve(n, "list", extra_bytes=_classed_bytes(n, x)):
         data = []
         for i in range(n):
             data.append((yield _invoke(target, [(None, _own_element(x, i))], extra, FUN_CALL)))
@@ -260,9 +265,10 @@ def _multi(sess, call, args, map_only, callback=None):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
     target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
-    vectors = []
+    vectors, whole = [], []
     for tag, v in rest:
         v = yield from _force(v, call)
+        whole.append(v)
         # (mapply() takes the numbers of a time difference and the elements of a Date as dates, R 4.5.3)
         vectors.append((tag, _data(taken(v) if has_class(v, "difftime") else v, name)))
     sizes = [len(v) for _, v in vectors]
@@ -290,7 +296,7 @@ def _multi(sess, call, args, map_only, callback=None):
         sess.warn("longer argument not a multiple of length of shorter", call)
     first = vectors[0][1]
     names = None
-    with mem.reserve(n, "list"):
+    with mem.reserve(n, "list", extra_bytes=_classed_bytes(n, *whole)):
         extra = _tagged(more)
         data = []
         for i in range(n):
@@ -376,7 +382,7 @@ def _reduce(sess, call, vals):
         return vals.get("init", NULL)
     positions = iter(range(len(x) - 1, -1, -1) if right else range(len(x)))
     total = vals["init"] if "init" in vals else _own_element(x, next(positions))
-    with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list"):
+    with mem.reserve(len(x) + ("init" in vals) if accumulate else 0, "list", extra_bytes=_classed_bytes(len(x), x) if accumulate else 0):
         totals = [total] if accumulate else None
         for i in positions:
             part = _own_element(x, i)
