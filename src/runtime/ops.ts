@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, NS_LAZY, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { raiseCtrlC } from "./ctrlc";
@@ -3030,17 +3030,6 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 // made, cleared or copied compactly; CPython's resizes on growth, which also
 // drop them, are not modelled.
 export function dictCopy(d: PyDict): PyDict {
-  const r = dictCopyItems(d);
-  copyLazy(d, r);
-  return r;
-}
-// (a copy of a session's namespace, globals().copy() or dict(globals()), has the session's names not loaded yet too:
-// code run in it loads them there, lib/_sage_lazy.py _Session._copy)
-function copyLazy(from: any, to: any) {
-  const lazy = from[NS_LAZY];
-  if (lazy !== undefined) to[NS_LAZY] = callObj(getattr(lazy, "_copy"), [to]);
-}
-function dictCopyItems(d: PyDict): PyDict {
   const used = d.$m.size;
   if (d.$dead > 0 && d.$m.constructor === Map && used < Math.floor(((used + d.$dead) * 2) / 3)) {
     const r = new PyDict();
@@ -3077,7 +3066,6 @@ export function dictUpdate(d: PyDict, other: any, merge = false) {
   // (by its table only when its type keeps dict's __iter__, as CPython's dict_merge; a subclass with its own goes
   // through keys() and [])
   if (other instanceof PyDict && (typeOf(other) === T.dict || isOwnSlot(lookupType(typeOf(other), "__iter__"), lookupType(T.dict, "__iter__")))) {
-    if (d.$m.size === 0) copyLazy(other, d);
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
     return;
   }
