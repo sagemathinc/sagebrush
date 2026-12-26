@@ -75,7 +75,18 @@ function cloudChunk() {
   const dir = mkdtempSync(join(tmpdir(), "sb-my-files-rig-"));
   const from = (f, names) => `import { ${names} } from ${J(join(ws, f))};`;
   const keys = [from("cloud-client.ts", "CloudClient"), from("cloud-volume.ts", "VolumeSync"), from("my-files.ts", "NeedsKeys"), from("../sync-protocol/protocol.ts", "accountHash"),
-    "const m = { CloudClient, VolumeSync, NeedsKeys, accountHash };", TEST_KEYS, "export const driveKeys = (o) => window.testKeys(o.account, o.core);"].join("\n");
+    "const m = { CloudClient, VolumeSync, NeedsKeys, accountHash };", TEST_KEYS,
+    // (what the page asks of the real ones besides: this browser as one of the account's, which none here is)
+    `export const wantsSignIn = (e) => ["sign_in", "fresh_auth_required"].includes(e?.code);
+export class DriveKeys {
+  current = null; unfinished = null;
+  constructor(o) { Object.assign(this, window.testKeys(o.account, o.core)); }
+  onChange() { return () => {}; }
+  async device() { return null; }
+  async devices() { return []; }
+  async undecided() { return false; }
+  async undecide() {} async codeSaved() {} async finish() {}
+}`].join("\n");
   const define = { __SB_CLOUD_CORE_HASH__: J(createHash("sha256").update(readFileSync(join(DIST, "sagebrush-cloud-core.wasm"))).digest("hex")) };
   writeFileSync(join(dir, "build.ts"), `const r = await Bun.build({ entrypoints: [${J(join(ws, "cloud-boot.ts"))}], target: "browser", format: "esm", define: ${J(define)},
     plugins: [{ name: "test keys", setup(b) { b.onLoad({ filter: /my-files-keys\\.ts$/ }, () => ({ contents: ${J(keys)}, loader: "ts" })); } }] });
