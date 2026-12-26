@@ -20,6 +20,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0, checks = 0, last = "none";
 /** How long the browser may take for one answer: more than any wait of a check here. */
 const ANSWER_S = 60;
+/** A request without what's a secret in it: the end of a link, with a pairing's one-time code, is never printed. */
+const asText = (params) => J(params).replace(/(https?:[^"#\s]*)#[^"\s]*/g, "$1#…").replace(/\b(pair|key)=[^&"\s]*/g, "$1=…").slice(0, 300);
 const ok = (id, cond, msg, detail) => {
   checks++;
   last = id;
@@ -32,6 +34,22 @@ const port = await startServe(() => (server = spawn("python3", [join(here, "..",
 const origin = `http://127.0.0.1:${port}`;
 const profile = mkdtempSync(join(tmpdir(), "sb-agents-pairlink-")), home = mkdtempSync(join(tmpdir(), "sb-agents-plhome-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+/** What the suite started, ended. */
+const tidy = async () => {
+  chrome.kill("SIGKILL"); server?.kill("SIGKILL");
+  try { await H?.stop?.(); } catch {}
+  await sleep(200);
+  for (const d of [profile, home]) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+};
+/** The browser doesn't answer any more: that's the suite's end, said here, whoever was waiting for it (a wait that asks
+ *  again and again would take it for "not yet", and a request made on the side has nobody waiting). */
+let ending = false;
+const lost = (what) => {
+  if (ending) return;
+  ending = true;
+  console.log(`FAIL (stopped): ${what} (the last check: ${last})`);
+  void tidy().finally(() => process.exit(1));
+};
 let code = 1;
 try {
   const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
@@ -43,12 +61,15 @@ try {
   const newTab = async (t) => {
     for (let i = 0; i < 100 && !t; i++) t = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: "PUT" }).then((r) => r.json(), () => sleep(100).then(() => undefined));
     const cdp = new WebSocket(t.webSocketDebuggerUrl), waiting = new Map();
+    const opening = setTimeout(() => lost(`the browser hasn't opened the connection to a tab in ${ANSWER_S} s`), ANSWER_S * 1000);
+    let n = 0, closed = false;
+    cdp.onclose = () => { clearTimeout(opening); if (!closed) lost("the browser ended the connection to a tab"); };
     await new Promise((r) => (cdp.onopen = r));
-    let n = 0;
+    clearTimeout(opening);
     const T = { exceptions: [], me: null };
     // (an answer that doesn't come is said, with what was asked: the browser can drop one, and the suite would wait for good)
-    T.send = (method, params = {}) => new Promise((r, no) => {
-      const id = ++n, late = setTimeout(() => { waiting.delete(id); no(new Error(`the browser hasn't answered in ${ANSWER_S} s: ${method} ${J(params).slice(0, 300)} (the last check: ${last})`)); }, ANSWER_S * 1000);
+    T.send = (method, params = {}) => new Promise((r) => {
+      const id = ++n, late = setTimeout(() => lost(`the browser hasn't answered in ${ANSWER_S} s: ${method} ${asText(params)}`), ANSWER_S * 1000);
       waiting.set(id, (v) => { clearTimeout(late); r(v); });
       cdp.send(J({ id, method, params }));
     });
@@ -60,8 +81,8 @@ try {
       else if (m.method === "Fetch.requestPaused") {
         const out = /logout/.test(m.params.request.url);
         if (out) T.me = null;
-        T.send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: T.me || out ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(J(T.me ?? {})) }).catch(() => {});
-      } else if (m.method === "Page.javascriptDialogOpening") T.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+        void T.send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: T.me || out ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(J(T.me ?? {})) });
+      } else if (m.method === "Page.javascriptDialogOpening") void T.send("Page.handleJavaScriptDialog", { accept: true });
     };
     T.ev = async (expression) => { const r = await T.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
     T.until = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await T.ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
@@ -71,7 +92,10 @@ try {
     T.go = async (path) => { await T.send("Page.navigate", { url: origin + path }); await sleep(300); await T.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb")`); };
     /** `url` as a person opens it in this tab: the browser loads it, or only goes to its fragment. */
     T.open = (path) => T.send("Page.navigate", { url: origin + path });
-    T.close = async () => { cdp.close(); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).catch(() => {}); };
+    /** Every answer still to come is here (or the suite has ended for the want of one): asked before a tab closes, or the
+     *  suite ends, so that none is missed. */
+    T.settled = async () => { while (waiting.size) await sleep(20); };
+    T.close = async () => { await T.settled(); closed = true; cdp.close(); await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t.id}`).catch(() => {}); };
     await T.send("Runtime.enable"); await T.send("Page.enable");
     await T.send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     return T;
@@ -291,15 +315,11 @@ try {
     for (const [who, wrong] of Object.entries(by3)) ok(`PL-links-${who}`, wrong.length === 0, `${LINKS.length} links: the next UI for those that can pair, no other (${who})`, wrong);
     ok("PL-links-kept", kept.length === 0, "…and the classic page forgotten for those alone", kept);
   }
+  await A.settled();
   ok("PL-errors", A.exceptions.length === 0, "no errors on the page", A.exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
 } catch (e) {
   console.log("FAIL (stopped):", e?.stack ?? e);
-} finally {
-  chrome.kill("SIGKILL"); server?.kill("SIGKILL");
-  try { await H?.stop?.(); } catch {}
-  await sleep(200);
-  for (const d of [profile, home]) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
-process.exit(code);
+if (!ending) { ending = true; await tidy(); process.exit(code); }
