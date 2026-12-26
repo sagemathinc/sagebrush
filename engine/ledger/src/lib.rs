@@ -10,19 +10,22 @@
 //!   phi * (L + O + x) <= E,
 //!
 //!   with O the gross outstanding obligations and L the live estimate:
-//!   natively max(U, R_res), U the binding rows' own usage (cgroup
-//!   memory.current less its inactive file pages, measure.rs; VmSize,
-//!   VmData; for the physical row the process's
-//!   RssAnon + VmSwap, plus the machine-availability check
-//!   O + x <= MemAvailable - reserve); in WebAssembly
-//!   initial pages + max(live heap blocks, R_res). A plain JSON string
-//!   and its input span have their own allocator margin (reserve_parse).
+//!   natively R_res, the engine's own long-lived bytes, beside the room
+//!   check of every row, O + x <= available - reserve, whose available is
+//!   the row's figure less everything in use under it (measure.rs: the
+//!   cgroup's working set, VmSize, VmData; the machine's MemAvailable).
+//!   The session's other memory (the interpreter, the person's own objects)
+//!   is in the room and never in L: as L, a fresh session's 350 MB was more
+//!   than a 3 GB limit's whole share, and every call was refused.  In
+//!   WebAssembly L is initial pages + max(live heap blocks, R_res). A plain
+//!   JSON string and its input span have their own allocator margin
+//!   (reserve_parse).
 //! - The reader does no allocation under the lock: files are opened when the
 //!   total is set (outside the lock) and read with pread into a stack buffer;
 //!   the chains' sums live in a fixed slot table.
-//! - What the ledger promises (C r13 §2): governed admissions never take the
-//!   measured domain beyond E as measured at admission, and every later check
-//!   re-reads; it does NOT prevent ungoverned growth (other code, other
+//! - What the ledger promises (C r13 §2): governed admissions never hold more
+//!   than E / phi, nor take the measured domain past its room as measured at
+//!   admission, and every later check re-reads; it does NOT prevent ungoverned growth (other code, other
 //!   processes) or OS out-of-memory conditions.
 //! - An unreadable measure (and, for now, macOS and Windows) is fail-closed:
 //!   [`certified`] is false, and no cap may be removed on the ledger's
@@ -394,8 +397,8 @@ pub struct Refusal {
     pub status: TotalStatus,
     pub joint: bool,
     /// Some(available minus reserve) when an availability check refused: the
-    /// machine's (the physical row) or a cgroup row's room (its figure less
-    /// its working set)
+    /// machine's (the physical row) or another row's room (its figure less
+    /// what is in use under it)
     pub available: Option<u64>,
     /// whether L was measured (false: fail-closed platform or unreadable)
     pub measured: bool,
@@ -1077,8 +1080,9 @@ pub mod hooks {
 /// One row's check (C r13; C r17 section 1.3; C r16 section 1's per-row
 /// measure rule): phi (L_r + R_ret + O + x) <= E_r, R_ret only on the
 /// WebAssembly watermark row (0 on native rows),
-/// E_r = figure / 4, L_r = max(the row's usage, R_res); and for the physical
-/// row, O + x <= available - reserve.  In u128: no overflow for any u64
+/// E_r = figure / 4, L_r = R_res on a row whose room is measured, else
+/// max(the row's usage, R_res); and where the room is measured,
+/// O + x <= available - reserve.  In u128: no overflow for any u64
 /// inputs.  Some((allowance, room)) when it refuses (room: Some for the
 /// availability check).
 fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, outstanding: u64, x: u64, plain: u64) -> Option<(u64, Option<u64>)> {
@@ -1165,7 +1169,10 @@ fn admit_once(what: &str, x: u64, chain: u64, plain: u64, retry: bool) -> Result
     let mut first: Option<Hit> = None;
     let mut live_seen = resident;
     let mut on_row = |figure: u64, meta: Total, usage: u64, rr: u64, available: Option<u64>, row: &'static str| {
-        let live = usage.max(resident);
+        // (a row whose room is measured: everything in use there, the
+        // session's own memory too, is in the room, so the engine's share
+        // holds the engine's bytes only)
+        let live = if available.is_some() { resident } else { usage.max(resident) };
         live_seen = live_seen.max(live);
         if first.is_none() {
             if let Some((e, room)) = row_refuses(figure, live, rr, available, outstanding, x, plain) {

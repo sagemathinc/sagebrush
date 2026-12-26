@@ -1062,6 +1062,68 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
 }
 
 #[test]
+fn a_sessions_own_memory_is_in_the_room_not_in_the_engines_share() {
+    // #25443: under a 3 GB limit a fresh session's 356 MB, read as the
+    // engine's live, was more than the whole share (3 GB x 2/21 = 293 MB),
+    // and a 1.5 kB request was refused with 2.6 GB free.  So was one under a
+    // larger limit once the person's own objects had grown.
+    const MB: u64 = 1_000_000;
+    let _g = fresh(3000 * MB);
+    let calls = |limit: u64, own: u64| {
+        hooks::set_fake_rows(Some(vec![(limit * MB, own * MB, Some((limit - own) * MB))]));
+        reserve("a JSON request's parsed form", 1517)
+    };
+    for limit in [1000, 2000, 3000, 4000, 8000, 16000] {
+        assert!(calls(limit, 356).is_ok(), "a fresh session of 356 MB under {limit} MB");
+        assert!(calls(limit, limit / 2).is_ok(), "a session holding half of {limit} MB");
+    }
+    // the room still refuses what does not fit in it: 1000 MB left, less its reserve
+    let room = 1000 * MB - reserve_for(1000 * MB);
+    let at = |x: u64| {
+        hooks::set_fake_rows(Some(vec![(16000 * MB, 15000 * MB, Some(1000 * MB))]));
+        reserve("x", x)
+    };
+    assert!(at(room).is_ok());
+    assert!(matches!(at(room + 1), Err(EngineError::Memory(r)) if r.available == Some(room) && r.live == 0));
+    // and what the engine itself holds still counts, long-lived or reserved
+    let held = at(200 * MB).unwrap().register_resident();
+    hooks::set_fake_rows(Some(vec![(3000 * MB, 500 * MB, Some(2500 * MB))]));
+    let usable = 3000 * MB / SHARE_DEN * FRAG_DEN / FRAG_NUM;
+    let r = reserve("y", 50 * MB).unwrap();
+    assert!(matches!(reserve("z", usable - 250 * MB + 1), Err(EngineError::Memory(r)) if (r.live, r.outstanding, r.available) == (200 * MB, 50 * MB, None)));
+    assert!(reserve("z", usable - 250 * MB).is_ok());
+    drop((r, held));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_process_limits_use_is_its_room() {
+    // the same for RLIMIT_AS and RLIMIT_DATA (ulimit -v, -d): this process's
+    // VmSize and VmData against the limit, not against the engine's share
+    let _g = fresh(1 << 30);
+    hooks::set_fake_usage(None);
+    for kind in [MeasureKind::AddressSpace, MeasureKind::DataSegment] {
+        let set = |figure: u64| {
+            let t = Some(Total { bytes: figure, status: TotalStatus::Observed, joint: true, uncertified: false });
+            set_total_and_measure(t, &[Row { kind: kind.clone(), figure }]);
+            assert!(certified());
+            let mut seen = Vec::new();
+            assert!(state().measure.read_each(|r| seen.push(r)));
+            assert_eq!(seen[0].available, Some(figure.saturating_sub(seen[0].usage)));
+            seen[0].usage
+        };
+        let used = set(1 << 40);
+        assert!(used > 0);
+        // (1 GiB left, whatever part of the limit is used)
+        set(used + (1 << 30));
+        assert!(reserve("a JSON request's parsed form", 1517).is_ok(), "{kind:?}");
+        // under what is in use: no room
+        set(used / 2);
+        assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.available == Some(0)), "{kind:?}");
+    }
+}
+
+#[test]
 fn a_cgroup_row_without_the_status_keeps_its_working_set() {
     // the process's own anonymous memory for the share and the room under the
     // figure; without the status (denied, or a forked child's parent gone),
