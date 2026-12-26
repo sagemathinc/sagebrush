@@ -301,6 +301,9 @@
   "NormalSubgroups": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
   "NormalSubgroups(GrpPerm)": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
   "Subgroups": "> #Subgroups(Sym(3));\n4",
-  "Subgroups(GrpPerm)": "> #Subgroups(Sym(3));\n4"
+  "Subgroups(GrpPerm)": "> #Subgroups(Sym(3));\n4",
+  "SetVerbose": "> SetVerbose(\"User1\", 1); vprint User1: \"working\"; SetVerbose(\"User1\", 0); vprint User1: \"silent\";\nworking",
+  "GetVerbose": "> GetVerbose(\"User1\"); SetVerbose(\"User1\", 1); GetVerbose(\"User1\");\n0\n1",
+  "IsVerbose": "> SetVerbose(\"LLL\", 2); IsVerbose(\"LLL\"); IsVerbose(\"LLL\", 3);\ntrue\nfalse"
  }
 }

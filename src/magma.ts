@@ -65,7 +65,7 @@ const PRINT_LEVELS = new Set(["Default", "Minimal", "Maximal", "Magma", "Hex", "
 const RESERVED_NAMES = new Set(("adj assert2 assert3 catch default exists forall fprintf freeze iload import load notadj " +
   "random read readi requirege requirerange restore save try vprintf vtime").split(" "));
 // The statements among them that Sagebrush doesn't have
-const STATEMENT_WORDS = new Set("assert2 assert3 fprintf freeze iload import requirege requirerange restore save vprintf vtime".split(" "));
+const STATEMENT_WORDS = new Set("assert2 assert3 fprintf freeze iload import requirege requirerange restore save".split(" "));
 
 // What needs a value after it, and what begins none
 const BINARY = new Set("if elif while until not # , := +:= -:= *:= /:= ^:= + - * / ^ = @ @@ and or xor eq ne lt le gt ge in notin subset notsubset cat div mod join meet diff sdiff cmpeq cmpne is".split(" "));
@@ -272,7 +272,8 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose " +
+  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
   "Abs DivisorSigma Floor Gamma0 IsPrime Seqint " +
@@ -1186,6 +1187,8 @@ class Parser {
     if (this.eat(";")) return;
     // Even when its first statement starts with "(" (otherwise a call of try).
     if (this.atWord("try")) return this.tryStmt();
+    if (this.atWord("vprintf")) return this.verbose(() => this.printfArgs());
+    if (this.atWord("vtime")) return this.vtimeStmt();
     if (this.atWord("catch")) this.fail("unexpected 'catch'", this.next());
     if (t.t === "kw") {
       switch (t.v) {
@@ -1201,7 +1204,7 @@ class Parser {
         case "return": return this.returnStmt();
         case "print": return this.printStmt();
         case "printf": return this.printfStmt();
-        case "vprint": this.next(); this.ident(); if (this.eat(",")) { this.expr(); } this.expect(":"); return this.printList("vprint");
+        case "vprint": return this.verbose(() => this.printList("vprint"));
         case "error": return this.errorStmt();
         case "assert": { this.next(); const e = this.expr(); this.expect(";"); this.emit(`_m._assert(${e})`); return; }
         case "function": case "procedure": return this.namedFunction();
@@ -1810,8 +1813,33 @@ class Parser {
     this.printList("print");
   }
 
+  /** The flag, and the level, of a vprint, vprintf or vtime statement, whose word is next: a test of whether the flag
+   * is at that level now. */
+  verboseTest() {
+    const word = this.next().v, flag = this.ident(), level = this.eat(",") ? `, ${this.expr()}` : "";
+    this.expect(":");
+    return `_m._verbose(${JSON.stringify(word)}, ${JSON.stringify(flag)}${level})`;
+  }
+
+  /** vprint and vprintf: what they print is evaluated only when it is printed. */
+  verbose(print: () => void) {
+    this.emit(`if ${this.verboseTest()}:`);
+    this.block(print);
+  }
+
+  /** vtime: the statement is run anyway, its time printed only when the flag is set. */
+  vtimeStmt() {
+    this.emit(`_m._time_start(${this.verboseTest()})`);
+    this.deeper(() => this.stmt());
+    this.emit("_m._time_end()");
+  }
+
   printfStmt() {
     this.expect("printf");
+    this.printfArgs();
+  }
+
+  printfArgs() {
     const args: string[] = [], list = this.listStart(args);
     do args.push(this.expr(list));
     while (this.eat(","));
