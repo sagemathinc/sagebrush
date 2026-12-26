@@ -286,6 +286,63 @@ TABLE = {
     "Codomain": (["maps"], "The codomain of a map."),
     "Image": (["maps"], "The set of images of a map given by its graph."),
     "Inverse": (["maps"], "The inverse of a map given by a rule; applying it needs an inverse rule."),
+    "Eigenvalues": (["matrices"], "The eigenvalues of A in its own ring, with their multiplicities."),
+    "Eigenspace": (["matrices"], "The space of the row vectors v with v*A = e*v."),
+    "CompanionMatrix": (["matrices"], "The companion matrix of a monic polynomial."),
+    "FactoredCharacteristicPolynomial": (["matrices"], "The characteristic polynomial of A, factored."),
+    "FactoredMinimalPolynomial": (["matrices"], "The minimal polynomial of A, factored."),
+    "IntegerToSequence": (["integers"], "The digits of n to the base b (10), the lowest first; padded with zeros to length k."),
+    "SequenceToInteger": (["integers"], "The integer with the digits s to the base b (10), the lowest first."),
+    "Multinomial": (["integers"], "The multinomial coefficient n!/(s_1! ... s_k!), where the s_i add up to n."),
+    "PrimitiveRoot": (["integers"], "The least primitive root modulo m, or 0 when there is none."),
+    "Iroot": (["integers"], "The integer part of the n-th root of a."),
+    "Ilog": (["integers"], "The integer part of the logarithm of n to the base b."),
+    "Ilog2": (["integers"], "The integer part of the logarithm of n to the base 2."),
+    "KroneckerSymbol": (["integers"], "The Kronecker symbol (n/m)."),
+    "JacobiSymbol": (["integers"], "The Jacobi symbol (n/m) for an odd m of at least 3."),
+    "LegendreSymbol": (["integers"], "The Legendre symbol (n/m) for an odd prime m."),
+    "Modorder": (["integers"], "The multiplicative order of a modulo m, 0 if a is no unit."),
+    "RandomPrime": (["integers"], "A random prime below 2^n, each as likely as another."),
+    "IsPower": (["integers"], "Whether n is a k-th power, and its root; without k, whether it is any perfect power, with the root and the largest exponent."),
+    "ExactQuotient": (["integers"], "The quotient a/b, an error where b does not divide a."),
+    "NumberOfPartitions": (["integers"], "The number of partitions of n."),
+    "Partitions": (["integers"], "The partitions of n (into k parts), the largest parts first."),
+    "RestrictedPartitions": (["integers"], "The partitions of n (into k parts) with parts from the set S."),
+    "ContinuedFraction": (["integers"], "The partial quotients of the continued fraction of a rational number."),
+    "Convergents": (["integers"], "The matrix of the last two convergents of the continued fraction s, numerators above denominators."),
+    "Rotate": (["sequences and sets"], "S with its terms moved n places to the right, round the end; also Rotate(~S, n)."),
+    "Partition": (["sequences and sets"], "S cut into sequences of length n, or of the lengths in a second sequence."),
+    "IsDefined": (["sequences and sets"], "Whether the sequence or list S has a term at place i."),
+    "Subsequences": (["sequences and sets"], "The sequences of length k with terms from the set S."),
+    "Permutations": (["sequences and sets"], "The sequences of k different elements of the set S (of all of them)."),
+    "Split": (["strings and printing"], "The pieces of S between the characters of D (a newline)."),
+    "Substring": (["strings and printing"], "The k characters of S from the n-th on."),
+    "StringToCode": (["strings and printing"], "The code of the first character of S."),
+    "CodeToString": (["strings and printing"], "The character of the code n."),
+    "Realtime": (["structures"], "The seconds since the start of 1970, or since t."),
+    "Cputime": (["structures"], "The processor time used so far in seconds, or since t."),
+    "InnerProduct": (["matrices"], "The inner product of two vectors."),
+    "Rows": (["matrices"], "The rows of A, as vectors."),
+    "RowSequence": (["matrices"], "The rows of A, as sequences."),
+    "SwapRows": (["matrices"], "A with the rows i and j exchanged; also SwapRows(~A, i, j)."),
+    "SwapColumns": (["matrices"], "A with the columns i and j exchanged; also SwapColumns(~A, i, j)."),
+    "AddRow": (["matrices"], "A with c times row i added to row j; also AddRow(~A, c, i, j)."),
+    "AddColumn": (["matrices"], "A with c times column i added to column j; also AddColumn(~A, c, i, j)."),
+    "MultiplyRow": (["matrices"], "A with row i multiplied by c; also MultiplyRow(~A, c, i)."),
+    "MultiplyColumn": (["matrices"], "A with column i multiplied by c; also MultiplyColumn(~A, c, i)."),
+    "RemoveRow": (["matrices"], "A without row i; also RemoveRow(~A, i)."),
+    "RemoveColumn": (["matrices"], "A without column j; also RemoveColumn(~A, j)."),
+    "KroneckerProduct": (["matrices"], "The Kronecker product of two matrices."),
+    "TensorProduct": (["matrices"], "The tensor product of two matrices, their Kronecker product."),
+    "DiagonalJoin": (["matrices"], "The matrix with the blocks A and B on the diagonal; also of a sequence or a tuple of matrices."),
+    "IsInvertible": (["matrices"], "Whether A has an inverse over its ring, and the inverse."),
+    "IsSingular": (["matrices"], "Whether the determinant of A is 0."),
+    "IsDiagonal": (["matrices"], "Whether every entry of A off the diagonal is 0."),
+    "IsScalar": (["matrices"], "Whether A is a multiple of the identity matrix."),
+    "IsIdentity": (["matrices"], "Whether A is the identity matrix."),
+    "IsUpperTriangular": (["matrices"], "Whether every entry of A below the diagonal is 0."),
+    "IsLowerTriangular": (["matrices"], "Whether every entry of A above the diagonal is 0."),
+    "NumberOfNonZeroEntries": (["matrices"], "The number of entries of A that are not 0."),
 }
 
 # name -> an example, written for Sagebrush: Magma input after the prompt
@@ -1347,6 +1404,228 @@ Rational Field""",
 > g := Inverse(f);
 > g(10);
 6""",
+    "Eigenvalues": """\
+> Eigenvalues(Matrix(2,2,[2,0,0,3])) eq {<2,1>,<3,1>};
+true""",
+    "Eigenspace": """\
+> Eigenspace(Matrix(2,2,[2,0,0,3]), 2);
+RSpace of degree 2, dimension 1 over Integer Ring
+Echelonized basis:
+(1 0)""",
+    "CompanionMatrix": """\
+> P<x> := PolynomialRing(Integers()); CompanionMatrix(x^2 - 3*x + 5);
+[ 0  1]
+[-5  3]""",
+    "FactoredCharacteristicPolynomial": """\
+> P<x> := PolynomialRing(Integers()); FactoredCharacteristicPolynomial(Matrix(2,2,[2,0,0,3]));
+[
+    <x - 3, 1>,
+    <x - 2, 1>
+]""",
+    "FactoredMinimalPolynomial": """\
+> P<x> := PolynomialRing(Integers()); FactoredMinimalPolynomial(Matrix(2,2,[2,0,0,2]));
+[
+    <x - 2, 1>
+]""",
+    "IntegerToSequence": """\
+> IntegerToSequence(12, 2);
+[ 0, 0, 1, 1 ]""",
+    "SequenceToInteger": """\
+> SequenceToInteger([0, 0, 1, 1], 2);
+12""",
+    "Multinomial": """\
+> Multinomial(6, [1, 2, 3]);
+60""",
+    "PrimitiveRoot": """\
+> PrimitiveRoot(41); PrimitiveRoot(8);
+6
+0""",
+    "Iroot": """\
+> Iroot(30, 3);
+3""",
+    "Ilog": """\
+> Ilog(10, 999);
+2""",
+    "Ilog2": """\
+> Ilog2(1024);
+10""",
+    "KroneckerSymbol": """\
+> KroneckerSymbol(5, 8);
+-1""",
+    "JacobiSymbol": """\
+> JacobiSymbol(5, 21);
+1""",
+    "LegendreSymbol": """\
+> LegendreSymbol(3, 7);
+-1""",
+    "Modorder": """\
+> Modorder(3, 7); Modorder(2, 6);
+6
+0""",
+    "RandomPrime": """\
+> IsPrime(RandomPrime(20));
+true""",
+    "IsPower": """\
+> IsPower(64); IsPower(27, 3); IsPower(28, 2);
+true 2 6
+true 3
+false""",
+    "ExactQuotient": """\
+> ExactQuotient(12, 3);
+4""",
+    "NumberOfPartitions": """\
+> NumberOfPartitions(100);
+190569292""",
+    "Partitions": """\
+> Partitions(4); Partitions(6, 3);
+[
+    [ 4 ],
+    [ 3, 1 ],
+    [ 2, 2 ],
+    [ 2, 1, 1 ],
+    [ 1, 1, 1, 1 ]
+]
+[
+    [ 4, 1, 1 ],
+    [ 3, 2, 1 ],
+    [ 2, 2, 2 ]
+]""",
+    "RestrictedPartitions": """\
+> RestrictedPartitions(4, {1, 3});
+[
+    [ 3, 1 ],
+    [ 1, 1, 1, 1 ]
+]""",
+    "ContinuedFraction": """\
+> ContinuedFraction(22/7);
+[ 3, 7 ]""",
+    "Convergents": """\
+> Convergents([3, 7, 15]);
+[333  22]
+[106   7]""",
+    "Rotate": """\
+> Rotate([1, 2, 3, 4], 1);
+[ 4, 1, 2, 3 ]""",
+    "Partition": """\
+> Partition([1, 2, 3, 4, 5], [2, 3]);
+[
+    [ 1, 2 ],
+    [ 3, 4, 5 ]
+]""",
+    "IsDefined": """\
+> IsDefined([4, 5], 2); IsDefined([4, 5], 3);
+true
+false""",
+    "Subsequences": """\
+> #Subsequences({1, 2, 3}, 2);
+9""",
+    "Permutations": """\
+> #Permutations({1, 2, 3});
+6""",
+    "Split": """\
+> Split("a,b;c", ",;");
+[ a, b, c ]""",
+    "Substring": """\
+> Substring("hello", 2, 3);
+ell""",
+    "StringToCode": """\
+> StringToCode("a");
+97""",
+    "CodeToString": """\
+> CodeToString(97);
+a""",
+    "Realtime": """\
+> Realtime() gt 0;
+true""",
+    "Cputime": """\
+> Cputime() ge 0;
+true""",
+    "InnerProduct": """\
+> InnerProduct(Vector([1, 2, 3]), Vector([4, 5, 6]));
+32""",
+    "Rows": """\
+> Rows(Matrix(2, 2, [1, 2, 3, 4]));
+[
+    (1 2),
+    (3 4)
+]""",
+    "RowSequence": """\
+> RowSequence(Matrix(2, 2, [1, 2, 3, 4]));
+[
+    [ 1, 2 ],
+    [ 3, 4 ]
+]""",
+    "SwapRows": """\
+> SwapRows(Matrix(2, 2, [1, 2, 3, 4]), 1, 2);
+[3 4]
+[1 2]""",
+    "SwapColumns": """\
+> SwapColumns(Matrix(2, 2, [1, 2, 3, 4]), 1, 2);
+[2 1]
+[4 3]""",
+    "AddRow": """\
+> AddRow(Matrix(2, 2, [1, 2, 3, 4]), 2, 1, 2);
+[1 2]
+[5 8]""",
+    "AddColumn": """\
+> AddColumn(Matrix(2, 2, [1, 2, 3, 4]), 2, 1, 2);
+[ 1  4]
+[ 3 10]""",
+    "MultiplyRow": """\
+> MultiplyRow(Matrix(2, 2, [1, 2, 3, 4]), 5, 2);
+[ 1  2]
+[15 20]""",
+    "MultiplyColumn": """\
+> MultiplyColumn(Matrix(2, 2, [1, 2, 3, 4]), 5, 2);
+[ 1 10]
+[ 3 20]""",
+    "RemoveRow": """\
+> RemoveRow(Matrix(2, 2, [1, 2, 3, 4]), 1);
+[3 4]""",
+    "RemoveColumn": """\
+> RemoveColumn(Matrix(2, 2, [1, 2, 3, 4]), 1);
+[2]
+[4]""",
+    "KroneckerProduct": """\
+> KroneckerProduct(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 2, [1, -1]));
+[ 1 -1  2 -2]
+[ 3 -3  4 -4]""",
+    "TensorProduct": """\
+> TensorProduct(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 2, [1, -1]));
+[ 1 -1  2 -2]
+[ 3 -3  4 -4]""",
+    "DiagonalJoin": """\
+> DiagonalJoin(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 1, [7]));
+[1 2 0]
+[3 4 0]
+[0 0 7]""",
+    "IsInvertible": """\
+> IsInvertible(Matrix(2, 2, [1, 2, 3, 4])); IsInvertible(Matrix(2, 2, [1, 2, 3, 7]));
+false
+true 
+[ 7 -2]
+[-3  1]""",
+    "IsSingular": """\
+> IsSingular(Matrix(2, 2, [1, 2, 2, 4]));
+true""",
+    "IsDiagonal": """\
+> IsDiagonal(Matrix(2, 2, [1, 0, 0, 2]));
+true""",
+    "IsScalar": """\
+> IsScalar(Matrix(2, 2, [3, 0, 0, 3]));
+true""",
+    "IsIdentity": """\
+> IsIdentity(Matrix(2, 2, [1, 0, 0, 1]));
+true""",
+    "IsUpperTriangular": """\
+> IsUpperTriangular(Matrix(2, 2, [1, 2, 0, 3]));
+true""",
+    "IsLowerTriangular": """\
+> IsLowerTriangular(Matrix(2, 2, [1, 2, 0, 3]));
+false""",
+    "NumberOfNonZeroEntries": """\
+> NumberOfNonZeroEntries(Matrix(2, 2, [1, 0, 0, 3]));
+2""",
 }
 
 
@@ -1479,6 +1758,58 @@ SIGNATURES = {
         "MtrxS": ("The trace of a square matrix: the sum of its diagonal entries.",
                   "> Trace(Matrix(Integers(), 2, 2, [1, 2, 3, 4]));\n5"),
     },
+    "IntegerToSequence": "(n, b, k)",
+    "SequenceToInteger": "(s, b)",
+    "Multinomial": "(n, s)",
+    "PrimitiveRoot": "(m)",
+    "Iroot": "(a, n)",
+    "Ilog": "(b, n)",
+    "Ilog2": "(n)",
+    "KroneckerSymbol": "(n, m)",
+    "JacobiSymbol": "(n, m)",
+    "LegendreSymbol": "(n, m)",
+    "Modorder": "(a, m)",
+    "RandomPrime": "(n)",
+    "IsPower": "(n, k)",
+    "ExactQuotient": "(a, b)",
+    "NumberOfPartitions": "(n)",
+    "Partitions": "(n, k)",
+    "RestrictedPartitions": "(n, k, S)",
+    "ContinuedFraction": "(r)",
+    "Convergents": "(s)",
+    "Rotate": "(S, n)",
+    "Partition": "(S, n)",
+    "IsDefined": "(S, i)",
+    "Subsequences": "(S, k)",
+    "Permutations": "(S, k)",
+    "Split": "(S, D)",
+    "Substring": "(S, n, k)",
+    "StringToCode": "(S)",
+    "CodeToString": "(n)",
+    "Realtime": "(t)",
+    "Cputime": "(t)",
+    "InnerProduct": "(v, w)",
+    "Rows": "(A)",
+    "RowSequence": "(A)",
+    "SwapRows": "(A, i, j)",
+    "SwapColumns": "(A, i, j)",
+    "AddRow": "(A, c, i, j)",
+    "AddColumn": "(A, c, i, j)",
+    "MultiplyRow": "(A, c, i)",
+    "MultiplyColumn": "(A, c, i)",
+    "RemoveRow": "(A, i)",
+    "RemoveColumn": "(A, j)",
+    "KroneckerProduct": "(A, B)",
+    "TensorProduct": "(A, B)",
+    "DiagonalJoin": "(A, B)",
+    "IsInvertible": "(A)",
+    "IsSingular": "(A)",
+    "IsDiagonal": "(A)",
+    "IsScalar": "(A)",
+    "IsIdentity": "(A)",
+    "IsUpperTriangular": "(A)",
+    "IsLowerTriangular": "(A)",
+    "NumberOfNonZeroEntries": "(A)",
 }
 
 
