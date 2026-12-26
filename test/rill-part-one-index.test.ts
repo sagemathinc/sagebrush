@@ -92,6 +92,7 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["summary(c(1, 2))[0]", no("printing a table with attributes other than dim and dimnames")],
     ["s <- summary(c(1, 1, 1)); mtcars[1:2, s[1]]", no("selecting columns with this index")],
     // (a name is read as its text by some functions, BASIS.md row 60, and by no others)
+    ["v <- cbind(a = 'package:base', b = 'x')[1, 1]; get('pi', pos = v)", no("get() through base's environment")],
     ["names(quote(x))", no("names() of this kind of value")],
     ["quote(f(1))[[1]] + 1", no("this operand type")],
     ["!quote(x)", no("this operand type")],
@@ -101,7 +102,9 @@ test("refused in words: what belongs to other parts, a class with its own way of
     // (the header is Rill's; R's error has none)
     ["round(factor(1), cbind(d = 2)[1, 1])", "Error in Math.factor(1L, c(d = 2)) : ‘round’ not meaningful for factors\n"],
     ["quote('*'('+'(a, b), c))", '"*"(a + b, c)\n'],
+    ["'[<-'(factor(1))", no("[<- of a classed value called by name without value =")],
     ["e <- list2env(list(a = 1)); '$<-'(e, e, 4)", no("$<- with this kind of name")],
+    ["'$<-'(data.frame(a = 1), 2, 1)", no("$<- with this kind of name")],
     // (an operator's own method for a class gets them in R)
     ["\"&\"(factor(1))", no("`&` with 1 argument for a value with a class")],
     ["\"+\"(as.Date(1), 1, 2)", no("`+` with 3 arguments for a value with a class")],
