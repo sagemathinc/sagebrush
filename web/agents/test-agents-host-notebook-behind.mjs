@@ -766,6 +766,50 @@ try {
     await until(`window.__told === true`, 15000).catch(() => {});
     ok("NB-rename-kind", await answers() && await seen(`/m1\\.txt/.test(${tab}) && !${nb}`) && /ticks/.test(readFileSync(join(home, "proj", "m1.txt"), "utf8")) && await onHost(() => only().length === 0, 20000), "a running notebook named .txt, its cell ending before the answer: the page goes on, the file is shown as text, its kernel has ended", [await answers(), existsSync(join(home, "proj", "m1.txt")), only()]);
   }
+  {
+    // ---- one that no page shows, renamed and then named .txt: its kernel ends, and the next notebook of that name has its own
+    const at = (n) => join(home, "proj", n), only = () => H.kernels.list({ device: "" }).kernels;
+    writeFileSync(at("un1.ipynb"), notebook);
+    await until(`!!${row("un1.ipynb")}`, 20000);
+    await press(row("un1.ipynb"));
+    await until(`/un1\\.ipynb/.test(document.querySelector("#artifacts .tab-wrap.on")?.textContent ?? "") && !!${nb} && !!${cell("first")}`, 20000);
+    await run("first");
+    await until(`/made x/.test(${out("first")}) && ${idle("first")}`, 30000);
+    const was = only().find((k) => k.path === at("un1.ipynb"))?.id;
+    await toChat(C);
+    await reload();
+    await until(`!!${row("un1.ipynb")}`, 20000);
+    await rename(row("un1.ipynb"), "un2.ipynb");
+    await onHost(() => only().some((k) => k.path === at("un2.ipynb")));
+    const went = only().find((k) => k.path === at("un2.ipynb"))?.id;
+    await until(`!!${row("un2.ipynb")}`, 10000);
+    await rename(row("un2.ipynb"), "un2.txt");
+    const ended = await onHost(() => !only().some((k) => k.id === was), 10000);
+    writeFileSync(at("un2.ipynb"), notebook);
+    await until(`!!${row("un2.ipynb")}`, 20000);
+    await press(row("un2.ipynb"));
+    await until(`/un2\\.ipynb/.test(document.querySelector("#artifacts .tab-wrap.on")?.textContent ?? "") && !!${nb} && !!${cell("after")}`, 20000);
+    await run("after");
+    ok("NB-unseen-kind", !!was && went === was && ended && await seen(`${idle("after")} && /x is 41/.test(${out("after")})`, 30000) && !only().some((k) => k.id === was) && only().filter((k) => k.path === at("un2.ipynb")).length === 1, "one that no page shows, named .txt: its kernel ends, and another notebook of its old name has a kernel of its own", [was, went, ended, only()]);
+
+    // ---- a folder renamed, and the page loaded again before all that has its name in this browser has followed: the next page
+    //      finishes it (150 notebooks' TimeTravel; 60 kept chats of half a megabyte each)
+    const db = (name, stores, f) => `new Promise((ok, no) => { const r = indexedDB.open(${JSON.stringify(name)}); r.onerror = () => no(r.error); r.onsuccess = () => { const d = r.result, t = d.transaction(${JSON.stringify(stores)}, "readwrite"); let v; t.oncomplete = () => { d.close(); ok(v); }; t.onabort = () => { d.close(); no(t.error); }; const s = (n) => t.objectStore(n), all = (n, then) => { s(n).getAll().onsuccess = (e) => then(e.target.result); }; ${f} }; })`;
+    const FOLDER = JSON.stringify(`place:${LOC}:/`), HOST_ID = JSON.stringify(H.transport.keys.id);
+    const made = await ev(db("sagebrush-history", ["history"], `for (let i = 0; i < 150; i++) for (let j = 1; j <= 4; j++) s("history").put({ nb: ${FOLDER} + "proj/h" + i + ".ipynb", time: String(j).padStart(20, "0"), text: "v" + j }); v = true;`))
+      && await ev(db("sagebrush-host-chats-v1", ["chats", "seen"], `all("seen", (l) => { const by = l.find((x) => x.host === ${HOST_ID}); v = !!by; for (let i = 0; by && i < 60; i++) { const chat = "aaaaaaaaaaaaaa" + String.fromCharCode(97 + Math.floor(i / 20), 97 + (i % 20)), path = "/proj/c" + i + ".ipynb"; s("seen").put({ ...by, chat, at: by.at - 1 }); s("chats").put({ host: by.host, chat, at: by.at - 1, last: 1, turnSeq: 0, json: JSON.stringify({ id: chat, entries: [], pad: "x".repeat(500000), artifacts: [{ id: "loc:${LOC}:" + path, title: "c" + i + ".ipynb", path, location: "${LOC}", kind: "notebook", body: "", turn_id: "" }] }) }); } });`));
+    // (loaded again as soon as the move is under way, by the page itself)
+    await ev(`(window.__was = true, (function look() { if (localStorage.getItem("sb-files-moved-v1")) location.reload(); else setTimeout(look, 0); })(), true)`);
+    await rename(row("proj"), "proj3").catch(() => {});
+    await until(`!window.__was && (${loaded})`, 30000);
+    await toChat(C);
+    const left = async () => [await ev(db("sagebrush-history", ["history"], `v = {}; all("history", (l) => { for (const r of l) { const m = r.nb.startsWith(${FOLDER}) && /^(\\w+)\\/h\\d+\\.ipynb$/.exec(r.nb.slice(${FOLDER}.length)); if (m) v[m[1]] = (v[m[1]] ?? 0) + 1; } });`)),
+      await ev(db("sagebrush-host-chats-v1", ["chats"], `v = {}; all("chats", (l) => { for (const r of l) if (r.chat.startsWith("aaaaaaaaaaaaaa")) { const k = JSON.parse(r.json).artifacts[0].path.split("/")[1]; v[k] = (v[k] ?? 0) + 1; } });`))];
+    const end = await seen(`!localStorage.getItem("sb-files-moved-v1")`, 30000), now = await left();
+    ok("NB-moved-histories", made && now[0].proj3 === 600 && !now[0].proj, "a folder renamed, the page loaded again at once: the TimeTravel of every notebook in it is under its new name", now);
+    ok("NB-moved-chats", made && now[1].proj3 === 60 && !now[1].proj, "…every kept chat has the new names", now);
+    ok("NB-moved-over", end, "…and nothing is left to finish", await ev(`localStorage.getItem("sb-files-moved-v1")`));
+  }
   ok("NB-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
