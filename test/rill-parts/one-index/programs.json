@@ -2406,5 +2406,97 @@
 [
 "quote(\"+\"(\"%o%\"(1, Y = 2), 3)); quote(\"^\"(\"%o%\"(1, Y = 2), 3)); quote(\"%o%\"(1, 2)); quote(\"^\"(\"%o%\"(1, 2), 3))",
 "`%o%`(1, Y = 2) + 3\n(`%o%`(1, Y = 2))^3\n1 %o% 2\n(1 %o% 2)^3\n"
+],
+[
+"quote(\"+\"(a, b)(c)); quote(\"-\"(a)(c)); quote(\"if\"(a, b)(c)); quote(\"+\"(a, b)(c)(d)); y ~ \"%c%\"(sqrt, abs)(x)",
+"(a + b)(c)\n(-a)(c)\n(if (a) b)(c)\n((a + b)(c))(d)\ny ~ (sqrt %c% abs)(x)\n"
+],
+[
+"quote(`+`(a, b)(c)); quote(`-`(a)(c)); quote(`if`(a, b, d)(c)); quote(`+`(a, b)(c)(d)); y ~ `%c%`(sqrt, abs)(x)",
+"(a + b)(c)\n(-a)(c)\n(if (a) b else d)(c)\n((a + b)(c))(d)\ny ~ (sqrt %c% abs)(x)\n"
+],
+[
+"quote(\"for\"(i, a, b)(c)); quote(\"while\"(a, b)(c)); quote(\"repeat\"(a)(c)); quote(\"break\"()(c)); quote(\"return\"(a)(c))",
+"(for (i in a) b)(c)\n(while (a) b)(c)\n(repeat a)(c)\n(break)(c)\n(return(a))(c)\n"
+],
+[
+"quote(\"*\"(a, b)(c)); quote(\"/\"(a, b)(c)); quote(\"^\"(a, b)(c)); quote(\"%%\"(a, b)(c)); quote(\"%/%\"(a, b)(c)); quote(\"%in%\"(a, b)(c)); quote(\":\"(a, b)(c)); quote(\"==\"(a, b)(c)); quote(\"<\"(a, b)(c)); quote(\">=\"(a, b)(c)); quote(\"&\"(a, b)(c)); quote(\"||\"(a, b)(c)); quote(\"~\"(a, b)(c)); quote(\"<-\"(a, b)(c)); quote(\"<<-\"(a, b)(c)); quote(\"=\"(a, b)(c))",
+"(a * b)(c)\n(a/b)(c)\n(a^b)(c)\n(a%%b)(c)\n(a%/%b)(c)\n(a %in% b)(c)\n(a:b)(c)\n(a == b)(c)\n(a < b)(c)\n(a >= b)(c)\n(a & b)(c)\n(a || b)(c)\n(a ~ b)(c)\n(a <- b)(c)\n(a <<- b)(c)\n(a = b)(c)\n"
+],
+[
+"quote(\"!\"(a)(c)); quote(\"~\"(a)(c)); quote(\"+\"(a, b, d)(c)); quote(\"+\"()(c)); quote(\"[<-\"(a, 1, b)(c)); quote(\"names<-\"(a, b)(c))",
+"(!a)(c)\n(~a)(c)\n(`+`(a, b, d))(c)\n(`+`())(c)\n(`[<-`(a, 1, b))(c)\n`names<-`(a, b)(c)\n"
+],
+[
+"quote(\"$\"(a, b)(c)); quote(\"@\"(a, b)(c)); quote(\"[\"(a, 1)(c)); quote(\"[[\"(a, 1)(c)); quote(\"(\"(a)(c)); quote(\"{\"(a)(c)); quote(f(a)(c)); quote(\"f\"(a)(c)); quote((function(x) x)(c)); quote(base::sum(c))",
+"a$b(c)\na@b(c)\na[1](c)\na[[1]](c)\n(a)(c)\n{\n    a\n}(c)\nf(a)(c)\nf(a)(c)\n(function(x) x)(c)\nbase::sum(c)\n"
+],
+[
+"quote(f(a)(b)(c)); quote(x$f(a)(c)); quote(x[[1]](a)(c)(d)); quote(base::f(a)(b)); quote((a + b)(c)(d)); quote(f(a)$g(b)(c)); quote(f(a)$g(b))",
+"(f(a)(b))(c)\n(x$f(a))(c)\n((x[[1]](a))(c))(d)\n(base::f(a))(b)\n((a + b)(c))(d)\n(f(a)$g(b))(c)\nf(a)$g(b)\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); names(data.frame(\"%c%\"(sqrt, abs)(x), check.names = FALSE))",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); data.frame(\"%c%\"(sqrt, abs)(x), z = 1)",
+"  X.sqrt..c..abs..x. z\n1                  2 1\n2                  3 1\n"
+],
+[
+"attr(terms(y ~ \"%c%\"(sqrt, abs)(x)), \"term.labels\")",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); names(data.frame(`%c%`(sqrt, abs)(x), check.names = FALSE))",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); data.frame(`%c%`(sqrt, abs)(x), z = 1)",
+"  X.sqrt..c..abs..x. z\n1                  2 1\n2                  3 1\n"
+],
+[
+"attr(terms(y ~ `%c%`(sqrt, abs)(x)), \"term.labels\")",
+"[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"\"%c%\" <- function(f, g) function(x) f(g(x)); x <- c(4, 9); names(data.frame((sqrt %c% abs)(x), check.names = FALSE)); attr(terms(y ~ (sqrt %c% abs)(x)), \"term.labels\")",
+"[1] \"(sqrt %c% abs)(x)\"\n[1] \"(sqrt %c% abs)(x)\"\n"
+],
+[
+"f <- function(a) function(b) function(c) c + 1; x <- c(1, 2); data.frame(f(1)(2)(x), z = 1); attr(terms(y ~ f(1)(2)(x)), \"term.labels\")",
+"  X.f.1..2...x. z\n1             2 1\n2             3 1\n[1] \"(f(1)(2))(x)\"\n"
+],
+[
+"quote(`<=`(`<=`(a, b), c)); quote(`>=`(`>=`(a, b), c)); quote(`>=`(a, `<=`(b, c)))",
+"(a <= b) <= c\n(a >= b) >= c\na >= (b <= c)\n"
+],
+[
+"quote(\"+\"(\"repeat\"(a), b))",
+"(repeat a) + b\n"
+],
+[
+"quote(\"~\"(\"-\"(a, \"~\"(b)), c))",
+"a - ~b ~ c\n"
+],
+[
+"quote(\"=\"(\"<<-\"(a, b), 1))",
+"a <<- b = 1\n"
+],
+[
+"aggregate(mpg ~ \"-\"(cyl, gear), mtcars, mean)",
+"  cyl gear    mpg\n1   4    3 21.500\n2   6    3 19.750\n3   8    3 15.050\n4   4    4 26.925\n5   6    4 19.750\n6   4    5 28.200\n7   6    5 19.700\n8   8    5 15.400\n"
+],
+[
+"aggregate(cbind(mpg, wt) ~ \"-\"(cyl, gear), mtcars, mean)",
+"  cyl gear    mpg       wt\n1   4    3 21.500 2.465000\n2   6    3 19.750 3.337500\n3   8    3 15.050 4.104083\n4   4    4 26.925 2.378125\n5   6    4 19.750 3.093750\n6   4    5 28.200 1.826500\n7   6    5 19.700 2.770000\n8   8    5 15.400 3.370000\n"
+],
+[
+"quote(\"-\"(\"if\"(a, b))); quote(\"-\"(`if`(a, b)))",
+"-if (a) b\n-if (a) b\n"
+],
+[
+"quote(\"~\"(\"+\"(x, \"~\"(a)), b))",
+"x + ~a ~ b\n"
 ]
 ]

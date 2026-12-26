@@ -32,7 +32,7 @@ Open and closed extents share the same three functions: the difference is one at
 | text | O(s n) for up to 4 strings by list search, else O(n + s) | nothing, or one dict of the labels |
 | `a[i, j, k]` | sum of the above for each extent + product of the counts | places of each extent |
 
-One value of a million: O(1), or one search through the labels. The labels are never copied, only those at the places. `reserve()` is asked for the places when their number comes from x (negative, logical), then for the result, then for its names.
+One value of a million: O(1), or one search through the labels. The labels are never copied, only those at the places. `reserve()` is asked for the places when their number comes from x (negative, logical), then for the result, then for its names. The places stay reserved until the result is there, for `a[i, j, k]` with the lists `array_part()` makes of them, also if an extent of the part is 0.
 
 ## What Rill must give
 - `args` holds the pairs as written, all under `...`: first the object, then subscripts and `drop`, each with the name the user wrote. An empty subscript is the value `MISSING`. Hence the signature `Closure("...")`: names of subscripts don't count (Extract, "Argument matching"), so Rill mustn't match `x =` or `dro =` to a formal.

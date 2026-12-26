@@ -37,7 +37,14 @@ Since round 2 `noquote()` and `I()` values work.
 - **Too many arguments inside a target**, `names(x, 1)[1] <- "a"`: the error speaks of `names<-`, R's of `names`; `names(x, ) <- "a"` says there are too many, R that argument 2 is empty.
 - **A program's own `names<-` or `dim<-`** isn't called by an assignment, as before; with a further argument, `names(x, 2) <- 9`, that is an error now, no longer a wrong value.
 - **`head(n = 2)` and `tail(n = 2)`** give 2, where R says that `x` is missing. As before.
-- **Classes after `diff()` and `rev()`** of a part of a summary: `class(rev(summary(x)[1:2]))` is "numeric", R "table". `diff()` of a whole summary did so before.
+- **Classes and errors for a summary, or a part of one**, `s <- summary(x)[1:3]`. The numbers, the text and the names are right, but:
+  - `diff()`, `rev()`, `sort()`, `quantile()`, `mad()` and `mean(trim = 0.5)` of an odd number of values, `toupper()`, `tolower()`, `trimws()` and `substr()` lose the class: `class(sort(s))` is "numeric", in R "table". Text then prints with quotes, `sort(summary(c(TRUE, FALSE)))` too, and a part without values as `named numeric(0)`, in R `named character(0)`.
+  - `outer()`, `%o%`, `Re()` and `Im()` stop with an error of R's words, "requires numeric/complex matrix/vector arguments" or "non-numeric argument to function", where R gives the result; `outer()` and `%o%` so for a one-way table too.
+  - For a whole summary, `format()`, and with a missing value `dnorm()`, `pnorm()`, `dexp()` and `pexp()`, show other digits.
+
+  A whole summary did all this before this part. Its parts were refused before.
+- **A complex constant beside a comparison, `&`, `&&`, `|`, `||`, `~`, `!` or an assignment, or before `+` or `-`**, is shown in brackets: `quote(2i == c)` is `(0+2i) == c`, in R `0+2i == c`. As before.
+- **`x@"s"`** is shown with its quotes, in R as `x@s`. As before.
 - **The header of a matrix without rows**, such as `m[0, ]`, has other spacing if a column label is empty. The printing did so before.
 - **`x |> "["(2)`** gives a value; R refuses `[` there.
 - **A long call with an assignment inside** may break its line after `<-`, where R doesn't. As before.

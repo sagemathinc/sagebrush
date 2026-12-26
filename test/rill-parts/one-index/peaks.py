@@ -22,6 +22,15 @@ jobs = {"m[numbers]": go(m, ints), "m[doubles]": go(m, V.dbl([float(i) for i in 
  "m[-(1:n)]": go(m, V.int_([-i for i in range(1, N + 1)])), "a[, , 1]": go(a, _, _, V.int_([1])), "a[-1, , ]": go(a, V.int_([-1]), _, _), "a[, , ]": go(a, _, _, _), "a[mask]": go(a, mask),
  "a[TRUE, TRUE, TRUE]": go(a, T, T, T), "an[-1, , ]": go(an, V.int_([-1]), _, _), "an[names, , ]": go(an, V.chr_(names[:N // 100]), _, _), "t[numbers]": go(t, ints), "t[-1]": go(t, V.int_([-1])), "t[mask]": go(t, mask),
  "t[names]": go(t, V.chr_(names)), "t[5 names]": go(t, V.chr_(names[-5:])), "m[]": go(m), "m[5]": go(m, V.int_([5])), "t[1]": go(t, V.int_([1])), "m[long mask]": go(m, V.lgl([True] * (2 * N)))}
+# (an extent as long as the values, beside one of which nothing is taken: the lists of the places are there all the same)
+none = V.int_([]); flags = [i % 2 == 0 for i in range(N)]
+tall = V.RVector("logical", flags, {"dim": V.int_([N, 1])}); cube = V.RVector("logical", flags, {"dim": V.int_([N // 100, 100, 1])})
+named = V.RVector("logical", flags, {"dim": V.int_([N, 1]), "dimnames": V.RList([V.chr_(names), V.NULL], None)})
+flat = V.RVector("logical", flags, None); down = V.dbl([float(i) for i in range(1, N + 1)])
+jobs.update({"tall[, 0]": go(tall, _, none), "tall[numbers, 0]": go(tall, ints, none), "tall[doubles, 0]": go(tall, down, none), "tall[-1, 0]": go(tall, V.int_([-1]), none),
+ "tall[mask, 0]": go(tall, mask, none), "tall[TRUE, 0]": go(tall, T, none), "named[names, 0]": go(named, V.chr_(names), none), "cube[, , 0]": go(cube, _, _, none), "cube[TRUE, TRUE, 0]": go(cube, T, T, none),
+ "tall[numbers, 1]": go(tall, ints, V.int_([1])), "tall[, 1]": go(tall, _, V.int_([1])), "named[-1, 1]": go(named, V.int_([-1]), V.int_([1])), "flat[numbers]": go(flat, ints), "flat[-1]": go(flat, V.int_([-1])),
+ "flat[names]": go(flat, V.chr_(names))})
 for n in (87500, 175000):
     long = V.RVector("integer", list(range(n)), {"names": V.chr_(names[:n])})
     jobs["x[names], %d" % n] = go(long, V.chr_(names[:9]))

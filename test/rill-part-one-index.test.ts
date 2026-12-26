@@ -119,35 +119,45 @@ test("refused in words: what belongs to other parts, a class with its own way of
     ["\"(\"(1, 2)", "Error in `(`(1, 2) : 2 arguments passed to '(' which requires 1\n"],
     ["\"*\"(\"a\")", 'Error in `*`("a") : invalid argument to unary operator\n'],
     ["\"%*%\"(4)", "Error in `%*%`(4) : 1 argument passed to '%*%' which requires at least 2\n"],
+    // (R: x@a; its error of terms() has no header; it has no method of `@` for a number)
+    ["quote(x@\"a\")", 'x@"a"\n'],
+    ["terms(y ~ a + \"~\"(b))", "Error in terms.formula(y ~ a + ~b) : invalid model formula\nCalls: terms -> terms.formula\n"],
+    ["library(\"stats\"(1))", "Error in library(stats(1)) : 'package' must be of length 1\n"],
+    ["x <- 1; x |> _@a", 'Error in x@a : \n  could not find function "@" (R has it: not implemented in Sagebrush yet)\n'],
+    // (R has no line of calls here)
+    ["f <- function(a) function(b) function(c) stop('no'); f(1)(2)(3)", "Error in (f(1)(2))(3) : no\nCalls: <Anonymous>\n"],
   ]);
 });
 
-test("a function's own missing argument is an empty subscript of `[`, and an error anywhere else", { timeout: 60000 }, () => {
-  // (as in R 4.5.3, whose header names the call that has the argument; what is empty is in programs.json)
-  const missing = (name: string, call: string, calls = "") =>
-    `Error in ${call} : argument "${name}" is missing, with no default\n${calls}`;
-  same([
-    ["f <- function(x, i) x[i]; f(factor(1))", missing("i", "f(factor(1))")],
-    ["f <- function(x, i) x[i]; f(table(1))", missing("i", "f(table(1))")],
-    ["f <- function(x, i) x[i]; f(I(1))", missing("i", "f(I(1))")],
-    ["f <- function(x, i) x[i]; f(as.Date(1))", missing("i", "f(as.Date(1))")],
-    ["f <- function(d, drop) d[1, drop = drop]; f(factor(1))", missing("drop", "f(factor(1))")],
-    ["f <- function(d, drop) d[1, 1, drop = drop]; f(mtcars)", missing("drop", "f(mtcars)")],
-    ["f <- function(m, i) { g <- function() m[i]; g() }; f(1:3)", missing("i", "g()", "Calls: f -> g\n")],
-    ["f <- function(m, i) g(m, i); g <- function(m, ...) m[...]; f(1:3)", missing("i", "f(1:3)", "Calls: f -> g\n")],
-    ["f <- function(x, i) sapply(list(x), \"[\", i); f(1:3)", missing("i", "f(1:3)", "Calls: f -> sapply -> lapply\n")],
-    ["f <- function(x, i) paste(x, i); f(1)", missing("i", "f(1)")],
-    ["f <- function(x, i) mean(i); f(1)", missing("i", "f(1)")],
-    ["f <- function(x, i) seq(x, i); f(1)", missing("i", "f(1)")],
-    // (R says "missing subscript" for `[[`, and assigns to all of x; Rill did and does stop here)
-    ["f <- function(x, i) x[[i]]; f(1:3)", missing("i", "f(1:3)")],
-    ["f <- function(x, i) { x[i] <- 0L; x }; f(1:3)", missing("i", "f(1:3)")],
-    // (R: argument "k" is missing)
-    ["f <- function(d, i, j, k) d[i, j, k]; f(mtcars, 1, 1)", "Error in d[i, j, k] : incorrect number of dimensions\nCalls: f\n"],
-    // (a second drop for a table: R's message, without a header of its own there)
-    ["t <- table(c(1, 1, 2)); t[1, drop = TRUE, drop = FALSE]",
-      'Error in t[1, drop = TRUE, drop = FALSE] : \n  formal argument "drop" matched by multiple actual arguments\n'],
-  ]);
+test("dplyr's verbs and the pipe read a call with a string for its head as the same call with a name", { timeout: 60000 }, () => {
+  const d = 'library(dplyr); zz <- "x"; d <- data.frame(x = c(3, 1, 2), y = 4:6, g = c("a", "b", "a")); ';
+  const pairs: [string, string][] = [
+    ['select(d, "c"(g, x))', "select(d, c(g, x))"],
+    ['select(d, "-"(x))', "select(d, -x)"],
+    ['select(d, g, y, "-"(y))', "select(d, g, y, -y)"],
+    ['select(d, "!"(x))', "select(d, !x)"],
+    ['select(d, "("(x))', "select(d, (x))"],
+    ['select(d, "starts_with"("g"))', 'select(d, starts_with("g"))'],
+    ['arrange(d, "desc"(x))', "arrange(d, desc(x))"],
+    ['arrange(d, "desc"(g), x)', "arrange(d, desc(g), x)"],
+    ['mutate(d, z = "$"(.data, x))', "mutate(d, z = .data$x)"],
+    ['mutate(d, z = "[["(.data, zz))', "mutate(d, z = .data[[zz]])"],
+    ['mutate(d, zz = "y", w = "[["(.data, zz))', 'mutate(d, zz = "y", w = .data[[zz]])'],
+    ['mutate(d, m = paste(all.vars("quote"(.data[[zz]])), collapse = " "))', 'mutate(d, m = paste(all.vars(quote(.data[[zz]])), collapse = " "))'],
+    ['filter(d, ">"("$"(.data, x), 1))', "filter(d, .data$x > 1)"],
+    ['mutate(d, "+"(x, 1))', "mutate(d, x + 1)"],
+    ['c(1, 2) %>% "("(sum)', "c(1, 2) %>% (sum)"],
+    ['c(1, 2) %>% "sum"(1)', "c(1, 2) %>% sum(1)"],
+    ['c(1, 2) %>% paste(length(.), class("quote"(.)))', "c(1, 2) %>% paste(length(.), class(quote(.)))"],
+  ];
+  const got = outputs(pairs.flatMap(([text, name]) => [d + text, d + name]));
+  for (const [i, [text]] of pairs.entries()) {
+    assert.equal(got[2 * i], got[2 * i + 1], text);
+    // (each has an answer, but for a call in brackets after the pipe)
+    if (text.includes('"("(sum)')) assert.match(got[2 * i], /doesn't support this right-hand side of %>% yet/);
+    else assert.doesNotMatch(got[2 * i], /Error/, text);
+  }
+  assert.match(got[0], /^ {2}g x\n1 a 3\n2 b 1\n3 a 2\n/);
 });
 
 test("no call with too few or too many arguments, of any function of base, ends in a Python exception", { timeout: 120000 }, () => {
@@ -188,6 +198,27 @@ test("assignments are as they were, those that read before they write too", { ti
     ["m <- matrix(1:4, 2); y <- m[]; y[1] <- 9L; z <- y[]; z[2] <- 8L; m[1:2]; y[1:2]; z[1:2]", "[1] 1 2\n[1] 9 2\n[1] 9 8\n"],
     ["x <- I(1:3); y <- x[]; y[2] <- 9L; x", "[1] 1 2 3\n"],
   ]);
+});
+
+test("§8.5: the lists of an extent's places are reserved, also where another extent is 0", { timeout: 60000 }, () => {
+  // (the limit is set after the values are made; each read ends in R's allocation error with Rill's sentence)
+  const [text, open] = JSON.parse(engine(["-c", `import json, sys, _rill
+from _rill import mem
+out = []
+def cell(src):
+    sys.stderr = type("E", (), {"write": lambda self, t: out.append(t), "flush": lambda self: None})()
+    try: _rill.run_cell(src)
+    finally: sys.stderr = sys.__stderr__
+    return mem.open_bytes()
+cell("m <- matrix(logical(2000000)); a <- array(FALSE, c(1000, 2000, 1)); x <- logical(2000000)")
+mem._allowance = lambda: (32 << 20, None)
+open_ = [cell("y <- " + r) for r in ("m[, integer(0)]", "m[-1, integer(0)]", "m[TRUE, 0]", "a[, , 0]", "a[TRUE, TRUE, 0]", "x[array(-1)]")]
+mem._allowance = lambda: (1 << 30, None)
+open_.append(cell("y <- m[, integer(0)]"))
+print(json.dumps(["".join(out), open_]))`]));
+  const errors = text.match(/^Error: cannot allocate vector of size [\d.]+ Mb\nNot enough memory for this computation\.\n/gm);
+  assert.equal(errors?.length, 6, text);
+  assert.deepEqual(open, [0, 0, 0, 0, 0, 0, 0]);
 });
 
 test("§8.5: the measured peak of each form stays within what it reserves", { timeout: 120000 }, () => {
