@@ -13,7 +13,8 @@
 //   once it has answered does. So a sign-out begun is kept (LEAVING_KEY: since when, and whose the hosts were), and ends
 //   with the first of these (settled, ownerSeen), in whichever tab, also one loaded after the first has closed:
 //     the site says          what is here now (kept or paired since the sign-out began)
-//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner
+//     nobody is signed in    goes, all of it, whoever's: records, keys, copies, owner. (But not what was written for all
+//                            their agents since, signed out: as whenever nobody is signed in, the next one is asked)
 //     the same person        stays: the sign-out failed, or they are signed in again. (Asked before the sign-out's own
 //                            answer it may still be under way: it stays begun, a minute at most)
 //     somebody else          goes, as at any change of account; what they pair after that is theirs
@@ -158,10 +159,10 @@ export const FORGET_CHANNEL = "sagebrush-hosts-forget";
 export const FORGET_MARK = "sb-hosts-forget";
 /** The localStorage key with the id of the account these hosts are of: the last one seen signed in here. */
 export const OWNER_KEY = "sb-hosts-owner";
-/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of}, when, and the account these
- *  hosts were of ("" if not known). */
+/** The localStorage key of a sign-out that has begun and isn't known to be over: {at, of, gone}, when, the account these
+ *  hosts were of ("" if not known), and that what it deletes is known to be gone. */
 export const LEAVING_KEY = "sb-hosts-leaving", LEAVING_MS = 60_000;
-type Leaving = { at: number; of: string };
+type Leaving = { at: number; of: string; gone?: true };
 /** Set as an account is first seen signed in here with none known before: what the global copy (GLOBAL_DB) has from this
  *  browser was written while nobody was signed in. Whose it is the person says first (agents/page/global-whose.ts); until
  *  then it's given to no host and no agent, and only their answer, or a sign-out they chose, deletes it. Or OF and an
@@ -397,6 +398,7 @@ export async function forgetHosts(ask?: () => Promise<unknown>, read?: () => Pro
   if (ask) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: ownerNow() ?? links.said ?? before?.of ?? "" })); } catch {}
   forgetNow();
   const gone = deleteAll();
+  void gone.then((sure) => { const p = leaving(); if (sure && p?.at === from) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ ...p, gone: true })); } catch {} });
   if (ask) {
     try { await ask(); } catch {}
     for (let i = 0; read && i < 4; i++) {
@@ -424,13 +426,19 @@ const stay = () => { try { localStorage.removeItem(LEAVING_KEY); } catch {} };
 const settled = (at: string, from?: number) => inTurn(async (): Promise<boolean | "changed"> => {
   if (stamp() !== at) return "changed";
   const p = leaving(), was = ownerNow();
+  // (its own deletion was done, and nobody has been seen signed in since: what's written for all agents, and on no host, was
+  //  written signed out. It stays, and the next one to sign in is asked whose it is)
+  const since = was === null && !!p?.gone && (await onlyHere());
+  // (not known, as the storage gives no answer: nothing goes, and it's asked again)
+  if (since === null || (since && !(await keepOnlyHere()))) return false;
+  if (stamp() !== at) return "changed";
   // (another tab has done it: what is here now was paired since)
   if (p || (from !== undefined && was !== null)) {
     // (from here on nobody's, till the keys are gone)
     if (!p) try { localStorage.setItem(LEAVING_KEY, JSON.stringify({ at: from, of: was })); } catch {}
     if (was !== null || hostsHere()) forgetNow(from === undefined ? "" : undefined);
     const now = stamp();
-    if (!(await deleteAll(true))) return false;
+    if (!(await deleteAll(true, since || undefined))) return false;
     if (stamp() !== now) return "changed";
     stay();
   }
@@ -485,10 +493,14 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
   if (stamp() !== at) return "changed";
   // (a sign-out begun: whose the hosts were, till it's over)
   const p = leaving(), kept = ownerNow(), was = kept ?? (p?.of || null), other = was !== null && was !== id;
+  // (its deletion was done, so what's written for all agents, and on no host, was written signed out: as in `settled`)
+  const since = kept === null && !!p?.gone && !copyWaits() && (await onlyHere());
+  if (since === null || (since && !(await keepOnlyHere()))) return false;
+  if (stamp() !== at) return "changed";
   if (other) {
     forgetNow(id);
     const now = stamp();
-    if (!(await deleteAll(true))) return false;
+    if (!(await deleteAll(true, since || undefined))) return false;
     if (stamp() !== now) return "changed";
   }
   // (what waits for one account goes as another one is here)
@@ -500,14 +512,15 @@ const ownerSeen = (id: string, at: string) => inTurn(async (): Promise<boolean |
     copySettled();
   }
   // (none known before: what was written here till now, nobody was signed in for)
-  if (was === null && links.unmarked?.waits) links.unmarked.id = id;
-  else if (was === null && !copyWaits() && links.unmarked?.id !== id) {
+  const nobodys = was === null || since;
+  if (nobodys && links.unmarked?.waits) links.unmarked.id = id;
+  else if (nobodys && !copyWaits() && links.unmarked?.id !== id) {
     // (a full storage: it waits in this page all the same, and no owner is kept either, so the next page asks again)
     try { localStorage.setItem(COPY_WHOSE, "1"); } catch { links.unmarked = { id, waits: true }; }
     try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   }
   // (a full storage: the last one's id goes all the same, and the hosts are the first account's seen after)
-  if (kept !== id && !(was === null && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
+  if (kept !== id && !(nobodys && links.unmarked?.waits)) try { localStorage.removeItem(OWNER_KEY); localStorage.setItem(OWNER_KEY, id); } catch {}
   if (of === id) try { if (typeof window !== "undefined") window.dispatchEvent(new Event(COPY_ASK)); } catch {}
   tabNow();
   if (p && (other || Date.now() - p.at > LEAVING_MS)) stay();
