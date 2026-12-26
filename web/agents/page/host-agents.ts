@@ -58,6 +58,7 @@ import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
 import { mountNames } from "./host-names";
+import { hostState, stateMark } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
 import { leftSaid } from "./kept-files";
@@ -1600,12 +1601,19 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   const menu = el("div", { className: "new-menu" });
   menu.setAttribute("role", "menu");
   const item = (label: string, sub: string, f: () => void) => { const b = el("button", { type: "button", onclick: () => { menu.remove(); if (d) d.close(); else anchor.focus(); f(); } }, el("b", { textContent: label }), ...(sub ? [el("span", { textContent: sub })] : [])); b.setAttribute("role", "menuitem"); menu.append(b); return b; };
-  const hosts = () => { for (const l of [...live.values()].sort((a, b) => a.record.name.localeCompare(b.record.name))) item(`On ${l.record.name}`, `Claude Code or Codex, ${words(l)}`, () => void create(l.record.id, project)).classList.add("on-host"); };
-  hosts();
+  // (those that can be used first; how each is changes in its place while the list is open, and none moves)
+  const host = (l: Live) => {
+    const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project)), sub = b.lastElementChild!;
+    b.classList.add("on-host");
+    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Claude Code or Codex"; }));
+  };
+  const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
+  hosts((l) => !off(l));
   for (let i = 0; i < unknown; i++) { item("…", "Looking up your computers", () => {}); (menu.lastElementChild as HTMLButtonElement).disabled = true; }
   const none = [...menu.children];
   item("In this browser", inTab(), here);
   menu.lastElementChild!.lastElementChild!.classList.add("new-in-tab");
+  hosts(off);
   if (!project) item("New project…", "", newProject);
   item("Add a host…", "", openHostsDialog);
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
