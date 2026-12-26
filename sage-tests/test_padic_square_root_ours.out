@@ -1,0 +1,37 @@
+1 + O(2^3) 1 + O(2^2) [1 + O(2^2), 1 + 2 + O(2^2)] [1 + O(2^2), 1 + 2 + O(2^2)]
+None [1 + O(2^2), 1 + 2 + O(2^2)] [1 + O(2^2), 1 + 2 + O(2^2)]
+sage [1 + O(2^2), 1 + 2 + O(2^2)] [1 + O(2^2), 1 + 2 + O(2^2)]
+pari [1 + O(2^2), 1 + 2 + O(2^2)] [1 + O(2^2), 1 + 2 + O(2^2)]
+2^-4 + O(2^-1) 2^-2 + O(2^0) [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)] [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)]
+None [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)] [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)]
+sage [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)] [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)]
+pari [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)] [2^-2 + O(2^0), 2^-2 + 2^-1 + O(2^0)]
+2^2 + O(2^5) 2 + O(2^3) [2 + O(2^3), 2 + 2^2 + O(2^3)] [2 + O(2^3), 2 + 2^2 + O(2^3)]
+None [2 + O(2^3), 2 + 2^2 + O(2^3)] [2 + O(2^3), 2 + 2^2 + O(2^3)]
+sage [2 + O(2^3), 2 + 2^2 + O(2^3)] [2 + O(2^3), 2 + 2^2 + O(2^3)]
+pari [2 + O(2^3), 2 + 2^2 + O(2^3)] [2 + O(2^3), 2 + 2^2 + O(2^3)]
+2^-1 + O(2^0) False
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+2 + O(2^3) False
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+1 + 2 + O(2^2) False
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+2^-2 + 2^-1 + O(2^0) False
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+NotImplementedError extending using the sqrt function not yet implemented NotImplementedError extending using the sqrt function not yet implemented ValueError element is not a square []
+generic ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+newton ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+bad ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+PARI ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+False ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+0 ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+O(3) ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+1 + O(2) ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+2 + O(3^20) ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+O(5^4) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+O(5^5) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+O(5^4) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+O(5^5) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root

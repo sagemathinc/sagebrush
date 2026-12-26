@@ -278,7 +278,8 @@ impl PPoly {
         let mut a = piece(first)?;
         // the value at the left end of the piece
         let mut start = a[0];
-        if !extrapolate && start.abs() <= value(&a, 1.0).1 {
+        // (rounding in c - y alone: at u = 0 the other coefficients, which grow with the length of the piece, add none)
+        if !extrapolate && start.abs() <= 4.0 * U * unit * y.abs() {
             start = 0.0;
         }
         // set if the value at the left end of the piece is only rounding, but not 0, and no zero was found close to it on the left

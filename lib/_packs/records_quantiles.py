@@ -24,7 +24,8 @@ class Rows:
     def find(self, places):
         """Whether the values at these places are known now; no for NaN, and for zeros of both signs, whose order in the
         sorted array only sorting tells."""
-        new = sorted(set(places) - self._at.keys())
+        # (one place at a time in numpy.quantile: the places known already are not walked)
+        new = sorted({k for k in places if k not in self._at})
         if not new:
             return True
         got = _algos.call("records", "places", (self._data, np.array(new, dtype=np.uint32)), (self._data.size // self.shape[-1],))
@@ -55,8 +56,9 @@ class Rows:
 
 def rows(a, places):
     """The sorted rows of an array, known at `places`; None where the caller has to sort: another type than float64 and
-    float32 (integers sort faster than they are selected here), NaN, zeros of both signs, or no places."""
-    if not places or a.dtype not in (np.float64, np.float32):
+    float32 (integers sort faster than they are selected here), NaN, zeros of both signs, no places, or in a large array more
+    than one in five hundred (reading them one by one then takes longer than sorting)."""
+    if not places or 200_000 <= a.size < len(places) * 500 or a.dtype not in (np.float64, np.float32):
         return None
     r = Rows(a)
     return r if r.find(places) else None
