@@ -21,7 +21,7 @@ const { ok, done } = check("agents-signed-out"), sleep = (ms) => new Promise((r)
 let dist, who = "acct-1", unanswered = 0, questions = 0;
 // (what the site answers next to a tab, once each, before `who`; one with `held` waits for it)
 const next = [];
-const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+const says = (who) => who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "404" ? new Response("not found", { status: 404 }) : who === "?" ? (unanswered++, new Response("later", { status: 503 })) : Response.json({ account_id: who, name: who === "acct-2" ? "Ben" : "Ada", email: "ada@example.com", usage: 0, limits: null });
 const port = await startServe(() => (dist = spawn("python3", [join(import.meta.dirname, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
   const u = new URL(r.url);
@@ -233,6 +233,43 @@ try {
     ok(newer && !next.length && there && k.hosts === 1 && k.lists && k.dbs === 2, "…nor when it's the first answer of a page that starts", { said, newer, left: next.length, k });
   }
 
+  // (…that one asks again: with no answer then, or one that they are signed in, what was known stays, also in the side)
+  for (const [late, then] of [["acct-2", "?"], [null, "?"], [null, "acct-1"], ["acct-2", "acct-1"]]) {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    const NOW = `localStorage.getItem("sagebrush-signed-in") + JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length`, before = await P.ev(NOW);
+    await sleep(5100); next.push({ tab: "R", who: late, held, asked: asked1 }, { tab: "R", who: then });
+    const loads = R.go("&home");
+    await Promise.race([asked, sleep(5000)]);
+    // (not for a moment)
+    await R.ev(`(window.__wrong = 0, setInterval(() => { if (/Ben|Sign in/.test(document.querySelector("#acctslot")?.innerText ?? "")) window.__wrong++; }, 20), true)`);
+    const was = await P.ev(`localStorage.getItem("sagebrush-signed-in-asked")`);
+    await sleep(300); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    const newer = await seen(P, `localStorage.getItem("sagebrush-signed-in-asked") !== ${JSON.stringify(was)}`, 5000);
+    go(); await loads; for (let i = 0; i < 50 && next.length; i++) await sleep(100);
+    await sleep(700);
+    const wrong = await R.ev("window.__wrong"), side = await R.ev(`document.querySelector("#acctslot").innerText`), after = await P.ev(NOW), k = await kept(P);
+    ok(newer && !next.length && after === before && k.hosts === 1 && k.lists && k.dbs === 2 && wrong === 0 && !/Sign in/.test(side) && (then === "?" || /Ada/.test(side)) && !(await P.ev(`!!${NOTICE}`)), `…told ${late ? "another account" : "nobody"} so late, and ${then === "?" ? "nothing" : "the account"} as it asks again: who is signed in stays as it was, in every tab and in the side, with their pairings and chats`, { newer, k, left: next.length, before, after, side, wrong });
+    next.length = 0;
+  }
+  // (…and a page looked at again asks again too: they are signed out by now)
+  {
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    await sleep(5100); next.push({ tab: "P", who: null, held, asked: asked1 });
+    await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`);
+    await Promise.race([asked, sleep(5000)]);
+    await sleep(300); await R.go("&home"); await seen(R, `/first words/.test(${SIDE})`);
+    who = null; go();
+    ok(await seen(P, HID, 5000) && !next.length, "an old answer that nobody is signed in, after a newer one: it asks once more, and goes by that", { said, left: next.length });
+    who = "acct-1"; await P.go(`&chat=${chat}`); await seen(P, `!${NOTICE} && /first words/.test(${LOG})`, 15_000);
+  }
+  // (the clock was set back, the account the same: nothing kept here stays later than now)
+  {
+    await P.ev(`(() => { const t = JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")), at = Date.now() + 60_000; t.at(-1).read = at; localStorage.setItem("sagebrush-signed-in-turns", JSON.stringify(t)); localStorage.setItem("sagebrush-signed-in-asked", String(at)); return true; })()`);
+    await R.go("&home"); await seen(R, `/first words/.test(${SIDE})`); await sleep(500);
+    const [read, ask, n, at] = await R.ev(`[JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).at(-1).read, Number(localStorage.getItem("sagebrush-signed-in-asked")), JSON.parse(localStorage.getItem("sagebrush-signed-in-turns")).length, Date.now()]`);
+    ok(read <= at && ask <= at, "the clock was set back and the same account is read again: what is kept of it is from now", { read: read - at, ask: ask - at, n });
+  }
+
   // ---- taken out of this browser
   await Q.go("&home"); await R.go("&home");
   await P.go(`&chat=${chat}`); await seen(P, `/first words/.test(${LOG})`);
@@ -262,6 +299,24 @@ try {
   await sleep(2500);
   const o = await kept(R);
   ok(o.hosts === 0 && !o.lists && o.dbs === 0 && (signs === null || o.signs !== signs) && !(await R.ev("window.__shown")) && !(await R.ev(`!!${NOTICE}`)), "another account signs in: never shown to it, and deleted", { o, signs, shown: await R.ev("window.__shown") });
+
+  // (a page's own first question, answered late with the first account, once the second one has signed in in another tab, or
+  //  was signed in before the page asked and has been read again since: the first is neither shown nor written)
+  for (const [since, then] of [["signed in", "?"], ["signed in", "acct-2"], ["read again", "?"], ["read again", "acct-2"]]) {
+    const FACTS = `["sagebrush-signed-in", "sagebrush-signed-in-turns", "sb-hosts-owner"].map((k) => localStorage.getItem(k)).join(" ")`, OWNER = (id) => `localStorage.getItem("sb-hosts-owner") === "${id}"`;
+    who = since === "signed in" ? "acct-1" : "acct-2"; await P.go("&home"); await seen(P, OWNER(who)); await sleep(500);
+    let go, asked1; const held = new Promise((r) => { go = r; }), asked = new Promise((r) => { asked1 = r; });
+    next.push({ tab: "R", who: "acct-1", held, asked: asked1 }, { tab: "R", who: then });
+    const loads = R.go("&home"); await Promise.race([asked, sleep(5000)]);
+    await R.ev(`(window.__wrong = 0, setInterval(() => { if (/Ada/.test(document.querySelector("#acctslot")?.innerText ?? "")) window.__wrong++; }, 20), true)`);
+    await sleep(300); who = "acct-2"; await P.go("&home"); const second = await seen(P, OWNER("acct-2")); await sleep(500);
+    const facts = await P.ev(FACTS);
+    go(); await loads; for (let i = 0; i < 50 && next.length; i++) await sleep(100);
+    await sleep(1500);
+    const after = await P.ev(FACTS), wrong = await R.ev("window.__wrong");
+    ok(second && !next.length && after === facts && wrong === 0, `the first account's late answer, after the second one has ${since === "signed in" ? "signed in in another tab" : "been read again there"}: neither shown nor written (asked again: ${then === "?" ? "no answer" : "the second"})`, { second, left: next.length, facts, after, wrong });
+    next.length = 0;
+  }
 
   // ---- the computer's clock was set back since (what is kept here was read an hour from now), and then somebody else
   who = "acct-1";
@@ -303,14 +358,14 @@ try {
   const shutMem = async (T) => { await T.ev(`(${MEM}?.close(), true)`); await seen(T, `!${MEM}`, 3000); };
   const memory = async (T, ms = 5000) => { await shutMem(T); await T.ev(`(document.querySelector("#side-memory").click(), true)`); return await seen(T, `!!${MEM}`, ms); };
   const N = await tab("N");
-  const note = async (press = true) => {
+  const note = async (press = true, words = "Feed the zebras at noon") => {
     await N.go("&new=1"); await seen(N, `/[?&]chat=[^&]/.test(location.search)`);
     // (what is pressed while this browser's last account goes is let go of with it)
     await seen(N, `localStorage.getItem("sb-hosts-owner") === ${JSON.stringify(who)}`, 15_000);
     await N.say("say hello"); await seen(N, `!!document.querySelector("#log .user .remember-msg")`);
     await mouse(N, "#log .user .remember-msg"); await seen(N, `!!document.querySelector('${W("line new")}')`);
     await N.ev(`(() => { const i = document.querySelector('${W("line new")}'); i.focus(); i.select(); return true; })()`);
-    await N.send("Input.insertText", { text: "Feed the zebras at noon" });
+    await N.send("Input.insertText", { text: words });
     if (!press) return;
     await mouse(N, W("keep new"));
     // (a press may miss it while the form still moves, on a busy machine: again, till it's kept)
@@ -427,8 +482,18 @@ try {
   const asks2 = await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000) && (await sleep(700), await N.ev(`document.body.classList.contains("board-on") && document.querySelector("#board-page").checkVisibility()`)), n7 = N.loads;
   who = "acct-2"; await P.go("&home");
   const there2 = await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000);
+  const side2 = await seen(N, `/Ben/.test(document.querySelector("#acctslot").innerText)`, 6000);
   await N.go("&board");
+  ok(side2, "…and the side of that page names them then, not Sign in", { said, side: await N.ev(`document.querySelector("#acctslot").innerText`) });
   ok(asks2 && there2 && N.loads === n7 + 1 && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "the board's own address, signed out: it asks to sign in, and is there once somebody has", { said, asks2, there2, loads: N.loads - n7 });
+  // (…also when it's another account than the last)
+  who = null; await N.go("&board"); await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000); await sleep(700);
+  const n8 = N.loads; who = "acct-1"; await P.go("&home");
+  ok(await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000) && N.loads === n8, "…and that one's, when it is another account that signs in", { said, loads: N.loads - n8, on: await N.ev(`document.body.className + " " + location.search + " " + document.querySelector("#board-page")?.innerText.slice(0, 80)`) });
+  // (…or here, as this tab is looked at)
+  who = null; await N.go("&board"); await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000);
+  who = "acct-2"; await N.look();
+  ok(await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post") && /Ben/.test(document.querySelector("#acctslot").innerText)`, 10_000), "…also when this tab is the first to know", { said, at: await N.ev("location.search"), text: await N.ev(`document.querySelector("#board-page").innerText.slice(0, 100)`) });
   // (signed out with no computer paired: the notes are removed by the button, which asks first and says that they're only here;
   //  nothing is said where nothing is kept)
   who = "acct-1"; await N.go("&home"); await sleep(1500); await note();
@@ -442,14 +507,15 @@ try {
   const none = await count(N); who = null; await N.go("&home"); await seen(N, `!!document.querySelector(".sbacct-in")`, 8000); await sleep(2000);
   ok(none === 0 && !(await N.ev(`!!${NOTICE}`)), "signed out with nothing kept here: nothing is said", { none, text: await N.ev(`${NOTICE}?.innerText`) });
   // (Remember stays where it is as this browser's notes come: a click on it doesn't land beside it)
-  who = "acct-1"; await N.go("&home"); await sleep(1500); await note();
+  who = "acct-1"; await N.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await N.go("&home"); await sleep(1500); await note(true, "Always run the integration tests before merging changes to the reporting module");
   await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`);
   await note(false); await seen(N, `document.querySelector('${W("replaces new")}')?.options.length > 1`, 8000);
   const AT = `Math.round(document.querySelector('${W("keep new")}').getBoundingClientRect().y)`, y1 = await N.ev(AT);
   // (of this kind there's none to be put in the place of, as while they aren't read yet)
   await N.ev(`(() => { const e = document.querySelector('${W("kind new")}'); e.value = "fact"; e.dispatchEvent(new Event("change")); return true; })()`); await sleep(300);
   const y2 = await N.ev(AT), l2 = await N.ev(`document.querySelector('${W("replaces new")}')?.options.length`);
-  ok(y1 === y2 && l2 === 1, "Remember stays where it is, with notes that it could replace or none (they are read a moment after the window opens)", { y1, y2, l2 });
+  ok(y1 === y2 && l2 === 1, "Remember stays where it is, with notes that it could replace, a long one too, or none (they are read a moment after the window opens)", { y1, y2, l2 });
   await N.ev(`(${MEM}.close(), sessionStorage.removeItem("sb-host-note-drafts-v1"), true)`);
   // (nobody's any more: the page isn't loaded again, opens the copy for whoever is here, and has nothing to ask the site)
   await N.go("&home"); await R.go("&home"); who = "acct-1"; await P.go("&home");

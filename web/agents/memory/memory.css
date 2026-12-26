@@ -27,6 +27,8 @@
 .win .mem-field :is(input, textarea) { width: 100%; }
 .win .mem-field textarea { resize: vertical; }
 .win .mem-picks { display: flex; flex-wrap: wrap; gap: 0 14px; }
+/* (as wide whatever it lists: the notes come a moment after the window opens, and Remember stays where it is) */
+.win .mem-picks select[data-key="replaces new"] { width: 22em; text-overflow: ellipsis; }
 .win .mem-log { border-top: 1px solid var(--line); padding: 10px 0; }
 .win .mem-log:first-child { border-top: 0; }
 .win .mem-log > div:first-child { display: flex; align-items: baseline; gap: 10px; }

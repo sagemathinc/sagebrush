@@ -68,7 +68,7 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
   const who = account ? await accountHash(account) : "";
   const all = turns(), cur = all.at(-1), now = Date.now();
   readHere = who;
-  if (cur && lastRead(now) > asked) return;
+  if (cur && olderThanKnown(asked)) return;
   if (!cur || cur.who !== who || signedInHere() !== who) {
     if (cur && cur.to === null) cur.to = Math.max(now, cur.read);
     all.push({ who, read: now, from: Math.min(now, unread()?.first ?? now), to: null });
@@ -76,6 +76,8 @@ export async function setSignedInHere(account: string | null, asked = Date.now()
     put(SIGNED_IN_KEY, who);
     if (typeof dispatchEvent === "function") dispatchEvent(new Event(SIGNED_IN_EVENT));
   }
+  // (the same one's, read before the clock was set back: read now)
+  else if (cur.read > now) { cur.read = now; cur.from = Math.min(cur.from, now); put(TURNS_KEY, JSON.stringify(all)); }
   if (asked > lastAsked(now)) put(ASKED_KEY, String(asked));
   answered(asked);
 }

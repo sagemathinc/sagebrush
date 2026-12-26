@@ -22,7 +22,7 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
     void m.ready.then((a) => {
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id, a.email);
-      if (a.state !== "none") return;
+      if (a.state !== "none" || now !== m) return;
       let t: ReturnType<typeof setTimeout> | null = null;
       const again = () => { if (t) clearTimeout(t); removeEventListener("online", again); m.destroy(); read(); };
       addEventListener("online", again);
