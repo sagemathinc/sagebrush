@@ -4,6 +4,7 @@
 // the page; a chat answered by it; what more it may do, a switch at a time, by the person's own click and with the
 // host's warning; one removed; a strict host; an older one; one that isn't connected yet; one forgotten while the picker is open.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-models.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

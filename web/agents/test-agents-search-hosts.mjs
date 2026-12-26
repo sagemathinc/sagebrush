@@ -5,6 +5,7 @@
 // too old, failing or gone says that its chats weren't searched, the others' results shown meanwhile; an answer to words
 // typed before is dropped, and a host is asked one search at a time; a host forgotten leaves nothing in the results.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-search-hosts.mjs
+import "../own-home.mjs";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
