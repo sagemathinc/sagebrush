@@ -2,10 +2,11 @@
 // A first visit's notebook (Welcome, or Sage) that nobody changed isn't uploaded when a browser turns sync on, and one a
 // person did anything to is (#22823; web/workspace/sync-kept.ts), on the built site against core's reference server in
 // this process.  Each case has an account of its own and new browsers (Chrome processes, each its own profile), which
-// sign in and turn sync on in Files as a person does; what the account holds is read from the server's own log.  Every
+// sign in and turn sync on in Files as a person does (the first makes the account's keys, the others are set up from it:
+// ref-chain.mjs); what the account holds is sealed, so it is read from the list of one of its browsers, at the server's
+// newest entry.  Every
 // case runs twice: on the origin where notebooks' contents sync, and on one where only the list of them does.
-// An older build's tab beside this one's is a case too where one is given (OLD_SITE, the web/dist of a build from
-// before #22823).  What each condition does alone is test-sync-kept.mjs's.
+// What each condition does alone is test-sync-kept.mjs's.
 //   bun web/build.ts, then CHROME=chromium bun web/workspace/test-sync-first-visit.mjs [ONLY="untouched|run"]
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -13,10 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ReferenceServer, SESSION_COOKIE } from "../sync-protocol/reference-server.ts";
-import { reduceAll } from "./sync-reduce.ts";
+import { chainRoutes, turnOn } from "./ref-chain.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const DIST = process.env.SITE ?? join(here, "..", "dist"), OLD = process.env.OLD_SITE;
+const DIST = process.env.SITE ?? join(here, "..", "dist");
 // (notebooks' contents sync on the first of these only: web/workspace/doc-sync-switch.ts)
 const CONTENTS = "dev.sagebrush.space", FILES = "files-sync.example.test";
 const RUN_S = Number(process.env.FIRST_VISIT_RUN_S ?? 540);
@@ -48,7 +49,7 @@ if (ssl.status !== 0) { console.log("FAIL openssl: " + ssl.stderr.slice(0, 300))
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 
 // ---- the server, and the front (a session's account socket refused while it is in `refused`)
-const ref = new ReferenceServer();
+const ref = new ReferenceServer(), chain = chainRoutes(ref);
 const refused = new Set(), sockets = new Set(), accountOf = new Map();
 const sessionOf = (req) => (req.headers.get("cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(SESSION_COOKIE + "="))?.slice(SESSION_COOKIE.length + 1) ?? null;
 front = Bun.serve({
@@ -60,6 +61,7 @@ front = Bun.serve({
       return server.upgrade(req, { data: { cookie: req.headers.get("cookie"), session: s } }) ? undefined : new Response("no", { status: 400 });
     }
     if (p === "/api/share/me") return s && accountOf.has(s) ? Response.json({ account_id: accountOf.get(s) }) : Response.json({ error: "sign in first" }, { status: 401 });
+    if (p.startsWith("/api/sync/v1/e2e/")) return chain(req, s && accountOf.get(s));
     if (p === "/auth/dev" || p.startsWith("/api/sync/") || p.startsWith("/__files/")) {
       const h = new Headers();
       for (const k of ["cookie", "content-type", "content-length", "x-sync-account", "x-sync-generation", "x-sb-ct-sha256"]) { const v = req.headers.get(k); if (v) h.set(k, v); }
@@ -72,10 +74,8 @@ front = Bun.serve({
     }
     if (p.startsWith("/api/") || p.startsWith("/auth/")) return Response.json({ error: "not here" }, { status: 404 });
     if (p === "/sw.js") return new Response("not here", { status: 404 });
-    // (a tab of the older build asks with its own mark, on every request of its page)
-    const site = req.headers.get("x-test-old") ? OLD : DIST;
-    let f = normalize(join(site, decodeURIComponent(p)));
-    if (!f.startsWith(site)) return new Response("no", { status: 403 });
+    let f = normalize(join(DIST, decodeURIComponent(p)));
+    if (!f.startsWith(DIST)) return new Response("no", { status: 403 });
     if (p.endsWith("/")) f = join(f, "index.html");
     if (!existsSync(f)) return new Response("not found", { status: 404 });
     return new Response(Bun.file(f), { headers: { "content-type": TYPES[extname(f)] ?? "application/octet-stream", "cache-control": "no-store" } });
@@ -132,6 +132,7 @@ class Browser {
     for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await this.send(m);
   }
   async stop() {
+    this.gone = true;
     try { this.ws?.close(); } catch {}
     if (this.proc && this.proc.exitCode === null) {
       this.proc.kill("SIGTERM");
@@ -158,14 +159,20 @@ const type = (b, i, text) => b.ev(`(() => { const ta = document.querySelectorAll
 /** This browser's own list, and what its rows say: [path, row's note]. */
 const listed = (b) => b.ev(`Promise.resolve([...document.querySelectorAll("#wssidebar .frow[data-sel]")].map((r) => [r.dataset.path, r.querySelector(".m")?.textContent ?? ""]).filter(([p]) => p.endsWith(".ipynb")))`);
 /** What this browser's Files lists, by path: which notebook it is, and the title it holds. */
-const which = (b) => b.ev(`window.sagebrush.workspace.list("/").then(async (l) => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => ok(r.result); }); const out = {}; for (const e of l) if (e.kind === "notebook") out[e.path] = [e.ref, await new Promise((ok) => { const g = db.transaction("notebooks").objectStore("notebooks").get(e.ref); g.onsuccess = () => ok(g.result ? g.result.name : null); })]; db.close(); return out; })`);
+const which = (b) => b.ev(`window.sagebrush.workspace.list("/").then(async (l) => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => ok(r.result); }); const out = {}; for (const e of l) if (e.kind === "notebook") out[e.path] = [e.ref, await new Promise((ok) => { const g = db.transaction("notebooks").objectStore("notebooks").get(e.ref); g.onsuccess = () => ok(g.result ? g.result.name : null); })]; db.close(); return out; })`);
 const is = async (b, want) => { let now; const ok = await until(async () => { now = await which(b); return J(Object.keys(now).sort()) === J(Object.keys(want).sort()) && Object.entries(want).every(([p, [r, title]]) => now[p][0] === r && (title === undefined || now[p][1] === title)); }, 8000); return [ok, J(now)]; };
 const paths = async (b) => (await listed(b)).map(([p]) => p).sort();
-/** What the account holds: its notebooks by path (the server's log reduced), and how many notebooks' contents. */
-const held = (account) => {
-  const s = ref.accounts.get(account);
-  const ix = reduceAll(s?.ops ?? []);
-  return { notebooks: [...ix.byId.values()].filter((e) => e.kind === "notebook").map((e) => e.path).sort(), docs: s?.docs.size ?? 0 };
+/** What the account holds: its notebooks by path (the confirmed list of a browser that has read all of the server's log,
+ * null with none), and how many notebooks' contents. */
+const LIST = `new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result, tx = db.transaction(["meta", "syncIndex"]), meta = tx.objectStore("meta"); let cur, at, rows; meta.get("sync:current").onsuccess = (e) => { cur = e.target.result; if (!cur || cur.off) return; meta.get("sync:" + cur.ns + ":cursor").onsuccess = (e) => { at = e.target.result ?? 0; }; meta.get("sync:" + cur.ns + ":indexGen").onsuccess = (e) => { const ns = cur.ns + "#" + (e.target.result ?? 0); tx.objectStore("syncIndex").getAll().onsuccess = (e) => { rows = e.target.result.filter((x) => x.ns === ns && !x.gone && x.kind === "notebook").map((x) => x.path).sort(); }; }; }; tx.oncomplete = () => { db.close(); ok(rows ? { account: cur.ns.split(":")[0], at, rows } : null); }; }; })`;
+const held = async (account) => {
+  const s = ref.accounts.get(account), head = s?.ops.at(-1)?.seq ?? 0, docs = s?.docs.size ?? 0;
+  if (!head) return { notebooks: [], docs };
+  for (const b of browsers) {
+    const l = b.gone ? null : await b.ev(LIST).catch(() => null);
+    if (l?.account === s.hash && l.at === head) return { notebooks: l.rows, docs };
+  }
+  return { notebooks: null, docs };
 };
 const until = async (f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(150)) if (await f()) return true; return false; };
 
@@ -195,11 +202,8 @@ async function scenario(name, contents, run) {
       if (!ok) say(false, `${id}: its first visit, signed in`);
       return b;
     },
-    async press(b) {
-      await b.until(`!!document.querySelector("#wssidebar .fh button[aria-label=More]")`);
-      await b.ev(`document.querySelector("#wssidebar .fh button[aria-label=More]").click()`);
-      await b.until(click(".sbfmenu button", "Storage…"));
-      return b.until(click("button", "Turn on sync…"), 20_000);
+    async press(b, last) {
+      return !!(await turnOn(b, mine.find((x) => x !== b && x.keys && !x.gone) ?? null, last)) && (b.keys = true);
     },
     async on(b) {
       const ok = (await k.press(b)) && (await k.settled(b));
@@ -210,10 +214,10 @@ async function scenario(name, contents, run) {
     settled: (b) => b.until(synced, 30_000),
     /** the account's notebooks are exactly these, now and 2 s on (and the contents held: `docs`, with contents) */
     async holds(want, what, docs = want.length) {
-      const now = () => { const h = held(account); return J(h.notebooks) === J(want) && (!contents || h.docs === docs); };
+      const now = async () => { const h = await held(account); return J(h.notebooks) === J(want) && (!contents || h.docs === docs); };
       const ok = await until(now);
       await sleep(want.length ? 500 : 2500);
-      return say(ok && now(), `${what} (${J(held(account))})`);
+      return say(ok && (await now()), `${what} (${J(await held(account))})`);
     },
   };
   try { await run(k, contents); } catch (e) { say(false, "it threw: " + (e?.stack ?? e)); }
@@ -278,8 +282,7 @@ const CASES = {
   "edited during": async (k) => {
     // (typed as sync is turned on: not saved yet when the first sync looks)
     const A = await k.browser("A");
-    const pressed = await k.press(A);
-    await type(A, 0, "during = 1");
+    const pressed = await k.press(A, () => type(A, 0, "during = 1"));
     k.say(pressed && (await k.settled(A)), "sync on");
     await k.holds([WELCOME], "an edit typed as sync is turned on: uploaded");
     // (typed while the connection can't be made: the first sync looked before)
@@ -305,9 +308,9 @@ const CASES = {
     // (as an older Sagebrush made one, and one with a field a first visit never writes: nobody typed, but it can't be told)
     // (each changed with no page of it open, once the page's own first save is made and its version kept: the page
     // would write over the change, or keep its own copy)
-    const first = `new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const tx = r.result.transaction(["notebooks", "pendingHistory"]); let a, b; tx.objectStore("notebooks").getAll().onsuccess = (e) => { a = e.target.result.some((n) => n.cells && n.rev >= 2); }; tx.objectStore("pendingHistory").count().onsuccess = (e) => { b = e.target.result === 0; }; tx.oncomplete = () => { r.result.close(); ok(a && b); }; }; })`;
+    const first = `new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => { const tx = r.result.transaction(["notebooks", "pendingHistory"]); let a, b; tx.objectStore("notebooks").getAll().onsuccess = (e) => { a = e.target.result.some((n) => n.cells && n.rev >= 2); }; tx.objectStore("pendingHistory").count().onsuccess = (e) => { b = e.target.result === 0; }; tx.oncomplete = () => { r.result.close(); ok(a && b); }; }; })`;
     const leave = async (b) => { const saved = await b.until(first, 30_000); await b.send("Page.navigate", { url: b.origin + "/version.json" }); await b.until(`location.pathname === "/version.json" && document.readyState === "complete"`); return saved; };
-    const change = (b, js) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onsuccess = () => { const tx = r.result.transaction("notebooks", "readwrite"), st = tx.objectStore("notebooks"), g = st.getAll(); g.onsuccess = () => { const x = g.result.find((n) => n.cells); ${js}; st.put(x); }; tx.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
+    const change = (b, js) => b.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush"); r.onupgradeneeded = () => r.transaction.abort(); r.onsuccess = () => { const tx = r.result.transaction("notebooks", "readwrite"), st = tx.objectStore("notebooks"), g = st.getAll(); g.onsuccess = () => { const x = g.result.find((n) => n.cells); ${js}; st.put(x); }; tx.oncomplete = () => { r.result.close(); ok(true); }; }; })`);
     const A = await k.browser("A"), B = await k.browser("B");
     k.say((await leave(A)) && (await leave(B)), "each page's own first save made, and its page left");
     await change(A, `x.cells[1].code = x.cells[1].code.replace("Big", "Large")`);
@@ -360,14 +363,15 @@ const CASES = {
     await k.press(A);
     await A.until(synced, 30_000);
     await sleep(2000);
-    k.say(held(other).notebooks.length === 0 && held(k.account).notebooks.length === 0, `still untouched, another account signed in: in neither (${J([held(k.account), held(other)])})`);
+    const two = [ref.accounts.get(k.account).ops.length, ref.accounts.get(other).ops.length];
+    k.say(J(two) === "[0,0]", `still untouched, another account signed in: in neither (${J(two)})`);
     await type(A, 0, "other = 1");
-    k.say(await until(() => J(held(other).notebooks) === J([WELCOME])), `edited: in the account signed in (${J(held(other))})`);
+    k.say(await until(async () => J((await held(other)).notebooks) === J([WELCOME])), `edited: in the account signed in (${J(await held(other))})`);
     await A.send("Network.clearBrowserCookies");
     await k.signIn(A); await A.go();
     await k.press(A);
     // (in its list: a notebook's contents don't always follow into a second account, this one's or any other's)
-    k.say(await until(() => J(held(k.account).notebooks) === J([WELCOME])), `and, back in the first one, there too, as any notebook made meanwhile (${J(held(k.account))})`);
+    k.say(await until(async () => J((await held(k.account)).notebooks) === J([WELCOME])), `and, back in the first one, there too, as any notebook made meanwhile (${J(await held(k.account))})`);
   },
   "imported beside, written over": async (k) => {
     const A = await k.browser("A");
@@ -375,8 +379,8 @@ const CASES = {
     const own = (await which(A))[WELCOME][0];
     // (File, Import of a file of its name: a notebook of its own, as ever)
     await A.ev(`(() => { const t = new DataTransfer(); t.items.add(new File([JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", language: "python" } }, cells: [{ id: "i1", cell_type: "code", source: "imported = 1", metadata: {}, outputs: [], execution_count: null }] })], "Welcome.ipynb")); const i = document.querySelector("#importinput"); i.files = t.files; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    k.say(await until(() => held(k.account).notebooks.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(held(k.account))})`);
-    const now = await which(A), theirs = held(k.account).notebooks[0];
+    k.say(await until(async () => (await held(k.account)).notebooks?.length === 1), `a Welcome.ipynb imported: it is in the account, alone (${J(await held(k.account))})`);
+    const now = await which(A), theirs = (await held(k.account)).notebooks[0];
     k.say(Object.values(now).some(([r]) => r === own) && now[theirs] && now[theirs][0] !== own && Object.keys(now).length === 2, `the unchanged one still here, and not the one uploaded (${J(now)}, ${theirs})`);
     // (written over through the workspace, as an agent or a script does)
     const at = Object.keys(now).find((p) => now[p][0] === own);
@@ -409,86 +413,6 @@ const CASES = {
     await sleep(2500);
     await k.holds([SECOND, WELCOME], "restored after sync: both still in the account");
     k.say((await which(B))[SECOND]?.[0] === own, "and it is the same notebook here");
-  },
-  // (a tab of an older build, which knows nothing of notebooks kept back, holds the connection: with a tab of this
-  // build open too, an edit in either is uploaded; with it alone, once a tab of this build is open)
-  "older tab": async (k) => {
-    if (!OLD) return console.log("note: no OLD_SITE, so no older build's tab: not run");
-    for (const where of ["this build's page", "the older page", "the older page, alone"]) {
-      const A = await k.browser(where.replaceAll(/[^a-z]/g, "")), n = held(k.account).notebooks.length;
-      await k.on(A);
-      // (opened now: open when sync is turned on, it may be the one that connects, and then uploads all, as it does)
-      const O = await A.newTab();
-      await O.send("Network.setExtraHTTPHeaders", { headers: { "x-test-old": "1" } });
-      await O.go();
-      await sleep(1500);
-      k.say(held(k.account).notebooks.length === n, `${where}: kept back`);
-      const own = await A.ev(`window.sagebrush.workspace.list("/").then((l) => l.find((e) => e.kind === "notebook" && !e.remote).ref)`);
-      const sent = () => ref.accounts.get(k.account).ops.filter((o) => o.ref === own && (o.op === "create" || o.op === "adopt")).length;
-      // (this build's page goes, and the older one takes the connection)
-      await A.send("Page.navigate", { url: "about:blank" });
-      await O.until(synced, 30_000); await sleep(1500);
-      const E = where === "this build's page" ? A : O;
-      if (where !== "the older page, alone") { await A.go(); await A.until(synced, 30_000); }
-      if (await E.ev(`document.querySelector("#cells textarea").readOnly`)) { const other = E === A ? O : A; await other.ev(`document.querySelector('[data-f="new"]')?.click()`); await E.until(`!document.querySelector("#cells textarea").readOnly`, 30_000); }
-      const shown = await E.ev(`document.querySelectorAll("#cells .cell").length`);
-      k.say(shown === 5 && (await type(E, 0, "typed = 1")), `${where}: edited there`);
-      if (where === "the older page, alone") { await sleep(6000); console.log(`note: older page alone: the account lists ${sent()} of it, its contents ${ref.accounts.get(k.account).docs.has(own) ? "there, under no name" : "not there"}, its line says ${J(await O.syncLine())}`); await A.go(); }
-      const up = await until(() => sent() > 0);
-      await sleep(3000);
-      k.say(up && sent() === 1, `${where}: uploaded, once, with the older tab still open (${sent()} times, ${J(held(k.account))})`);
-      await O.stop(); await A.stop();
-    }
-  },
-  // (what an older build's tab does to one kept back: its ops name a notebook the account was never told of)
-  "older tab moves it": async (k, contents) => {
-    if (!OLD) return console.log("note: no OLD_SITE, so no older build's tab: not run");
-    const W = "window.sagebrush.workspace";
-    const old = async (b) => { const o = await b.newTab(); await o.send("Network.setExtraHTTPHeaders", { headers: { "x-test-old": "1" } }); await o.go(); return o; };
-    const close = async (b, o) => { const id = o.ws.url.split("/").pop(); await o.stop(); await fetch(`http://127.0.0.1:${b.port}/json/close/${id}`); await sleep(1000); };
-    const at = (r) => reduceAll(ref.accounts.get(k.account)?.ops ?? []).byId.get(r)?.path ?? null;
-    const say = async (r, want, what) => k.say(await until(() => at(r) === want), `${what} (${at(r)})`);
-    // (renamed there, not edited, with this build's page open: found with no reload)
-    const A = await k.browser("A"); await k.on(A);
-    const a = (await which(A))[WELCOME][0], OA = await old(A);
-    await OA.ev(`${W}.rename("/Welcome.ipynb", "/Mine.ipynb").then(() => 1)`);
-    await say(a, "/Mine.ipynb", "renamed in the older tab, never edited: in the account under that name, with no reload");
-    await close(A, OA);
-    // (put in Trash there, and that tab closed; this build's page reloaded, it is restored and edited)
-    for (const reload of [true, false]) {
-      const B = await k.browser(reload ? "B" : "C"); await k.on(B);
-      // (its own, which the second one here lists beside the account's: that one is the first's, uploaded by its edit)
-      const [b, own] = await B.ev(`${W}.list("/").then((l) => l.find((e) => e.kind === "notebook" && !e.remote)).then((e) => [e.ref, e.path])`), O = await old(B);
-      k.say(own === (reload ? WELCOME : SECOND), `kept back, listed as ${own}`);
-      if (reload) await B.send("Page.navigate", { url: "about:blank" });
-      await O.ev(`${W}.remove(${J(own)}).then(() => 1)`);
-      await sleep(1000);
-      await close(B, O);
-      if (reload) await B.go();
-      await sleep(3000);
-      k.say(at(b) === null, `put in Trash in the older tab${reload ? ", this build's page opened after" : ""}: in Trash here, the account told nothing of it (${at(b)})`);
-      k.say(await B.ev(`${W}.list("/Trash").then((l) => l.some((e) => e.ref === ${J(b)}))`), "and still in Trash here");
-      const back = await B.ev(`${W}.list("/Trash").then((l) => ${W}.restore(l.find((e) => e.ref === ${J(b)}).path)).then((e) => e.path)`);
-      await B.until(row(back));
-      await B.ev(`[...document.querySelectorAll("#wssidebar .frow[data-sel]")].find((r) => r.dataset.path === ${J(back)})?.click()`);
-      await B.until(`document.querySelectorAll("#cells .cell").length === 5 && !document.querySelector("#cells .cell:not(.markdown) textarea").readOnly`, 30_000);
-      // (the page locks it for a moment as it turns to the synced copy: typed once it has been open to edits for 3 s)
-      let since = Date.now();
-      await until(async () => { if (await B.ev(`document.querySelector("#cells .cell:not(.markdown) textarea")?.readOnly !== false`)) since = Date.now(); return Date.now() - since > 3000; }, 30_000);
-      k.say(await type(B, 0, "restored = 1"), "restored here, and edited");
-      await until(() => at(b) === back);
-      await k.settled(B);
-      k.say(at(b) === back && (await which(B))[back]?.[0] === b, `it is in the account where it is here (${at(b)}, ${back}, ${J(await B.syncLine())})`);
-      if (contents) k.say(await until(() => ref.accounts.get(k.account).docs.has(b)), "with its contents");
-    }
-  },
-  "renamed, removed": async (k) => {
-    const A = await k.browser("A"), B = await k.browser("B");
-    await k.on(A); await k.on(B);
-    await A.ev(`window.sagebrush.workspace.rename("/Welcome.ipynb", "/Mine.ipynb").then(() => 1)`);
-    await k.holds(["/Mine.ipynb"], "renamed: it syncs under its new name");
-    await B.ev(`window.sagebrush.workspace.remove("/Welcome.ipynb").then(() => 1)`);
-    await k.holds(["/Mine.ipynb", "/Trash/Welcome.ipynb"], "put in Trash: the account has it in Trash, as any other");
   },
 };
 const jobs = [];

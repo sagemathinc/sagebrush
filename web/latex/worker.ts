@@ -18,6 +18,8 @@ import {
   declaresFigures,
   declaresFrontmatter,
   declaresGeometry,
+  declaresLists,
+  declaresInternals,
   declaresMath,
   declaresNatbib,
   declaresTables,
@@ -34,6 +36,8 @@ import {
   installFrontmatter,
   installGeometry,
   installJournals,
+  installLists,
+  installInternals,
   installDocNames,
   installMathfix,
   installNatbib,
@@ -76,6 +80,9 @@ const loadJournals = once(() => import(/* @vite-ignore */ new URL("sagebrush-lat
 const loadDocNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-docnames.js", self.location.href).href).then(installDocNames));
 // (natbib's citations, engine/natbib.mjs: the same, when the text loads natbib or a render says so (needNatbib))
 const loadNatbib = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-natbib.js", self.location.href).href).then(installNatbib));
+// (enumitem's and enumerate's lists and calc's expressions, engine/lists.mjs: the same)
+const loadLists = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-lists.js", self.location.href).href).then(installLists));
+const loadInternals = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-internals.js", self.location.href).href).then(installInternals));
 // (cleveref's and \nameref's texts, engine/refnames.mjs, and how code items are shown, engine/sageshow.mjs: the same)
 const loadRefNames = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-refnames.js", self.location.href).href).then(installRefNames));
 const loadSageShow = once(() => import(/* @vite-ignore */ new URL("sagebrush-latex-sageshow.js", self.location.href).href).then(installSageShow));
@@ -109,6 +116,8 @@ self.onmessage = async (e: MessageEvent) => {
       declaresFigures(t0) && loadFigures().catch(() => {}),
       declaresFrontmatter(t0) && loadFrontmatter().catch(() => {}),
       declaresGeometry(t0) && loadGeometry().catch(() => {}),
+      declaresLists(t0) && loadLists().catch(() => {}),
+      declaresInternals(t0) && loadInternals().catch(() => {}),
       declaresMath(t0) && loadMath().catch(() => {}),
       declaresNatbib(t0) && loadNatbib().catch(() => {}),
       declaresTables(t0) && loadTables().catch(() => {}),
@@ -152,6 +161,8 @@ self.onmessage = async (e: MessageEvent) => {
       figures: loadFigures,
       geometry: loadGeometry,
       journals: loadJournals,
+      lists: loadLists,
+      internals: loadInternals,
       docnames: loadDocNames,
       math: loadMath,
       natbib: loadNatbib,

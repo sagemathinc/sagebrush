@@ -6213,6 +6213,7 @@ const docSyncReady = (async () => {
     begun: () => w.journalBegun(),
     reopen: reopenJournaled,
     setDocs: (docs) => owner.setDocs(docs),
+    stoppedOf: (id) => owner.stoppedOf(id),
     needReload: docSyncReload,
     warn: (...a) => console.warn(...a),
   })) === "on";
@@ -6707,8 +6708,11 @@ function wsSections() {
   if (TAURI) { wsSidebar.append(files); return fb; }
   const go = (q) => { saveNow(); void toBoard(`/agents/${q}`, "the agents page"); };
   ab.append(el("button", { className: "ws-new", type: "button", textContent: "＋ New chat", onclick: () => go("?new") }));
+  // (the Agents page's chats: the list its store keeps (agent-chat/thread-store.ts INDEX_KEY), which has the old key's
+  //  too; the old key itself for the old page, or where the new one hasn't been opened yet)
   let threads = [];
-  try { threads = JSON.parse(localStorage.getItem("sagebrush-agents-preview-v1") ?? "{}").threads ?? []; } catch {}
+  try { threads = JSON.parse((uiNextOn() && localStorage.getItem("sagebrush-agents-index-v1")) || localStorage.getItem("sagebrush-agents-preview-v1") || "{}").threads ?? []; } catch {}
+  if (!Array.isArray(threads)) threads = [];
   const list = el("div", { className: "ws-threads" });
   // (Pinned, then Recent, as the Agents page lists them)
   const ok = threads.filter((t) => t && typeof t.id === "string").reverse(), pins = ok.filter((t) => t.pinned === true), rest = ok.filter((t) => t.pinned !== true);

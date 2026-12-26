@@ -10,6 +10,7 @@ import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT, NP_F32, N
 import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
 import { asked, type Ctx, bail, bitsOf, box, typeOf, unbox, H, INTR } from "./rt";
+import { fast } from "./state";
 
 export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
 export function pythonIndex(args: Value[], ts: Ty[], slices: boolean[]): Resolution {
@@ -67,6 +68,12 @@ export function copied(value: any, t: Ty): Resolution {
   return t.rank === 1 ? { op: "copy", ty: t, imm: undefined } :
     { ty: t, imm: (_: Ctx, a: NDArray) => a.isC() ? H.copy(a) : Obj.callObj(value, [a]) };
 }
+// fastmath=True: these are faster in the browser, and mostly give the same float or the one beside it. (What they can't
+// answer, they answer with NaN or an infinity, so the boxed call follows as always.)
+const FAST: Record<string, Kernel> = { exp: Math.exp, log: Math.log, sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin,
+  acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan, sinh: Math.sinh, cosh: Math.cosh,
+  tanh: Math.tanh, log2: Math.log2, log10: Math.log10, log1p: Math.log1p, expm1: Math.expm1, cbrt: Math.cbrt };
+const FAST2: Record<string, Kernel> = { atan2: Math.atan2, pow: Math.pow };
 export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
   if (ts[0]?.k === "arr" && (kind === "np.sqrt" || kind === "np.abs") && ts.length === 1) return elementwise(kind.slice(3), ts);
   if (ts[0]?.k === "arr" && kind.startsWith("np.") && ["isnan", "isinf", "isfinite", ...Object.keys(UFUNCS)].includes(kind.slice(3)))
@@ -121,6 +128,8 @@ export function runtimeCall(kind: string, value: any, ts: Ty[]): Resolution {
     call.kernel = fn === "sqrt" ? (single ? x => Math.fround(Math.sqrt(x)) : Math.sqrt) : fn === "abs" ? Math.abs : single ? undefined : NS.unary(UFUNCS[fn]);
     call.normal = true;
   }
+  const quick = (ts.length === 1 ? FAST : ts.length === 2 ? FAST2 : {})[fn];
+  if (fast.on && quick && call.kernel && !single) call.kernel = quick;
   return { ty, imm: call };
 }
 

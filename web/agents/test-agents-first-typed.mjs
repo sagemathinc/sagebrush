@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -56,7 +57,7 @@ try {
   const type = (text) => send("Input.insertText", { text });
   const key = async (k, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: vk, modifiers }); };
   const click = async (sel) => { const p = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 }); };
-  await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
+  await send("Runtime.enable"); await send("Page.enable"); await plainBox(send); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/api/share/me*" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
 
@@ -150,6 +151,15 @@ try {
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("reviewtext"); }, wait: 900 });
     const now = await shown(), d = await drafts();
     ok("FT-new-click", now !== was && (await box()) === "reviewtext" && d[now] === "reviewtext" && !d[was], "New chat clicked in an empty chat, then typed: the words are the new chat's", { was, now, b: await box(), d });
+
+    // (a first visit's own chat, unused, is the new one: not a second beside it. It isn't stored before it's used, so its id
+    //  is another at each load)
+    await seed([], { "sb-ui": "next" });
+    await reload({ path: "/agents/?ui=next&chat&speed=20", wait: 900 });
+    await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("in the only one"); }, wait: 900 });
+    const only = await ev(`[...new Set([...document.querySelectorAll("#threads [data-thread]")].map((e) => e.dataset.thread))]`), kept = await drafts();
+    ok("FT-new-only", only.length === 1 && only[0] === (await shown()) && (await box()) === "in the only one" && kept[only[0]] === "in the only one", "…in a first visit's only chat: that is the new one, with the words", { only, at: await shown(), b: await box(), kept });
+    await seed(CHATS, { "sb-ui": "next" });
 
     await fresh();
     await reload({ meanwhile: async () => { await click("#new"); await sleep(60); await type("sent to a new one"); await key("Enter", 13, 8); } });
