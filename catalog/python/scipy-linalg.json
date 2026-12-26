@@ -132,7 +132,7 @@
       }
     ],
     "differs": [
-      "No LinAlgWarning for an ill-conditioned matrix.",
+      "LinAlgWarning for an ill-conditioned matrix gives the matrix's own place in a stack and, for a diagonal matrix, its reciprocal condition number; SciPy 1.18.1 miscounts the first and prints the second's inverse.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
@@ -151,7 +151,7 @@
     "kind": "function",
     "signature": "(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=True, assume_a=None, transposed=False)",
     "summary": "The solution x of the linear system a @ x = b, for a square matrix a.",
-    "doc": "b is a vector or a matrix whose columns are right-hand sides. `assume_a` ('sym', 'her', 'pos', 'diagonal', 'upper triangular', 'lower triangular', 'tridiagonal', 'banded') says which part of `a` is read; `transposed=True` solves `a.T @ x = b`. Raises LinAlgError for a singular matrix.",
+    "doc": "b is a vector or a matrix whose columns are right-hand sides. `assume_a` ('sym', 'her', 'pos', 'diagonal', 'upper triangular', 'lower triangular', 'tridiagonal', 'banded') says which part of `a` is read; `transposed=True` solves `a.T @ x = b`. Raises LinAlgError for a singular matrix. Warns with LinAlgWarning when the reciprocal condition number is below machine epsilon.",
     "examples": [
       {
         "code": "from scipy import linalg\nlinalg.solve([[3, 1], [1, 2]], [9, 8])",
@@ -164,7 +164,7 @@
     ],
     "differs": [
       "Banded systems use dense workspace.",
-      "No LinAlgWarning for an ill-conditioned matrix.",
+      "LinAlgWarning for an ill-conditioned matrix gives the matrix's own place in a stack and, for a diagonal matrix, its reciprocal condition number; SciPy 1.18.1 miscounts the first and prints the second's inverse.",
       "A 1 x 1 matrix divides a stack of right-hand sides too; SciPy 1.18.1 raises ValueError.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."

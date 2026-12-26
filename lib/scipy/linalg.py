@@ -153,16 +153,126 @@ def _adj(a):
     return np.swapaxes(a, -1, -2).conj()
 
 
-def _dense_solve(a, b):
-    if a.dtype.kind != "c" and b.dtype.kind != "c":
-        return np.linalg.solve(_work(a), _work(b))
+def _dense_solve(a, b, rconds=None):
+    """The solution of a @ x = b. rconds, a list, receives a's reciprocal
+    condition number in the 1-norm (each one's, for a stack): LAPACK's
+    estimate, nan for a matrix with an Inf or NaN."""
     if a.ndim > 2 or b.ndim > 2:
-        return _batch(_dense_solve, (a, 2), (b, min(b.ndim, 2)))
-    f, piv = _lu_packed(a)
-    factors = _back(f, _single(a)), piv
-    if (np.diag(factors[0]) == 0).any():
-        raise _singular()
-    return lu_solve(factors, b, check_finite=False)
+        return _batch(lambda m, x: _dense_solve(m, x, rconds), (a, 2), (b, min(b.ndim, 2)))
+    if b.ndim == 1:
+        return _dense_solve(a, b[:, None], rconds)[:, 0]
+    if a.dtype.kind != "c":
+        # (mldivide: a triangle by substitution, so a zero on its diagonal isn't hidden behind a rounding error)
+        import _nplinalg
+        m = np.ascontiguousarray(_work(a))
+        x = _work(b) if b.dtype.kind != "c" else np.concatenate([_work(b).real, _work(b).imag], axis=1)
+        x, code, _column, _structure, rc = _nplinalg.mldivide(m, np.ascontiguousarray(x))
+        if code == 2:
+            raise _singular()
+        if code == 3:
+            # (an Inf or NaN in a or b)
+            x = np.linalg.solve(m, _work(b))
+            rc = _math.nan
+            if rconds is not None and np.isfinite(m).all():
+                rc = _rcond_real(m)
+        elif b.dtype.kind == "c":
+            x = x[:, :b.shape[1]] + 1j * x[:, b.shape[1]:]
+        if rconds is not None:
+            rconds.append(rc)
+        return x
+    rc = _math.nan
+    lower = _triangle(a)
+    if lower is not None:
+        if (np.diag(a) == 0).any():
+            raise _singular()
+        t = _work(a)
+        x = _tri_solve(t, b.astype(np.complex128), lower)
+        if rconds is not None:
+            rc = _rcond(t, lambda y: _tri_solve(t, y, lower), lambda y: _tri_solve(_adj(t), y, not lower))
+    else:
+        f, piv = _lu_packed(a)
+        factors = _back(f, _single(a)), piv
+        if (np.diag(factors[0]) == 0).any():
+            raise _singular()
+        x = lu_solve(factors, b, check_finite=False)
+        if rconds is not None:
+            rc = _rcond(_work(a), lambda y: lu_solve((f, piv), y, check_finite=False),
+                        lambda y: lu_solve((f, piv), y, trans=2, check_finite=False))
+    if rconds is not None:
+        rconds.append(rc)
+    return x
+
+
+def _triangle(a):
+    """True for a lower triangular matrix (a diagonal one too), False for an upper one, None for any other"""
+    if not np.triu(a, 1).any():
+        return True
+    return None if np.tril(a, -1).any() else False
+
+
+def _norm1(a):
+    return float(np.abs(a).sum(axis=0).max())
+
+
+def _ratio(anorm, inverse_norm):
+    """1 / (anorm * inverse_norm), at most 1, without the product's overflow"""
+    if anorm != anorm or inverse_norm != inverse_norm:
+        return _math.nan
+    if not anorm or not inverse_norm or anorm == _math.inf:
+        return 0.0
+    small, large = sorted((anorm, inverse_norm))
+    return min(1.0, 1.0 / large / small)
+
+
+def _rcond(a, solve, solve_adjoint):
+    """The reciprocal condition number of a in the 1-norm, that of a's inverse
+    estimated from products with it (N. J. Higham, ACM TOMS 14, 1988,
+    Algorithm 674, as in LAPACK's dlacn2 and zlacn2)"""
+    n = len(a)
+    real = a.dtype.kind != "c"
+
+    def sign(x):
+        if real:
+            return np.where(x >= 0, 1.0, -1.0)
+        size = np.abs(x)
+        return np.where(size > 0, x / np.where(size > 0, size, 1.0), 1.0)
+    with np.errstate(all="ignore"):
+        x = solve(np.full((n, 1), 1.0 / n, dtype=a.dtype))
+        best = float(np.abs(x).sum())
+        if n > 1 and _math.isfinite(best):
+            xi, last = sign(x), -1
+            for _ in range(4):
+                z = np.abs(solve_adjoint(xi))
+                j = int(z.argmax())
+                if last >= 0 and z[last, 0] == z[j, 0]:
+                    break
+                e = np.zeros((n, 1), dtype=a.dtype)
+                e[j, 0] = 1.0
+                x = solve(e)
+                size, new = float(np.abs(x).sum()), sign(x)
+                same = real and (new == xi).all()
+                if size <= best or size != size:
+                    break
+                best, xi, last = size, new, j
+                if same:
+                    break
+            k = np.arange(n)
+            x = solve(((-1.0) ** k * (1.0 + k / (n - 1))).astype(a.dtype).reshape(n, 1))
+            best = max(best, 2.0 * float(np.abs(x).sum()) / (3.0 * n))
+        return _ratio(_norm1(a), best)
+
+
+def _rcond_real(a):
+    import _nplinalg
+    return _nplinalg.mldivide(a, np.zeros((len(a), 1)))[4]
+
+
+def _warn_ill_conditioned(rconds, single):
+    """SciPy's warning, for the matrices whose reciprocal condition number is below the precision's epsilon"""
+    eps = 2.0 ** -23 if single else 2.0 ** -52
+    bad = ["slice %d has rcond = %s" % (i, float(rc)) for i, rc in enumerate(rconds) if not rc >= eps]
+    if bad:
+        _warnings.warn("An ill-conditioned matrix detected: %s." % ",".join(bad), LinAlgWarning, stacklevel=3)
 
 
 # ---------------------------------------------------------------- eigenvalues
@@ -708,18 +818,30 @@ def inv(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False):
         raise ValueError("Expected square matrix, got a1.shape=%s" % (a.shape,))
     if assume_a is not None and (assume_a not in _STRUCTURES or assume_a in ("tridiagonal", "banded")):
         raise KeyError(assume_a)
-    if not all(a.shape[:-2]):
+    if not a.size:
         return np.empty(a.shape, dtype=_lapack_dtype(a))
     m = _structured(a, assume_a, lower)
     try:
-        r = _dense_solve(m, np.eye(m.shape[-1])) if m.dtype.kind == "c" else np.linalg.inv(_work(m))
+        r = _batch(_inverse, (m, 2))
     except LinAlgError:
         raise _singular() from None
+    # (the inverse is here, so its norm needs no estimate)
+    pairs = [(m, r)] if m.ndim == 2 else zip(m.reshape((-1,) + m.shape[-2:]), r.reshape((-1,) + r.shape[-2:]))
+    with np.errstate(all="ignore"):
+        rconds = [_ratio(_norm1(_work(x)), _norm1(y)) for x, y in pairs]
+    _warn_ill_conditioned(rconds, _single(a))
     if assume_a == "diagonal":
         # SciPy inverts only the diagonal in the input copy.
         r += np.triu(a, 1) + np.tril(a, -1)
     r = _back(r, _single(a))
     return _reuse(a, r, overwrite_a)
+
+
+def _inverse(m):
+    # (a triangle by substitution: its zeros stay zeros, and a zero on its diagonal isn't hidden)
+    if m.dtype.kind == "c" or not (m[0, 1:].any() and m[1:, 0].any()) and _triangle(m) is not None:
+        return _dense_solve(m, np.eye(len(m)))
+    return np.linalg.inv(_work(m))
 
 
 def _reuse(a, result, overwrite, allow_c=False):
@@ -775,7 +897,16 @@ def _structured(a, assume_a, lower):
 def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=True, assume_a=None,
           transposed=False):
     """The solution x of a @ x = b for the square matrix a (b a vector or a
-    matrix of right-hand sides); LinAlgError if a is singular."""
+    matrix of right-hand sides); LinAlgError if a is singular, LinAlgWarning
+    if it is nearly so (its reciprocal condition number below epsilon)."""
+    rconds = []
+    x = _solve(a, b, lower, overwrite_a, overwrite_b, check_finite, assume_a, transposed, rconds)
+    _warn_ill_conditioned(rconds, _single_pair(np.asarray(a), np.asarray(b)))
+    return x
+
+
+def _solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=True, assume_a=None,
+           transposed=False, rconds=None):
     a1 = _validated(a, check_finite)
     b1 = _validated(b, check_finite)
     a1 = a1.reshape((1,) * (2 - a1.ndim) + a1.shape) if a1.ndim < 2 else a1
@@ -816,6 +947,8 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
         kind = _STRUCTURES.get(assume_a)
         if kind is None and np.tril(a1, -1).any() and np.triu(a1, 1).any():
             kind = "pos" if np.array_equal(a1, _adj(a1)) else "gen"
+    if kind in ("gen", "pos"):
+        original = np.ascontiguousarray(_work(m))
     try:
         if kind == "gen":
             f, piv = _lu_packed(a1)
@@ -823,16 +956,24 @@ def solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite=
             if (np.diag(factors[0]) == 0).any():
                 raise _singular()
             x = lu_solve(factors, b2, trans=int(transposed), check_finite=False)
+            if original.dtype.kind == "c":
+                rc = _rcond(original, lambda y: lu_solve((f, piv), y, check_finite=False),
+                            lambda y: lu_solve((f, piv), y, trans=2, check_finite=False))
+            else:
+                rc = _rcond_real(original)
+            rconds.append(rc)
         elif kind == "pos":
             try:
                 factors = cho_factor(a1, lower, overwrite_a=True, check_finite=False)
             except LinAlgError:
                 # An automatically detected Hermitian matrix may be indefinite.
-                x = _dense_solve(m, b2)
+                x = _dense_solve(m, b2, rconds)
             else:
                 x = cho_solve(factors, b2, check_finite=False)
+                rconds.append(_rcond_real(original) if original.dtype.kind != "c" else
+                              _rcond(original, *[lambda y: cho_solve(factors, y, check_finite=False)] * 2))
         else:
-            x = _dense_solve(m, b2)
+            x = _dense_solve(m, b2, rconds)
         if b1.ndim < 2:
             x = x.reshape(x.shape[:-2] + (b1.size,))
     except LinAlgError:
@@ -895,7 +1036,8 @@ def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
                               _posdef_info(_work(a if lower else _adj(a)))) from None
         return cho_solve(f, b, overwrite_b=overwrite_b, check_finite=False)
     try:
-        return solve(a, b, overwrite_b=overwrite_b, check_finite=False)
+        # (without the warning: SciPy's banded solver doesn't look at the condition number)
+        return _solve(a, b, overwrite_b=overwrite_b, check_finite=False)
     except LinAlgError:
         raise LinAlgError("singular matrix") from None
 
@@ -983,7 +1125,8 @@ def det(a, overwrite_a=False, check_finite=True):
     for i in range(stack.shape[0]):
         d, _perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(stack[i]), False, False, False, True)
         if info == -1:
-            out.append(float(np.linalg.det(stack[i])))
+            # (an Inf or NaN)
+            out.append(_det_not_finite(stack[i]))
             continue
         r = 1.0
         for v in np.asarray(d).tolist():
@@ -991,6 +1134,25 @@ def det(a, overwrite_a=False, check_finite=True):
         # (a zero determinant is +0.0, as SciPy's, whatever the signs of the product)
         out.append(r * sign + 0.0)
     return np.array(out, dtype=np.float64).reshape(a.shape[:-2])[()]
+
+
+def _det_not_finite(a):
+    """The determinant of a real matrix with an Inf or NaN: elimination with no step skipped, so that they reach the
+    result as they do in LAPACK's"""
+    if np.isnan(a).any():
+        return _math.nan
+    a, r = a.copy(), 1.0
+    with np.errstate(all="ignore"):
+        for i in range(len(a)):
+            j = i + int(np.argmax(np.abs(a[i:, i])))
+            if i != j:
+                a[[i, j]] = a[[j, i]]
+                r = -r
+            r *= float(a[i, i])
+            if a[i, i] == 0:
+                return r + 0.0
+            a[i+1:, i+1:] -= np.outer(a[i+1:, i] / a[i, i], a[i, i+1:])
+    return r
 
 
 # ---------------------------------------------------------------- norm
