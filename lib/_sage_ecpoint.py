@@ -15,6 +15,18 @@ equation is y^2*z + a1*x*y*z + a3*y*z^2 = x^3 + a2*x^2*z + a4*x*z^2 + a6*z^3.
    have residue 0, then (x/y : 1 : 1/y) are coordinates of the same point that
    reduce to (0 : 1 : 0). In every other case the reduced point has z = 0 and
    x != 0, and by 1 it isn't on the curve.
+4. Let (x : y : z) be a point over the integers modulo n; no prime dividing n
+   divides all three coordinates. If p divides n, reduction modulo p is a ring
+   map to every field of characteristic p. It keeps the equation, the image
+   isn't (0, 0, 0), and scaling the point scales the image, so the image is a
+   point, for which 1 and 2 hold. z may be 0 with x != 0, or have no inverse.
+   If it has one, dividing by z before the map gives the same as after it.
+   If p doesn't divide n there is no ring map. Where z has no inverse there
+   are no affine coordinates either, and the representatives of the same point
+   lead to different points: modulo 21, (0 : 1 : 15) = (0 : 17 : 3), but
+   modulo 5 these are (0 : 1 : 0) and (0 : 4 : 1). So that is refused.
+   Which case it is, one coordinate c != 0 tells: the representatives of c
+   and -c add up to n, whose image is 0 exactly if p divides n.
 
 The error texts are those Sage prints wherever the kind of error is the same.
 """
@@ -37,6 +49,8 @@ def affine_point(args, field, on_curve, as_point, text):
     """
     if len(args) == 1:
         arg = args[0]
+        if isinstance(arg, int) and not arg:
+            return None
         if not isinstance(arg, (list, tuple)):
             return _from_one(arg, field, on_curve, as_point, text)
         args = arg
@@ -88,12 +102,20 @@ def _from_projective(coordinates, field, on_curve, text):
 
 def _from_one(arg, field, on_curve, as_point, text):
     """One argument that is no list or tuple: a point, or a zero."""
+    # Most zeros are seen here, before the longer question for a point.
+    if not hasattr(arg, "__len__") and not arg and arg == 0:
+        return None
     found = as_point(arg)
     if found is not None:
         same, (x, y, z) = found
         if not z:
-            return None
-        x, y = x / z, y / z
+            if not x:
+                return None
+            return _from_modular(x, y, z, field, on_curve, text)
+        try:
+            x, y = x / z, y / z
+        except ZeroDivisionError:
+            return _from_modular(x, y, z, field, on_curve, text)
         if same:
             return x, y
         try:
@@ -107,6 +129,15 @@ def _from_one(arg, field, on_curve, as_point, text):
     if not hasattr(arg, "__len__") and arg == 0:
         return None
     raise _wrong_number((arg,))
+
+
+def _from_modular(x, y, z, field, on_curve, text):
+    """Case 4 above: a point over the integers modulo n without affine coordinates."""
+    image = _from_projective((x, y, z), field, on_curve, text)
+    c = z if z else x
+    if field(c) + field(-c):
+        raise TypeError("the point can't be reduced to a point on %s" % text)
+    return image
 
 
 def _reduces_to_infinity(x, y, field):

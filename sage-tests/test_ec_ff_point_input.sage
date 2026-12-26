@@ -1,7 +1,7 @@
 # E(...) for an elliptic curve over a finite field: what is a point, what is refused (by the type of the error)
 def show(s, f):
     try:
-        P = f(); r = '%s over %s' % (P, P.curve().base_ring())
+        P = f(); r = '%s over %s' % (P, P.curve().base_ring()) if hasattr(P, 'curve') else str(P)
     except Exception as e:
         r = type(e).__name__
     print(s, '->', r)
@@ -100,6 +100,25 @@ for M in (GF(11), GF(121), ZZ, QQ, RR, Integers(49), Integers(7), QQ['t'], Numbe
     show('E(%s)' % M, lambda: E(M))
 for M in (GF(7), GF(49, 'b'), GF(7^2), GF(7^4), GF(11), ZZ, QQ, Integers(7), GF(7)['t'], QQ['t']):
     show('E2(%s)' % M, lambda: E2(M))
+print('-- zero vectors, and points of curves over Integers(n)')
+for v in ('vector(F, [0, 0, 0])', 'vector(K, [0, 0])', 'vector(RR, [0, 0, 0])', 'vector(RDF, [0, 0, 0])', 'vector(QQ, [0, 0, 0], sparse=True)', 'vector(F, [0, 0, 0], sparse=True)', '(QQ**3).zero()', 'vector(R, [0, 0])', 'vector(F, [0, 1, 0])', 'vector(QQ, [4, 1], sparse=True)'):
+    for C in (E, E2):
+        w = eval(v); show('E%s(%s)' % ('' if C is E else '2', v), lambda: C(w)); print(w in C)
+P15 = EllipticCurve(Integers(15), [1, 1])(0, 8, 3); P27 = EllipticCurve(Integers(27), [1, 1])(3, 1, 0); P9 = EllipticCurve(Integers(27), [1, 1])(0, 1, 0)
+for p in (3, 5, 7):
+    C = EllipticCurve(GF(p), [1, 1])
+    show('P15 over GF(%s)' % p, lambda: C(P15)); show('P27 over GF(%s)' % p, lambda: C(P27)); show('(0 : 1 : 0) over GF(%s)' % p, lambda: C(P9))
+show('tuple(P27) over GF(7)', lambda: EllipticCurve(GF(7), [1, 1])(tuple(P27)))
+print('-- rings: the field has no natural map into them')
+M = Integers(7); print(type(M) is type(GF(7)) or M.is_field())
+QT = QQ['t']; tt = QT.gen(); MT = M['t']; FT = F['t']
+rings = [M, M['t'], M['t']['s'], M['x,y'], PowerSeriesRing(M, 't'), LaurentSeriesRing(M, 't'), MT.quotient(MT.gen()**2 + 1, 'z'), Integers(35)['t'], Qp(7), Zp(7), Qq(49, names='z'), RIF, RealField(100), CC, QQbar, QT.quotient(tt**2 + 1, 'z'), QT.fraction_field(), LaurentSeriesRing(QQ, 't'), NumberField(tt**2 - 2, 'w').ring_of_integers()]
+for A in rings:
+    show('E(%s)' % A, lambda: E(A)); show('E2(%s)' % A, lambda: E2(A))
+for A in (PolynomialRing(GF(49, 'b'), 'x,y'), F['x,y'], F['t']['s'], FT.quotient(FT.gen()**2 + 1, 'z'), F['x,y'].fraction_field(), PowerSeriesRing(GF(49, 'b'), 't')):
+    show('E2(%s)' % A, lambda: E2(A))
+for A in (F**2, MatrixSpace(QQ, 2), SymmetricGroup(3)):
+    show('E(%s)' % A, lambda: E(A))
 print('-- where we differ')
 show('E2(T)', lambda: E2(T))
 show('EllipticCurve(GF(7), [1, 4])(T)', lambda: EllipticCurve(GF(7), [1, 4])(T))
@@ -112,3 +131,7 @@ show('E(infinity)', lambda: E(infinity))
 show("E(GF(49, 'b'))", lambda: E(GF(49, 'b')))
 show("E(GF(7)['t'])", lambda: E(GF(7)['t']))
 show("E2(K['t'])", lambda: E2(K['t']))
+show('E(x=0)', lambda: E(x=0))
+show("E(F['t'].quotient(t^2 + 1))", lambda: E(FT.quotient(FT.gen()**2 + 1, 'z')))
+show('(0 : 1 : 15) over Integers(21) to GF(5)', lambda: EllipticCurve(GF(5), [1, 1])(EllipticCurve(Integers(21), [1, 1])(0, 1, 15)))
+show('(0 : 17 : 3) over Integers(21) to GF(5)', lambda: EllipticCurve(GF(5), [1, 1])(EllipticCurve(Integers(21), [1, 1])(0, 17, 3)))

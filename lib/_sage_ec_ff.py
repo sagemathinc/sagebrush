@@ -1788,37 +1788,41 @@ def _point_data(t):
 
 
 def _one_argument(t):
-    """The single argument of E(...) for affine_point.  Our vectors are lists
-    and our polynomials have a length: a zero of any of these stands for
-    infinity like any other zero, and another vector is refused."""
-    names = [c.__name__ for c in type(t).__mro__]
-    if "Vector" in names:
-        if any(t):
+    """The single argument of E(...) for affine_point.  Vectors and polynomials
+    have a length: a zero of any of these stands for infinity like any other
+    zero, and another vector is refused (many of ours are lists)."""
+    if hasattr(t, "__len__") and hasattr(t, "is_zero"):
+        if t.is_zero():
+            return 0
+        if isinstance(t, (list, tuple)):
             raise TypeError("v (=(%r,)) must have 3 components" % (t,))
-        return 0
-    if hasattr(t, "__len__") and any(n in names for n in ("Polynomial", "MPolynomial", "Polynomial_nf")) and t == 0:
-        return 0
     return t
 
 
 def _is_ring(t):
-    from _sage_poly import QQ, ZZ
-    from _sage_modular import _is_RR
-    return (t is QQ or t is ZZ or isinstance(t, (_ff().IntegerModRing_, _ff().FiniteField_ext)) or _is_RR(t)
-            or hasattr(t, "has_coerce_map_from") and hasattr(t, "characteristic"))
+    """Whether t is a commutative ring (every one of ours but these two says
+    whether it is a field)."""
+    return hasattr(t, "is_field") or type(t).__name__ in ("Order", "QuotientRing_")
 
 
 def _natural_map(field, K):
-    """Whether the field has a natural map into the ring K.  1 has additive
-    order p in the field, so K must have characteristic p; then integers
-    modulo p map into K in one way.  A larger field needs a map we know, and
-    Sage 10.10 has none from GF(p) into Integers(p)."""
+    """Whether the field has a natural map into the ring K, decided at the ring
+    of constants under K's polynomials, series, fractions and quotients.
+    1 has additive order p in the field, so K must have characteristic p; then
+    the integers modulo p map into K in one way.  A larger field needs a map we
+    know, and Sage 10.10 has none from GF(p) into Integers(p)."""
+    ff = _ff()
+    while not isinstance(K, (ff.IntegerModRing_, ff.FiniteField_ext)):
+        base = getattr(K, "base_ring", None)
+        below = base() if base is not None else K
+        if below is K:
+            return False
+        K = below
     if int(K.characteristic()) != int(field.characteristic()):
         return False
-    if isinstance(field, _ff().IntegerModRing_):
-        return not (getattr(field, "_prime", False) and isinstance(K, _ff().IntegerModRing_) and not getattr(K, "_prime", False))
-    f = getattr(K, "has_coerce_map_from", None)
-    return f is not None and bool(f(field))
+    if isinstance(field, ff.IntegerModRing_):
+        return K._is_gf or not field._is_gf if isinstance(K, ff.IntegerModRing_) else True
+    return isinstance(K, ff.FiniteField_ext) and bool(K.has_coerce_map_from(field))
 
 
 def _coerces(R, x):

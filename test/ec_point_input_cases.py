@@ -3,6 +3,7 @@ import os
 import sys
 from fractions import Fraction as Q
 from itertools import product
+from math import gcd
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 from _sage_ecpoint import affine_point, points_over
@@ -38,6 +39,10 @@ class GF:
                 c = c.c[0]
             else:
                 raise TypeError("no map between the fields")
+        if isinstance(c, Mod):  # by its representative; a larger field takes only its own p
+            if self.k > 1 and c.n % self.p:
+                raise TypeError("no map between the rings")
+            c = c.v
         if c is None:  # Sage's fields print 0 for None
             c = 0
         if isinstance(c, str) and c.lstrip("-").isdigit():
@@ -103,6 +108,50 @@ class El:
 
     def __rtruediv__(self, o):
         return self.f(o) / self
+
+
+class Integers:
+    """The integers modulo n."""
+
+    def __init__(self, n):
+        self.n, self.all = n, [Mod(n, v) for v in range(n)]
+
+    def __call__(self, c):
+        return c if isinstance(c, Mod) else Mod(self.n, c)
+
+
+class Mod:
+    def __init__(self, n, v):
+        self.n, self.v = n, v % n
+
+    def __bool__(self):
+        return self.v != 0
+
+    def __eq__(self, o):
+        return self.v == (o.v if isinstance(o, Mod) else o % self.n)
+
+    def __hash__(self):
+        return self.v
+
+    def __repr__(self):
+        return str(self.v)
+
+    def __add__(self, o):
+        return Mod(self.n, self.v + o.v)
+
+    def __sub__(self, o):
+        return Mod(self.n, self.v - o.v)
+
+    def __neg__(self):
+        return Mod(self.n, -self.v)
+
+    def __mul__(self, o):
+        return Mod(self.n, self.v * o.v)
+
+    def __truediv__(self, o):
+        if gcd(o.v, self.n) != 1:
+            raise ZeroDivisionError("no inverse")
+        return Mod(self.n, self.v * pow(o.v, -1, self.n))
 
 
 class Curve:
@@ -206,30 +255,30 @@ class Vec:
 
 
 for C, n in ((E, "GF(7)"), (E2, "GF(49)")):
-    # which arguments are the coordinates
+    # S1: which arguments are the coordinates
     for args in ((4, 1), ([4, 1],), ((4, 1),), (4, 1, 1), ([4, 1, 1],), ((4, 1, 1),)):
-        printed(C, "" + n, (4, 1), *args)
-    printed(C, "none " + n, I)
+        printed(C, "S1 " + n, (4, 1), *args)
+    printed(C, "S1 none " + n, I)
     for arg in ([], (), [0], [4], [4, 1, 1, 1], [0, 0, 0, 0], [[4, 1]], ((4, 1),), {4, 1},
                 {4: 1}, {}, range(4, 6), iter([4, 1]), "41", "4,1", "0", "", "abc"):
-        printed(C, "%r %s" % (arg, n), T, arg)
-    printed(C, "four " + n, T, 4, 1, 1, 1)
-    printed(C, "nested " + n, T, (4, 1), (1, 1))
-    # one argument that is no list, tuple or point
+        printed(C, "S1 %r %s" % (arg, n), T, arg)
+    printed(C, "S1 four " + n, T, 4, 1, 1, 1)
+    printed(C, "S1 nested " + n, T, (4, 1), (1, 1))
+    # S2: one argument that is no list, tuple or point
     for zero in (0, 0.0, False, Q(0), F7(0), F49(0), F49b(0), F5(0)):
-        printed(C, "%r %s" % (zero, n), None, zero)
+        printed(C, "S2 %r %s" % (zero, n), None, zero)
     for arg in (7, 1, 4, True, Q(1, 2), F7(4), F49(4)):
-        printed(C, "%r %s" % (arg, n), T, arg)
-    # conversion, and its errors going through
+        printed(C, "S2 %r %s" % (arg, n), T, arg)
+    # S3: conversion, and its errors going through
     for args in ((-3, 8), (11, -13), (Q(1, 2), 1), (F7(4), F7(1)), ("4", "1"), (F7(4), 1, 1)):
-        printed(C, "%r %s" % (args, n), (4, 1), *args)
+        printed(C, "S3 %r %s" % (args, n), (4, 1), *args)
     for args in ((Q(1, 7), 1), ((Q(1, 7), 1),), (Q(4, 7), Q(1, 7), Q(1, 7)), (4, Q(1, 7), 1)):
-        printed(C, "%r %s" % (args, n), Z, *args)
-    printed(C, "no map " + n, T, F9.gen, 1)
-    printed(C, "string " + n, T, "z", 1)
+        printed(C, "S3 %r %s" % (args, n), Z, *args)
+    printed(C, "S3 no map " + n, T, F9.gen, 1)
+    printed(C, "S3 string " + n, T, "z", 1)
     # S4, S5
-    printed(C, "" + n, (4, 6), 4, -1)
-    printed(C, "off " + n, T, 4, 2)
+    printed(C, "S4 " + n, (4, 6), 4, -1)
+    printed(C, "S4 off " + n, T, 4, 2)
     for t in ((1, 2, 2), (8, 2, 2), (12, 3, 3), (2, 4, 4), (Q(1, 2), 1, 8), (Q(4, 3), Q(1, 3), Q(1, 3))):
         printed(C, "S5b %r %s" % (t, n), (4, 1), t)
     for t in ((0, 1, 0), (0, 5, 0), (7, 1, 7)):
@@ -238,12 +287,12 @@ for C, n in ((E, "GF(7)"), (E2, "GF(49)")):
         printed(C, "S5c %r %s" % (t, n), T, t)
     for t in ((0, 0, 0), (7, 7, 7), (7, 0, 0)):
         printed(C, "S5a %r %s" % (t, n), V, t)
-printed(E, "not in GF(7)", V, F49.gen, 1)
+printed(E, "S3 not in GF(7)", V, F49.gen, 1)
 a = F49.gen
 printed(E2, "S5b by a", (4, 1), (F49(4) * a, a, a))
 printed(E2, "S5c by a", None, (0, a, 0))
 printed(E2, "S5c a:1:0", T, (a, 1, 0))
-printed(E0, "origin", (0, 0), [0, 0])
+printed(E0, "S4 origin", (0, 0), [0, 0])
 printed(E0, "S5b origin", (0, 0), (0, 0, 5))
 printed(E0, "S5a origin", V, (0, 0, 7))
 
@@ -256,7 +305,7 @@ check("long scaled by a", ask(L, (a * x, a * y, a)), (x, y))
 check("long negative", ask(L, x, El(F49, (1, 5))), (x, El(F49, (1, 5))))
 check("long off", ask(L, x, y + F49(1)), T)
 
-# points
+# S6: points
 P = Point(E, 4, 1, 1)
 printed(E, "S6a", (4, 1), P)
 printed(E, "S6a equal curve", (4, 1), Point(Curve(F7, 0, 0, 0, 1, 3), 4, 1, 1))
@@ -284,36 +333,39 @@ for C, n in ((E, "GF(7)"), (E2, "GF(49)")):
     printed(C, "S6c rational 2G " + n, (6, 6), Point(R, 6, -15, 1))
     printed(C, "S6c rational 5G " + n, (6, 6), Point(R, Q(179051, 80089), Q(91814227, 22665187), 1))
     printed(C, "S6c rational, bad reduction " + n, T, Point(R, 0, 7, 1))
-    # p in a denominator
+    # P1: p in a denominator
     k = Point(R, Q(11, 49), Q(617, 343), 1)
-    printed(C, "3G " + n, None, k)
-    printed(C, "typed " + n, Z, *k.xyz)
-    printed(C, "typed tuple " + n, Z, k.xyz)
-    printed(C, "typed pair " + n, Z, k.xyz[:2])
-    printed(C, "(1/7, 1/7) " + n, Z, Point(R, Q(1, 7), Q(1, 7), 1))
-    printed(C, "y = 0 " + n, Z, Point(R, Q(1, 7), 0, 1))
-    printed(C, "(1/7, 7) " + n, Z, Point(R, Q(1, 7), 7, 1))
-    printed(C, "" + n, T, P, 1)
-    printed(C, "twice " + n, T, P, P)
-    printed(C, "three " + n, T, P, 4, 1)
-    printed(C, "list " + n, T, [P])
-    printed(C, "zeros " + n, T, Vec(0, 0, 0))
-    printed(C, "" + n, T, Vec(4, 1))
+    printed(C, "P1 3G " + n, None, k)
+    printed(C, "P1 typed " + n, Z, *k.xyz)
+    printed(C, "P1 typed tuple " + n, Z, k.xyz)
+    printed(C, "P1 typed pair " + n, Z, k.xyz[:2])
+    printed(C, "P1 (1/7, 1/7) " + n, Z, Point(R, Q(1, 7), Q(1, 7), 1))
+    printed(C, "P1 y = 0 " + n, Z, Point(R, Q(1, 7), 0, 1))
+    printed(C, "P1 (1/7, 7) " + n, Z, Point(R, Q(1, 7), 7, 1))
+    # P2
+    printed(C, "P2 " + n, T, P, 1)
+    printed(C, "P2 twice " + n, T, P, P)
+    printed(C, "P2 three " + n, T, P, 4, 1)
+    printed(C, "P2 list " + n, T, [P])
+    # P4
+    printed(C, "P4 zeros " + n, T, Vec(0, 0, 0))
+    printed(C, "P4 " + n, T, Vec(4, 1))
 printed(E, "S6c not in GF(7)", V, Point(E2, a + F49(2), F49(2) * a + F49(5), 1))
 printed(E, "S6c y not in GF(7)", V, Point(E2, 0, F49(2) * a + F49(6), 1))
 printed(E2, "S6c field without a map", T, Point(Curve(F49b, 0, 0, 0, 1, 3), 4, 1, 1))
-# in characteristic 2 and 3: multiples of (0, 0) on y^2 + y = x^3 - x
+# P1 in characteristic 2 and 3: multiples of (0, 0) on y^2 + y = x^3 - x
 for f, k5 in ((F2, (Q(1, 4), Q(-5, 8), 1)), (F4, (Q(1, 4), Q(-5, 8), 1)),
               (F3, (Q(-5, 9), Q(8, 27), 1)), (F9, (Q(-5, 9), Q(8, 27), 1))):
     C = Curve(f, 0, 0, 1, -1, 0)
-    printed(C, "small characteristic", None, Point(R, *k5))
+    printed(C, "P1 small characteristic", None, Point(R, *k5))
     printed(C, "S6c small characteristic", (0, 0), Point(R, 0, 0, 1))
+# P3
 for args in ((None,), (None, None), (0, None), (None, 0), ((None, 1),), (4, 1, None),
              (None, 0, 1), (0, None, 1)):
-    printed(E0, "%r" % (args,), T, *args)
+    printed(E0, "P3 %r" % (args,), T, *args)
 
 
-# an error from converting x/y or 1/y leaves the first one
+# P1: an error from converting x/y or 1/y leaves the first one
 def awkward(kind):
     def field(c):
         if c == Q(1, 7):
@@ -327,7 +379,7 @@ for kind in (ZeroDivisionError, TypeError, ValueError):
         got = affine_point((Point(R, Q(1, 7), 3, 1),), awkward(kind), E.on, E.as_point, "C")
     except Exception as e:
         got = (type(e).__name__, str(e))
-    check("first error stands", got, (Z, "first"))
+    check("P1 first error stands", got, (Z, "first"))
 
 
 
@@ -337,7 +389,7 @@ def odd(c):  # x/y converts to 0 but 1/y doesn't
     return F7(0) if c == Q(1, 21) else F7(1)
 
 
-check("needs 1/y = 0 too", ask(lambda t: affine_point((t,), odd, E.on, E.as_point, "C"),
+check("P1 needs 1/y = 0 too", ask(lambda t: affine_point((t,), odd, E.on, E.as_point, "C"),
                                   Point(R, Q(1, 7), 3, 1)), Z)
 
 # The texts, whole, as printed.
@@ -396,12 +448,106 @@ for args in ((None, 1), (4, 1, None)):
           "TypeError: a point takes no further coordinates")
     check("text of None", text(E, E_NAME, *args), "TypeError: None is not a coordinate")
 
+# Points over the integers modulo n: every triple of coordinates of every point, against the
+# projective equation written out.  Curves by their integers a1, a2, a3, a4, a6.
+AB, OTHER, LONG = (0, 0, 0, 1, 1), (0, 0, 0, 1, 2), (0, 0, 1, -1, 0)
+F25 = GF(5, (2, 1))
+kinds = {}
+for n, coeffs, fields in (
+        (9, AB, (F3, F9, F5, F7)), (15, AB, (F3, F5, F7, F9, F25)), (15, LONG, (F3, F5, F7)),
+        (4, LONG, (F2, F4, F3)), (6, LONG, (F2, F3, F4, F9, F5)), (7, AB, (F7, F49, F5)),
+        (21, AB, (F3, F7, F5)), (27, AB, (F3, F7))):
+    ring = Integers(n)
+    big = Curve(ring, *coeffs)
+    primes = [p for p in range(2, n + 1) if n % p == 0 and all(p % q for q in range(2, p))]
+    points = [t for t in product(range(n), repeat=3)
+              if any(t) and all(any(c % p for c in t) for p in primes)
+              and not big.value(*map(ring, t))]
+    for f in fields:
+        for target in (coeffs, OTHER):
+            C, hit = Curve(f, *target), set()
+            for t in points:
+                x, y, z = t
+                got = ask(C, Point(big, *t))
+                if n % f.p == 0:                    # the reduced coordinates
+                    kind = "reduced"
+                    rx, ry, rz = map(f, t)
+                    want = (T if C.value(rx, ry, rz) else (rx / rz, ry / rz) if rz else None)
+                elif not x and not z:
+                    kind, want = "infinity, no map", None
+                elif gcd(z, n) == 1:                # by its affine coordinates, as field() does
+                    kind = "affine, no map"
+                    i = pow(z, -1, n)
+                    if f.k > 1:
+                        want = T
+                    else:
+                        rx, ry = f(x * i % n), f(y * i % n)
+                        want = T if C.value(rx, ry, f(1)) else (rx, ry)
+                else:
+                    kind, want = "not affine, no map", T
+                    if f.k == 1 and not any(map(f, t)):
+                        want = V                    # its numbers are 0, 0, 0 in the field
+                kinds[kind] = kinds.get(kind, 0) + 1
+                check("Integers(%d) %s to %s^%d %s" % (n, t, f.p, f.k, target), got, want)
+                hit.add(got)
+            if n % f.p == 0 and f.k == 1 and target == coeffs:
+                every = {None} | {xy for xy in product(f.all, repeat=2) if C.on(*xy)}
+                check("Integers(%d) reaches every point" % n, hit, every)
+check("Integers(n): every kind met", all(kinds.get(k, 0) > 50 for k in (
+    "reduced", "infinity, no map", "affine, no map", "not affine, no map")), True)
+
+# The printed answers.  None: infinity; text: the error.
+for number, n, target, f, t, want in (
+        (11, 15, AB, F3, (0, 8, 3), None), (12, 15, AB, F5, (0, 8, 3), (0, 1)),
+        (13, 15, AB, F9, (0, 8, 3), None), (14, 15, AB, F25, (0, 8, 3), (0, 1)),
+        (17, 21, AB, F3, (0, 17, 3), None), (18, 21, AB, F7, (0, 17, 3), (0, 1)),
+        (19, 35, AB, F5, (0, 12, 5), None), (20, 35, AB, F7, (0, 12, 5), (0, 1)),
+        (21, 35, AB, F7, (0, 12, 7), None),
+        (24, 6, LONG, F2, (0, 4, 3), (0, 0)), (25, 6, LONG, F3, (0, 4, 3), None),
+        (26, 6, LONG, F4, (0, 4, 3), (0, 0)), (29, 15, AB, F7, (0, 1, 1), (0, 1)),
+        (31, 15, AB, F7, (0, 1, 0), None), (32, 15, AB, F49, (0, 1, 1), T),
+        (35, 27, AB, F7, (0, 1, 0), None), (37, 27, AB, F49, (3, 1, 0), T),
+        (38, 27, AB, F3, (3, 1, 0), None), (39, 27, AB, F9, (3, 1, 0), None),
+        (41, 9, AB, F3, (3, 1, 0), None), (42, 49, AB, F7, (7, 1, 0), None),
+        (43, 49, AB, F49, (7, 1, 0), None), (44, 27, AB, F3, (0, 1, 0), None),
+        (45, 15, AB, F3, (0, 1, 0), None), (46, 4, LONG, F2, (2, 1, 0), None),
+        (47, 27, OTHER, F3, (3, 1, 0), None), (48, 15, AB, F3, (0, 1, 1), (0, 1)),
+        (49, 15, AB, F5, (0, 1, 1), (0, 1)), (51, 15, AB, F5, (0, 14, 1), (0, 4)),
+        (52, 15, AB, F25, (0, 1, 1), (0, 1)), (53, 7, AB, F7, (0, 1, 1), (0, 1)),
+        (54, 7, AB, F49, (0, 1, 1), (0, 1)), (55, 49, AB, F7, (0, 1, 1), (0, 1)),
+        (58, 9, AB, F3, (0, 1, 1), (0, 1))):
+    printed(Curve(f, *target), "printed %d" % number, want, Point(Curve(Integers(n), *AB), *t))
+for number, n, a6, f, t, shown in (
+        (22, 35, 3, F7, (0, 12, 5), "[0, 1, 1]"), (23, 15, 3, F5, (0, 8, 3), "[0, 1, 1]"),
+        (27, 15, 1, F7, (0, 8, 3), "[0, 5, 1]"), (33, 27, 1, F7, (3, 1, 0), "[3, 1, 0]"),
+        (57, 49, 3, F7, (0, 1, 1), "[0, 1, 1]")):
+    check("printed text %d" % number,
+          text(Curve(f, 0, 0, 0, 1, a6), "C", Point(Curve(Integers(n), *AB), *t)),
+          "TypeError: Coordinates %s do not define a point on C" % shown)
+# Typed by hand, the same numbers are taken one by one, as before.
+for n, f, t, want in ((15, F3, (0, 8, 3), None), (15, F5, (0, 8, 3), (0, 1)), (15, F7, (0, 8, 3), T),
+                      (27, F3, (3, 1, 0), None), (27, F7, (3, 1, 0), T), (15, F7, (0, 1, 1), (0, 1)),
+                      (21, F5, (0, 1, 15), None), (21, F5, (0, 17, 3), (0, 4))):
+    printed(Curve(f, *AB), "Integers(n) by hand", want, tuple(map(Integers(n), t)))
+# One point, two representatives, no ring map: refused, though Sage answers (0 : 4 : 1).
+for t in ((0, 1, 15), (0, 17, 3)):
+    check("no map, not affine", text(Curve(F5, *AB), "C", Point(Curve(Integers(21), *AB), *t)),
+          "TypeError: the point can't be reduced to a point on C")
+# z = 0 and p divides x, but not n.
+printed(Curve(F7, *AB), "no map, z = 0", T, Point(Curve(Integers(125), *AB), 35, 1, 0))
+
+# A zero is seen before anything is asked.
+for zero in (0, False, 0.0, F7(0)):
+    E.log.clear()
+    printed(E, "zero", None, zero)
+    check("zero asks nothing", E.log, [])
+
 # The ordinary case takes no more than it must.
 E.log.clear()
 E(F7(4), F7(1))
 check("ordinary case", E.log, ["field", "field", "on"])
 
-# E(K) for a ring K.  Rings are known by their printed form here; the natural
+# S7: E(K) for a ring K.  Rings are known by their printed form here; the natural
 # maps and the error texts are the printed ones.
 class Ring:
     def __init__(self, name):
@@ -443,18 +589,18 @@ for own, name, mapped, unmapped in (
     f = Ring(own)
     for same in (f, Ring(own)):
         log = []
-        check("own field", over(same, f, mapped, name, log), "the group")
-        check("own field asks nothing more", log, ["group"])
+        check("S7 own field", over(same, f, mapped, name, log), "the group")
+        check("S7 own field asks nothing more", log, ["group"])
     for r in unmapped:
         log = []
-        check("no natural map", over(Ring(r), f, mapped, name, log),
+        check("S7 no natural map", over(Ring(r), f, mapped, name, log),
               "ValueError: There must be a natural map S --> R, but S = %s and R = %s" % (own, r))
-        check("no group made", log, ["natural_map"])
+        check("S7 no group made", log, ["natural_map"])
     for r in mapped:
         log = []
-        check("other ring", over(Ring(r), f, mapped, name, log),
+        check("S7 other ring", over(Ring(r), f, mapped, name, log),
               "NotImplementedError: the points of %s over %s aren't available yet" % (name, r))
-        check("no group made", log, ["natural_map"])
+        check("S7 no group made", log, ["natural_map"])
 
 print("%d checks, %d FAIL" % (checks, fails))
 sys.exit(1 if fails else 0)
