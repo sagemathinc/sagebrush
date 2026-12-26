@@ -480,7 +480,7 @@ def _exact_meet(B, P, fields=None):
         if is_inexact_field(C):
             if is_inexact_field(B) and is_inexact_field(P):
                 # (where the polynomials meet: RealField(100)[x] and an element of RDF over RR)
-                C = _meet_rings(B, P) if fields == "fraction" else _meet_scalar(B, _info(P))
+                C = _meet_rings(B, P) if fields == "fraction" else _meet_scalar(B, _info(P), P)
                 for F in (B, P) if fields == "fraction" else (B,):
                     if _info(F) == _info(C):
                         return F  # (with its rounding)
