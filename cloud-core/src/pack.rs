@@ -143,6 +143,27 @@ pub async fn metadata<T: serde::de::DeserializeOwned>(
 }
 
 impl Index {
+    /// One index file that says what all of these say. Nothing in memory changes.
+    pub async fn merge(key: &Key, fetch: &mut impl Fetch, ids: &[String]) -> Result<Vec<u8>> {
+        let mut all = IndexFile::default();
+        let mut seen = HashSet::new();
+        for id in ids {
+            let file: IndexFile = metadata(key, fetch, "index", id).await?;
+            // (a pack's list is the same in every file that has it: what the pack's own header says)
+            for pack in file.packs {
+                if seen.insert(pack.id.clone()) {
+                    all.packs.push(pack);
+                }
+            }
+        }
+        let plain = serde_json::to_vec(&all)?;
+        // (what couldn't be read again isn't written)
+        if plain.len() > TREE_LIMIT - MIB {
+            return Err(TooLarge);
+        }
+        key.seal(&plain)
+    }
+
     pub async fn load(key: &Key, fetch: &mut impl Fetch, ids: Vec<String>) -> Result<Self> {
         let mut index = Self::default();
         for id in &ids {

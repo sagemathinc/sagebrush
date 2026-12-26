@@ -686,6 +686,26 @@ export function volumeFetch(client: CloudClient, vid: string): Fetch {
   };
 }
 
+/** `many`: so many index files of about one size are made one; `max`: none is made bigger than that (bytes) */
+export const INDEX = { many: 8, max: 16 << 20 };
+/** Which index files are made one: where there are INDEX.many within a fourfold of each other, those and all smaller ones.
+ *  What is made is bigger than what it was made of by that much, so each change is written again only some five times until
+ *  it is in one of the biggest, which stay, however many pushes there are and however big the volume. `now`: any, if there
+ *  is no other way. */
+export function small(files: { id: string; size: number }[], now = false): string[] {
+  const of = (f: { size: number }) => Math.floor(Math.log2(f.size) / 2), n = new Map<number, number>(), out: string[] = [];
+  const some = files.filter((f) => f.size <= INDEX.max / 2).sort((a, b) => a.size - b.size);
+  for (const f of some) n.set(of(f), (n.get(of(f)) ?? 0) + 1);
+  const upTo = now ? Infinity : Math.max(...[...n].filter(([, k]) => k >= INDEX.many).map(([t]) => t));
+  let sum = 0;
+  for (const f of some) {
+    if (of(f) > upTo || sum + f.size > INDEX.max) break;
+    out.push(f.id);
+    sum += f.size;
+  }
+  return out.length > 1 ? out : [];
+}
+
 export type VolumeOptions = {
   vid: string;
   client: CloudClient;
@@ -1471,10 +1491,6 @@ export class VolumeSync {
       return settled(idle(head.generation, head.snapshot));
     }
 
-    // (every push adds one index file: a volume at the limit takes none until its index is compacted, whatever we
-    // send; that's the volume's state, not any file's)
-    if (head.index.length + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
-
     // (ours, pushed on HEAD; a file over the core's per-file limit is kept here and named, never sent)
     const changes: Change[] = [];
     const pushed: Record<string, string | null> = Object.create(null);
@@ -1559,6 +1575,10 @@ export class VolumeSync {
       await standing();
       return settled(idle(head.generation, head.snapshot));
     }
+    // (every push adds one index file, and HEAD names so many at most: those that are many of a size are made one, in this push. One at
+    //  the limit whose files can't be takes none, whatever we send: that's the volume's state, not any file's)
+    const fewer = await this.fewer(repo, head.index);
+    if (head.index.length - fewer.gone + 1 > MAX_INDEX_FILES) return settled({ state: "needs-compaction", index_files: head.index.length });
     // (too large for one push: half of it, then half again, until it fits; the rest goes in the next push)
     const time_ms = headSnap ? Math.max(this.now(), headSnap.time_ms + 1) : this.now();
     let units = inOrder(changes, (p) => agreed[p], (p) => pushed[p]), batch = changes, staged: Staged;
@@ -1575,6 +1595,7 @@ export class VolumeSync {
         batch = units.flat();
       }
     }
+    staged.objects.push(...fewer.made);
     const inBatch = new Set(batch.map((c) => c.path));
     const sent: Sent = { snapshot: staged.snapshot, on: head.snapshot, files: Object.assign(Object.create(null), Object.fromEntries(Object.entries(pushed).filter(([p]) => inBatch.has(p)))) };
     const generation = await this.push(head.generation, staged, () => journal.send(sent));
@@ -1589,6 +1610,25 @@ export class VolumeSync {
     if (deferred.size > 0) return "more";
     await standing();
     return this.tell(idle(generation, staged.snapshot));
+  }
+
+  /** Of the index files that HEAD names, the small ones made one when there are many (small): stored by the push that is
+   *  about to be made, and loaded here in their place (`gone`: how many fewer HEAD will name). What can't be done now waits
+   *  for the next push: until the limit nothing depends on it. The old files stay in the store, for whoever reads by a HEAD
+   *  of before. */
+  private async fewer(repo: Repo, index: string[]): Promise<{ gone: number; made: Staged["objects"] }> {
+    const none = { gone: 0, made: [] };
+    const ones = new Set(small(index.map((id) => ({ id, size: this.kept.get(`index/${id}`)?.length ?? Infinity })), index.length >= MAX_INDEX_FILES));
+    if (!ones.size) return none;
+    try {
+      const bytes = await repo.mergeIndex(index.filter((id) => ones.has(id)), this.fetch), sha = await sha256(bytes), key = `index/${sha}`;
+      this.kept.set(key, bytes);
+      await repo.loadIndex([...index.filter((id) => !ones.has(id)), sha], this.fetch);
+      return { gone: ones.size - 1, made: [{ key, bytes, sha256: sha, role: "index" }] };
+    } catch (e) {
+      console.warn("cloud: the index files made fewer:", e);
+      return none;
+    }
   }
 
   /** Whether HEAD is the base's snapshot or a later one. */
