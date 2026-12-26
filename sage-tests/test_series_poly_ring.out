@@ -1,0 +1,451 @@
+Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Finite Field of size 7
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Finite Field of size 7
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Integer Ring
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Integer Ring
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Integer Ring
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Integer Ring
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Finite Field of size 7
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in x over Finite Field of size 7
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Finite Field in d of size 7^2
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in x over Finite Field in d of size 7^2
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Rational Field
+    TypeError
+    TypeError
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in x over Rational Field
+    TypeError
+    TypeError
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Finite Field of size 7
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field of size 7
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in x over Finite Field of size 7
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Finite Field in d of size 7^2
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Finite Field in d of size 7^2
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in x over Finite Field in d of size 7^2
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    x*y + 6*x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    TypeError
+    TypeError
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    TypeError
+    TypeError
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Rational Field
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Finite Field of size 7
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Finite Field of size 7
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field of size 7
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Finite Field in d of size 7^2
+    TypeError
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+    0 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Fraction Field of Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | Power Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | Laurent Series Ring in x over Integer Ring
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | Power Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | Laurent Series Ring in x over Rational Field
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+Univariate Polynomial Ring in x over Number Field in a with defining polynomial x^2 + 5 | Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    y + x in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    x*y - x^2 in Univariate Polynomial Ring in y over Laurent Series Ring in x over Number Field in a with defining polynomial x^2 + 5
+    0 in Integer Ring
+    1 in Integer Ring
+    0 in Integer Ring
+    1 in Integer Ring
+y^3 + 3*x*y^2 + 3*x^2*y + x^3 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y^2 - x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+1/2*y + 1/2*x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+(y^2 + x*y + 1)/y in Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+1/(y + x) in Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y/(y + x) in Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+x*y + x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y + 2*x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+2 + x in Power Series Ring in x over Rational Field
+2*x in Power Series Ring in x over Rational Field
+1 in Integer Ring
+[x, 1]
+1 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+(y, 0)
+-x in Power Series Ring in x over Rational Field
+4 in Power Series Ring in x over Rational Field
+y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+x in Power Series Ring in x over Rational Field
+-y - x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+1 in Integer Ring
+0 in Integer Ring
+1 in Integer Ring
+1 in Power Series Ring in x over Rational Field
+3 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+x^2 + O(x^4) in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+TypeError
+1/y in Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+0 in Integer Ring
+0 in Integer Ring
+TypeError
+TypeError
+[y x]
+[1 2] in Full MatrixSpace of 2 by 2 dense matrices over Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y^2 + 2*x*y - 1 + x^2 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+((1 + x)*y + x) in Ambient free module of rank 1 over the integral domain Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+(y + x, y^2 + x*y) in Ambient free module of rank 2 over the integral domain Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+(y + x, 2) in Ambient free module of rank 2 over the integral domain Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+1 in Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field
+y + x | [True, True, True, True, True, False, False, False, False] ['y + x in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field', 'x + y in Multivariate Polynomial Ring in x, y over Rational Field', 'x + y in Multivariate Polynomial Ring in x, y, z over Rational Field', 'y + x in Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'TypeError', 'TypeError', 'TypeError', 'y + x in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7']
+3 | [True, True, True, True, True, False, False, False, False] ['3 in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '3 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field', '3 in Multivariate Polynomial Ring in x, y over Rational Field', '3 in Multivariate Polynomial Ring in x, y, z over Rational Field', '3 in Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'TypeError', '3 in Power Series Ring in x over Rational Field', 'TypeError', '3 in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7']
+0 | [True, True, True, True, True, True, False, False, False] ['0 in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field', '0 in Multivariate Polynomial Ring in x, y over Rational Field', '0 in Multivariate Polynomial Ring in x, y, z over Rational Field', '0 in Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Univariate Polynomial Ring in x over Rational Field', '0 in Power Series Ring in x over Rational Field', 'TypeError', '0 in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7']
+x | [True, True, True, True, True, False, False, False, False] ['x in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field', 'x in Multivariate Polynomial Ring in x, y over Rational Field', 'x in Multivariate Polynomial Ring in x, y, z over Rational Field', 'x in Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'TypeError', 'x in Power Series Ring in x over Rational Field', 'TypeError', 'x in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7']
+y + x | [True, True, True, True, True, False, False, False, False] ['y + x in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y + x in Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field', 'x + y in Multivariate Polynomial Ring in x, y over Rational Field', 'x + y in Multivariate Polynomial Ring in x, y, z over Rational Field', 'y + x in Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'TypeError', 'TypeError', 'TypeError', 'y + x in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7']
+1/(y + x) | [False, False, False, False, True, False, False, False, False] ['TypeError', 'TypeError', 'TypeError', 'TypeError', '1/(y + x) in Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in y over Rational Field | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in y over Rational Field | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in y over Rational Field | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in t over Univariate Polynomial Ring in y over Rational Field | ['y + t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y*t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | ['y + x in Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y*x in Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field | ['y + x in Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field', 'y*x in Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field | ['y + t in Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field', 'y*t in Power Series Ring in t over Multivariate Polynomial Ring in x, y over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | ['y + t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y*t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in x over Symbolic Ring | ['y + x in Power Series Ring in x over Symbolic Ring', 'y*x in Power Series Ring in x over Symbolic Ring', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field | Power Series Ring in t over Univariate Polynomial Ring in z over Rational Field | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in y over Rational Field | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Rational Field', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in y over Integer Ring | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Integer Ring', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Integer Ring', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in y over Integer Ring | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in y over Univariate Polynomial Ring in x over Integer Ring | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Integer Ring', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Integer Ring', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in t over Univariate Polynomial Ring in y over Rational Field | ['y + t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y*t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | ['y + x in Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', 'y*x in Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field | ['y + x in Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field', 'y*x in Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Integer Ring | ['y + t in Power Series Ring in t over Multivariate Polynomial Ring in x, y over Integer Ring', 'y*t in Power Series Ring in t over Multivariate Polynomial Ring in x, y over Integer Ring', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | ['y + t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring', 'y*t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in x over Symbolic Ring | ['y + x in Power Series Ring in x over Symbolic Ring', 'y*x in Power Series Ring in x over Symbolic Ring', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Integer Ring | Power Series Ring in t over Univariate Polynomial Ring in z over Integer Ring | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in y over Rational Field | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in y over Finite Field of size 7 | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in y over Finite Field of size 7 | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | ['2*y in Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', 'y^2 in Power Series Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', '1 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in t over Univariate Polynomial Ring in y over Rational Field | ['TypeError', 'y*t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Laurent Series Ring in x over Univariate Polynomial Ring in y over Rational Field | ['TypeError', 'y*x in Laurent Series Ring in x over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Multivariate Polynomial Ring in x, y over Rational Field | ['TypeError', 'y*x in Power Series Ring in x over Multivariate Polynomial Ring in x, y over Finite Field of size 7', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in t over Multivariate Polynomial Ring in x, y over Finite Field of size 7 | ['y + t in Power Series Ring in t over Multivariate Polynomial Ring in x, y over Finite Field of size 7', 'y*t in Power Series Ring in t over Multivariate Polynomial Ring in x, y over Finite Field of size 7', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | ['y + t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', 'y*t in Power Series Ring in t over Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in x over Symbolic Ring | ['TypeError', 'TypeError', '0 in Integer Ring']
+Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Finite Field of size 7 | Power Series Ring in t over Univariate Polynomial Ring in z over Finite Field of size 7 | ['TypeError', 'TypeError', '0 in Integer Ring']
+['x in Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7', 'x in Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4']
+['x in Fraction Field of Univariate Polynomial Ring in x over Finite Field of size 7', 'x in Fraction Field of Univariate Polynomial Ring in x over Cyclotomic Field of order 5 and degree 4']

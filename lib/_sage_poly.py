@@ -1001,10 +1001,10 @@ def _series_list(x, R):
     S, K = x.parent(), R.base_ring()
     B, name = S._base, type(S._base).__name__
     ext, padic = type(K).__name__ == "FiniteField_ext", name.startswith("pAdic")
-    algebraic = K is _sa().AA or K is _sa().QQbar
+    algebraic, p = K is _sa().AA or K is _sa().QQbar, _parents._ring_characteristic(B)
     if (S._laurent or padic and (algebraic or ext) or any(x._c) and (
-            algebraic and (padic or B.characteristic()) or ext and (B is _sa().SR or name == "_FractionField")
-            or name == "_FractionField" and B.characteristic() and not K.characteristic())):
+            algebraic and (padic or p) or ext and (B is _sa().SR or name == "_FractionField")
+            or name == "_FractionField" and p and not K.characteristic())):
         raise TypeError("unable to convert %r to an element of %r" % (x, R))
     if name in ("_FractionField", "_TowerRing") and K is not B:
         return [_constant_value(c) for c in x.list()]
@@ -1319,6 +1319,10 @@ class PolynomialRing_(_ParentMethods):
             return p
         if type(x).__name__ in ("Polynomial_nf", "PolynomialInexact"):
             return self(x.list())
+        if type(x).__name__ == "_SeriesPolynomial":
+            if x:
+                raise TypeError("unable to convert %s to an element of %r" % (x, self))
+            return self([])  # (as Sage: the zero alone)
         if self._base is QQ and type(x).__name__ == "FiniteFieldElement":
             x = ZZ(x)  # (alone, as Sage; in a list, a dictionary or a polynomial it is refused)
         return self([x])
@@ -1755,6 +1759,9 @@ def PolynomialRing(base, *args, **kwds):
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
         return _sage_padic_ext.PolynomialRing_padic(base, names)
+    if type(base).__name__ == "SeriesRing_":
+        import _sage_series_poly
+        return _sage_series_poly.ring(base, names)
     import _sage_rpoly
     if _sage_rpoly.is_inexact_field(base):
         return _sage_rpoly.PolynomialRing_inexact(base, names)
