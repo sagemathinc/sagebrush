@@ -9,7 +9,7 @@ import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSyn
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
-import { BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
+import { BUDGET, BUDGET_STATE, WakeBudget } from "../src/watches/budget.ts";
 import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from "../src/watches/watches.ts";
 import { watchReach } from "../src/watches/reach.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -213,6 +213,7 @@ await part("batching, the budget, hardening", async () => {
     ok(delivered.length === 1 && /budget is used \(1 of 1/.test(ws.held()[0]?.why ?? ""), "past the wake budget: held, with why", ws.held());
     budget.set({ raise: true }); ws.tick(); await settle();
     ok(delivered.length === 2 && /"two"/.test(delivered[1].text), "the person raises it: the held wake goes");
+    ok(budget.view().raised === BUDGET.raise && budget.view().limit === budget.view().raised + (budget.view().daily ?? BUDGET.base), "…and what was allowed for a day is said apart", budget.view());
     ws.stop();
   }
   {
@@ -488,6 +489,15 @@ await part("review round 1", async () => {
     ok(b.used() === 10, "…and a steady run of wakes is counted a minute at a time: each stops counting within a minute of its own day", b.used());
   }
   {
+    // (one conversation's share counts once half of the budget is used: till then one that needs many has them)
+    {
+      const c = new WakeBudget({ file: join(home, "budget-share.json"), active: () => ["a", "b", "c", "d", "e", "f", "g", "h"], now: () => 1e9 });
+      c.set({ daily: 80 }); // (a share of 10, so at most 30 for one)
+      let n = 0; while (n < 200 && c.room("a")) { c.record("a"); n++; }
+      ok(n === 40 && c.room("b"), "a conversation past 3× its share: held once half of the budget is used, the others not", n);
+      let m = 0; while (m < 200 && c.room("b")) { c.record("b"); m++; }
+      ok(m === 30, "…and once it is, each has 3× its share", m);
+    }
     // (the wake budget counts past 20,000 wakes a day)
     const f = join(home, "budget-big.json");
     writeFileSync(f, JSON.stringify({ v: BUDGET_STATE.version, data: { daily: 20_001, raises: [], wakes: Array.from({ length: 20_001 }, (_, i) => ({ at: t - 1000 - i, chat: `c${i % 10}` })) } }));
@@ -625,7 +635,7 @@ await part("the assembled host", async () => {
     const bad = await H.tools.call(id, "watch", { kind: "command", command: "ls" });
     ok(bad.isError || /Not watching|must be one of|enum/.test(bad.text), "a command watch through the tool: refused", bad.text);
     const list = (await client.call("sensor.list", {})).result;
-    ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 75, "sensor.list: one overview of what can wake the agents, with the budget (50 + 25 for one conversation)", list);
+    ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 2000, "sensor.list: one overview of what can wake the agents, with the budget (2,000 a day)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));

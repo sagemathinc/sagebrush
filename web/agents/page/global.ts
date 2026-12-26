@@ -26,7 +26,7 @@ const watched = new Map<HostLink, () => void>();
 // ---- one more host for the windows: every host
 export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
-const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false };
+const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, refused: false, quiet: false, missed: false, answers: new Set(), dropped: false, skipped: false, way: null, port: null, direct: null, left: new Set() };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
@@ -49,6 +49,40 @@ export const heldHere = (n: { id: string; scope: string }) => n.scope === GLOBAL
 /** …and a host's thread. */
 export const threadHere = (t: { id: string; scope?: string }) => t.scope === GLOBAL && !!part?.board.get(t.id);
 
+/** Once it's known whose what this browser and this tab keep is, the site asked for it if need be: the last person here may
+ *  have been somebody else, and nothing of theirs is read or shown till then (hostlink/sign-out.ts). False when it's `over`
+ *  before. */
+async function known(over: () => boolean): Promise<boolean> {
+  for (let i = 0; anew || !ownerSettled(); i++) {
+    // (a copy that is no account's by then is nobody's to guard)
+    const whose = await knowOwner(anew || i > 0);
+    if (over()) return false;
+    if (whose === "in" || ownerNow() === null) anew = false;
+    if (anew || !ownerSettled()) await new Promise((r) => setTimeout(r, Math.min(15_000, 500 * 2 ** i)));
+  }
+  return !over();
+}
+/** Whether it is known. */
+export const isKnown = (): boolean => ownerSettled() && !anew && !copyHidden();
+/** …for a window or a place that shows what was typed in this tab and not kept, which stays in its storage: false when
+ *  nobody is signed in, or what was typed went meanwhile (`mine`: it's opened with words of the person's then). Said, when
+ *  that takes a while. */
+export async function knownHere(mine = false): Promise<boolean> {
+  const says = setTimeout(() => toast("Asking who is signed in here…", 4000), 1500);
+  try {
+    for (;;) {
+      const at = turn;
+      if (copyHidden()) return false;
+      if (await known(() => turn !== at || copyHidden())) return true;
+      if (mine) return false;
+    }
+  } finally { clearTimeout(says); }
+}
+/** Told as nobody is signed in any more: the windows and places with the person's words in them go. */
+export const onShut = new Set<() => void>();
+/** …and as somebody is again. */
+export const onBack = new Set<() => void>();
+
 /** This browser's copy, opened once it's known whose it is; null when it can't be. `pressed`: the person opens a window of it,
  *  so what they left open is asked again. */
 export function globalPart(pressed = false): Promise<GlobalPart | null> {
@@ -59,14 +93,7 @@ export function globalPart(pressed = false): Promise<GlobalPart | null> {
   // (signed out as it opens: what was read is the last person's, and is let go)
   const mine = turn, over = () => turn !== mine || copyHidden();
   return (opening ??= (async () => {
-    // (the last person here may have been somebody else: nothing of theirs is read. hostlink/sign-out.ts)
-    for (let i = 0; anew || !ownerSettled(); i++) {
-      // (a copy that is no account's by then is nobody's to guard)
-      const whose = await knowOwner(anew || i > 0);
-      if (over()) return null;
-      if (whose === "in" || ownerNow() === null) anew = false;
-      if (anew || !ownerSettled()) await new Promise((r) => setTimeout(r, Math.min(15_000, 500 * 2 ** i)));
-    }
+    if (!(await known(over))) return null;
     const m = (await import(new URL("./global.js", import.meta.url).href)) as typeof import("../global/index");
     if (over()) return null;
     const p = await theirs(m.openGlobal, over);
@@ -131,10 +158,15 @@ function forget(why = "signed out") {
 export const hasGlobal = (): boolean => waits === "asked" || (!!part && !part.copy.all().next().done);
 /** Nobody is signed in here any more (page/signed-out.ts, which has every list of the hosts drawn anew next): the copy is
  *  let go of, and whose it is asked anew before it's opened again, also in a page that stays. */
-export const shutGlobal = (): void => { anew = true; forget(); };
+export function shutGlobal(): void {
+  anew = true;
+  forget();
+  tell(onShut);
+}
 /** …and somebody is again. (The lists wait till it's known whose the hosts are, and are drawn then as ever.) */
-export function reopenGlobal(): void { each(); void globalPart().then(each); }
-const each = () => { if (ourHosts() !== null) for (const f of [...onOurs]) { try { f(); } catch (e) { console.warn("global:", e); } } };
+export function reopenGlobal(): void { each(); tell(onBack); void globalPart().then(each); }
+const tell = (all: Set<() => void>) => { for (const f of [...all]) { try { f(); } catch (e) { console.warn("global:", e); } } };
+const each = () => { if (ourHosts() !== null) tell(onOurs); };
 if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forget(); setTimeout(() => void globalPart(), 1500); });
   window.addEventListener(HOSTS_CHANGED, meet);

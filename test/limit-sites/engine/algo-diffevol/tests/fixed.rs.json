@@ -1,0 +1,52 @@
+{
+ "engine/algo-diffevol/tests/fixed.rs :: a_long_shuffle :: let all = run(usize::MAX).0.expect(\"run\").population; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: a_long_shuffle :: let o = Options { popsize: size, maxiter: 0, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: defaults :: assert_eq!((d.maxiter, d.maxfun, d.atol.to_bits()), (1000, None, 0)); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: defaults :: let mut p = Run { f: w[1], g: \"-\", stop: usize::MAX, calls: 0, measure: None }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: end :: let o = Options { init: Init::Unit(&unit), updating: Updating::Deferred, maxiter: 1, tol, atol, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: messages :: assert_eq!(texts[6..], [\"the population is too large\", \"a random number is out of range\", \"out of memory\", \"cancelled\"]); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: runs :: let mut p = Run { f: w[4], g: w[5], stop: w[20].parse().unwrap_or(usize::MAX), calls: 0, measure: None }; #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: runs :: maxfun: w[16].parse().ok(), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: runs :: maxiter: w[15].parse().expect(\"maxiter\"), #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ },
+ "engine/algo-diffevol/tests/fixed.rs :: the_end_test :: assert_eq!(end(&e, 0.0, 0.0, false).1, Status::MaxIterations); #0": {
+  "class": "none",
+  "owner": "clustering and minimization kernels",
+  "reason": "tests, and the independent checks they use: greatest values, thresholds and options in the test's own data; refuse nothing of a user's"
+ }
+}

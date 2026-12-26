@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector, plain
 
 
 def is_df(v):
@@ -131,7 +131,7 @@ FORMALS = ("row.names", "check.rows", "check.names", "fix.empty.names", "strings
 
 
 def _flag(v, what):
-    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None and plain(v):
         return v.data[0]
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
@@ -233,7 +233,7 @@ def data_frame(sess, call, args):
 
 
 def _row_names_arg(v, n, has_args, call):
-    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and not v.attrs \
+    if isinstance(v, RVector) and v.type in ("character", "integer") and len(v.data) == n and plain(v) \
             and None not in v.data and len(set(v.data)) == n:
         return RVector(v.type, list(v.data))
     # (names of the wrong length are R's error, checked before their duplicates or NAs; a single string or number
@@ -389,7 +389,11 @@ def dollar_assign(sess, call, args):
     else added last; NULL removes it (a name it lacks, nothing); a value of one or more rows recycled when the
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
     are dropped; a factor stays a factor."""
-    x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    x, name, value = args[0][1], args[1][1], args[2][1]
+    if not (isinstance(name, RVector) and name.type == "character" and name.data):
+        # (`$<-`(x, a, 1) called by its name: R takes the name a as it is written, here it is evaluated)
+        raise NotSupported("$<- with this kind of name")
+    name = name.data[0]
     if isinstance(x, REnv):
         from .envs import env_dollar_assign
         return env_dollar_assign(sess, x, name, value, call)
@@ -470,7 +474,7 @@ def _cols_index(df, j, call):
     k = len(names)
     if j is MISSING:
         return list(range(k))
-    if not isinstance(j, RVector) or j.attrs:
+    if not isinstance(j, RVector) or not plain(j):
         raise NotSupported("selecting columns with this index")
     if j.type == "character":
         out = []

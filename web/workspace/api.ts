@@ -48,7 +48,7 @@ import { BLOB_STORES, BlobError, blobPresent, inBlobReset, readBlob } from "./bl
 import type { NoRooms } from "./sync-fetch";
 import { Given, type GivenFile } from "./given";
 import { FIRST_REV, newIdent } from "./ident";
-import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
+import { VDUE, VOVER, PINS, SYNC_STORES, RELEASE_STORES, noteChange, syncView, VIEW_READ, unsentOf, pendingOf, pinOfCurrent, charge, release, collapse, scheduleClean, capNow, liveLease, pinTotal, epochOf, finishBackfillFor, afterReleases, GONE, filePage, type Pin } from "./sync-pins";
 
 export type Entry = {
   path: string;
@@ -133,9 +133,10 @@ export type Op = {
    * account's history it releases follows them (e2e PR 5d) */
   keep?: number; partial?: true;
   /** (dropVersions) what the person saw when asking (e2e PR 5d): the verified index's cursor then, and the files in its
-   * scope by identity (none: every file) */
+   * scope by identity (none: every file).  (emptyTrash, discard, forget) that cursor too: what came after it the person
+   * can't have meant */
   view?: number; fids?: string[];
-  /** (dropVersions) the sync namespace `view` was read in (its account and server generation): another's releases nothing */
+  /** the sync namespace `view` was read in (its account and server generation): in another it says nothing */
   viewNs?: string;
 };
 /** An entry's identity (design/sync-client.md §3): a data file's or folder's fid, a document's ref; undefined
@@ -2834,7 +2835,7 @@ export class Workspace {
         const was = were!.get(e.path);
         return !!was && sameTrashed(e, was) && under.length === 0 && (e.kind === "folder" || (e.kind === "file" ? (e.rev ?? 0) === (was.rev ?? 0) && e.sha256 === was.sha256 : was.rev !== undefined && revs.get(e.path) === was.rev));
       };
-      const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, "entries", "ops", "fileBytes", "trash"), "readwrite", async (tx) => {
+      const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, ...VIEW_READ, "entries", "ops", "fileBytes", "trash"), "readwrite", async (tx) => {
         await fenceCheck(tx, tops);
         const st = tx.objectStore("entries"), out: Entry[] = [];
         const lease = await liveLease(tx.objectStore("meta"));
@@ -2860,7 +2861,13 @@ export class Workspace {
           // it; what was in a folder removed goes with it, as sync's forget has it: design/sync-client.md §3.
           // So at most maxFolderEntries (10,000) ops, Trash's own entries, whatever is in them: a burst of
           // records and of watchers' notices bounded at about a kilobyte each, low tens of MiB (the hardening review))
-          for (const e of top ? [top] : under.filter((x) => parentOf(x.path) === TRASH)) await this.log(tx, ops, { op: "emptyTrash", path: e.path, kind: e.kind }, null, e);
+          const inIt = new Map<string, Entry[]>();
+          for (const x of top ? [top, ...under] : under) {
+            const at = top ? top.path : x.path.split("/", 3).join("/"), l = inIt.get(at);
+            if (l) l.push(x);
+            else inIt.set(at, [x]);
+          }
+          for (const e of top ? [top] : under.filter((x) => parentOf(x.path) === TRASH)) await this.log(tx, ops, { op: "emptyTrash", path: e.path, kind: e.kind }, null, e, undefined, false, undefined, inIt.get(e.path));
         }
         return out;
       });
@@ -3050,7 +3057,7 @@ export class Workspace {
         else if (this.main) await this.mainTx("files", "readwrite", (st) => st.delete(e.ref!));
       }
       const ops: Op[] = [];
-      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+      await inTx(this.ws, withSync(...VIEW_READ, "entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
         const st = tx.objectStore("entries"), cur: Entry | undefined = await req(st.get(q));
         if (cur && cur.fid === e.fid && cur.created === e.created) st.delete(q);
@@ -3070,7 +3077,7 @@ export class Workspace {
     return this.locked(async () => {
       if (opts.still && !(await opts.still())) return false;
       const ops: Op[] = [];
-      await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
+      await inTx(this.ws, withSync(...VIEW_READ, "entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
         const st = tx.objectStore("entries"), e: Entry | undefined = await req(st.get(q));
         if (!e) return;
@@ -4392,7 +4399,8 @@ export class Workspace {
       if (e && e.kind !== "folder") throw new WorkspaceError("exists", `${at} is a ${e.kind}, not a folder`);
       if (!e) {
         await this.lookalike(st, at);
-        await this.room(st, at);
+        // (Trash itself always: a full workspace, or top folder, can still delete)
+        if (at !== TRASH) await this.room(st, at);
         const t = this.now();
         // (its own id, never reused: a folder made again is a new one, which no grant of the old names)
         const fid = hex(8), f: Entry = { path: at, kind: "folder", ref: null, created: t, updated: t, fid, ident: fid, nkey: nkeyOf(at) };
@@ -4419,7 +4427,7 @@ export class Workspace {
   private async room(st: IDBObjectStore, p: string) {
     // (the logical count: every entry once, staged ones too, no control row (D11 r8 N4))
     const total = await (await entriesOf(st.transaction)).count();
-    if (total + 1 > this.limits.maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${this.limits.maxEntries} entries`);
+    if (total + 1 > this.limits.maxEntries) throw new WorkspaceError("limit", `a workspace holds at most ${this.limits.maxEntries} entries`, { workspaceFull: true });
     await this.folderRoom(st, parentOf(p), total);
   }
 
@@ -4441,8 +4449,8 @@ export class Workspace {
 
   /** The op recorded in `tx`, with its identity (design/sync-client.md §3): `now`, the entry as the op left it
    * (null: the op removed `gone`; undefined: it changed no entry), and, on a data file's write, `base`, the
-   * SHA-256 it replaced.  Its parent folder read in `tx`: one lookup. */
-  private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null) {
+   * SHA-256 it replaced.  Its parent folder read in `tx`: one lookup.  `taken`: what goes for good with `gone`, itself too. */
+  private async log(tx: IDBTransaction, ops: Op[], op: Omit<Op, "t" | "device" | "by">, now?: Entry | null, gone?: Entry, base?: string, pin = false, parentHint?: string | null, taken?: Entry[]) {
     // (Trash's own folder is the workspace's, not something synced: no identity, as the root has none)
     const e = (now ?? gone)?.path === TRASH ? undefined : now ?? gone, id: Partial<Op> = {};
     // (a first visit's notebook kept off sync, and now something is done to it: from here it syncs, its create first)
@@ -4465,6 +4473,7 @@ export class Workspace {
         if (after.parent !== null) id.parent = after.parent;
       }
     } else if (now === null && e && identOf(e)) id.after = null;
+    if (now === null && (op as Op).origin !== "server") Object.assign(id, await syncView(tx, taken ?? (e ? [e] : [])));
     const rec: Op = { ...op, ...id, t: this.now(), device: this.device, by: this.actor };
     rec.seq = (await req(tx.objectStore("ops").add(rec))) as number;
     ops.push(rec);

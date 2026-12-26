@@ -5,11 +5,11 @@
 //     current): the newer ones archived, the oldest kept. Never the person's confirmed note, a pinned one, or one not written by this host.
 // At most `perRun` rewrites a run; the rest waits for the next one. It never deletes and never edits text.
 import { type Checker, checkKey } from "../checks/checks.ts";
-import type { Memory, Note } from "./store.ts";
+import { inTurn, type Memory, type Note, type Places } from "./store.ts";
 
 export type GardenRun = { at: number; done: string[]; deferred: number };
 
-export function gardener(o: { mem: Memory; checker?: Checker; log?: (s: string) => void; graceMs?: number; perRun?: number; now?: () => number }) {
+export function gardener(o: { mem: Memory; checker?: Checker; log?: (s: string) => void; graceMs?: number; perRun?: number; now?: () => number; /** where a note for every host stands among them */ place?: Places }) {
   const GRACE = o.graceMs ?? 86_400_000, PER_RUN = o.perRun ?? 25, now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
   // (a global note is every host's: two hosts' gardeners would each put away the other's copy)
@@ -49,7 +49,7 @@ export function gardener(o: { mem: Memory; checker?: Checker; log?: (s: string) 
     }
     for (const g of groups.values()) {
       if (g.length < 2) continue;
-      const [keep, ...rest] = g.sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1));
+      const [keep, ...rest] = inTurn(g, o.place);
       for (const n of rest) if (touchable(n)) act(n, `the same as ${keep.id}`, `dup:${keep.id}:${n.id}`);
     }
     if (done.length) log(`[gardener] ${done.length} tidied${deferred ? `, ${deferred} for next time` : ""}`);

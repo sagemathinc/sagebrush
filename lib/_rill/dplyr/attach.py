@@ -18,7 +18,7 @@ from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
 from ..factors import is_factor
 from .. import mem
 from ..frames import _pick_reservation, is_df, nrow_of
-from ..values import NULL, Lang, RList, RVector, Sym, lgl
+from ..values import NULL, Lang, RList, RVector, Sym, head_of, lgl
 from ..tibble import index_tbl_df, print_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
@@ -250,7 +250,7 @@ def _arranged(sess, call, data, dots, n):
     for name, e in dots:
         if name is not None:
             raise NotSupported("arrange(%s =)" % name)
-        descending = isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "desc" and len(e.args) == 1
+        descending = head_of(e) == "desc" and len(e.args) == 1
         v = evaluate(sess, mask, e.args[0][1] if descending else e, "arrange", call)
         if not isinstance(v, RVector):
             raise NotSupported("arrange() by something other than a vector")
@@ -297,7 +297,7 @@ def _pipe(sess, call, args):
     rhs = args[1][1].expr
     if isinstance(rhs, Sym):
         return (yield Lang(rhs, [(None, lhs)]))
-    if not isinstance(rhs, Lang) or (isinstance(rhs.fn, Sym) and rhs.fn.name in ("(", "{", "function")):
+    if not isinstance(rhs, Lang) or head_of(rhs) in ("(", "{", "function"):
         raise NotSupported("this right-hand side of %>%")
     dots = [i for i, (_, a) in enumerate(rhs.args) if isinstance(a, Sym) and a.name == "."]
     nested = _has_dot(rhs.fn) or any(_has_dot(a) for i, (_, a) in enumerate(rhs.args) if i not in dots)
@@ -323,7 +323,7 @@ def _dot_replaced(e, value):
     """e with each `.` as value (not inside a function's definition or a formula, which bind their own)."""
     if isinstance(e, Sym):
         return value if e.name == "." else e
-    if isinstance(e, Lang) and not (isinstance(e.fn, Sym) and e.fn.name in ("function", "~", "quote")):
+    if isinstance(e, Lang) and head_of(e) not in ("function", "~", "quote"):
         return Lang(_dot_replaced(e.fn, value), [(n, _dot_replaced(a, value)) for n, a in e.args])
     return e
 

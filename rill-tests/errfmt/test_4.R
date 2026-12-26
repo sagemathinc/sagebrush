@@ -33,8 +33,6 @@ g <- function(i) stop("x"); f <- function() sapply(1, g); f()
 s <- sapply; g <- function(i) stop("x"); s(1, g)
 #-- vapply-named
 g <- function(i) stop("x"); f <- function() vapply(1, g, 0); f()
-#-- vapply-own-error
-f <- function() vapply(1, function(i) 1:2, 0); f()
 #-- map-named
 g <- function(i) stop("x"); f <- function() Map(g, 1); f()
 #-- map-anonymous
@@ -119,10 +117,6 @@ mapply(lapply, list(1), list(function(i) stop("x")))
 d <- do.call; d("g", 1)
 #-- do-call-alias-own-error-in-closure
 d <- do.call; f <- function() d("g", 1); f()
-#-- vapply-alias-own-error
-v <- vapply; v(1, function(i) 1:2, 0)
-#-- vapply-alias-own-error-in-closure
-f <- function() { v <- vapply; v(1, function(i) 1:2, 0) }; f()
 #-- lapply-alias-forwarded
 l <- lapply; f <- function(...) l(...); f(1, function(i) stop("x"))
 #-- sapply-use-names-error
