@@ -115,7 +115,11 @@ try {
   await a.until(`navigator.onLine === false`);
   await offline(a, false);
   await asks(a, "Your recovery sheet", 40000);
+  const end = await a.ev(`document.querySelector("dialog.mfk[open] pre").textContent.slice(-4)`);
   await press(a, "I saved it");
+  await asks(a, "Is it there?");
+  await a.ev(`(document.querySelector("dialog.mfk[open] input").value = ${J(end)}, true)`);
+  await press(a, "Go on");
   ok(true, "a: signed in, no My files yet: made without a question, and its recovery sheet shown");
   await a.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 30000);
   const p1 = await line(a);
