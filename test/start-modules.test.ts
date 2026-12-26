@@ -26,10 +26,11 @@ async function session() {
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
   await s.ready;
   let id = 0;
-  return async (line: string, mode: Record<string, boolean>): Promise<string[]> => {
+  const complete = async (line: string, mode: Record<string, boolean>): Promise<string[]> => {
     await s.handle({ id: ++id, complete: line, ...mode });
     return msgs.filter((x) => x.matches).at(-1).matches;
   };
+  return Object.assign(complete, { run: (code: string, mode: Record<string, boolean>) => s.handle({ id: ++id, code, ...mode }) });
 }
 
 test("the starts import neither the plotting code, the interact controls nor the documentation search", () => {
@@ -63,6 +64,18 @@ test("Sage mode: the controls and search_doc answer as names of the session, by 
   const listed = `d = dir(); print(all(n in d for n in ${JSON.stringify(NAMES)}))`;
   assert.equal(run(["--sage", "-c", `${listed}\nprint(${loaded})\nprint(all(${same}))`]), "True\n[]\nTrue\n");
   assert.equal(run(["--sage", "-c", `del ${NAMES.join(", ")}\nfrom sage.all import *\n${listed}\nprint(all(${same}))`]), "True\nTrue\n");
+  // (the session as the module __main__: all of Sage's names not loaded yet, not these alone)
+  assert.equal(run(["--sage", "-c", `import __main__
+from sage_all import __all__ as names
+d = dir(__main__)
+print(len(d) == len(set(d)), [n for n in names if n not in d], ${loaded})
+from __main__ import *
+print(${loaded})
+del search_doc
+print("search_doc" in dir(__main__), "graphs" in dir(__main__))
+ns = {}
+exec("from __main__ import *", ns)
+print([n for n in names if n not in ns], ns["slider"] is slider, ns["graphs"] is graphs)`]), "True [] []\n[]\nFalse True\n['search_doc'] True True\n");
   assert.equal(run(["--sage", "-c", `
 @interact
 def f(n=slider(1, 5, 1, 3), c=checkbox(True)): print(n, c)
@@ -72,6 +85,8 @@ search_doc("euler_phi", 1)`]).split("\n").slice(0, 2).join("\n").replace(/\(.*/,
 test("completion: Sage mode offers the names not loaded yet; Magma mode doesn't, as before, and has no such identifier", async () => {
   const complete = await session();
   for (const n of NAMES) assert.ok((await complete(n.slice(0, -1), { sage: true })).includes(n), n);
+  await complete.run("import __main__", { sage: true });
+  for (const n of [...NAMES, "graphs"]) assert.ok((await complete(`__main__.${n.slice(0, -1)}`, { sage: true })).includes(`__main__.${n}`), n);
   for (const n of NAMES) assert.ok(!(await complete(n.slice(0, -1), { magma: true })).includes(n), n);
   const r = spawnSync(process.execPath, [CLI, "--magma", "-c", "slider;"], { encoding: "utf8", timeout: 120_000 });
   assert.match(r.stdout + r.stderr, /Identifier 'slider' has not been declared or assigned/);
