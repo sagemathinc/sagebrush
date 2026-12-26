@@ -3895,7 +3895,12 @@ try {
       const long = await setUp(), space = { quota: 1e12, usage: 0 }; let clock = 0;
       await long.page({}, space, () => clock);
       space.usage = 1e12 - 1; clock = 61_000; long.d.put("mine", "mine"); await long.look();
-      ok(rows(long.idb).length === 0 && same3.d.names() === "a,b,c", "…and when the room went while the page was open: " + rows(long.idb).length);
+      ok(rows(long.idb).length === 0 && long.d.names() === "a,b,c,mine", "…and when the room went while the page was open: " + rows(long.idb).length);
+      const idle = await setUp(), room = { quota: 1e12, usage: 0 }; let at = 0;
+      await idle.page({}, room, () => at);
+      room.usage = 1e12 - 1; at = 59_000; await idle.look();
+      const early = rows(idle.idb).length; at = 61_000; const quiet = await idle.look();
+      ok(early === 3 && quiet.state === "idle" && quiet.asked === 0 && rows(idle.idb).length === 0, "…also with nothing new since: looked at once a minute: " + JSON.stringify([early, quiet, rows(idle.idb).length]));
       // (opening it failed once: it is tried anew, so what is kept can still be deleted)
       {
         const z = await setUp(); await z.page();
@@ -3910,10 +3915,12 @@ try {
         const z = await setUp(); await z.page();
         const real = z.idb.page({}), dead = { objectStore: () => new Proxy({}, { get: () => () => ({}) }), abort() {} };
         const stuck = { open: (...a) => { const w = {}, q = real.open(...a); q.onsuccess = () => { w.result = hang === "tx" ? { transaction: () => dead } : q.result; w.onsuccess(); }; return w; } };
-        const i = new IndexStore(z.vid, stuck, hang === "room" ? () => new Promise(() => {}) : async () => ({})), t = Date.now();
+        let looks = 0;
+        const i = new IndexStore(z.vid, stuck, hang === "room" ? () => { looks++; return new Promise(() => {}); } : async () => ({}));
         i.put("x", new Uint8Array(1));
-        const e = await i.drop().then(() => null, (e) => e), ms = Date.now() - t;
-        ok(ms < 400 && (hang === "room" || !!e), `the index's end when ${what} never answers: given up in time: ` + JSON.stringify([ms, e?.message]));
+        await new Promise((r) => setTimeout(r)); // (it is under way)
+        const t = Date.now(), e = await i.drop().then(() => null, (e) => e), ms = Date.now() - t;
+        ok(ms > 20 && ms < 400 && (hang === "room" ? looks === 1 && !e && rows(z.idb).length === 0 : !!e), `the index's end when ${what} never answers: given up in time: ` + JSON.stringify([ms, e?.message]));
       }
       INDEX_STORE.wait = 3000;
       console.warn = warn;
@@ -3930,12 +3937,12 @@ try {
       y.there.put("e", "e"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
       // (first pushes and pulls that were cut short, by pages that never came back: they go as well)
       const w = new IndexStore("w-first", idb.page({}), async () => ({}), () => 0);
-      w.put("one", new Uint8Array(1)); w.only([]); await w.done();
+      w.put("one", new Uint8Array(1)); w.only(["one"]); await w.done();
       const w2 = new IndexStore("w-cut", idb.page({}), async () => ({}), () => 0);
       w2.put("two", new Uint8Array(1)); await w2.done();
       const theirs = () => rows(idb).filter((e) => e.key[0].startsWith("w-")).length, before = theirs();
       y.there.put("e2", "e2"); await y.other.sync(); await y.page({}, {}, () => 31 * day);
-      ok(before === 1 && theirs() === 0, "…also of one whose first sync was all there was, or was cut short: " + JSON.stringify([before, theirs()]));
+      ok(before === 2 && theirs() === 0, "…also of one whose first sync was all there was, or was cut short: " + JSON.stringify([before, theirs()]));
       // (a tab that stops writes nothing more, however much it had still to write)
       let n120 = 0, stopped = null;
       const many = new IndexStore("w-many", idb.page({ full: () => { if (++n120 === 5) stopped = many.stop(); return false; } }), async () => ({}), () => 31 * day);

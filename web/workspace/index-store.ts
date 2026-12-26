@@ -91,7 +91,6 @@ export class IndexStore implements IndexKeep {
 
   async get(id: string): Promise<Bytes | null> {
     if (this.off) return null;
-    if (this.now() - this.looked >= INDEX_STORE.look) this.then(async () => {}); // (the room, also when nothing is new)
     const read = async () => {
       const got: unknown = await asked((await this.open()).transaction("parts").objectStore("parts").get([this.vid, id]));
       return got instanceof Uint8Array ? got : null;
@@ -109,6 +108,7 @@ export class IndexStore implements IndexKeep {
     this.then(() => this.tx(async (parts, used) => { parts.put(bytes, [this.vid, id]); await asked(used.put(this.now(), this.vid)); }));
   }
   only(ids: string[]) {
+    if (this.now() - this.looked >= INDEX_STORE.look) this.then(async () => {}); // (the room, also when nothing is new)
     const named = ids.join();
     if (named === this.named) return;
     this.named = named;
