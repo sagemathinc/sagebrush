@@ -16,7 +16,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export function check(name, { atOnce = 8 } = {}) {
+export function check(name, { atOnce = 8, limitMs = 300_000 } = {}) {
   let n = 0, failed = 0, quiet = PART !== null;
   const ok = (cond, what, detail) => {
     if (quiet && cond) return true; // (outside its part, in a part's process: the suite's own process says it)
@@ -35,9 +35,16 @@ export function check(name, { atOnce = 8 } = {}) {
     if (p.pid) partGroups.add(p.pid);
     p.stdout.on("data", (d) => out.push(d)); p.stderr.on("data", (d) => out.push(d));
     let over = false;
+    // (one that hangs: asked to end, so what it started ends too; then made to)
+    const late = setTimeout(() => {
+      try { process.kill(-p.pid, "SIGTERM"); } catch {}
+      setTimeout(() => { try { process.kill(-p.pid, "SIGKILL"); } catch {} end(""); }, 3000);
+    }, limitMs);
     const end = (how) => {
       if (over) return;
       over = true;
+      clearTimeout(late);
+      if (Date.now() - t0 >= limitMs) how = `stopped after ${limitMs / 1000} s`;
       if (p.pid) { partGroups.delete(p.pid); try { process.kill(-p.pid, "SIGKILL"); } catch {} }
       let r = null; try { r = JSON.parse(readFileSync(file, "utf8")); } catch {}
       if (r && r.part !== part) throw new Error(`"${part}" was given the result of "${r.part}"`);
