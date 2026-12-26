@@ -2893,8 +2893,9 @@ export class Workspace {
           for (const e of [...(top ? [top] : []), ...under]) {
             st.delete(e.path);
             // (listed here without its contents, or fetched and not in the sync's record yet: its mark stays until the
-            // account's Cloud has it no more, or it would be listed again)
-            if (e.cloud && !e.cloud.out && e.ident) tx.objectStore("meta").put({ id: e.ident, path: e.path, trashed: true, mark: e.cloud } satisfies Marked, EMPTIED + e.ident);
+            // account's Cloud has it no more, or it would be listed again. Also of one it has no more: it may be on its way
+            // there again, put back from Trash)
+            if (e.cloud && e.ident) tx.objectStore("meta").put({ id: e.ident, path: e.path, trashed: true, mark: e.cloud } satisfies Marked, EMPTIED + e.ident);
             // (its versions to go too, said durably with the entry's going: a reload part way through deleting them
             // leaves the cleanup to finish (sync-pins.ts, GONE); the backfill never makes them prunable)
             if (e.kind === "file" && e.fid) tx.objectStore("meta").put(1, GONE + e.fid);

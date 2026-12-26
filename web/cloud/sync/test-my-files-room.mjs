@@ -56,7 +56,7 @@ const PLANTS = [
   ["what a tab has open is let go of all the same", /!open\w*\.has\(f\.path\)/, "true"],
   ["a tab that says nothing isn't heeded", "if ([...said.values()].includes(null))\n      return null;", ""],
   ["contents that come back as they were are another revision", "had === sha ? 0 : 1", "1"],
-  ["Trash is emptied without a word", "if (e.cloud && !e.cloud.out && e.ident)", "if (false)"],
+  ["Trash is emptied without a word", "if (e.cloud && e.ident)", "if (false)"],
   // (looked at twice: as it's counted, and once more as it goes)
   ["what is kept goes like any other", "if (stays(e) || !ours(e))", "if (!ours(e))", /!\(?await kept\(path\)\)?/, "true"],
   ["a file that wasn't read back goes", "sure.get(rel(f.path)) === f.sha", "true"],

@@ -129,7 +129,7 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
       fits(from);
       return move(p, free(folder, from.slice(from.lastIndexOf("/") + 1)));
     },
-    async emptyTrash(paths) { for (const p of paths ?? [TRASH]) for (const e of [entries.get(p), ...under(p)]) if (e) { entries.delete(e.path); if (e.cloud && !e.cloud.out) emptied.set(e.ident, { id: e.ident, path: e.path, trashed: true, mark: e.cloud }); } },
+    async emptyTrash(paths) { for (const p of paths ?? [TRASH]) for (const e of [entries.get(p), ...under(p)]) if (e) { entries.delete(e.path); if (e.cloud) emptied.set(e.ident, { id: e.ident, path: e.path, trashed: true, mark: e.cloud }); } },
     async cloudFiles() { return files; },
     /** contents gone from here, if they are still these, the entry left with its mark */
     letGo(p, sha, mark) {

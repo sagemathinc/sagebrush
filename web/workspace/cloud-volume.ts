@@ -1276,7 +1276,8 @@ export class VolumeSync {
     // (what this device last agreed on: its record, and what the files listed here without their contents say themselves)
     const recorded: Record<string, string> = base?.files ?? Object.create(null), { files: baseFiles, by, agree, early } = withMarks(base, marks, this.moves, local);
     // (one deleted from Trash too whose file was listed here again since: that entry says what becomes of it, and no more this)
-    const told = marks.filter((m) => m.gone && !m.mark.out && by.get(m.mark.at)?.trashed === false);
+    // (…nor does one the volume has no more, with nothing of it on its way there)
+    const told = marks.filter((m) => m.gone && (m.mark.out || by.get(m.mark.at)?.trashed === false));
     if (told.length) await this.files.mark?.(told.map((was) => ({ was, mark: { ...was.mark, out: true } })));
     const owed: Record<string, string | string[]> = Object.assign(Object.create(null), base?.owed);
     // (what p may have here without the person having changed it)

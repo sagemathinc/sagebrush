@@ -154,6 +154,15 @@ export async function rules() {
   ok(left?.id === g.ident && left.trashed && M.tokenOf(left.mark) === M.tokenOf(g.cloud) && !none.length, "a file that isn't here, deleted from Trash too: its mark is left, for the sync to tell", left);
   ok(String(await C.mark(ws, [{ was: { ...left, mark: { ...left.mark, v: "9".repeat(64) } }, mark: null }])) === "false" && (await C.emptied(ws)).length === 1, "…it isn't taken for another");
   ok(String(await C.mark(ws, [{ was: left, mark: { ...left.mark, out: true } }])) === "true" && !(await C.emptied(ws)).length, "…and goes once the volume has it no more");
+  // (one that the volume has no more, on its way there again as it goes from Trash)
+  await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: mark("f/e/x.txt"), now: null }]);
+  const h = await ws.stat("/f/e/x.txt"), off = { ...h.cloud, out: true };
+  await C.mark(ws, [{ was: { id: h.ident, path: h.path, mark: h.cloud }, mark: off }]);
+  await ws.remove("/f/e/x.txt"), await ws.emptyTrash(["/Trash/x.txt"]);
+  const [way] = await C.emptied(ws), { out: _out, ...again } = { ...off, v: "3".repeat(64) };
+  ok(way?.id === h.ident && way.mark.out && String(await C.mark(ws, [{ was: way, mark: again }])) === "true" && (await C.emptied(ws))[0]?.mark.out === undefined, "…one it has no more, and that was being sent again: its mark is left as well, and says where it is by then", way);
+  await C.mark(ws, [{ was: (await C.emptied(ws))[0], mark: off }]);
+  ok(!(await C.emptied(ws)).length, "…and goes in the end");
   await C.place(ws, VID, [{ path: "/f/e/x.txt", mark: mark("f/e/x.txt"), now: null }]);
   Object.assign(g, await ws.stat("/f/e/x.txt"));
 
