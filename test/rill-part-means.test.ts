@@ -16,7 +16,7 @@ test("the author's tests", { timeout: 400000 }, () => {
   const r = spawnSync(process.execPath, [CLI, join(DIR, "test_means.py")], { encoding: "utf8", timeout: 380000, maxBuffer: 16 << 20 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(r.stdout.includes("recorded results run: 316 in 71 cases; as recorded 285, kept exact instead 31"), r.stdout);
-  assert.ok(r.stdout.includes("checks passed 15782, failed 0; odd argument combinations 55000"), r.stdout);
+  assert.ok(r.stdout.includes("checks passed 15783, failed 0; odd argument combinations 55000"), r.stdout);
 });
 
 // (R evaluates x, then w, then na.rm once the lengths agree, and never what goes to "...")

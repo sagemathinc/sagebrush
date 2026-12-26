@@ -526,10 +526,14 @@ def own_choices():
     for name in (M, W, FN, S):
         if name != M:
             ends("B6 complex", "refused", name, RVector("complex", [1 + 1j]))
-        ends("B6 date", "refused", name, d(1, cls=["Date"]))
+            ends("B6 date", "refused", name, d(1, cls=["Date"]))
         ends("B44 class", "value", name, d(1, cls=["foo"]))
         ends("B44 other methods", "refused", name, d(1, cls=["roman"]))
         ends("B44 ts", "value", name, d(1, 2, cls=["ts"]))
+    for cls, kept, row in (("Date", ["Date"], "B62"), ("difftime", None, "B61")):
+        kind, out = run(M, d(1, 2, cls=[cls]))[0]
+        got = kind == "value" and (out.attrs or {}).get("class")
+        note(kind == "value" and out.data == [1.5] and (got.data if got else None) == kept, row, out)
     is_value("B44 table", [2], M, v(1, 3, dim=[2], cls=["table"]))
     complex_means()
     # B12: the user's 0.3 of 10 is 3; B14, B15

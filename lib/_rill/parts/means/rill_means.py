@@ -213,7 +213,7 @@ def r_mean(sess, call, args):
     if of_class not in (["Date"], ["difftime"]):                            # [B61]
         _refuse_class(x, "mean()", complex_too=False)
     middle = _mean(sess, call, x, given)
-    if of_class == ["Date"]:                                                # [B60]
+    if of_class == ["Date"]:                                                # [B62]
         middle.attrs = {"class": x.attrs["class"]}
     return middle
 
