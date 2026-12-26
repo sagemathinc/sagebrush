@@ -559,7 +559,13 @@ def resolve(tz, tzdir, read):
         if bytes(data[:4]) != b"TZif":
             raise ZoneUnsupported("%s is not a TZif file" % DEFAULT_ZONE)
         return parse_tzif(data)
-    name = tz[1:] if tz.startswith(":") else tz
+    # (an empty TZ is glibc's "Universal", a name read under TZDIR as any
+    # other (as seen); ":" alone is UTC. Without a TZDIR, the system's
+    # Universal is UTC, and nothing is read: a sandbox that refuses the file
+    # does not refuse an empty TZ)
+    if tz == "" and not tzdir:
+        return utc_zone()
+    name = tz[1:] if tz.startswith(":") else tz or "Universal"
     if name == "":
         return utc_zone()
     path = name if name.startswith("/") else (tzdir or DEFAULT_TZDIR) + "/" + name
