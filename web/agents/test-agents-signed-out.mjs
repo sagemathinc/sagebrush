@@ -427,6 +427,21 @@ try {
     ok(await seen(P, again, 15_000) && await seen(Q, `!${NOTICE} && /first words/.test(${SIDE})`, 10_000) && !(await stays()), "…it's the first one after all: all of it is back, the chat that was open and what was typed in it too", said);
     ok(await P.ev("window.__same === true"), "…with no load of the page");
   }
+  // (the names of a computer's files, offered after an @ in the message box)
+  {
+    const MENU = `(document.querySelector(".at-menu")?.innerText ?? "")`;
+    await P.type(" @stub"); const offered = await seen(P, `/stub\\.log/.test(${MENU})`, 8000);
+    let go; const held = new Promise((r) => { go = r; });
+    next.push({ tab: "P", who: "acct-2" }, { tab: "P", who: "acct-1", held });
+    await P.look();
+    const hides = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(300);
+    const after = await P.ev(MENU);
+    await P.type("@stub"); await sleep(1500);
+    const typed = await P.ev(MENU);
+    ok(offered && hides && !after && !/stub\.log|lab box/.test(typed), "the names after an @ in the message box go with it, and aren't offered again meanwhile", { offered, hides, after, typed, said });
+    await P.ev(`(() => { const e = document.querySelector("#editor textarea"); e.setSelectionRange(0, e.value.length); return true; })()`); for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    go(); ok(await seen(P, again, 15_000), "…till it's the first one after all", said);
+  }
   next.push({ tab: "P", who: "acct-2" }); who = "?";
   await P.look();
   const noWord = await seen(P, `${HID} && ${CHECKS}`, 5000); await sleep(1500);
