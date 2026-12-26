@@ -156,9 +156,9 @@ def enter(sess, name, written, e, f, konts):
         if sig is not None:
             check_required(e, sig, plan)
     except RError as err:
+        _as_method(e, err)
         if err.message.endswith(" is missing, with no default") and not err.frames:
             err.frames = (name,)            # (R finds it inside the function: "Calls: h -> two")
-        _as_method(e, err)
         _alias_frames(e, err)
         raise
     if not e.args:

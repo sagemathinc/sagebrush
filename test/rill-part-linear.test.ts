@@ -232,3 +232,12 @@ test("a complex number with NA in one part counts as NA", { timeout: 120000 }, (
 [1] NA NA
 `, ""]);
 });
+
+// (R finds the missing argument inside the method, so its header names that)
+test("a missing first argument is an error of the method", { timeout: 120000 }, () => {
+  for (const [name, frames, argument] of [["mean", "mean -> mean.default", "x"], ["solve", "solve -> solve.default", "a"],
+    ["det", "det -> determinant -> determinant.matrix", "x"], ["qr", "qr", "x"]]) {
+    const r = rill(`h <- function() ${name}()\nh()\n`), method = frames.split(" ").pop();
+    assert.equal(r.stderr, `Error in ${method}() : argument "${argument}" is missing, with no default\nCalls: h -> ${frames}\n`);
+  }
+});
