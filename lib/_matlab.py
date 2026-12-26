@@ -9881,7 +9881,8 @@ def _basis_tol(tol, name):
 
 @_bs("expm")
 def expm_(x):
-    """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times;
+    """exp(A) by scaling and squaring: the Taylor series of A / 2^s (norm at most 1/2), squared s times, A balanced
+    first where that makes its norm much smaller;
     a triangular A (upper, or a permutation of one, lower through its reversal J A J: lib/_matlab_matfun._tri_perm)
     with the diagonal and first superdiagonal of each square recomputed exactly (lib/_matlab_matfun._expm_tri)"""
     M = _mat(x)
@@ -9905,6 +9906,14 @@ def expm_(x):
                 return _unmat(mn._expm_tri(M))
             return _unmat(mn._unperm(mn._expm_tri(np.array(np.array(M[p])[:, p])), p))
     nrm = float(np.max(np.sum(np.abs(M), axis=0))) if n else 0.0
+    d = None
+    if nrm > 8:
+        # (rows and columns of very different sizes: evened out first, or the many squarings that the large entries ask
+        # for lose the small ones: Ward, SIAM J. Numer. Anal. 14, 1977)
+        B, e = mn._evened(M)
+        size = float(np.max(np.sum(np.abs(B), axis=0)))
+        if size <= nrm / 8:
+            M, nrm, d = B, size, e
     s = max(0, int(_math.ceil(_math.log2(nrm))) + 1) if nrm > 0.5 else 0
     # (2^s itself may be out of range, A / 2^s not)
     A = mn._scaled(M, s)
@@ -9914,7 +9923,11 @@ def expm_(x):
         term = term @ A / k
         E = E + term
     for _ in range(s):
-        E = E @ E
+        E = mn._squared(E)
+    if d is not None:
+        e = d.reshape((-1, 1)) - d.reshape((1, -1))
+        half = np.floor(e / 2)
+        E = E * 2.0 ** half * 2.0 ** (e - half)
     return _unmat(E)
 
 # ---- polynomials, sets, interpolation

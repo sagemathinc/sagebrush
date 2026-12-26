@@ -60,7 +60,9 @@ and runs on a runtime library with MATLAB's semantics:
     import it on the first call): function functions: the optimization options
     (optimset, optimget, from their documentation pages: the eight
     documented options, each solver's documented defaults, a default that
-    depends on the problem left empty for the solver to apply) and the
+    depends on the problem left empty for the solver to apply; and
+    Algorithm, GradObj, Jacobian and TolCon, which fsolve, fminunc,
+    lsqcurvefit and linprog read, a field only when they are set) and the
     solvers: fzero is Brent's method (Brent 1973, chapter 4; Forsythe,
     Malcolm and Moler 1976, section 7.2), which its page cites, after an
     outward search for a sign change whose steps the published iterative

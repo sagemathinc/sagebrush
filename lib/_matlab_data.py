@@ -303,9 +303,9 @@ def _grad1(F, x, s):
         if i.start < i.stop:
             h, D = x[i] - x[j], F[i] - F[j]
             G[at] = _m._div(D, h)
-            off = _off(x, (h, i, j))
+            off = _off(x, (h, i, j)) | _off(F, (D, i, j))
             if np.any(off):
-                G[at] = np.where(off, _m._div(D / 2, x[i] / 2 - x[j] / 2), G[at])
+                G[at] = np.where(off, _m._div(F[i] / 2 - F[j] / 2, x[i] / 2 - x[j] / 2), G[at])
     return G
 
 
@@ -348,7 +348,7 @@ def _del2_1(F, x, s):
     F = F if s == 1.0 else F * s * s
     low, mid, high, y = slice(0, n - 2), slice(1, n - 1), slice(2, n), x.reshape(shp)
 
-    def half(y, h):
+    def half(y, h, F=F):
         a, b = h[:-1], h[1:]
         w, d = a + b, y[high] - y[low]
         # (steps that go back, much longer than their sum: it is taken from the coordinates, or its digits cancel)
@@ -356,9 +356,10 @@ def _del2_1(F, x, s):
         return _m._div(_m._div(F[high] - F[mid], b) - _m._div(F[mid] - F[low], a), np.where(back, d, w) if np.any(back) else w)
 
     G[1:-1] = half(y, h)
-    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high))
+    off = _off(y, (h[:-1], low, mid), (h[1:], mid, high), (h[:-1] + h[1:], low, high)) \
+        | _off(F, (F[mid] - F[low], low, mid), (F[high] - F[mid], mid, high))
     if np.any(off):
-        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0)) / 16, G[1:-1])
+        G[1:-1] = np.where(off, half(y / 4, np.diff(y / 4, axis=0), F / 4) / 4, G[1:-1])
     if n == 3:
         G[0] = G[-1] = G[1]
     else:

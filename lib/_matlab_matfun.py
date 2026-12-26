@@ -679,8 +679,21 @@ def _expm_tri(T):
         E = E + term
     E = fix(E, A)
     for j in range(s - 1, -1, -1):
-        E = fix(E @ E, _scaled(T, j))
+        E = fix(_squared(E), _scaled(T, j))
     return E
+
+
+def _squared(E):
+    """E E, where an entry has overflowed with 0 times it 0: exp([1000 0;0 1]) is [Inf 0;0 e]"""
+    with np.errstate(all="ignore"):
+        P = E @ E
+        if np.all(np.isfinite(P)):
+            return P
+        P = np.zeros(E.shape, dtype=E.dtype)
+        for k in range(E.shape[0]):
+            a, b = E[:, k:k + 1], E[k:k + 1, :]
+            P = P + np.where((a == 0) | (b == 0), 0.0, a * b)
+    return P
 
 
 def _real_if(F, cplx, n):
@@ -1108,6 +1121,21 @@ def funm(nargout, x, f, options=None):
         F = _as_input(_unmat(A), x)
         return F if nargout < 2 else [F, 0.0]
     ok = True
+    i = np.arange(n)
+    d = np.array(A[i, i])
+    if n > 1 and name != "exp" and np.all(np.isfinite(d)) and np.count_nonzero(A) == np.count_nonzero(d):
+        # (a diagonal matrix: f of each entry and zeros beside them, also where f overflows; exp by expm)
+        if real_f and A.dtype.kind != "c":
+            with np.errstate(all="ignore"):
+                v = getattr(np, name)(d)
+        else:
+            v = np.asarray(deriv(d.astype(np.complex128), 0), dtype=np.complex128).reshape(-1)
+        F = np.zeros((n, n), dtype=np.complex128)
+        F[i, i] = v
+        if not np.any(np.imag(v)):
+            F = np.real(F)
+        F = _as_input(_box(np.array(F.T)), x)
+        return F if nargout < 2 else [F, 0.0]
     route = _route(A)
     if route == "eig":
         if name in _FUNM_NAMED:
@@ -1139,11 +1167,12 @@ def funm(nargout, x, f, options=None):
 # ---- A^p for a p that is not a whole number, and the branch cut it shares with sqrtm and logm (lib/_matlab.py's mpower)
 
 def _evened(A):
-    """D^-1 A D for the diagonal D of powers of 2 that evens out the sizes of A's rows and columns (LAPACK's balancing,
-    which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
+    """(D^-1 A D, d) for the diagonal D of powers 2^d that evens out the sizes of A's rows and columns (LAPACK's
+    balancing, which eig starts with): the same eigenvalues, and [-1 1e8;-1e-8 -1] is no longer far from its rounding"""
     n = A.shape[0]
     A = np.array(A)
     out = 1.0 - np.eye(n)
+    powers = np.zeros(n)
     top = 1.7976931348623157e308
     for _ in range(40):
         with np.errstate(over="ignore"):
@@ -1158,7 +1187,8 @@ def _evened(A):
         e = max(-1000, min(1000, int(d[k])))
         A[:, k] = A[:, k] * 2.0 ** e
         A[k, :] = A[k, :] * 2.0 ** -e
-    return A
+        powers[k] += e
+    return A, powers
 
 
 def _reach(M):
@@ -1261,7 +1291,7 @@ def _axis_eigs(A, blur):
     R = np.ones(A.shape, dtype=bool) if blur else _reach(A)
     vals, axis = [], []
     for p in _index_parts(R & R.T):
-        B = _evened(np.array(A[p][:, p]))
+        B, _ = _evened(np.array(A[p][:, p]))
         down = _m._extreme(B, 0, 1)
         B = _m._scale2(B, down)
         v, V = np.linalg.eig(B)
