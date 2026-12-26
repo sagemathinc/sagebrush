@@ -736,6 +736,8 @@ class Session:
         formals = definition[0][1].items
         with reserve(len(formals) + len(actuals), "list", extra_bytes=160 * (len(formals) + len(actuals))):
             matching_call = Lang(call.fn, [(tag, a.expr if isinstance(a, _Promise) else a) for tag, a in actuals])
+            if any(tag is not None and a is MISSING for tag, a in actuals):
+                from .adapt import match_empty as match
             try:
                 plan = match(matching_call, closure.signature, None, self.options)
             except RError as err:
