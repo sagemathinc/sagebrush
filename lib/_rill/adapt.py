@@ -771,6 +771,23 @@ def listed(value):
     return value
 
 
+def holding(function):
+    """function(sess, call, args, held) with a Held() that is open until it returns."""
+    def run(sess, call, args):
+        with Held() as held:
+            return function(sess, call, args, held)
+    return run
+
+
+def late(value, held):
+    """An argument that is read late, listed() as on_lists() gives the others; held: what is reserved for the copy until
+    the call ends."""
+    value = force(value)
+    if isinstance(value, RVector) and not isinstance(value.data, list):
+        held.add(reserve(len(value.data), value.type))
+    return listed(value)
+
+
 def on_lists(function):
     """function with its arguments listed(), under a reservation for the copies."""
     def run(sess, call, args):

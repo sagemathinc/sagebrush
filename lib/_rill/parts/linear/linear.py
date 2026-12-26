@@ -10,8 +10,8 @@ import math
 import operator
 import re
 
-from ...adapt import (NULL, Held, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, is_df, is_factor,
-                      left_out, listed, matmul, reserve, solve_qr, to_strings, whole)
+from ...adapt import (NULL, NotSupported, RError, RList, RVector, eigen_pairs, force, has_class, holding, is_df, is_factor,
+                      late, left_out, matmul, reserve, solve_qr, to_strings, whole)
 from .kernels import factor_lu
 from .symmetric import looks_symmetric
 
@@ -791,21 +791,15 @@ def _solve_b(b, sess, call):
 def _vector(v, held):
     """A vector that is read late as on_lists() and whole_na() give those evaluated before; held: what is reserved
     for the copies, until the call ends."""
-    if isinstance(v, RVector) and not isinstance(v.data, list):
-        held.add(reserve(len(v.data), v.type))
-        v = listed(v)
-    given, v = v, whole(v)
+    given = late(v, held)
+    v = whole(given)
     if v is not given:
         held.add(reserve(len(v.data), v.type))
     return v
 
 
-def solve(sess, call, args):
-    with Held() as held:
-        return _solve(sess, call, args, held)
-
-
-def _solve(sess, call, args, held):
+@holding
+def solve(sess, call, args, held):
     got = _given(args, "a", "b", "tol", "LINPACK")
     a = force(got["a"])
     if has_class(a, "qr"):
@@ -818,7 +812,7 @@ def _solve(sess, call, args, held):
     b, vector, k, names_b, rows_b = None, False, n, rows_a, n
     complex_ = a.type == "complex"
     if "b" in got:
-        given = _vector(force(got["b"]), held)
+        given = _vector(got["b"], held)
         if isinstance(given, RVector):                      # (the list of numbers made of it, from text by pairs)
             held.add(reserve(len(given.data), "list" if given.type in NUMERIC + ("complex",) else "character"))
         b, rows_b, k, vector = _solve_b(given, sess, call)

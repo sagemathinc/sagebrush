@@ -8,7 +8,7 @@ import itertools
 import math
 import operator
 
-from ...adapt import NULL, Held, NotSupported, RError, RList, RVector, dbl, force, is_df, is_factor, listed, reserve
+from ...adapt import NULL, NotSupported, RError, RList, RVector, dbl, force, holding, is_df, is_factor, late, listed, reserve
 from ...values import cplx_of, cplx_parts
 from .results import signif, summary_counts, summary_value
 
@@ -23,7 +23,7 @@ KEPT_CLASSES = ("AsIs", "noquote")           # they stay on a part of a vector
 YES, NO = ("TRUE", "true", "True", "T"), ("FALSE", "false", "False", "F")
 
 
-# ---- exact core ------------------------------------------------------------------------------
+# ---- exact core ----------------------------------------------
 
 def _wide_multiples(values):
     """Finite doubles as multiples of 2^-1074, which divides every double."""
@@ -106,7 +106,7 @@ def point_between(a, b, part, parts):
     return ((parts - part) * Fraction(a) + part * Fraction(b)) / parts
 
 
-# ---- looking at R values ---------------------------------------------------------------------
+# ---- looking at R values -------------------------------------
 
 def _attribute(v, name):
     attrs = getattr(v, "attrs", None)
@@ -186,7 +186,7 @@ def _first(given, name, call):
     return given[name]
 
 
-# ---- mean ------------------------------------------------------------------------------------
+# ---- mean ----------------------------------------------------
 
 def _trim_share(value, call):
     """trim within 0..0.5; NaN when it is missing.  [B10, B15]"""
@@ -210,12 +210,12 @@ def r_mean(sess, call, args):
     given, _ = _split(args, ("x", "trim", "na.rm"))                         # [B16]
     x = _first(given, "x", call)
     of_class = _attribute(x, "class")
-    if of_class == ["Date"] and _is_numbers(x):                             # [B60]
-        middle = _mean(sess, call, x, given)
-        return RVector(middle.type, middle.data, {"class": x.attrs["class"]})
-    if of_class != ["difftime"]:                                            # [B61]
+    if of_class not in (["Date"], ["difftime"]):                            # [B61]
         _refuse_class(x, "mean()", complex_too=False)
-    return _mean(sess, call, x, given)
+    middle = _mean(sess, call, x, given)
+    if of_class == ["Date"]:                                                # [B60]
+        middle.attrs = {"class": x.attrs["class"]}
+    return middle
 
 
 def _mean(sess, call, x, given):
@@ -283,28 +283,20 @@ def _class_kept(x, still_array):
     return {"class": RVector("character", kept, None)} if kept else None
 
 
-# ---- weighted.mean ---------------------------------------------------------------------------
+# ---- weighted.mean -------------------------------------------
 
 def _length(v):
     return 0 if v is NULL else len(v.data) if isinstance(v, (RVector, RList)) else 1
 
 
-def r_weighted_mean(sess, call, args):
-    with Held() as held:
-        return _weighted_mean(sess, call, args, held)
-
-
-def _weighted_mean(sess, call, args, held):
-    """held: the reservation of a list made of a long w, which is read late."""
+@holding
+def r_weighted_mean(sess, call, args, held):
     who = "weighted.mean()"
     given, _ = _split(args, ("x", "w", "na.rm"))                            # [B32]
     x = _first(given, "x", call)                                            # [B30]
     _refuse_class(x, who)
     if "w" in given:
-        w = force(dict.__getitem__(given, "w"))
-        if isinstance(w, RVector) and not isinstance(w.data, list):
-            held.add(reserve(len(w.data), w.type))
-            w = listed(w)
+        w = late(dict.__getitem__(given, "w"), held)
         if _length(x) != _length(w):                                        # [B26]
             raise RError("'x' and 'w' must have the same length", call)
         _refuse_class(w, who)
@@ -432,7 +424,7 @@ def _product_too_large(xs, ws):
                for v, u in zip(xs, ws))
 
 
-# ---- fivenum ---------------------------------------------------------------------------------
+# ---- fivenum -------------------------------------------------
 
 def middle_pair(run):
     """The two values around the middle of a run; twice the same one if the length is odd."""
@@ -508,7 +500,7 @@ def r_fivenum(sess, call, args):
     return RVector("double", values, _five_attributes(x, five, over))
 
 
-# ---- summary ---------------------------------------------------------------------------------
+# ---- summary -------------------------------------------------
 
 SIX_NAMES = ["Min.", "1st Qu.", "Median", "Mean", "3rd Qu.", "Max."]
 
