@@ -1200,17 +1200,18 @@ class Parser {
           // forward (as in Magma, also when the name had a value); functions
           // made before the name's definition capture the cell, which the
           // next definition of the name in that scope fills (at the top
-          // level also in a later input or notebook cell: _m._define_top)
+          // level also in a later input or notebook cell: _m._define_in).
+          // Whether a forward is unresolved there is asked of the variable
+          // when the program runs: a forward may be skipped or deleted, and
+          // resolved in one of several branches.
           const at = this.next();
           do {
             const t = this.peek();
             const n = pyName(this.ident());
             this.loopWrite(n, at, `Illegal forward declaration of identifier '${t.v}'`);
-            const cell = this.fresh("_mfw");
-            this.emit(`${cell} = ${n} = _m._Cell(${JSON.stringify(n)})`);
-            this.declareGlobal(cell, t);
+            this.emit(`${n} = _m._Cell(${JSON.stringify(n)})`);
             this.declareGlobal(n, t);
-            this.forwards.set(n, { cell, scope: this.scopeId });
+            this.forwards.set(n, this.scopeId);
             if (this.scopeId === 0) this.topForwards.add(n);
           } while (this.eat(","));
           this.expect(";");
@@ -1323,7 +1324,7 @@ class Parser {
       names.forEach((r, k) => {
         const val = names.length === 1 ? `_m._ref1(${tmp})` : `_m._refk(${tmp}, ${k})`;
         if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
-        this.store(r, val);
+        this.store(r, val, false, true);
         // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
         if (r.mayBeUnassigned) this.emit(`if ${r.py} is _m._NOVAL: ${this.atTop() ? `_m._unset(globals(), [${JSON.stringify(r.py)}])` : `del ${r.py}`}`);
       });
@@ -1334,7 +1335,7 @@ class Parser {
       // (a direct call's parameters checked as a statement's: _m._opts_ok_stmt)
       const code = whole && this.direct.has(whole) ? this.direct.get(whole)!
         : whole && /^\(*_m\._call\(/.test(whole) ? whole.replace("_m._call(", "_m._call_bare(")
-        : whole && /^(?:_m\._kwc\()?_m\._opts_ok\(/.test(whole) ? whole.replace("_m._opts_ok(", "_m._opts_ok_stmt(") : this.all(e.code);
+        : whole && /^\(*(?:_m\._kwc\()?_m\._opts_ok\(/.test(whole) ? whole.replace("_m._opts_ok(", "_m._opts_ok_stmt(") : this.all(e.code);
       this.emit(`_m._show_values(${code}${this.atTop() ? ", _mhistory" : ""})`);
     }
   }
@@ -1423,15 +1424,15 @@ class Parser {
     return { kind: "attr", code, line: t.line, col: t.col };
   }
 
-  store(t: Target, val: string, cat = false) {
+  // (back: what a procedure left in a variable passed by reference, which resolves no forward and may be anything)
+  store(t: Target, val: string, cat = false, back = false) {
     if (t.kind === "name") {
       this.declareGlobal(t.py, t.tok);
       // the name lets structures print as Magma does (2*C.1 = 0)
       const name = t.name ? `, ${JSON.stringify(t.name)}` : "";
       // (f := func< ... > resolves a forward f of this scope as function f(...) does, and nothing but a program can)
-      const fw = this.forwards.get(t.py), at = t.tok ? `(${t.tok.line}, ${t.tok.col})` : "None";
-      if (this.scopeId === 0 && this.topForwards.has(t.py)) val = `_m._fill_top(globals(), ${JSON.stringify(t.py)}, ${val}, ${at})`;
-      else if (fw && fw.scope === this.scopeId) val = `${fw.cell}.fill(${val}, ${at})`;
+      if (!back && this.forwardHere(t.py))
+        val = `_m._fill_in(${this.scopeId ? "locals()" : "globals()"}, ${JSON.stringify(t.py)}, ${val}, ${t.tok ? `(${t.tok.line}, ${t.tok.col})` : "None"})`;
       this.emit(`${t.py} = _m._own(${val}${name}${cat ? ", cat=True" : ""})`);
     } else if (t.kind === "path") {
       const p0 = t.path![0];
@@ -1959,11 +1960,15 @@ class Parser {
 
   /** Names declared by `forward` and not defined yet: a function reads
    * them when it is called (the definition fills the cell, _m._FWD). */
-  // forward f: name -> its cell's variable and the scope it was declared in
-  private forwards = new Map<string, { cell: string; scope: number }>();
+  // forward f: name -> the scope it was declared in
+  private forwards = new Map<string, number>();
   // (the top-level names some forward has declared, in this input or the session's earlier ones: an assignment to
-  // one asks whether it is unresolved still, _m._fill_top)
+  // one asks whether it is unresolved still, _m._fill_in)
   private topForwards = new Set<string>();
+  /** Whether a forward of this name stands before this place, in its scope. */
+  private forwardHere(name: string) {
+    return this.scopeId === 0 ? this.topForwards.has(name) : this.forwards.get(name) === this.scopeId;
+  }
   private localsOpen = false; // a function's `local` declarations may still come
 
   /**
@@ -2110,6 +2115,7 @@ class Parser {
     // a def name of its own, so that a later function of the same name
     // doesn't change what this one calls recursively
     const def = this.fresh("_mf");
+    const was = this.bound(name);
     // (its own name, read in its body, is the function: a call not wrapped)
     this.bind(name, kind === "procedure" ? "proc" : "fn");
     const lines = this.functionBody(kind, def, name, { label: t.v, line: t.line });
@@ -2119,17 +2125,12 @@ class Parser {
     // at the top level, the unresolved forward the name holds (from a
     // forward in this input or an earlier one); a local definition never
     // fills an outer forward
-    const fw = this.forwards.get(name);
-    if (this.scopeId === 0) {
-      this.forwards.delete(name);
-      lines.push(`_m._define_top(globals(), ${JSON.stringify(name)}, ${def})`);
-    } else if (fw && fw.scope === this.scopeId) {
-      this.forwards.delete(name);
-      lines.push(`${fw.cell}.set(${def})`);
-    }
+    if (this.scopeId === 0 || this.forwardHere(name))
+      lines.push(`_m._define_in(${this.scopeId ? "locals()" : "globals()"}, ${JSON.stringify(name)}, ${def})`);
     for (const l of lines) this.emit(l);
     this.declareGlobal(name, t);
-    this.bind(name, kind === "procedure" ? "proc" : "fn");
+    // (a function where a procedure was, or the other way round, in an if that may not run: known when it runs)
+    this.bind(name, was === (kind === "procedure" ? "fn" : "proc") ? "var" : kind === "procedure" ? "proc" : "fn");
     this.emit(`${name} = ${def}`);
     this.wrote(name);
   }
@@ -3415,7 +3416,7 @@ export type MagmaBindings = Map<string, MagmaBinding>;
  * located at its "(" as in one translation (#3496). */
 export class MagmaSession {
   readonly bindings: MagmaBindings = new Map();
-  /** the top-level names any input declared with forward (Parser.topForwards) */
+  /** the top-level names declared with forward and not resolved yet (Parser.topForwards; magmaSessionRan) */
   readonly forwards = new Set<string>();
   /** the top-level names the last input binds or deletes, checked against what it did once it ran
    * (src/magma-session.ts magmaSessionRan: a statement that didn't run binds nothing) */
@@ -3428,6 +3429,7 @@ export function magmaToPython(src: string, filename = "<magma>", opts: { recover
   const p = new Parser(lex(src), filename, src, opts.recover ?? null);
   const s = opts.session;
   if (!s) return p.program();
+  const forwards = [...s.forwards];
   p.useBindings(s.bindings, s.forwards);
   try {
     const py = p.program();
@@ -3438,6 +3440,8 @@ export function magmaToPython(src: string, filename = "<magma>", opts: { recover
       if (prev === undefined) s.bindings.delete(name);
       else s.bindings.set(name, prev);
     }
+    s.forwards.clear();
+    for (const name of forwards) s.forwards.add(name);
     throw e;
   }
 }

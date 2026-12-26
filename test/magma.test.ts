@@ -630,12 +630,12 @@ test("functions take the values of their free variables when they are defined", 
   // fills the cell the name holds; inside a function, the cell of the
   // forward in that scope
   const fw = py("forward g;\nfunction f(n) return g(n); end function;\nfunction g(n) return n; end function;");
-  assert.match(fw, /_mfw\d+ = g = _m\._Cell\("g"\)/);
+  assert.match(fw, /^ *g = _m\._Cell\("g"\)/m);
   assert.match(fw, /def _mf\d+\(n, \/, \*, _mcaps=\(_m\._capture\(lambda: g, "g", \(2, \d+\)\),\), \*\*_mkw\):/);
-  assert.match(fw, /_m\._define_top\(globals\(\), "g", (_mf\d+)\)\n[\s\S]*g = \1/);
+  assert.match(fw, /_m\._define_in\(globals\(\), "g", (_mf\d+)\)\n[\s\S]*g = \1/);
   const inner = py("function B()\n  forward w;\n  function v(n) return w(n); end function;\n  function w(n) return n; end function;\n  return v;\nend function;");
-  assert.match(inner, /(_mfw\d+) = w = _m\._Cell\("w"\)[\s\S]*\1\.set\(_mf\d+\)/);
-  assert.doesNotMatch(inner, /_define_top\(globals\(\), "w"/);
+  assert.match(inner, / w = _m\._Cell\("w"\)[\s\S]*_m\._define_in\(locals\(\), "w", _mf\d+\)/);
+  assert.doesNotMatch(inner, /_define_in\(globals\(\), "w"/);
   // local and delete make a function's own variable
   assert.match(py("function f() delete x; return 1; end function;"), /^_m\._compile_error\(1, 21, "Identifier 'x' has not been declared or assigned"\)$/m);
   assert.throws(() => magmaToPython("function f() t := 1; local x; return t; end function;"), MagmaSyntaxError);

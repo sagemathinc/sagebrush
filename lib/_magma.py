@@ -605,7 +605,13 @@ class RefK:
 
 
 def _first(v):
+    if v is None or type(v) in _REFS:
+        # (a procedure called through a name that wasn't known to be one: _call says it before the call)
+        raise MagmaError("Attempt to call user procedure as a function")
     return v[0] if isinstance(v, Multi) else v
+
+
+_REFS = (Ref1, RefK)
 
 
 class _NoValue:
@@ -867,6 +873,7 @@ class _Cell:
         """The value v of an assignment to the name, in the forward's scope: a program resolves it, anything else is
         Magma's error, and the name stays unresolved."""
         if self.value is None:
+            v = _program_of(v)  # (another forward, resolved since it was captured)
             if not _user_fn(v):
                 raise MagmaError("Forward declared variable must be resolved to a user program", ":=", False, pos)
             self.value = v
@@ -883,19 +890,19 @@ class _Cell:
         return "Unresolved user program"
 
 
-def _define_top(g, name, f):
-    """A top-level definition of f fills the unresolved forward the name
-    holds, if it holds one (from a forward in this input or an earlier
-    one); a local definition never does."""
-    c = g.get(name)
-    if isinstance(c, _Cell) and c.value is None:
+def _define_in(names, name, f):
+    """A function definition of name in a scope, whose variables are names (globals() or locals()): fills the cell the
+    name holds, an unresolved forward's (in this input or an earlier one), so that functions made before the
+    definition call f."""
+    c = names.get(name)
+    if type(c) is _Cell and c.value is None:
         c.value = f
 
 
-def _fill_top(g, name, v, pos=None):
-    """The value v of a top-level assignment to a name declared by forward (in this input or an earlier one)."""
-    c = g.get(name)
-    return c.fill(v, pos) if isinstance(c, _Cell) else v
+def _fill_in(names, name, v, pos=None):
+    """The value v of an assignment to name, declared by forward in that scope: _Cell.fill where it is unresolved."""
+    c = names.get(name)
+    return c.fill(v, pos) if type(c) is _Cell else v
 
 
 # ------------------------------------------------------------------ collections
@@ -12621,11 +12628,11 @@ def _call(*args, **kw):
     # (the position and the callee taken from args, so that no name of this
     # function's can meet a parameter of the call's, f(1 : line := 6))
     pos, f, args = (args[0], args[1]), args[2], args[3:]
+    bare, _BARE[0] = _BARE[0], False
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if kw:
         _kw_check(f, len(args), kw, pos, False)
-    bare, _BARE[0] = _BARE[0], False
     if not bare and getattr(_program_of(f) if type(f) in (_Cell, _CellCall) else f, "_mproc", False):
         raise MagmaError("Attempt to call user procedure as a function", None, True, pos)
     if type(f) is _Cell and f.value is None:
