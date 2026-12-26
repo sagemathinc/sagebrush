@@ -1378,7 +1378,8 @@ puts them over one denominator. The values are equal. Pinned in `test/sage-sum-r
 ## Complex numbers: each part is rounded once
 
 In `ComplexField(p)`, CC and CDF's powers, each part of a result is the exact value rounded once to the field's precision
-(to nearest). The same holds for `log` and `log_gamma` of RR and `RealField(p)`, in the field's own rounding mode. Sage rounds
+(to nearest). The same holds for `log(z, b)` with `z` in CDF and a number `b` that isn't symbolic, and for `log` and
+`log_gamma` of RR and `RealField(p)`, in the field's own rounding mode. Sage rounds
 inside the computation too, so its last digits can be off, a part that should be 0 can be a small number, and where most
 digits cancel few are left. A power whose exact value lies within $2^{-32}$ ulp of the middle of two numbers may be rounded to
 either of them.
@@ -1387,6 +1388,7 @@ either of them.
 |---|---|---|
 | `CC(-4)^(3/2)` | `-1.46957615897682e-15 - 8.00000000000000*I` | `-8.00000000000000*I` |
 | `CC(125).log(5) == 3`, `RR(243).log(3) == 5` | `False`, `False` | `True`, `True` |
+| `log(CDF(125), 5)`, `log(CDF(1, 2), 10^400).real()` | `3.0000000000000004`, `NaN` | `3.0`, `0.0008737125054200236` |
 | `CC(1+2^-52, 1)*CC(1-2^-53, 1)` | `2.00000000000000*I` | `1.11022302462516e-16 + 2.00000000000000*I` |
 | `CC(3/5, 4/5).log()` | `0.927295218001612*I` | `2.22044604925031e-17 + 0.927295218001612*I` |
 | `CC(1, 2)^(10^6)` | `3.63059437381274e349484 + 9.37134944458420e349484*I` | `3.63059437381554e349484 + 9.37134944459025e349484*I` |
