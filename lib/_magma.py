@@ -19128,26 +19128,21 @@ _ARGS_FIRST = {
 _MARKED_TAKEN = frozenset("Type Category ExtendedType ExtendedCategory ISA Parent".split())
 
 
-# What each intrinsic takes, as Magma 2.18-5 answers (lib/_magma_types.py): {name: (types of one argument,
-# [(types of the first, types of the second)] or None)}, and the answers found so far for a name and its types
+# What each intrinsic takes, as Magma 2.18-5 answers (lib/_magma_types.py): the letter of each type, the line of each
+# intrinsic as it is written there (read into sets, all of them take megabytes), and the answers found so far for a
+# name and its types
+_TYPE_LETTERS = {}
 _TAKES = {}
 _TAKEN = {}
 
 
 def _load_takes():
     import _magma_types
-    types = _magma_types.TYPES.split()
-
-    def named(s):
-        return frozenset(types if s == "*" else () if s == "." else [types[ord(c) - (65 if c < "a" else 71)] for c in s])
+    _TYPE_LETTERS.update((t, chr(k + (65 if k < 26 else 71))) for k, t in enumerate(_magma_types.TYPES.split()))
     for line in _magma_types.TAKES.strip().splitlines():
-        names, one, *two = line.split("|")
-        pairs = None
-        if two:
-            pairs = [] if two[0] == "." else [tuple(named(t) for t in p.split(":")) for p in two[0].split()]
+        names, _, types = line.partition("|")
         for name in names.split():
-            _TAKES[name] = named(one), pairs
-    _TAKES[""] = frozenset(types)
+            _TAKES[name] = types
 
 
 # (the classes that are one Magma type each, whatever the value)
@@ -19180,14 +19175,17 @@ def _takes(name, args):
     if known is None:
         if not _TAKES:
             _load_takes()
-        one, two = _TAKES.get(name, (None, None))
-        ts = key[1:]
-        if one is None or not all(t in _TAKES[""] for t in ts):
+        letters = [_TYPE_LETTERS.get(t) for t in key[1:]]
+        line = _TAKES.get(name)
+        if line is None or None in letters:
             known = True
-        elif len(ts) == 1:
-            known = ts[0] in one
         else:
-            known = two is None or any(ts[0] in a and ts[1] in b for a, b in two)
+            one, _, two = line.partition("|")
+            if len(letters) == 1:
+                known = one == "*" or letters[0] in one
+            else:
+                known = not two or any((a == "*" or letters[0] in a) and (b == "*" or letters[1] in b)
+                                       for a, _, b in (p.partition(":") for p in two.split()))
         _TAKEN[key] = known
     return known
 
