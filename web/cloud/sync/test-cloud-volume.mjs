@@ -176,6 +176,8 @@ function memWorkspace() {
     },
     async stat(path) { return entries.get(path); },
     async list(root) { return [...entries.values()].filter((e) => e.path.startsWith(root + "/")); },
+    limits: { maxEntries: 100_000, maxFolderEntries: 10_000 },
+    async entryCount() { return entries.size; },
     mkdir: async (path) => { lookalike(path); parents(path); return entries.get(path) ?? ws.folder(path); },
     async putFile(path, bytes) {
       const sha = await sha256(bytes);
@@ -257,10 +259,14 @@ const FOLDERS = {
  *  that isn't the account's and has the bytes of one that is, is in `twins`, by it. */
 FOLDERS.mine = (later) => {
   const f = memFiles(), held = new Set(), theirs = new Map(), under = new Map(), ids = new Map(), twins = new Set(), let_go = new Set();
-  let made = 0;
+  let made = 0, yes = 0;
   const id = (p) => ids.get(p), fresh = () => "file-" + ++made;
   const sync = { ...f,
+    // (how many files it may hold: the person's own aren't stopped here)
+    most: Infinity,
+    fits() { if (f.files.size + yes >= sync.most) return false; yes++; return true; },
     async list(skipped, others, apart) {
+      yes = 0;
       const all = await f.list(), out = new Map();
       for (const [p, sha] of all) if (held.has(p)) apart?.add(p); else out.set(p, sha);
       return out;
@@ -279,6 +285,7 @@ FOLDERS.mine = (later) => {
       if (dec.decode(b).startsWith(later)) return "unread";
       if (f.files.has(p) && held.has(p)) return false;
       const there = f.files.has(p);
+      if (!there && f.files.size >= sync.most) return "full";
       if (!(await f.write(p, b, expect))) return false;
       theirs.delete(p);
       under.delete(p);
@@ -625,6 +632,7 @@ async function races(seed, count, mine = false) {
   };
   for (const name of ["a", "b"]) {
     const d = { name, f: mine ? FOLDERS.mine(`later ${name}`) : FOLDERS[chance(0.5) ? "memory" : "workspace"](), base: "", store: memStore(), journal: "", tabs: [], closed: { made: new Set() }, said: new Set(), opened: 0, recent: new Map(), came: new Map(), unsure: false }, set = d.store.set;
+    if (mine && chance(0.3)) d.f.sync.most = 1 + Math.floor(random() * 5);
     d.store.set = (k, v) => {
       if (!quiet && chance(fulls)) {
         count.full++;
@@ -652,6 +660,8 @@ async function races(seed, count, mine = false) {
   quiet = true;
   while (flying.length) await flying.shift()();
   for (const d of devices) download(d, true);
+  // (some have room again in the end, some don't)
+  for (const d of devices) if (mine && chance(0.5)) d.f.sync.most = Infinity;
   const fail = (what) => ({ what, seed, log, settings: { edits, others, faults, closes, most, folders: devices.map((d) => (d.f.ws ? "workspace" : "memory")) } });
   let last = -1, taken, unread;
   for (let i = 0; ; i++) {
@@ -670,7 +680,8 @@ async function races(seed, count, mine = false) {
   for (const d of devices) {
     const names_taken = taken.get(d), absent = unread.get(d), but = (f) => f.paths().filter((p) => !names_taken.has(p) && !absent.has(p) && !d.f.held?.has(p)).map((p) => p + " = " + f.text(p)).join(", ");
     if (but(d.f) !== but(third)) return fail(`${d.name} and the volume differ:\n  ${d.name}: ${but(d.f)}\n  the volume: ${but(third)}\n  taken: ${[...names_taken]}`);
-    for (const p of absent) if (p !== "refused" && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
+    count.noRoom += [...absent].filter((p) => d.f.files.size >= d.f.sync?.most).length;
+    for (const p of absent) if (p !== "refused" && !(d.f.files.size >= d.f.sync?.most) && !third.text(p)?.startsWith(`later ${d.name}`)) return fail(`${d.name} says it can't read ${p}, which it can: ${third.text(p)}`);
     if (mine) {
       const p = await d.tabs[0].sync.pending();
       if (p.paths.some((x) => !names_taken.has(x))) return fail(`${d.name}, at rest, counts changes waiting: ${p.paths}`);
@@ -1133,6 +1144,20 @@ try {
       const r = await s.sync(), h = await base.head(), other = memFiles();
       await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
       ok(full === 1000 && r.state === "idle" && h.index.length < 10 && other.names() === fs.names() && other.text("f49.txt") === "text 999", `a volume of ${full} index files, then one change: it goes up, ${h.index.length} left, and a new device has everything: ` + JSON.stringify(r).slice(0, 100));
+    } finally { INDEX.many = many; }
+  }
+  // (…also where the core can read back only a few of them as one)
+  {
+    const many = INDEX.many, base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fs = memFiles();
+    try {
+      INDEX.many = Infinity;
+      const real = await VolumeSync.open(base, mockCore, v, pass), sizes = [];
+      const repo = { ...Object.fromEntries(["loadIndex", "snapshot", "list", "read", "diff", "edit"].map((k) => [k, (...a) => real[k](...a)])), mergeIndex: async (ids, f) => { sizes.push(ids.length); if (ids.length > 200) throw new CoreError("TooLarge", "an index"); return real.mergeIndex(ids, f); } };
+      const s = new VolumeSync(fs, { vid: v, client: base, repo, device: "dev-a", store: memStore() });
+      for (let i = 0; i < 1001; i++) { fs.put(`f${i % 50}.txt`, `text ${i}`); await s.sync(); }
+      const h = await base.head(), other = memFiles();
+      await new VolumeSync(other, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+      ok(sizes.join() === "1000,500,250,125" && h.index.length < 900 && other.names() === fs.names() && other.text("f0.txt") === "text 1000", `…where so many can't be made one: half of them, until they can (${sizes.join()}; ${h.index.length} left)`);
     } finally { INDEX.many = many; }
   }
   // (which ones: never a big one for a few small, nor again and again)
@@ -3188,6 +3213,64 @@ try {
       "My files: another's file where the account's was: the account's is back, the other beside it and never sent: " + JSON.stringify({ s, here: d.paths(), there: other.paths() }));
   }
 
+  // ---- more files in the volume than this browser may hold: the ones there is no room for stay in the volume, and are said;
+  // the rest goes on, both ways; and they come once there is room
+  for (const [n, room] of [[10_001, 10_000], [30, 7]]) {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles();
+    const open = async (files, device, client = base) => new VolumeSync(files, { vid, client, repo: await VolumeSync.open(client, mockCore, vid, pass), device, store: memStore() });
+    for (let i = 0; i < n; i++) there.put(`d/f${String(i).padStart(6, "0")}`, `text ${i}`);
+    const o = await open(there, "dev-b");
+    await o.sync();
+    const d = FOLDERS.mine("later");
+    d.sync.most = room;
+    let reads = 0;
+    const s = await open(d.sync, "dev-a", { ...base, read: (...a) => { reads++; return base.read(...a); } });
+    const first = await s.sync(), left = first.no_room ?? [], asked = reads;
+    ok(first.state === "idle" && d.files.size === room && left.length === n - room && first.unread.length === left.length && left.every((p) => !d.files.has(p) && there.files.has(p)), `My files: ${n} files in Cloud, room for ${room}: ${d.files.size} here, ${left.length} said to be only in Cloud`);
+    // (here: one changed; there: one of those only in Cloud changed. Both arrive; nothing is taken for deleted)
+    const [mine] = d.paths();
+    d.edit(mine, "changed here");
+    there.put(left[0], "changed there");
+    await o.sync();
+    const both = await s.sync(), p = await s.pending();
+    await o.sync();
+    ok(both.state === "idle" && both.no_room.length === n - room && p.count === 0 && there.text(mine) === "changed here" && there.files.size === n && there.text(left[0]) === "changed there", "…a change here goes up beside them, and none of them is taken for deleted: " + JSON.stringify({ state: both.state, n: both.no_room?.length, pending: p.count, there: there.files.size }));
+    // (again and again: nothing of them is asked for)
+    reads = 0;
+    const again = await s.sync();
+    ok(again.no_room.length === n - room && reads === 0, `…a look that finds nothing new asks for none of them (${reads}; the first asked ${asked} times)`);
+    // (room for one, by a deletion here; then for all)
+    d.del(d.paths().at(-1));
+    const one = await s.sync(), two = one.no_room?.length === (n - room - 1 || undefined) ? one : await s.sync();
+    ok(two.state === "idle" && (two.no_room?.length ?? 0) === n - room - 1 && d.files.size === room && d.text(left[0]) === "changed there", "…one deleted here, the next one comes in its place: " + JSON.stringify({ n: two.no_room?.length, here: d.files.size }));
+    d.sync.most = Infinity;
+    const all = await s.sync();
+    await o.sync();
+    ok(all.state === "idle" && !all.no_room && !all.unread && d.files.size === n - 1 && there.files.size === n - 1, "…and all of them once there is room: " + JSON.stringify({ here: d.files.size, there: there.files.size }));
+  }
+  // (one of them deleted there, one renamed into a full folder there, one of its names made here)
+  {
+    const base = memClient(), pass = "correct horse battery staple", vid = await VolumeSync.create(base, mockCore, pass), there = memFiles(), d = FOLDERS.mine("later");
+    const open = async (files, device) => new VolumeSync(files, { vid, client: base, repo: await VolumeSync.open(base, mockCore, vid, pass), device, store: memStore() });
+    const o = await open(there, "dev-b"), s = await open(d.sync, "dev-a");
+    for (const x of ["a", "b", "c", "d", "e"]) there.put(x, x);
+    await o.sync();
+    d.sync.most = 3;
+    const first = await s.sync();
+    there.del("e"); there.del("a"); there.put("a2", "a");
+    await o.sync();
+    await s.sync();
+    const then = await s.sync(), here = d.paths().join();
+    ok(first.no_room.join() === "d,e" && here.split(",").length === 3 && !d.files.has("e") && [...d.paths(), ...(then.no_room ?? [])].sort().join() === "a2,b,c,d" && d.trashed("a").join() === "a", "My files, full: a file renamed there, another deleted there: each is here or said to be only in Cloud: " + JSON.stringify([first.no_room, here, then.no_room]));
+    // (the person makes a file under the name of one only in Cloud)
+    const [only] = then.no_room;
+    d.put(only, "made here");
+    const s2 = await s.sync(), s3 = await s.sync();
+    await o.sync();
+    const texts = there.paths().map((x) => there.text(x));
+    ok(s3.state === "idle" && texts.includes("made here") && texts.includes(there.text(only)) && there.text(only) !== "made here", "…a file made here under such a name: both are kept: " + JSON.stringify([s2.conflicts, there.names(), d.names(), s3.no_room]));
+  }
+
   // ---- a My files copy whose page storage has no room for the sync's note of a file it is about to make, and the sync cut off
   // just after making it: the file isn't made without its note, so it is the account's once there is room, never held back
   {
@@ -3499,7 +3582,7 @@ try {
   // ---- two devices at random (races)
   {
     const first = Number(process.env.SEED ?? 16136), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
-    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, renames: 0 }, wrong = [];
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, renames: 0 }, wrong = [];
     for (let i = 0; i < rounds; i++) {
       const w = await races(first + i, count);
       if (w) wrong.push(w);
@@ -3515,7 +3598,7 @@ try {
   // device can't read or won't have
   {
     const first = Number(process.env.SEED ?? 22037), rounds = Number(process.env.ROUNDS ?? 1000), started = Date.now();
-    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, renames: 0, held: 0, twins: 0, reheld: 0, inPlace: 0, theirs: 0, taken_out: 0, later: 0, between: 0, apart: 0 }, wrong = [];
+    const count = { edits: 0, copies: 0, splits: 0, faults: 0, replies: 0, disk: 0, closes: 0, tabs: 0, pending: 0, notebooks: 0, taken: 0, back: 0, gaveUp: 0, late: 0, full: 0, noRoom: 0, renames: 0, held: 0, twins: 0, reheld: 0, inPlace: 0, theirs: 0, taken_out: 0, later: 0, between: 0, apart: 0 }, wrong = [];
     for (let i = 0; i < rounds; i++) {
       const w = await races(first + i, count, true);
       if (w) wrong.push(w);

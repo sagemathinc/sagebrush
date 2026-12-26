@@ -1220,6 +1220,31 @@ try {
     await closeTab(p);
   }
 
+  // ---- 62. more files in Cloud than this browser, or one folder of it, may hold: those there is no room for are only in Cloud,
+  // said so, and the rest goes on; they come once there is room
+  {
+    await a.ev(`Promise.all(["a", "b", "c", "d", "e"].map((x) => put("/full-62/" + x + ".txt", "62 " + x)))`); await trySend(a);
+    const p = await newTab("mf-62");
+    const limits = await p.ev(`(() => { const l = { ...ws.limits }; ws.limits.maxFolderEntries = 3; return l; })()`);
+    await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-62" }))`);
+    await quiet(p.until(`mf.view.noRoom?.length > 0 && settled()`, 30000));
+    const list = `ls().then((l) => l.filter((x) => x.startsWith("/full-62/")).length)`;
+    const v = await p.ev(`({ state: mf.view.state, line: mf.view.line, noRoom: mf.view.noRoom, unread: mf.view.unread })`), here = await p.ev(list);
+    ok(limits.maxFolderEntries === 10000 && limits.maxEntries === 100000 && here === 3 && v.noRoom?.filter((x) => x.startsWith("full-62/")).length === 2 && !v.unread && v.state === "saved" && /files are only in Cloud: this browser, or a folder in it, holds as many files as it can\. Nothing was lost/.test(v.line), "62: a folder of five where three have room: three are here, two are said to be only in Cloud", { v, here });
+    await p.ev(`put("/beside-62.txt", "made beside it")`); await trySend(p); await trySend(a);
+    ok((await a.ev(`get("/beside-62.txt")`)) === "made beside it" && (await a.ev(list)) === 5, "62: …a file made here goes up all the same, and nothing is taken for deleted");
+    await p.ev(`ws.limits.maxFolderEntries = 10000`); await trySend(p);
+    ok((await p.ev(list)) === 5 && !(await p.ev(`mf.view.noRoom`)), "62: …and they come once there is room", await p.ev(`mf.view`));
+    // (in all)
+    await p.ev(`ws.entryCount().then((n) => { ws.limits.maxEntries = n + 2; })`);
+    await a.ev(`Promise.all([1, 2, 3, 4].map((x) => put("/all-62/" + x + ".txt", "62 all " + x)))`); await trySend(a);
+    await quiet(p.until(`mf.view.noRoom?.length === 3 && settled()`, 30000));
+    ok((await p.ev(`mf.view.noRoom?.length`)) === 3 && (await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 1, "62: …as many as this browser may hold: a folder and one file had room", await p.ev(`mf.view`));
+    await p.ev(`ws.limits.maxEntries = 100000`); await trySend(p);
+    ok((await p.ev(`ls().then((l) => l.filter((x) => x.startsWith("/all-62/")).length)`)) === 4, "62: …the rest once there is room");
+    await closeTab(p);
+  }
+
   // ---- 55. what is deleted here, and when: only the account's files, as they were looked at, that Cloud has with these
   // bytes, and only once no sync runs in any tab
   {

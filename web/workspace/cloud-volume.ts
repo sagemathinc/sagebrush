@@ -44,6 +44,9 @@ export interface Files {
   listed?(path: string): string;
   /** whether this device can hold no file at `path` (a name it doesn't allow): it stays the volume's only */
   refuses?(path: string): boolean;
+  /** whether one more file, at `path`, still fits here under this device's own limits on how many (not its storage): as the
+   *  last listing says, and with those it said yes to since. One that doesn't is the volume's only until it does */
+  fits?(path: string): boolean;
   /** whether the file at `path` is the volume's to receive (true when nothing is there): one that isn't (held back,
    *  another account's) is never read for a push, never written over and never removed */
   owned?(path: string): Promise<boolean>;
@@ -69,8 +72,9 @@ export interface Files {
   // change itself, so an edit landing after the caller's last look is never written over or moved away. Not as
   // expected: nothing changed, and they say so. Without `expect`, write and remove change whatever is there.)
   /** false if what's there isn't `expect`; "unread": these bytes can't be shown here (a document of a later format, say):
-   *  nothing was written, and they stay the volume's only. A new file is made as `ident`, where that is given */
-  write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread">;
+   *  nothing was written, and they stay the volume's only; "full": as little, for want of room (`fits`). A new file is made
+   *  as `ident`, where that is given */
+  write(path: string, bytes: Bytes, expect?: string | null, ident?: string): Promise<boolean | "unread" | "full">;
   /** to Trash: recoverable; false if what's there isn't `expect` */
   remove(path: string, expect?: string): Promise<boolean>;
   /** "changed" if `from` isn't `expect` (without it: whatever file is there that isn't the volume's), "taken" if something
@@ -112,9 +116,9 @@ export type SyncState =
   /** too_large: files over the core's per-file limit, kept here and not pushed; name_taken: the volume's files that aren't
    *  here, because something that isn't synced has the name (or a name in the way of it), and files here in the way of
    *  those: each stays where it is; too_large_at: the SHA-256 each of `too_large` has; unread: files the volume has that
-   *  this device can't take (Files.write, refuses): only there; too_long: those of name_taken left so because their path
+   *  this device can't take (Files.write, refuses): only there; no_room: …for it holds as many as it may (Files.fits); too_long: those of name_taken left so because their path
    *  leaves no room for a conflict copy's name beside them */
-  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[]; too_large_at?: Record<string, string>; name_taken?: string[]; too_long?: string[]; unread?: string[] }
+  | { state: "idle"; generation: number; snapshot: string | null; conflicts: string[]; too_large?: string[]; too_large_at?: Record<string, string>; name_taken?: string[]; too_long?: string[]; unread?: string[]; no_room?: string[] }
   | { state: "pulling" }
   | { state: "pushing"; staged: number; total: number }
   /** quota: this device's storage refused a write (full); access: this browser isn't let at the volume (not, or no longer,
@@ -1232,7 +1236,10 @@ export class VolumeSync {
     // (one left for want of a copy's name stays so until the one here is renamed or gone: not read again at every look)
     for (const p of away) if (cramped(p)) long.add(p);
     const free = [...away].filter((p) => !long.has(p) && !this.files.unsynced?.(p) && !isTaken(p) && ![...skipped].some((q) => stands(q, p)));
-    const retry = this.retried ? [] : Object.keys(unread);
+    const roomy = new Map<string, boolean>(), fits = (p: string) => { if (!roomy.has(p)) roomy.set(p, this.files.fits?.(p) ?? true); return roomy.get(p)!; };
+    // (one of the volume's left there for want of room: brought as soon as there is some)
+    const forRoom = (p: string) => unread[p] === "" && !this.files.refuses?.(p);
+    const retry = Object.keys(unread).filter((p) => (forRoom(p) ? !local.has(p) && fits(p) : !this.retried));
     if (headSnap && (base?.snapshot !== head.snapshot || free.length > 0 || undone.length > 0 || redo.size > 0 || retry.length > 0)) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       let diff = base?.snapshot === head.snapshot ? [] : await repo.diff(baseSnap, headSnap, this.fetch);
@@ -1247,6 +1254,15 @@ export class VolumeSync {
       diff = diff.filter((d) => {
         if (d.kind === "removed" || !this.files.refuses?.(d.path)) return true;
         unread[d.path] = "";
+        return false;
+      });
+      // (nor one there is no room for: not even read)
+      diff = diff.filter(({ path: p, kind }) => {
+        if (kind === "removed" || local.has(p) || skipped.has(p) || apart.has(p) || others.has(p) || fits(p)) return true;
+        unread[p] = "";
+        for (const l of [away, twins, redo]) l.delete(p);
+        ours.delete(p); // (an older version removed here: the newer one stays in the volume)
+        delete agreed[p];
         return false;
       });
       const gone = new Set(diff.filter((d) => d.kind === "removed").map((d) => d.path));
@@ -1415,8 +1431,8 @@ export class VolumeSync {
           const ident = now === null ? journal.identFor(p) ?? this.files.ident?.(p) : undefined;
           const put = await journal.change(p, known(p), sha, () => this.files.write(p, bytes, now, ident), (r) => r === true, ident !== undefined, ident);
           // (not taken here: only in the volume, and what this device had there is still what it agreed on)
-          if (put === "unread") {
-            unread[p] = sha;
+          if (put === "unread" || put === "full") {
+            unread[p] = put === "full" ? "" : sha;
             if (now === null) delete agreed[p];
             else agreed[p] = now;
           }
@@ -1481,6 +1497,7 @@ export class VolumeSync {
         delete owed[p];
       }
       if (due.length) keep();
+      if (due.length && Object.keys(unread).some(forRoom)) this.again = true; // (there may be room now)
     } catch (error) {
       if (error instanceof Failed) throw error.error;
       if (error instanceof Moved) throw error;
@@ -1506,7 +1523,7 @@ export class VolumeSync {
     };
     const tooLarge: string[] = [], tooLargeAt: Record<string, string> = Object.create(null);
     const idle = (generation: number, snapshot: string | null): SyncState => ({ state: "idle", generation, snapshot, conflicts: [...new Set(this.conflicts)],
-      ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}), ...(Object.keys(unread).length ? { unread: Object.keys(unread).sort() } : {}), ...(away.size + held.length ? { name_taken: [...new Set([...away, ...held])] } : {}), ...(long.size ? { too_long: [...long].sort() } : {}) });
+      ...(tooLarge.length ? { too_large: tooLarge, too_large_at: tooLargeAt } : {}), ...(Object.keys(unread).length ? { unread: Object.keys(unread).sort() } : {}), ...(Object.keys(unread).some(forRoom) ? { no_room: Object.keys(unread).filter(forRoom).sort() } : {}), ...(away.size + held.length ? { name_taken: [...new Set([...away, ...held])] } : {}), ...(long.size ? { too_long: [...long].sort() } : {}) });
 
     if (ours.size === 0) {
       await standing();
@@ -1643,7 +1660,16 @@ export class VolumeSync {
     const ones = new Set(small(index.map((id) => ({ id, size: this.kept.get(`index/${id}`)?.length ?? Infinity })), index.length >= MAX_INDEX_FILES));
     if (!ones.size) return none;
     try {
-      const bytes = await repo.mergeIndex(index.filter((id) => ones.has(id)), this.fetch), sha = await sha256(bytes), key = `index/${sha}`;
+      // (more than the core reads back, though their files are small: written packed by another program. Half of them, then)
+      const merge = async (): Promise<Bytes> => {
+        try { return await repo.mergeIndex(index.filter((id) => ones.has(id)), this.fetch); }
+        catch (e) {
+          if (!(e instanceof CoreError && e.kind === "TooLarge") || ones.size < 4) throw e;
+          for (const id of [...ones].slice(ones.size >> 1)) ones.delete(id);
+          return merge();
+        }
+      };
+      const bytes = await merge(), sha = await sha256(bytes), key = `index/${sha}`;
       this.kept.set(key, bytes);
       await repo.loadIndex([...index.filter((id) => !ones.has(id)), sha], this.fetch);
       return { gone: ones.size - 1, made: [{ key, bytes, sha256: sha, role: "index" }] };
