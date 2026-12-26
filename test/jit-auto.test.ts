@@ -226,12 +226,16 @@ def mixed(n):
     s = 0.5
     for i in range(n): s = s * 0.5 + i
     return s
+def shorter(n):
+    s = 0.5
+    for i in range(n): s = s * 0.5 + i
+    return s
 def run(f, n, times):
     for k in range(times): f(n)
-def in_turn(f, times):
+def in_turn(f, times, n):
     for k in range(times):
         for i in range(50): f(3)
-        f(100000)
+        f(n)
 `, `<auto ${id}>`, "auto_" + id);
   const says = (h: any) => `${h.checks} checks, ${h.d.jit} compiled calls`;
   auto.on = true;
@@ -239,13 +243,15 @@ def in_turn(f, times):
     const m = make("sizes");
     // (it takes 2,000 to 40,000 calls to find out)
     // (more on a busy machine, where a check can say nothing)
-    for (let i = 0; i < 4 && (!i || m.tiny.$hot.on); i++) m.run(m.tiny, 3, 200_000);
+    for (let i = 0; i < 20 && (!i || m.tiny.$hot.on); i++) m.run(m.tiny, 3, 200_000);
     m.run(m.longer, 400, 30_000);
-    m.in_turn(m.mixed, 400);
-    const [tiny, longer, mixed] = [m.tiny.$hot, m.longer.$hot, m.mixed.$hot];
+    m.in_turn(m.mixed, 400, 100_000);
+    // (the small calls take half the average time of a compiled call here, and the large ones still most of all time)
+    m.in_turn(m.shorter, 2000, 20_000);
+    const [tiny, longer, mixed, shorter] = [m.tiny.$hot, m.longer.$hot, m.mixed.$hot, m.shorter.$hot];
     assert.ok(tiny.checks > 0 && !tiny.on && tiny.differs === null, says(tiny));
     assert.ok(longer.checks > 0 && longer.on && longer.d.jit > 20_000, says(longer));
-    assert.ok(mixed.checks > 2 && mixed.on, "small calls decided for the large ones: " + says(mixed));
+    for (const h of [mixed, shorter]) assert.ok(h.checks > 2 && h.on, "small calls decided for the large ones: " + says(h));
   } finally { auto.on = false; }
 });
 

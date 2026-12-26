@@ -33,6 +33,11 @@ const WARM = 2;
 const STEPS = 4;
 /** A call of less than this part of the average compiled call does not say whether the function gains. */
 const TYPICAL = 0.5;
+/**
+ * Nor does a call when calls LONGER times as long, or more, took this part of the compiled time: what they gain is
+ * more than it loses.  (50 calls of a microsecond and one of 50 have an average of 2, of which the short one is half)
+ */
+const LONGER = 4, SHARE = 0.25;
 
 /** The step of the clock in ms: far below a microsecond in Node, 5 to 100 microseconds in a browser. */
 let step = 0;
@@ -81,6 +86,8 @@ export class Hot {
   /** The compiled calls after the first check and their time; halved when a check of a typical call has said something. */
   private calls = 0;
   private spent = 0;
+  /** That time by the length of a call: at b, the calls of 2^b to 2^(b + 1) ns. */
+  private lengths: Float64Array | null = null;
   /** A check runs compiled calls to time them. */
   private timing = false;
   /** The check before which the interpreter runs a while. */
@@ -124,6 +131,7 @@ export class Hot {
       if (this.checks > 0) {
         this.calls++;
         this.spent += t;
+        (this.lengths ??= new Float64Array(32))[31 - Math.clz32(Math.min(t * 1e6, 2 ** 31) | 1)] += t;
       }
       // (no time at all: the clock has not moved. Over many calls the times still add up)
       if (check === Infinity || t > 0 && check >= t * (this.ratio + 1)) (kept.held = make()).ms = t;
@@ -179,18 +187,26 @@ export class Hot {
       if (held.pure && tuning.check !== Infinity && Math.max(t, held.ms) < Math.max(SHORT, 2 * clockStep())) {
         const both = this.bothTimes(args);
         // (small calls are checked first, and large ones may be what the function is for)
-        if (both && both.compiled >= average * TYPICAL) {
+        if (both && both.compiled >= average * TYPICAL && this.longer(both.compiled) <= this.spent * SHARE) {
           const measured = both.python / both.compiled;
           // (the first checks come before the engine has compiled both)
           this.ratio = this.checks > 2 ? measured : (this.ratio + measured) / 2;
           this.spent /= 2;
           this.calls /= 2;
+          if (this.lengths) for (let b = 0; b < 32; b++) this.lengths[b] /= 2;
         }
       } else this.ratio = (this.ratio + t / Math.max(held.ms, 1e-4)) / 2; // (half the last one: one slow moment is not the rule)
       this.on = true;
       if (this.ratio < 1 && tuning.check !== Infinity) this.on = false;
     }
     return { value };
+  }
+  /** The compiled time in calls that took LONGER times `ms` or more, and more than one step of the clock. */
+  private longer(ms: number): number {
+    const least = Math.max(LONGER * ms, 1.5 * clockStep()) * 1e6;
+    let sum = 0;
+    for (let b = 0; this.lengths && b < 32; b++) if (2 ** b >= least) sum += this.lengths[b];
+    return sum;
   }
   /**
    * One call of a microsecond says little: the interpreter's comes after hundreds of compiled ones and takes several
