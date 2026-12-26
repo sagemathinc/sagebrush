@@ -6804,7 +6804,7 @@ def _function(name, numeric=None, cnumeric=None):
             ss = [_operand(a)._s for a in args]
         r = Expression(_call("fun", name, *ss)[0])
         if _ASSUMPTIONS and name in ("sin", "cos", "tan") and len(args) == 1 and r._op()[0] == "fun:" + name:
-            k = _integer_multiple_of_pi(_expr(args[0]))
+            k = _integer_multiple_of_pi(_operand(args[0]))
             if k is not None:
                 return _expr(0) if name != "cos" else (-1) ** k
         if name in ("sgn", "heaviside") and len(args) == 1 and not r.is_numeric() and not r._names():

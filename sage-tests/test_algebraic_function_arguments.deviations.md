@@ -21,6 +21,9 @@ Sage's branch, $i\pi-\operatorname{arccosh}2$ (`design/sage-deviations.md`).
 
 ## Known gaps
 
+The order of some values is wrong, as it is for `sqrt(2)` (#25114): with `a = AA(2).sqrt()`, `gamma(a) < gamma(-a)` and `arccsc(a) > 0`
+are `False` and Sage has `True`.
+
 `.n()` of `arccot`, `arcsec` and `arccsc` of an irrational algebraic number is `NotImplementedError`, also for `SR` of that number;
 Sage gives the value. The real part of `log(w - 1/2).n()` is exactly 0, which Sagebrush can't certify, so that is
 `NotImplementedError` too; Sage prints `-1.11022302462516e-16 + 2.09439510239320*I`.

@@ -46,3 +46,7 @@ print([bool(f(w) == k*g(h)) for f, g, k in [(cos, cosh, _sage_const_1 ), (sin, s
 print([bool(f(-v) == f(v)) for f in [cos, sec, cosh, sech] for v in (w, c)])
 print([bool(f(-v) == -f(v)) for f in [sin, tan, cot, csc, arctan, arcsin, arccot, arccsc, sinh, tanh, coth, csch, arcsinh] for v in (w, c)])
 print(bool(tan(c) == tan(-c)), bool(arctan(c) == tan(c)), bool(cos(r) == cos(h)), tan(-c), arctanh(-c))
+# the same with an assumption in force
+y = SR.var('y'); assume(y > _sage_const_0 ); assume(x, 'integer')
+print([f(v) for f in [sin, cos, tan, exp, log, arctan, gamma] for v in (r, -r, QQbar(_sage_const_2 ).sqrt())], sin(pi*x), tan(pi*x))
+forget()
