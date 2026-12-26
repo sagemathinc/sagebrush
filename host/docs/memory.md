@@ -17,12 +17,13 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 
 - The host stamps every note: its id, time, author, and source conversation (from the tool call's token, never from the arguments).
 - A relayed decision doesn't supersede the person's confirmed one until they confirm it.
+- An agent's new version of its own note replaces it at once. Not if the person confirmed, pinned, approved or edited that note: then it waits for them. An agent doesn't put away a note the person confirmed or edited.
 
 **Refused**
 - What looks like a credential. A key the host knows of 8 to 15 characters is replaced by `[key]` in a note's line, text and triggers, and the writer is told; in a brief's name, a PR's repo or a check it's refused. One the host learns later is masked too.
 - A note over 16,000 characters.
 - A private note in the global scope: a global note is on every host and in the page ([global.md](global.md)).
-- A note past 5,000 for this host, or 5,000 for every host. Those put away or replaced aren't counted.
+- A note past 5,000 for this host, or 5,000 for every host (the person's own writing: 1,000 more). Those put away or replaced aren't counted.
 - An agent's writes past 120 an hour. The person is told; past 30 an hour, the write is kept with a warning.
 
 **Briefs**
@@ -31,8 +32,8 @@ The person's agents keep notes in **memory**: decisions, lessons, procedures, fa
 - A newer draft waits, and the brief says so.
 
 **Many notes at once**
-- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile.
-- What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its approved briefs, are theirs here. Nothing is ever pinned by a file.
+- `memory.import` takes notes from a file the person chose: 200 a call, a larger file in several calls with the same `entry`, which one `memory.undo` puts away again. One that is there already is skipped; the same lesson with other triggers, or the same line with other words, is refused, and why is said. A brief of another name is another note. An upload, its undo and `memory.confirm` are done a little at a time, so the host answers everything else meanwhile.
+- What the file says of who confirmed a note counts only if the person says so as they upload it (`confirmed: true`, off by default). Then its confirmed decisions and profile notes, and its briefs approved in the words they have there, are theirs here. Nothing is ever pinned by a file.
 - A note the file marks `private` stays private, on the one host it's uploaded to. With the global scope it's refused.
 - `memory.confirm` confirms many that wait, each in the version the person was shown.
 - Both of these need a paired device's channel. No agent's tool does either.

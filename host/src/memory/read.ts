@@ -18,6 +18,8 @@ export type Note = {
   source?: { conversation: string };
   provenance: Provenance;
   replaces?: string; superseded_by?: string;
+  /** (a global one) superseded by this host's own word: the person confirmed or wrote the newer one here alone */
+  superseded_here?: true;
   pinned?: boolean; archived?: boolean; private?: boolean;
   /** a lesson: words for the moments it matters (shown with it; matched against what an agent is about to do later) */
   triggers?: string[];
@@ -40,6 +42,8 @@ export type Note = {
   untrusted?: true;
   /** a global one that says it's the person's word, from where that can't be told here: it waits for the person */
   claims?: true;
+  /** a global one the person signed a version of: only they change it */
+  signed?: true;
   /** it came from a file the person chose: nobody has said it's right */
   imported?: true;
 };
@@ -58,12 +62,20 @@ export const TRIGGERS_MAX = 10;
 /** why there's no private note for every host */
 export const PRIVATE_GLOBAL = "a private note's scope is host or a group: it never leaves its host";
 /** Whether a note in a file is marked as the person's word there: a decision or profile they confirmed, a brief they
- *  approved. It means nothing by itself: only the person says, as they upload the file, that its marks hold here. */
-export function markedIn(x: Record<string, unknown>): boolean {
-  return x.kind === "brief" ? x.confirmed === true || !!x.approved : OWN_WORD(String(x.kind)) && (x.confirmed === true || x.provenance === "confirmed");
+ *  approved, in the words it has (one edited since waits, as it does where it's from). It means nothing by itself: only
+ *  the person says, as they upload the file, that its marks hold here. */
+export function markedIn(x: Record<string, unknown>, fingerprint: (n: { description: string; body: string }) => string): boolean {
+  if (x.kind !== "brief") return OWN_WORD(String(x.kind)) && (x.confirmed === true || x.provenance === "confirmed");
+  if (!x.approved) return x.confirmed === true;
+  const w = wordsOf(x);
+  return w.ok && (x.approved as { fingerprint?: unknown }).fingerprint === fingerprint(w);
 }
-/** What one is told apart by among the notes there are: its kind, scope and line. */
-export const lineKey = (n: { kind: string; scope: string; description: string }) => `${n.kind}\n${n.scope}\n${n.description.toLowerCase()}`;
+/** What one is told apart by among the notes there are: its kind, scope and line, and a brief's name. */
+export const lineKey = (n: { kind: string; scope: string; description: string; name?: string }) => `${n.kind}\n${n.scope}\n${n.name ?? ""}\n${n.description.toLowerCase()}`;
+/** Whether two lessons are for the same moments. */
+export const sameTriggers = (a: string[] = [], b: string[] = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+/** Which of two notes is the older one, the same for every copy: the earlier made, then the id. */
+export const byAge = (a: { created: number; id: string }, b: { created: number; id: string }) => a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 /** notes in one import */
 export const IMPORT_MAX = 200;
 /** The text whose hash is a brief's fingerprint. */
@@ -74,6 +86,8 @@ export { PROFILE_BUDGET, STANDING_BUDGET };
 export const INDEX_BUDGET = 6000, INDEX_LINE = 180, INDEX_ALL = 40_000;
 /** what shows as one line: control, line and paragraph separators (and NEL) become a space */
 export const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Zl}\p{Zp}\u0085]+/gu, " ").replace(/\s+/g, " ").trim();
+/** …of at most so many characters: cut, it's still one line, with no space at its end nor half a character */
+export const cutLine = (s: string, max: number) => oneLine(s).slice(0, max).replace(/[\ud800-\udbff]$/, "").trimEnd();
 /** a note's text, quoted line by line (every kind of line break starts a quoted line) */
 export const quoteBlock = (s: string, pre = "  > ") => pre + s.split(/\r\n|[\n\r\u0085\u2028\u2029\v\f]/).map((l) => l.replace(/[\p{Cc}]/gu, " ")).join("\n" + pre);
 
@@ -93,14 +107,14 @@ export function checksOf(n: Note): Check[] {
   const pr: Check[] = n.pr && !own.some((c) => c.kind === "gh-pr" && c.repo === n.pr!.repo && c.number === n.pr!.number) ? [{ kind: "gh-pr", repo: n.pr.repo, number: n.pr.number }] : [];
   return [...pr, ...own];
 }
-export const triggersOf = (x: unknown) => Array.isArray(x) ? x.filter((t): t is string => typeof t === "string" && !!oneLine(t)).slice(0, TRIGGERS_MAX).map((t) => oneLine(t).slice(0, 60)) : [];
+export const triggersOf = (x: unknown) => Array.isArray(x) ? x.filter((t): t is string => typeof t === "string" && !!oneLine(t)).slice(0, TRIGGERS_MAX).map((t) => cutLine(t, 60)) : [];
 
 /** A note's own words as an agent or the person gives them: checked, and on one line where they're a line. */
 export function wordsOf(input: Record<string, unknown>): R<{ kind: Kind; description: string; body: string; triggers: string[]; name?: string }> {
   const kind = input.kind as Kind;
   if (!KINDS.includes(kind)) return { ok: false, why: `kind is one of ${KINDS.join(", ")}` };
   if (typeof input.description !== "string" || (input.body !== undefined && typeof input.body !== "string")) return { ok: false, why: "description (one line) and body are text" };
-  const description = oneLine(input.description).slice(0, DESC_MAX);
+  const description = cutLine(input.description, DESC_MAX);
   const body = String(input.body ?? "").trim();
   if (!description) return { ok: false, why: "a one-line description is required" };
   if (body.length + description.length > NOTE_MAX) return { ok: false, why: `a note is at most ${NOTE_MAX.toLocaleString("en")} characters; put the rest in a file and give its path` };
@@ -162,7 +176,7 @@ export function openReader(o: ReaderOptions) {
       const inHead = why.filter((w) => d.some((x) => x === w || (w.length >= 3 && x.startsWith(w))));
       // (rare: a word matched exactly that few notes have; a prefix match is never rare)
       return { n, s, why, inHead, rare: exact.filter((w) => w.length >= 5 && (df.get(w) ?? 0) <= Math.max(1, N / 4)) };
-    }).filter((x) => x.s > 0 || !q.length).sort((a, b) => b.why.length - a.why.length || b.s - a.s || b.n.updated - a.n.updated);
+    }).filter((x) => x.s > 0 || !q.length).sort((a, b) => b.why.length - a.why.length || b.s - a.s || b.n.updated - a.n.updated || byAge(b.n, a.n));
     // (only the replaced ones, or only the others: before any are left off the end)
     return (opts.replaced === undefined ? scored : scored.filter((x) => replaced(x.n) === opts.replaced)).slice(0, opts.limit ?? 20);
   }
@@ -174,12 +188,12 @@ export function openReader(o: ReaderOptions) {
   const line = (kept: Note, withAge = true) => { const n = shown(kept); return `[${n.id}] ${n.kind}${n.to ? ` for @${n.to}${n.from ? ` from @${n.from}` : n.author.by === "person" ? " from the person" : ""}` : ""}${n.name ? ` "${n.name}"` : ""}${n.pr ? ` for ${n.pr.repo}#${n.pr.number}` : ""}${briefState(kept)}${n.superseded_by && n.kind !== "brief" ? ", SUPERSEDED by " + n.superseded_by : ""} (${prov(n)}${withAge ? `, ${age(n.created)}` : ""}${n.private ? "; PRIVATE: never quote it in a PR, commit, issue or anything that leaves this host" : ""}): ${oneLine(n.description)}`; };
   const checkLines = (n: Note, results?: Map<string, CheckResult>) => (o.checks ? checksOf(n).map((c) => "\n" + o.checks!.line(c, results)).join("") : "");
 
-  const briefsNamed = (nm: string, scopes: Set<string>) => o.all().filter((n) => n.kind === "brief" && n.name === nm && visible(n, scopes)).sort((a, b) => b.created - a.created);
+  const briefsNamed = (nm: string, scopes: Set<string>) => o.all().filter((n) => n.kind === "brief" && n.name === nm && visible(n, scopes)).sort((a, b) => byAge(b, a));
   const approvedNow = (n: Note) => !n.untrusted && !!n.approved && n.approved.fingerprint === o.fingerprint(n);
   /** The brief of that name the person's approval stands on: the newest approved. */
   const briefNow = (nm: string, scopes: Set<string>) => briefsNamed(nm, scopes).find(approvedNow);
   /** The newest draft of an approved brief, waiting for the person's approval (again, if it was changed since). */
-  const draftAfter = (ok: Note, all = briefsNamed(ok.name!, new Set([ok.scope]))) => all.find((n) => n.id !== ok.id && (!n.approved || (!approvedNow(n) && !n.superseded_by)) && (n.created > ok.created || n.replaces === ok.id));
+  const draftAfter = (ok: Note, all = briefsNamed(ok.name!, new Set([ok.scope]))) => all.find((n) => n.id !== ok.id && (!n.approved || (!approvedNow(n) && !n.superseded_by)) && (byAge(n, ok) > 0 || n.replaces === ok.id));
   /** A brief by name, exactly as the person approved it (a newer draft waits; it's said so). Its name as it's shown will
    *  do, if only one is shown so. */
   function brief(name: string, scopes: Set<string>): R<{ note: Note; text: string }> {
@@ -202,7 +216,7 @@ export function openReader(o: ReaderOptions) {
   const standing = (scopes: Set<string>): string => standingPart(scopes).text;
   /** That text, and the notes it has whole (one over its budget isn't among them: it's found as any other note is). */
   function standingPart(scopes: Set<string>): { text: string; ids: Set<string> } {
-    const cur = o.all().filter((n) => visible(n, scopes) && !n.superseded_by && !n.untrusted).sort((a, b) => a.created - b.created);
+    const cur = o.all().filter((n) => visible(n, scopes) && !n.superseded_by && !n.untrusted).sort(byAge);
     // (each within its budget: a note that doesn't fit is left out (and counted), never one that ends the rest)
     const fit = <T>(xs: T[], size: (x: T) => number, budget: number) => { const out: T[] = []; let used = 0; for (const x of xs) { const k = size(x); if (used + k <= budget) { out.push(x); used += k; } } return { out, left: xs.length - out.length }; };
     const profile = fit(cur.filter((n) => n.kind === "profile" && n.provenance === "confirmed").map(shown), (n) => n.description.length + n.body.length + 8, PROFILE_BUDGET);

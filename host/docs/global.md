@@ -8,9 +8,9 @@ What travels is a **record**: a version of a note, a board post, a claim, an end
 
 - A record never changes. Its id is the hash of its content, so a changed one is another record.
 - Copies merge as sets. Records can arrive twice, late, in any order, by any way.
-- Each has a number, one above the highest its maker knew for that note. The highest number is current; then the latest time; then the id. Every copy with the same records, and the same browsers known, shows the same thing.
+- Each has a number, one above the highest its maker knew for that note. For the person's, that counts what any browser signed, also one that isn't known there. The highest number is current; then the latest time; then the id. Two notes of one moment go by their ids. Every copy with the same records, and the same browsers known, shows the same thing.
 - A note's checks, its PR and handoffs stay on the host they're on.
-- At most 48 KB each. What looks like a credential is refused on each side. A key the host knows of 8 to 15 characters is replaced by `[key]` in a record before it's made there. In a note from elsewhere it's masked where the host shows it, and the record stays as it was signed. A page knows no host's keys, so what's signed there isn't masked.
+- At most 48 KB each, in bytes as it's sent. A note that can't be a record (one too large, say) stays on the host it was written on, and whoever wrote it is told. What looks like a credential is refused on each side. A key the host knows of 8 to 15 characters is replaced by `[key]` in a record before it's made there. In a note from elsewhere it's masked where the host shows it, and the record stays as it was signed. A page knows no host's keys, so what's signed there isn't masked.
 
 ## Where they are
 
@@ -44,11 +44,15 @@ The person's word (a decision or note of theirs, confirmed, pinned, approved, a 
 
 Anything else that claims to be the person's **waits**: agents are told it isn't confirmed. One press in Memory confirms a note: the page signs its own version of the words shown. For another browser of theirs, the person presses once for all it signed, after comparing a short code shown in both.
 
-**What the person did on one host alone** (an older page, or a confirmation given to one host) holds on that host and waits everywhere else.
+**What the person did on one host alone** (an older page, or a confirmation given to one host) holds on that host and waits everywhere else. So does which older note a newer one replaced there. A version the person signs decides on every host.
+
+**An agent's note the person changed.** A newer note of that agent's replaces it only once the person confirms it, and the agent can't put it away. If they only unpinned it, or put it away and brought it back, its words are still the agent's, so a newer one replaces it at once; but only the person puts it away.
+
+**A note whose signer isn't known.** The person can put it away, bring it back, pin it or change its words, and it still waits. Only confirming it (a brief: approving it) makes it theirs, or saying that the browser that signed it is.
 
 **After a sign-out** a browser has a new key. What it signed before comes back from the hosts, and waits for one press, as another browser's would.
 
-**Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them.
+**Uploading a file.** Its marks are the person's word only if they say so then, and the page signs those. A brief's mark holds only if its words are those it was approved in. A note there twice counts as marked if either is, in any order. Uploaded notes that wait can be confirmed all at once, in the browser they were uploaded in: a record that only says it was uploaded isn't among them. An upload can be undone in any browser of theirs: that is signed too.
 
 Only the person's later version replaces one of theirs, whatever number another record has.
 
@@ -85,6 +89,6 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 
 ## Limits
 
-20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
+5,000 current notes for every host (1,000 more for those the person writes themselves); 20,000 records and 48 MB for each copy; 200 records or 2 MB a call; 20 unsigned versions of one note. Past a limit a record is refused and counted, never dropped silently. A host takes 20,000 records an hour from one device.
 
 Old records are never cleared out. A copy that is full takes no more.

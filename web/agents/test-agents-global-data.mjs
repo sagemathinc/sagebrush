@@ -9,7 +9,7 @@ import { textOf, THREAD_MAX } from "../../host/src/global/records.ts";
 import { check, tempHome } from "../../host/test/kit.mjs";
 import { openCarry } from "./global/carry.ts";
 import { HOST_BYTES, HOST_HOUR, idOf } from "./global/copy.ts";
-import { EVERY, openMemory } from "./memory/data.ts";
+import { EVERY, openMemory, replaced } from "./memory/data.ts";
 import { browser, clock, host, pair, said, settle, signer } from "./test-global-kit.mjs";
 
 const { ok, done } = check("agents-global-data");
@@ -153,6 +153,59 @@ const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")
   for (let i = 0; i < 200_000 && !/sk-[\w-]{32}/.test(r?.sig ?? ""); i++) { r = { v: 1, kind: "note", of: nid(3), n: 1, at: Date.now() - i, by: { key: Q.key }, data: note({ confirmed: true, description: "Signed by chance" }) }; r.sig = await Q.sign(textOf(r)); }
   const got = await P.copy.add([r], "hostA");
   ok(/sk-/.test(r.sig) && got.took.length === 1, "a signature that looks like a key by chance: taken all the same", got);
+}
+
+// ================= a browser that comes back with a new key; and another's notes, before it's known
+{
+  const over = (from, to) => to.copy.add([...from.copy.rows()].map((r) => r.rec), "hostA"), nameOf = (P, id) => { const n = P.notes.get(id); return [n.provenance, !!n.archived, n.description].join(); };
+  const O = await browser(), id = (await O.call("memory.write", { kind: "decision", description: "Ship on Mondays" })).result.note.id, w = (await O.call("board.post", { title: "Freeze", text: "Merge nothing" })).result;
+  await O.call("memory.edit", { id, description: "Ship on Tuesdays" }); await O.call("board.edit", { post: w.post.id, text: "Merge only fixes" });
+  const N = await browser();
+  await over(O, N);
+  const a = await N.call("memory.change", { id, archived: true }), b = await N.call("board.withdraw", { post: w.post.id });
+  ok(a.result && b.result && N.notes.get(id).archived, "(put away and withdrawn in a browser that doesn't know the one that signed them)", [a.error, b.error]);
+  // (whoever knows both: an earlier browser of theirs, told of each)
+  const K = await browser(), K2 = await browser();
+  for (const [k, from] of [[K, [O, N]], [K2, [N, O]]]) { await k.copy.vouch(O.key.key, true); await k.copy.vouch(N.key.key, true); for (const x of from) await over(x, k); }
+  ok([K, K2].every((k) => k.notes.get(id).archived && !(k.board.get(w.thread.id).posts[0].holds) && k.board.get(w.thread.id).posts[0].ended), "…holds where both are known, in either order: its versions come after the other's", [nameOf(K, id), K.board.get(w.thread.id).posts[0]]);
+  await over(N, O); await O.copy.vouch(N.key.key, true);
+  ok(O.notes.get(id).archived, "…and in the other browser, once it knows this one");
+  // (a hostile number at the top: the time decides)
+  const X = await signer(), top = { v: 1, kind: "note", of: id, n: 1_000_000, at: Date.now() + 3_600_000, by: { key: X.key }, data: note({ kind: "decision", description: "Ship never", confirmed: true }) };
+  await N.copy.add([{ ...top, sig: await X.sign(textOf(top)) }], "hostA");
+  await N.call("memory.change", { id, archived: false }); await N.call("memory.change", { id, archived: true }); await N.call("memory.change", { id, archived: false });
+  const T = await browser({ db: N.db, key: N.key });
+  ok(!T.notes.get(id).archived && T.notes.get(id).description === "Ship on Tuesdays", "somebody else's version with the highest number there is: the person's still follow one another", T.notes.get(id));
+  // hidden and shown again: it isn't confirmed by that
+  const Q = await browser(), old = (await O.call("memory.write", { kind: "decision", description: "Keep the old name" })).result.note.id, stands = () => Q.notes.standing(ALL).includes("Keep the old name");
+  await over(O, Q);
+  const states = [nameOf(Q, old)];
+  for (const archived of [true, false]) { await Q.call("memory.change", { id: old, archived }); states.push(nameOf(Q, old), stands()); }
+  ok(states.join(" ") === "relayed,false,Keep the old name relayed,true,Keep the old name false relayed,false,Keep the old name false" && Q.notes.get(old).claims, "a decision by a browser that isn't known, hidden and shown again: it still waits", states);
+  await Q.call("memory.edit", { id: old, body: "for now" });
+  ok(Q.notes.get(old).provenance === "relayed" && !stands(), "…and with its words changed");
+  const c = await Q.call("memory.change", { id: old, confirm: true });
+  ok(c.result?.note.provenance === "confirmed" && stands() && !Q.notes.get(old).claims, "…until the person confirms it", c);
+  const S = await browser(), says = nid(91);
+  await S.copy.add([said("note", says, note({ kind: "decision", description: "Said on a host", confirmed: true }), { says: "person" })], "hostA");
+  await S.call("memory.change", { id: says, archived: true }); await S.call("memory.change", { id: says, archived: false });
+  ok(S.notes.get(says).provenance === "relayed" && (await S.call("memory.change", { id: says, confirm: true })).result?.note.provenance === "confirmed", "…and so one a host says is theirs");
+}
+{
+  // (an agent of the page's, and the person's edit of its note)
+  const P = await browser(), first = await P.notes.write({ kind: "fact", description: "The cache is cold" }, { conversation: chat }), id = first.note.id;
+  await P.call("memory.edit", { id, body: "since Friday" });
+  const r = await P.notes.write({ kind: "fact", description: "The cache is warm", replaces: id }, { conversation: chat });
+  ok(r.ok && /only once the person confirms it/.test(r.warn) && !P.notes.get(id).superseded_by && !(await P.notes.archive(id, { conversation: chat })).ok, "an agent's note the person edited: a newer one of the same agent waits, and it can't put it away", r);
+  await P.call("memory.change", { id: r.note.id, confirm: true });
+  ok(P.notes.get(id).superseded_by === r.note.id, "…and stands in for it once the person confirms it");
+  const cut = await P.call("memory.write", { kind: "fact", description: "ab".repeat(99) + "a b" }), e = await P.call("memory.edit", { id: cut.result?.note.id, description: "cd".repeat(99) + "c d" });
+  ok(cut.result?.note.description.length === 199 && e.result?.note.description.length === 199, "a line cut at a space: kept, without it", [cut.error, e.error]);
+  const large = await P.call("memory.write", { kind: "lesson", description: "Words of three bytes", body: "\u4e2d".repeat(15_900), triggers: Array.from({ length: 10 }, () => "\u4e2d".repeat(60)) });
+  ok(/too large/.test(large.error?.message), "one that would be over 48 KB as it's sent: refused, and why", large);
+  // (of one moment, in the window's own look at which brief is current)
+  const b = (id) => ({ id, kind: "brief", name: "how", scope: "global", description: id, body: "", created: 5, updated: 5, version: 1, author: { by: "agent", host: "h" }, provenance: "agent", approved: { fingerprint: "x", at: 1 }, asApproved: true }), of = (l) => ({ notes: new Map(l.map((x) => [x, b(x)])) });
+  ok([["a", "b"], ["b", "a"]].every((l) => replaced(of(l), b("a")) !== undefined && [...of(l).notes.values()].filter((n, _i, all) => { const h = { notes: new Map(all.map((x) => [x.id, x])) }; return !replaced(h, n); }).map((n) => n.id).join() === "b"), "two approved briefs of one name and one moment: the same one is current whichever came first");
 }
 
 // ================= the board, the page alone

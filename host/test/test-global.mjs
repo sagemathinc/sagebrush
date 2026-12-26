@@ -195,6 +195,78 @@ const A = await browser(), B = await browser(), X = await browser();
   ok(G2.get(f.slice(0, 40)) && !G2.get(f.slice(0, 40)).person, "…and taken again as it is when the page gives it");
 }
 
+// ================= a host's own notes beside the records of them
+{
+  const me = () => ({ host: "hostA", name: "the hostA" }), P = { by: "person" }, one = { by: "agent", conversation: "a".repeat(16) }, two = { by: "agent", conversation: "b".repeat(16) }, all = new Set(["global", "host"]);
+  const reading = (G, name) => { const memory = openMemory({ dir: join(home, name), host: "the hostA", now: () => t }); return { memory, ...bridgeMemory({ global: G, memory, me }) }; };
+  const now = (m) => m.all().filter((n) => !n.archived && !n.superseded_by).map((n) => n.description).sort().join();
+  // (notes from before there were records: replaced from another conversation, and that confirmed)
+  for (const kind of ["fact", "decision"]) {
+    const dir = `before-${kind}`, was = openMemory({ dir: join(home, dir), host: "the hostA", now: () => t }), G = open([A.key]);
+    const green = was.write({ kind, description: "Inventory green", scope: "global" }, one).note.id, blue = was.write({ kind, description: "Inventory blue", scope: "global", replaces: green }, two).note.id;
+    was.change(blue, { confirm: true }, P);
+    const first = now(was), moved = now(reading(G, dir).memory), again = reading(G, dir);
+    ok(first === "Inventory blue" && moved === first && now(again.memory) === first && G.count() === 2, `a ${kind} the person let a newer one replace, from before there were records: replaced still, as the host starts and after`, [first, moved, now(again.memory)]);
+    // (a word they sign of the newer one decides, here too)
+    G.add([await A.sign("note", blue, note({ kind, description: "Inventory blue", body: "", replaces: green, author: said("hostA", { conversation: two.conversation }), pinned: true }), { n: 2, at: t + 1 })]);
+    ok(now(again.memory) === "Inventory blue,Inventory green", "…until they sign a version of the newer one that leaves it waiting: that decides on every host", now(again.memory));
+  }
+  // (an older page's decision, confirmed on this host alone; replaced by a signed one)
+  {
+    const G = open([A.key]), H = reading(G, "older-page"), green = H.memory.write({ kind: "decision", description: "Use green", scope: "global" }, P).note, blue = await A.sign("note", nid(31), note({ description: "Use blue", replaces: green.id, confirmed: true, created: t + 1 }), { at: t + 1 });
+    G.add([plain(nid(32), note({ description: "Use red", replaces: green.id, created: t + 1 }))]);
+    const held = now(H.memory);
+    G.add([blue]);
+    ok(held === "Use green,Use red" && now(H.memory) === "Use blue,Use red" && !H.memory.standing(all).includes("Use green") && H.memory.get(green.id).provenance === "confirmed", "a decision confirmed on one host alone: an agent's newer one from elsewhere waits, one the person signed replaces it there too", [held, now(H.memory)]);
+    ok(/standing|Use blue/.test(H.memory.standing(all)) && now(reading(G, "older-page").memory) === "Use blue,Use red", "…also after a restart");
+  }
+  // (the person's edit, signed in the page, of an agent's note)
+  {
+    const G = open([A.key]), H = reading(G, "edited"), M = H.memory, id = M.write({ kind: "fact", description: "The queue is at port 80", scope: "global" }, one).note.id, by = said("hostA", { conversation: one.conversation });
+    G.add([await A.sign("note", id, note({ kind: "fact", description: "The queue is at port 81", body: "", author: by, edited: t }), { n: 2 })]);
+    const r = M.write({ kind: "fact", description: "The queue is at port 82", scope: "global", replaces: id }, one);
+    ok(r.ok && /only once the person confirms it \(that note is one the person edited\)/.test(r.warn) && now(M) === "The queue is at port 81,The queue is at port 82" && !notesOf(G.all()).get(id).superseded_by, "an agent's note the person edited: a newer one of the agent's waits for them", [r.warn, now(M)]);
+    const no = M.change(id, { archived: true }, one);
+    ok(!no.ok && /theirs to put away/.test(no.why) && !M.get(id).archived, "…and the agent doesn't put it away, and is told so", no);
+    G.add([await A.sign("note", id, note({ kind: "fact", description: "The queue is at port 80", body: "", author: by }), { n: 3 })]);
+    ok(now(M) === "The queue is at port 82" && !M.change(id, { archived: true }, one).ok, "…its words the agent's again (undone): the newer one stands in for it", now(M));
+    // (an edit through this host alone, by an older page)
+    const own = M.write({ kind: "fact", description: "Logs rotate daily", scope: "global" }, one).note.id;
+    M.edit(own, { body: "at noon" }, P); M.write({ kind: "fact", description: "Logs rotate weekly", scope: "global", replaces: own }, one);
+    ok(M.get(own).body === "at noon" && !M.get(own).superseded_by && reading(G, "edited").memory.get(own).body === "at noon", "one the person edited on this host alone: the same, there", M.get(own));
+  }
+  // (put away and brought back where its signer wasn't known: not confirmed by that)
+  {
+    const G = open([A.key]), id = nid(41);
+    G.add([await B.sign("note", id, note({ confirmed: true, pinned: true })), await A.sign("note", id, note({ archived: true, waits: true }), { n: 2 }), await A.sign("note", id, note({ waits: true }), { n: 3 })]);
+    const n = notesOf(G.all()).get(id);
+    G.add([await A.sign("browser", B.key, { mine: true })]);
+    const m = notesOf(G.all()).get(id);
+    ok(n.provenance === "relayed" && n.claims && !n.pinned && m.provenance === "confirmed" && !m.claims && m.pinned && m.author.by === "person", "a decision by a browser that isn't known, put away and brought back by one that is: it waits still; and is the person's once they know the other", [n, m]);
+  }
+  // (the same records in any order: the same instructions, though two were made at one moment)
+  {
+    const long = (id, w) => A.sign("note", nid(id), note({ description: w, body: w.repeat(Math.floor(4800 / w.length)), confirmed: true })), brief = async (id, w) => A.sign("note", nid(id), note({ kind: "brief", name: "how", description: w, body: w, approved: createHash("sha256").update(`${w}\n${w}`).digest("hex") }));
+    const l = [await long(51, "one"), await long(52, "two"), await brief(53, "alpha"), await brief(54, "beta"), plain(nid(55), note({ kind: "fact", description: "same words, first" })), plain(nid(56), note({ kind: "fact", description: "same words, other" }))];
+    const see = [l, [...l].reverse(), shuffled(l, 3)].map((x, i) => { const G = open([A.key]), H = reading(G, `order-${i}`).memory; for (const r of x) G.add([r]); return JSON.stringify([G.digest(), H.standing(all), H.brief("how", all), H.search("same words", all).map((x) => x.n.id)]); });
+    ok(new Set(see).size === 1 && /decisions and pinned notes/.test(see[0]) && /1 more/.test(see[0]), "notes of one moment, in any order: the same instructions, the same brief, the same order found", see.map((x) => x.length));
+  }
+  // (what's written for every host is a record, or it's said that it isn't)
+  {
+    const G = open([A.key]), M = reading(G, "kept").memory, cut = M.write({ kind: "fact", description: "ab".repeat(99) + "a b", scope: "global" }, one), half = M.write({ kind: "lesson", description: "x".repeat(199) + "\u{1f600}", scope: "global", triggers: ["y".repeat(59) + " z"] }, one);
+    ok(cut.ok && !cut.warn && half.ok && G.count() === 2 && cut.note.description.length === 199 && half.note.description.length === 199 && half.note.triggers[0].length === 59, "a line cut where a space or half a character would end it: a record all the same", [G.count(), cut.warn, half.warn]);
+    const words = "\u4e2d".repeat(15_900), l = { kind: "lesson", description: "Words of three bytes", body: words, scope: "global", triggers: Array.from({ length: 10 }, () => "\u4e2d".repeat(60)) }, large = M.write(l, one);
+    ok(large.ok && /stays on this host, the others don't get it: it's too large/.test(large.warn) && G.count() === 2, "one that's too large for a record: kept on the host, and the writer is told it stays there", large.warn);
+    const rec = (triggers) => plain(nid(61), { kind: "lesson", description: "x", body: words, created: T0, triggers }), size = (r) => Buffer.byteLength(JSON.stringify(r));
+    const over = rec(l.triggers), under = rec([]);
+    ok(size(over) > REC_MAX && JSON.stringify(over).length < REC_MAX && !checkRec(over, t).ok && size(under) <= REC_MAX && checkRec(under, t).ok, `a record's size is in bytes: ${size(over)} refused, ${size(under)} taken`);
+    const often = M.write({ kind: "fact", description: "Put away often", scope: "global" }, one).note.id, tries = Array.from({ length: VERSIONS_MAX + 1 }, (_, i) => M.change(often, { archived: i % 2 === 0 }, P));
+    ok(tries.slice(0, VERSIONS_MAX - 1).every((r) => r.ok && !r.warn) && /stays as it was, here too: there are too many versions/.test(tries[VERSIONS_MAX - 1].warn), "a change there's no room for a record of: said, not passed over", tries.map((r) => r.warn ?? r.why ?? ""));
+    const im = await M.importNotes([{ kind: "fact", scope: "global", description: "Small" }, { ...l, description: "Large, from a file" }]);
+    ok(im.made.length === 2 && im.refused.length === 1 && im.refused[0].at === 1 && /stays on this host/.test(im.refused[0].why), "…and so for one from a file", im);
+  }
+}
+
 // ================= what isn't a record, and the limits
 {
   const G = open([A.key]), good = plain(nid(1), note());

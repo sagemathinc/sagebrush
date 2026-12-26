@@ -6,7 +6,7 @@
 //   - Changes go one after another (`turn`), so a version's number is one above what is here as it's made.
 import { sha256Hex } from "../../sha256";
 import { hasCredential } from "../../../host/src/secrets";
-import { after, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
+import { after, answers, bytesOf, check, COPY_BYTES, COPY_MAX, isSigned, type Kept, nextN, type Rec, type Said, textOf, THREAD_MAX, trustedKeys, VERSIONS_MAX, wordsIn } from "../../../host/src/global/records";
 import { signedBy, type SignKey } from "../../workspace/hostlink/sign-key";
 
 /** A record as it's kept: when it came; from: the host it came from, none: made in this browser. there: some host has it
@@ -37,7 +37,7 @@ export async function openCopy(o: CopyOptions) {
   const key = await o.signer(), { rows: had, id: me } = await o.db.load();
 
   function hold(r: Row) {
-    if (!all.has(r.id)) { const n = JSON.stringify(r.rec).length; size.set(r.id, n); bytes += n; }
+    if (!all.has(r.id)) { const n = bytesOf(JSON.stringify(r.rec)); size.set(r.id, n); bytes += n; }
     const k: Kept = { id: r.id, rec: r.rec, person: isSigned(r.rec.by) && keys.has(r.rec.by.key), ...(r.from ? { from: r.from } : {}) };
     rows.set(r.id, r);
     all.set(r.id, k);
@@ -68,7 +68,7 @@ export async function openCopy(o: CopyOptions) {
     if (isSigned(r.by) && keys.has(r.by.key)) return null;
     if ((about.get(r.of) ?? []).filter((k) => !k.person).length + with1 >= (r.kind === "note" ? VERSIONS_MAX : THREAD_MAX)) return { why: "there are too many versions of that already" };
     if (!from) return null;
-    let n = 0, hour = 0, held = JSON.stringify(r).length;
+    let n = 0, hour = 0, held = bytesOf(JSON.stringify(r));
     const since = now() - 3_600_000;
     for (const x of rows.values()) if (x.from === from && !all.get(x.id)!.person) { n++; held += size.get(x.id)!; if (x.got > since) hour++; }
     return n >= HOST_ALL || held > HOST_BYTES ? { why: "that host gave as many as it may" } : hour >= HOST_HOUR ? { why: "that host gave as many as it may in an hour", later: true } : null;
@@ -108,8 +108,8 @@ export async function openCopy(o: CopyOptions) {
     for (const { kind, of, data, by } of list) {
       const person = by === "person", with1 = whole ? rows1.filter((r) => r.rec.of === of) : [], l: Kept[] = [...(about.get(of) ?? []), ...with1.map((r) => ({ id: r.id, rec: r.rec, person }))];
       // (the person's word in a thread, and an end of it, come after all that's there, though a host's clock is ahead)
-      const before = kind === "done" || (person && kind !== "note") ? l : person ? l.filter((k) => k.person) : [];
-      const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n: nextN(l, person), at: after(now(), before), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
+      const n = nextN(l, person), before = kind === "done" || (person && kind !== "note") ? l : person ? answers(l, n) : [];
+      const rec: Rec = JSON.parse(JSON.stringify({ v: 1, kind, of, n, at: after(now(), before), by: person ? { key: key.key } : { host: me, name: "the browser page", ...by }, data }));
       if (person) rec.sig = await key.sign(textOf(rec));
       const c = check(rec, now()), no = !c.ok ? { why: (c as { why: string }).why } : full(rec, undefined, with1.length) ?? (all.size + rows1.length >= COPY_MAX ? { why: "this browser holds the records it can" } : null);
       if (no) { out.push({ why: no.why }); continue; }

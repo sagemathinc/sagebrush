@@ -2,13 +2,15 @@
 // (memory.confirm), however many there are: asked in parts the channel takes and a host does without holding anything up.
 // Only what the person presses in the page calls these; that a file's marks are their word is a choice of theirs, off
 // until they make it.
-import { markedIn } from "../../../host/src/memory/read";
+import { fingerprintOf, markedIn, wordsOf } from "../../../host/src/memory/read";
+import { sha256Hex } from "../../sha256";
 import type { Asks } from "../window/computers";
 
 /** notes in one call, and their characters (the verbs take 200; the channel, 16 MiB) */
 export const PART = 200, PART_CHARS = 1_000_000, NOTE_CHARS = 200_000;
+const isMarked = (x: Record<string, unknown>) => markedIn(x, (n) => sha256Hex(new TextEncoder().encode(fingerprintOf(n))));
 /** How many notes of a file are marked in it as confirmed (a brief: approved), for the words beside the choice. */
-export const marked = (notes: unknown[]) => notes.filter((x) => !!x && typeof x === "object" && !Array.isArray(x) && markedIn(x as Record<string, unknown>)).length;
+export const marked = (notes: unknown[]) => notes.filter((x) => !!x && typeof x === "object" && !Array.isArray(x) && isMarked(x as Record<string, unknown>)).length;
 function* parts<T>(l: T[]): Generator<{ from: number; part: T[] }> {
   for (let i = 0; i < l.length; ) {
     const from = i, part: T[] = [];
@@ -25,11 +27,21 @@ export async function importAll(ask: Asks, notes: unknown[], o: { confirmed?: bo
   const l = notes.map((x) => {
     if (!x || typeof x !== "object" || Array.isArray(x)) return null;
     const i = x as Record<string, unknown>, n: Record<string, unknown> = Object.fromEntries(FIELDS.filter((k) => i[k] !== undefined).map((k) => [k, i[k]]));
-    if (markedIn(i)) n.confirmed = true;
+    if (isMarked(i)) n.confirmed = true;
     if (o.scope !== undefined) n.scope = o.scope;
     // (never one that takes a call for itself: refused, as any too long is)
     return JSON.stringify(n).length > NOTE_CHARS ? null : n;
   });
+  // (one there twice, with a mark on one of them: marked where it comes first, so it's the same in any order and in any part)
+  if (o.confirmed === true) {
+    const seen = new Map<string, Record<string, unknown>>();
+    for (const n of l) {
+      const w = n && wordsOf(n);
+      if (!w || !w.ok) continue;
+      const k = JSON.stringify([w.kind, w.name, w.description, w.body, [...w.triggers].sort(), n.scope ?? "host", n.private === true]), was = seen.get(k);
+      if (!was) seen.set(k, n); else if (n.confirmed) was.confirmed = true;
+    }
+  }
   for (const { from, part } of parts(l)) {
     const r = await ask<{ made: string[]; same: number; confirmed?: number; refused: { at: number; why: string }[]; masked?: number; entry?: string }>("memory.import", { notes: part, ...(o.confirmed === true ? { confirmed: true } : {}), ...(out.entry ? { entry: out.entry } : {}) }, 120_000);
     if ("no" in r) { out.stopped = r.no; break; }
