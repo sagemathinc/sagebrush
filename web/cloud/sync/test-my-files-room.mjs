@@ -292,7 +292,7 @@ try {
   await a.ev(`mf.setSpace(1e9)`);
   for (const n of ["h", "g"]) await a.ev(`put("/${n}.txt", "before").then(() => ws.write("/${n}.txt", new TextEncoder().encode("after")))`);
   await flush(a);
-  const gfid = await a.ev(`ws.stat("/g.txt").then((e) => e.fid)`), had = await a.ev(`versions(${J(gfid)})`);
+  const gfid = await a.ev(`ws.stat("/g.txt").then((e) => e.fid)`), ghist = await a.ev(`versions(${J(gfid)})`);
   const hfid = await a.ev(`ws.stat("/h.txt").then((e) => e.fid)`), hist = await a.ev(`versions(${J(hfid)})`);
   await a.ev(`mf.setSpace(1)`);
   const gone = await until(a, `at("/h.txt").then((x) => x.remote)`), kept = await a.ev(`versions(${J(hfid)})`);
@@ -300,7 +300,7 @@ try {
   const away = await until(a, `at("/g.txt").then((x) => x.remote)`), still = await a.ev(`versions(${J(gfid)})`);
   await flush(b); await b.ev(`ws.remove("/g.txt")`); await flush(b); await flush(a);
   const none = await a.ev(`ws.stat("/g.txt").then((e) => !e)`);
-  ok(had > 0 && away && still === had && none && (await a.ev(`versions(${J(gfid)})`)) === 0, "7: a file that isn't here is deleted in another browser: its old versions here go with it", { had, away, still, none, now: await a.ev(`versions(${J(gfid)})`) });
+  ok(ghist > 0 && away && still === ghist && none && (await a.ev(`versions(${J(gfid)})`)) === 0, "7: a file that isn't here is deleted in another browser: its old versions here go with it", { ghist, away, still, none, now: await a.ev(`versions(${J(gfid)})`) });
   const before = await a.ev(`account()`);
   // (the marks of what was fetched stay, as where a page is closed just before they go)
   await a.ev(`(async () => { mf.setSpace(1e9); const C = await ws.cloudFiles(); await flush0(); await text("/f4.bin"); mf.sync.files.mark = async (l) => l.map(() => false); await mf.flush(20000); })()`.replace("await flush0(); ", ""));
