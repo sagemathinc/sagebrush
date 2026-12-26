@@ -12,6 +12,7 @@ Every line of test_matrix_groups.out is Sage 10.10's output and Sagebrush's. The
 | `AbelianGroup([6]).is_isomorphic(GL(1,7))` | False | True | GL(1,7) is the multiplicative group of a field with 7 elements, which is cyclic of order 6. The same holds for `AbelianGroup([10^9+6])` and GL(1,10^9+7). |
 | `MatrixGroup(SL(2,3).gens()[0])` | TypeError | the group of order 3 it generates | One group element is accepted like one matrix. |
 | `SL(2,4).one() in MatrixGroup(matrix(GF(4,"a"),[[1,1],[0,1]]))` | False | True | Every group contains the identity. In characteristic 2, Sage 10.10 often doesn't find elements of other groups in a `MatrixGroup` or a subgroup, for GF(2), GF(4), GF(8) and GF(16) alike, though it converts them. |
+| `GL(1,L)(x) in MatrixGroup(matrix(K,1,1,[K.gen()^10202]))`, with `K = GF(101^4,"a")`, `L = GF(101^2,"b")` and `x = matrix(L,1,1,[L.gen()])` | False | True | K.gen()^10202 generates all nonzero elements of the subfield with 101^2 elements, so any embedding of L takes x into the group. For 3 in place of 101 (and exponent 10) both say True. |
 | `S(SymmetricGroup(3).one())`, `S("1")`, `S(1,2)`, `S({(0,0):1, (1,1):1})`, with S a matrix group; `GL(2,4)("a")` | an element, or ValueError | TypeError | Texts, dictionaries and second arguments are not read as matrices. |
 
 ## Order and choices, where Sage has more than one answer
