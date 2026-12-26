@@ -1493,6 +1493,8 @@ class Expression:
                 if equal is not None:
                     return equal == (op == "==")
             if type(other).__name__ == "NumberFieldElement" and not self.variables():
+                if self._s.startswith("z"):
+                    return _atoms()._AlgebraicRelation(self, other, op, left)
                 return NotImplemented  # (no form in radicals: compared as real or algebraic numbers there)
             raise
         except TypeError:

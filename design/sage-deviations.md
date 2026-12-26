@@ -1407,7 +1407,8 @@ Pinned by "a permutation of labelled points is in a group only if the group has 
 | `bool(sqrt(2) < RIF(1,2))`, also with `==`, `!=` | `TypeError` | `False` | The constant lies inside the interval, so none of the three is certain; the same as between two intervals |
 | `bool(x < RIF(1,2))` | `False` | `TypeError` | Nothing is known of the variable |
 | `bool(SR['y'](0) < 1/w^2)`, w the generator of `QQ['x']['y']` | `True` | `TypeError` | A symbolic variable may be I, and the quotient is negative then |
-| `SR(I) == 1` | `I == 1` | `False` | `I` is one number, in the Symbolic Ring or not: `I == 1` is False in both. Beside a constant such as pi the relation stays |
+| `SR(I) == 1` | `I == 1` | `False` | `I` is one number, in the Symbolic Ring or not: `I == 1` is False in both. Beside a symbolic expression the relation stays, as in Sage: `SR(2) == I` prints `2 == I` |
+| `pi*e in AA`, `pi*e in QQbar` | `False` | an error in words | that `pi*e` isn't algebraic is an open question; `I*pi in QQbar` is False in both |
 | `(sqrt(2) < pi)*(-1)`, `2 - (sqrt(2) < pi)` | `-sqrt(2) < -pi`, `-sqrt(2) + 2 < -pi + 2` | `-sqrt(2) > -pi`, `-sqrt(2) + 2 > -pi + 2` | A negative factor turns the relation round |
 | `(SR(AA(2).sqrt())*x)^2` | `2.000000000000000?*x^2` | `2*x^2` | The square is exactly 2 |
 | `(x^SR(AA(2))*(x+1)).coefficient(x, 2)` | `x + 1` | `1` | The product is x^3 + x^2 |

@@ -52,6 +52,10 @@
   "owner": "algebraic numbers",
   "reason": "a value that has no conversion into QQbar yet is not in it; no size decides it"
  },
+ "lib/_sage_qqbar.py :: _AlgebraicField.__contains__ :: except NotImplementedError: #1": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_qqbar.py :: _AlgebraicField.polynomial_root :: raise NotImplementedError(\"polynomial_root requires a real isolating interval\") #0": {
   "class": "coverage",
   "owner": "sage",

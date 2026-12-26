@@ -1115,6 +1115,8 @@ class PolynomialInexact:
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, other):
+        if type(other) is bool:
+            other = int(other)
         ff, qq = _sys.modules.get("_sage_ff"), _sys.modules.get("_sage_qqbar")
         if (ff is not None and ff.is_generic_polynomial(other)
                 or type(other).__name__ == "Polynomial_nf"):

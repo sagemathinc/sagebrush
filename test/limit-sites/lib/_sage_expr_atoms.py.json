@@ -1,4 +1,8 @@
 {
+ "lib/_sage_expr_atoms.py :: _AlgebraicRelation.__bool__ :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
  "lib/_sage_expr_atoms.py :: _AlgebraicRelation.__bool__ :: raise NotImplementedError(\"Cannot establish the order of these real constants exactly.\") #0": {
   "class": "coverage",
   "owner": "Sage order and equality"

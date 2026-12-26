@@ -63,29 +63,23 @@ def expression_order(x, y, symbol, left):
     def compare(a, b):
         return op(b, a) if left else op(a, b)
 
-    def floating(v):
-        return type(v).__name__ == "Expression" and v._s.startswith(("g", "h", "w"))
+    if type(y).__name__ == "Expression":
+        if getattr(x, "_gaussian", False) and getattr(y, "_gaussian", False):
+            return compare(x._gaussian_value()._c, y._gaussian_value()._c)
+        if x._s.startswith("z") and x._s == y._s:
+            from _sage_expr import I
+            if x is I or y is I:
+                return compare(0, 0)
+        return None
 
-    if floating(x) or floating(y):
-        if (floating(y) and floating(x) or isinstance(y, (int, model._Fraction))
-                or model._is_real(y)):
+    if x._s.startswith(("g", "h", "w")):
+        if isinstance(y, (int, model._Fraction)) or model._is_real(y):
             return None
         if model._is_a(y, model._ALGEBRAIC):
             from _sage_expr_atoms import _AlgebraicRelation
             return _AlgebraicRelation(x, y, symbol, left)
 
-        def numeric(v):
-            if floating(v):
-                return v.pyobject()
-            if type(v).__name__ == "Expression":
-                if v._s.startswith("z") or getattr(v, "_gaussian", False):
-                    return v._gaussian_value()
-                return None
-            return v
-        a, b = numeric(x), numeric(y)
-        if a is not None and b is not None:
-            return compare(a, b)
-        return None
+        return None if y is None else compare(x.pyobject(), y)
 
     field = model._is_a(y, model._NUMBER_FIELD)
     if x._s[:1] == "R" or x._s in ("c+", "c-"):
@@ -103,16 +97,17 @@ def expression_order(x, y, symbol, left):
                 return compare(1 if x._s == "c+" else -1, 0)
         return None
 
-    def gaussian(v):
-        return v._s.startswith("z") or getattr(v, "_gaussian", False)
-
-    if type(y).__name__ == "Expression":
-        if (x._s[:1] in ("n", "z") and y._s[:1] in ("n", "z")
-                and (gaussian(x) or gaussian(y))):
-            return compare(x._gaussian_value()._c, y._gaussian_value()._c)
+    fraction = type(y).__name__ == "FractionFieldElement"
+    if not getattr(x, "_gaussian", False) and (not x._s.startswith("z") or field or fraction
+            or isinstance(y, (int, model._Fraction)) or model._is_real(y)):
         return None
-    if not gaussian(x):
-        return None
+    if fraction and y._num.base_ring() in (model._ZZ[0], model._parent_QQ()):
+        if x._s.startswith("z"):
+            return incompatible(x, y, op)
+        return compare(x.pyobject(), y)
+    if op in (operator.eq, operator.ne) and model._is_a(
+            y, (("_sage_matrix", "Matrix"), ("_sage_ffmat", "FFMatrix"))):
+        return NotImplemented
     z = x._gaussian_value()
     if type(y) is complex and op in model.SIGNS:
         raise TypeError("Python complex numbers have no order")
@@ -272,6 +267,8 @@ def polynomial_pair(a, b, op):
     from _sage_nf import NumberField_absolute
     from _sage_ff import Polynomial_ff
     from _sage_poly import Polynomial
+    if type(b) is bool:
+        b = int(b)
     P, Q = model.parent_of(a), model.parent_of(b)
     if type(b).__name__ == "Polynomial_padic":
         pair = b._common(a)

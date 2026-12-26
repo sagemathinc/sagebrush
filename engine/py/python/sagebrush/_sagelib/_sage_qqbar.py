@@ -648,7 +648,13 @@ class _AlgebraicField(_ParentMethods):
 
     def __contains__(self, x):
         if type(x).__name__ == "Expression" and not x.is_relational() and not x.variables():
-            value = _symbolic_value(x)
+            try:
+                value = _symbolic_value(x)
+            except NotImplementedError:
+                from _sage_expr import _quick_signs
+                if self._real and _quick_signs(x)[1]:
+                    return False
+                raise
             return value is not None and (not self._real or value._is_real())
         c = x if _is_a(x, _NUMBER_FIELD) else _layer(x)[1] if hasattr(x, "degree") else None
         if _is_a(c, _NUMBER_FIELD):
@@ -2304,6 +2310,9 @@ def _root_of_unity(n):
         return AlgebraicNumber(gen, [0, 1], gen.civ)
     z = _root_near(_factor([-1] + [0] * (n - 1) + [1]), AlgebraicNumber)
     z._gen.phase = _F(1, n)
+    # Project the isolating disk onto both axes for the displayed root.
+    re, im, err = z._gen.z
+    z._civ = _CIv(_Iv._around(re, err), _Iv._around(im, err))
     return z
 
 
@@ -2673,14 +2682,39 @@ def _symbolic_value(expr):
     except (TypeError, ValueError):
         if expr._s in ("cp", "ce", "c+", "c-", "cu") or expr.is_numeric():
             return None
-        op = expr._op()
-        if op[0] in ("fun:log", "fun:sin", "fun:cos") and len(op) == 2 and op[1].startswith("n"):
-            q = _F(op[1][1:-1])
-            if q and (op[0] != "fun:log" or q > 0 and q != 1):
-                return None
-        if op[0] == "mul" and len(op) == 3 and op[1].startswith("n") and op[2] in ("cp", "ce"):
+        if _transcendental(expr):
             return None
         raise NotImplementedError("Cannot decide if this constant is algebraic. Give an exact radical or root of unity.") from None
+
+
+def _transcendental(expr):
+    """Certify one transcendental operand with algebraic companions."""
+    from _sage_expr import Expression
+    if expr._s in ("cp", "ce"):
+        return True
+    op = expr._op()
+    if op[0] in ("fun:log", "fun:sin", "fun:cos") and len(op) == 2 and op[1].startswith("n"):
+        q = _F(op[1][1:-1])
+        return bool(q and (op[0] != "fun:log" or q > 0 and q != 1))
+    if op[0] == "pow" and op[2].startswith("n"):
+        return bool(_F(op[2][1:-1])) and _transcendental(Expression(op[1]))
+    if op[0] not in ("mul", "add"):
+        return False
+    found = False
+    for part in op[1:]:
+        term = Expression(part)
+        if _transcendental(term):
+            if found:
+                return False
+            found = True
+        else:
+            try:
+                value = _from_expr(term)
+            except (TypeError, ValueError):
+                return False
+            if op[0] == "mul" and not value:
+                return False
+    return found
 
 
 def _turns(e):

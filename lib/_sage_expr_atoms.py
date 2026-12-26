@@ -379,7 +379,14 @@ class _AlgebraicRelation(Expression):
         if type(number).__name__ == "NumberFieldElement":
             from _sage_nf_more import _algebraic
             from _sage_order import embedded_sign
-            sign = embedded_sign(_algebraic(number), expr)
+            image = _algebraic(number)
+            if expr._s.startswith("z"):
+                from _sage_qqbar import QQbar
+                value = QQbar(expr)
+                if value.imag() != image.imag():
+                    return self._symbol == "!="
+                return test(image, value) if self._reverse else test(value, image)
+            sign = embedded_sign(image, expr)
             return test(sign if self._reverse else -sign, 0)
         if expr._s in ("c+", "c-"):
             if not number._is_real():
@@ -398,7 +405,13 @@ class _AlgebraicRelation(Expression):
             return self._symbol == "!="
         from _sage_qqbar import _symbolic_value
         if self._symbol in ("==", "!="):
-            value = _symbolic_value(expr)
+            try:
+                value = _symbolic_value(expr)
+            except NotImplementedError:
+                from _sage_expr import _unequal
+                if _unequal(expr, Expression(_atom_s(number))):
+                    return self._symbol == "!="
+                raise
             return (value is not None and number == value) == (self._symbol == "==")
         if not number._is_real():
             if expr._s.startswith(("A", "M")) and "z" in expr._s and _algebraic_constant(expr):
