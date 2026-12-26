@@ -111,3 +111,15 @@ C = {blkdiag([-1 1; 0 -1], [-1 1e-7; -1e-7 -1]), 1e200*[-1 .05; -.05 -1], 1e-200
 warning('off', 'all');
 for k = 1:4, A = C{k}; t = [trace(sqrtm(A))/s(k) trace(A^0.5)/s(k)]; show(round(1e4 * [real(t) imag(t) imag(trace(logm(A)))]) + 0); end
 warning('on', 'all');
+% blocks of A that are independent of each other, in any order, don't disturb each other: a pair -1+-1e-7i or -1+-2^-26i beside
+% a double -1, by the entries of the root, the logarithm and the power and by their traces; and entries of very different sizes
+q = [3 2 4 1]; B = blkdiag([2 1; -9 -4], [-1 1e-7; -1e-7 -1]); C = {blkdiag([1 1; -4 -3], [-1 1e-7; -1e-7 -1]), B(q, q)};
+warning('off', 'all');
+for k = 1:2, A = C{k}; X = sqrtm(A); L = logm(A); P = A^0.5; show(round(1e4 * [real(trace(X)) imag(trace(X)) imag(trace(P)) imag(trace(L))]) + 0); show([norm(X*X - A) norm(P*P - A) norm(expm(L) - A)] < 1e-12); end
+show(abs([X(1,4) L(1,4) P(1,4)]) < 1e-12);
+B = blkdiag([-1 1; 0 -1], [-1 2^-26; -2^-26 -1]); A = B(q, q); X = sqrtm(A); L = logm(A); P = A^0.5; show(abs([X(4,2) + 0.5i, P(4,2) + 0.5i, L(4,2) + 1]) < 1e-9);
+for e = [520 660], A = [-1 2^e; -2^-e -1]; show(round(1e10 * [trace(sqrtm(A)) trace(logm(A)) trace(A^0.5)])); end
+A = blkdiag([2 0 1i; 0 1 0; -1i 0 2], 2^1000); X = sqrtm(A); L = logm(A); show(abs([X(1,1) - (1 + sqrt(3))/2, L(1,1) - log(3)/2, X(4,4)/2^500 - 1]) < 1e-14);
+% a pair coupled to the double -1 beside it: a root and a logarithm that give A back
+A = blkdiag([1 1; -4 -3], [-1 1e-7; -1e-7 -1]); A(1,3) = 0.5; A(2,4) = -0.25; X = sqrtm(A); L = logm(A); show([norm(X*X - A) norm(expm(L) - A)] < 1e-12);
+warning('on', 'all');
