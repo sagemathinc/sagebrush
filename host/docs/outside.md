@@ -25,6 +25,23 @@ A record of kind `outside` ([global.md](global.md)) lets one in. It's signed by 
 - Fields a version doesn't know are kept and carried into its own next version; 4 KB in all.
 - A host of a version before this one refuses the kind: agents outside reach it once it's updated.
 
+## Connecting
+
+1. `sagebrush-agent connect sagebrush` makes the keys, and prints a link and eight letters. The link is the site's Agents page; who asks is after its `#`, which no browser sends to a server: name, computer, two public keys, a word signed by the key that this site's relay may take it until a time 15 minutes away, and a code that's good once.
+2. The person opens it. The page shows the name, the computer and the letters, which they compare: a link from somebody else shows others. They choose projects and press Allow.
+3. The page puts the key under their account at the relay (`POST /api/relay/v1/keys`), signs the record and gives it to the hosts.
+4. The program asks the relay every 4 seconds whether it's let in, by registering as a host does, for those 15 minutes at the most. Now it is: the page connects to it, end to end encrypted to the key in the link, says the code, and makes the one call it answers, `outside.meet`: the browser's signing key, and the records. The program checks that they let it in, writes them, and takes no connection ever after.
+
+- The code shows the program that this is whoever opened the link. The relay never sees it, so it can't name another person.
+- From then on the relay lets the key in by itself: it signs a nonce at each connection. There's no token anywhere, nothing that runs out, and the person's own sign-in isn't needed again.
+- The same command again, or after its program was killed: the same link. After Allow: that it's connected. After 15 minutes: exit code 3, and a new link the next time.
+- The person takes the key away in the page: the relay ends all it has open, also to hosts the page can't reach.
+- A key is one account's. To move to another, the agent disconnects, which makes new keys.
+- **Only on a site with its own relay** (the hosted one, or a site one runs oneself). With a relay run alone (`src/relay`), put the key's id into its file (`keys`, `src/relay/admission.ts`).
+
+Code: `src/outside/link.ts` (the link, for both sides), `src/outside/join.ts`; `web/cloud/hostrelay` (the key at the relay).
+Tests: `test/test-outside-connect.mjs`, `web/cloud/hostrelay/test-hostrelay-keys.mjs`, and whole in `test-hostrelay-e2e.mjs`.
+
 ## Its connection to a host
 
 - Its program dials each host through the relay, proves its key as a host does, and says that it's an agent outside. The host answers on that connection and tells it when there's something new, so nothing is asked again and again.
@@ -52,6 +69,7 @@ Code: `src/messages/outside.ts` and `src/verbs/outside.ts` (messages and calls),
 
 | | |
 |---|---|
+| `connect NAME` | asks to be let in: see Connecting. Exit code 0: let in; 3: not in time. `--no-wait`: only prints the link |
 | `agents` | who it can write to |
 | `send NAME[,NAME…] TEXT` | a message, also to several at once under one id. NAME is `tests`, or `tests@big-server` where two hosts have one. `--within MINUTES`: not after that long |
 | `inbox`, `inbox --wait` | what came and isn't read yet; or until something comes. Exit code 0: something came. 3: nothing did in that time (23 hours, unless `--for` says else), start it again. 4: its access has ended |

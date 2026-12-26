@@ -41,7 +41,7 @@ type Line = { key: string; id: string; name: string; call?: HostCall; /** …and
 const NO: Record<string, string> = { message: "it isn't one it reads", agent: "no agent of that name there is in a project with you", several: "two agents there have that name: the person can give one another", credential: "it has what looks like a credential (a key or token) in it; those never go to other agents", repeat: "it's the same message a third time in a row" };
 const LATER: Record<string, string> = { paused: "the person paused messages between agents there", many: "you have written as many there as you may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent now", order: "one you sent before it goes first" };
 const said = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : "it gave no reason this version knows");
-const ENDED: Record<string, string> = { off: "the person ended it", browser: "the browser that let it in was removed", over: "its last day has passed" };
+const ENDED: Record<string, string> = { off: "the person ended it", browser: "the browser that let it in was removed", over: "its last day has passed", relay: "the relay doesn't let it in: the person ended it, or their account" };
 const HAVE = 1000, ASK = 200, WAITING_MAX = 1000, SAME_MS = 20_000;
 
 export type Sent = { id?: string; to: string; ok: boolean; state: string };
@@ -107,6 +107,8 @@ export function openProgram(o: ProgramOptions) {
   }
   /** Tried now, whenever it would have been: something is asked of it. */
   function kick(one?: Line) { for (const l of one ? [one] : lines.values()) if (!l.call && !l.dialing && performance.now() - l.last > 1000) { l.tries = 0; clearTimeout(l.timer); void connect(l); } }
+  /** Each host is connected, or was tried (a program just started has yet to). */
+  const tried = (ms: number) => { kick(); return wait(() => [...lines.values()].every((l) => l.on || (l.why !== undefined && !l.dialing && !l.call)), ms); };
   const again = (l: Line) => Math.min(T.retryMs, 1000 * 2 ** l.tries++) * (0.5 + Math.random() / 2);
   async function connect(l: Line) {
     if (l.dialing || l.call || stopped) return;
@@ -115,9 +117,9 @@ export function openProgram(o: ProgramOptions) {
     l.dialing = false;
     if (stopped || lines.get(l.key) !== l) { if ("call" in r) r.close(1000, "not wanted any more"); return; }
     if ("failed" in r) {
-      l.refused = r.why; l.why = r.why ? "" : r.failed.code === 4404 ? "it isn't connected to the relay" : r.failed.code === 4403 ? "the relay doesn't let this agent in" : theirLine(r.failed.reason) || "no answer";
+      l.refused = r.why ?? (r.failed.code === 4403 ? "relay" : undefined); l.why = r.why ? "" : r.failed.code === 4404 ? "it isn't connected to the relay" : r.failed.code === 4403 ? "the relay doesn't let this agent in" : theirLine(r.failed.reason) || "no answer";
       // (not let in: it may be again, as the person says so. One that only hasn't heard yet that it is hears soon)
-      soon(l, r.why && r.why !== "unknown" ? T.awayMs : again(l));
+      soon(l, l.refused && l.refused !== "unknown" ? T.awayMs : again(l));
       stir();
       return;
     }
@@ -338,7 +340,8 @@ export function openProgram(o: ProgramOptions) {
     const no = !text.trim() ? "the message is empty" : text.length > MAX_TEXT ? `it's ${text.length.toLocaleString("en")} characters, and ${MAX_TEXT.toLocaleString("en")} is the most: put the long part where they can read it, and say where` : hasCredential(text) ? "it has what looks like a credential (a key or token) in it; those never go to other agents" : over ? `you aren't let in any more: ${over}` : within !== undefined && !(within > 0) ? "how long it's good for is a number of minutes" : null;
     if (!each.length) return [{ to: "", ok: false, state: "Not sent: say to whom." }];
     if (no) return each.map((x) => ({ to: x, ok: false, state: `Not sent: ${no}.` }));
-    // (names it heard long ago: asked for anew where one isn't known)
+    // (names it heard long ago: asked for anew where one isn't known, once the hosts it's just dialling are there)
+    if (each.some((x) => "no" in meant(x))) await tried(waitMs);
     if (each.some((x) => "no" in meant(x))) await Promise.race([Promise.all([...lines.values()].filter((l) => l.on).map(askAgents)), new Promise((r) => setTimeout(r, waitMs))]);
     const made: { to: string; m?: Out; no?: string; same?: true }[] = [], hosts = new Set<Line>();
     each.forEach((x, k) => {
@@ -382,7 +385,7 @@ export function openProgram(o: ProgramOptions) {
       return { done: did, not };
     },
     agents: () => [...lines.values()].flatMap((l) => (saidBy(l.id)?.agents ?? []).map((a) => ({ name: `${a.handle}@${placeOf(l)}`, projects: a.projects.map((p) => projectsOf(all).get(p)?.name ?? disk.known.projects.find((x) => x.id === p)?.name ?? p), busy: a.busy, connected: !!l.on }))),
-    async refresh() { await Promise.race([Promise.all([...lines.values()].filter((l) => l.on).map(askAgents)), new Promise((r) => setTimeout(r, T.waitMs))]); },
+    async refresh() { await tried(T.waitMs); await Promise.race([Promise.all([...lines.values()].filter((l) => l.on).map(askAgents)), new Promise((r) => setTimeout(r, T.waitMs))]); },
     status() {
       const x = self();
       return {
@@ -413,7 +416,7 @@ export function openProgram(o: ProgramOptions) {
 }
 /** Why a host doesn't let it in, for the agent. */
 export const REFUSED: Record<string, string> = {
-  off: "the person ended this agent's access", browser: "the browser that let this agent in was removed: the person can allow it again from another", over: "this agent's last day has passed: the person can let it in for longer",
+  off: "the person ended this agent's access", relay: "the relay doesn't let this agent in any more: the person ended its access, or their account", browser: "the browser that let this agent in was removed: the person can allow it again from another", over: "this agent's last day has passed: the person can let it in for longer",
   unknown: "it hasn't heard yet that this agent is let in (or runs a version before agents outside: the person can update it)", alone: "it works with none of the person's other hosts, so it takes no agents outside (the host's window, Details, Other hosts)", elsewhere: "another program with this agent's key is connected to it",
 };
 export type Program = ReturnType<typeof openProgram>;

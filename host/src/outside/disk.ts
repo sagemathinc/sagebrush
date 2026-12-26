@@ -3,6 +3,7 @@
 //   host-keys.json      its keys, as a host's (link/keys.ts): whoever can read this is the agent
 //   agent.json          its name, the relay, and the browser whose word it goes by
 //   known.json          the signed records it has, and what each host last said
+//   asking.json         while it asks to be let in (join.ts)
 //   in/<n>.json         a message to it (or a notice of this program's own), from before its host is told that it's here
 //   out/<n>.json        a message of its own, from before it goes until it's known what became of it, and a while after
 // One file a message, each written whole and flushed before what it says is done: whatever stops the program, it goes on from
@@ -41,7 +42,7 @@ export const KEPT = 1000;
 
 export const isAgentFolder = (dir: string) => isThere(join(dir, "agent.json"));
 /** Let in: written last, so a folder with it is whole. */
-export function writeMe(dir: string, me: Me, known: Pick<Known, "records">) { mkdirSync(dir, { recursive: true, mode: 0o700 }); writeState(join(dir, "known.json"), KNOWN, { ...KNOWN.initial(), ...known }); writeState(join(dir, "agent.json"), ME, me); }
+export function writeMe(dir: string, me: Me, known: Pick<Known, "records"> & Partial<Known>) { mkdirSync(dir, { recursive: true, mode: 0o700 }); writeState(join(dir, "known.json"), KNOWN, { ...KNOWN.initial(), ...known }); writeState(join(dir, "agent.json"), ME, me); }
 
 /** Its folder. Throws where its own files can't be read. */
 export function openDisk(dir: string, log: (s: string) => void) {

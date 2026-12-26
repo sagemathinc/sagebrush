@@ -2,11 +2,13 @@
 // to the hosted relay at RELAY (its Worker in Miniflare), a client pairing and calling through it, and what crossed.
 // Then the page's own client (web/workspace/hostlink): twenty connections at once, and a relay that starts again.
 // Prints one JSON line of results; the Node suite checks them. Not a suite of its own (no ci header).
-//   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... bun host/test/hostrelay-e2e-host.mjs
+// And an agent outside, let in on the site as its person's page does it, through its own commands (host/src/outside).
+//   RELAY=http://127.0.0.1:PORT/relay HOST_TOKEN=... CLIENT_TOKEN=... COOKIE=... bun host/test/hostrelay-e2e-host.mjs
 import { webcrypto } from "node:crypto";
 import { join } from "node:path";
 import { textOf } from "../src/global/records.ts";
 import { startHost } from "../src/main.ts";
+import { readAsking } from "../src/outside/link.ts";
 import { b64u } from "../src/relay/wire.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
@@ -14,7 +16,8 @@ import { deviceKey } from "../../web/workspace/hostlink/device-key.ts";
 import { connectHost, hello } from "../../web/workspace/hostlink/host-client.ts";
 import { openHost } from "../../web/workspace/hostlink/hosts.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { freePort, tempHome, until } from "./kit.mjs";
+import { freePort, spawnTracked, tempHome, until } from "./kit.mjs";
+import { agentOn, came, give, P1, person, tool } from "./outside-kit.mjs";
 
 const out = {};
 const home = tempHome();
@@ -100,6 +103,27 @@ const maxes = [], page = async (device, code, headers = {}) => {
   note(Hs[0], "from one"); note(Hs[1], "from two");
   out.crossed = await until(() => has(Hs[1], "from one") && has(Hs[0], "from two"), 10_000);
   for (const x of Hs) x.stop();
+}
+// ---- an agent outside: its link, Allow, a message each way; and the person ends it
+{
+  const site = relay.replace(/\/relay$/, ""), at = { url: front, token: process.env.CLIENT_TOKEN }, me = await person(at), o = (out.outside = {});
+  const post = (path, body) => fetch(site + path, { method: "POST", headers: { "content-type": "application/json", origin: site, cookie: process.env.COOKIE }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  const X = Object.assign(startHost({ dir: join(home, "x"), name: "Studio", work: join(home, "x-w"), port: 0, origins: [], relay: { url: relay, token: process.env.HOST_TOKEN }, site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: (l) => lines.push(l) }), { called: "Studio" });
+  Object.assign(X, { keyOf: b64u(X.transport.keys.noise.raw), idOf: X.transport.keys.id });
+  await until(() => X.transport.link.up, 15_000);
+  const p = await me.pair(X), words = [await me.host(X), await me.project(P1, "Landing page")]; await give(p, ...words);
+  const docs = await agentOn(X, p, "docs"), env = { ...process.env, SAGEBRUSH_AGENT_HOME: join(home, "agents"), SAGEBRUSH_SITE: site };
+  const run = (...args) => { const c = spawnTracked(process.execPath, [new URL("../src/cli.ts", import.meta.url).pathname, "agent", ...args], { stdio: ["ignore", "pipe", "pipe"], env }), r = { out: "" }; for (const f of [c.stdout, c.stderr]) f.on("data", (d) => { r.out += d; }); r.over = new Promise((f) => c.on("close", (code) => f({ code, out: r.out }))); return r; };
+  const w = run("connect", "sagebrush"); await until(() => /^http\S+$/m.test(w.out) && w.out.includes("Waiting"), 20_000);
+  const { asks: a } = readAsking(new URL(/^http\S+$/m.exec(w.out)[0]).hash, site, Date.now()), yes = await me.lets({ key: a.key, id: a.id });
+  await give(p, yes); o.let = (await post("/api/relay/v1/keys", { pub: a.sign, until: a.until, sig: a.sig, label: a.name })).status;
+  await until(async () => { const { client: c } = await pairedClient({ url: `${front}/v1/connect?host=${a.id}`, hostId: a.id, hostKey: Buffer.from(a.key, "base64url"), token: at.token, device: me.device }, { kind: "browser", code: a.code }); if (!c) return false; o.met = (await c.call("outside.meet", { root: me.key, records: [...words, yes] })).result?.name; return true; }, 20_000);
+  o.connected = await w.over;
+  o.sent = await run("send", "docs", "over the hosted relay").over; o.came = came(X, docs).map((m) => m.text);
+  const inbox = run("inbox", "--wait", "--for", "30s"); await Bun.sleep(500); await tool(X, docs, "send_message", { to: "sagebrush@outside", text: "and back" }); o.woke = await inbox.over;
+  const ends = run("inbox", "--wait", "--for", "30s"); await run("done", "all").over; await Bun.sleep(300);
+  o.removed = (await post("/api/relay/v1/keys/remove", { id: a.id })).status; o.ended = await ends.over;
+  await run("stop").over; X.stop();
 }
 out.mark = MARK;
 out.lines = lines;

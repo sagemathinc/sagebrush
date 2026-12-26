@@ -55,6 +55,8 @@ export type RelayLinkOptions = {
   accept(raw: RawSock): { message(m: string | Uint8Array): void; closed(): void };
   /** it's connected to the relay (again) */
   onUp?(): void;
+  /** how often it asks again while it isn't admitted, instead of ever more seldom */
+  everyMs?: number;
   /** pipes at once (the relay has its own limit per id too) */
   maxPipes?: number;
 };
@@ -123,7 +125,7 @@ export function relayLink(o: RelayLinkOptions) {
       else if (c.code === 4401) { state = "refused"; off = { why: "refuses this host's signature: it may have another address of its own" }; o.log(`the relay refused this host's signature: is ${origin} the relay's own address?`); backoff = Math.max(backoff, 30_000); }
       else state = "connecting";
       // (stop() clears the wait, so a stopped link leaves no timer behind and the process can exit)
-      await new Promise<void>((r) => { wake = r; timer = setTimeout(r, backoff); });
+      await new Promise<void>((r) => { wake = r; timer = setTimeout(r, o.everyMs ?? backoff); });
       clearTimeout(timer); wake = null;
     }
   }

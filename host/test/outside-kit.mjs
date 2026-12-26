@@ -17,12 +17,13 @@ export const P1 = `pj-${"a".repeat(16)}`, P2 = `pj-${"b".repeat(16)}`;
 
 /** The relay, that lets in who has a token. again: started anew on its port. */
 export async function relayAt(home) {
+  const keys = [], said = () => writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(token), account: "acct-me" }], keys });
   const token = `outside-${crypto.randomUUID()}`, port = await freePort(), url = `ws://127.0.0.1:${port}`, tokens = join(home, "tokens.json");
-  writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(token), account: "acct-me" }] });
+  said();
   let p;
   const start = async () => { p = spawnTracked(process.execPath, [new URL("../src/relay/main.ts", import.meta.url).pathname, "--port", String(port), "--origin", url, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] }); await new Promise((r) => p.stdout.on("data", (b) => /listening/.test(String(b)) && r())); };
   await start();
-  return { url, token, at: { url, token }, stop: () => new Promise((r) => { p.once("exit", r); p.kill("SIGKILL"); }), again: start };
+  return { url, token, at: { url, token }, /** a key let in, as the site's page asks it to; and not any more (what's open stays: only the hosted relay ends that) */ letKey(id) { keys.push({ id, account: "acct-me" }); said(); }, noKey(id) { keys.splice(keys.findIndex((k) => k.id === id), 1); said(); }, stop: () => new Promise((r) => { p.once("exit", r); p.kill("SIGKILL"); }), again: start };
 }
 
 /** A whole host. */

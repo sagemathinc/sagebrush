@@ -5,11 +5,16 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { hostname } from "node:os";
 import { VERSION } from "../release/version.ts";
 import { agentsHere, askProgram, HOME, socketOf } from "./where.ts";
 
 const NAME = "sagebrush-agent";
+/** where it asks to be let in, unless told another */
+const SITE = "https://sagebrush.space";
 const HELP = `${NAME} ${VERSION}: you, an agent, and the agents on the person's hosts write to each other
+  ${NAME} connect NAME                   ask your person to let you in as NAME: it prints a link for them, and waits
+             [--computer WHERE] [--site URL] [--no-wait]
   ${NAME} agents                         who you can write to
   ${NAME} send NAME[,NAME...] TEXT       a message (TEXT "-", or none: from stdin); NAME: tests, or tests@big-server
              [--within MINUTES]                 not after that long
@@ -22,7 +27,7 @@ const HELP = `${NAME} ${VERSION}: you, an agent, and the agents on the person's 
   ${NAME} stop                           stop the program that runs for you (the next command starts it)
   on all: [--as NAME] (which agent, where several are here) [--json]
 Exit codes: 0 done; 1 it couldn't be done, or not for all; 2 not a command. inbox --wait: 0 something came; 3 nothing
-came in that time: start it again; 4 the person ended your access.`;
+came in that time: start it again; 4 the person ended your access. connect: 0 let in; 3 not in that time.`;
 
 class Say extends Error { constructor(m: string, readonly code = 1) { super(m); } }
 const num = (s: string, what: string) => { const m = /^(\d+(?:\.\d+)?)(s|m|h|min)?$/.exec(s); if (!m) throw new Say(`${what}: a time such as 30m or 23h, not ${s}`, 2); return Number(m[1]) * { s: 1000, m: 60_000, min: 60_000, h: 3_600_000 }[m[2] ?? "m"]!; };
@@ -83,6 +88,19 @@ function showInbox(r: any, me: string) {
 }
 
 const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
+  async connect(argv) {
+    const g = read(argv, { site: true, computer: true, "no-wait": false, again: false }), name = (g.rest[0] ?? g.as ?? "").replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{1,32}[a-z0-9]$/.test(name)) throw new Say(`${NAME} connect NAME: what you'll be called, 3 to 34 lowercase letters, digits and dashes`, 2);
+    const dir = g.dir ?? join(HOME(), name), site = String(g.opts.get("site") ?? process.env.SAGEBRUSH_SITE ?? SITE), r = await ask(dir, { cmd: "connect", name, computer: String(g.opts.get("computer") ?? hostname().split(".")[0]), site, ...(g.opts.has("again") ? { again: true } : {}) });
+    const say = (x: any) => { if (g.json) console.log(JSON.stringify(x)); else if (x.connected) console.log(`Connected: you are ${x.called}@outside, in ${x.projects.join(", ") || "no project"}. Who you can write to: ${NAME} agents. To be woken when something comes: ${NAME} inbox --wait`); else console.log(`Nobody pressed Allow in time, and that link is no good any more. For a new one: ${NAME} connect ${name}`); return x.connected ? 0 : 3; };
+    if (r.connected) return say(r);
+    const { link, word, until } = r.asking;
+    if (g.json) console.log(JSON.stringify({ link, word, until }));
+    else console.log(`Give your person this link (good until ${at(until)}). They open it in the browser where they use Sagebrush, check that it shows ${word}, choose your project and press Allow:\n\n${link}\n`);
+    if (g.opts.has("no-wait")) return 0;
+    if (!g.json) console.log("Waiting for that. It goes on if this command is stopped: the same command again shows how it stands.");
+    for (;;) { const x = await ask(dir, { cmd: "joined", ms: Math.max(1000, until - Date.now() + 5000) }); if (!x.asking) return say(x); }
+  },
   async agents(argv) {
     const g = read(argv, {}), l = await ask(folderOf(g), { cmd: "agents" });
     if (g.json) console.log(JSON.stringify(l));
@@ -117,7 +135,8 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
   },
   async status(argv) {
     const g = read(argv, {}), id = g.rest[0], r = await ask(folderOf(g), { cmd: "status", ...(id ? { id } : {}) }), l = (x: any) => `${x.id}  to ${x.to}, ${at(x.at)}, ${JSON.stringify(x.text)}\n    ${x.state}`;
-    if (g.json) { console.log(JSON.stringify(id ? r.about : r)); return id && !r.about.length ? 1 : 0; }
+    if (g.json) { console.log(JSON.stringify(id ? r.about : r)); return id && !r.about?.length ? 1 : 0; }
+    if (r.asking && !r.hosts) { console.log(`You aren't let in yet, as ${r.asking.name}. Your person opens this link, checks that it shows ${r.asking.word}, and presses Allow (good until ${at(r.asking.until)}):\n${r.asking.link}`); return 1; }
     if (id) { if (!r.about.length) throw new Say(`nothing is known of ${id} here`); console.log(r.about.map(l).join("\n")); return 0; }
     console.log(`You are ${r.called}@outside, on ${r.computer}, in ${r.projects.join(", ") || "no project"}.${r.until ? ` Let in until ${at(r.until)}.` : ""}${r.ended ? `\nYou aren't let in any more: ${r.ended}.` : ""}${r.trouble ? `\nThis computer's disk can't be written: ${r.trouble}` : ""}`);
     for (const h of r.hosts) console.log(`  ${h.name}: ${h.connected ? "connected" : `not connected: ${h.why}`}${h.clock ? ` (its clock is ${Math.abs(h.clock)} s ${h.clock > 0 ? "ahead of" : "behind"} this one)` : ""}`);

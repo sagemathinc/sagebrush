@@ -31,7 +31,8 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
   X.start = () => {
     const life = { on: true }; X.life = life; X.disk = openDisk(dir, () => {});
     const inn = X.disk.in; X.disk.in = (v) => { if (X.full) throw new Error("ENOSPC: no space left on device"); inn(v); };
-    X.p = openProgram({ disk: X.disk, keys: K, version: "t", log() {}, times: { laterMs: 30, waitMs: 150, retryMs: 20, awayMs: 20 }, dial: async ({ onNote }) => {
+    X.p = openProgram({ disk: X.disk, keys: K, version: "t", log() {}, times: { laterMs: 30, waitMs: 400, retryMs: 20, awayMs: 20 }, dial: async ({ onNote }) => {
+      await sleep(X.slow ?? 0);
       if (!X.up) return { failed: { code: 4404, reason: "" } };
       X.note = onNote; let end; const closed = new Promise((r) => { end = r; });
       return { closed, close: (code = 1000, reason = "") => end({ code, reason }), call: async (m, p) => { if (!life.on) return never; p = JSON.parse(JSON.stringify(p ?? {})); X.asked.push({ m, p }); const r = await (X.says[m]?.(p) ?? usual[m]?.(p) ?? {}); return life.on ? { result: r } : never; } };
@@ -65,6 +66,12 @@ async function one(name, says = {}, { up = true, more = () => [] } = {}) {
   ok(!texts().includes("two") && texts().includes("one") && texts().includes("three"), "one waits: none to that agent passes it, and those to others go", texts());
   paused = false; await until(() => texts().includes("two")); const [a, b] = ["one", "two"].map((t) => X.of("outside.send").filter((p) => p.text === t).at(-1));
   ok(a && b && texts().lastIndexOf("one") < texts().indexOf("two") && !a.after && b.after === a.id, "…then they go in order, and the second says which one it comes after", [a, b]);
+  X.p.stop();
+}
+{ // ---- just started: its host is still being dialled
+  const X = await one("dialling", {}, { up: false }); X.p.stop(); X.up = true; X.slow = 100; X.start();
+  const [r] = await X.p.send(["docs"], "one");
+  ok(r.ok && X.of("outside.send").length === 1, "a send as its program starts, by a name it never heard: it waits till the hosts are dialled", r);
   X.p.stop();
 }
 { // ---- ended, and no host is there to say so

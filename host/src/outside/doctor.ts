@@ -9,7 +9,8 @@ export async function doctor(dir: string, json: boolean, ask: (q: { cmd: string;
   try { add(!(statSync(join(dir, "host-keys.json")).mode & 0o077), "its key is for this user only", `chmod 600 ${join(dir, "host-keys.json")}`); } catch (e) { add(false, `its key can't be read: ${(e as Error).message}`, "connect again"); }
   let r: any;
   try { r = await ask({ cmd: "status" }); add(true, `its program runs (${r.version})`); } catch (e) { add(false, `its program doesn't run: ${(e as Error).message}`, `look at ${join(dir, "program.log")}`); }
-  if (r) {
+  if (r?.asking && !r.hosts) add(false, r.asking.allowed ? "let in at the relay, and the person's page hasn't told it yet who its person is" : "not let in yet", `${r.asking.allowed ? "they keep that page open a moment, or open the link again" : "the person opens this and presses Allow"}: ${r.asking.link}`);
+  else if (r) {
     // (one just started has yet to connect)
     for (const t0 = Date.now(); Date.now() - t0 < 8000 && r.hosts.some((h: any) => h.why === "connecting"); ) { await new Promise((x) => setTimeout(x, 300)); r = await ask({ cmd: "status" }); }
     add(!r.ended, r.ended ? `not let in any more: ${r.ended}` : `let in as ${r.called}@outside, in ${r.projects.join(", ")}`, "the person can let it in again on their Agents page");

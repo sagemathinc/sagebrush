@@ -1,6 +1,6 @@
 // This host as the caller of another of the person's (peers/peers.ts), or the program of an agent outside as the caller of one
 // (../outside): a pipe through its own relay, asked for with its
-// own token as a client's is (relay/relay.ts), the Noise channel on it with both hosts' keys (channel.mjs; the other's is
+// own token as a client's is (relay/relay.ts), or by its key where it has none, the Noise channel on it with both hosts' keys (channel.mjs; the other's is
 // known, so nothing in the path can stand in for it), then hello as the kind "host" and JSON-RPC calls. The other host
 // makes no calls over it: it answers, and tells (onNote). Any fault, or an answer that doesn't come, ends the connection.
 import { makeNoise } from "../../../web/workspace/fleet/channel/noise-core.mjs";
@@ -8,7 +8,7 @@ import { nobleCrypto } from "../../../web/workspace/fleet/channel/crypto-noble.m
 import { type Beat, MARGIN_MS } from "../beat.ts";
 import { ERR, PROTOCOL } from "../protocol.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
-import { unb64u } from "../relay/wire.ts";
+import { b64u, connectText, relayOrigin, unb64u } from "../relay/wire.ts";
 import { initiate } from "./channel.mjs";
 import type { HostKeys } from "./keys.ts";
 import { dial, tokenGoesSafely } from "./relaylink.ts";
@@ -53,12 +53,22 @@ export async function dialHost(o: DialOptions): Promise<HostCall | { failed: Clo
     waiting.set(id, (r) => { clearTimeout(t); if (method === "hello" || method === "ping") learn(r.result?.beat); else if (r.error?.code === ERR.LATE) learn(r.error.data?.beat); resolve(r); });
     try { for (const m of ch.seal(JSON.stringify({ jsonrpc: "2.0", id, method, params, ...(within === undefined ? {} : { by: by(within) }) }))) ws.send(m); } catch { end(4400, "it couldn't be sent"); }
   });
-  ws.onopen = () => { ws.send(JSON.stringify({ t: "connect", ...(o.relay.token ? { token: o.relay.token } : {}) })); ws.send(hs.message); };
+  // (an agent outside has no token: it signs what the relay asks of it, once, and is let in by its key)
+  const byKey = o.kind === "outside" && !o.relay.token, pub = byKey ? b64u(o.keys.signPub) : "";
+  let signed = false;
+  ws.onopen = () => { ws.send(JSON.stringify({ t: "connect", ...(byKey ? { pub } : o.relay.token ? { token: o.relay.token } : {}) })); if (!byKey) ws.send(hs.message); };
   ws.onclose = (e) => end(e.code, e.reason);
   ws.onerror = () => {};
   ws.onmessage = (e) => {
     if (ended) return;
     try {
+      if (byKey && !signed) {
+        const m = JSON.parse(String(e.data)), origin = relayOrigin(o.relay.url);
+        if (m?.t !== "challenge" || typeof m.nonce !== "string" || m.nonce.length > 100) throw new Error("not a challenge");
+        signed = true;
+        ws.send(JSON.stringify({ t: "connect", pub, sig: o.keys.sign(connectText(origin, o.to.id, m.nonce)) })); ws.send(hs.message);
+        return;
+      }
       const b = new Uint8Array(e.data as ArrayBuffer);
       if (!ch) { ch = hs.finish(b); ch.setLimit(LIMIT); up(); return; }
       const text = ch.open(b);

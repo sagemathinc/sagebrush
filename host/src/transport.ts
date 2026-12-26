@@ -43,7 +43,7 @@ export type TransportOptions = {
   stateDir: string;
   verbs: VerbTable;
   host: { name: string };
-  relay?: { url: string; token?: string };
+  relay?: { url: string; token?: string; /** asked again this often while it doesn't admit it (outside/join.ts) */ everyMs?: number };
   loopback?: { port: number; origins: string[] };
   /** direct connections with the paired browsers; none: not taken */
   direct?: Pick<DirectOptions, "mode" | "limits" | "nets" | "program">;
@@ -229,7 +229,7 @@ export function startTransport(o: TransportOptions) {
   const direct = o.direct ? startDirect({ ...o.direct, keys, handlers, log }) : null;
   if (direct) registerLinkVerbs(o.verbs, direct);
   let link: ReturnType<typeof relayLink> | null = null;
-  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, keys, log, onUp: () => o.hosts?.relayUp?.(), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
+  try { link = o.relay ? relayLink({ relay: o.relay.url, token: o.relay.token, everyMs: o.relay.everyMs, keys, log, onUp: () => o.hosts?.relayUp?.(), accept: (raw) => noiseServer(keys, "relay", raw, handlers, log) }) : null; }
   catch (e) { loop?.stop(); throw e; }
 
   return {

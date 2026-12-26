@@ -21,7 +21,7 @@ const A = "11111111-1111-4111-8111-111111111111";
 let failures = 0, count = 0;
 function ok(cond, what, detail) {
   count++;
-  if (!cond) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(0, 2000)); }
+  if (!cond) { failures++; console.log("FAIL", what, detail === undefined ? "" : JSON.stringify(detail).slice(-2600)); }
   else console.log("ok  ", what);
 }
 const watchdog = setTimeout(() => { console.log("FAIL the suite finished within 150 s"); process.exit(1); }, 150_000);
@@ -47,7 +47,7 @@ const tok = async (label) => (await (await post("/api/relay/v1/tokens", { label 
 const HOST_TOKEN = await tok("e2e host"), CLIENT_TOKEN = await tok("e2e terminal");
 ok(/^sbr_/.test(HOST_TOKEN ?? "") && /^sbr_/.test(CLIENT_TOKEN ?? ""), "(two relay tokens made on the site)");
 
-const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-e2e-host.mjs")], { encoding: "utf8", timeout: 90_000, env: { ...process.env, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN } });
+const run = spawnSync("bun", [join(here, "../../../host/test/hostrelay-e2e-host.mjs")], { encoding: "utf8", timeout: 90_000, env: { ...process.env, RELAY: `${base}/relay`, HOST_TOKEN, CLIENT_TOKEN, COOKIE: cookie } });
 let o = {};
 try { o = JSON.parse(run.stdout.trim().split("\n").pop()); } catch { o = {}; }
 ok(o.up === true, "a host registers at the hosted relay (signed for the origin it dialed, admitted by its relay token)", { o, err: run.stderr?.slice(-2000) });
@@ -60,6 +60,10 @@ ok(o.many?.whole === 20 && o.many.closed === 0 && o.many.ms < 40_000, "twenty co
 ok(o.many?.first === 2 << 20 && o.many.least < 500_000, "…each has less on its way than one alone may", o.many);
 ok(o.again?.ended === 1006 && o.again.echo === true, "the relay starts again: the host comes back by itself, a page that opens again gets in, and calls go on", o.again);
 ok(o.together === true && o.crossed === true, "two hosts of the account, each with its own token: connected with each other, and a note crosses each way, with no client there", { o: { ...o, lines: o.lines?.slice(-12) } });
+const x = o.outside ?? {};
+ok(x.let === 200 && x.met === "sagebrush" && x.connected?.code === 0, "an agent outside: its link, Allow on the site, and its person's page tells it who its person is", x);
+ok(x.sent?.code === 0 && x.came?.includes("over the hosted relay") && x.woke?.code === 0 && x.woke.out.includes("> and back"), "…it writes to an agent on a host with its key alone, and the answer wakes it", x);
+ok(x.removed === 200 && x.ended?.code === 4, "…its key taken away: what it had open ends, and it knows", x);
 await new Promise((r) => setTimeout(r, 300));
 const use = await db.prepare("SELECT pipes, bytes_up, bytes_down FROM relay_usage WHERE account_id = ?1").bind(A).first();
 ok(use && use.pipes >= 2 && use.bytes_up > 200_000, "the pipes are metered to the host's account", use);
