@@ -648,6 +648,17 @@ def _values(v, n, pos=None, skip=()):
     return [v]
 
 
+def _where_values(v, n, pos, skip=()):
+    """The n values of x, y where x, y is v (those of _ at the indices skip)."""
+    m = len(v) if isinstance(v, Multi) else 1
+    if m < n:
+        raise MagmaError("Expected %d values for 'where' identifiers but only computed %d value(s)" % (n, m), None, True, pos)
+    v = _values(v, n, pos, skip)
+    if any(x is _NOVAL and k not in skip for k, x in enumerate(v)):
+        raise MagmaError("where with a value that the call doesn't return is not supported yet", None, True, pos)
+    return v
+
+
 class _Rejected(Exception):
     """A definition Magma rejects before running it, found where it is made: reported as Magma's "User error" at
     (line, col) (_report)."""

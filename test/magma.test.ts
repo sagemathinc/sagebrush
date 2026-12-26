@@ -271,7 +271,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const cases: [string, string][] = [
     ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
     ["x := 255; x: Hex;", "x: Hex (a printing level)"],
-    ["y := x where x is 10;", "where x is ... (a definition after an expression)"],
     ["x := eval \"1+1\";", "eval"],
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
@@ -292,7 +291,27 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   assert.match(next, /a\^\^n \(a multiplicity in a multiset\) is not supported yet\n7\n$/);
   // a cell (no recovery: the kernel's) says it too
   const { magmaToPython, MagmaSyntaxError } = require("../src/magma");
-  assert.throws(() => magmaToPython("y := x where x is 10;\n", "<cell>"), (e: any) => e instanceof MagmaSyntaxError && /where x is \.\.\. \(a definition after an expression\) is not supported yet/.test(e.message));
+  assert.throws(() => magmaToPython("y := eval \"1\";\n", "<cell>"), (e: any) => e instanceof MagmaSyntaxError && /eval is not supported yet/.test(e.message));
+});
+
+test("E where x is V: its scope, one evaluation, and what is refused in words (magma-tests/test_stdin_where)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const run = (input: string) => spawnSync(process.execPath, [cli, "--magma"], { input, encoding: "utf8" }).stdout as string;
+  // V evaluated once, before E, however many items read x; x is outside again after the statement
+  assert.equal(run('f := function(n) print "f"; return n; end function;\nx := 7;\n[x, x^2, x + 1 where x is f(3), x];\nx;\n'), "f\n[ 3, 9, 4, 7 ]\n7\n");
+  // in a comprehension's condition: once for each element, bound in the head and not in the set
+  assert.equal(run('f := function(n) print n; return n^2; end function;\ny := 3;\n[y : z in [1..y] | IsOdd(y) where y is f(z)];\n'), "1\n2\n3\n[ 1, 9 ]\n");
+  // the parameters of a procedure called with one variable twice (its references keep their own values)
+  assert.equal(run("procedure p(~a, ~b) c := a + b where a is 10; b := c; end procedure;\nu := 1; v := 2;\np(~u, ~v); u, v;\np(~u, ~u); u;\n"), "1 12\n11\n");
+  // many of them, and an undeclared name after
+  assert.equal(run(`x${" where x is x + 1".repeat(30)} where x is 0;\n`), "30\n");
+  assert.match(run("m where m is 2;\nm;\n"), /^2\n\n>> m;\n {3}\^\nUser error: Identifier 'm' has not been declared or assigned\n$/);
+  // a function ... end function reading the name; one that doesn't is a value as any other
+  assert.match(run("f(1) where f is function(a) return a + x; end function where x is 2;\n5;\n"),
+    /User error: where x is \.\.\. around a function \.\.\. end function that reads it is \nnot supported yet\n5\n$/);
+  assert.equal(run("f(1) where f is function(x) return x + 1; end function;\n"), "2\n");
 });
 
 test("finite fields: GF(p, n)'s arguments and Log's base, in Magma's words (CORR-581-1, CORR-581-5)", () => {

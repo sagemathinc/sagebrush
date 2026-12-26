@@ -508,7 +508,6 @@ class Parser {
         const said = { name: "", tok: b, verbatim: RESERVED_NAMES.has(b.v) ? "bad syntax" : `Bad print level "${b.v}"` };
         return said;
       }
-      if (a.v === "where" && a.t === "kw") return found("where x is ... (a definition after an expression)");
       if (a.v === "eval" && a.t === "kw") return found("eval");
       if (a.t === "id" && a.v === "try" && !a.quoted && (k === from || k < to)) return found("try ... catch");
       if (a.v === ".." && b.v === "." && next(a, b)) return found("... (a function with a variable number of arguments)");
@@ -1302,13 +1301,14 @@ class Parser {
       this.i = start; this.witnessDepths.length = startW;
     } else { this.i = start; this.witnessDepths.length = startW; }
     // a call with reference arguments: f(~x, y)
-    const e = this.exprStatement();
+    const vals: string[] = [], list = this.listStart(vals);
+    const e = this.exprStatement(list);
     if (this.at(",") && !e.refs.length) {
       // a, b; prints the values on one line, as print a, b; does
-      const vals = [this.all(e.code)];
-      while (this.eat(",")) vals.push(this.all(this.expr()));
+      vals.push(e.code);
+      while (this.eat(",")) vals.push(this.expr(list));
       this.expect(";");
-      this.emit(`_m._print_values([${vals.join(", ")}]${this.atTop() ? ", _mhistory" : ""})`);
+      this.emit(`_m._print_values([${vals.map((v) => this.all(v)).join(", ")}]${this.atTop() ? ", _mhistory" : ""})`);
       return;
     }
     this.expect(";");
@@ -1389,20 +1389,27 @@ class Parser {
       return null;
     }
     let target: Target = { kind: "name", py: name === "_" ? "_m_discard" : pyName(name), read: pyName(name), name, tok: t };
-    const path: PathEl[] = [];
+    const path: PathEl[] = [], codes: (() => void)[] = [];
+    // (a where in an index reaches the indexes before it, S[i][j where i is 1])
+    const idxs: string[] = [], list = this.listStart(idxs);
     while (this.at("[") || this.at("`")) {
       if (this.at("`")) {
         path.push(this.field());
         continue;
       }
       const lb = this.next();
-      const idx = [this.expr()];
-      while (this.eat(",")) idx.push(this.expr());
+      const from = idxs.length;
+      do idxs.push(this.expr(list));
+      while (this.eat(","));
       this.expect("]");
       // (A[i, j]: its indices together, never a tuple: A[<i, j>] is another
       // index, CORR-67F-1)
-      path.push({ kind: "idx", code: idx.length === 1 ? idx[0] : `[${idx.join(", ")}]`, multi: idx.length > 1, tok: lb });
+      const multi = idxs.length - from > 1, el: PathEl = { kind: "idx", code: "", multi, tok: lb };
+      path.push(el);
+      codes.push(() => (el.code = multi ? `[${idxs.slice(from, to).join(", ")}]` : idxs[from]));
+      const to = idxs.length;
     }
+    codes.forEach((f) => f());
     if (path.length) target = { kind: "path", py: target.py, path, read: this.readPath(target.py, path), tok: t };
     return target;
   }
@@ -1721,7 +1728,7 @@ class Parser {
   returnStmt() {
     const t = this.next(), fn = this.fns[this.fns.length - 1];
     if (!fn) this.reject(t, "A 'return' can only be used inside a procedure or function");
-    const vals: string[] = [];
+    const vals: string[] = [], list = this.listStart(vals);
     // _ is a missing value (lib/_magma.py _NOVAL), not a variable
     const val = () => {
       const t = this.peek();
@@ -1729,7 +1736,7 @@ class Parser {
         this.next();
         return "_m._NOVAL";
       }
-      return this.expr();
+      return this.expr(list);
     };
     if (!this.at(";")) {
       vals.push(val());
@@ -1749,8 +1756,9 @@ class Parser {
   }
 
   printList(kind: "print" | "vprint") {
-    const vals = [this.expr()];
-    while (this.eat(",")) vals.push(this.expr());
+    const vals: string[] = [], list = this.listStart(vals);
+    do vals.push(this.expr(list));
+    while (this.eat(","));
     // print x: Magma level; print x: Maximal etc. are ignored; a name that isn't a level is Magma's error at it
     if (this.eat(":")) {
       const t = this.peek();
@@ -1771,8 +1779,9 @@ class Parser {
 
   printfStmt() {
     this.expect("printf");
-    const args = [this.expr()];
-    while (this.eat(",")) args.push(this.expr());
+    const args: string[] = [], list = this.listStart(args);
+    do args.push(this.expr(list));
+    while (this.eat(","));
     this.expect(";");
     this.emit(`_m._printf(${args.join(", ")})`);
   }
@@ -1782,14 +1791,16 @@ class Parser {
     if (this.eat("if")) {
       const c = this.expr();
       this.expect(",");
-      const args = [this.expr()];
-      while (this.eat(",")) args.push(this.expr());
+      const args: string[] = [], list = this.listStart(args);
+      do args.push(this.expr(list));
+      while (this.eat(","));
       this.expect(";");
       this.emit(`if _m._bool(${c}): _m._error([${args.join(", ")}])`);
       return;
     }
-    const args = [this.expr()];
-    while (this.eat(",")) args.push(this.expr());
+    const args: string[] = [], list = this.listStart(args);
+    do args.push(this.expr(list));
+    while (this.eat(","));
     this.expect(";");
     this.emit(`_m._error([${args.join(", ")}])`);
   }
@@ -2142,20 +2153,85 @@ class Parser {
     return this.calls.get(code) ?? code;
   }
 
-  exprStatement(): { code: string; refs: Target[] } {
+  exprStatement(list: ItemList): { code: string; refs: Target[] } {
     const refs: Target[] = [];
     this.refSink = refs;
 
     try {
-      return { code: this.expr(), refs };
+      const e = this.deeper(() => this.selectExpr());
+      if (!this.at("where")) return { code: e, refs };
+      if (refs.length) this.reject(this.lastRef!, "References are only allowed as procedure call arguments (function call attempted)");
+      this.refSink = null;
+      return { code: this.where(e, list), refs };
     } finally {
       this.refSink = null;
     }
   }
   private refSink: Target[] | null = null;
+  private lastRef: Tok | null = null; // (the ~ of the last call of a statement with references)
 
-  expr(): string {
-    return this.deeper(() => this.selectExpr());
+  /** An expression with its where clauses.  In a list of them, one reaches over the items before it too (list). */
+  expr(list?: ItemList): string {
+    const start = list ?? this.listStart([]);
+    const e = this.deeper(() => this.selectExpr());
+    return this.at("where") ? this.where(e, start) : e;
+  }
+
+  /** What a where clause of a later item needs to know of the list of expressions that starts here. */
+  listStart(items: string[]): ItemList {
+    return { items, uses: this.uses.length, witnesses: this.witnessDepths.length, hoist: this.hoisted[this.hoisted.length - 1].length };
+  }
+
+  /**
+   * E where x is V [where y is W ...], or x := V, or x, y is V for V's first values (checked against Magma 2.18-5):
+   * E's value with x bound to V's, x read as it is outside in V, which is evaluated first and once.  It binds less
+   * than select, and more than a comma; but in a list, x is bound in the items before E as well: [x, x where x is 3, x]
+   * is 3, 3 and the x outside.  A Python comprehension over the one value is that scope: V is evaluated outside it,
+   * only x is its own, and a quantifier's witness inside it is the scope's around it.
+   */
+  where(e: string, list: ItemList): string {
+    const items = list.items;
+    while (this.at("where")) {
+      const at = this.next();
+      const ids: Tok[] = [];
+      do {
+        ids.push(this.peek());
+        this.ident();
+      } while (this.eat(","));
+      if (!this.eat(":=")) this.expect("is");
+      const u1 = this.uses.length, w1 = this.witnessDepths.length;
+      const defs = this.hoisted[this.hoisted.length - 1].slice(list.hoist).filter((l) => l.startsWith("def "));
+      const v = this.deeper(() => this.selectExpr());
+      const names = ids.map((t) => pyName(t.v));
+      for (let k = list.witnesses; k < w1; k++) {
+        const bad = this.witnessDepths[k] === this.capturing && this.witnessToks[k].find((w) => names.includes(pyName(w.v)));
+        if (bad) this.reject(bad, `Bad use of identifier '${bad.v}'`);
+      }
+      // (a function ... end function is defined before the statement, outside this scope: by what it captures)
+      const read = ids.find((_t, k) => defs.some((l) => l.includes(`, ${JSON.stringify(names[k])}, (`)));
+      if (read) this.reject(read, `where ${read.v} is ... around a function ... end function that reads it is not supported yet`);
+      const refs = this.aliasedRefs();
+      const renamed = new Map(names.filter((n) => refs.includes(n)).map((n) => [n, this.fresh(`_ml${n}_`)]));
+      if (list.sets) this.bindUses(list.uses, list.sets[0], names, renamed);
+      this.bindUses(list.sets ? list.sets[1] : list.uses, u1, names, renamed);
+      const skip = ids.flatMap((t, k) => (t.v === "_" ? [`${k}, `] : []));
+      const value = names.length === 1 ? v : `_m._where_values(${this.all(v)}, ${names.length}, (${at.line}, ${at.col})${skip.length ? `, (${skip.join("")})` : ""})`;
+      const target = names.map((n) => renamed.get(n) ?? n).join(", ");
+      // (the value kept for the items evaluated after the first)
+      const kept = items.length ? this.fresh() : "";
+      let first = true;
+      const bound = (code: string) => {
+        const from = `for ${target} in (${!kept ? value : first ? `(${kept} := ${value})` : kept},)`;
+        first = false;
+        const all = this.calls.get(code), out = `[${code} ${from}][0]`;
+        if (all !== undefined) this.calls.set(out, `[${all} ${from}][0]`);
+        return out;
+      };
+      if (list.sets) e = bound(e);
+      items.forEach((code, k) => (items[k] = bound(code)));
+      if (!list.sets) e = bound(e);
+    }
+    return e;
   }
 
   selectExpr(): string {
@@ -2412,7 +2488,7 @@ class Parser {
 
   /** A call's arguments; `inPlace`: of an intrinsic that changes its first argument, which has a value (IN_PLACE). */
   args(close: string, inPlace = false): { code: string; refs: Target[]; refPos: number[]; refAt?: Tok; kwc?: string; kwNames: string[]; nPos: number } {
-    const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [];
+    const pos: string[] = [], opts: string[] = [], refs: Target[] = [], refPos: number[] = [], list = this.listStart(pos);
     let refAt: Tok | undefined;
     const kw: [string, string][] = [];
     if (!this.at(close) && !this.at(":")) {
@@ -2431,7 +2507,7 @@ class Parser {
           refs.push(t);
           refPos.push(pos.length);
           pos.push(t.read);
-        } else pos.push(this.expr());
+        } else pos.push(this.expr(list));
       } while (this.eat(","));
     }
     if (this.eat(":")) {
@@ -2470,6 +2546,8 @@ class Parser {
       (CALL_POS.has(head.v) || this.boundVar(pyName(head.v)));
     let chainAt = ""; // the first "[" of consecutive indexes
     let links = 0;
+    // (the consecutive indexes: a where in one reaches those before it, whose code is then built again)
+    let chain: { base: string; items: string[]; steps: ((e: string) => string)[]; list: ItemList; end: number } | null = null;
     while (true) {
       // a chain of calls and indexes nests its translation: past a limit it
       // is refused in words, before any host limit (HARD-A57-2)
@@ -2484,6 +2562,7 @@ class Parser {
         if (a.refs.length) {
           if (!this.refSink) this.reject(a.refAt!, "References are only allowed as procedure call arguments (function call attempted)");
           this.refSink?.push(...a.refs);
+          this.lastRef = a.refAt!;
         }
         // a procedure statement's call: the callee is told which arguments
         // are references (_m._refcall), as AssignNames checks them
@@ -2524,20 +2603,29 @@ class Parser {
         const lb = this.next();
         if (!(chainAt && this.toks[this.i - 2]?.v === "]")) chainAt = `(${lb.line}, ${lb.col})`;
         const at = chainAt;
-        const idx = [this.expr()];
+        if (chain?.end !== this.i - 1) {
+          const items: string[] = [];
+          chain = { base: e, items, steps: [], list: this.listStart(items), end: 0 };
+        }
+        const { items, list, steps } = chain!, from = items.length, before = items.join();
+        items.push(this.expr(list));
+        if (from && items.slice(0, from).join() !== before) e = steps.reduce((c, f) => f(c), chain!.base);
         if (this.at("..")) {
           // L[a..b]: a subsequence (a range of non-integers said at the ..)
           const dd = this.next();
           const b = this.expr();
           const by = this.eat("by") ? this.expr() : "1";
           this.expect("]");
-          e = `_m._index(${e}, _m._range(${idx[0]}, ${b}, ${by}, "[", None, (${dd.line}, ${dd.col})), ${at})`;
+          e = `_m._index(${e}, _m._range(${items[from]}, ${b}, ${by}, "[", None, (${dd.line}, ${dd.col})), ${at})`;
           continue;
         }
-        while (this.eat(",")) idx.push(this.expr());
+        while (this.eat(",")) items.push(this.expr(list));
         this.expect("]");
+        const to = items.length;
         // (S[i, j]: its own helper, as S[<i, j>], a tuple index, is refused)
-        e = idx.length === 1 ? `_m._index(${e}, ${idx[0]}, ${at})` : `_m._index_multi(${e}, [${idx.join(", ")}], ${at})`;
+        steps.push((c) => (to - from === 1 ? `_m._index(${c}, ${items[from]}, ${at})` : `_m._index_multi(${c}, [${items.slice(from, to).join(", ")}], ${at})`));
+        e = items.slice(0, from).join() === before ? steps[steps.length - 1](e) : steps.reduce((c, f) => f(c), chain!.base);
+        chain!.end = this.i;
       } else if (this.at(".") && this.peek(1).t === "num") {
         const dot = this.next();
         e = `_m._gen(${e}, ${this.next().v}, (${dot.line}, ${dot.col}))`;
@@ -2691,12 +2779,14 @@ class Parser {
     }
     if (this.at("(")) {
       const lp = this.next();
-      const e = this.expr();
+      const rest: string[] = [], list = this.listStart(rest);
+      const e = this.expr(list);
       if (this.eat(",")) {
         // (a, b): a cycle, made only in a permutation group's context (G!(1, 2), _m._coerce_ctx), as Magma's;
         // elsewhere Magma's error, said at the "("
-        const rest = [e, this.expr()];
-        while (this.eat(",")) rest.push(this.expr());
+        rest.push(e);
+        do rest.push(this.expr(list));
+        while (this.eat(","));
         this.expect(")");
         return `_m._cycle([${rest.join(", ")}], (${lp.line}, ${lp.col}))`;
       }
@@ -2712,13 +2802,13 @@ class Parser {
     if (this.at("[*")) return this.listLiteral();
     if (this.eat("<")) {
       if (this.eat(">")) return "_m.MTuple([])";
-      const h0 = this.uses.length, hw = this.witnessDepths.length;
-      const parts = [this.tupleElem()];
+      const parts: string[] = [], list = this.listStart(parts);
+      parts.push(this.expr(list));
       if (this.eat(":")) {
-        const { loops, cond } = this.comprehension(h0, hw, ">", true);
-        return `_m.MTuple(_m._collect((${parts[0]} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
+        const { head, loops, cond } = this.comprehension(list, parts[0], ">", true);
+        return `_m.MTuple(_m._collect((${head} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
       }
-      while (this.eat(",")) parts.push(this.tupleElem());
+      while (this.eat(",")) parts.push(this.expr(list));
       this.expect(">");
       return `_m.MTuple([${parts.join(", ")}])`;
     }
@@ -2755,7 +2845,12 @@ class Parser {
           const dflt = this.readDefaults(p.later, false, bad);
           // (all of the body's values, as without defaults; the defaults filled in order, each read with those
           // before it, _m._fill, and the body called with them: two levels however many there are)
-          body = this.lambdaSafe(() => this.all(this.expr()));
+          body = this.lambdaSafe(() => {
+            const vals: string[] = [], list = this.listStart(vals);
+            do vals.push(this.expr(list));
+            while (this.eat(","));
+            return vals.length === 1 ? this.all(vals[0]) : `_m.Multi([${vals.join(", ")}])`;
+          });
           if (dflt.length) {
             const ns = dflt.map((d) => d.name);
             const fills = dflt.map((d, k) => `lambda ${ns.slice(0, k).join(", ")}: ${d.v}`);
@@ -2874,11 +2969,11 @@ class Parser {
       const start = this.i, startW = this.witnessDepths.length;
       const base = this.expr();
       if (this.eat("|")) {
-        const args: string[] = [];
+        const args: string[] = [], list = this.listStart(args);
         // (ext< F | >: none, the polynomial ring over F, as Magma's)
         if (!this.at(">") && !this.at(":")) {
           do {
-            args.push(this.expr());
+            args.push(this.expr(list));
           } while (this.eat(","));
         }
         const params = this.ctorParams();
@@ -2892,11 +2987,11 @@ class Parser {
       const start = this.i, startW = this.witnessDepths.length;
       const first = this.expr();
       if (this.eat("|")) {
-        const gens: string[] = [];
+        const gens: string[] = [], list = this.listStart(gens);
         const w0 = this.witnessDepths.length, depth = this.capturing;
         if (!this.at(">") && !this.at(":")) {
           do {
-            gens.push(this.expr());
+            gens.push(this.expr(list));
             // A relation in a presentation is not an expression. Defer
             // the refusal until the constructor is actually evaluated.
             if (t.v === "quo" && this.at("=")) return this.skipCtor(t.v, pos);
@@ -2967,10 +3062,10 @@ class Parser {
       return `_m._map(${JSON.stringify(kind)}, ${dom}, ${cod}, rule=${r}, inv=${inv}, pos=${pos})`;
     }
     if (kind === "hom") {
-      const images: string[] = [];
+      const images: string[] = [], list = this.listStart(images);
       if (!this.at(">") && !this.at(":")) {
         do {
-          images.push(this.expr());
+          images.push(this.expr(list));
           if (this.at("->")) return this.skipCtor(kind, pos); // (S.1 -> x: not implemented yet)
         } while (this.eat(","));
       }
@@ -3012,20 +3107,16 @@ class Parser {
     return `_m._assigned(${base}, ${last.code})`;
   }
 
-  /** A tuple element: an expression up to , or > (no comparisons with > in Magma). */
-  tupleElem(): string {
-    return this.deeper(() => this.selectExpr());
-  }
-
   /** A comprehension's clauses after its ":" (x in S, y, z in T | cond) up
    * to `close`: its loops as Python's (the last clause the outermost: the
    * first variable varies fastest), and its condition.  h0: where the
    * head's uses begin (its loop variables are bound there), w0 its
-   * witnesses (witnessDepths).  collect: it
+   * witnesses (witnessDepths): start's.  collect: it
    * builds a collection (not a quantifier's test), so that x, y in S
    * without a condition admits #S^2 elements before iterating
    * (HARD-FCC-1). */
-  comprehension(h0: number, w0: number, close: string, collect = false): { loops: string; cond: string | null } {
+  comprehension(start: ItemList, head: string, close: string, collect = false): { head: string; loops: string; cond: string | null } {
+    const h0 = start.uses, w0 = start.witnesses;
     const h1 = this.uses.length, w1 = this.witnessDepths.length;
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
@@ -3122,7 +3213,9 @@ class Parser {
       }
     }
     const c0 = this.uses.length, wc = this.witnessDepths.length;
-    const cond = this.eat("|") ? this.expr() : null;
+    // (a where in the condition binds in the head too, not in the sets: [y : x in S | IsOdd(y) where y is x^2])
+    const items = [head];
+    const cond = this.eat("|") ? this.expr({ ...start, items, sets: [h1, c0] }) : null;
     // the loop variables are bound in the head and the condition; a set
     // sees the variables of the loops after it (they are the outer
     // loops), not its own or those before it
@@ -3138,7 +3231,7 @@ class Parser {
     this.bindUses(h0, h1, bound, renamed);
     this.bindUses(c0, this.uses.length, bound, renamed);
     this.expect(close);
-    return { loops: loops.map((l) => l(cond !== null)).reverse().join(" "), cond };
+    return { head: items[0], loops: loops.map((l) => l(cond !== null)).reverse().join(" "), cond };
   }
 
   /** exists{ ... } or forall{ ... }, or with witnesses, exists(t){ ... }
@@ -3168,10 +3261,9 @@ class Parser {
       this.expect(")");
     }
     this.expect("{");
-    const h0 = this.uses.length, hw = this.witnessDepths.length;
-    const head = this.expr();
+    const list = this.listStart([]), first = this.expr();
     this.expect(":");
-    const { loops, cond } = this.comprehension(h0, hw, "}");
+    const { head, loops, cond } = this.comprehension(list, first, "}");
     const test = cond ? `_m._bool(${cond})` : "True";
     if (!wit.length) return `${kw === "exists" ? "any" : "all"}(${test} ${loops})`;
     // the first witness (in a 1-tuple, so that any value is one), assigned
@@ -3211,10 +3303,9 @@ class Parser {
     // (Magma's error points at the word rep)
     const open = this.next();
     this.expect("{");
-    const h0 = this.uses.length, hw = this.witnessDepths.length;
-    const head = this.expr();
+    const list = this.listStart([]), first = this.expr();
     this.expect(":");
-    const { loops, cond } = this.comprehension(h0, hw, "}");
+    const { head, loops, cond } = this.comprehension(list, first, "}");
     // (a condition that isn't a boolean is Magma's "Logical expected", at rep)
     const at = `(${open.line}, ${open.col})`;
     return `_m._rep((${head} ${loops}${cond ? ` if _m._rep_test(${cond}, ${at})` : ""}), ${at})`;
@@ -3225,14 +3316,14 @@ class Parser {
   listLiteral(): string {
     this.expect("[*");
     if (this.eat("*]")) return "_m._list([])";
-    const h0 = this.uses.length, hw = this.witnessDepths.length;
-    const first = this.expr();
+    const elems: string[] = [], list = this.listStart(elems);
+    const first = this.expr(list);
     if (this.eat(":")) {
-      const { loops, cond } = this.comprehension(h0, hw, "*]", true);
-      return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
+      const { head, loops, cond } = this.comprehension(list, first, "*]", true);
+      return `_m._list(_m._collect((${head} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
     }
-    const elems = [first];
-    while (this.eat(",")) elems.push(this.expr());
+    elems.push(first);
+    while (this.eat(",")) elems.push(this.expr(list));
     this.expect("*]");
     return `_m._list([${elems.join(", ")}])`;
   }
@@ -3243,8 +3334,9 @@ class Parser {
     this.expect(open);
     if (this.eat(close)) return `${ctor}([])`;
     let universe = "None";
-    let h0 = this.uses.length, hw = this.witnessDepths.length;
-    let first = this.expr();
+    const elems: string[] = [];
+    let list = this.listStart(elems);
+    let first = this.expr(list);
     // [ U | ... ]: a universe
     // (where the elements' witnesses begin: a collection whose elements bind names in this scope is evaluated in
     // place, not in a lambda)
@@ -3254,9 +3346,9 @@ class Parser {
       this.next();
       universe = first;
       if (this.eat(close)) return `${ctor}([], universe=${universe})`;
-      h0 = this.uses.length;
-      w0 = hw = this.witnessDepths.length;
-      first = this.expr();
+      w0 = this.witnessDepths.length;
+      list = this.listStart(elems);
+      first = this.expr(list);
     } else if (this.at("|") && this.at(close, 1)) {
       this.next();
       this.next();
@@ -3272,17 +3364,17 @@ class Parser {
     if (this.eat(":")) {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
-      const { loops, cond } = this.comprehension(h0, hw, close, true);
+      const { head, loops, cond } = this.comprehension(list, first, close, true);
       if (universe !== "None") {
         const tail = `${loops}${cond ? ` if _m._bool(${cond})` : ""}`;
-        return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${first}) ${tail}))`, `_m._collect((${first} ${tail}))`, open, ot, w0, depth, true);
+        return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${head}) ${tail}))`, `_m._collect((${head} ${tail}))`, open, ot, w0, depth, true);
       }
-      return `${ctor}(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})), universe=${universe})`;
+      return `${ctor}(_m._collect((${head} ${loops}${cond ? ` if _m._bool(${cond})` : ""})), universe=${universe})`;
     }
     // x -> y: an arrow pair, as in a map's graph [ 1 -> 30, 2 -> 20 ]
     const arrow = (e: string) => (this.eat("->") ? `_m.MTuple([${e}, ${this.expr()}])` : e);
-    const elems = [arrow(first)];
-    while (this.eat(",")) elems.push(arrow(this.expr()));
+    elems.push(arrow(first));
+    while (this.eat(",")) elems.push(arrow(this.expr(list)));
     this.expect(close);
     if (universe !== "None")
       return this.inUniverse(ctor, universe, `[${elems.map((e, k) => `_m._in_ctx(${e}, ${k + 1})`).join(", ")}]`, `[${elems.join(", ")}]`, open, ot, w0, depth, false);
@@ -3298,6 +3390,18 @@ const REDUCE_OPS = new Set(["+", "*", "cat", "and", "or", "join", "meet"]);
 /** The most calls and indexes one chain such as S[1][2](x) may have: each nests its translation one level, so the
  * chain fits the generated Python's bound (MAX_PY_NEST) at the top level and a few blocks in. */
 const MAX_CHAIN = 40;
+
+/** A list of expressions being parsed: the code of the items before the current one, and what had been recorded where
+ * it starts (Parser.where). */
+interface ItemList {
+  items: string[];
+  uses: number;
+  witnesses: number;
+  hoist: number;
+  /** items is the head of a comprehension and the expression its condition, which is evaluated first; these uses, its
+   * sets', are between them. */
+  sets?: [number, number];
+}
 
 /** A step of an assignment target: x`f (code: the field name's Python) or x[i]. */
 type PathEl = { kind: "attr"; code: string; line: number; col: number } | { kind: "idx"; code: string; tok: Tok; multi?: boolean };
