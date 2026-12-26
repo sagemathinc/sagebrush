@@ -75,8 +75,18 @@ function writer(rows: ChatRows, epoch: number): string {
 export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Date.now) {
   const quiet = (p: Promise<unknown>) => void p.catch(() => {});
   let changing: Promise<void> = Promise.resolve();
+  const each = async (words: string, f: (t: Thread) => boolean, epoch: number) => {
+    const has = JSON.stringify(words).slice(1, -1);
+    const one = (r: Row) => {
+      if (!r.json.includes(has)) return null;
+      try { const t = JSON.parse(r.json) as Thread; return Array.isArray(t?.artifacts) && f(t) ? { ...r, json: JSON.stringify(t) } : null; } catch { return null; }
+    };
+    for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
+  };
   return {
+    /** (once the changes asked for before are made) */
     async get(host: string, chat: string): Promise<KeptChat | null> {
+      await changing;
       try {
         const r = await rows.get(host, chat);
         if (!r) return null;
@@ -101,15 +111,14 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
     /** The kept chats whose text has `words` in it, each changed by `f` (true: it was) and kept again, still as recent as
      *  it was. */
     change(words: string, f: (t: Thread) => boolean): Promise<void> {
-      const epoch = linkEpoch(), has = JSON.stringify(words).slice(1, -1);
-      const one = (r: Row) => {
-        if (!r.json.includes(has)) return null;
-        try { const t = JSON.parse(r.json) as Thread; return Array.isArray(t?.artifacts) && f(t) ? { ...r, json: JSON.stringify(t) } : null; } catch { return null; }
-      };
+      const epoch = linkEpoch();
       // (one after the other, in the order asked: a file moved twice is where it was moved last)
-      return (changing = changing.then(async () => {
-        for (const x of await rows.keys()) await rows.change(x.host, x.chat, one, () => (linkEpoch() === epoch ? writer(rows, epoch) : null));
-      }).catch(() => {}));
+      return (changing = changing.then(() => each(words, f, epoch)).catch(() => {}));
+    },
+    /** Changes that come before all that's asked for from here on: `f` is given what makes one. */
+    first(f: (change: (words: string, f: (t: Thread) => boolean) => Promise<void>) => Promise<void>): void {
+      const epoch = linkEpoch();
+      changing = changing.then(() => f((words, g) => each(words, g, epoch))).catch(() => {});
     },
     drop(host: string, chat: string) { quiet(rows.del(host, chat)); },
     /** The chats kept, and when each was last written (no chat is read for it). */
