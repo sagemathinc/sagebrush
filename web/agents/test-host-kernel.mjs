@@ -12,7 +12,7 @@ const locks = new Set();
 Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: { async request(name, _o, f) { if (locks.has(name)) return f(null); locks.add(name); try { return await f({ name }); } finally { locks.delete(name); } } } });
 globalThis.document ??= { body: { classList: { toggle() {} } } };
 globalThis.location ??= new URL("http://127.0.0.1/agents/"); // (what the page's modules touch as they load)
-const { HostKernelWorker, ranMark, sameSent, sameText, STOPPED, stopsThere, stopThere, takeBack } = await import("./page/host-kernel.ts");
+const { HostKernelWorker, movedKernels, ranMark, sameSent, sameText, STOPPED, stopsThere, stopThere, takeBack } = await import("./page/host-kernel.ts");
 const { WorkerKernel } = await import("../notebook/worker-kernel.js");
 const { ok, done } = check("host-kernel");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -258,6 +258,35 @@ ok(sameSent(ranMark("python", "print(x)", "print(x)"), "python", "print(x)") && 
   await until(() => answers.length > 1, 2000); h3.set(false); h3.set(true); await until(() => h3.called("kernel.attach").length > 1, 2000); await sleep(20);
   ok(JSON.stringify(answers) === "[[false,true],[true,false]]", "whether the kernel taken back is there: told once, one that's gone after it has ended here", answers);
   back.w.terminate();
+}
+
+// its file renamed as it runs, then the folder: its record goes with it, and is still written; no longer a notebook: gone
+{
+  const h = fakeHost(), a = worker(h);
+  await started(h);
+  const id = h.called("kernel.start")[0].id, moved = (from, to) => movedKernels(h.place.id, from, to);
+  await until(() => [...store.values()].some((v) => v.includes(id)));
+  moved("/proj/a.ipynb", "/proj/b.ipynb"); a.w.moved("/proj/b.ipynb");
+  moved("/proj", "/two"); moved("/tw", "/three"); a.w.moved("/two/b.ipynb");
+  a.w.setRan(new Map([["c1", "x y"]]));
+  const kept = [...store.values()].join(" ");
+  ok(kept.includes("/two/b.ipynb") && !kept.includes("/proj/a.ipynb") && !kept.includes("/three") && /"c1":"x y"/.test(kept), "a notebook renamed, then its folder: its kernel's record is under where it is, and goes on there", kept);
+  moved("/two/b.ipynb", "/two/b.txt"); a.w.terminate();
+  ok(!!(await until(() => h.called("kernel.stop").length === 1 && ![...store.values()].some((v) => v.includes(id)), 3000)), "renamed to what isn't a notebook: its kernel ends, and no record stays", [...store.values()]);
+}
+
+// the notebook open in two tabs, each with a kernel, renamed in the first: the second's ends, and only its record goes
+{
+  const h = fakeHost(), first = worker(h); await started(h);
+  const second = worker(h); await until(() => h.called("kernel.start").length === 2);
+  const [one, two] = h.called("kernel.start").map((m) => m.id), all = () => [...store.values()].join(" ");
+  await until(() => all().includes(one) && all().includes(two));
+  movedKernels(h.place.id, "/proj/a.ipynb", "/proj/b.ipynb"); first.w.moved("/proj/b.ipynb");
+  second.w.setRan(new Map([["c2", "x y"]]));
+  const written = /"c2":"x y"/.test(all());
+  second.w.terminate();
+  ok(written && !!(await until(() => !all().includes(two), 2000)) && all().includes(one) && all().includes("/proj/b.ipynb"), "a notebook open in two tabs, renamed in one: the other's kernel ends, and the first's is the one kept", all());
+  first.w.terminate();
 }
 
 // with the notebook's kernel: questions never wait for ever, and never start a kernel

@@ -3,6 +3,7 @@
 // running still writes the conversation's session, and what its commands do nobody sees. The list is looked over every
 // second or so, so a command is known also when what started it is gone by then. What had left its agent before the host
 // was killed (a server started to stay) isn't in it, and stays.
+// And what the person's Stop ends beside the turn: the commands it began (holdCommands).
 // A process is known by its id and when it started, so no other program that was given the same id is ever ended.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -25,24 +26,80 @@ function runsStill(by: any): boolean {
   try { process.kill(by.pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
-/** Every process now (none that has ended and only waits to be collected), with what's right under each. */
-type Table = { started: Map<number, string>; under: Map<number, number[]> };
+/** Every process now (none that has ended and only waits to be collected), with what's right under each, and which lead a
+ *  session. Throws if the list can't be read, or not all of it. */
+type Table = { started: Map<number, string>; under: Map<number, number[]>; leads: Set<number> };
 function table(): Table {
-  const started = new Map<number, string>(), under = new Map<number, number[]>();
-  const add = (pid: number, parent: number, at: string) => { started.set(pid, at); const u = under.get(parent); if (u) u.push(pid); else under.set(parent, [pid]); };
+  const started = new Map<number, string>(), under = new Map<number, number[]>(), leads = new Set<number>();
+  const add = (pid: number, parent: number, at: string, leader: boolean) => { started.set(pid, at); if (leader) leads.add(pid); const u = under.get(parent); if (u) u.push(pid); else under.set(parent, [pid]); };
   if (process.platform === "linux") {
-    for (const n of readdirSync("/proc")) if (/^\d+$/.test(n)) { const s = statOf(Number(n)); if (s) add(Number(n), s.parent, s.started); }
+    for (const n of readdirSync("/proc")) if (/^\d+$/.test(n)) { const s = statOf(Number(n), true); if (s) add(Number(n), s.parent, s.started, s.session === Number(n)); }
   } else {
     const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,stat=,lstart="], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10_000, maxBuffer: 16 << 20 });
-    for (const l of (r.stdout ?? "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/.exec(l); if (m && !m[3].startsWith("Z")) add(Number(m[1]), Number(m[2]), m[4]); }
+    if (r.status !== 0) throw r.error ?? new Error("the list of processes couldn't be read");
+    // (its state says it with an "s")
+    for (const l of (r.stdout ?? "").split("\n")) { const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/.exec(l); if (m && !m[3].startsWith("Z")) add(Number(m[1]), Number(m[2]), m[4], m[3].slice(1).includes("s")); }
   }
-  return { started, under };
+  return { started, under, leads };
 }
-/** `pid` and every process under it. */
-function family(t: Table, pid: number): Set<number> {
+/** `pid` and every process under it. `within`: but for what leads a session of its own there, and what's under that. */
+function family(t: Table, pid: number, within = false): Set<number> {
   const all = new Set([pid]);
-  for (const p of all) for (const u of t.under.get(p) ?? []) all.add(u);
+  for (const p of all) for (const u of t.under.get(p) ?? []) if (!within || !t.leads.has(u)) all.add(u);
   return all;
+}
+
+/** To end all that `find` finds. `hold`: stops them, till nothing new is found, so one that's starting another can't slip
+ *  through. `end`: holds what's new since and ends them, also when the list can't be read by then (which it throws after);
+ *  whether each could be ended, by process. */
+function ending(find: (t: Table) => Set<number>) {
+  const all = new Map<number, string>(), sig = (p: number, s: NodeJS.Signals) => { try { process.kill(p, s); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; } };
+  let now: Table | undefined;
+  const hold = () => {
+    for (let i = 0; i < 20; i++) {
+      const t = now = table(), more = [...find(t)].filter((p) => !all.has(p));
+      if (!more.length) break;
+      for (const p of more) { all.set(p, t.started.get(p)!); sig(p, "SIGSTOP"); }
+    }
+  };
+  const end = () => {
+    let ended: boolean[] = [];
+    try { hold(); } finally {
+      // (one may have been ended by its program meanwhile, and its id given to another)
+      ended = [...all].map(([p, at]) => (now?.started.get(p) ?? at) !== at || sig(p, "SIGKILL"));
+      all.clear();
+    }
+    return ended;
+  };
+  return { hold, end };
+}
+
+/** The commands an agent's program runs: what's under it in a session of its own. Claude Code and Codex both give each
+ *  command one, and neither ends it when its turn is stopped; their helpers have none. By process, when it started. */
+export type Commands = Map<number, string>;
+/** Those of the program `pid`, but for `but` and what's under those. */
+function commandsIn(t: Table, pid: number, but?: Commands): Commands {
+  const out: Commands = new Map(), all = new Set([pid]);
+  for (const p of all) for (const u of t.under.get(p) ?? []) {
+    const at = t.started.get(u)!;
+    if (but?.get(u) === at) continue;
+    if (t.leads.has(u)) out.set(u, at); else all.add(u);
+  }
+  return out;
+}
+/** What it runs as a turn begins: an earlier turn's, which it left running (a server, say). null: that can't be told now. */
+export const commandsNow = (pid: number): Commands | null => { try { return commandsIn(table(), pid); } catch { return null; } };
+/** The person stopped that turn: the commands it began are held at once, with what's under them, and ended by what this
+ *  gives (called again, it ends what's new since). What `before` lists goes on, and all that runs when that isn't known;
+ *  so does what was started to stay: in a session of its own below a command, or no longer under the program. */
+export function holdCommands(pid: number, before: Commands | null): () => void {
+  if (!before) return () => {};
+  const own = startedAt(pid), of = (t: Table) => (own && t.started.get(pid) === own ? [...commandsIn(t, pid, before).keys()] : []);
+  const them = ending((t) => new Set(of(t).flatMap((c) => [...family(t, c, true)])));
+  // (whatever goes wrong here, the turn ends)
+  const safely = (f: () => unknown) => { try { f(); } catch {} };
+  safely(them.hold);
+  return () => safely(them.end);
 }
 
 /** How often the list is looked over while anything runs: at least this long between, and never more than a fiftieth of
@@ -104,10 +161,7 @@ export function runningPrograms(dir: string, log: (s: string) => void = () => {}
         // (another host running on this folder: they're its own)
         if (runsStill(k.by)) continue;
         try {
-          // (held first, till nothing new is found under them: one that's starting another can't slip through)
-          const all = new Set<number>(), sig = (p: number, s: NodeJS.Signals) => { try { process.kill(p, s); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; } };
-          for (let i = 0; i < 20; i++) { const more = [...left(k, table())].filter((p) => !all.has(p)); if (!more.length) break; for (const p of more) { all.add(p); sig(p, "SIGSTOP"); } }
-          const ended = [...all].map((p) => sig(p, "SIGKILL"));
+          const ended = ending((t) => left(k, t)).end();
           if (ended.length) log(`[agents] ended ${ended.length} process${ended.length === 1 ? "" : "es"} left from before the host was killed`);
           if (ended.every(Boolean)) rmSync(f, { force: true }); else log("[agents] …but not all of them could be; tried again at the next start");
         } catch (e) { log(`[agents] what a killed host left running couldn't be ended; tried again at the next start: ${(e as Error).message}`); }

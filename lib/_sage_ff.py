@@ -3523,6 +3523,10 @@ class FiniteFieldElement:
     def __hash__(self):
         if self.is_in_prime_field():
             return hash(self._c[0])
+        # Small extension fields use the base-p encoding. Put it on the
+        # element so tuple and frozenset hashes use it too.
+        if self._parent._q < 2 ** 16:
+            return int(self.to_integer())
         return hash(self._c)
 
     def __bool__(self):
