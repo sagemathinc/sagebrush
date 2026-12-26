@@ -783,5 +783,493 @@
     "tags": [
       "matrices"
     ]
+  },
+  {
+    "name": "Eigenvalues",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SetEnum",
+    "summary": "The eigenvalues of A in its own ring, with their multiplicities.",
+    "examples": [
+      {
+        "code": "Eigenvalues(Matrix(2,2,[2,0,0,3])) eq {<2,1>,<3,1>};",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Eigenspace",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> e) -> ModTupRng",
+    "summary": "The space of the row vectors v with v*A = e*v.",
+    "examples": [
+      {
+        "code": "Eigenspace(Matrix(2,2,[2,0,0,3]), 2);",
+        "expected": "RSpace of degree 2, dimension 1 over Integer Ring\nEchelonized basis:\n(1 0)\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "CompanionMatrix",
+    "kind": "function",
+    "signature": "(<RngUPolElt> f) -> AlgMatElt",
+    "summary": "The companion matrix of a monic polynomial.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); CompanionMatrix(x^2 - 3*x + 5);",
+        "expected": "[ 0  1]\n[-5  3]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "FactoredCharacteristicPolynomial",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The characteristic polynomial of A, factored.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); FactoredCharacteristicPolynomial(Matrix(2,2,[2,0,0,3]));",
+        "expected": "[\n    <x - 3, 1>,\n    <x - 2, 1>\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "FactoredMinimalPolynomial",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The minimal polynomial of A, factored.",
+    "examples": [
+      {
+        "code": "P<x> := PolynomialRing(Integers()); FactoredMinimalPolynomial(Matrix(2,2,[2,0,0,2]));",
+        "expected": "[\n    <x - 2, 1>\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "InnerProduct",
+    "kind": "function",
+    "signature": "(<ModTupRngElt> v, <ModTupRngElt> w) -> RngElt",
+    "summary": "The inner product of two vectors.",
+    "examples": [
+      {
+        "code": "InnerProduct(Vector([1, 2, 3]), Vector([4, 5, 6]));",
+        "expected": "32\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "Rows",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The rows of A, as vectors.",
+    "examples": [
+      {
+        "code": "Rows(Matrix(2, 2, [1, 2, 3, 4]));",
+        "expected": "[\n    (1 2),\n    (3 4)\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RowSequence",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> SeqEnum",
+    "summary": "The rows of A, as sequences.",
+    "examples": [
+      {
+        "code": "RowSequence(Matrix(2, 2, [1, 2, 3, 4]));",
+        "expected": "[\n    [ 1, 2 ],\n    [ 3, 4 ]\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SwapRows",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "A with the rows i and j exchanged; also SwapRows(~A, i, j).",
+    "examples": [
+      {
+        "code": "SwapRows(Matrix(2, 2, [1, 2, 3, 4]), 1, 2);",
+        "expected": "[3 4]\n[1 2]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "SwapColumns",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "A with the columns i and j exchanged; also SwapColumns(~A, i, j).",
+    "examples": [
+      {
+        "code": "SwapColumns(Matrix(2, 2, [1, 2, 3, 4]), 1, 2);",
+        "expected": "[2 1]\n[4 3]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "AddRow",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "A with c times row i added to row j; also AddRow(~A, c, i, j).",
+    "examples": [
+      {
+        "code": "AddRow(Matrix(2, 2, [1, 2, 3, 4]), 2, 1, 2);",
+        "expected": "[1 2]\n[5 8]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "AddColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i, <RngIntElt> j) -> Mtrx",
+    "summary": "A with c times column i added to column j; also AddColumn(~A, c, i, j).",
+    "examples": [
+      {
+        "code": "AddColumn(Matrix(2, 2, [1, 2, 3, 4]), 2, 1, 2);",
+        "expected": "[ 1  4]\n[ 3 10]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MultiplyRow",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i) -> Mtrx",
+    "summary": "A with row i multiplied by c; also MultiplyRow(~A, c, i).",
+    "examples": [
+      {
+        "code": "MultiplyRow(Matrix(2, 2, [1, 2, 3, 4]), 5, 2);",
+        "expected": "[ 1  2]\n[15 20]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "MultiplyColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngElt> c, <RngIntElt> i) -> Mtrx",
+    "summary": "A with column i multiplied by c; also MultiplyColumn(~A, c, i).",
+    "examples": [
+      {
+        "code": "MultiplyColumn(Matrix(2, 2, [1, 2, 3, 4]), 5, 2);",
+        "expected": "[ 1 10]\n[ 3 20]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RemoveRow",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> i) -> Mtrx",
+    "summary": "A without row i; also RemoveRow(~A, i).",
+    "examples": [
+      {
+        "code": "RemoveRow(Matrix(2, 2, [1, 2, 3, 4]), 1);",
+        "expected": "[3 4]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "RemoveColumn",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <RngIntElt> j) -> Mtrx",
+    "summary": "A without column j; also RemoveColumn(~A, j).",
+    "examples": [
+      {
+        "code": "RemoveColumn(Matrix(2, 2, [1, 2, 3, 4]), 1);",
+        "expected": "[2]\n[4]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "KroneckerProduct",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "The Kronecker product of two matrices.",
+    "examples": [
+      {
+        "code": "KroneckerProduct(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 2, [1, -1]));",
+        "expected": "[ 1 -1  2 -2]\n[ 3 -3  4 -4]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "TensorProduct",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "The tensor product of two matrices, their Kronecker product.",
+    "examples": [
+      {
+        "code": "TensorProduct(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 2, [1, -1]));",
+        "expected": "[ 1 -1  2 -2]\n[ 3 -3  4 -4]\n"
+      }
+    ],
+    "differs": [
+      "TensorProduct of anything but matrices is refused in words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "DiagonalJoin",
+    "kind": "function",
+    "signature": "(<Mtrx> A, <Mtrx> B) -> Mtrx",
+    "summary": "The matrix with the blocks A and B on the diagonal; also of a sequence or a tuple of matrices.",
+    "examples": [
+      {
+        "code": "DiagonalJoin(Matrix(2, 2, [1, 2, 3, 4]), Matrix(1, 1, [7]));",
+        "expected": "[1 2 0]\n[3 4 0]\n[0 0 7]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsInvertible",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt, Mtrx",
+    "summary": "Whether A has an inverse over its ring, and the inverse.",
+    "examples": [
+      {
+        "code": "IsInvertible(Matrix(2, 2, [1, 2, 3, 4])); IsInvertible(Matrix(2, 2, [1, 2, 3, 7]));",
+        "expected": "false\ntrue \n[ 7 -2]\n[-3  1]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsSingular",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether the determinant of A is 0.",
+    "examples": [
+      {
+        "code": "IsSingular(Matrix(2, 2, [1, 2, 2, 4]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsDiagonal",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether every entry of A off the diagonal is 0.",
+    "examples": [
+      {
+        "code": "IsDiagonal(Matrix(2, 2, [1, 0, 0, 2]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsScalar",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether A is a multiple of the identity matrix.",
+    "examples": [
+      {
+        "code": "IsScalar(Matrix(2, 2, [3, 0, 0, 3]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsIdentity",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether A is the identity matrix.",
+    "examples": [
+      {
+        "code": "IsIdentity(Matrix(2, 2, [1, 0, 0, 1]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsUpperTriangular",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether every entry of A below the diagonal is 0.",
+    "examples": [
+      {
+        "code": "IsUpperTriangular(Matrix(2, 2, [1, 2, 0, 3]));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "IsLowerTriangular",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> BoolElt",
+    "summary": "Whether every entry of A above the diagonal is 0.",
+    "examples": [
+      {
+        "code": "IsLowerTriangular(Matrix(2, 2, [1, 2, 0, 3]));",
+        "expected": "false\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
+  },
+  {
+    "name": "NumberOfNonZeroEntries",
+    "kind": "function",
+    "signature": "(<Mtrx> A) -> RngIntElt",
+    "summary": "The number of entries of A that are not 0.",
+    "examples": [
+      {
+        "code": "NumberOfNonZeroEntries(Matrix(2, 2, [1, 0, 0, 3]));",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "matrices"
+    ]
   }
 ]

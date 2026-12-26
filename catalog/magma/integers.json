@@ -592,10 +592,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n, <RngIntElt> m) -> RngIntElt",
     "summary": "The Legendre symbol (n/m) for an odd prime m.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "LegendreSymbol(3, 7);",
+        "expected": "-1\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "Modexp(n, (m - 1) div 2, m), which is 1, 0, or m - 1 where the symbol is -1; or legendre_symbol(n, m) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -605,11 +609,15 @@
     "name": "JacobiSymbol",
     "kind": "function",
     "signature": "(<RngIntElt> n, <RngIntElt> m) -> RngIntElt",
-    "summary": "The Jacobi symbol (n/m) for an odd positive m.",
-    "examples": [],
+    "summary": "The Jacobi symbol (n/m) for an odd m of at least 3.",
+    "examples": [
+      {
+        "code": "JacobiSymbol(5, 21);",
+        "expected": "1\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "jacobi_symbol(n, m) in Sage mode; in Magma mode, the product over <p, e> in Factorization(m) of the Legendre symbols (n/p)^e, each from Modexp(n, (p - 1) div 2, p)",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -620,10 +628,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n, <RngIntElt> m) -> RngIntElt",
     "summary": "The Kronecker symbol (n/m).",
-    "examples": [],
+    "examples": [
+      {
+        "code": "KroneckerSymbol(5, 8);",
+        "expected": "-1\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "kronecker_symbol(n, m) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -634,10 +646,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> m) -> RngIntElt",
     "summary": "The least primitive root modulo m, or 0 when there is none.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "PrimitiveRoot(41); PrimitiveRoot(8);",
+        "expected": "6\n0\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "PrimitiveElement(GF(p)) for a prime p (an element of GF(p); its integer value with IntegerRing()!x); or primitive_root(m) in Sage mode",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -676,10 +692,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> n) -> RngIntElt",
     "summary": "The number of partitions of n.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "NumberOfPartitions(100);",
+        "expected": "190569292\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "a short Magma function by Euler's pentagonal number recurrence",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -690,10 +710,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> a, <RngIntElt> n) -> RngIntElt",
     "summary": "The integer part of the n-th root of a.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "Iroot(30, 3);",
+        "expected": "3\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "Floor(RealField(30)!a ^ (1/n)) for moderate a, checked by raising to the n-th power; Isqrt for n = 2",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -704,10 +728,14 @@
     "kind": "function",
     "signature": "(<RngIntElt> b, <RngIntElt> n) -> RngIntElt",
     "summary": "The integer part of the logarithm of n to the base b.",
-    "examples": [],
+    "examples": [
+      {
+        "code": "Ilog(10, 999);",
+        "expected": "2\n"
+      }
+    ],
     "differs": [],
-    "status": "absent",
-    "alternative": "#Intseq(n, b) - 1 for n >= 1",
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"
@@ -764,6 +792,226 @@
     "differs": [],
     "status": "absent",
     "alternative": "GF(p) for a prime m; otherwise compute with integers and mod, or Integers(m) in Sage mode",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "IntegerToSequence",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> b, <RngIntElt> k) -> SeqEnum",
+    "summary": "The digits of n to the base b (10), the lowest first; padded with zeros to length k.",
+    "examples": [
+      {
+        "code": "IntegerToSequence(12, 2);",
+        "expected": "[ 0, 0, 1, 1 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "SequenceToInteger",
+    "kind": "function",
+    "signature": "(<SeqEnum> s, <RngIntElt> b) -> RngIntElt",
+    "summary": "The integer with the digits s to the base b (10), the lowest first.",
+    "examples": [
+      {
+        "code": "SequenceToInteger([0, 0, 1, 1], 2);",
+        "expected": "12\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Multinomial",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <SeqEnum> s) -> RngIntElt",
+    "summary": "The multinomial coefficient n!/(s_1! ... s_k!), where the s_i add up to n.",
+    "examples": [
+      {
+        "code": "Multinomial(6, [1, 2, 3]);",
+        "expected": "60\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Ilog2",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "The integer part of the logarithm of n to the base 2.",
+    "examples": [
+      {
+        "code": "Ilog2(1024);",
+        "expected": "10\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Modorder",
+    "kind": "function",
+    "signature": "(<RngIntElt> a, <RngIntElt> m) -> RngIntElt",
+    "summary": "The multiplicative order of a modulo m, 0 if a is no unit.",
+    "examples": [
+      {
+        "code": "Modorder(3, 7); Modorder(2, 6);",
+        "expected": "6\n0\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "RandomPrime",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> RngIntElt",
+    "summary": "A random prime below 2^n, each as likely as another.",
+    "examples": [
+      {
+        "code": "IsPrime(RandomPrime(20));",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "IsPower",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> BoolElt, RngIntElt, RngIntElt",
+    "summary": "Whether n is a k-th power, and its root; without k, whether it is any perfect power, with the root and the largest exponent.",
+    "examples": [
+      {
+        "code": "IsPower(64); IsPower(27, 3); IsPower(28, 2);",
+        "expected": "true 2 6\ntrue 3\nfalse\n"
+      }
+    ],
+    "differs": [
+      "IsPower of a real number, of an element of a finite field and of a polynomial is refused in words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "ExactQuotient",
+    "kind": "function",
+    "signature": "(<RngElt> a, <RngElt> b) -> RngElt",
+    "summary": "The quotient a/b, an error where b does not divide a.",
+    "examples": [
+      {
+        "code": "ExactQuotient(12, 3);",
+        "expected": "4\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Partitions",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k) -> SeqEnum",
+    "summary": "The partitions of n (into k parts), the largest parts first.",
+    "examples": [
+      {
+        "code": "Partitions(4); Partitions(6, 3);",
+        "expected": "[\n    [ 4 ],\n    [ 3, 1 ],\n    [ 2, 2 ],\n    [ 2, 1, 1 ],\n    [ 1, 1, 1, 1 ]\n]\n[\n    [ 4, 1, 1 ],\n    [ 3, 2, 1 ],\n    [ 2, 2, 2 ]\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "RestrictedPartitions",
+    "kind": "function",
+    "signature": "(<RngIntElt> n, <RngIntElt> k, <SetEnum> S) -> SeqEnum",
+    "summary": "The partitions of n (into k parts) with parts from the set S.",
+    "examples": [
+      {
+        "code": "RestrictedPartitions(4, {1, 3});",
+        "expected": "[\n    [ 3, 1 ],\n    [ 1, 1, 1, 1 ]\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "ContinuedFraction",
+    "kind": "function",
+    "signature": "(<FldRatElt> r) -> SeqEnum",
+    "summary": "The partial quotients of the continued fraction of a rational number.",
+    "examples": [
+      {
+        "code": "ContinuedFraction(22/7);",
+        "expected": "[ 3, 7 ]\n"
+      }
+    ],
+    "differs": [
+      "ContinuedFraction of a real number is refused in words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "integers"
+    ]
+  },
+  {
+    "name": "Convergents",
+    "kind": "function",
+    "signature": "(<SeqEnum> s) -> ModMatRngElt",
+    "summary": "The matrix of the last two convergents of the continued fraction s, numerators above denominators.",
+    "examples": [
+      {
+        "code": "Convergents([3, 7, 15]);",
+        "expected": "[333  22]\n[106   7]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
     "upstream_version": "Magma 2.18",
     "tags": [
       "integers"

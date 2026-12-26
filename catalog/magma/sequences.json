@@ -345,5 +345,59 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "Rotate",
+    "kind": "function",
+    "signature": "(<SeqEnum> S, <RngIntElt> n) -> SeqEnum",
+    "summary": "S with its terms moved n places to the right, round the end; also Rotate(~S, n).",
+    "examples": [
+      {
+        "code": "Rotate([1, 2, 3, 4], 1);",
+        "expected": "[ 4, 1, 2, 3 ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Partition",
+    "kind": "function",
+    "signature": "(<SeqEnum> S, <RngIntElt> n) -> SeqEnum",
+    "summary": "S cut into sequences of length n, or of the lengths in a second sequence.",
+    "examples": [
+      {
+        "code": "Partition([1, 2, 3, 4, 5], [2, 3]);",
+        "expected": "[\n    [ 1, 2 ],\n    [ 3, 4, 5 ]\n]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "IsDefined",
+    "kind": "function",
+    "signature": "(<SeqEnum> S, <RngIntElt> i) -> BoolElt",
+    "summary": "Whether the sequence or list S has a term at place i.",
+    "examples": [
+      {
+        "code": "IsDefined([4, 5], 2); IsDefined([4, 5], 3);",
+        "expected": "true\nfalse\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
   }
 ]

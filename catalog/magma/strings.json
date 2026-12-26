@@ -62,5 +62,79 @@
     "tags": [
       "strings and printing"
     ]
+  },
+  {
+    "name": "Split",
+    "kind": "function",
+    "signature": "(<MonStgElt> S, <MonStgElt> D) -> SeqEnum",
+    "summary": "The pieces of S between the characters of D (a newline).",
+    "examples": [
+      {
+        "code": "Split(\"a,b;c\", \",;\");",
+        "expected": "[ a, b, c ]\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings and printing"
+    ]
+  },
+  {
+    "name": "Substring",
+    "kind": "function",
+    "signature": "(<MonStgElt> S, <RngIntElt> n, <RngIntElt> k) -> MonStgElt",
+    "summary": "The k characters of S from the n-th on.",
+    "examples": [
+      {
+        "code": "Substring(\"hello\", 2, 3);",
+        "expected": "ell\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings and printing"
+    ]
+  },
+  {
+    "name": "StringToCode",
+    "kind": "function",
+    "signature": "(<MonStgElt> S) -> RngIntElt",
+    "summary": "The code of the first character of S.",
+    "examples": [
+      {
+        "code": "StringToCode(\"a\");",
+        "expected": "97\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings and printing"
+    ]
+  },
+  {
+    "name": "CodeToString",
+    "kind": "function",
+    "signature": "(<RngIntElt> n) -> MonStgElt",
+    "summary": "The character of the code n.",
+    "examples": [
+      {
+        "code": "CodeToString(97);",
+        "expected": "a\n"
+      }
+    ],
+    "differs": [
+      "A code above 127 is refused in words."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "strings and printing"
+    ]
   }
 ]

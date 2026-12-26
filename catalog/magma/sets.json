@@ -38,5 +38,45 @@
     "tags": [
       "sequences and sets"
     ]
+  },
+  {
+    "name": "Subsequences",
+    "kind": "function",
+    "signature": "(<SetEnum> S, <RngIntElt> k) -> SetEnum",
+    "summary": "The sequences of length k with terms from the set S.",
+    "examples": [
+      {
+        "code": "#Subsequences({1, 2, 3}, 2);",
+        "expected": "9\n"
+      }
+    ],
+    "differs": [
+      "The elements can be printed in another order than Magma's."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
+  },
+  {
+    "name": "Permutations",
+    "kind": "function",
+    "signature": "(<SetEnum> S, <RngIntElt> k) -> SetEnum",
+    "summary": "The sequences of k different elements of the set S (of all of them).",
+    "examples": [
+      {
+        "code": "#Permutations({1, 2, 3});",
+        "expected": "6\n"
+      }
+    ],
+    "differs": [
+      "The elements can be printed in another order than Magma's."
+    ],
+    "status": "partial",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "sequences and sets"
+    ]
   }
 ]

@@ -141,12 +141,28 @@ def BlockMatrix(m, n, Q):
     return _blocks("BlockMatrix", m, n, Q)
 
 
-def HorizontalJoin(A, B):
-    return _blocks("HorizontalJoin", 1, 2, [A, B])
-
-
-def VerticalJoin(A, B):
-    return _blocks("VerticalJoin", 2, 1, [A, B])
+def join(name, args):
+    """HorizontalJoin or VerticalJoin of two matrices, or of a sequence or tuple of them."""
+    mats = list(args[0]) if len(args) == 1 and isinstance(args[0], (MSeq, _m.MTuple)) else list(args)
+    if not mats:
+        raise _arg_error(name, "Illegal null sequence") if args else _m._bad_types(name, args)
+    if len(args) > 2 or len(args) == 1 and mats[0] is args[0] or not all(isinstance(A, (_smat.Matrix, _MFFMat)) for A in mats):
+        raise _m._bad_types(name, args)
+    across = name == "HorizontalJoin"
+    base, first = _matrix_data(name, mats[0])
+    data = [_matrix_data(name, A) for A in mats]
+    if any(b is not base for b, _ in data):
+        raise _arg_error(name, "Arguments have incompatible coefficient rings")
+    if any((M.nrows() if across else M.ncols()) != (first.nrows() if across else first.ncols()) for _, M in data):
+        raise _arg_error(name, "Matrices have incompatible numbers of " + ("rows" if across else "columns"))
+    if across:
+        n = sum(M.ncols() for _, M in data)
+        rows = [[x for _, M in data for x in M._rows[i]] for i in range(first.nrows())]
+    else:
+        n = first.ncols()
+        rows = [list(r) for _, M in data for r in M._rows]
+    _matrix_shape(name, first.nrows() if across else len(rows), n)
+    return _matrix_rows(base, rows, n)
 
 
 def DirectSum(A, B):

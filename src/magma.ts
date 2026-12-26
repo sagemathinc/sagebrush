@@ -272,7 +272,10 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
+export const CALL_POS = new Set(("AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn " +
+  "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct " +
+  "IsDiagonal IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries " +
+  "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed " +
   "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random " +
   "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm " +
   "NthPrime PrimesInInterval PrimesUpTo " +
@@ -1231,41 +1234,38 @@ class Parser {
           return;
         }
         case "delete": {
-          this.next();
-          const i = this.i, first = this.peek(), target = this.tryLhs();
-          if (!target || target.kind === "gens" || (!this.at(";") && !this.at(","))) {
-            const at = target ? this.peek() : first;
-            this.i = i;
-            this.expr();
-            this.expect(";");
-            this.reject(at, "Bad delete argument");
-            return;
-          }
-          if (this.at(",")) {
-            do if (!this.next() || !this.tryLhs()) this.fail("expected a variable after 'delete'"); while (this.at(","));
-            this.expect(";");
-            this.reject(first, "delete with several variables is not supported yet");
-            return;
-          }
-          this.expect(";");
-          const last = target.path?.[target.path.length - 1];
-          if (last && last.kind === "idx") this.reject(last.tok, "Bad delete argument");
-          // delete r`f: the field becomes unassigned (lib/_magma.py _DELETE)
-          if (target.kind === "path") this.store(target, "_m._DELETE");
-          else {
-            const own = this.loopVars.flatMap((b) => b.own).findLast((v) => v.name === target.py);
-            if (own && own.py !== own.name) {
-              this.emit(`del ${own.py}`);
+          // (delete x, y: each in turn)
+          do {
+            this.next();
+            const i = this.i, first = this.peek(), target = this.tryLhs();
+            if (!target || target.kind === "gens" || (!this.at(";") && !this.at(","))) {
+              const at = target ? this.peek() : first;
+              this.i = i;
+              this.expr();
+              this.expect(";");
+              this.reject(at, "Bad delete argument");
               return;
             }
-            // in a function the name is its local, for the whole function
-            if (this.capturing) this.uses.push({ name: target.py, bound: false, kind: "d", tok: target.tok });
-            // (at the top level, a session forgets the name once it is gone: magma-session.ts)
-            else if (this.bindings.length === 1 && !this.topPrev.has(target.py)) this.topPrev.set(target.py, this.bindings[0].get(target.py));
-            this.emit(`del ${target.py}`);
-            // (at the top level: no longer the session's; a name the library binds too is the library's again)
-            if (this.atTop()) this.emit(`_m._forget(globals(), ${JSON.stringify(target.py)})`);
-          }
+            if (!this.at(",")) this.expect(";");
+            const last = target.path?.[target.path.length - 1];
+            if (last && last.kind === "idx") this.reject(last.tok, "Bad delete argument");
+            // delete r`f: the field becomes unassigned (lib/_magma.py _DELETE)
+            if (target.kind === "path") this.store(target, "_m._DELETE");
+            else {
+              const own = this.loopVars.flatMap((b) => b.own).findLast((v) => v.name === target.py);
+              if (own && own.py !== own.name) {
+                this.emit(`del ${own.py}`);
+                continue;
+              }
+              // in a function the name is its local, for the whole function
+              if (this.capturing) this.uses.push({ name: target.py, bound: false, kind: "d", tok: target.tok });
+              // (at the top level, a session forgets the name once it is gone: magma-session.ts)
+              else if (this.bindings.length === 1 && !this.topPrev.has(target.py)) this.topPrev.set(target.py, this.bindings[0].get(target.py));
+              this.emit(`del ${target.py}`);
+              // (at the top level: no longer the session's; a name the library binds too is the library's again)
+              if (this.atTop()) this.emit(`_m._forget(globals(), ${JSON.stringify(target.py)})`);
+            }
+          } while (this.at(","));
           return;
         }
         // (its ; required in a session and a file, as any statement's: quit then print 2; on the next line is

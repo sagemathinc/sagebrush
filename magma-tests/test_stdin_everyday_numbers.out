@@ -1,0 +1,670 @@
+[ 2, 1 ]
+[]
+[ 0, 0, 1, 1, 0, 0 ]
+
+>> IntegerToSequence(-3,2);
+                    ^
+Runtime error in 'IntegerToSequence': Argument 1 (-3) should be >= 0
+
+
+>> IntegerToSequence(3,1);
+                    ^
+Runtime error in 'IntegerToSequence': Argument 2 (1) should be >= 2
+
+21
+21
+
+>> Multinomial(4,[2,1]);
+              ^
+Runtime error in 'Multinomial': Sum of elements of argument 2 does not equal 
+argument 1
+
+
+>> Multinomial(5,[2,-1,4]);
+              ^
+Runtime error in 'Multinomial': Bad multinomial argument -1
+
+60
+
+>> Multinomial(6,[1,2,3]); Multinomial(0,[]); Multinomial(6,[Integers()|]);
+                                      ^
+Runtime error in 'Multinomial': Argument 2 has length 0: should be >= 2
+
+
+>> Multinomial(6,[1,2,3]); Multinomial(0,[]); Multinomial(6,[Integers()|]);
+                                                         ^
+Runtime error in 'Multinomial': Argument 2 has length 0: should be >= 2
+
+[ 1, 2, 3, 2, 5, 3, 0, 2, 3, 2, 0, 2, 3, 0, 0, 3, 5, 2, 0, 0, 7, 5, 0, 2, 7, 2, 
+0, 2, 0, 3, 0, 0, 3, 0, 0, 2, 3, 0, 0, 6, 0, 3, 0, 0, 5, 5, 0, 3, 3, 0, 0, 2, 5,
+0, 0, 0, 3, 2, 0 ]
+
+>> PrimitiveRoot(1);
+                ^
+Runtime error in 'PrimitiveRoot': Argument 1 (1) should be >= 2
+
+
+>> PrimitiveRoot(0);
+                ^
+Runtime error in 'PrimitiveRoot': Argument 1 (0) should be >= 2
+
+
+>> PrimitiveRoot(-7);
+                ^
+Runtime error in 'PrimitiveRoot': Argument 1 (-7) should be >= 2
+
+2
+19
+19
+19
+7
+
+>> [Iroot(n,3) : n in [0..30]];
+         ^
+Runtime error in 'Iroot': Argument 1 (0) should be >= 1
+
+
+>> Iroot(-27,3);
+        ^
+Runtime error in 'Iroot': Argument 1 (-27) should be >= 1
+
+
+>> Iroot(-27,2);
+        ^
+Runtime error in 'Iroot': Argument 1 (-27) should be >= 1
+
+
+>> Iroot(27,0);
+        ^
+Runtime error in 'Iroot': Argument 2 (0) should be >= 2
+
+
+>> Iroot(27,-1);
+        ^
+Runtime error in 'Iroot': Argument 2 (-1) should be >= 2
+
+27
+193069772888325
+
+>> Ilog(2,0);
+       ^
+Runtime error in 'Ilog': Argument 2 (0) should be >= 1
+
+
+>> Ilog(1,4);
+       ^
+Runtime error in 'Ilog': Argument 1 (1) should be >= 2
+
+3
+2
+0
+0
+10
+
+>> Ilog2(0);
+        ^
+Runtime error in 'Ilog2': Argument 1 (0) should be >= 1
+
+
+>> Ilog2(-4);
+        ^
+Runtime error in 'Ilog2': Argument 1 (-4) should be >= 1
+
+
+>> Ilog(-2,4);
+       ^
+Runtime error in 'Ilog': Argument 1 (-2) should be >= 2
+
+[ -1, 1, 1, -1, 0, 1, -1, -1, 1, 0, -1, 0, -1, 0, 1, 0, 1, 0, 1, 0, -1, 1, 0, 1,
+-1, 0, 1, 0, 1, 0, -1, 0, 1, 0, -1, 0, -1, -1, -1, -1, 1, 1, 1, 1, 1, 0, 0, 0, 
+1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, -1, 0, 1, 0, 1, 0, -1, 0, -1, 0,
+1, -1, 0, 1, -1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, -1, -1, 1, 0, 1, -1, -1, 1,
+0, 0, 0, -1, 0, 1, 0, 0, 0, -1, 1, -1, -1, 0, 1, 1, -1, 1, 0, -1, 0, 1, 0, 1, 0,
+-1, 0 ]
+
+>> JacobiSymbol(3,8);
+               ^
+Runtime error in 'JacobiSymbol': Argument 2 (8) should not be divisible by 2
+
+
+>> JacobiSymbol(3,-7);
+               ^
+Runtime error in 'JacobiSymbol': Argument 2 (-7) should be >= 3
+
+1
+
+>> JacobiSymbol(5,21); JacobiSymbol(3,1); JacobiSymbol(6,9);
+                                   ^
+Runtime error in 'JacobiSymbol': Argument 2 (1) should be >= 3
+
+0
+
+>> LegendreSymbol(3,8);
+                 ^
+Runtime error in 'LegendreSymbol': Argument 2 (8) should be prime
+
+
+>> LegendreSymbol(3,9);
+                 ^
+Runtime error in 'LegendreSymbol': Argument 2 (9) should be prime
+
+
+>> LegendreSymbol(3,2);
+                 ^
+Runtime error in 'LegendreSymbol': Argument 2 (2) should be >= 3
+
+0
+-1
+
+>> LegendreSymbol(3,-7);
+                 ^
+Runtime error in 'LegendreSymbol': Argument 2 (-7) should be >= 3
+
+4
+7
+true
+false
+false
+true 2 6
+
+>> IsPower(64); IsPower(1); IsPower(1,5); IsPower(0,3);
+                       ^
+Runtime error in 'IsPower': Argument 1 (1) should be >= 2
+
+true 1
+true 0
+
+>> IsPower(0);
+          ^
+Runtime error in 'IsPower': Argument 1 (0) should be >= 2
+
+
+>> IsPower(-1);
+          ^
+Runtime error in 'IsPower': Argument 1 (-1) should be >= 2
+
+
+>> IsPower(-27); IsPower(-27,3);
+          ^
+Runtime error in 'IsPower': Argument 1 (-27) should be >= 2
+
+true -3
+false
+
+>> IsPower(-4,2); IsPower(-64);
+                         ^
+Runtime error in 'IsPower': Argument 1 (-64) should be >= 2
+
+false
+true 4
+false
+true 1/2
+
+>> IsPower(1/8);
+          ^
+Runtime error in 'IsPower': Bad argument types
+Argument types given: FldRatElt
+
+
+>> ExactQuotient(12,5);
+                ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+
+>> ExactQuotient(12,0);
+                ^
+Runtime error in 'ExactQuotient': Division by zero
+
+-4
+0
+0
+6
+
+>> Modorder(2,6); Modorder(10,7); Modorder(1,1);
+                                          ^
+Runtime error in 'Modorder': Argument 2 (1) should be >= 2
+
+
+>> Modorder(3,0);
+           ^
+Runtime error in 'Modorder': Argument 2 (0) should be >= 2
+
+
+>> Modorder(3,-7);
+           ^
+Runtime error in 'Modorder': Argument 2 (-7) should be >= 2
+
+3
+[ 1, 1, 2, 3, 5, 7, 11, 15, 22, 30, 42, 56, 77, 101, 135, 176, 231, 297, 385, 
+490, 627 ]
+24061467864032622473692149727991
+
+>> NumberOfPartitions(-1);
+                     ^
+Runtime error in 'NumberOfPartitions': Argument 1 (-1) should be >= 0
+
+[
+    []
+]
+[
+    [ 1 ]
+]
+
+>> Partitions(-1);
+             ^
+Runtime error in 'Partitions': Argument 1 is not non-negative
+
+627
+[
+    [ 6 ],
+    [ 5, 1 ],
+    [ 4, 2 ],
+    [ 4, 1, 1 ],
+    [ 3, 3 ],
+    [ 3, 2, 1 ],
+    [ 3, 1, 1, 1 ],
+    [ 2, 2, 2 ],
+    [ 2, 2, 1, 1 ],
+    [ 2, 1, 1, 1, 1 ],
+    [ 1, 1, 1, 1, 1, 1 ]
+]
+[
+    [ 4, 1, 1 ],
+    [ 3, 2, 1 ],
+    [ 2, 2, 2 ]
+]
+[]
+[
+    [ 3, 3 ],
+    [ 3, 2, 1 ],
+    [ 3, 1, 1, 1 ],
+    [ 2, 2, 2 ],
+    [ 2, 2, 1, 1 ],
+    [ 2, 1, 1, 1, 1 ],
+    [ 1, 1, 1, 1, 1, 1 ]
+]
+[ 3 ]
+[ -4, 1, 6 ]
+[ 0, 3 ]
+[ 0 ]
+[355 333]
+[113 106]
+[3 1]
+[1 0]
+[17  7]
+[12  5]
+
+>> Convergents([]);
+              ^
+Runtime error in 'Convergents': Argument 1 should be a sequence of integers
+
+[5 1]
+[1 0]
+[ , a ]
+[ , a ]
+[  ]
+[ , a, b ]
+[ a, c ]
+[ a, b ]
+[ , b, b ]
+2
+1
+1
+
+>> Split(["a"],"b");
+        ^
+Runtime error in 'Split': Bad argument types
+Argument types given: SeqEnum[MonStgElt], MonStgElt
+
+10
+5
+13
+
+>> Rotate({@1,2,3@},1);
+         ^
+Runtime error in 'Rotate': Bad argument types
+Argument types given: SetIndx[RngIntElt], RngIntElt
+
+
+>> Rotate([*1,2,3*],1);
+         ^
+Runtime error in 'Rotate': Bad argument types
+Argument types given: List, RngIntElt
+
+[ 1, 1/2 ]
+Rational Field
+
+>> Partition({@1,2@},1);
+            ^
+Runtime error in 'Partition': Bad argument types
+Argument types given: SetIndx[RngIntElt], RngIntElt
+
+
+>> Partition([*1,2*],1);
+            ^
+Runtime error in 'Partition': Bad argument types
+Argument types given: List, RngIntElt
+
+
+>> Partition([1,2],[1,1/2]);
+            ^
+Runtime error in 'Partition': Bad argument types
+Argument types given: SeqEnum[RngIntElt], SeqEnum[FldRatElt]
+
+
+>> Partition([1,2],[]);
+            ^
+Runtime error in 'Partition': Sequence argument 2 must be non-empty
+
+
+>> Partition([],[]);
+            ^
+Runtime error in 'Partition': Sequence argument 1 must be non-empty
+
+[
+    [ 1, 2, 3 ]
+]
+[
+    [ 1/2 ],
+    [ 2 ]
+]
+true
+{
+    []
+}
+{}
+{
+    []
+}
+
+>> Permutations({* 1,1,2 *});
+               ^
+Runtime error in 'Permutations': Bad argument types
+Argument types given: SetMulti[RngIntElt]
+
+true
+
+>> IsPower(4,3/2);
+          ^
+Runtime error in 'IsPower': Bad argument types
+Argument types given: RngIntElt, FldRatElt
+
+true 2/3
+true -2/3
+true 4/9
+false
+
+>> Iroot(1/2,2);
+        ^
+Runtime error in 'Iroot': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+4
+1
+1
+
+>> KroneckerSymbol(3); 
+                  ^
+Runtime error in 'KroneckerSymbol': Bad argument types
+Argument types given: RngIntElt
+
+0
+1
+1
+1
+0
+1
+-1
+-1
+-1
+
+>> JacobiSymbol(1/2,3);
+               ^
+Runtime error in 'JacobiSymbol': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+[]
+[
+    []
+]
+[
+    [ 4 ]
+]
+
+>> Partitions(4,-1);
+             ^
+Runtime error in 'Partitions': Argument 2 (-1) is not small and non-negative
+
+[]
+[
+    [ 4, 1 ],
+    [ 3, 2 ]
+]
+
+>> RestrictedPartitions(5,{0,1});
+                       ^
+Runtime error in 'RestrictedPartitions': Set elements must be positive single 
+integers
+
+
+>> RestrictedPartitions(5,{-1,1});
+                       ^
+Runtime error in 'RestrictedPartitions': Set elements must be positive single 
+integers
+
+
+>> RestrictedPartitions(4,[1,2]);
+                       ^
+Runtime error in 'RestrictedPartitions': Bad argument types
+Argument types given: RngIntElt, SeqEnum[RngIntElt]
+
+[
+    []
+]
+
+>> Partitions(1/2);
+             ^
+Runtime error in 'Partitions': Bad argument types
+Argument types given: FldRatElt
+
+500000003
+0
+6
+1
+30
+
+>> Multinomial(5,[2,2,1]); Multinomial(5,{2,3});
+                                      ^
+Runtime error in 'Multinomial': Bad argument types
+Argument types given: RngIntElt, SetEnum[RngIntElt]
+
+
+>> Multinomial(-1,[-1,0]);
+              ^
+Runtime error in 'Multinomial': Argument 1 (-1) should be >= 0
+
+3
+x + 1
+
+>> P<x> := PolynomialRing(Rationals()); ExactQuotient(x^2-1,x-2);
+                                                     ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+
+>> Convergents([1/2,3]);
+              ^
+Runtime error in 'Convergents': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+
+>> Convergents([1,1/1]);
+              ^
+Runtime error in 'Convergents': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+
+>> StringToCode(3);
+               ^
+Runtime error in 'StringToCode': Bad argument types
+Argument types given: RngIntElt
+
+
+>> CodeToString("a");
+               ^
+Runtime error in 'CodeToString': Bad argument types
+Argument types given: MonStgElt
+
+
+>> CodeToString(97.0);
+               ^
+Runtime error in 'CodeToString': Bad argument types
+Argument types given: FldReElt
+
+
+>> Substring("abc",1); 
+            ^
+Runtime error in 'Substring': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> Substring("",1,1);
+            ^
+Runtime error in 'Substring': Argument 2 (1) should be in the range [1 .. 0]
+
+
+>> Substring("",1,0);
+            ^
+Runtime error in 'Substring': Argument 2 (1) should be in the range [1 .. 0]
+
+
+>> Ilog(2.5,3);
+       ^
+Runtime error in 'Ilog': Bad argument types
+Argument types given: FldReElt, RngIntElt
+
+
+>> IsDefined([1,2],1/2);
+            ^
+Runtime error in 'IsDefined': Bad argument types
+Argument types given: SeqEnum[RngIntElt], FldRatElt
+
+
+>> IsDefined({1,2},1);
+            ^
+Runtime error in 'IsDefined': Bad argument types
+Argument types given: SetEnum[RngIntElt], RngIntElt
+
+false
+true
+4
+
+>> IsDefined(<1,2>,1);
+            ^
+Runtime error in 'IsDefined': Bad argument types
+Argument types given: Tup, RngIntElt
+
+
+>> Rows(3);
+       ^
+Runtime error in 'Rows': Bad argument types
+Argument types given: RngIntElt
+
+
+>> RowSequence([1]);
+              ^
+Runtime error in 'RowSequence': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> SwapRows(D,1); 
+           ^
+Runtime error in 'SwapRows': Bad argument types
+Argument types given: ModMatRngElt[RngInt], RngIntElt
+
+
+>> SwapColumns(D,0,1);
+              ^
+Runtime error in 'SwapColumns': Value for column number 1 (0) should be in the 
+range [1..3]
+
+
+>> AddRow(D,1,3,1);
+         ^
+Runtime error in 'AddRow': Value for row number 1 (3) should be in the range 
+[1..2]
+
+
+>> AddColumn(D,1,1,4);
+            ^
+Runtime error in 'AddColumn': Value for column number 2 (4) should be in the 
+range [1..3]
+
+
+>> MultiplyRow(D,1,3);
+              ^
+Runtime error in 'MultiplyRow': Value for row number (3) should be in the range 
+[1..2]
+
+
+>> MultiplyColumn(D,1,0);
+                 ^
+Runtime error in 'MultiplyColumn': Value for column number (0) should be in the 
+range [1..3]
+
+[2 4 6]
+[4 5 6]
+[   1    2    3]
+[ 9/2    6 15/2]
+[ 1  2  3]
+[ 6  9 12]
+[1/2   1 3/2]
+[  4   5   6]
+[1 2 3]
+[1 4 2]
+[1 2 3]
+[1 4 2]
+[1 2 3]
+[2 1 0]
+[ 4  5  3]
+[10 14  6]
+[4 5 6]
+[5 6]
+
+>> RemoveRow(D,3);
+            ^
+Runtime error in 'RemoveRow': Argument 2 (3) should be in the range [1 .. 2]
+
+
+>> RemoveColumn(D,0);
+               ^
+Runtime error in 'RemoveColumn': Argument 2 (0) should be in the range [1 .. 3]
+
+Matrix with 0 rows and 2 columns
+Full RMatrixSpace of 4 by 9 matrices over Integer Ring
+AlgMatElt
+ModMatRngElt
+ModMatRngElt
+Full Matrix Algebra of degree 2 over Integer Ring
+ModTupFldElt
+true
+[1 2 3 0 0 0]
+[4 5 6 0 0 0]
+[0 0 0 1 2 3]
+[0 0 0 4 5 6]
+[1 2 3]
+[4 5 6]
+
+>> IsInvertible(D);
+               ^
+Runtime error in 'IsInvertible': Bad argument types
+Argument types given: ModMatRngElt[RngInt]
+
+false
+true 
+[-1]
+false
+[ 1 -1]
+[ 0  1]
+5

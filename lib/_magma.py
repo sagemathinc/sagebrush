@@ -12591,6 +12591,9 @@ def Sqrt(x):
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
 _CALL_POS_NAMES = frozenset((
+    "AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn "
+    "MultiplyRow Multinomial NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct "
+    "IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries "
     "Eigenvalues Eigenspace CompanionMatrix FactoredCharacteristicPolynomial FactoredMinimalPolynomial Random "
     "Alt Append Center ChangeRing CharacteristicPolynomial Coefficients Coercion ConjugacyClasses CyclicGroup DefiningPolynomial Derivative DerivedSubgroup DirectProduct Embed "
     "FiniteField GF GaloisField Generator Identity Include Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive IsZero MinimalPolynomial Ngens Norm "
@@ -12892,7 +12895,10 @@ def _change_ring_poly(f, R):
     return _cr_poly(f, R)
 
 
-_unimplemented_signature("ChangeRing", "Mtrx", "Rng", ret="Mtrx")
+@_signature("ChangeRing", "Mtrx", "Rng", ret="Mtrx")
+def _change_ring_matrix(A, R):
+    import _magma_everyday
+    return _magma_everyday.change_matrix("ChangeRing", A, R)
 
 
 def RootsInSplittingField(*args):
@@ -14531,6 +14537,9 @@ class _Refused(Exception):
     """A value _like refused, for callers with their own error."""
 
 
+_PROGRAM_TYPES = ("UserProgram", "Intrinsic")  # (one sequence holds both)
+
+
 def _lift(name, s, x, cannot="Cannot lift element into sequence"):
     """x converted into the universe of s, for Include, Exclude, Append and
     Insert (the declared universe, else that of an element); Magma's
@@ -14601,6 +14610,7 @@ def _lift(name, s, x, cannot="Cannot lift element into sequence"):
                   or (isinstance(e, _MPairUniverse) and e == x)
                   or (kx in ("set", "mset") and ke in ("set", "mset") and not (kx == "mset" and ke == "set"))
                   or (kx == ke == "map") or (kx == ke == "grp")
+                  or (name in ("Append", "Insert") and _type_of(x) in _PROGRAM_TYPES and _type_of(e) in _PROGRAM_TYPES)
                   or (type(x) is type(e) and isinstance(e, (_MModSpace, _MVectorSpace)) and x.base is e.base)
                   or (kx == ke == "tup" and len(x) == len(e)))
             if ke == "seq" and _row_depth(e) == 0 and name == "Index" and not (kx == "seq" and not len(x)):
@@ -16833,6 +16843,9 @@ def _vector_seq(Q):
     """A vector of the elements of Q, over their universe (the integers, or
     the rationals with a rational among them)."""
     items = _vector_items(Q)
+    u = _universe(Q, True) if any(_is_ff(x) for x in items) else None
+    if u is not None:
+        return _ffm_vector(u[1] if u[0] == "struct" else _ffwrap(u[1].parent()), Q)
     if any(isinstance(x, bool) or not isinstance(x, (int, _Fraction)) for x in items):
         raise MagmaError("Vector of these elements is not supported yet: only integers and rationals", "'Vector'")
     if not items:
@@ -16934,9 +16947,28 @@ def Zero(R):
     raise MagmaError("Zero of a %s is not supported yet" % _type_of(R), "'Zero'")
 
 
+def _ffm_vector(F, Q):
+    items = _vector_items(Q)
+    if not items:
+        raise MagmaError("Vector of an empty sequence is not supported yet", "'Vector'")
+    out = [_ff_into(F, x, None, "'Vector'") if _ff_scalar(x) else None for x in items]
+    if any(x is None for x in out):
+        raise MagmaError("Vector: an element can't be coerced into the ring", "'Vector'")
+    return _index(_MFFMat(F, _sffmat.FFMatrix(F.K, [out], len(out))), 1)
+
+
+@_signature("Vector", "Rng", "RngIntElt", "SeqEnum", ret="ModTupRngElt")
+def _vector_degree(R, n, Q):
+    if (Q.size() if isinstance(Q, MRange) else len(Q)) != n:
+        raise _arg_error("Vector", "Sequence should have length %d" % n)
+    return _vector_ring(R, Q)
+
+
 @_signature("Vector", "Rng", "SeqEnum", ret="ModTupRngElt")
 def _vector_ring(R, Q):
-    """A vector over R (the integers or the rationals) of the elements of Q."""
+    """A vector over R (the integers, the rationals or a finite field) of the elements of Q."""
+    if isinstance(R, _MFinField):
+        return _ffm_vector(R, Q)
     base = _vector_base(R)
     items = _vector_items(Q)
     out = []
@@ -17099,6 +17131,11 @@ def Matrix(*args):
     if len(args) == 2 or (len(args) == 3 and _is_ring(args[0])):
         if _matrix_vector_base(args[-1]) is not None:
             raise _bad_types("Matrix", args)
+    if len(args) == 1 and isinstance(args[0], (_smat.Matrix, _MFFMat)):
+        return args[0]
+    if len(args) == 2 and isinstance(args[1], (_smat.Matrix, _MFFMat)) and (args[0] in (_ZZ, _QQ) or isinstance(args[0], _MFinField)):
+        import _magma_everyday
+        return _magma_everyday.change_matrix("Matrix", args[1], args[0])
     if args and isinstance(args[0], _MFinField):
         F, args = args[0], args[1:]
         if len(args) == 2 and _int(args[0]) and isinstance(args[1], (MSeq, MRange, list)):
@@ -17380,19 +17417,37 @@ def DiagonalMatrix(R, Q=None):
     return _magma_matrix.DiagonalMatrix(R, Q)
 
 
+def _everyday(name):
+    """The intrinsic `name` of lib/_magma_everyday.py, which is loaded at the first call of one of them."""
+    def intrinsic(*args):
+        import _magma_everyday
+        return getattr(_magma_everyday, name)(*args)
+    intrinsic.__name__ = intrinsic.__qualname__ = name
+    return intrinsic
+
+
+for _name in """AddColumn AddRow CodeToString ContinuedFraction Convergents Cputime DiagonalJoin ExactQuotient Ilog Ilog2 InnerProduct IntegerToSequence
+IsDefined IsInvertible IsPower Iroot JacobiSymbol KroneckerProduct KroneckerSymbol LegendreSymbol Modorder MultiplyColumn MultiplyRow Multinomial
+NumberOfPartitions Partition Partitions Permutations PrimitiveRoot RandomPrime Realtime RemoveColumn RemoveRow RestrictedPartitions Rotate
+RowSequence Rows SequenceToInteger Split StringToCode Subsequences Substring SwapColumns SwapRows TensorProduct
+IsDiagonal IsIdentity IsLowerTriangular IsScalar IsSingular IsUpperTriangular NumberOfNonZeroEntries""".split():
+    globals()[_name] = _everyday(_name)
+del _name
+
+
 def BlockMatrix(m, n, Q):
     import _magma_matrix
     return _magma_matrix.BlockMatrix(m, n, Q)
 
 
-def HorizontalJoin(A, B):
+def HorizontalJoin(*args):
     import _magma_matrix
-    return _magma_matrix.HorizontalJoin(A, B)
+    return _magma_matrix.join("HorizontalJoin", args)
 
 
-def VerticalJoin(A, B):
+def VerticalJoin(*args):
     import _magma_matrix
-    return _magma_matrix.VerticalJoin(A, B)
+    return _magma_matrix.join("VerticalJoin", args)
 
 
 def DirectSum(A, B):
@@ -18329,7 +18384,7 @@ _FF_SIGS = {
                                             _zq_poly(a[0]) and isinstance(a[1], (_MFFPoly, _MFFMat)))) or None,
     "IsSquare": lambda a: _P1(a) or None, "Sqrt": lambda a: _P1(a) or None,
     "IsUnit": lambda a: _P1(a) or (len(a) == 1 and isinstance(a[0], _MFFMat)) or None,
-    "Matrix": _ff_matrix_sig,
+    "Matrix": lambda a: True if a and isinstance(a[-1], _MFFMat) and len(a) <= 2 else _ff_matrix_sig(a),
     "IsSymmetric": _M1, "Adjoint": _M1, "NullspaceMatrix": _M1,
     "Submatrix": lambda a: len(a) == 5 and isinstance(a[0], _MFFMat),
     "Minors": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat),
@@ -18353,7 +18408,7 @@ _FF_SIGS = {
     "Eigenspace": lambda a: len(a) == 2 and isinstance(a[0], _MFFMat) and (_int(a[1]) or _is_ff(a[1])), "Trace": lambda a: _M1(a) or None,
     # (of a polynomial or its ring: its signatures check the rest; of a
     # matrix, Magma has one: refused in words)
-    "ChangeRing": lambda a: (len(a) >= 1 and isinstance(a[0], (_MFFPoly, _MFFPolyRing))) or None,
+    "ChangeRing": lambda a: (len(a) >= 1 and isinstance(a[0], (_MFFPoly, _MFFPolyRing, _MFFMat))) or None,
     "RootsInSplittingField": lambda a: _P1(a) or (False if any(isinstance(x, _MFFPoly) for x in a) else None),
 }
 for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMultiple"):
@@ -18366,6 +18421,12 @@ for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf", "Polynomial"):
 # is said by _field)
 for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
     _FF_SIGS[_n] = lambda a: False
+for _n in """AddColumn AddRow DiagonalJoin InnerProduct IsDiagonal IsIdentity IsInvertible IsLowerTriangular IsScalar IsSingular IsUpperTriangular
+KroneckerProduct MultiplyColumn MultiplyRow NumberOfNonZeroEntries RemoveColumn RemoveRow RowSequence Rows SwapColumns SwapRows TensorProduct""".split():
+    _FF_SIGS[_n] = lambda a: any(isinstance(x, (_MFFMat, _MFFVec, MSeq, MTuple)) for x in a)
+_FF_SIGS["HorizontalJoin"] = _FF_SIGS["VerticalJoin"] = _FF_SIGS["Rows"]
+for _n in ("ExactQuotient", "IsPower"):
+    _FF_SIGS[_n] = lambda a: any(isinstance(x, _MFFPoly) or _is_ff(x) for x in a)
 _FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 for _n in ("BaseRing", "CoefficientRing"):
     _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace, _MFFVecSpace))
@@ -19384,6 +19445,7 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
+             "Split": None, "Substring": {0}, "StringToCode": {0},
              "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"

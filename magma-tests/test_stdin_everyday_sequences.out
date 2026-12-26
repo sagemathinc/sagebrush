@@ -1,0 +1,492 @@
+[ 1, 2, 3 ]
+[ 2, 3, 1 ]
+[ 2, 3, 1 ]
+[]
+[ 3, 4, 1, 2 ]
+
+>> Rotate("abc",1);
+         ^
+Runtime error in 'Rotate': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+[ 3, 1, 2 ]
+
+>> Partition([1,2,3,4,5],2);
+            ^
+Runtime error in 'Partition': Argument 2 must be a divisor of sequence length
+
+[
+    [ 1, 2 ],
+    [ 3, 4, 5 ]
+]
+
+>> Partition([1,2,3,4,5],[2,2]);
+            ^
+Runtime error in 'Partition': Illegal sequence 2
+
+
+>> Partition([1,2,3,4],0);
+            ^
+Runtime error in 'Partition': Argument 2 must be > 0
+
+
+>> Partition([1,2,3,4],[1,0,3]);
+            ^
+Runtime error in 'Partition': Illegal sequence 2
+
+
+>> Partition([1,2,3,4],-1);
+            ^
+Runtime error in 'Partition': Argument 2 must be > 0
+
+
+>> Partition([],2);
+            ^
+Runtime error in 'Partition': Sequence argument 1 must be non-empty
+
+{
+    []
+}
+
+>> Subsequences({1,2},-1);
+               ^
+Runtime error in 'Subsequences': Argument 2 (-1) should be >= 0
+
+27
+SetEnum
+true
+{}
+
+>> IsDefined([1,2],0);
+            ^
+Runtime error in 'IsDefined': Argument 2 (0) should be >= 1
+
+
+>> IsDefined([1,2],-1);
+            ^
+Runtime error in 'IsDefined': Argument 2 (-1) should be >= 1
+
+false
+true
+false
+
+>> t, v := IsDefined([5,6],2); t; v;
+        ^
+Runtime error in :=: Expected to assign 2 value(s) but only computed 1 value(s)
+
+>> t, v := IsDefined([5,6],2); t; v;
+                               ^
+User error: Identifier 't' has not been declared or assigned
+
+>> t, v := IsDefined([5,6],2); t; v;
+                                  ^
+User error: Identifier 'v' has not been declared or assigned
+[ a, b, c ]
+[ a, b, c ]
+[ a, b c ]
+[]
+[ , a ]
+[ abc ]
+[ abc ]
+2
+ello
+
+>> Substring("hello",2,10); Substring("hello",6,1);
+                                     ^
+Runtime error in 'Substring': Argument 2 (6) should be in the range [1 .. 5]
+
+
+>> Substring("hello",0,1);
+            ^
+Runtime error in 'Substring': Argument 2 (0) should be in the range [1 .. 5]
+
+
+
+>> Substring("hello",2,-1);
+            ^
+Runtime error in 'Substring': Argument 3 (-1) should be >= 0
+
+
+>> Substring("hello",7,1);
+            ^
+Runtime error in 'Substring': Argument 2 (7) should be in the range [1 .. 5]
+
+97
+
+>> StringToCode("");
+               ^
+Runtime error in 'StringToCode': Argument 1 is not non-empty
+
+
+>> CodeToString(256);
+               ^
+Runtime error in 'CodeToString': Value for code number (256) should be in the 
+range [1..255]
+
+
+>> CodeToString(-1);
+               ^
+Runtime error in 'CodeToString': Value for code number (-1) should be in the 
+range [1..255]
+
+AB
+
+>> CodeToString(0);
+               ^
+Runtime error in 'CodeToString': Value for code number (0) should be in the 
+range [1..255]
+
+
+>> InnerProduct(Vector([1,2]),Vector([1,2,3]));
+               ^
+Runtime error in 'InnerProduct': Arguments are not compatible
+Argument types given: ModTupRngElt[RngInt], ModTupRngElt[RngInt]
+
+
+>> InnerProduct(Vector([1,2]),Vector([1/2,3]));
+               ^
+Runtime error in 'InnerProduct': Bad argument types
+Argument types given: ModTupRngElt[RngInt], ModTupFldElt[FldRat]
+
+25/4
+0
+
+>> InnerProduct([1,2],[1,2]);
+               ^
+Runtime error in 'InnerProduct': Bad argument types
+Argument types given: SeqEnum[RngIntElt], SeqEnum[RngIntElt]
+
+[
+    (1 2 3),
+    (4 5 6)
+]
+[
+    [ 1, 2, 3 ],
+    [ 4, 5, 6 ]
+]
+[
+    (1 2),
+    (3 4)
+]
+[
+    [ 1, 2 ],
+    [ 3, 4 ]
+]
+
+>> SwapRows(D,1,3);
+           ^
+Runtime error in 'SwapRows': Value for row number 2 (3) should be in the range 
+[1..2]
+
+[4 5 6]
+[1 2 3]
+[3 2 1]
+[6 5 4]
+[1 2 3]
+[4 5 6]
+[ 1  2  3]
+[ 6  9 12]
+[1 2 2]
+[4 5 2]
+[ 1  2  3]
+[12 15 18]
+[ 1  6  3]
+[ 4 15  6]
+
+>> AddRow(D,1/2,1,2);
+         ^
+Runtime error in 'AddRow': Arguments are not compatible
+Argument types given: ModMatRngElt[RngInt], FldRatElt, RngIntElt, RngIntElt
+
+[0 0 0]
+[4 5 6]
+[4 5 6]
+[1 2 3]
+[ 4  5  6]
+[ 9 12 15]
+[-4 -5 -6]
+[ 9 12 15]
+[1 2 3]
+[4 5 6]
+[3 4]
+[1 2]
+[1 2]
+[0 3]
+[1 2]
+[4 2]
+[2 1]
+[4 3]
+[ 1 -1  2 -2  3 -3]
+[ 4 -4  5 -5  6 -6]
+
+>> KroneckerProduct(Matrix(1,1,[1/2]),D);
+                   ^
+Runtime error in 'KroneckerProduct': Arguments have incompatible coefficient 
+rings
+
+[1 2 2 4]
+[3 4 1 3]
+[3 1 4 3]
+[4 2 2 1]
+[1 2 2 4]
+[3 4 1 3]
+[3 1 4 3]
+[4 2 2 1]
+[1 2 3 0]
+[4 5 6 0]
+[0 0 0 7]
+[1 2 3 0 0 0]
+[4 5 6 0 0 0]
+[0 0 0 1 2 3]
+[0 0 0 4 5 6]
+
+>> DiagonalJoin(D,Matrix(1,1,[1/2]));
+               ^
+Runtime error in 'DiagonalJoin': Arguments have incompatible coefficient rings
+
+[1 2 0 0]
+[3 4 0 0]
+[0 0 1 2]
+[0 0 3 4]
+
+>> DiagonalJoin([]);
+               ^
+Runtime error in 'DiagonalJoin': Illegal null sequence
+
+[1 2 3 1 2 3]
+[4 5 6 4 5 6]
+[1 2 3]
+[4 5 6]
+[1 2 3]
+[4 5 6]
+[1 2 3 1 2 3]
+[4 5 6 4 5 6]
+[1 2 3]
+[4 5 6]
+[1 2 3]
+[4 5 6]
+[1 2 3 1 2 3]
+[4 5 6 4 5 6]
+
+>> HorizontalJoin(D,Matrix(1,1,[7]));
+                 ^
+Runtime error in 'HorizontalJoin': Matrices have incompatible numbers of rows
+
+[4 5 6]
+[1 3]
+[4 6]
+
+>> IsDiagonal(D); IsScalar(Matrix(2,2,[1,0,0,1]));
+             ^
+Runtime error in 'IsDiagonal': Argument 1 is not square
+
+true
+true
+true
+false
+false
+true 
+[-5  2]
+[ 3 -1]
+false
+true 
+[  -2    1]
+[ 3/2 -1/2]
+true 
+[3 1]
+[4 2]
+
+>> IsDefined("abc",2);
+            ^
+Runtime error in 'IsDefined': Bad argument types
+Argument types given: MonStgElt, RngIntElt
+
+
+>> ChangeRing(H,Integers());
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+[2]
+[3 1]
+[1 3]
+
+>> ChangeRing(H,GF(2));
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+[1 2]
+[3 4]
+
+>> ChangeRing(G,Rationals());
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+[     1      2]
+[     3      4]
+
+>> ChangeRing(G,GF(7));
+             ^
+Runtime error in 'ChangeRing': Cannot coerce element from source coefficent ring
+into the destination coefficient ring
+
+
+>> Matrix(Integers(),H);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+[1 2 3]
+[4 5 6]
+ModMatFldElt
+[1 2 3]
+[4 0 1]
+[3 1]
+[1 3]
+true
+
+>> Matrix(GF(2),H);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+[1 2]
+[3 4]
+
+>> Matrix(Rationals(),G);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+
+>> Matrix(GF(7),G);
+         ^
+Runtime error in 'Matrix': Cannot coerce element from source coefficent ring 
+into the destination coefficient ring
+
+[1 2 3]
+[4 5 6]
+(1 2)
+(1 2)
+(3 1)
+ModTupFldElt
+
+>> Vector(GF(5),3,[1,2]);
+         ^
+Runtime error in 'Vector': Sequence should have length 3
+
+[1 2 3]
+[4 5 6]
+
+>> HorizontalJoin([D]); HorizontalJoin([]);
+                                      ^
+Runtime error in 'HorizontalJoin': Illegal null sequence
+
+
+>> VerticalJoin(D,Matrix(1,1,[7]));
+               ^
+Runtime error in 'VerticalJoin': Matrices have incompatible numbers of columns
+
+
+>> HorizontalJoin(D,Matrix(2,1,[1/2,1]));
+                 ^
+Runtime error in 'HorizontalJoin': Arguments have incompatible coefficient rings
+
+[1 2 1 2]
+[3 4 3 4]
+[1 2]
+[3 4]
+[1 2]
+[3 4]
+
+>> HorizontalJoin([1,2]);
+                 ^
+Runtime error in 'HorizontalJoin': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+false
+true
+false
+false
+
+>> IsScalar(H); IsScalar(D);
+                        ^
+Runtime error in 'IsScalar': Argument 1 is not square
+
+false
+
+>> IsIdentity(H); IsIdentity(D); IsIdentity(Matrix(GF(5),2,2,[1,0,0,1]));
+                            ^
+Runtime error in 'IsIdentity': Bad argument types
+Argument types given: ModMatRngElt[RngInt]
+
+true
+
+>> IsSymmetric(D);
+              ^
+Runtime error in 'IsSymmetric': Argument 1 is not square
+
+true
+false
+false
+
+>> IsOrthogonal(Matrix(2,2,[0,1,-1,0]));
+   ^
+User error: Identifier 'IsOrthogonal' has not been declared or assigned
+true
+
+>> IsSingular(Matrix(2,2,[1,2,2,4])); IsSingular(D);
+                                                ^
+Runtime error in 'IsSingular': Argument 1 is not square
+
+[0 0]
+[0 0]
+[1 0]
+[0 1]
+
+>> Trace(D);
+        ^
+Runtime error in 'Trace': Argument 1 is not square
+
+2
+1125899906842624
+2*x
+2*x
+
+>> ExactQuotient(4*x^2,2*x); ExactQuotient(x^2,x^3);
+                                          ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+
+>> R<x> := PolynomialRing(Integers()); ExactQuotient(x^2,2);
+                                                    ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+
+>> R<x> := PolynomialRing(Integers()); ExactQuotient(x^2,R!0);
+                                                    ^
+Runtime error in 'ExactQuotient': Division by zero
+
+x + 1
+
+>> ExactQuotient(x^2,x-1);
+                ^
+Runtime error in 'ExactQuotient': Argument 1 is not exactly divisible by 
+argument 2
+
+1/2*x + 1/2
+2*x
+
+>> delete a, b;
+          ^
+User error: Identifier 'a' has not been declared or assigned
+false false
+
+>> S := [1,2]; delete S[1]; S;
+                       ^
+User error: Bad delete argument
+[ 1, 2 ]

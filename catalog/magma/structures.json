@@ -578,5 +578,41 @@
     "tags": [
       "structures"
     ]
+  },
+  {
+    "name": "Realtime",
+    "kind": "function",
+    "signature": "(<FldReElt> t) -> FldReElt",
+    "summary": "The seconds since the start of 1970, or since t.",
+    "examples": [
+      {
+        "code": "Realtime() gt 0;",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "Cputime",
+    "kind": "function",
+    "signature": "(<FldReElt> t) -> FldReElt",
+    "summary": "The processor time used so far in seconds, or since t.",
+    "examples": [
+      {
+        "code": "Cputime() ge 0;",
+        "expected": "true\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "upstream_version": "Magma 2.18",
+    "tags": [
+      "structures"
+    ]
   }
 ]
