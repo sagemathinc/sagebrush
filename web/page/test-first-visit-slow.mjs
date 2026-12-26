@@ -171,6 +171,28 @@ const failed = async () => {
     check(copies.length === 1 && copies[0].name === "Welcome (your changes, not saved there)" && h.listed.length === 2, `4. …and kept as a notebook of its own, once, by ${n}`, h);
   }
 };
+// (left, and shown again as it was, as the browser's back button may: the page's own two events, for headless Chrome keeps none)
+const back = async () => {
+  const t = await Tab.open(await visit()), waits = () => t.ev(`JSON.parse(sessionStorage.getItem("sagebrush-typed") ?? "[]").map((k) => [k.id, k.doc.cells.map((c) => c.code).join()])`);
+  const leave = () => t.ev(`dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), 0`), shown = () => t.ev(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), 0`);
+  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
+  await t.go();
+  await t.until(`document.querySelector("#cells .cell textarea")?.readOnly === false`, 30000);
+  const type = async (text) => { await t.type("\n" + text); await t.until(`${NB}.snapshot().cells.some((c) => c.code.includes(${J(text)}))`, 5000); };
+  await type("first_text = 1");
+  await leave();
+  const one = await waits();
+  await shown();
+  const none = await waits();
+  await leave();
+  const same = await waits();
+  await shown();
+  await type("second_text = 2");
+  await leave();
+  const two = await waits();
+  check(one.length === 1 && none.length === 0 && J(same) === J(one), "4. a page left, and shown again: what waits is taken back, and is the same if nothing more was typed", { one, none, same });
+  check(two.length === 1 && two[0][1].includes("second_text") && two[0][0] !== one[0]?.[0], "4. …with more typed there it is another one, so a page that made the first makes it too", { one, two });
+};
 const several = async () => {
   const c = await visit(), t = await Tab.open(c), refuse = await t.send("Page.addScriptToEvaluateOnNewDocument", { source: REFUSED });
   const up = `document.querySelector("#cells .cell textarea")?.readOnly === false && !!window.sagebrush && /couldn't be opened|refusal/.test(document.body.innerText)`;
@@ -267,7 +289,7 @@ const over = async () => {
   check(one(h) && h.shown.includes("typed_here"), "5. …and shown after a reload, in the one notebook", h);
 };
 try {
-  const all = await Promise.allSettled([slow(), between(), together(), failed(), several(), bare(), over()]);
+  const all = await Promise.allSettled([slow(), between(), together(), failed(), back(), several(), bare(), over()]);
   for (const r of all) if (r.status === "rejected") check(false, "a case threw", String(r.reason?.stack ?? r.reason));
   const own = errors.filter((e) => !e.includes("the test's refusal"));
   check(own.length === 0, "no page errors", own);

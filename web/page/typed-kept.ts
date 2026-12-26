@@ -15,16 +15,21 @@ const texts = ({ id, doc }: Kept): Kept => ({ id, doc: { ...doc, cells: doc.cell
 export const written = (doc: any) => JSON.stringify([doc.name ?? "", (doc.cells ?? []).map((c: any) => [c.type ?? "code", c.code ?? "", c.attachments ?? 0])]);
 
 /** `doc()`: the document shown, if what is written in it can't be saved from this page; else null.  Kept as the page goes
- * away; taken back if it is shown again as it was (the back button), its text still in it. */
+ * away; taken back if it is shown again as it was (the back button), its text still in it.  With more written by the time it
+ * goes away again, it is another one: the next page may have made a notebook of the first already. */
 export function keepTyped(doc: () => any) {
   const at = storage();
   if (!at) return;
-  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  let id = newId(), last: string | undefined;
   const others = () => read(at).filter((k) => k.id !== id);
   addEventListener("pagehide", () => {
     try {
       const d = doc();
       if (!d) return;
+      const now = written(d);
+      if (last !== undefined && last !== now) id = newId();
+      last = now;
       const kept = [...others(), { id, doc: d }];
       // (too large: without any's outputs and pictures.  Too large even so: what is kept already stays as it is, and for
       // this one the browser has asked before leaving)
