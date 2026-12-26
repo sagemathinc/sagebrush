@@ -31,10 +31,5 @@
   "explained": true,
   "owner": "Sage kernel",
   "reason": "Graph workspace estimates against a quarter of the heap raise SagebrushMemoryError."
- },
- "lib/_sage_graph_search.py :: independent :: \"\"\"Maximum clique in the complement, with greedy colouring bounds.\"\"\" #0": {
-  "class": "none",
-  "owner": "Sage kernel",
-  "reason": "The docstring describes the optimisation objective."
  }
 }
