@@ -882,7 +882,7 @@
   body.ui-next nav.side #side-files .sec-b { contain: size; }
   /* (Search chats open: the sidebar is its results', all but the account at the foot; closed, it's as it was) */
   body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) { flex: 1 1 0; max-height: none; }
-  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(button, .side-split, .side-sec) { display: none; }
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(#side-places, .side-split, .side-sec) { display: none; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
@@ -1202,6 +1202,9 @@
   /* ==== end of the next UI's file views ==== */
   /* the message board (page/board.ts; its own styles come with it, board/view.ts) */
   #side-board, #side-memory, #side-marks { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
+  /* (their parent's own rows; in a window as short as a phone on its side, one row together: the files keep their room) */
+  #side-places { display: contents; }
+  @media (max-height: 480px) { #side-places { display: flex; flex-wrap: wrap; flex: none; } #side-places > button { width: auto; flex: 1 0 auto; justify-content: center; } #side-places svg { display: none; } }
   #side-board[hidden], #side-memory[hidden], #side-marks[hidden], #board-page, #marks-page { display: none; }
   :is(#side-board, #side-memory, #side-marks):hover { background: light-dark(#e8e5db, #2c302d); }
   :is(#side-board, #side-marks).on { background: light-dark(#e2ded2, #303431); color: var(--ink); }
@@ -1384,9 +1387,11 @@
       <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
     </section>
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
+    <div id="side-places">
     <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
     <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h8v8H4zM6.6 6.6h2.8v2.8H6.6zM6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg><span>Memory</span><span class="bcount" hidden></span></button>
     <button id="side-marks" type="button" hidden title="What you bookmarked, on every device"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Bookmarks</span></button>
+    </div>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Files</button></div>

@@ -26,7 +26,8 @@ await rig("agents-history", async (K) => {
   await go(sums); await P.until(`!!${row("/notes.md")}`, 15_000); await P.ev(`(${row("/notes.md")}.click(), true)`); await sleep(7000);
   await go(passed); await sleep(1000); await go(relay); await sleep(6800);
   await K.press("#side-marks"); await tab("history");
-  ok(await all(/^Relay tests/) && /^Relay tests big-server .*\nPartial sums lite .*\nnotes\.md lite:\/ /.test((await list()).join("\n")) && !(await list()).some((x) => /Passed by/.test(x)), "a chat and a file looked at for five seconds, the last first; one passed by isn't there", await list());
+  // (the chat and the file beside it are both at five seconds within one: either may be first)
+  ok(await all(/^Relay tests/) && /^Relay tests big-server /.test((await list())[0]) && (await list()).slice(1).sort().join("\n").replace(/ \d.*/g, "") === "Partial sums lite\nnotes.md lite:/" && !(await list()).some((x) => /Passed by/.test(x)), "a chat and a file looked at for five seconds, the last first; one passed by isn't there", await list());
   ok((await P.ev(`[...document.querySelectorAll("#marks-page .k-day")].map((x) => x.textContent).join()`)) === "Today" && /bookmarks=history/.test(await P.ev("location.search")), "under its day, at an address of its own", await P.ev("location.search"));
 
   // ---- another browser of theirs

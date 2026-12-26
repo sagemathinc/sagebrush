@@ -47,7 +47,7 @@ await rig("agents-bookmarks", async (K) => {
   await K.press(ROW);
   ok(await has(/Why do|partial sums overshoot/, 4) && /^\?bookmarks/.test(await P.ev("location.search")) && (await P.ev("document.title")).startsWith("Bookmarks"), "the page has all four, at an address of its own", [await list(), await P.ev("location.search")]);
   const l = await list();
-  ok(/Number seven.*\[key\].*You in Homework · lite/.test(l[0]) && /Run the relay tests again You in Relay tests · big-server · Teaching/.test(l[1]) && /^Partial sums Chat with Claude Code · lite/.test(l[2]) && /Claude Code in Partial sums · lite/.test(l[3]), "the newest first, each with its words, whose, and where", l);
+  ok(/Number seven.*\[key\].*You in Homework · lite/.test(l[0]) && /Run the relay tests again You in Relay tests · big-server · Teaching/.test(l[1]) && /^Partial sums Why do the partial sums overshoot near the jump\? Chat with Claude Code · lite/.test(l[2]) && /Claude Code in Partial sums · lite/.test(l[3]), "the newest first, each with its words, whose, and where", l);
   await K.shot("page");
   await type("RELAY again");
   ok(await has(/relay tests/, 1), "searched: all the words, in what is said or where", await list());
