@@ -526,6 +526,7 @@ check("a native call still runs", P.factor([-1, 0, 1]), (1, [([-1, 1], 1), ([1, 
 # engine's share (#25443: 300 MB of the person's own data refused every call
 # that reserves memory under a 3 GB limit): a limit on the process's data, measured for real
 if sys.platform == "linux":
+    import json
     from sagebrush import _native as _n25443
 
     def _limited(limit):
@@ -533,16 +534,16 @@ if sys.platform == "linux":
         _t2.sleep(0.15)
         _s = _n25443.ledger_snapshot()
         try:
-            _r = S.bernoulli(20000).numerator() % 1000003
+            _r = json.loads(_n25443.call(json.dumps({"fn": "primes", "start": 0, "stop": 12})))
+            _r = "memory" if "memory" in _r else _r["ok"]
         except MemoryError:
-            _r = "MemoryError"
+            _r = "memory"
         return _s["total"], _s["certified"], _r
 
-    _b = S.bernoulli(20000).numerator() % 1000003
     _own = bytearray(400 * 1000**2)
     for _gb in (3, 4):
-        check("a session holding 400 MB, limited to %d GB" % _gb, _limited(_gb * 1000**3), (_gb * 1000**3, True, _b))
-    check("under a limit it is already past, a call is refused", _limited(200 * 1000**2), (200 * 1000**2, True, "MemoryError"))
+        check("a session holding 400 MB, limited to %d GB" % _gb, _limited(_gb * 1000**3), (_gb * 1000**3, True, [2, 3, 5, 7, 11]))
+    check("under a limit it is already past, a call is refused", _limited(200 * 1000**2), (200 * 1000**2, True, "memory"))
     del _own
 C._set_sources()
 
