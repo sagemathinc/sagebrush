@@ -15,7 +15,8 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { glibcPow } from "./libm";
 import { floatRepr } from "./format";
-import { INTR, INTR_CTRL_C, INTR_FLUSH, takeCtrlC, takeFlush } from "./interrupt";
+import { INTR, INTR_CTRL_C, INTR_FLUSH, takeFlush } from "./interrupt";
+import { raiseCtrlC } from "./ctrlc";
 import { stdout, stderr } from "./builtins";
 
 const { T, raise } = Obj;
@@ -206,7 +207,7 @@ function afterCall(): void {
     stdout.flush();
     stderr.flush();
   }
-  if (takeCtrlC()) raise(T.KeyboardInterrupt);
+  raiseCtrlC();
 }
 
 // LU with partial pivoting after LAPACK's dgetrf/dgetrs; mirrors _lsoda.py _getrf (column-major, at offset 2)
