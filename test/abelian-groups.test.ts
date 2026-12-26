@@ -152,3 +152,40 @@ print([H.gens() for H in AbelianGroup([2, 10^9]).subgroups()][:3], AbelianGroup(
     "[(f0, f1), (f0, f1^2), (f0*f1,)] 290",
   ]);
 });
+
+test("abelian groups: answers that differ from Sage 10.10's", () => {
+  assert.deepEqual(rows(`
+C = AdditiveAbelianGroup([4,6]); x, y = C.gens(); K = C.submodule([x+y])
+print(K.gens(), K.gen(0).order(), K.invariants(), hash(C.submodule(C.gens())) == hash(C))
+B = AbelianGroup([4,6]); A = AbelianGroup([4])
+print(B.subgroup([B.gen(0)]) == A, A.subgroup([]) == AbelianGroup([]), A([3.0]), A([SR(3)]), A([QQbar(3)]))
+`), ["((3, 5),) 12 (12,) True", "False False f^3 f^3 f^3"]);
+});
+
+test("additive groups and submodules against the definitions, 300 at random", () => {
+  // Coordinates belong to the generators shown, lists are complete, and orders and membership agree with them.
+  assert.deepEqual(rows(`
+import random
+random.seed(int(3)); R = lambda a, b: random.randint(int(a), int(b))
+count = 0
+for k in range(300):
+    n = R(1,4); L = [random.choice([1,2,2,3,4,5,6,8,9,10,12]) for _ in range(n)]
+    C = AdditiveAbelianGroup(L); G = [C([R(-20,20) for _ in range(n)]) for _ in range(R(0,3))]
+    H = C.submodule(G)
+    for P in (C, H, H.submodule([2*g for g in G])):
+        S = P.smith_form_gens(); d = P.invariants()
+        assert [g.order() for g in S] == list(d) and all(b % a == 0 for a, b in zip(d, d[1:])) and prod(d) == P.order()
+        for v in G + [P.random_element()]:
+            if v in P:
+                c = list(P(v)); assert sum((a*g for a, g in zip(c, S)), P.zero()) == v and all(0 <= a < m for a, m in zip(c, d))
+        if P.order() <= 150:
+            E = P.list(); assert len(set(E)) == P.order() == len(E) and [list(e) for e in E] == sorted(list(e) for e in E)
+            if P is H:
+                T = {C.zero()}; todo = [C.zero()]
+                for t in todo:
+                    for g in G:
+                        if t+g not in T: T.add(t+g); todo.append(t+g)
+                assert T == set(E) and all((e in H) == (e in T) for e in C.list()[:200] if C.order() < 5000); count += 1
+print(count > 100)
+`), ["True"]);
+});

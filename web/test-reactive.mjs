@@ -16,6 +16,8 @@ const base = (process.env.SB_URL ?? "http://127.0.0.1:8765/") + "?reactive";
 let port = Number(process.env.CDP_PORT) || 0; // (CDP_PORT: several agents' runs do not collide)
 const profile = mkdtempSync(join(tmpdir(), "sb-reactive-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (what `p` gives, or "hung" after `ms`: its clock stopped once it's there, or this process would wait it out at its end)
+const within = (p, ms) => { let t; return Promise.race([p, new Promise((r) => (t = setTimeout(() => r("hung"), ms)))]).finally(() => clearTimeout(t)); };
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, "--window-size=1000,700", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
 if (!port) port = await devtoolsPort(profile);
 let targets;
@@ -27,7 +29,7 @@ let n = 0; const waiting = new Map();
 ws.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
-const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(100); } throw new Error("timeout: " + expr); };
+const until = async (expr, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(15); } throw new Error("timeout: " + expr); };
 const ready = "window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready";
 const out = (i) => ev(`sagebrush.notebook.cells()[${i}].out.textContent.trim()`);
 const has = (i, cls) => ev(`sagebrush.notebook.cells()[${i}].el.classList.contains(${JSON.stringify(cls)})`);
@@ -50,7 +52,6 @@ const fileNew = async () => {
   const k = await ev("sagebrush.kernel.uid");
   await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
   await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 15000);
-  await sleep(300);
   await allowFiles(send, ev); // (some cells write files the others read: the person allows it, as a person does)
 };
 // (the person's next Run after allowing, which applies the widening: a new interpreter (confinement phase 2); for a case
@@ -2116,18 +2117,18 @@ try {
   // (and the scheduler busy then too: a Run issued while it wrongly reports idle would skip the queue; Codex on #13772)
   await until(`sagebrush.notebook.cells()[0].el.classList.contains("running")`, 10000).catch(() => {});
   const busy = await ev(`sagebrush.notebook.cells()[0].el.classList.contains("running") && !!sagebrush.notebook.reactive?.busy`);
-  const syn = await Promise.race([run(1), sleep(30000).then(() => "hung")]);
+  const syn = await within(run(1), 30000);
   const said = (i, re) => until(`${re}.test(sagebrush.notebook.cells()[${i}].out.textContent) && !sagebrush.notebook.cells()[${i}].el.classList.contains("queued")`, 30000).catch(() => false);
   ok(busy && syn !== "hung" && (await said(1, /SyntaxError/)) && (await has(1, "error")),
     `a syntax error run while another cell runs (and the scheduler is busy) shows its error, not a queued mark (busy ${busy}; ${JSON.stringify(await out(1))}; ${JSON.stringify(syn)})`);
   // (Magma: switched to and run at once, a syntax error; then R, switched to and run at once)
   await ev("sagebrush.notebook.setMode('magma'); true");
   await set(["x := ;", null]);
-  const mag = await Promise.race([run(0), sleep(60000).then(() => "hung")]);
+  const mag = await within(run(0), 60000);
   ok(mag !== "hung" && (await said(0, /bad syntax/)), `Magma, run right after the switch: its syntax error is shown (${JSON.stringify((await out(0)).slice(0, 80))})`);
   await ev("sagebrush.notebook.setMode('r'); true");
   await set(["1L + 2L", null]);
-  const rr = await Promise.race([run(0), sleep(60000).then(() => "hung")]);
+  const rr = await within(run(0), 60000);
   ok(rr !== "hung" && (await said(0, /^\[1\] 3\s*$/)), `R, run right after the switch from Magma: it runs as R (${JSON.stringify(await out(0))})`);
 
   // The same R pages with R's names analysis OFF (?rnames=0: every R cell opaque, #12615's rule), as #12615 tested them

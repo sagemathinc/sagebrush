@@ -8,6 +8,8 @@ Every line of test_abelian_groups.out is Sage 10.10's output and Sagebrush's. Th
 |---|---|---|---|
 | `AbelianGroup([2,3]).is_isomorphic(CyclicPermutationGroup(6))` | False | True | Z/2 x Z/3 is Z/6 by the Chinese remainder theorem. Sage compares only two AbelianGroups. |
 | `"a" in AbelianGroup([4,6],names="ab")` | IndexError | False | A string is not an element of the group. Sage returns False for `"ab"`. |
+| `AbelianGroup([4])([3.0])` | f^-1 | f^3 | The same element: f has order 4. |
+| `AbelianGroup([4])([SR(3)])`, `AbelianGroup([4])([QQbar(3)])` | TypeError | f^3 | Both numbers are the integer 3. |
 
 ## Not here
 
