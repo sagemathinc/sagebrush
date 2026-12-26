@@ -966,7 +966,8 @@ class Session:
         # (one that comes from an evaluation inside this one had its call, or none, found there)
         fresh = err.scipen is None
         err.contextualized = True
-        err.scipen = self.options["scipen"]
+        if fresh:
+            err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
         if fresh and err.call is None and self.frame is not None:

@@ -410,6 +410,18 @@ const NESTED: [string, string][] = [
   ["f <- function() opens(money(1), stop(\"no\")); f()", "Error in opens.money(money(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.money\n"],
   ["f <- function() hands(money(1), stop(\"no\")); f()", "Error in opens.money(u, v) : no\nCalls: f -> hands -> opens -> opens.money\n"],
   ["f <- function() opens(both(1), stop(\"no\")); f()", "Error in opens.both(both(1), stop(\"no\")) : no\nCalls: f -> opens -> opens.both\n"],
+  // (options(scipen) is that of the moment the error was raised, handed on by what calls a function with "..."; the
+  // spelling of a call, a name that needs backticks and a range that isn't one near its end; a variable asked for by name)
+  ["options(scipen = 100); ifelse(TRUE, 1, 2, 1e10)", "Error in ifelse(TRUE, 1, 2, 10000000000) : unused argument (10000000000)\n"],
+  ["options(scipen = 100); tryCatch(aggregate(x ~ g, data.frame(x = 1:4, g = c(1, 1, 2, 2)), rev, 1e10), error = function(e) conditionMessage(e))", "[1] \"unused argument (10000000000)\"\n"],
+  ["options(scipen = 100); outer(1:2, 1:2, 'nlevels', 1e10)", "Error in FUN(X, Y, ...) : unused arguments (Y, 10000000000)\nCalls: outer\n"],
+  ["options(scipen = 100); f <- function(x) x; f(1, g(1e10, 2))", "Error in f(1, g(10000000000, 2)) : unused argument (g(10000000000, 2))\n"],
+  ["f <- function(x) x; f(1, `a b` = 2)", "Error in f(1, `a b` = 2) : unused argument (`a b` = 2)\n"],
+  ["f <- function(x) x; f(1, c(1, 2.5, 3, 4, 5, 6))", "Error in f(1, c(1, 2.5, 3, 4, 5, 6)) : \n  unused argument (c(1, 2.5, 3, 4, 5, 6))\n"],
+  ["f <- function(x) x; f(1, `a b`)", "Error in f(1, `a b`) : unused argument (`a b`)\n"],
+  ["h <- function(z) asked(z); h(mget(\"nope\"))", "Error: value for ‘nope’ not found\n"],
+  ["o <- function(x) { options(scipen = 20); on.exit(options(scipen = 0)); stop('in o') }; asked(o(100000))", "Error in o(100000) : in o\nCalls: asked -> o\n"],
+  ["f <- function(x) x; x <- 1:5000; x[4999] <- 7L; tryCatch(do.call(f, list(1, x)), error = function(e) substr(conditionMessage(e), 1, 40))", "[1] \"unused argument (c(1, 2, 3, 4, 5, 6, 7, \"\n"],
 ];
 // a method that takes its arguments unevaluated gets what the caller wrote (Rill's own functions evaluate it first), as
 // substitute() shows it in R; opens() is a generic that doesn't evaluate it
