@@ -50,7 +50,7 @@ const tab = async (name = "") => {
   // (its questions say which tab asks)
   await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch; window.fetch = (u, o) => f(u, String(u).startsWith("/api/share/me") ? { ...o, headers: { ...o?.headers, "x-tab": ${JSON.stringify(name)} } } : o); }` });
   B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asks.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: true }); } });
-  P.go = (q = "") => P.load(() => P.send("Page.navigate", { url: `${origin}/agents/?ui=next&speed=20${q}` }));
+  P.go = (q = "") => P.load(() => P.open(`${origin}/agents/?ui=next&speed=20${q}`));
   // (looked at again: the page asks the site, not more than once in five seconds)
   P.look = async () => { await sleep(5100); await P.send("Page.bringToFront"); await P.ev(`(window.dispatchEvent(new Event("focus")), true)`); };
   P.type = async (t) => {
