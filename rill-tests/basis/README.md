@@ -1,6 +1,8 @@
-# Where the statistics functions come from
+# Where the statistics functions and dates come from
 
 `median()`, `quantile()`, `IQR()`, `mad()`, `var()`, `sd()`, `cov()` and `cor()` in `lib/_rill` (`median.py`, `quantiles.py`, `mad.py`, `spread.py`) are written from R's public help pages, named publications, recorded results, what R 4.5.3 answered as a black box, and written derivations. `sd()`, `cov()` and `cor()` are in `var/`, `IQR()` in `quantile/`.
+
+Dates and time differences (`dates/`: `as.Date()`, `format()`, `difftime()`, `seq()`, `cut()`, their operators and summaries) are written in the same way. Their code is in `lib/_rill/parts/dates/`, their tests in `test/rill-parts/dates/`.
 
 The authors are AI models. They may have seen R's own code in training, and say so in `START.md`, without saying what they remember. So each function was written under this test:
 

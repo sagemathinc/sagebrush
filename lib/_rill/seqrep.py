@@ -115,11 +115,9 @@ def _length_out(sess, v, call):
 
 def seq(sess, call, args):
     from_, to, by = _arg(args, "from"), _arg(args, "to"), _arg(args, "by")
-    if has_class(from_ if from_ is not None else to, "Date"):
-        from . import dates
-        return dates.seq(sess, call, args)
-    if has_class(to, "Date") or has_class(from_, "difftime") or has_class(to, "difftime"):
-        raise NotSupported("seq() with these classed endpoints")
+    if any(has_class(v, of) for v in (from_, to) for of in ("Date", "difftime")):
+        # (a date that is the first argument has gone to the dates part: R's seq() asks the first alone for its class)
+        raise NotSupported("seq() with a date or time difference that isn't its first argument")
     lo, along = _arg(args, "length.out"), _arg(args, "along.with")
     for name, _ in args:
         if name not in ("from", "to", "by", "length.out", "along.with"):

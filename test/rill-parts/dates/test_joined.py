@@ -1,0 +1,78 @@
+"""The join of the dates part: the order in which arguments are evaluated, the arguments that aren't evaluated at all,
+what the join decided (rill-tests/basis/dates/BASIS.md, J1 to J5), and the part's names (test/rill-part-dates.test.ts)."""
+import json
+import os
+
+import tools
+from _rill.parts import FUNCTIONS, METHODS
+from _rill.parts.dates import joined, rdates
+from tools import NotSupported
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+count, failed = 0, []
+
+
+def ok(what, got, want):
+    global count
+    count += 1
+    if got != want:
+        failed.append((what, got, want))
+
+
+def shows(src):
+    try:
+        return tools.run_program(src)
+    except NotSupported as e:
+        return "REFUSED " + str(e)
+
+
+# J2: programs whose arguments say their names, and the names in the order R 4.5.3 evaluated them
+SAY = """p <- function(w, v) { cat(w, ""); v }
+d <- as.Date("2024-03-15"); e <- as.Date("2024-01-31"); s <- as.difftime(90, units = "mins")
+"""
+with open(os.path.join(HERE, "orders.json")) as f:
+    orders = json.load(f)
+for call, words in orders:
+    ok(call, shows(SAY + "r <- " + call).split("\n")[0].split(), words.split())
+# (the methods that can be called by their full name: the order of the generic's calls, whose first argument R's generic asks for)
+for call, words in (
+        ('seq.Date(from = p("from", d), by = p("by", "month"), length.out = p("length.out", 3))', "from length.out by"),
+        ('seq.Date(from = p("from", e), to = p("to", d), by = p("by", "month"))', "from by to"),
+        ('seq.Date(from = p("from", e), to = p("to", d), length.out = p("length.out", 3))', "from length.out to"),
+        ('seq.Date(from = p("from", e), by = p("by", "week"), along.with = p("along.with", 1:3))', "from along.with by"),
+        ('seq.Date(to = p("to", d), by = p("by", "week"), length.out = p("length.out", 3))', "to length.out by"),
+        ('cut.Date(breaks = p("breaks", "month"), x = p("x", c(d, e)))', "x breaks"),
+        ('cut.Date(right = p("right", FALSE), start.on.monday = p("start.on.monday", FALSE), labels = p("labels", FALSE), breaks = p("breaks", "week"), x = p("x", c(d, e)))',
+         "x breaks start.on.monday labels right")):
+    ok(call, shows(SAY + "r <- " + call).strip(), words)
+
+# J1: today's date is asked for only where a part of the date is missing, and is refused then
+for src, want in (('as.Date("2024 60", "%Y %j")', '[1] "2024-02-29"'), ('as.difftime("1:30:00")', "Time difference of 1.5 hours"), ('as.Date(NA_character_, "%d")', "[1] NA"),
+                  ('as.Date("x", "%d")', "[1] NA"), ('as.Date("2024-05", "%Y-%m")', "[1] NA")):
+    ok(src, shows(src), want)
+for src in ('as.Date("12", "%d")', 'as.Date("2024", "%Y")', 'as.Date("05-12", "%m-%d")', "Sys.Date()"):
+    ok(src, "clock is nondeterministic" in shows(src), True)
+
+# R's seq() asks the first argument alone for its class (R 4.5.3 gives errors or bare numbers for these)
+for src in ('seq("week", from = d, to = d + 9)', "seq(3, from = d, length.out = 2)", 'seq(length.out = 2, from = d, by = "day")', "seq(0, d, length.out = 3)"):
+    got = shows(SAY + src)
+    ok(src, got.startswith(("REFUSED", "Error")), True)
+ok("the end first", shows(SAY + 'seq(to = d, by = "day", length.out = 2)'), '[1] "2024-03-14" "2024-03-15"')
+
+# J4: default labels of n intervals, where each begins with a date of x, in their order
+D = 'd <- as.Date("2024-01-01"); '
+ok("labels", shows(D + "levels(cut(d + 0:8, 4))"), '[1] "2024-01-01" "2024-01-03" "2024-01-05" "2024-01-07"')
+for x in ("d + 0:9, 4", "d + c(8, 0, 2, 4, 6), 4", "d + c(0, 9), 3"):
+    ok(x, shows(D + "cut(%s)" % x).startswith("REFUSED"), True)
+    ok(x + ", labels", shows(D + "length(cut(%s, labels = FALSE))" % x)[:3], "[1]")
+
+# joined.py and the part's table have the same names, and each is found
+ok("names", set(joined.JOINED), set(rdates.FUNCTIONS))
+for name in joined.JOINED:
+    ok(name, name in FUNCTIONS or name in METHODS, True)
+# the days a text stands for, for the part that assigns
+ok("helper", joined.helper("text_to_date")(["2024-02-29", None, "2024-02-30"]), [19782.0, None, None])
+
+for what in failed[:12]:
+    print("FAILED", str(what)[:400])
+print("the join: %d of %d pass" % (count - len(failed), count))

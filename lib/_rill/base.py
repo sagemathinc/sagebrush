@@ -1082,14 +1082,9 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)
-    if has_class(v, "Date") or has_class(v, "difftime") or isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
-        limit = sess.options["max.print"] if max_print is None else max_print
-        # (R 4.5.3 prints the first max.print and a line counting the rest: Dates and matrices beyond max.print, a
-        # vector of differences or Julian days beyond one more, as numbers are)
-        if len(v.data) > limit + (0 if has_class(v, "Date") or "dim" in v.attrs else 1):
-            raise NotSupported("printing dates or time differences longer than max.print")
-        from . import dates
-        dates.print_value(v, sess.write_out, opts, quote)
+    if isinstance(v, RVector) and v.attrs and "origin" in v.attrs:
+        from .dates import print_with_origin
+        print_with_origin(sess, v, digits, width, max_print, gap, quote)
         return
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
@@ -1712,14 +1707,6 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
-as_date_ = _lazy("dates", "as.Date")
-format_date_ = _lazy("dates", "format.Date")
-strftime_ = _lazy("dates", "strftime")
-weekdays_ = _lazy("dates", "weekdays")
-months_ = _lazy("dates", "months")
-julian_ = _lazy("dates", "julian")
-difftime_ = _lazy("dates", "difftime")
-units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
@@ -1871,14 +1858,6 @@ FORMALS = {
     "complex": Closure("length.out", "real", "imaginary", "modulus", "argument"),
     "is.vector": Closure("x", "mode", required=("x",)),
     "typeof": Closure("x", required=("x",)),
-    "as.Date": Closure("x", "format", "tryFormats", "optional", DOTS, "origin", required=("x",)),
-    "format.Date": Closure("x", "format", DOTS, required=("x",)),
-    "strftime": Closure("x", "format", "tz", required=("x",)),
-    "weekdays": Closure("x", "abbreviate", required=("x",)),
-    "months": Closure("x", "abbreviate", required=("x",)),
-    "julian": Closure("x", "origin", DOTS, required=("x",)),
-    "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
-    "units": Closure("x", required=("x",)),
     "Sys.Date": Closure(),
     "Sys.getenv": Closure("x", "unset", "names"),
     "Sys.setenv": Closure(DOTS),
@@ -2320,14 +2299,6 @@ BUILTINS["formatC"] = formatC
 BUILTINS["format.pval"] = format_pval_
 BUILTINS["printCoefmat"] = print_coefmat_
 # A3 calendar values (dates.py, rill-more)
-BUILTINS["as.Date"] = as_date_
-BUILTINS["format.Date"] = format_date_
-BUILTINS["strftime"] = strftime_
-BUILTINS["weekdays"] = weekdays_
-BUILTINS["months"] = months_
-BUILTINS["julian"] = julian_
-BUILTINS["difftime"] = difftime_
-BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (the session's functions, sysenv.py: X3-R)
 BUILTINS["Sys.getenv"] = sysenv_Sys_getenv

@@ -50,9 +50,14 @@ def apply_method(sess, name, e, args):
 
 
 def _dispatched(sess, name, args):
-    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first."""
+    """The argument R's generic `name` dispatches on: the one its first formal matched, else the first; where the first
+    formal is `...` (max(), range()), the first that matched none of the others (na.rm = TRUE before a Date, R 4.5.3)."""
     formals = getattr(sess.formals.get(name), "formals", None) if args else None
     first = formals[0] if formals else None
+    if name == "seq":
+        return args[0][1] if args else None         # (the first as written, whatever its name: R 4.5.3)
+    if first == "...":
+        return next((v for n, v in args if n not in formals), args[0][1])
     return next((v for n, v in args if n == first and n is not None), args[0][1] if args else None)
 
 
@@ -95,12 +100,17 @@ def print_method(sess, value):
     return True
 
 
+def _one_part(f, g):
+    """Whether two methods are one part's (a Date's and a time difference's): it knows what the pair means."""
+    return getattr(f, "joined", False) and getattr(g, "joined", False) and f.part == g.part
+
+
 def ops_method(sess, op, e1, e2, call):
     """The Ops group method for `e1 op e2` (or `op e1`): R's rule, the left operand's method or the right's; when
     both have one and they differ, R warns "Incompatible methods" and uses the internal operator (None)."""
     m1 = method_for(sess, op, e1) or method_for(sess, "Ops", e1)
     m2 = (method_for(sess, op, e2) or method_for(sess, "Ops", e2)) if e2 is not None else None
-    if m1 is not None and m2 is not None and m1 is not m2:
+    if m1 is not None and m2 is not None and m1 is not m2 and not _one_part(m1, m2):
         from .eval import NotSupported
         raise NotSupported("an operator on two values whose classes have different methods")
     return m1 or m2
