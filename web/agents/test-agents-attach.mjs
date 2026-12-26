@@ -148,9 +148,13 @@ try {
   await pair(Q, A, site, "page");
   await sleep(500);
   ok((await hint(Q)) === "Paste or drop an image to attach it. Claude can see images.", "T8: an agent whose hello says workspace.image: the help line says it can see images", await hint(Q));
-  const q = await fresh(Q);
+  await fresh(Q);
+  // (the page everybody has now: its new chat isn't in the kept list yet, and its box writes a picture as Markdown)
+  const drafted = async () => [...(await Q.ev(`localStorage.getItem('sagebrush-agents-drafts-v1') ?? ''`)).matchAll(/\/Attachments\/[\w/-]+\.png/g)].map((m) => m[0]);
+  const old8 = await drafted();
   await paste(Q);
-  const p8 = pathIn(await lines(Q, q, 1));
+  let p8 = null;
+  for (let i = 0; i < 200 && !p8; i++) { p8 = (await drafted()).find((x) => !old8.includes(x)) ?? null; if (!p8) await sleep(50); }
   const r8 = p8 ? await A.call("workspace.read", { path: p8 }) : null;
   ok(r8?.result && Object.keys(r8.result).sort().join() === "entry,image,rev" && JSON.stringify([...Buffer.from(r8.result.image.base64, "base64")]) === JSON.stringify(PNG), "T8: …and its workspace.read of the pasted path gets the image ({entry, rev, image}) with the pasted bytes", r8 && { keys: Object.keys(r8.result ?? r8.error ?? {}), err: r8.error?.data });
 
