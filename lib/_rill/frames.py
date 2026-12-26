@@ -279,7 +279,7 @@ def _cells(col, opts):
         if "units" in col.attrs:
             numbers = fmt.format_elements(taken(col), False, opts)
             return ["%s %s" % (s, col.attrs["units"].data[0]) for s in numbers]
-        return ["<NA>" if s is None else s for s in dates.as_character(col).data]
+        return ["<NA>" if s is None else s for s in dates.date_texts(col)]
     return fmt.format_elements(col, False, opts)
 
 

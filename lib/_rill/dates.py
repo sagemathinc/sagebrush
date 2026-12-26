@@ -107,6 +107,12 @@ def format_date(sess, call, args):
     return METHODS["format.Date"](sess, call, args)
 
 
+def date_texts(x):
+    """The texts of format() of a Date, None where it is missing or too large for a calendar."""
+    from .parts.dates.rdates import ISO, format_days
+    return format_days(x.data, [ISO])
+
+
 def as_date(sess, call, args):
     from .parts import FUNCTIONS
     return FUNCTIONS["as.Date"](sess, call, args)
@@ -121,23 +127,6 @@ def text_of(v):
 
 def as_character(x):
     return RVector("character", text_of(x))
-
-
-class _Day:
-    """A place in the year."""
-    __slots__ = ("month", "day")
-
-    def __init__(self, month, day):
-        self.month, self.day = month, day
-
-
-def _parts(days):
-    """(a day's month and day, its year)."""
-    import math
-
-    from .parts.dates import daycount
-    year, month, day, _ = daycount.civil(math.floor(days))
-    return _Day(month, day), year
 
 
 def print_with_origin(sess, v, digits, width, max_print, gap, quote):
