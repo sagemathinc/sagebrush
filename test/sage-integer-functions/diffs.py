@@ -89,7 +89,6 @@ DIFFS = {
     ('factorial', 'A', 'float 2.5', 'factorial(v)'): ('D6', '3.3233509704478426 | float'),
     ('factorial', 'A', 'float -2.5', 'factorial(v)'): ('D6', '2.363271801207355 | float'),
     ('factorial', 'A', 'RDF 2.5', 'factorial(v)'): ('D6', '3.3233509704478426 | Real Double Field'),
-    ('factorial', 'A', 'AA sqrt2', 'factorial(v)'): ('N8 not available', 'ERR NotImplementedError : 1.414213562373095?, an algebraic number that is not rational or a Gaussian rational, has no symbolic form in sagebrush yet'),
     ('factorial', 'A', 'float -inf', 'factorial(v)'): ('D5', 'ERR ValueError : factorial has no value at -infinity'),
     ('factorial gmp', 'A', 'SR (1+sqrt2)^2-2sqrt2', "factorial(v, algorithm='gmp')"): ('N2 exact constant recognised as 3', '6 | Integer Ring'),
     ('factorial gmp', 'A', 'Zp(5)(12)', "factorial(v, algorithm='gmp')"): ('D3', 'ERR TypeError : a p-adic number is not exactly an integer'),

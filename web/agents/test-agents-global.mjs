@@ -177,8 +177,11 @@ try {
     const there = H1.board.list(S, ["done"]).length;
     await soon(() => H2.board.list(S, ["done"]).length === there - 1);
     await mouse("#side-board"); await seen(`!!document.querySelector("#board-page .b-chips")`);
-    await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
-    await mouse(`${B}[data-t=done]`);
+    // (the list is drawn anew as more of them come: pressed again where a press found another button's place, or none)
+    for (let i = 0; i < 10 && !(await seen(`/^Done/.test(document.querySelector("#board-page .b-chips [aria-pressed=true]")?.textContent ?? "")`, 500)); i++) {
+      await ev(`([...document.querySelectorAll("#board-page .b-chips button")].find((b) => /^Done/.test(b.textContent)).setAttribute("data-t", "done"), true)`);
+      await mouse(`${B}[data-t=done]`);
+    }
     ok("G-older", there === 61 && await seen(`/The old wasp nest/.test(document.querySelector("#board-page").innerText) && /Chore \\d+/.test(document.querySelector("#board-page").innerText)`, 10000), "a host's own done thread older than sixty the page lists itself: shown", [there, (await bt()).slice(0, 300)]);
     ok("G-cleared", await seen(`/Threads for every host are cleared from here 14 days after they end/.test(document.querySelector("#board-page").innerText)`), "where the ended ones are listed it says when they go", (await bt()).slice(-300));
     await mouse(`${B}.b-more`);
@@ -305,18 +308,19 @@ try {
     if (back === "acct-1") ok("G-ranout", said && !/Releases need|Keep them/.test(shown) && before > 0 && (await count()) === before && onHost() === had1, "a sign-in that ran out, and a first host paired: the note is kept, how much there is said and not a word of it, and the host has none", [shown, before, await count(), had1, onHost()]);
     await mouse(`${Q}.sb-yes`); await ev(`(document.querySelector("#side-memory").click(), true)`); await seen(`!!document.querySelector("${Q.trim()}[open]")`);
     if (back === "acct-1") ok("G-ranout-shut", !/Releases need[^\n]*\n(?!lite)/.test(await text("dialog.win .win-body")) && (await count()) === before, "…nor in Memory, opened by whoever is there: only what the host itself has", await text(D));
-    // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not that
-    //  it's they who are here)
     if (back === "acct-1") {
-      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await openMem();
-      const shut = await seen(`/Only this browser has them: 1 note/.test(document.querySelector("${Q.trim()}[open]")?.innerText ?? "")`); await mouse(`${Q}.sb-yes`); await sleep(500);
-      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1" && !/Releases need[^\n]*\n(?!lite)/.test(await text("dialog.win .win-body")), "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await text(D)]);
+      await mouse(`${Q}.sb-yes`); await sleep(500);
       // (the host's own window onto a note for every host: nothing there says that it can be changed on that host)
       // (the newest, as the list begins with it)
       const all = H1.memory.all().filter((n) => n.scope === "global" && !n.archived && !n.superseded_by).sort((a, b) => b.updated - a.updated)[0], at = `${H1.transport.keys.id}/${all.id}`, has = (k) => ev(`!!document.querySelector(${JSON.stringify(key(`${k} ${at}`))})`);
       await mouse(key(`note ${at}`)); await until(`!!document.querySelector("dialog.win .mem-more")`); const more = await text("dialog.win .mem-more"), there = [await has("edit"), await has("pinned"), await has("archived")];
       await mouse(key(`archived ${at}`));
       ok("G-page-only", /Change it under Every host/.test(more) && there.join() === "false,false,true" && await seen(`/in Memory on the page, under Every host, not on one host/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && !H1.memory.get(all.id).archived, "a note for every host, listed under one as this browser has none: it isn't changed there, and that is said", [more, there, await text(D)]);
+      // (signed in as before, on a page that doesn't open them, and run out once more: whose they are is known here, but not
+      //  that it's they who are here. So Memory is shut, and nobody is asked)
+      await ev(`(localStorage.setItem("sb-hosts-owner", "acct-1"), true)`); await load(); await ev(`(document.querySelector("#side-memory").click(), true)`); await sleep(2000);
+      const shut = await ev(`document.querySelector("#side-memory").hidden && !document.querySelector("dialog.win") && !document.querySelector("${Q.trim()}")`);
+      ok("G-ranout-twice", shut && (await count()) === before && onHost() === had1 && (await ev(`localStorage.getItem("sb-global-whose")`)) === "of:acct-1", "…signed in as before and run out again before they were opened: still shut", [shut, await count(), before, onHost(), had1, await ev(`document.body.innerText.slice(0, 600)`)]);
     }
     await signIn(back); await load();
     if (back === "acct-1") {

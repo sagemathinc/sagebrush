@@ -69,9 +69,14 @@ try {
     else if (m.method === "Page.javascriptDialogOpening") { if (m.params.type === "beforeunload") leaveAsked++; cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } })); }
   };
   const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); });
-  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  // (an exception's own words, which stand after much else in what the browser gives)
+  const thrown = (x) => (x.exception?.description ?? JSON.stringify(x)).slice(0, 300);
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(thrown(r.exceptionDetails)); return r.result?.value; };
   // (an error of the expression's own may be a page on its way; if it lasts, it's what is said)
-  const until = async (expr, ms = 20000) => { const t = Date.now(); let bad = null; while (Date.now() - t < ms) { if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; return notYet(e); })) return true; await sleep(50); } throw new Error(`timeout: ${expr}${bad ? `: ${bad.message}` : ""}`); };
+  // (what went wrong as an expression was evaluated is said when its time is up: at the last look, or at an earlier one)
+  const noting = (bad) => [(v) => { bad.now = false; return v; }, (e) => { bad.now = true; bad.why = e.message; return notYet(e); }];
+  const badly = (bad) => (bad.why === undefined ? "" : `: ${bad.now ? "" : "earlier: "}${bad.why}`);
+  const until = async (expr, ms = 20000) => { const t = Date.now(); const bad = {}; while (Date.now() - t < ms) { if (await ev(expr).then(...noting(bad))) return true; await sleep(50); } throw new Error(`timeout: ${expr}${badly(bad)}`); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch (e) { return notYet(e); } };
   await send("Runtime.enable");
   await send("Page.enable"); await plainBox(send);
@@ -131,6 +136,14 @@ try {
   //  the file before the host's change)
   const savedWord = `document.querySelector('#artifacts .saved')?.textContent ?? ""`;
   ok("HF-saved-said", await seen(`/^Saved/.test(${savedWord})`, 10000), "…and the page says so", await ev(savedWord));
+  // ---- the host's port learned, or another one: the page only notes it, and what's open stays
+  const FIELD = `document.querySelector('#artifacts textarea.lf-edit')`;
+  const newPort = (by) => ev(`(() => { const l = JSON.parse(localStorage.getItem("sb-hosts-v1")); for (const r of l) r.port += ${by}; localStorage.setItem("sb-hosts-v1", JSON.stringify(l)); window.dispatchEvent(new Event("sb-hosts-changed")); return true; })()`);
+  await ev(`(${FIELD}.stays = ${row("proj/")}.stays = true)`);
+  await newPort(1); await sleep(700);
+  const stays = await ev(`[${FIELD}?.stays === true, ${row("proj/")}?.stays === true, document.activeElement === ${FIELD}]`);
+  await newPort(-1); await sleep(300);
+  ok("HF-port", stays.every(Boolean), "another port of the host's own in its record: the open file's field, with its undo and the keyboard, and the tree stay as they are", stays);
   await send("Input.insertText", { text: " again" });
   writeFileSync(file, "# Notes\n\ntheirs");
   ok("HF-conflict-bar", await seen(`/changed elsewhere/.test(document.querySelector('.pane-bar:not([hidden])')?.textContent ?? "")`, 10000), "a change made on the host while the person's text isn't saved: the bar asks");
@@ -261,8 +274,8 @@ try {
       let k = 0;
       w.onmessage = (e) => { const m = JSON.parse(e.data); wait.get(m.id)?.(m.result ?? { refused: m.error }); if (m.method === "Page.downloadWillBegin") downloads.push(m.params.suggestedFilename); if (m.method === "Page.javascriptDialogOpening") w.send(JSON.stringify({ id: ++k, method: "Page.handleJavaScriptDialog", params: { accept: true } })); if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text); };
       const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++k; wait.set(id, r); w.send(JSON.stringify({ id, method, params })); return () => wait.delete(id); });
-      const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }), bad = r?.exceptionDetails ?? r?.refused; if (bad) throw new Error(`in another tab: ${JSON.stringify(bad).slice(0, 300)}`); return r?.result?.value; };
-      const until = async (expr, ms = 15000) => { let bad = null; for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).then((v) => { bad = null; return v; }, (e) => { bad = e; return notYet(e); })) return true; throw new Error(`timeout in another tab: ${expr}${bad ? `: ${bad.message}` : ""}`); };
+      const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }), bad = r?.exceptionDetails ?? r?.refused; if (bad) throw new Error(`in another tab: ${thrown(bad)}`); return r?.result?.value; };
+      const until = async (expr, ms = 15000) => { const bad = {}; for (const t = Date.now(); Date.now() - t < ms; await sleep(50)) if (await ev(expr).then(...noting(bad))) return true; throw new Error(`timeout in another tab: ${expr}${badly(bad)}`); };
       const press = (sel) => until(pressing(sel));
       // (ended for good: a slow computer may take seconds over a crash, in which the tab still counts as open)
       const die = async () => {

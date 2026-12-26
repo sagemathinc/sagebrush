@@ -143,7 +143,7 @@ processes go. A later `continue-on-error` step that relied on such a background 
 
 `build-all.sh` first isn't needed: each job builds what it needs, as in CI. The jobs, in the order they run, with
 their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.yml` now also has the Linux jobs
-`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-hosts`, `web-artifacts`, `mpmath-suite`,
+`sprig`, `web-export`, `web-lookalike`, `web-sync-ops`, `web-runner-sync`, `web-hosts`, `web-artifacts`, `web-artifacts-hosts`, `mpmath-suite`,
 `engine-clippy`, `examples` and `examples-census`, which this table doesn't list yet):
 
 | job | what it runs | time |
@@ -159,11 +159,11 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `interrupt-matrix` | Stop and Ctrl-C across hosts and modes (CI's set) | 6.5 min |
 | `web-browser` (board, notebook, latex) | the notebook's and the boards' browser suites | 40.6 min |
 | `conformance` (Node, Deno, Bun) | the catalog's examples and coverage | 1.5 min |
-| `modes` (4 groups) | the Sage, Magma and MATLAB, numeric and other modes | 7.3 min |
+| `modes` (Sage in two halves; the other groups) | the Sage, Magma and MATLAB, numeric and other modes | 7.3 min |
 | `engine-rust` | `cargo test` over the engine's workspace | 5.6 min |
 | `engine-unsafe-sweep` | the unsafe boundary's compiler sweep | 0.4 min |
 | `engine-wasm` | a fresh WebAssembly engine, built and smoke-tested | 1.3 min |
-| `engine-modes` (sage; magma, matlab) | Sage, calculus, Magma and MATLAB on it | 4.2 min |
+| `engine-modes` (Sage in two halves; Magma, MATLAB) | Sage, calculus, Magma and MATLAB on it | 4.2 min |
 | `engine-cpython` | the CPython extension, audit regressions, MCP and Sage | 4.3 min (warm; below) |
 
 The engine jobs run last: `engine-wasm` builds a fresh engine, and `node-tests`, `language-node` and the `engine-*`

@@ -1,0 +1,14 @@
+[package]
+name = "linkage-check"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND Python-2.0"
+description = "Independent check of hierarchical clustering results from the definitions"
+
+# the library uses the standard library only; the tests run the pack
+
+[dev-dependencies]
+linkage = { path = "../algo-linkage" }
+
+[lints]
+workspace = true
