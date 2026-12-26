@@ -389,7 +389,16 @@ export const latexLimit = (base) => Math.floor(base / 100);
 export const isLatexChunk = (bundle) => bundle.startsWith("latex/") && !LATEX_BUNDLES.includes(bundle);
 export const LATEX_CHUNK_FLOOR = { raw: 1024, gzip: 400 };
 export const latexChunkLimit = (bundle, base) => Math.max(Math.floor(base / 50), bundle.endsWith(".gzip") ? LATEX_CHUNK_FLOOR.gzip : LATEX_CHUNK_FLOOR.raw);
-export const limitOf = (bundle, base) => (CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : isLatexChunk(bundle) ? latexChunkLimit(bundle, base) : growthLimit(base));
+// The algorithm packs' WebAssembly (engine/algos-<area>): an area's module is fetched at the first call into it, so what
+// counts is its whole size, at most 1,000,000 B, and one change may take it there. The command-line program's file of all
+// the modules grows with each group of packs: by at most 1,500,000 B in a change, and to 8,000,000 B in all. A new row of
+// either is held to its limit too, from a base of zero (evaluate). A pack's Python files keep the backstop above.
+export const isPackModule = (bundle) => /^engine\/lib\/algos\/[^/]+\.wasm$/.test(bundle);
+export const PACKS_FILE = "cli/sagebrush-algos.bin";
+export const PACK_MODULE_CAP = 1_000_000, PACKS_FILE_GROWTH = 1_500_000, PACKS_FILE_CAP = 8_000_000; // decimal, not MiB
+const isPacks = (bundle) => bundle === PACKS_FILE || isPackModule(bundle);
+export const packsLimit = (bundle, base) => Math.max(0, bundle === PACKS_FILE ? Math.min(PACKS_FILE_GROWTH, PACKS_FILE_CAP - base) : PACK_MODULE_CAP - base);
+export const limitOf = (bundle, base) => (isPacks(bundle) ? packsLimit(bundle, base) : CONTENT_BUNDLES.includes(bundle) ? CONTENT_ALLOWANCE : LATEX_BUNDLES.includes(bundle) ? latexLimit(base) : isLatexChunk(bundle) ? latexChunkLimit(bundle, base) : growthLimit(base));
 const fmt = (n) => n > 0 ? "+" + n : String(n);
 
 // side: a change into a track that merges master in (testedTransition's side) is also compared with that master
@@ -435,14 +444,15 @@ export function evaluate({ mode = "transition", merge, base, side }) {
       const delta = after - before, limit = limitOf(bundle, before);
       const note = !Object.hasOwn(N.sizes, bundle) ? "new" : !Object.hasOwn(M.sizes, bundle) ? "removed" : "";
       rows.push({ bundle, base: before, merge: after, delta, limit, note });
-      if (Object.hasOwn(N.sizes, bundle) && delta > limit && side && Object.hasOwn(S.sizes, bundle)) {
+      const gated = Object.hasOwn(N.sizes, bundle) || isPacks(bundle);
+      if (gated && delta > limit && side && Object.hasOwn(S.sizes, bundle)) {
         const sideDelta = after - S.sizes[bundle];
         if (sideDelta <= limitOf(bundle, S.sizes[bundle])) {
           notes.push(bundle + ": " + fmt(delta) + " over the track's base, but " + fmt(sideDelta) + " against master " + side.commit.slice(0, 12) + ": master's own growth, which passed this gate on master");
           continue;
         }
       }
-      if (Object.hasOwn(N.sizes, bundle) && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : isLatexChunk(bundle) ? "(a lazy LaTeX chunk's limit, 2% of its base and at least 1,024 B raw or 400 B gzip: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
+      if (gated && delta > limit) problems.push(bundle + ": growth " + fmt(delta) + " exceeds " + limit + " bytes " + (bundle === PACKS_FILE ? "(the packs' file: 1,500,000 B in a change, 8,000,000 B in all)" : isPackModule(bundle) ? "(a pack area's module: at most 1,000,000 B in all)" : CONTENT_BUNDLES.includes(bundle) ? "(the examples content limit, 256,000 B)" : LATEX_BUNDLES.includes(bundle) ? "(the LaTeX group's limit, 1% of its base: a smaller change, or a size review's size-accepted)" : isLatexChunk(bundle) ? "(a lazy LaTeX chunk's limit, 2% of its base and at least 1,024 B raw or 400 B gzip: a smaller change, or a size review's size-accepted)" : "(both 2% and 50,000 B)"));
     }
   }
   return { ok: problems.length === 0, problems, notes, rows };

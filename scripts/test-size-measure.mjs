@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluate, growthLimit, producerProblems, recordProblems, strictParse, measureFiles,
   examplesFiles, testedTransition, gateInputs, TOOLCHAIN, MAX_DEPTH, overCap, sha256,
-  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
+  CONTENT_BUNDLES, CONTENT_ALLOWANCE, limitOf, welcomeDirs, targetBranch, LATEX_BUNDLES, latexLimit, isLatexChunk, latexChunkLimit, latexFiles, isPackModule, PACKS_FILE, loadLatexRecipe, tracksLatexRecipe, recipeSha256, measure, makeRecord } from "./size-measure.mjs";
 
 // (the runner's own event never reaches these cases: on a push to track/*, GITHUB_REF made an event without a ref, like
 // the push case below, a change into a track, which then needed origin/master in the case's scratch repository)
@@ -45,6 +45,30 @@ for (const b of ["examples/welcome", "cli/pyjs.cjs", "engine/sagebrush-worker.js
   assert.equal(limitOf(b, 0), 50000, b);
   assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).ok, false, b);
   assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
+}
+// (the algorithm packs' WebAssembly: an area's module at most 1,000,000 B in all, the command-line program's file of them
+// 1,500,000 B in a change and 8,000,000 B in all; `null`: a row the base doesn't have, held to the same limits)
+const AREA = "engine/lib/algos/scattered.wasm";
+for (const [b, base, after, ok] of [
+  [AREA, 575140, 626869, true], [AREA, 575140, 1000000, true], [AREA, 575140, 1000001, false], [AREA, 1000000, 1000001, false],
+  [AREA, 1200000, 1200000, true], [AREA, 1200000, 1200001, false], [AREA, 1200000, 1100000, true], [AREA, 0, 1000001, false],
+  [AREA, null, 1000000, true], [AREA, null, 1000001, false], [AREA, 1000000, null, true],
+  [PACKS_FILE, 2025885, 3525885, true], [PACKS_FILE, 2025885, 3525886, false], [PACKS_FILE, 6500000, 8000000, true], [PACKS_FILE, 6500000, 8000001, false],
+  [PACKS_FILE, 7900000, 8000000, true], [PACKS_FILE, 7900000, 8000001, false], [PACKS_FILE, 8100000, 8100000, true], [PACKS_FILE, 8100000, 8100001, false],
+  [PACKS_FILE, null, 1500000, true], [PACKS_FILE, null, 1500001, false],
+]) {
+  const r = compare(base === null ? {} : { [b]: base }, after === null ? {} : { [b]: after });
+  assert.equal(r.ok, ok, b + " " + base + " -> " + after);
+  if (!ok) assert.match(r.problems.join("; "), b === AREA ? /^\S+: growth \+\d+ exceeds \d+ bytes \(a pack area's module: at most 1,000,000 B in all\)$/ : /^\S+: growth \+\d+ exceeds \d+ bytes \(the packs' file: 1,500,000 B in a change, 8,000,000 B in all\)$/);
+}
+assert.deepEqual([limitOf(AREA, 0), limitOf(AREA, 575140), limitOf(AREA, 1200000)], [1000000, 424860, 0]);
+assert.deepEqual([limitOf(PACKS_FILE, 0), limitOf(PACKS_FILE, 7000000), limitOf(PACKS_FILE, 9000000)], [1500000, 1000000, 0]);
+// (the packs' other files, their index and their Python, and names that only look like these keep the code backstop)
+for (const b of ["engine/lib/algos/index", "engine/lib/algos/_packs/scattered_rbf.py", "engine/lib/algos/x/y.wasm", "engine/scattered.wasm", "cli/sagebrush-algos.bin.gz"]) {
+  assert.equal(isPackModule(b), false, b);
+  assert.equal(compare({ [b]: 1000 }, { [b]: 1000 + 50000 }).ok, true, b);
+  assert.match(compare({ [b]: 1000 }, { [b]: 1000 + 50001 }).problems[0], /both 2% and 50,000 B/);
+  assert.equal(compare({}, { [b]: 2000000 }).ok, true, "a new row of the others is reported, not failed");
 }
 // (the LaTeX group, #14607: 1% of its base, no 50,000 B floor; a new group (no base row) is reported, not failed)
 assert.deepEqual(LATEX_BUNDLES, ["latex/group", "latex/group.gzip"]);
@@ -272,6 +296,11 @@ assert.equal(compare({ x: 1 }, { "\n| forged |": 1 }).ok, false);
 // bundle fails only when it is over the limit against both the track's base and the side.
 const sided = (base, side, merge, k = key) => evaluate({ merge: { record: record(merge, "merge", k) },
   base: { commit: "base", record: record(base, "base") }, side: { commit: "side".padEnd(40, "0"), record: record(side, "side".padEnd(40, "0")) } });
+// (the packs' file that master has and the track's base doesn't, or has smaller, is master's own growth)
+for (const base of [{}, { [PACKS_FILE]: 500000 }]) {
+  assert.equal(sided(base, { [PACKS_FILE]: 4000000 }, { [PACKS_FILE]: 5000000 }).ok, true);
+  assert.equal(sided(base, { [PACKS_FILE]: 4000000 }, { [PACKS_FILE]: 5500001 }).ok, false);
+}
 {
   // (#2200's shape: the track is far behind master; the growth is master's, within the limit against master)
   const r = sided({ "engine/lib/sci.pre": 2_046_211 }, { "engine/lib/sci.pre": 2_190_000 }, { "engine/lib/sci.pre": 2_193_988 });
