@@ -233,12 +233,14 @@ export function besideOf(l: Kept[]): Kept[] {
  *  the versions, so a copy that has these and the later ones clears the same whenever it does. What a browser signed that
  *  isn't known for the person's clears nothing: one that was removed goes on signing. Nor does what came from elsewhere
  *  clear what an agent wrote here (made in this copy, so without `from`): who wrote it is only what its record says.
- *  (Of a bookmark and of history: all but the last one.)
+ *  (Of a bookmark and of history: all but the last one; and what a version of the person's names as before it, whichever of
+ *  their browsers signed that: what was taken off in one browser leaves the words another one wrote.)
  *  `any`: both do too (for what isn't given to others any more, which is the same in every copy, whoever it knows). */
 export function oldVersions(l: Kept[], any = false): Kept[] {
   const by = new Map<string, Kept[]>(), keep = l[0]?.rec.kind === "note" ? 2 : 1;
   for (const k of l) { const w = writerOf(k.rec), x = by.get(w); if (x) x.push(k); else by.set(w, [k]); }
-  return [...by.values()].flatMap((own) => own.filter((k) => own.filter((x) => later(x, k) && (any || (isSigned(x.rec.by) ? x.person : !x.from || !!k.from)) && !(x.rec.data.waits === true && k.rec.data.waits !== true && isSigned(k.rec.by))).length >= keep));
+  const over = new Set(keep === 1 ? l.filter((x) => x.person && isSigned(x.rec.by)).flatMap((x) => x.rec.after) : []);
+  return [...by.values()].flatMap((own) => own.filter((k) => over.has(k.id) || own.filter((x) => later(x, k) && (any || (isSigned(x.rec.by) ? x.person : !x.from || !!k.from)) && !(x.rec.data.waits === true && k.rec.data.waits !== true && isSigned(k.rec.by))).length >= keep));
 }
 /** A thread in which nobody has said anything for so long is cleared out: one that was ended, and any other. */
 export const DONE_KEEP_MS = 14 * 86_400_000, QUIET_KEEP_MS = 60 * 86_400_000;

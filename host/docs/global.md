@@ -154,7 +154,7 @@ A post wakes nobody unless the person asks. Then the page gives it to each conne
 | | Kept |
 |---|---|
 | A note | the last two versions by each one who wrote any (an undo goes back to the one before), and of a browser's the last two that say whose words they are. So the version in force always stays |
-| A bookmark | the last version by each browser that set or removed it |
+| A bookmark | the last version; of two that didn't see each other, both, till one comes after them |
 | A browser's week of history | the last version, for a year after it came |
 | A thread that was ended | 14 days after the last word in it |
 | Any other thread | 60 days after the last word in it |

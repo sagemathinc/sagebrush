@@ -59,6 +59,7 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   ok(N.has(TO) && N.all().length === M.all().length, "known to be: they're here", N.all().length);
   await N.remove(TO); await settle(B, L2); await settle(A, L);
   ok(!M.has(TO), "taken off in one browser, it's off in the other");
+  ok(![...A.copy.all(), ...B.copy.all(), ...H.global.all()].some((k) => k.rec.of === M.idOf(TO) && JSON.stringify(k.rec.data).includes("narrower")), "…and its words are in neither, nor on the host");
   await Promise.all([M.set(thing()), N.set(thing())]);
   await settle(B, L2); await settle(A, L);
   ok(M.all().filter((x) => x.to === TO).length === 1 && N.all().filter((x) => x.to === TO).length === 1, "set in both at once, it's one");
