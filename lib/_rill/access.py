@@ -24,6 +24,8 @@ TYPES = ("logical", "integer", "double", "complex", "character")
 def _atomic(v, what):
     if v is NULL or isinstance(v, RVector):
         return v
+    if isinstance(v, Sym) and what == "as.character()":
+        return RVector("character", [v.name])
     raise NotSupported("%s of this kind of value" % what)
 
 

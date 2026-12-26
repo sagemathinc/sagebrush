@@ -33,6 +33,9 @@ def _as_chars(v, what):
     if v is NULL:
         return []
     if not isinstance(v, RVector):
+        if isinstance(v, Sym):
+            # (a name is its text, R 4.5.3: paste(quote(f(1))[[1]]) is "f")
+            return [v.name]
         raise NotSupported("%s of this kind of value" % what)
     if v.type == "character":
         return v.data

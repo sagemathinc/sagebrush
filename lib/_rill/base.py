@@ -37,12 +37,14 @@ COLON_LONG = 2 ** 52
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
 
-def _vec(v):
-    """An operand as a RVector (NULL is a zero-length logical)."""
+def _vec(v, op=None):
+    """An operand as a RVector (NULL is a zero-length logical; for == and != a name is its text)."""
     if v is NULL:
         return RVector("logical", [])
     if isinstance(v, RVector):
         return v
+    if op in ("==", "!=") and isinstance(v, Sym):
+        return RVector("character", [v.name])
     raise NotSupported("this operand type")
 
 
@@ -621,7 +623,7 @@ def compare(sess, call, args, op=None):
         from .dates import comparison
         return comparison(sess, call, args)
     op = op or call.fn.name
-    x, y = _vec(args[0][1]), _vec(args[1][1])
+    x, y = _vec(args[0][1], op), _vec(args[1][1], op)
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
     _conform_arrays(x, y, call)
@@ -1488,7 +1490,9 @@ def _cat(sess, args):
             continue
         if v is not NULL:
             if not isinstance(v, RVector) or v.type == "complex":
-                raise NotSupported("cat() of this type")
+                if not isinstance(v, Sym):
+                    raise NotSupported("cat() of this type")
+                v = RVector("character", [v.name])
             if k:
                 out.append(sep)
             for i, e in enumerate(v.data):

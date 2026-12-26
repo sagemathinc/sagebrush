@@ -424,10 +424,11 @@ class Parser:
             self.units -= 2
             if op == "(" and isinstance(left, RVector) and left.type == "character":
                 # (a string before the bracket is the function's name: "["(x, 1) is x[1], and quote() shows sum(1) for
-                # "sum"(1), R 4.5.3)
-                if left.data[0] == "":
+                # "sum"(1), R 4.5.3; the constant NA_character_ is the name NA)
+                name = left.data[0]
+                if name == "":
                     raise ParseError("attempt to use zero-length variable name")
-                left = sym(left.data[0])
+                left = sym("NA" if name is None else name)
             return Lang(left, args) if op == "(" else Lang(sym(op), [(None, left)] + args)
         nt = self.peek()
         if nt.kind == "SYMBOL":
