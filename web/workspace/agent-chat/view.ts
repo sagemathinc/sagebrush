@@ -2,7 +2,7 @@
 // nodes, its tool calls, permission prompts and artifact cards, as the Agents page has always drawn them. What a click
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
-import { ATTENTION_STATES, TOOL_STATUSES, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 
 // (a class name from a known set only, whatever the thread holds: a stored thread from before apply checked it included)
@@ -29,7 +29,14 @@ export interface TurnHooks {
    *  model…" too; `words`: the button's own) */
   retryable?(turn: Turn): { other: boolean; words?: string } | null;
   retry?(turn: Turn, other: boolean): void;
+  /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
+   *  (null: none is offered) */
+  dontGoOn?(turn: Turn): (() => Promise<void>) | null;
 }
+
+const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
+/** Who ended a turn that didn't complete, where that's known; the person's Stop is said of any, whatever else is. */
+const cutWords = (t: Turn): string => (t.outcome === "completed" ? "" : t.cut?.by === "person" ? "You stopped this turn" : t.cut && t.error?.code !== "unfinished" ? `Cut off: ${(typeof t.cut.why === "string" && Object.hasOwn(CUT, t.cut.why) && CUT[t.cut.why]) || "it ended early"}` : "");
 
 const STEERING = "Steering: the agent reads it at its next step";
 /** A steer's line under the person's message: what the agent said happened to it. */
@@ -130,7 +137,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       // (never an empty disclosure: one kept from before #1789 may have no text)
       if (!p.text.trim()) continue;
       thinkN++;
-      parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text)}</div></details>`);
+      parts.push(`<details class="thinking"${k(`think:${typeof p.at === "number" ? p.at : `n${thinkN}`}`)}><summary>Thinking</summary><div>${esc(p.text.replace(/^\s*\n/, ""))}</div></details>`);
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
@@ -178,6 +185,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const status =
     install && !turn.away && (h.next ? turn.outcome !== "error" : !turn.outcome)
       ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
+      : turn.outcome && cutWords(turn)
+      ? `<div class="status">${esc(cutWords(turn))}</div>`
       : turn.outcome === "interrupted"
       ? `<div class="status">Interrupted</div>`
       : !turn.outcome && turn.away
@@ -190,7 +199,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // (a failed or interrupted turn: Retry, which sends the same message again as a new turn below; once retried, said so)
   const failed = turn.outcome === "error" || turn.outcome === "interrupted";
   const rt = failed && !turn.retried ? h.retryable?.(turn) ?? null : null;
-  const retryLine = !failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "";
+  const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
+  const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
+  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row"><button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -214,6 +225,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-artifact]")) {
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (e.isTrusted) h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
 }
@@ -281,7 +293,7 @@ export function toolHtml(t: ToolCall, next = false, part?: number): string {
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
   const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";
-  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(t.output)}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
+  const body = input + (t.diff ? diffHtml(t.diff.before, t.diff.after) : t.output ? `<pre class="out">${esc(asText(t.output))}${t.body_cut ? "\n… (cut)" : ""}</pre>` : "");
   // (open while it runs, so its output streams in view; closed once it's done)
   return `<details class="tool ${cls(t.status, TOOL_STATUSES)}"${next ? ` data-k="tool:${esc(String(t.call))}"` : ""}${part !== undefined ? ` data-part="${part}"` : ""}${t.status === "running" ? " open" : ""}><summary>${state}<span class="ti">${icon}</span>${label}${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</summary>${body}</details>`;
 }

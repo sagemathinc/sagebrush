@@ -13,9 +13,10 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
+import { type Commands, commandsNow, holdCommands } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
-import { agentEnv, copyRecord, steerReads, tailOf, toolBody, type Account, type Emit, type Turn } from "./turn.ts";
+import { agentEnv, copyRecord, endOf, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
@@ -24,6 +25,8 @@ export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 export const NO_THREAD_RE = /\b(thread|rollout|conversation|session)\b[^.\n]{0,40}\b(not found|does not exist|doesn't exist|missing)\b|\bno (such )?(thread|rollout)\b|\bunknown (thread|conversation)\b|\bno rollout found\b/i;
 /** How long an interrupted turn's process gets to answer turn/interrupt before it's ended (the next turn waits for it). */
 const INTERRUPT_MS = 5_000;
+/** …and how long the commands of that turn are only held meanwhile, not ended yet. */
+const HELD_MS = 1_000;
 /** Whether an error Codex reports is its subscription's limit: its structured kind first, then its words. */
 export function isLimitError(err: any): boolean {
   if (!err) return false;
@@ -35,7 +38,7 @@ export function isLimitError(err: any): boolean {
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type ModeOpts = ReturnType<typeof codexModeOpts>;
 type Msg = { method?: string; params?: any; id?: unknown; result?: any; error?: any };
-type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string): void };
+type Hooks = { onNote(m: Msg): void; end(outcome: string, message?: string, ended?: Ended): void };
 type Proc = {
   p: Subprocess<"pipe", "pipe", "pipe">; place: Place; account: Account; dead: boolean; stale: boolean; wait: Map<number, (m: Msg) => void>;
   turn: Hooks | null; thread: string | null; errTail: string; ready?: Promise<void>;
@@ -43,6 +46,10 @@ type Proc = {
   claims: number;
   /** it has answered anything yet; it stopped before that, for want of room for its processes */
   said: boolean; noRoom: boolean;
+  /** what earlier turns left running, as this one began (their terminals stay with the thread; null: not known) */
+  before: Commands | null;
+  /** the turn stopped last, till Codex has answered that: ends its commands, which are held */
+  stopping?: () => void;
   /** its thread replaced one that was lost: the next turn's message is made again for it */
   anew?: boolean;
   /** while it starts: whether each turn that asked for it still wants it (the first, and every one that joined);
@@ -118,10 +125,11 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
-  /** The process ends; a turn still on it ends too (never one left waiting on a process that's gone). */
+  /** The process ends, with the commands of a turn being stopped; a turn still on it ends too (never one left waiting on a process that's gone). */
   private kill(me: Proc) {
     me.dead = true; this.all.delete(me); me.asks.end();
     const h = me.turn; me.turn = null;
+    me.stopping?.();
     try { me.p.kill(9); } catch {}
     h?.end("error", "Codex stopped.");
   }
@@ -194,7 +202,7 @@ export class CodexDriver {
     let n = 0;
     const send = (m: unknown) => { p.stdin.write(JSON.stringify(m) + "\n"); p.stdin.flush(); };
     const me: Proc = {
-      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false,
+      p, place: its, account, dead: false, stale: false, wait: new Map(), turn: null, thread: null, errTail: "", claims: 1, lives: [live], said: false, noRoom: false, before: new Map(),
       mode: mode ?? "", cwd, asks: new Asks(this.o.approve, chat), changes: new Map(), shown: new Map(),
       req: (method, params) => new Promise((resolve) => {
         if (me.dead) return resolve({ error: { message: "Codex stopped." } });
@@ -242,15 +250,19 @@ export class CodexDriver {
       const h = me.turn; me.turn = null;
       // (why, for what waits for its answers too: it may be ended as it starts)
       let why = "";
+      // (the host may stop meanwhile, as when its service is stopped, its agents with it: the turn has an end then too)
+      const stopping = () => h?.end("interrupted");
+      this.waiting.add(stopping);
       if (!killed) {
         const over = await Promise.race([p.exited, Bun.sleep(2000)]) !== undefined;
         await Promise.race([errDone, Bun.sleep(500)]);
         if (over && p.signalCode === "SIGKILL" && its.outOfMemory()) why = noMemory("Codex");
         else me.noRoom = !me.said && (isBusy(me.errTail) || its.noRoom());
       }
+      this.waiting.delete(stopping);
       for (const r of me.wait.values()) r({ error: { message: why || "Codex stopped." } });
       me.wait.clear();
-      if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."));
+      if (!killed) h?.end("error", why || tailOf(me.errTail, "Codex stopped."), why ? { by: "program", why: "memory" } : endOf(p));
     })().catch(() => {});
     me.ready = (async () => {
       const init = await me.req("initialize", { clientInfo: { name: "sagebrush-host", version: "1" } });
@@ -313,7 +325,8 @@ export class CodexDriver {
   /** A turn: `prompt` to the conversation's thread, its events to `emit`. A turn asked for while another runs in the
    *  same conversation waits for it to end. `anew` makes the prompt again, for a thread that replaced a lost one (it has
    *  nothing of what the conversation was given before). */
-  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: () => void): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit: Emit, account: Account = { id: "default" }, anew?: () => string, handing?: (text: string) => string): Turn {
+    emit = thoughtsApart(emit);
     let finishP!: (o: string) => void;
     const done = new Promise<string>((r) => (finishP = r));
     const calls = new Map<string, { at: number; tool: string; on: string; input: string }>();
@@ -332,9 +345,10 @@ export class CodexDriver {
     const used = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
     let usedAny = false;
 
-    const end = (outcome: string, message?: string) => {
+    const end = (outcome: string, message?: string, by?: Ended) => {
       if (st.ended) return;
       st.ended = true;
+      this.waiting.delete(stopWaiting);
       if (!st.began && before) void before.then(freeSlot, freeSlot);
       else if (hold) void hold.then(freeSlot, freeSlot);
       else freeSlot();
@@ -346,7 +360,7 @@ export class CodexDriver {
         if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
       }
       if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
-      emit({ type: "turn_finished", outcome });
+      emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
       finishP(outcome);
     };
     const toolStarted = (id: string, tool: string, input: string) => {
@@ -376,7 +390,7 @@ export class CodexDriver {
       if (me?.turn === hooks) { me.turn = null; me.asks.refuse(); }
       if (me?.stale && !me.turn && !me.claims) this.kill(me);
     };
-    const finish = (status: string, err?: string, limit = false) => {
+    const finish = (status: string, err?: string, limit = false, by?: Ended) => {
       if (st.ended) return;
       letGo();
       if (usedAny) { const cached = Math.min(used.cachedInputTokens, used.inputTokens); emit({ type: "turn_usage", usage: { input_tokens: used.inputTokens - cached, output_tokens: used.outputTokens, cache_read_tokens: cached } }); }
@@ -385,12 +399,15 @@ export class CodexDriver {
       else {
         const words = err ?? lastError ?? "Codex's turn failed.";
         if (limit || sawFull || isLimitError({ message: words })) st.limited = true;
-        end("error", words);
+        end("error", words, by);
       }
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
+    // (Codex keeps the sign-in it has in memory, also when it's refused and the person has signed in with another account
+    //  since: its process ends with this turn, and the next one reads the sign-in there is)
+    const refused = () => { if (this.procs.get(chat) === mine) this.drop(chat); };
     const hooks: Hooks = {
-      end: (outcome, message) => finish(outcome === "error" ? "failed" : outcome, message),
+      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
       onNote(m) {
         if (st.ended) return;
         const pr = m.params ?? {};
@@ -433,8 +450,10 @@ export class CodexDriver {
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
           lastError = String(pr.error.message);
           if (isLimitError(pr.error)) st.limited = true;
+          if (pr.error.codexErrorInfo === "unauthorized") refused();
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
+          if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
           settle();
         }
       },
@@ -451,9 +470,9 @@ export class CodexDriver {
       finish(ended.status, ended.err, ended.limit || st.limited);
     };
     const start = async (t: string) => {
-      codexTurn = null; early = []; asked = t; prompted = false;
+      codexTurn = null; early = []; prompted = false;
       const o = this.o.opts?.(chat) ?? {};
-      try { handing?.(); } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
+      try { asked = t = handing?.(t) ?? t; } catch (e: any) { return finish("failed", `Codex wasn't given the message: ${e?.message ?? e}`); }
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
       if (r.error) return finish("failed", String(r.error.message), isLimitError(r.error));
@@ -464,7 +483,6 @@ export class CodexDriver {
     };
     const stopWaiting = () => end("interrupted");
     const begin = async () => {
-      this.waiting.delete(stopWaiting);
       if (st.ended) return;
       if (this.stopped) return end("interrupted");
       st.began = true;
@@ -477,7 +495,9 @@ export class CodexDriver {
           return end(this.stopped ? "interrupted" : "error", "Codex stopped.");
         }
         mine = me;
+        if (me.said) me.before = commandsNow(me.p.pid);
         me.turn = hooks;
+        this.waiting.delete(stopWaiting);
         // (its thread was lost: the message again, with what the new one hasn't been told)
         const lost = me.anew;
         me.anew = false;
@@ -486,7 +506,9 @@ export class CodexDriver {
     };
     this.last.set(chat, slot);
     void slot.then(() => { if (this.last.get(chat) === slot) this.last.delete(chat); });
-    if (before) { this.waiting.add(stopWaiting); void before.then(begin, begin); } else void begin();
+    // (till it has its process, which stopAll ends with its turn)
+    this.waiting.add(stopWaiting);
+    if (before) { void before.then(begin, begin); } else void begin();
     const self = this;
     const canSteer = () => !(st.ended || !mine || mine.dead || mine.turn !== hooks || !codexTurn);
     return {
@@ -499,12 +521,15 @@ export class CodexDriver {
         const me = mine;
         if (me && me.turn === hooks) {
           me.turn = null;
+          const cmds = me.stopping = holdCommands(me.p.pid, me.before);
           const endIt = () => { if (self.procs.get(chat) === me) self.procs.delete(chat); if (!me.dead) self.kill(me); };
           // (the next turn waits for Codex's answer: a refusal, or none in time, ends this process (it may still be
-          //  running this turn); either way the next turn starts on its own, never beside this one)
+          //  running this turn); either way the next turn starts on its own, never beside this one. The commands it
+          //  began are held till then, so it takes none of them for one that failed, and goes on; but not for long)
           if (codexTurn && !me.stale && !me.dead) {
+            const soon = setTimeout(cmds, HELD_MS);
             hold = Promise.race([me.req("turn/interrupt", { threadId: me.thread, turnId: codexTurn }), Bun.sleep(INTERRUPT_MS).then(() => ({ error: { message: "no answer" } }))])
-              .then((r: Msg) => { if (r.error && !me.turn && !me.claims) endIt(); });
+              .then((r: Msg) => { clearTimeout(soon); cmds(); me.stopping = undefined; if (r.error && !me.turn && !me.claims) endIt(); });
             me.asks.refuse();
           } else endIt();
         }

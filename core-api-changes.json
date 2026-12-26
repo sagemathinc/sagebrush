@@ -327,6 +327,14 @@
    "pr": 20257
   },
   {
+   "name": "sage_all.graphs",
+   "kind": true,
+   "old": "(constant)",
+   "new": "(function)",
+   "reason": "The existing graph generator object now accepts calls to enumerate graphs of a given order, as in Sage 10.10. Its named graph constructors remain available.",
+   "pr": 20164
+  },
+  {
    "name": "numpy.random.MT19937",
    "kind": true,
    "old": "(function)",
@@ -1072,6 +1080,13 @@
    "new": "(self, vertices=, labels=, sort=, key=, ignore_direction=, sort_vertices=)",
    "reason": "Sage 10.10's own signature",
    "pr": 22961
+  },
+  {
+   "name": "sage_all.IntegerListsLex.rank",
+   "old": "(self, c)",
+   "new": "(self, x)",
+   "reason": "Sage 10.10's own parameter name, probed: P = IntegerListsLex(4, length=2); P.rank(x=P([3, 1])) is 1 and P.rank(c=P([3, 1])) is a TypeError there, so a call by keyword c= was never Sage code. By position nothing changes.",
+   "pr": 19924
   },
   {
    "name": "numpy.vectorize",

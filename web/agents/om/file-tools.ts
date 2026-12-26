@@ -159,7 +159,11 @@ function arg(a: Record<string, unknown>, k: string): string {
   if (typeof v !== "string" || !v.trim()) throw new EditError(`give ${k}`);
   return v;
 }
-// (what the file's history missed of a change that was written (S6): said, so the agent can tell the person)
+/** What the person is told, on the agent's turn, when a change was written but its file's history missed its result's
+ *  version (S6): plain text, the file's address as code (its backticks dropped). */
+export const missedNotice = (shown: string) =>
+  `⚠ The change to \`${shown.replace(/[`\n\r]/g, "")}\` was made, but TimeTravel didn't keep a version of its result; the state before it is there. The notebook's next open records the result.`;
+// (the same, said to the agent)
 const lateNote = (w: { late?: string }) => (w.late ? ` Note: ${w.late}.` : "");
 const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError || e instanceof NotebookTextError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
 /** Why an address with a line reference isn't one to write a whole file at: "log:10" would be made as "log". */

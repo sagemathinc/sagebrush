@@ -14,6 +14,7 @@ import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
 import { agentsPagePolicy, LINUX_FRAME_ORIGINS, machinePagePolicy } from "../csp-policy.mts";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "../agents/page/linux-grant.ts";
+import { GLOBAL_INSTRUCTION, GLOBAL_TOOLS } from "../agents/page/global-tools.ts";
 import { runParams, runVerbsFor } from "./run-holder.ts";
 import { FILE_TOOLS } from "../agents/om/file-tools.ts";
 import { CLOUD_KIND } from "../cloud-volume/location.ts";
@@ -266,6 +267,38 @@ function setup(over = {}) {
   turn.interrupt();
   await tick();
   ok(JSON.stringify(t.seen.at(-1)) === JSON.stringify({ interrupt: { turn: id } }), "...but Stop goes at once");
+}
+// (the frame loads again meanwhile: a turn that waited is ended here, a word to one not delivered, so neither goes to the
+//  new frame once it may; the terminal the person asked for does)
+{
+  let may = true;
+  const t = setup({ may: () => may }), ended = [], told = [];
+  const goes = () => t.seen.map((m) => Object.keys(m)[0]).join();
+  may = false;
+  t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "asked before" }, (d) => ended.push(d));
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  t.host.terminal();
+  t.hello(); t.fromFrame({ tells: { steers: true } });
+  await tick();
+  const said = ended.map((d) => d.message ?? d.outcome).join();
+  may = true; t.host.release();
+  await tick();
+  ok(said === "Linux in this tab restarted; this turn stopped.,error" && goes() === "grant,hold,grant,hold,hold,terminal", "a frame that loads again while nothing may go: the turn that waited is said to have stopped, and never goes; the terminal does", { said, goes: goes() });
+  const turn = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "go" }, () => {});
+  await tick();
+  t.fromFrame({ steerable: { turn: t.seen.at(-1).turn.id, on: true } });
+  await tick();
+  let read;
+  void turn.steer("a word", new Promise((r) => (read = r))).then((x) => told.push(x));
+  may = false; read({ pictures: [], left: [] });
+  await tick();
+  t.hello();
+  await tick();
+  may = true; t.host.release();
+  await tick();
+  ok(told.join() === "false" && !t.seen.some((m) => m.steer), "...a word to a running turn that waited: not delivered, and never sent", { told, goes: goes() });
+  t.host.close();
 }
 {
   const t = setup(), emitted = [];
@@ -538,6 +571,24 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   for (const m of [{ takes: { pictures: "yes" } }, { takes: {} }, { takes: { pictures: true, files: true } }, { event: { turn: turnOf(t).id, draft: { type: "text_delta", message: "m", revision: 1, text: "x", pictures: [pic(1)] } } }]) t.fromFrame(m);
   await tick(10);
   ok(t.seen.filter((m) => m.refused).length === refused + 4, "a malformed takes, or a picture from the frame in an event: refused");
+  // (what the page adds to a message, the person's memory, and whether it went)
+  {
+    const t = start(); await tick();
+    const turn = (prompt, more, emit = () => {}) => { const said = []; const h = t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt, more }, emit, (sent) => said.push(sent)); return { h, said }; };
+    const begin = async () => { t.fromFrame({ steerable: { turn: turnOf(t).id, on: true } }); await tick(); };
+    const w = later(), a = turn("hello", w.p); await tick();
+    ok(!t.seen.some((m) => m.turn), "a turn whose words from memory are still looked for: not sent yet");
+    w.done("\n\n[memory]"); await tick();
+    ok(turnOf(t).prompt === "hello\n\n[memory]" && !a.said.length, "  ...they go after the message", turnOf(t));
+    await begin();
+    ok(a.said.join() === "true", "  ...and once the agent has it, the page is told they went");
+    const long = "x".repeat(MAX_PROMPT - 5), b = turn(long, Promise.resolve("\n\n[memory]")); await tick(); await begin();
+    ok(turnOf(t).prompt === long && b.said.join() === "false", "no room for them: the message goes whole without, and the page is told they didn't");
+    const c = turn("again", Promise.reject(new Error("no"))); await tick(); await begin();
+    ok(turnOf(t).prompt === "again" && c.said.join() === "false", "they can't be read: the message goes as it is");
+    const x = later(), gone = turn("stopped", x.p); await tick(); gone.h.interrupt(); await gone.h.done; x.done("late"); await tick();
+    ok(turnOf(t).prompt === "again" && !gone.said.length, "Stop while they're looked for: never sent");
+  }
 }
 
 // ---- cleanDraft and cleanResult on their own
@@ -555,6 +606,8 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
   ok(JSON.stringify(names) === JSON.stringify([...FILE_TOOLS.map((t) => t.name), "run_notebook", "run_file", "latex_build"]), "the grant: exactly the address file tools and the three run verbs", names);
   ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
   ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
+  const more = linuxGrant({ tools: GLOBAL_TOOLS, instruction: ` ${GLOBAL_INSTRUCTION}` });
+  ok(more.tools.length === g.tools.length + 12 && more.tools.slice(g.tools.length).every((t) => /^(memory|board)_[a-z]+$/.test(t.name) && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && !more.tools.some((t) => /confirm|import|approve|pin/.test(t.name)) && JSON.stringify(more).length < 64 << 10 && more.instructions.length <= 16384, "  ...with the memory and the board: twelve more, none that confirms, uploads or pins, within the same bounds", more.tools.map((t) => t.name));
   ok(g.instructions.includes("by address") && /run_notebook/.test(g.instructions), "  ...its instructions: the files by address, and the run verbs");
   ok(RUN_NAMES.has("latex_build") && runArgs("latex_build", { path: "browser:/a/b.tex", pages: [1, 2] }).path === "/a/b.tex" && runArgs("run_file", { path: "//x.py" }).path === "/x.py", "run verbs: this browser's paths, browser:/ accepted");
   for (const [name, a] of [["run_file", { path: "cloud:/My files/x.py" }], ["run_file", { path: "x.py" }], ["run_file", { path: "/x.py", timeout_s: 601 }], ["latex_build", { path: "/x.md" }], ["latex_build", { path: "/x.tex", pages: [1, 2, 3, 4, 5] }], ["run_notebook", { path: "/x.ipynb", cmd: "rm" }], ["run_file", { path: 7 }]]) {

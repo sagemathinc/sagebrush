@@ -23,7 +23,7 @@
 
 **Notebooks too** (William, §11). A notebook is gated as a board is: notebooks lose their blanket access to all the person's files. A notebook or board **the person made here**, in this site's own UI, gets read and write on its own folder without asking (§6, "Provenance" and "Its own folder") and asks for anything else. Any other document (uploaded, dropped, opened from a link, made by an agent, copied from one of these, or made before this is built) asks for everything.
 
-**Future capabilities** (the agent API of design/agent-endpoint.md, sync, a project's kernel, any network a board might one day be allowed) are each a named capability, granted through the same gate and listed in the same place. None is implied by another.
+**Future capabilities** (sync, a project's kernel, any network a board might one day be allowed) are each a named capability, granted through the same gate and listed in the same place. None is implied by another.
 
 ## 2. Where the boundary is
 

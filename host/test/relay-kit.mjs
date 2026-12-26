@@ -49,19 +49,19 @@ export async function registerRaw(relayUrl, s, opts = {}) {
 }
 
 /** A client's side of a pipe to host `id`: it says connect with its sign-in token as soon as it's open (a default one
- *  when no token argument is passed; an explicit undefined: no token field). */
+ *  when no token argument is passed; an explicit undefined: no token field), and after it anything more to say. */
 export function connectRaw(relayUrl, id, ...rest) {
   const token = rest.length ? rest[0] : "c".repeat(32);
   const c = sock(`${relayUrl}/v1/connect?host=${id}`);
-  c.opened.then((up) => { if (up) c.send(JSON.stringify({ t: "connect", ...(token === undefined ? {} : { token }) })); });
+  c.opened.then((up) => { if (up) c.send(JSON.stringify({ t: "connect", ...(token === undefined ? {} : { token }), ...(rest[1] ?? {}) })); });
   return c;
 }
 
 /** Take a pipe the relay opened on a control socket, as the host would. */
-export async function acceptRaw(relayUrl, s, id, pipe, origin, want) {
+export async function acceptRaw(relayUrl, s, id, pipe, origin, want, more = {}) {
   const a = sock(`${relayUrl}/v1/accept?pipe=${pipe}${want ? `&host=${want}` : ""}`);
   await a.opened;
-  a.send(JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(origin, pipe)) }));
+  a.send(JSON.stringify({ t: "accept", id, sig: s.sign(acceptText(origin, pipe)), ...more }));
   return a;
 }
 

@@ -39,8 +39,11 @@ conversations open as usual.
   sent again after an install failed). A dropped message never ran. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again.
+- `chat.stop`: the person pressed Stop, for the turn `turn_id` of `agent`; before what follows from it, and also when that
+  turn had ended by itself just before.
 - `turn.event`: a turn's event, as the drivers emit it, with its `turn_id` and the `agent` that ran it (`claude` or
-  `codex`), so a turn read back after the conversation switched agents keeps its own.
+  `codex`), so a turn read back after the conversation switched agents keeps its own. The last event of a turn that was
+  cut off says who by: `ended`, `{by: "person" | "host" | "program", why}` ([agents.md](agents.md)).
 
 Every event carries its conversation's id.
 
@@ -83,7 +86,10 @@ retried). A dropped message isn't a duplicate: sending it again (the same id) ru
 If a turn's events can't be written (the disk is full, or the folder isn't writable), the turn ends rather than run
 on where no client can see it, and what was queued behind it is dropped (`storage`), so it can be sent again.
 
-**Interrupting** ends the running turn and drops what was queued. When the host stops, what was queued is dropped
+**Interrupting** ends the running turn and drops what was queued. The commands the turn began are ended too (`SIGKILL`),
+with what they started. What goes on: a command an earlier turn left running; what a command started in a session of its
+own (`setsid`, a service), with all under that; and, when the list of processes couldn't be read as the turn began, every
+command. When the host stops, what was queued is dropped
 (`stopped`); a message still queued when the host last stopped (a crash) is dropped when it starts (`restart`), and
 so is a logged message that was never accepted (no receipt, or its own turn logged nothing).
 
@@ -141,14 +147,14 @@ conversation. While the index is still being made it reads the conversations ins
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, queued], claudeModels}
+chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
 chat.questions {conversation}                               -> {questions}   (its agent's open questions: docs/tools.md)
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
-chat.interrupt {conversation}                               -> {interrupted}
+chat.interrupt {conversation, turn?}                        -> {interrupted}   (turn: the one the person saw; a later one goes on)
 chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
