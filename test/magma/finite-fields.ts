@@ -324,8 +324,10 @@ test("the defining polynomial check is admitted by ff.work before construction",
 });
 
 test("finite field presentations, spaces and comparisons in one session (Magma 2.18-5)", () => {
-  // Keep the explicit refusals for the first generator choice and the
-  // square matrix coercion. Pin the embedding images and other lines,
+  // x^2 + 2*x + 2 is the Conway polynomial of GF(9), so its root is
+  // Magma's PrimitiveElement(L), whether GF(9) was made before or not.
+  // Keep the explicit refusal of the square matrix coercion. Pin the
+  // embedding images and other lines,
   // including the operator positions when two comparisons share a line.
   assert.equal(run(`P<x> := PolynomialRing(GF(3)); L<u> := ext<GF(3)|x^2+2*x+2>;
 PrimitiveElement(L);
@@ -346,12 +348,7 @@ N := KMatrixSpace(F,2,3); N![1,0,0,0,1,0];
 [w^2] eq [z^4]; [<w^2,1>] ne [<z^4,1>];
 {*w^2*} eq {*z^4*};
 [Matrix(F,1,1,[1])] eq [Matrix(K,1,1,[1])];
-`), `
->> PrimitiveElement(L);
-   ^
-Runtime error in 'PrimitiveElement': the choice of generator for this field is\x20
-not supported yet
-
+`), `u
 u
 
 >> F<w> := ext<GF(3)|x^2+1>; <F eq K,w in K>;

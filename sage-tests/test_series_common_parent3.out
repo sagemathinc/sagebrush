@@ -1175,7 +1175,7 @@ r==5 | False
 r*5 | TypeError
 g==x | True
 g+x | 2*x
-F==AA | False
+F==AA | True
 F==a | False
 r==x | True
 r+x | True
@@ -1185,7 +1185,7 @@ r==5 | False
 r*5 | TypeError
 g==x | True
 g+x | 2*x
-Laurent F+AA | TypeError
+Laurent F+AA | 2*x
 Real Field with 53 bits of precision: over a + 1 + y | ValueError
 Real Field with 53 bits of precision: inverse | ValueError
 Real Double Field: over a + 1 + y | ValueError

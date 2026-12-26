@@ -221,6 +221,8 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
         // (+x of a float is x itself)
         if (e.op === "+") return deferQ([x], ([t]) => t.k === "arr" && t.el.rep !== "bool" ? { ty: t, imm: (_: Ctx, a: any) => O.pos(a) } : t.k === "scalar" && !(t.rep === "bool" && t.box === "np") ?
           { op: "cast", ty: t.rep === "bool" ? PY_INT : t } : refuse("+ of this value"));
+        // ("sage~", Sage's ~x, is 1/x for a number and flips the bits of an array: left to the interpreter)
+        if (e.op !== "not" && e.op !== "~" && e.op !== "-") return refuse("the operator " + e.op);
         return b.emit(e.op === "not" ? "not" : e.op === "~" ? "inv" : "neg", [x]);
       }
       case "IfExp": return choose(expr(e.test), () => expr(e.body), () => expr(e.orelse));
@@ -310,6 +312,7 @@ function lowerWith(def: Def, types: Ty[], bound: Set<string>, scope: Scope, flag
     const xs = method ? [f.value, ...(ofInt ? e.args : [])].map(expr) : e.args.map(expr);
     if (sage) {
       if (kw) refuse(`a keyword argument of ${sage} is not supported`);
+      if (sage === "pow" && xs.length === 2) return bin("sage**", xs[0], xs[1]);
       if (["ZZ", "Integer", "QQ", "floor", "ceil"].includes(sage)) return deferQ(xs, ts => convert(sage, ts));
       return deferQ(xs, ts => sageCall(sage, value, ts));
     }

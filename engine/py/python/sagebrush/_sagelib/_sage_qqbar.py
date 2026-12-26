@@ -598,6 +598,9 @@ class _AlgebraicField(_ParentMethods):
             sage: AA[['y']]
             Power Series Ring in y over Algebraic Real Field
         """
+        if isinstance(names, list):
+            import _sage_series
+            return _sage_series._series_ring_from_list(self, names)
         import _sage_poly
         return _sage_poly._bracket_ring(self, names)
 
