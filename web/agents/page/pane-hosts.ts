@@ -122,7 +122,13 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       };
     }
     nb.hidden(shownHost() !== h);
-    void nb.ready.then(() => hosts.get(h.key) === h && keepFocus());
+    // (not once the person went into it themselves while it opened, by a press in it or Tab: the focus is where they want it; nor
+    //  once another is shown in its place: the focus is that one's)
+    let theirs = false;
+    const opening = new AbortController(), listen = { capture: true, signal: opening.signal };
+    h.el.addEventListener("pointerdown", () => { theirs = true; }, listen);
+    document.addEventListener("keydown", (e) => { if (e.key === "Tab") theirs = true; }, listen);
+    void nb.ready.then(() => { opening.abort(); if (hosts.get(h.key) === h && shownHost() === h && !theirs) keepFocus(); });
     return;
   }
   // (a board the person opened from the sidebar: the board page itself in a frame of this site, as a .tex is the LaTeX
