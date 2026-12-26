@@ -4,12 +4,13 @@
 //   bun web/latex/test-latex-doc-names.mjs
 import katex from "katex";
 import { Engine } from "./engine/pipeline.mjs";
-import { setKatex, installDocNames, installBeamer, installAlgorithms, installNatbib, installFrontmatter } from "./engine/render.mjs";
+import { setKatex, installDocNames, installBeamer, installAlgorithms, installNatbib, installFrontmatter, installInternals } from "./engine/render.mjs";
 import * as names from "./engine/docnames.mjs";
 import * as beamer from "./engine/beamer.mjs";
 import { installRefNames, installSageShow } from "./engine/render.mjs";
 import * as refNamesCode from "./engine/refnames.mjs";
 import * as sageShowCode from "./engine/sageshow.mjs";
+installInternals(await import("./engine/internals.mjs"));
 installRefNames(refNamesCode); installSageShow(sageShowCode);
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);

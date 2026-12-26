@@ -53,8 +53,8 @@ const LISTED_MAX = 100;
 /** An adoption (or reissue) journal record (C3, D6): an identity's state by its parent's identity.  `bases` (#22836): the
  * versions a data file's bytes here were made from, oldest first; empty, they weren't edited here (only the server's
  * version counts); absent, not known (a first sync's, or an earlier build's), so bytes other than the server's are kept
- * beside them. */
-export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[] };
+ * beside them.  `echo`: the seq of this device's own op with those bytes, its record gone, that page not applied yet. */
+export type JournalRecord = { ns: string; id: string; parent: string; name: string; kind: Entry["kind"]; sha256?: string; size?: number; trashed: boolean; gone?: true; sent?: true; from?: string; bases?: string[]; echo?: number };
 /** Versions a journal record names, at most: the first and the newest (one left out only makes a copy). */
 const BASES_MAX = 64;
 /** `bases` with a further edit's base (undefined: that edit made the file, or its base isn't known). */
@@ -650,7 +650,14 @@ export async function applyView(c: ViewContext, ids: Iterable<string>): Promise<
 /** A data file's confirmed content on `n` (no local intent): its new SHA-256 listed, `remote` until fetched, the
  * fetch queued (L1: `fetch`, the index byFetch).  Returns whether it changed. */
 function contentOf(n: Entry, v: SyncEntry): boolean {
-  if (n.kind !== "file" || !v.sha256 || v.sha256 === n.sha256) return false;
+  if (n.kind !== "file" || !v.sha256) return false;
+  if (v.sha256 === n.sha256) {
+    // (its bytes weren't to be had from anywhere, and a device that has them has sent them now)
+    if (!n.remote || n.fetch || !n.fetchFailed?.away) return false;
+    n.fetch = v.sha256;
+    delete n.fetchFailed;
+    return true;
+  }
   // (the size of what is here until then, for the download's reservation: a value's length isn't known without reading it)
   if (!n.remote) n.had = n.size ?? 0;
   n.sha256 = v.sha256;

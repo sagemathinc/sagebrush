@@ -1,6 +1,7 @@
 // The verbs of the host's Claude Code and Codex sign-ins (agents/accounts.ts), for the person's clients; a peer host
 // can't call them, and no agent has a tool for them.
-//   accounts.list {}                  -> {agents: [{agent, name, installed, managed, accounts: [{id, key, signedIn, who?, removable, inUse}]}]}
+//   accounts.list {}                  -> {agents: [{agent, name, installed, managed, accounts: [{id, key, signedIn, unknown?, who?, removable, inUse}]}]}
+//                                       (unknown: the program couldn't say whether it's signed in; never told as signed out)
 //   accounts.add {agent, name?}       -> {id}               (not signed in yet: that's done in a terminal on the host)
 //   accounts.signout {agent, id, key} -> {signedOut: true}
 //   accounts.remove {agent, id, key}  -> {removed: true, folderLeft?: true}    (signed out, and its folder deleted; folderLeft: it

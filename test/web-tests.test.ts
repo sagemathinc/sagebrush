@@ -325,6 +325,19 @@ test("web-tests plan: web/test-preload-page.mjs has exactly one run, web-browser
   assert.deepEqual(notebook.filter(([, cmd]) => cmd.includes("test-preload-page")), []);
 });
 
+// (the reactive notebook's suites are web-browser/reactive, each one run: about 11 min that the notebook group had)
+test("web-tests plan: every web/test-reactive*.mjs has exactly one run, in web-browser/reactive, which holds nothing else", () => {
+  const root = join(__dirname, "..", "..");
+  const r = spawnSync(process.execPath, [script, "plan"], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const runs = r.stdout.split("\n").filter(Boolean).map((line) => line.split("\t"));
+  const reactive = runs.filter(([, cmd]) => /(?:^| )web\/test-reactive[^/ ]*\.mjs(?: |$)/.test(cmd));
+  const files = readdirSync(join(root, "web")).filter((f) => /^test-reactive.*\.mjs$/.test(f));
+  assert.ok(files.length >= 4, files.join(" "));
+  assert.deepEqual(reactive.map(([target]) => target), files.map(() => "web-browser/reactive"));
+  assert.equal(runs.filter(([target]) => target === "web-browser/reactive").length, files.length);
+});
+
 test("web-tests shards partition a target exactly once, in stable plan order", () => {
   const files: Record<string, string> = { ".github/workflows/ci.yml": workflow("web") };
   for (let i = 1; i <= 10; i++) files[`web/test-${i}.mjs`] = suite(`// ci: web order=${i}0`);
