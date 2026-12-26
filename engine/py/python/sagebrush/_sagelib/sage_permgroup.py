@@ -696,7 +696,8 @@ def _ordered(points):
         return [None] + _ordered(others)
     try:
         out = sorted(points)
-        if all(bool(x < y) for x, y in zip(out, out[1:])):
+        # (two unequal Sets are each less than the other, as in Sage)
+        if all(bool(x < y) and not bool(y < x) for x, y in zip(out, out[1:])):
             return out
     except TypeError:
         pass
@@ -1841,7 +1842,7 @@ class PermutationGroup:
         from math import factorial
         if not self._labels or not all(isinstance(e, Set_object_enumerated) and len(e) == 2 for e in self._labels):
             return None
-        edges = [e._s for e in self._labels]
+        edges = [frozenset(e) for e in self._labels]
         vertices = set().union(*edges)
         n = len(vertices)
         if n < 3 or n*(n-1)//2 != len(edges):
