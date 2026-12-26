@@ -296,7 +296,7 @@ def _matrix_frame(sess, call, obj, data):
                                                          ("xlev", sym("xlev"))])
             err.frames = ["model.frame", "model.frame.default"]
         if err.frames and err.frames[0] == "model.frame":
-            err.frames = [Shortened("model.matrix ... model.matrix.default")] + err.frames
+            err.frames = [Shortened("model.matrix ... model.matrix.default")] + list(err.frames)
         raise
 
 

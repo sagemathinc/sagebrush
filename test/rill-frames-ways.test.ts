@@ -69,7 +69,10 @@ test("inside with() and a formula's data, return() whose function has ended is t
     ...uses.map((use): [string, string] => [made + use, `Error: ${NONE}\n`]),
     ...uses.map((use): [string, string] => [made + `tryCatch({ ${use} }, error = function(e) conditionMessage(e))`, `[1] "${NONE}"\n`]),
     // (a formula's data inside a formula's data; R has a line "Calls:" too)
-    [made + "model.frame(~ nrow(model.frame(~ z)))", `Error: ${NONE}\n`],
+    ...["model.frame", "model.matrix"].flatMap((outer) => ["model.frame(~ z)", "nrow(model.frame(~ z))", "model.matrix(~ z)", "aggregate(mpg ~ z, mtcars, mean)", "with(mtcars, z)"].flatMap((inner): [string, string][] => [
+      [made + `${outer}(~ ${inner})`, `Error: ${NONE}\n`],
+      [made + `tryCatch(${outer}(~ ${inner}), error = function(e) "caught")`, "[1] \"caught\"\n"],
+    ])),
     // (as.list() of a running function's environment)
     ["d <- function(v) function() v; mk <- function() d(return(1)); x <- mk(); g <- function(v) environment(); as.list(g(x()))", `Error: ${NONE}\n`],
   ]);
@@ -297,6 +300,14 @@ test("a call's arguments and note are let go when it ends, however it ends, and 
     ["f <- function(x) { kept_frame('keep'); kept_frame('note') }; f(1); kept_frame('note')", T + over("note")],
     ["f <- function(x) kept_frame('keep'); f(1); kept_frame('set')", over("note")],
   ]);
+  // (also where the call has ended in a refusal, asked in the cells after it)
+  beside((run) => assert.equal(run(`out = []
+_rill.session().write_out = _rill.session().write_err = out.append
+for src in ("start_quiet(); f <- function(x) { kept_frame('keep'); leaving(1); on.exit(2); x }; f(1)", "kept_frame('args')", "kept_frame('note')"):
+    _rill.run_cell(src)
+print("".join(out), end="")
+`),
+    refused("two kinds of on.exit() in one function") + over("arguments") + over("note")));
   const f = (last: string) => `f <- function(x) { k <<- function() x; x <- 0; ${last} }; `;
   const ways = {
     value: f("1") + "f(3)", error: f("stop('e')") + "f(3)", caught: f("stop('e')") + "caught(f(3))", returned: f("return(2)") + "f(3)",
@@ -305,6 +316,7 @@ test("a call's arguments and note are let go when it ends, however it ends, and 
     "exit code": "start_quiet(); " + f("leaving(1); 1") + "f(3)", "error in exit code": "start_quiet(); " + f("leaving(stop('u')); 1") + "f(3)",
     Stop: f("sum(1)") + "f(3)", "Stop and exit code": "start_quiet(); " + f("leaving(1); sum(1)") + "f(3)",
     "a generator closed": f("open_file('a', 'r')") + "closing(f(3))", "a call by Rill": f("1") + "sapply(1, f)", noted: f("1") + "run_noted(f, 3)",
+    "two kinds of exit code": "start_quiet(); " + f("leaving(1); on.exit(2)") + "f(3)", "noted, called again by Recall()": f("if (x) 1") + "g <- function(x, n = 1) { k <<- function() x; if (n) Recall(3, 0) else x <- 0; 1 }; run_noted(g, 3)",
     "noted, an error": f("note(); stop('e')") + "f(3)", "noted, Stop": f("note(); sum(1)") + "f(3)",
   };
   beside((run) => {
@@ -323,21 +335,31 @@ for way, src in json.loads(${JSON.stringify(JSON.stringify(Object.entries(ways))
     except (RError, NotSupported, KeyboardInterrupt):
         pass
     frame = s.globals["k"].enclosing
-    print(way, frame.args, frame.note)
+    call = frame.call
+    print(way, frame.args, frame.note, *([] if not hasattr(call, "note") or not call.args and call.note is None else ["its call has them"]))
 `);
     assert.equal(out, Object.keys(ways).map((w) => `${w} None None\n`).join(""));
   });
+});
+
+test("an error in a function that a Run called, and one in a default evaluated after it, still show the call", { timeout: 240000 }, () => {
+  check([
+    ["run_plain(function(x) stop('b'), 3)", "Error in (function (x)  : b\nCalls: run_plain -> <Anonymous>\n"],
+    ["f <- run_plain(function(x, y = stop('z')) function() y, 3); f()", "Error in (function (x, y = stop(\"z\"))  : z\nCalls: f\n"],
+    ["f <- run_noted(function(x) function() x, as.integer('b')); f()", "[1] NA\nWarning message:\nIn f() : NAs introduced by coercion\n"],
+  ]);
 });
 
 test("a value that a function has overwritten is freed: 190 large ones where 600 MB are allowed", { timeout: 240000 }, () => {
   // (each vector takes about 2 MB, each check wants 20 MB free: kept, they are refused after about 0.45 GB)
   const programs = {
     overwritten: "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) mk(numeric(300000))); l[[3]]()",
+    "given by a Run": "mk <- function(x) { x <- length(x); function() x }; l <- lapply(1:190, function(i) run_noted(mk, numeric(300000))); l[[3]]()",
     "its caller's variable": "mk <- function(x) { x <- x + 1; function() x }; g <- function(i) { big <- numeric(300000); small <- length(big) + i; mk(small) }; l <- lapply(1:190, g); l[[3]]()",
   };
   beside((run) => {
     const out = Object.values(programs).map((src) => run(`import sys\n_rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)\n`, 600));
-    assert.deepEqual(out, ["[1] 300000\n", "[1] 300004\n"]);
+    assert.deepEqual(out, ["[1] 300000\n", "[1] 300000\n", "[1] 300004\n"]);
   });
 });
 
@@ -380,11 +402,13 @@ def told(src):
     return [status, "".join(out).split("\\n")[0], mem.open_bytes()]
 def room():
     return mem._allowance()[0] // mem.PARSE_BYTES_PER_CHAR
-# (a little too long; then just short enough, by the memory that is free now)
+# (a little too long; then short enough, by the memory that is free now. Many short statements leave more behind than what is
+# reserved for reading them, and at the very edge the vector at the end finds no room now and then: those get a fifth to spare)
 n = room()
 over = told(make(int(n * 1.15)))
-src = make(int(n * 0.95))
-while len(src) > 0.97 * room():
+part = 0.8 if sys.argv[1] == "statements" else 0.95
+src = make(int(n * part))
+while len(src) > (part + 0.02) * room():
     src = make(int(len(src) * 0.95))
 print(json.dumps([over, told(src)]))
 `;
@@ -437,9 +461,25 @@ print(json.dumps([told(1048576), told(1048577)]))
       "Reading 1.0 MB of source needs about 269 MB, but Sagebrush can't measure the memory available here (no memory figure), so it doesn't start it."], 0]]);
 });
 
+test("where the memory can't be measured, what is kept for the rest of a program counts for a large operation", { timeout: 240000 }, async () => {
+  // (the fixed limit is 2^28 bytes, a number takes 64 and a character of the rest 256)
+  const out = await own(`import json, _capacity, _rill
+from _rill import mem
+_capacity.effective_guard_bytes = lambda record: None
+rest = "1;" * 50000 + "1"
+def told(numbers):
+    out = []
+    return [_rill.run("x <- numeric(%d)\\n" % numbers + rest, out.append, out.append), "".join(out)[:45], mem.open_bytes()]
+print(json.dumps([told((2 ** 28 - 256 * len(rest)) // 64 + more) for more in (0, 1)]))
+`, 900);
+  const [room, none] = JSON.parse(out.split("\n")[0]) as [number, string, number][];
+  assert.deepEqual([room[0], room[2]], [0, 0], out);
+  assert.deepEqual(none, [1, "Error: cannot allocate vector of size 28.9 Mb", 0]);
+});
+
 test("a long program is refused before anything runs, in words of its own, or runs as a short one does", { timeout: 240000 }, async () => {
   const want = { lines: "defined", numbers: "TRUE 54.5208 ", sum: "read", statements: "ran 100000 " };
-  const got = await Promise.all(Object.keys(want).map((shape) => own(LONG.replace("sys.argv[1]", JSON.stringify(shape)), 500)));
+  const got = await Promise.all(Object.keys(want).map((shape) => own(LONG.replaceAll("sys.argv[1]", JSON.stringify(shape)), 500)));
   for (const [i, [shape, printed]] of Object.entries(want).entries()) {
     const [over, under] = JSON.parse(got[i].split("\n")[0]) as [number, string, number][];
     assert.match(over[1], /^Error: this program, \d\.\d MB of source, is too long to be read with the memory there is$/, shape);

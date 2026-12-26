@@ -191,6 +191,15 @@ class _RunCall(ShownCall):
         self.note, self.formal = note, formal
 
 
+def _over(frame):
+    """A call has ended: its frame lets go of its arguments and its note, those in the call a Run made too."""
+    frame.args = frame.note = None
+    call = frame.call
+    if type(call) is _RunCall:
+        # (another call: an error that is on its way still shows this one)
+        frame.call = _RunCall(call.fn, [], call.shown, None, call.formal)
+
+
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline.  frame_call: for a builtin that is a
     closure in R (library, require), the call of the innermost frame what its yields evaluate run under: a stop() or
@@ -758,7 +767,7 @@ class Session:
                     mode, expr, val = self._failed(err, konts)
         except KeyboardInterrupt:
             if self.leave_frame is not None:
-                self._leave_stopped(konts)
+                self.part_view.leave_stopped(konts)
             raise
         finally:
             self._discard(konts, 0)
@@ -1082,7 +1091,7 @@ class Session:
             konts.append(("closure_exit", frame, caller, result, visible, exits, transfer))
             return "eval", expr, None
         self.frame, self.visible = caller, visible
-        frame.args = frame.note = None
+        _over(frame)
         self.depth -= 1
         if transfer is None:
             return "return", None, result
@@ -1091,31 +1100,14 @@ class Session:
     def _leave(self, frame, caller, result, visible, transfer, konts):
         """End a frame whose exit code a part keeps: the part's steps run on this stack, above the frame's own exit
         with none of today's expressions left to run, which then gives the result or goes on with the transfer."""
-        if frame.exits:
-            raise NotSupported("two kinds of on.exit() in one function")
         self.frame = frame
         konts.append(("closure_exit", frame, caller, result, visible, iter(()), transfer))
+        if frame.exits:
+            # (refused once the frame is back on the stack, which lets go of it)
+            raise NotSupported("two kinds of on.exit() in one function")
         # (whether a jump or an error goes on past this frame: not for its own return())
         passing = transfer is not None and getattr(transfer[0], "target", None) is not frame
         return "eval", self.leave_frame(frame, caller, passing), None
-
-    def _leave_stopped(self, konts):
-        """Stop goes through (design section 8.2): each frame whose exit code a part keeps is left, innermost first.  An
-        error there ends that frame's exit code only; a second Stop ends all of it."""
-        import _memguard
-        while konts:
-            k = konts[-1]
-            if k[0] == "closure" and k[1].on_exit is not None:
-                _, self.frame, caller = k
-                # (still a running call while its exit code runs)
-                konts[-1] = ("closure_exit", self.frame, caller, NULL, False, iter(()), None)
-                try:
-                    self.evaluate(self.leave_frame(self.frame, caller, True))
-                except (RError, NotSupported, Jump, _memguard.SagebrushMemoryError):
-                    pass
-            self._discard_one(konts.pop())
-            if k[0] in ("closure", "closure_exit"):
-                self.frame = k[2]
 
     def _thrown(self, callback, jump, konts):
         """A jump or an error at the yield of a part's generator: how the evaluator goes on where that ends it, else
@@ -1159,7 +1151,7 @@ class Session:
                 konts.append(("closure_exit", frame, caller, NULL, False, exits, (signal, stop, handler)))
                 return "eval", expr, None
             self.frame = caller
-            frame.args = frame.note = None
+            _over(frame)
             self.depth -= 1
         if handler is None:
             raise signal
@@ -1198,7 +1190,7 @@ class Session:
         elif k[0] == "callback":
             k[1].steps.close()
         elif k[0] in ("closure", "closure_exit"):
-            k[1].args = k[1].note = None
+            _over(k[1])
         self.depth -= 1
 
     def _call_context(self, err, konts):
