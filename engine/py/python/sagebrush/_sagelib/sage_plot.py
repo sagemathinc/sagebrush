@@ -2100,14 +2100,12 @@ class GraphicsArray(_InlineFigure):
     def _sagebrush_svg_(self):
         return self._svg()
 
-    def show(self, **options):
-        _show(self._with(**options), "plot")
+    def show(self, **kwds):
+        _show(self._with(**kwds), "plot")
 
-    def save(self, filename, **options):
+    def save(self, filename, dpi=None, transparent=False, figsize=None, **kwds):
         filename, ext = _save_name(filename)
-        dpi = options.pop("dpi", None)
-        transparent = options.pop("transparent", False)
-        picture = self._with(**options)
+        picture = self._with(**(kwds if figsize is None else dict(kwds, figsize=figsize)))
         if ext == "png":
             import _png
             _png.check_size(*picture._size(), 100 if dpi is None else dpi)
