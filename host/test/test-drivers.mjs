@@ -5,7 +5,7 @@
 // never in argv, and Codex's thread, token use and rate limits.
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ClaudeDriver, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
@@ -22,6 +22,8 @@ const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").tr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (p, ms = 15_000) => Promise.race([p, sleep(ms).then(() => "timeout")]);
 const collect = () => { const ev = []; return { ev, emit: (e) => ev.push(e), types: () => ev.map((e) => e.type) }; };
+/** a turn's thoughts as the page puts them together: deltas with nothing between them are one */
+const thoughts = (ev) => { const out = []; let on = false; for (const e of ev) if (e.type === "thinking_delta") { if (on) out[out.length - 1] += e.text; else out.push(e.text); on = true; } else if ((e.type === "message_revised" && e.revision === 1) || e.type === "tool_call_started") on = false; return out; };
 const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type === "text_delta") { const k = `${e.message}@${e.revision}`; by.set(k, (by.get(k) ?? "") + e.text); } return by; };
 
 // ================= Claude Code
@@ -131,6 +133,9 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const th = collect();
   await within(D.turn("c7", "t9", "think first", th.emit).done);
   ok(th.ev.some((e) => e.type === "thinking_delta" && e.text === "stub thinking"), "thinking: a thinking_delta");
+  const tt = collect();
+  await within(D.turn("c7", "t9b", "think twice", tt.emit).done);
+  ok(JSON.stringify(thoughts(tt.ev)) === JSON.stringify(["thought one\n\nthought two"]), "two thoughts in a row: a blank line between them, never run together", thoughts(tt.ev));
 
   // (a tool call, and the file it wrote shown beside the chat; one outside the folder isn't)
   const w = collect();
@@ -408,9 +413,31 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const tr = D.turn("x1", "t11", "ratelimited", collect().emit, A1);
   ok((await within(tr.done)) === "error" && tr.limited === true, "Codex's rateLimitExceeded (and a full window): the turn is limited");
 
+  // (the person signed in with another account, and the one this process has in memory is refused: Codex says to sign in
+  //  again for as long as it runs, so the next turn has a new one, on the same thread)
+  {
+    const h = join(home, "cx-signin"), acc = { id: "a9", configDir: h }, said = (c) => [...textOf(c.ev).values()].join(), [c0, c1, c2, c3] = [collect(), collect(), collect(), collect()];
+    mkdirSync(h, { recursive: true }); writeFileSync(join(h, "stub-signin"), "one");
+    await within(D.turn("x9", "s1", "as whom", c0.emit, acc).done);
+    const pid = logLines().filter((l) => l.argv).at(-1).pid, th = threads.get("x9");
+    writeFileSync(join(h, "stub-signin"), "two");
+    ok(said(c0) === "as one" && (await within(D.turn("x9", "s2", "as whom", c1.emit, acc).done)) === "error" && c1.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)), "Codex: its sign-in is refused: the turn says so", [said(c0), c1.ev]);
+    ok((await within(D.turn("x9", "s3", "as whom", c2.emit, acc).done)) === "completed" && said(c2) === "as two" && threads.get("x9") === th && !alive(pid), "…and the next one runs on the sign-in there is now, in the same thread", c2.ev);
+    const now = logLines().filter((l) => l.argv).length;
+    await within(D.turn("x9", "s4", "fail", collect().emit, acc).done); await within(D.turn("x9", "s5", "as whom", c3.emit, acc).done);
+    ok(said(c3) === "as two" && logLines().filter((l) => l.argv).length === now, "…a turn that fails for anything else keeps its process");
+    writeFileSync(join(h, "stub-signin"), "three");
+    const [c4, c5] = [collect(), collect()];
+    ok((await within(D.turn("x9", "s6", "as whom, by note", c4.emit, acc).done)) === "error" && c4.ev.some((e) => e.type === "turn_error" && /sign in again/.test(e.message)) && (await within(D.turn("x9", "s7", "as whom, by note", c5.emit, acc).done)) === "completed" && said(c5) === "as three", "…a refusal said in an error notification alone: the next turn is on the sign-in there is, too", [c4.ev, c5.ev]);
+  }
+
   // (Codex's error notification: its words when the turn fails without its own)
   const ce = collect();
   ok((await within(D.turn("x1", "t12", "errnote", ce.emit, A1).done)) === "error" && ce.ev.find((e) => e.type === "turn_error")?.message === "upstream broke", "Codex's error notification: the failed turn says its words", ce.ev.find((e) => e.type === "turn_error"));
+
+  const cw = collect();
+  await within(D.turn("x1", "t11b", "think twice", cw.emit, A1).done);
+  ok(JSON.stringify(thoughts(cw.ev)) === JSON.stringify(["**Thought one**\n\n**Thought two**", "**Thought three**"]), "Codex: two thoughts in a row: a blank line between them; one after a command stands alone", thoughts(cw.ev));
 
   // (item 7: a passing resume failure keeps the conversation's thread; the turn says why)
   D.stopAll();
@@ -660,6 +687,54 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     ok((await within(X.turn("x17b", "c", "what fruit", c3.emit, B).done)) === "completed" && own(c3, "codex reply to: what fruit: apricot"), "Codex (17b): 'what fruit' on account B: apricot (the joining turn's thread was recorded)", [...textOf(c3.ev).values()]);
     X.stopAll();
     delete process.env.STUB_STRICT_RESUME;
+  }
+}
+
+// ================= the person's Stop ends the commands of that turn too (each has a session of its own, and neither program
+// ends it), with all they started; what an earlier turn left running goes on, and so does the program's own
+{
+  const alive = (pid) => { try { process.kill(pid, 0); return !/^\d+ \(.*\) Z/.test(existsSync("/proc/self/stat") ? readFileSync(`/proc/${pid}/stat`, "utf8") : ""); } catch { return false; } };
+  const until = async (f, ms = 10_000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (f()) return true; return false; };
+  const ids = new Map(), threads = new Map();
+  const claude = (cwd) => new ClaudeDriver({
+    cwd, bin: () => join(STUBS, "claude"), privateDir: join(home, "stop-priv"), mcp: () => "{}", system: "s", onTranscript() {},
+    session: (c) => ids.get(c) ?? (ids.set(c, { id: `00000000-0000-4000-9000-${String(ids.size).padStart(12, "0")}`, started: false }), ids.get(c)), started: (c) => { ids.get(c).started = true; },
+  });
+  const codex = (cwd) => new CodexDriver({ cwd, bin: () => join(STUBS, "codex"), overrides: [], thread: (c) => threads.get(c), setThread: (c, t) => threads.set(c, t) });
+  for (const [name, make] of [["Claude Code", claude], ["Codex", codex]]) {
+    // (0: not known, and never signalled: that would be this very test)
+    const over = (f) => { const p = pid(f); if (p > 1) try { process.kill(p, "SIGKILL"); } catch {} };
+    const cwd = join(home, `stop-${name.length}`), pid = (f) => { try { return Number(readFileSync(join(cwd, f), "utf8")) || 0; } catch { return 0; } };
+    mkdirSync(cwd, { recursive: true });
+    const D = make(cwd), acct = name === "Codex" ? [{ id: "st", configDir: join(home, "stop-cx") }] : [], turn = (id, text) => D.turn("s1", id, text, collect().emit, ...acct);
+    ok((await within(turn("a", "shbg echo $$ > early; exec sleep 100").done)) === "completed" && await until(() => pid("early")), `${name}: a turn leaves a command running`);
+    const t = turn("b", "sh echo $$ > shell; sleep 100 & echo $! > child; setsid sh -c 'echo $$ > stay; exec sleep 100' & wait; echo went on > after");
+    await until(() => pid("child") && pid("stay")); const were = [pid("shell"), pid("child"), pid("stay")].every((p) => p > 1 && alive(p));
+    t.interrupt();
+    ok(were && await until(() => !alive(pid("shell")) && !alive(pid("child")), 5000) && !existsSync(join(cwd, "after")), `${name}: the next turn is stopped: its command has ended, with what that had started`, [were, pid("shell"), pid("child")].map((x) => (x > 1 ? alive(x) : x)));
+    ok(pid("early") > 1 && alive(pid("early")), "…the one from the turn before goes on");
+    ok(pid("stay") > 1 && alive(pid("stay")), "…and so does what the command started to stay, in a session of its own");
+    const c = collect();
+    ok((await within(D.turn("s1", "c", "hello", c.emit, ...acct).done)) === "completed", "…and so does the conversation");
+    ok(D.running("s1"), "…on a program that runs");
+    over("early"); over("stay");
+    if (name === "Codex") {
+      // (Codex may take its time to answer: its command does nothing more meanwhile, and ends soon; dropped by then, at once)
+      process.env.STUB_INTERRUPT_REFUSE_MS = "8000";
+      for (const [how, ms] of [["no answer yet", 2500], ["…and the conversation is removed right after Stop", 600]]) {
+        rmSync(join(cwd, "shell"), { force: true }); rmSync(join(cwd, "after"), { force: true });
+        const s = D.turn(`slow${ms}`, "a", "sh echo $$ > shell; sleep 0.5; echo went on > after; exec sleep 100", collect().emit, ...acct);
+        await until(() => pid("shell") > 1);
+        const p = pid("shell"), at = Date.now();
+        s.interrupt(); if (ms < 1000) D.drop(`slow${ms}`);
+        const gone = p > 1 && await until(() => !alive(p), 8000), took = Date.now() - at;
+        await sleep(Math.max(0, 800 - took));
+        ok(gone && took < ms && !existsSync(join(cwd, "after")), `${name}: ${how}: the command has ended, and did nothing more`, [p, took, existsSync(join(cwd, "after"))]);
+        over("shell");
+      }
+      delete process.env.STUB_INTERRUPT_REFUSE_MS;
+    }
+    D.stopAll();
   }
 }
 done();

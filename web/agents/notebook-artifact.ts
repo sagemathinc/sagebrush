@@ -58,6 +58,12 @@ export type NotebookHost = {
   /** What it runs its cells on now: null, none (not started, or ended). `host`: on one of the person's hosts, by the name
    *  it has, `id`: the kernel's there; else in this browser. */
   kernel(): { running: boolean; host?: string; id?: string } | null;
+  /** Its file is about to be renamed or moved: what's typed saved first; one with a kernel then waits till it's told
+   *  where it went (moved), or that it didn't (stay). */
+  settle(): Promise<void>;
+  stay(): void;
+  /** It's at `path` now: the notebook goes on as it is there, with its kernel; false: it has none, or can't. */
+  moved(path: string): boolean;
   /** Its kernel ended, its variables gone; the notebook stays as it is. */
   stopKernel(): void;
   /** An agent's edit by cell (A12 step 1): checked whole against what's shown, then applied, then saved once; or
@@ -240,6 +246,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let nb: Nb = null;
   let kernel: any = null;
   let running = 0;
+  let moving = false; // (its file is being renamed or moved, by the person here: not looked at till that's done)
   let check: () => Promise<void> = async () => {}; // (the path, ref and fence checked again: set once attached)
   // (a copy beside it: its name, and what couldn't be put in it, "" when all is)
   let keepCopy: ((doc: any, signal?: AbortSignal) => Promise<{ name: string; but: string }>) | null = null;
@@ -337,6 +344,17 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     download: () => (kept && toIpynb ? { name: `${path.split("/").pop()!.replace(/\.ipynb$/i, "")} (copy).ipynb`, type: "application/x-ipynb+json", text: async () => { const w = await whole(kept, { comp: nb }); return { text: toIpynb!(w.doc), but: w.but }; } } : null),
     isRunning: () => running > 0,
     kernel: () => (alive && kernel?.worker ? { running: running > 0 } : null),
+    async settle() {
+      await host.flush().catch(() => {});
+      if (host.kernel()) moving = true;
+    },
+    stay() { moving = false; void check(); },
+    moved(to) {
+      if (!moving || !host.kernel() || !attached || !bound || frozen) { moving = false; return false; }
+      path = to;
+      host.stay();
+      return true;
+    },
     stopKernel() { if (alive && kernel?.worker) { kernel.close("\nStopped.\n"); kernel.emit("restart"); chrome?.kernelStatus("ended"); ui.kernel?.(); } },
     hidden(on) {
       el.hidden = on;
@@ -505,7 +523,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       if (!nb || !attached) return docRef === null && guard === "open" && !frozen ? null : false;
       return bound && !frozen && guard === "open" && docRef === ref && owns(nb);
     },
-    pageRun(ref, path, gone, may, left = () => false) {
+    // (its cells by the notebook's own path, which may change meanwhile)
+    pageRun(ref, _path, gone, may, left = () => false) {
       let comp: Nb = null;
       // (this pane's notebook, the one the run started in, still bound to `ref` and saving here; and the call's chat
       //  and turn still the page's (`may`))
@@ -945,10 +964,11 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       }
     };
     check = async () => {
-      if (!owned()) return;
-      const e = await ws.stat(path).catch(() => undefined);
+      if (!owned() || moving) return;
+      const at = path;
+      const e = await ws.stat(at).catch(() => undefined);
       const f = await fenceOf(db);
-      if (!owned()) return;
+      if (!owned() || moving || at !== path) return;
       if (!e) return gone("This notebook was moved or removed.");
       if ((e as any).trashed) return gone("This notebook went to Trash.");
       if (e.ref !== ref) return gone("Another notebook replaced this one at the same path.");

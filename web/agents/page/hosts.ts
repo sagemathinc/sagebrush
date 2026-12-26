@@ -7,6 +7,7 @@
 //   this module runs, before anything else can read or report the URL.
 // - Pairing is never automatic: the person confirms, told plainly that a pairing link comes only from the host's own
 //   terminal or panel, never from a message.
+import { browserName } from "../../workspace/browser-name";
 import { signInUrl } from "../../share-client/upload";
 import { knowOwner } from "../../workspace/account";
 import { askNote } from "../../workspace/hostlink/loopback";
@@ -14,7 +15,7 @@ import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from
 import { allowedRelay, ownRelay, pageRelays, readPairing, scrubbed, siteServesRelay, type Pairing } from "../../workspace/hostlink/pair-url";
 import { installLine } from "../../workspace/hostlink/install-line";
 import { asYou } from "../../workspace/hostlink/deployment";
-import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
+import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -60,6 +61,9 @@ export function reachedBy(h: { relay?: string; port?: number }, asking = false):
   return `through ${at === location.host ? "this site" : asking ? "another site" : at}, encrypted end to end`;
 }
 
+/** What this browser kept of the chats of hosts it no longer lists goes: whether it's known to be gone. */
+const keepListed = () => keepOnlyHosts(new Set(hostRecords().map((x) => x.id)));
+
 const UNSURE = "This browser couldn't make sure whose hosts these are. Close this site's other tabs, then try again.";
 
 function dialog(): HTMLDialogElement {
@@ -70,21 +74,27 @@ function dialog(): HTMLDialogElement {
   return d;
 }
 
-/** Forget a host, and say how it went. False when a sign-out came while the site was asked for its relays: that host
- *  went with the rest, and nothing is dialed after. */
+/** Forget a host, and say how it went. False, and nothing said, when a sign-out came meanwhile: that host went with the
+ *  rest, and nothing is dialed after. */
 export async function forget(h: HostRecord): Promise<boolean> {
   const at = linkEpoch(), relays = await relaysFor(h.relay);
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
   // (what this browser kept of its chats too, whichever UI this is and whichever showed them)
-  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); void keepOnlyHosts(new Set(hostRecords().map((x) => x.id))); }
-  toast(r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`, 4000);
+  let gone = true;
+  if (!hostRecords().some((x) => x.id === h.id)) { forgetKept(h.id); gone = await keepListed(); }
+  // (signed out, or somebody else's page by now: its name isn't for them)
+  if (linkEpoch() !== at) return false;
+  const said = r.removedAtHost ? `Forgot ${h.name}: it no longer accepts this browser.` : `Forgot ${h.name} here. ${r.blocked ? "Your browser is blocking this site from reaching apps on this device" : "It couldn't be reached"}, so remove this browser on the host too.`;
+  toast(gone ? said : `${said} The copies of its chats here go when the Agents page is next opened.`, gone ? 4000 : 8000);
   return true;
 }
 
 function hostsList(d: HTMLDialogElement) {
   const box = d.querySelector(".sb-hosts-list") as HTMLElement | null;
   if (!box) return;
+  // (signed out: they're an account's, page/signed-out.ts)
+  if (hostsHidden()) { box.replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: "You are signed out. Sign in to see the computers this browser is paired with." })); return; }
   const list = hostRecords();
   // (whose they are comes first: the last person here may have been somebody else)
   if (list.length) {
@@ -217,7 +227,7 @@ function askToPair(link: Pairing) {
   // (its name is the host's to say, once paired; a host this browser knows has said it. Only once it's known whose the
   //  hosts here are)
   const name = () => {
-    const known = ownerSettled() ? hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name : undefined;
+    const known = ownerSettled() && !hostsHidden() ? hostRecords().find((x) => x.id === link.host && x.key === link.key)?.name : undefined;
     (d.querySelector("h3") as HTMLElement).textContent = `Pair this browser with ${known ?? "a host"}?`;
     (d.querySelector(".sb-hosts-which") as HTMLElement).textContent = known ? "This browser is paired with it already: pair again if it can't connect." : `The host is reached ${reachedBy(link, true)}. You'll see its name once you're paired.`;
   };
@@ -270,6 +280,7 @@ function askToPair(link: Pairing) {
       const whose = await knowOwner(true);
       if (dropped || stop.signal.aborted) return;
       if (signedOut(whose)) { saySignIn(); yes.disabled = false; yes.textContent = "Try again"; return; }
+      if (whose === "out" && hostsHidden()) { msg.textContent = "You are signed out, and this browser is paired with an account's computers. Sign in first, or remove their chats from this browser (at the top of the page). Then open the link again."; yes.disabled = false; yes.textContent = "Try again"; return; }
       const settled = whose === "out" ? await ownerLeft() : whose !== "unsure";
       if (dropped || stop.signal.aborted) return;
       if (!settled) break;
@@ -335,14 +346,6 @@ function refused(message: string) {
   d.showModal();
 }
 
-/** A name the host lists this browser by (the person can tell their browsers apart in the host's device list). */
-function browserName(): string {
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const b = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
-  const os = /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${b} on ${os}` : b;
-}
-
 /** Whether this page offers a way to its hosts, and to add one (below): where the site has their installer (host-install.ts
  *  RELEASE), or this browser is paired with one. */
 export const hostsOffered = () => preview() || (uiNext() && (!!RELEASE || !!hostRecords().length));
@@ -373,6 +376,10 @@ hooks.headerRender.push(() => {
   if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
 });
+
+// (copies that couldn't be deleted as their host was forgotten go at the page's next start: here in the classic UI, by
+//  host-agents.ts in the next one, which reads them)
+if (typeof document !== "undefined" && !uiNext()) void keepListed();
 
 // (the link this page was opened with, once the page is up)
 const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };

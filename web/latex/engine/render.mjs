@@ -163,8 +163,6 @@ const colWidth = (t, dim = cssDim) => {
   if (neg) return "0%";
   return /^(?:\d+\.?\d*|\.\d+)$/.test(u) ? Math.max(0, Math.min(100, parseFloat(u) * 100)).toFixed(2) + "%" : dim(u) || "100%";
 };
-// (beamer's column alignments: the last of t, T, b, c in the options)
-const colAlign = (op) => { let a = ""; for (const x of op.split(",")) if (/^\s*[tTbc]\s*$/.test(x)) a = x.trim(); return a; };
 const dimPt = (s) => { const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px)?/.exec(String(s)); if (!m) return null; const k = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, em: 10, ex: 4.3 }[m[2] || "pt"]; const v = parseFloat(m[1]) * k; return Number.isFinite(v) ? Math.max(-5000, Math.min(5000, v)) : null; };
 
 // ------------------------------------------------------------------ events -> tree
@@ -222,7 +220,7 @@ export function buildTree(events, items = []) {
       case "z": top().kids.push({ t: "Z", on: e.on }); break;
       case "label": top().kids.push({ t: "L", key: e.key, spec: e.spec }); break;
       case "ref":
-        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}) }); break;
+        top().kids.push({ t: "R", cmd: e.cmd, key: e.key, opt: e.opt, ...(e.pre ? { pre: e.pre } : {}), ...(e.ns ? { ns: e.ns } : {}), star: !!e.star, ...(e.all ? { all: true } : {}), ...(e.cap ? { cap: true } : {}), ...(e.as !== undefined ? { as: e.as, al: e.al } : {}), ...(e.end !== undefined ? { end: e.end } : {}) }); break;
       case "doc": st.length = 1; root.kids.push({ t: "doc" }); break;
       case "cls": top().kids.push({ t: "cls", cls: e.cls, opt: e.opt }); break;
       case "algEnv": if (at.env === e.env && !before) { at.user = false; at.algorithm = true; } break;
@@ -504,7 +502,7 @@ const LENGTHS = new Set(["textwidth", "linewidth", "columnwidth", "textheight", 
 // (saved boxes: their copies, all \usebox's together, at most BOX_MAX: each copy's HTML characters, and BOX_KEY for each
 //  of its SageTeX items, which a box with no HTML still copies (the correctness review, BOX653-EXPAND-1's residual))
 // (the citation commands: LaTeX's \cite, natbib's \citep and \citet, and natbib's others, which only natbib's marks)
-const NAT_ALT = new Set(["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "onlinecite", "textcite"]);
+const NAT_ALT = new Set(["citealt", "citealp", "citeauthor", "citeyear", "citeyearpar", "citenum", "citetext", "citetalias", "citepalias", "onlinecite", "textcite"]);
 const CITE_CMDS = new Set(["cite", "citep", "citet", ...NAT_ALT]);
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
@@ -630,6 +628,8 @@ class Renderer {
     if (t.text !== before.text || (t.ckind ?? t.kind) !== (before.ckind ?? before.kind)) this.target = Object.assign({}, t, { text: before.text, tex: before.tex, ckind: before.ckind ?? before.kind });
   }
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
+  // (natbib's \citetalias{k}: each key's alias, a group after it, typeset; the last one's index)
+  aliases(nodes, i, ctx) { const n = nodes[i]; n.html = []; while (n.html.length < n.as && nodes[i + 1]?.t === "g") { const k = ++i; n.html.push(n.al ? ["", []] : this.captured(() => this.inline(nodes[k].kids, ctx))); } return i; }
   label(key) { if (this.inShort || this.target.none) return; if (!this.labels.has(key)) { this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); this.labelKeys.push(key); } }
   refPh(n) { n.names = this.nm; this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
   journal(name, flow, st) {
@@ -713,6 +713,7 @@ class Renderer {
       else if (n.t === "g") s += "{" + this.tikzStr(n.kids) + "}";
       else if (n.t === "R" || n.t === "L") {
         const f = [n.key, n.opt ?? "", n.pre ?? ""].map(String), cs = f.some((x) => x.includes("\\")), at = (this.tikzNodes ??= []).push(n);
+        if (n.as) { n.kids = []; while (n.kids.length < n.as && nodes[i + 1]?.t === "g") n.kids.push(nodes[++i]); }
         // (a key or note with a command in it: its other characters out of tikz.mjs's sight, U+E100 on)
         s += "\\" + (n.cmd ?? "label") + "{\ue001" + at + ":" + (cs ? f.map((x) => x.replace(/(\\[A-Za-z@]+) ?|[\0-\x7f]/g, (c, w) => (w ? w + "\ue002" : String.fromCharCode(0xe100 + c.charCodeAt(0))))).join("\ue003") : "") + "}";
       } else s += this.str([n]);
@@ -872,7 +873,7 @@ class Renderer {
         case "L": this.label(n.key); break;
         // (a reference's text as text; a \tag's own TeX, which mathRef marks, kept as written (\tag{$H_0$}: H with its subscript))
         case "nm": docNames.mark(this, n); break;
-        case "R": { this.cited(n); n.names = this.nm; s += "\\text{" + this.refTex(n) + "}"; break; }
+        case "R": { this.cited(n); if (n.as) i = this.aliases(nodes, i, { st: {} }); n.names = this.nm; s += "\\text{" + this.refTex(n) + "}"; break; }
         case "S": {
           const st = show.stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -1036,7 +1037,7 @@ class Renderer {
           if (UNSUPPORTED_ENVS.has(n.env)) { flow.block('<pre class="verbatim code">' + esc(n.text) + '</pre><div class="sagestate"><span class="sagechip s-notrun">' + esc(n.env) + " is not supported in this preview: not run</span></div>"); break; }
           if (n.env !== "comment" && !n.env.startsWith("filecontents")) flow.block('<pre class="verbatim' + (n.env === "lstlisting" || n.env === "minted" ? " code" : "") + '">' + esc(n.text) + "</pre>"); break;
         case "L": if (!this.ov || this.overlayLabel(n.spec, ctx)) this.label(n.key); break;
-        case "R": this.cited(n); flow.html(this.refPh(n), ctx.st); break;
+        case "R": this.cited(n); if (n.as) i = this.aliases(nodes, i, ctx); flow.html(this.refPh(n), ctx.st); break;
         case "S": this.sageSeen(n.n); this.magmaUsed(n.it); flow.html(show.inlineHtml(show.stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, (l) => this.math(l, false), n.n + 1), ctx.st); break;
         case "own": if (this.inPreamble && n.kind === "command") this.prePush({ kind: "precommand", name: n.name, ...this.where() }); else this.problem(n.kind ?? "own", n.name); break;
         case "U": flow.html('<span class="sagechip s-notrun">' + esc(n.msg ?? "\\" + n.name + " is not supported in this preview: not run") + "</span>", ctx.st); break;
@@ -1483,31 +1484,9 @@ class Renderer {
         if (o) this.walk(o, c2, flow);
         const b = flow.open("div", ' class="multicols" style="column-count:' + k + '"'); this.walk(n.kids.slice((o ? j2 : j) + 1), c2, flow); flow.close(b); return;
       }
-      // (beamer: columns side by side, each a minipage of its width)
-      //  [t] aligns their first lines' baselines, [T] their tops, [b] their last lines' baselines, [c] their middles (the
-      //  last of these given wins; none: the class's [t], else [c]); an overlay spec and the row's width (onlytextwidth,
-      //  totalwidth=) are beamer.mjs's, columnsRow. Each column a column environment or beamer's short
-      //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
-      //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
-      case "columns": {
-        const [o, j0, attrs = ' class="bcols"'] = this.columnsRow ? this.columnsRow(n.kids, c2) : this.opt(n.kids, this.spec(n.kids, -1));
-        const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
-        const b = flow.open("div", attrs);
-        c2.colAl = al;
-        const kids = n.kids.slice(j0 + 1), at = [];
-        for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
-        if (!at.length) this.walk(kids, c2, flow);
-        else {
-          this.walk(kids.slice(0, at[0]), c2, flow);
-          at.forEach((k, q) => {
-            const [js, spec, act] = this.ovSpec(kids, k), [po, j] = this.opt(kids, js), [w, j2] = this.arg(kids, j);
-            this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, act, Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
-          });
-        }
-        flow.close(b); return;
-      }
+      // (beamer's columns: engine/beamer.mjs)
+      case "columns": case "column": if (this.columnEnv) { this.columnEnv(n, c2, flow); return; } this.needBeamer = true; break;
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }
-      case "column": { const [js, spec, act] = this.ovSpec(n.kids, -1), [po, j] = this.opt(n.kids, js), [w, j2] = this.arg(n.kids, j); this.column(n.kids.slice(j2 + 1), po, w, spec, act, c2, flow); return; }
       case "minipage": {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
@@ -1575,20 +1554,6 @@ class Renderer {
         else c2.st.size = SIZES[env];
         { const b = flow.open("div", ' class="env-unknown" title="' + esc(env) + '"'); this.walk(n.kids, c2, flow); flow.close(b); }
     }
-  }
-  // a beamer column: a minipage of its width; its [pos], if given, its alignment in the row (else the row's)
-  // (its alignment its [pos], else the row's (an inline block on a line: [t] its first line's baseline, [b] its last
-  //  one's, so a [t] column beside a [b] one shares one baseline, as in beamer). An overlay spec: only@ takes the column
-  //  (its room too) on those steps only; alert@ and structure@ leave it shown (their highlighting not drawn); invisible@
-  //  hides its content then; any other uncovers its content, its room kept: a block of its own, so a \centering in it
-  //  centres its lines)
-  column(kids, po, w, spec, act, ctx, flow) {
-    const al = (po ? colAlign(this.str(po)) : "") || ctx.colAl || "c", only = spec && act === "only";
-    const bc = flow.open("div", ' class="minipage col-' + al + (only ? " ov" : "") + '"' + (only ? ' data-ov="' + esc(spec) + '" data-ovm="only"' : "") + ' style="' + (ctx.colCss ? ctx.colCss(this.str(w), ctx, flow) : "width:" + colWidth(this.str(w), (x) => this.dim(x, ctx))) + '"');
-    ctx.boxw = this.boxw(w, ctx); ctx.pctw = undefined;
-    if (spec && !only && act !== "alert" && act !== "structure") { const b = flow.open("div", ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + (act === "invisible" ? "invisible" : "uncover") + '"'); this.walk(kids, ctx, flow); flow.close(b); }
-    else this.walk(kids, ctx, flow);
-    flow.close(bc);
   }
   // a beamer overlay specification <..> right after i: [its last index, its text normalized (step numbers, "+" and "." resolved
   // with the frame's counter: "2-", "1,3-4", "-3"), or null, its action as in <only@2>, alert steps]; outside a frame, no step spec

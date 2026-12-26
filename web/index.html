@@ -649,9 +649,9 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
       <ul id="docresults" role="listbox" aria-label="Matching functions" hidden></ul>
     </div>
     <span class="sp"></span>
-    <!-- (where code runs: shown only where there is a choice, a paired computer or a remote; and the Files button,
+    <!-- (where code runs: shown only where there is a choice, a host; and the Files button,
          hidden, that the corner toggle and ⋯ ▸ Files press) -->
-    <select id="kernelpick" hidden aria-label="Where code runs" title="Where this notebook's code runs: in this browser, on your own computer (paired), or on remote compute (a preview: simulated)"><option value="local">This browser</option><option value="paired" title="Runs on your own computer, with your files">Your computer (paired)</option><option value="gpu">Remote compute (preview)</option></select>
+    <select id="kernelpick" hidden aria-label="Where code runs" title="Where this notebook's code runs: in this browser, or on one of your hosts"><option value="local">This browser</option></select>
     <button id="wsfilesbtn" aria-pressed="false" aria-controls="wssidebar" title="Your notebooks, boards and files (in this browser)" hidden>Files</button>
     <select id="mode" aria-label="Language" title="Python mode: Python as it is, 2**3 is 8 and 2/3 is 0.666…"><option value="python">Python</option><option value="sage">Sage</option><option value="magma">Magma</option><option value="matlab">MATLAB</option><option value="r">R</option></select>
     <!-- (named for what it does, beside the header's Agent panel button, until the panel takes the connecting over) -->
@@ -737,7 +737,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <p id="octave-info" hidden>GNU Octave (GPL-3.0-or-later) runs in this browser. Stop restarts it and clears its variables. <a href="__OCTAVE_BASE__LICENSES" target="_blank" rel="noopener">Licenses</a> · <a href="__OCTAVE_BASE__source/SOURCES.md" target="_blank" rel="noopener">Source downloads</a> · <a href="__OCTAVE_BASE__source/lock.json" target="_blank" rel="noopener">Build lock</a></p>
   <p id="octave-missing" hidden>GNU Octave isn't available in this build. This notebook's cells can't run here in that language.</p>
   <p id="runsdlghere"><b>Browser</b>: this notebook's code runs in this browser tab, with your workspace's files.</p>
-  <p id="runsdlghosts"><b>Your own computers</b> are hosts now: add one, and open its notebooks, on the <a href="/agents/" target="_blank" rel="noopener">Agents page <span aria-hidden="true">↗</span></a>.</p>
+  <p id="runsdlghosts"><b>Your own computers</b> are hosts now: add one on the <a href="/agents/" target="_blank" rel="noopener">Agents page <span aria-hidden="true">↗</span></a>, for Claude Code or Codex to work there.</p>
 </dialog>
 <dialog id="sharedlg" class="pick" aria-labelledby="sharetitle">
   <form method="dialog" style="display:flex;justify-content:space-between;align-items:center"><b id="sharetitle">Share</b><button aria-label="Close">✕</button></form>
@@ -941,6 +941,7 @@ import { answerPresence, TAB } from "./shell/presence.ts";
 import { openPreview, startGitpushAuto } from "./workspace/preview.ts";
 import { pageSession } from "./page/session.ts";
 import { writerHandover, inputNotApplied } from "./page/handover.ts";
+import { keepTyped, typedKept, written } from "./page/typed-kept.ts";
 import { preloadSoon, preloadStop, preloadState, latexExtra, importTops, pkgIntent, pkgIndex, preloadBytes, PKG_LIMITS } from "./preload.ts";
 // The page's session functions (TimeTravel's history start, the takeover, DEV's switch: web/page/session.ts), given the
 // page's own variables, read and set through these
@@ -1675,35 +1676,30 @@ const analyzer = {
     return new Promise((resolve) => { const id = ++analyzeId; analyzeWaiting.set(id, resolve); analyzeWorker.postMessage({ id, ...msg }); });
   },
 };
-// Remote compute, as a preview (web/notebook/remote-ui.js, its own bundle sagebrush-remote.js, loaded on
-// first use): offered only in a page opened with ?remote=1.  Its gateway is simulated in the page, and its
-// runs execute on a second interpreter in this browser; every run is still approved by the page's gate.
-// One attempt at a time is current (remoteSwitch): choosing This browser, opening another notebook (useKernel)
-// or choosing remote compute again ends whatever is pending or installed.  The module's own load is fenced the same way:
-// `remoteGen` is taken before its await, and changed by every leave.
-const REMOTE_PREVIEW = new URLSearchParams(location.search).get("remote") === "1";
-// "Your computer (paired)" (web/notebook/pair-tunnel.js; local-kernel plan r2 §6): offered with ?remote=1, or when the
-// page is opened from `sagebrush remote --loopback`'s link (?kpair=CODE&kport=PORT).  The code is a secret: it is
-// taken off the address at once (no history entry, no later Referer, no shared link keeps it), held in memory only,
-// and only prefills the pairing sheet; Connect is still the person's.
-const PAIR_PREFILL = (() => {
+// A link of the older ways to one's own computer (?remote=1, or the pairing link of `sagebrush remote --loopback`, ?kpair=
+// and ?kport=): taken off the address at once (its code was a secret), and the page says where hosts are now.
+const OLD_COMPUTER_LINK = (() => {
   const q = new URLSearchParams(location.search);
-  if (!q.has("kpair") && !q.has("kport")) return null;
-  const code = q.get("kpair"), port = q.get("kport");
-  q.delete("kpair");
-  q.delete("kport");
+  const old = q.get("remote") === "1" || q.has("kpair") || q.has("kport");
+  if (!old) return false;
+  // (and ?host=, below, if the link names one too: such a link chooses nothing)
+  for (const k of ["remote", "kpair", "kport", "host"]) q.delete(k);
   history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
-  return /^[A-Za-z2-7]{26}$/.test(code ?? "") && /^[1-9]\d{0,4}$/.test(port ?? "") && Number(port) <= 65535 ? { code: code.toUpperCase(), port: Number(port) } : null;
+  return true;
 })();
 // One of your fleet's hosts (Dec 12 GPU path): the hosts page's "Open notebook" opens this page with ?host=<host id>.
 // Only the id is read from the address (a fleet id's shape); the host's channel, its key and its way in come from the
 // fleet page's own verification (agents/fleet/host-session.ts, its own script, loaded on the choice), never from here.
+// Only the older fleet page (/agents/fleet/) opens it.  It goes with that page once the new hosts of the Agents page are on
+// in production: build nothing on it.
 // (the id, or the fingerprint as the machine's card shows it, 5 groups of 4: the card's "Open notebook" link)
 const HOST_OPEN = (() => { const h = new URLSearchParams(location.search).get("host"); return /^[a-z2-7]{25}[aeimquy4]$/.test(h ?? "") || /^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4}$/.test(h ?? "") ? h : null; })();
 let hostName = "your machine";
-const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
-let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
+// One attempt at a time is current (remoteSwitch, web/notebook/remote-ui.js): choosing This browser, opening another
+// notebook (useKernel) or choosing the host again ends whatever is pending or installed.  The module's own load is fenced
+// the same way: `remoteGen` is taken before its await, and changed by every leave.
+let remoteMod = null, remoteLoad = null, remoteGen = 0;
 let hostSw = null, hostStart = null, hostLoad = null;
 // (a module import that failed (a 503, a dropped connection) is remembered as failed by the browser for its URL: the
 //  next try asks again under a fresh one, so Retry reaches the server instead of the same rejection (Codex #7872 r1, 1))
@@ -1752,8 +1748,6 @@ function remoteActions(list) {
 }
 function leaveRemote() {
   remoteGen++;
-  remoteSw?.leave();
-  pairedSw?.leave();
   hostSw?.leave();
   if (hostFilesEl) hostFilesEl.hidden = true;
   kernelPick.value = "local";
@@ -1799,25 +1793,23 @@ async function useRemote() {
   const kind = pickedKind();
   // (another machine, or none: the files of the one left are shown no more)
   if (hostFilesEl && !(kind === "host" && hostPaneShown === kernelPick.value.slice(5))) hostFilesEl.hidden = true;
-  if (kind !== "gpu" && kind !== "paired" && kind !== "host") {
+  if (kind !== "host") {
     // (This browser chosen: a remote choice's actions (Retry, Allow…) leave with it (Codex #7872 r1, 4))
     hostBindBC?.close(); hostBindBC = null;
     remoteActions([]);
     return useKernel(current.id);
   }
-  // (another choice's actions (a machine's Retry, Allow… or Turn reactive on) go with it now, before anything loads:
-  //  a load that fails can't leave them acting for the choice that was left (Codex #16275 r1, 3))
-  if (kind !== "host") remoteActions([]);
   // (nothing runs in the interpreter being replaced from this moment: see pendingKernel)
-  nb.setKernel(pendingKernel(kind === "paired" ? "your computer" : "remote compute"));
+  nb.setKernel(pendingKernel(kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"));
   const gen = ++remoteGen, id = current.id;
   // (a machine of the fleet: the status says it's connecting from now on, so a "ready" this browser's interpreter said
   //  while the notebook was shown again never stands for the machine (Codex #7872 r1, 2))
-  if (kind === "host") { remoteActions([]); statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`; }
+  remoteActions([]);
+  statusEl.textContent = `${kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine"}: connecting…`;
   // (#7932: a machine of the fleet runs code only in the reactive notebook.  With it off in this browser (?reactive=0)
   //  the machine stays the choice, never a silent switch to This browser: every Run is refused, saying why, and the
   //  status offers turning reactive on (the same address with ?reactive=1); This browser is the person's own choice)
-  if (kind === "host" && !REACTIVE) {
+  if (!REACTIVE) {
     const where = kernelPick.selectedOptions[0]?.dataset.name || hostName || "your machine";
     const why = `${where} runs code only in the reactive notebook, which is off in this browser (?reactive=0). Turn it on, or choose This browser.`;
     nb.setKernel(notConnectedKernel(where, why));
@@ -1828,133 +1820,84 @@ async function useRemote() {
     remoteActions([{ label: "Turn reactive on", run() { const u = new URL(location.href); u.searchParams.set("reactive", "1"); u.searchParams.set("host", hostId); location.replace(u.href); } }]);
     return;
   }
-  remoteSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
-  pairedSw?.leave();
-  hostSw?.leave();
+  hostSw?.leave(); // (an attempt begun before this one ends now, even while this one loads)
   try {
     remoteLoad ??= loadModule("sagebrush-remote.js");
     const mod = await remoteLoad;
     if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
     remoteMod = mod;
-    if (kind === "paired") {
-      pairedStart ??= mod.pairedStarter();
-      pairedSw ??= mod.remoteSwitch({
-        currentId: () => current.id,
-        picked: () => kernelPick.value,
-        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
-        status: (t) => { statusEl.textContent = t; },
-        reactive: () => REACTIVE,
-        setKernel: (k) => nb.setKernel(k), // (another interpreter: every output is stale)
-        actions: remoteActions,
-        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
-      }, {
-        kind: "paired", label: mod.PAIRED.label, readyText: mod.PAIRED.ready, noLocal: true, start: pairedStart,
-        // (the link's code prefills the first sheet only: a code pairs once)
-        sheet: () => { const p = pairPrefill; pairPrefill = null; return mod.pairSheet(document, p); },
-      });
-      await pairedSw.connect(id);
+    hostLoad ??= loadModule("/agents/fleet/host.js");
+    const hostMod = await hostLoad;
+    if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+    // (the machine's name from its verified certificate, and whether this browser is allowed yet)
+    let info;
+    try { info = await hostMod.hostInfo(kernelPick.value.slice(5)); } catch (e) {
+      if (gen !== remoteGen) return;
+      throw new Error(e?.code === "no_host" ? "This machine isn't paired with your fleet (yet)." : e?.code === "no_fleet" ? "You have no fleet yet." : `couldn't read your fleet (${e?.code ?? e?.message ?? e})`);
+    }
+    if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+    hostName = info.name || "your machine";
+    // (the machine's files pane, if open already, named for it now: its heading and its label)
+    const pane = hostPanes.get(kernelPick.value.slice(5));
+    if (pane) {
+      pane.name = hostName;
+      pane.view?.retitle?.();
+      if (hostPaneShown === kernelPick.value.slice(5)) hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
+    }
+    const opt = kernelPick.selectedOptions[0];
+    if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
+    syncRunsIn();
+    if (!info.allowed) {
+      // (the first time: one of the person's devices allows this browser, on the keys page; the click opens it)
+      statusEl.textContent = `${hostName}: allow this browser to open your machines.`;
+      // (the notebook page is cross-origin isolated, so it can't hold the keys page's popup: the fleet page (same
+      //  origin) does the Allow, and says so on a same-origin channel; then this re-checks the verified chain itself)
+      const again = () => { if (gen === remoteGen && pickedKind() === "host") { remoteActions([]); void useRemote(); } };
+      // (one listener at a time: a Retry or a new attempt replaces the last one)
+      try { hostBindBC?.close(); hostBindBC = new BroadcastChannel("sagebrush-site-bind"); const bc = hostBindBC; bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); if (hostBindBC === bc) hostBindBC = null; again(); } }; } catch { /* (Retry below) */ }
+      remoteActions([
+        { label: "Allow…", run() { window.open("/agents/fleet/#allow", "_blank"); statusEl.textContent = `${hostName}: allow this browser in the tab that opened, then come back here.`; } },
+        { label: "Retry", run: again },
+      ]);
       return;
     }
-    if (kind === "host") {
-      hostLoad ??= loadModule("/agents/fleet/host.js");
-      const hostMod = await hostLoad;
-      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
-      // (the machine's name from its verified certificate, and whether this browser is allowed yet)
-      let info;
-      try { info = await hostMod.hostInfo(kernelPick.value.slice(5)); } catch (e) {
-        if (gen !== remoteGen) return;
-        throw new Error(e?.code === "no_host" ? "This machine isn't paired with your fleet (yet)." : e?.code === "no_fleet" ? "You have no fleet yet." : `couldn't read your fleet (${e?.code ?? e?.message ?? e})`);
-      }
-      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
-      hostName = info.name || "your machine";
-      // (the machine's files pane, if open already, named for it now: its heading and its label)
-      const pane = hostPanes.get(kernelPick.value.slice(5));
-      if (pane) {
-        pane.name = hostName;
-        pane.view?.retitle?.();
-        if (hostPaneShown === kernelPick.value.slice(5)) hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
-      }
-      const opt = kernelPick.selectedOptions[0];
-      if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
-      syncRunsIn();
-      if (!info.allowed) {
-        // (the first time: one of the person's devices allows this browser, on the keys page; the click opens it)
-        statusEl.textContent = `${hostName}: allow this browser to open your machines.`;
-        // (the notebook page is cross-origin isolated, so it can't hold the keys page's popup: the fleet page (same
-        //  origin) does the Allow, and says so on a same-origin channel; then this re-checks the verified chain itself)
-        const again = () => { if (gen === remoteGen && pickedKind() === "host") { remoteActions([]); void useRemote(); } };
-        // (one listener at a time: a Retry or a new attempt replaces the last one)
-        try { hostBindBC?.close(); hostBindBC = new BroadcastChannel("sagebrush-site-bind"); const bc = hostBindBC; bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); if (hostBindBC === bc) hostBindBC = null; again(); } }; } catch { /* (Retry below) */ }
-        remoteActions([
-          { label: "Allow…", run() { window.open("/agents/fleet/#allow", "_blank"); statusEl.textContent = `${hostName}: allow this browser in the tab that opened, then come back here.`; } },
-          { label: "Retry", run: again },
-        ]);
-        return;
-      }
-      hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });
-      hostSw ??= mod.remoteSwitch({
-        currentId: () => current.id,
-        picked: pickedKind,
-        pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
-        status: (t) => { statusEl.textContent = t; },
-        reactive: () => REACTIVE,
-        makeLocal: () => makeKernel(null).kernel,
-        setKernel: (k) => nb.setKernel(k),
-        actions: remoteActions,
-        switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
-      }, {
-        kind: "host", label: { toString: () => hostName }, sep: " · ", noLocal: true, start: hostStart,
-        // (no sheet: the address named the host; the channel verifies everything about it)
-        sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: hostName } : null),
-      });
-      await hostSw.connect(id);
-      return;
-    }
-    remoteSw ??= mod.remoteSwitch({
+    hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });
+    hostSw ??= mod.remoteSwitch({
       currentId: () => current.id,
-      picked: () => kernelPick.value,
+      picked: pickedKind,
       pickLocal: () => { kernelPick.value = "local"; syncRunsIn(); restoreLocal(); },
       status: (t) => { statusEl.textContent = t; },
       reactive: () => REACTIVE,
-      makeLocal: () => makeKernel(null).kernel,
-      network: () => mod.parseNetwork(location.search), // (&latency=MS &jitter=MS &loss=P: the simulated network)
-      setKernel: (k) => nb.setKernel(k), // (another interpreter: every output is stale)
-      actions: remoteActions, // (Retry, Reconnect, Switch to browser: beside the status line)
-      switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); }, // (as the picker does it)
+      setKernel: (k) => nb.setKernel(k),
+      actions: remoteActions,
+      switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
+    }, {
+      kind: "host", label: { toString: () => hostName }, sep: " · ", start: hostStart,
+      // (no sheet: the address named the host; the channel verifies everything about it)
+      sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: hostName } : null),
     });
-    await remoteSw.connect(id);
+    await hostSw.connect(id);
   } catch (e) {
     remoteLoad = null; // (a failed load is tried again next time)
     if (gen !== remoteGen) return;
-    if (kind === "host") {
-      // (a machine of the fleet stays the choice when it can't be reached: never a silent switch. Every Run is told it
-      //  isn't connected; Retry tries again, and This browser is the person's own choice in the menu)
-      const name = hostName;
-      nb.setKernel(notConnectedKernel(name));
-      statusEl.textContent = `${name}: not connected (${e?.message ?? e}).`;
-      remoteActions([{ label: "Retry", run() { remoteActions([]); void useRemote(); } }]);
-      return;
-    }
-    kernelPick.value = "local";
-    syncRunsIn();
-    restoreLocal();
-    statusEl.textContent = `${kind === "paired" ? "Your computer" : "Remote compute (preview)"}: ${e?.message ?? e}`;
+    // (a machine of the fleet stays the choice when it can't be reached: never a silent switch. Every Run is told it
+    //  isn't connected; Retry tries again, and This browser is the person's own choice in the menu)
+    const name = hostName;
+    nb.setKernel(notConnectedKernel(name));
+    statusEl.textContent = `${name}: not connected (${e?.message ?? e}).`;
+    remoteActions([{ label: "Retry", run() { remoteActions([]); void useRemote(); } }]);
   }
 }
-if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
 if (HOST_OPEN) {
   const o = Object.assign(document.createElement("option"), { value: `host:${HOST_OPEN}`, textContent: "your machine" });
   o.dataset.name = "your machine";
   kernelPick.append(o);
-}
-if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
-  kernelPick.addEventListener("change", useRemote);
 }
 // "Runs in" (the main bar): where this notebook's code runs, shown as the current choice and chosen in its menu.  The
-// hidden select #kernelpick stays the choice's one state (useRemote reads it; with ?remote=1 or a pairing link it is
-// also shown, with the paired and preview choices).  Opening the menu connects nothing and asks nothing: only a choice
-// connects, and a choice runs nothing.
+// hidden select #kernelpick stays the choice's one state (useRemote reads it; opened
+// for a host it is also shown).  Opening the menu connects nothing and asks nothing: only a choice connects, and a
+// choice runs nothing.
 const runsBtn = $("#runsinbtn"), runsMenu = $("#runsinmenu");
 // (the current choice on the button; called wherever the choice changes, with or without a change event)
 // (this page's own interpreter: "Native" in the app and on the CLI's page, whose Python is the computer's own;
@@ -1970,7 +1913,7 @@ function syncRunsIn() {
   // (on a machine, just its name; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v.startsWith("host:") ? name : HERE;
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
   runsBtn.title = v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
@@ -1993,8 +1936,6 @@ const runsItem = (text, on, value) => {
 function drawRunsMenu() {
   const v = kernelPick.value;
   const head = [runsItem(HERE, v === "local", "local")];
-  // (the paired choice only where it is offered, ?remote=1 or a pairing link; the preview's only with ?remote=1)
-  for (const o of kernelPick.options) if ((o.value === "paired" && PAIRED_OFFERED) || o.value === "gpu") head.push(runsItem(o.value === "paired" ? "Paired computer" : "Remote compute (preview)", v === o.value, o.value));
   const about = Object.assign(document.createElement("button"), { type: "button", textContent: "About…" });
   about.setAttribute("role", "menuitem");
   about.addEventListener("click", () => { toggleRunsMenu(false); $("#runsdlg").showModal(); });
@@ -2004,7 +1945,7 @@ const toggleRunsMenu = menuOf(runsBtn, runsMenu);
 runsBtn.addEventListener("click", () => { if (!runsMenu.hidden) drawRunsMenu(); });
 kernelPick.addEventListener("change", syncRunsIn);
 runsBtn.hidden = false;
-if (!PAIRED_OFFERED) kernelPick.addEventListener("change", useRemote);
+kernelPick.addEventListener("change", useRemote);
 syncRunsIn();
 // (focus takeover, web/page/handover.ts: the tab in use writes; this one, used while another writes, takes over at
 // once, and one that writes hands over (its typing saved first) when another is used, then follows quietly)
@@ -2141,7 +2082,7 @@ nb.on("left", (n) => (n > 0 ? addEventListener : removeEventListener)("beforeunl
 // deleted) since is left as it is, and the later save is a new copy
 // (CORR-E46-2, as the board page's copies, CORR-105-1).
 const nbKept = new WeakMap();
-nb.onDetachedConflict(async (doc, theirs, key, why) => {
+const keepAsCopy = async (doc, theirs, key, why) => {
   if (!db) throw new Error("this browser has no storage to keep it in");
   // (a copy is its own notebook: not the share, nor the share's pending attempt, of the one it copies)
   const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...rest } = doc;
@@ -2160,7 +2101,7 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
       return;
     }
   }
-  const id = newId(), st = await storeFor(id, { ...rest, id, name });
+  const id = why?.id ?? newId(), st = await storeFor(id, { ...rest, id, name });
   await st.load();
   if (st.journaled) st.release();
   const rec = await idb(db, "notebooks", "readonly", (s) => s.get(id));
@@ -2173,7 +2114,20 @@ nb.onDetachedConflict(async (doc, theirs, key, why) => {
   }
   nbKept.set(key, { id, rev: rec.rev });
   said();
-});
+};
+nb.onDetachedConflict(keepAsCopy);
+// (a page whose workspace couldn't be opened saves nothing and asks for a reload: what was typed in it is kept over that,
+// as a copy: web/page/typed-kept.ts)
+// (by comparing with what was opened: not every way of writing in it can be heard, a Markdown cell's editor for one)
+const asOpened = new Map(); // (by notebook, as first opened in this page)
+nb.on("attached", (s) => { if (!ws && !LOCAL && s?.id && !asOpened.has(s.id)) asOpened.set(s.id, written(nb.snapshot())); });
+const typedUnsaved = () => {
+  const was = asOpened.get(nb.store?.id);
+  if (ws || was === undefined || current.kind !== "browser" || !(wsSettled || nb.saveFailure(nb.docKey))) return null;
+  const doc = nb.snapshot();
+  return written(doc) === was ? null : { ...doc, name: docName() };
+};
+if (!LOCAL) keepTyped(typedUnsaved);
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
@@ -4708,7 +4662,7 @@ const figureItems = [
 figuresGroup.box.append(...figureItems);
 function syncFigures() {
   const f = nb.figures?.() ?? "auto";
-  // (a remote kernel (remote compute, a paired computer) isn't given the choice yet: its rows disabled, saying so,
+  // (a host's kernel isn't given the choice yet: its rows disabled, saying so,
   // so the menu never seems to do what it doesn't)
   const remote = kernelPick.value !== "local";
   for (const b of figureItems) {
@@ -6916,6 +6870,18 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   // (the workspace opened first, at most a few seconds: its fence in the notebooks' store is there before any
   // notebook is loaded, so each store is bound to it: design/workspace-durability.md A.3)
   await wsNow();
+  // (this browser's workspace not set up yet, a first visit's: waited for longer.  A notebook opened before it is set
+  // up can't be saved once it is (notebook/stores.js, the fence): what is typed there could be lost by the
+  // reload its saves ask for.  Said meanwhile, with no notebook to type in.  Not waited for once it has failed (wsReady
+  // is then settled, and that is said, showLossNotice), nor for more than a minute (another tab may hold it))
+  if (!ws && !LOCAL && db && !(await idb(db, "notebooks", "readonly", (st) => st.get(FENCE)).catch(() => undefined))) {
+    const was = statusEl.textContent, said = "Setting up your files… If this takes long, another tab of Sagebrush may be using them: close it.";
+    statusEl.textContent = said;
+    nb.setReadOnly(true); // (no title or cell typed meanwhile, which the notebook opened next would replace)
+    await Promise.race([wsReady, new Promise((r) => setTimeout(r, 60000))]);
+    if (statusEl.textContent === said) statusEl.textContent = was;
+    nb.setReadOnly(false);
+  }
   // (an editor's own page, /?code= or /?tex=, shows nothing but its file, so it waits for the workspace however long
   // it takes to open, rather than taking the few seconds above as "your files can't be opened here"; wsReady settles
   // to null only when the workspace really can't be opened; it may never settle while another tab holds the
@@ -7113,10 +7079,31 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   else if (opened) {}
   else if (shared) await openNew("Shared notebook", linkMode(location.hash), shared);
   else if (!(last && (await openId(last)))) {
-    // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js)
-    await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    // (the first visit's Welcome: Sagebrush's own, which may change files: permissions.js.  One for the browser: a tab
+    // that started at the same time waits for the one making it, at most 10 s, and opens that)
+    const first = async () => {
+      let made = null;
+      try { made = localStorage.getItem("sagebrush-current"); } catch {}
+      if (made && made !== last && (await openId(made))) return;
+      await openHostMade(mode === "sage" ? "Sage" : "Welcome", newMode(mode), mode === "sage" ? WELCOME.Sage : WELCOME.Welcome);
+    };
+    let had = false;
+    try {
+      if (!navigator.locks) await first();
+      else await navigator.locks.request("sagebrush-first-notebook", { signal: AbortSignal.timeout(10000) }, () => { had = true; return first(); });
+    } catch (e) {
+      if (had || !navigator.locks) throw e;
+      await first();
+    }
   }
   booted();
+  // (what a page that couldn't open the files kept over its reload: now that they are, however late.  One whose notebook
+  // is here already was made by another page of this browser: listed, if that one didn't come to it)
+  if (!LOCAL) void wsReady.then((w) => w && typedKept(async (doc, id) => {
+    const had = await idb(db, "notebooks", "readonly", (st) => st.get("typed-" + id));
+    if (had) return wsAdoptNotebook(had.id, had.name, had.mode);
+    await keepAsCopy(doc, null, {}, { id: "typed-" + id, shown: true, refused: true, message: "this browser's files couldn't be opened" });
+  })).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:
@@ -7169,14 +7156,11 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
   await new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)); setTimeout(resolve, 200); });
   kernelsMayStart = true;
   if (current.id) startKernel(kernelFor(current.id));
-  // (opened from `sagebrush remote --loopback`'s link: the pairing sheet, prefilled; nothing connects until Connect)
-  if (pairPrefill && current.id && kernelPick.value === "local") {
-    kernelPick.value = "paired";
-    kernelPick.dispatchEvent(new Event("change"));
-  }
+  // (an old link to one's own computer: About's sentence, where hosts are now; the notebook itself opens as always)
+  if (OLD_COMPUTER_LINK) $("#runsdlg").showModal();
   // (opened from a machine card's "Open notebook" (?host=): that click was the choice, so the notebook runs on that
   //  machine; its channel is verified before anything connects, and the first time asks to Allow this browser)
-  else if (HOST_OPEN && current.id && kernelPick.value === "local") {
+  if (HOST_OPEN && current.id && kernelPick.value === "local") {
     kernelPick.value = `host:${HOST_OPEN}`;
     kernelPick.dispatchEvent(new Event("change"));
   }

@@ -206,6 +206,8 @@ try {
     await sleep(200);
     const sc = `(() => { let e = document.getElementById('log'); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; })()`;
     await ev(`(() => { const d = document.createElement('div'); d.id = 'tall-filler'; d.style.height = '4000px'; document.getElementById('log').append(d); return true; })()`);
+    // (from its top: a chat just opened is held at its end till the person moves)
+    await ev(`(() => { const l = document.getElementById('log'); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 0; return true; })()`);
     await sleep(200);
     const g = await ev(`(() => { const e = ${sc}; if (!e) return null; const r = e.getBoundingClientRect(), s = document.getElementById('sep-pane').getBoundingClientRect(); return { right: r.right, y: r.y + 120, bar: e.offsetWidth - e.clientWidth - parseFloat(getComputedStyle(e).borderLeftWidth) - parseFloat(getComputedStyle(e).borderRightWidth), sepLeft: s.left, sepRight: s.right, top: e.scrollTop }; })()`);
     ok("S-sep-scroll-geometry", g && g.sepLeft >= g.right - 2.5 && g.sepRight - g.sepLeft >= 14, "the pane's separator starts at the chat's right edge (2 px over it) and is still 16 px to grab", g);

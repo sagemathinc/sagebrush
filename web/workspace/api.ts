@@ -2814,16 +2814,26 @@ export class Workspace {
    * browser after confirming: refused for an agent's workspace, and not
    * offered to agents.  The entries go first, so a failure part way leaves
    * contents without entries (listed again by reconcile), never entries
-   * without contents.  Logged.  Returns how many entries went. */
-  async emptyTrash(paths?: string[]): Promise<number> {
+   * without contents.  Logged.  Returns how many entries went.
+   * `only`: these entries of `paths`, as `remove` returned each, with its contents' revision then: one goes only if
+   * it is still there from that very time, not written since (and a folder only with nothing in it); whatever else
+   * has its name by now stays. */
+  async emptyTrash(paths?: string[], only?: (Entry & { rev?: number })[]): Promise<number> {
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only a person can empty Trash");
     const tops = paths?.map((p) => path(p)) ?? [TRASH];
     for (const t of tops) if (!within(t, TRASH) || (paths && t === TRASH)) throw new WorkspaceError("invalid", `${t} isn't in Trash`);
     // (sync on: a file's present bytes, if pinned, stay until their pin is decided, charged as its own, within the
     // cap read now (design/sync-client.md C2))
-    const cap = await capNow();
+    const cap = await capNow(), were = only && new Map(only.map((e) => [e.path, e]));
     return this.locked(async () => {
       const ops: Op[] = [];
+      // (a document's revision is its record's, in the other database: read holding the lock, which every save of it waits for)
+      const revs = new Map<string, number | undefined>();
+      for (const e of only ?? []) if (e.kind !== "file" && e.kind !== "folder") { const cur = await this.stat(e.path); if (cur) revs.set(e.path, await this.revNow(cur)); }
+      const asPut = (e: Entry, under: Entry[]) => {
+        const was = were!.get(e.path);
+        return !!was && sameTrashed(e, was) && under.length === 0 && (e.kind === "folder" || (e.kind === "file" ? (e.rev ?? 0) === (was.rev ?? 0) && e.sha256 === was.sha256 : was.rev !== undefined && revs.get(e.path) === was.rev));
+      };
       const gone: Entry[] = await inTx(this.ws, withSync(...RELEASE_STORES, "entries", "ops", "fileBytes", "trash"), "readwrite", async (tx) => {
         await fenceCheck(tx, tops);
         const st = tx.objectStore("entries"), out: Entry[] = [];
@@ -2832,6 +2842,7 @@ export class Workspace {
           const top: Entry | undefined = t === TRASH ? undefined : await req(st.get(t));
           if (t !== TRASH && !top) continue;
           const under: Entry[] = await req(st.getAll(subtree(t)));
+          if (were && !(top && asPut(top, under))) continue;
           for (const e of [...(top ? [top] : []), ...under]) {
             st.delete(e.path);
             // (its versions to go too, said durably with the entry's going: a reload part way through deleting them
@@ -3051,11 +3062,13 @@ export class Workspace {
 
   /** An entry dropped from the index, its contents already removed by the
    * page (a notebook deleted from the Open dialog, as before Trash is in
-   * the UI).  For the pages only: not offered to agents. */
-  async forget(p: string): Promise<void> {
-    const q = path(p);
+   * the UI).  For the pages only: not offered to agents.  `still`, asked holding the lock: false, and nothing is
+   * dropped, which it resolves to. */
+  async forget(p: string, opts: { still?: () => boolean | Promise<boolean> } & Collect = {}): Promise<boolean> {
+    const q = path(p), collect = sinkOf(opts.collect);
     if (this.actor !== "person") throw new WorkspaceError("invalid", "only the page itself forgets entries");
     return this.locked(async () => {
+      if (opts.still && !(await opts.still())) return false;
       const ops: Op[] = [];
       await inTx(this.ws, withSync("entries", "ops"), "readwrite", async (tx) => {
         await fenceCheck(tx, [q]);
@@ -3066,7 +3079,8 @@ export class Workspace {
         await this.log(tx, ops, { op: "forget", path: q, kind: e.kind }, null, e);
       });
       this.tell({ ops });
-    });
+      return true;
+    }, undefined, { collect });
   }
 
   /** The grants the person gave paired agents (design/workspace-agent-protocol.md §2.2), by pairing id: kept in
