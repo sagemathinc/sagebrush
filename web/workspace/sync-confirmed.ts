@@ -585,7 +585,8 @@ export async function placeAgain(w: Workspace, ns: string): Promise<void> {
 
 /** This device's texts in a page that a rebuild's journal still has to send: one that gave a file its bytes there, the file
  * itself or a copy beside it (Outcome.holder), is the server's now, and doesn't go up once more, which would make another
- * copy.  One that did nothing goes.  Before the page's view: the file is then the server's to show. */
+ * copy.  One that did nothing goes.  Only this device's newest confirmed text of the file counts (`echo`, sync-outbox.ts
+ * confirmed): after an older one the server's is another.  Before the page's view: the file is then the server's to show. */
 async function textsUp(tx: IDBTransaction, ns: string, device: string, taken: SyncOp[], outcomes: Outcome[]) {
   const mine = taken.filter((o, i) => o.device === device && o.kind === "file" && o.fid && o.sha256 && outcomes[i]?.holder !== undefined);
   const jp = mine.length ? ((await req(tx.objectStore(META).get(`sync:${ns}:journal`))) as string | undefined) : undefined;
@@ -593,7 +594,7 @@ async function textsUp(tx: IDBTransaction, ns: string, device: string, taken: Sy
   const j = tx.objectStore("adoptJournal");
   for (const o of mine) {
     const r = (await req(j.get([jp, o.fid!]))) as JournalRecord | undefined;
-    if (!r || r.sent || r.gone || r.sha256 !== o.sha256) continue;
+    if (!r || r.sent || r.gone || r.sha256 !== o.sha256 || r.echo !== o.seq) continue;
     // (another text of it still in the queue comes after this one: then these bytes are to go after that)
     const later = (await req(tx.objectStore("outbox").index("byIdent").getAll([ns, o.fid!]))) as { op: { sha256?: string } }[];
     if (!later.some((x) => x.op.sha256 && x.op.sha256 !== o.sha256)) j.put({ ...r, bases: [] } satisfies JournalRecord);

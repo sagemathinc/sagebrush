@@ -706,9 +706,10 @@ export class Outbox {
    * journal is done: its key cleared and its prefix to the cleanup list; the scanner, idle until then, goes on from
    * the watermark (C3: the journal drains before anything the scanner makes for ops after W1).
    * `indexed`: whether this device has read the server's log to where it was as it connected; if not, a journal with
-   * something in Trash waits for that (`wait`); and one whose bytes a record of the queue took up waits for that page.
+   * something in Trash waits for that (`wait`); and one whose bytes a record of the queue took up waits for that page,
+   * unless no page is applied now (`applying`): it then goes, at worst for one copy more.
    */
-  async drainJournal(indexed = true): Promise<{ made: number; full: boolean; more: boolean; wait?: true }> {
+  async drainJournal(indexed = true, applying = true): Promise<{ made: number; full: boolean; more: boolean; wait?: true }> {
     // (no journal (the usual case, and always without the confirmed index): one read, nothing else)
     if ((await inTx(this.w.ws, "meta", "readonly", (tx) => req(tx.objectStore("meta").get(JOURNAL(this.ns))))) === undefined) return { made: 0, full: false, more: false };
     const r = await inTx(this.w.ws, ["outbox", "adoptJournal", "entries", "syncIndex", ...RELEASE_STORES], "readwrite", async (tx) => {
@@ -878,7 +879,7 @@ export class Outbox {
         if (!!jr.gone !== pos.gone) continue;
         if (stage !== 2 && jr.trashed && !jr.gone && !(top && stage === 1 && !jr.made)) continue;
         // (its bytes went up by a record of the queue, whose page is being applied: once it is, read again from just before it)
-        if (jr.echo !== undefined && jr.echo > applied) { wait = true; pos.key = before; pos.q = beforeQ; pos.todo = beforeTodo; break; }
+        if (applying && jr.echo !== undefined && jr.echo > applied) { wait = true; pos.key = before; pos.q = beforeQ; pos.todo = beforeTodo; break; }
         const conf = await confOf(jr.id);
         const live = conf && !conf.gone ? conf : undefined;
         const ops: WireOp[] = [];
@@ -1311,12 +1312,13 @@ export class Outbox {
         if (isDocKey(r)) continue;
         await this.decided(tx, r, "confirmed", scanned);
         // (a journal's record of the same bytes, still to go: not before the page with this op is applied, which says whether
-        // the server has them now (sync-confirmed.ts textsUp).  Until here the record itself said that they go)
+        // the server has them now (sync-confirmed.ts textsUp).  Until here the record itself said that they go.  Another text
+        // of the file after it, which these bytes came after in turn: that op's page then, and they go on it)
         const seq = seqs.get(dseq);
         if (seq !== undefined && r.op.kind === "file" && r.op.sha256) {
           if (jp === undefined) jp = ((await req(meta.get(JOURNAL(this.ns)))) as string | undefined) ?? null;
           const jr = jp === null ? undefined : ((await req(tx.objectStore("adoptJournal").get([jp, r.id]))) as JRec | undefined);
-          if (jr && !jr.sent && !jr.gone && jr.sha256 === r.op.sha256) tx.objectStore("adoptJournal").put({ ...jr, echo: seq });
+          if (jr && !jr.sent && !jr.gone && (jr.sha256 === r.op.sha256 || jr.echo !== undefined)) tx.objectStore("adoptJournal").put({ ...jr, echo: seq });
         }
         // (an echo first: accepted and confirmed at once; the row moves from local or accepted to confirmed)
         const own = ownedSeq(r);

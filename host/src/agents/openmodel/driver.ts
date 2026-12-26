@@ -71,7 +71,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
       // (the host's line on the turn before it was for that moment)
       const t = withoutCutLine(textOfMsg(m));
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
-      if (t.startsWith(STEER_PREFIX)) { lines.push(`Person: ${t.slice(STEER_PREFIX.length).slice(0, 4000)}`); continue; }
+      if (t.startsWith(STEER_PREFIX)) { const s = withoutCutLine(t.slice(STEER_PREFIX.length)); if (s) lines.push(`Person: ${s.slice(0, 4000)}`); continue; }
       if (t.startsWith(HANDOVER_HEAD) && t.includes(HANDOVER_SPLIT)) {
         // (an earlier handover: its lines and files carried on, then the message it brought)
         const at = t.lastIndexOf(HANDOVER_SPLIT), inner = t.slice(HANDOVER_HEAD.length, at), fm = FILES_LINE.exec(inner);
@@ -151,7 +151,7 @@ export class OpenModelDriver {
     for (const t of [...this.live]) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
   }
 
-  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string, handing?: () => void): Turn {
+  turn(chat: string, turnId: string, prompt: string, emit0: Emit, _account?: unknown, _anew?: () => string, handing?: (text: string) => string): Turn {
     const ac = new AbortController();
     const steers: Steer[] = [];
     let finish!: (o: string) => void, began = false;
@@ -198,7 +198,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: () => void): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one)
     let went: Steer[] = [];
     const take = () => { const l = steers.splice(0); went.push(...l); return l.map((x) => x.text); };
@@ -251,8 +251,7 @@ export class OpenModelDriver {
     };
     // (the web search allowance is the turn's, whatever runs it takes)
     spec.webTurn();
-    let text = handover + prompt;
-    handing?.();
+    let text = handover + (handing?.(prompt) ?? prompt);
     try {
       for (;;) {
         runs++;
