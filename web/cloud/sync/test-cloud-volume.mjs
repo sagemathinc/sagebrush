@@ -1476,6 +1476,22 @@ try {
     }
   }
 
+  // ---- …and one whose pack came broken once: asked for again, in the same sync
+  for (const [what, broken] of [["cut short", (b) => b.slice(0, -1)], ["changed", (b) => { const x = b.slice(); x[x.length >> 1] ^= 1; return x; }]]) {
+    const base = memClient(), v = await VolumeSync.create(base, mockCore, pass), fa = memFiles(), fb = memFiles(), first = new Set();
+    const sa = new VolumeSync(fa, { vid: v, client: base, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-a", store: memStore() });
+    for (const n of ["a", "b", "c"]) { fa.put(n, n); await sa.sync(); }
+    const asked = [], client = { ...base, async read(vid, kind, id, range) {
+      const b = await base.read(vid, kind, id, range);
+      if (kind === "data") asked.push(id);
+      if (kind !== "data" || first.size === 2 || first.has(id)) return b;
+      first.add(id);
+      return first.size === 2 ? broken(b) : b;
+    } };
+    const r = await new VolumeSync(fb, { vid: v, client, repo: await VolumeSync.open(base, mockCore, v, pass), device: "dev-b", store: memStore() }).sync();
+    ok(r.state === "idle" && fb.names() === "a,b,c" && fb.text("b") === "b" && asked.length > new Set(asked).size, `a pack that came ${what} the first time is asked for again: ` + JSON.stringify([r.state, fb.names(), asked.length]));
+  }
+
   // ---- a local edit landing during a pull, at the exact step named: never written over, never in Trash. `a` is the
   // other device; `b` is the one pulling, over each kind of folder
   // (`clients`: other than the server's, as both of one in memory)
