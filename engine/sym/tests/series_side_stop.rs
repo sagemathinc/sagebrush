@@ -1,7 +1,7 @@
 //! A limit from the right that ends early, by a Stop or by an error, leaves
 //! nothing behind: later two-sided expansions still refuse a branch that
 //! holds for x > 0 only.  In its own test binary: the Stop request is the
-//! process's.
+//! process's, so one test.
 use sagebrush_interrupt as stop;
 use sagebrush_sym::limit::{try_limit, Dir};
 use sagebrush_sym::{err, expr::*, parse::parse, series::taylor};
@@ -16,7 +16,7 @@ fn two_sided_is_refused() -> bool {
 }
 
 #[test]
-fn a_stopped_limit_from_the_right_leaves_later_expansions_two_sided() {
+fn a_limit_from_the_right_that_ends_early_leaves_later_expansions_two_sided() {
     err::install_quiet_hook();
     assert!(two_sided_is_refused());
     let oo = infinity();
@@ -42,12 +42,7 @@ fn a_stopped_limit_from_the_right_leaves_later_expansions_two_sided() {
         }
         assert!(stopped > 5, "{} stops", stopped);
     }
-}
-
-#[test]
-fn a_right_sided_expansion_that_fails_leaves_later_ones_two_sided() {
-    err::install_quiet_hook();
-    // (its error is thrown, not returned: the pole of gamma at 0)
+    // an expansion from the right that fails: its error is thrown, not returned (the pole of gamma at 0)
     let r = err::catch(|| sagebrush_sym::series::series_right(&parse("gamma(x)"), "x", 4));
     assert!(r.is_err(), "thrown");
     assert!(two_sided_is_refused());
