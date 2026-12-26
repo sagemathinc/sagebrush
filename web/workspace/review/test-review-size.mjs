@@ -24,8 +24,9 @@ const CEILING_RAW = 96 * 1024, CEILING_GZIP = 32 * 1024;
 //  b56e23d5, with bun 1.4.4 and Node 24.21.0's gzip -9; + 64. Nov 22 2026: a proposal's .md rendered by the host
 //  page's Markdown renderer, a text file shown as text, "Diff only" for code and boards, the rendered section shared
 //  by .tex and .md (proposal-view.ts): 54,554 / 20,530 on master 881d80a8 (53,980 / 20,314 without it), with bun
-//  1.4.4 and Node 24.21.0's gzip -9; + 64)
-const CAP_RAW = 54618, CAP_GZIP = 20594;
+//  1.4.4 and Node 24.21.0's gzip -9; + 64. Dec 26 2026: finishing an interrupted Accept checks that each file's
+//  submitted document is there (review-actions.ts): 54,667 / 20,576 (54,611 raw without it), with the same two; + 64)
+const CAP_RAW = 54731, CAP_GZIP = 20640;
 // (the reviewed inputs, relative to web/: the entry and what it imports; the board's canonical text comes with
 //  review-actions.ts's canonical bytes (branch-canon.ts), which an accept of a board needs)
 const INPUTS = [
