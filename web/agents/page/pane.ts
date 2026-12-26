@@ -65,6 +65,12 @@ export const hostKey = (threadId: string, artifactId: string) => `${threadId}\u0
 
 export function paneShell(pane: HTMLElement) {
   if (!pane.querySelector(":scope > .pane-head")) pane.innerHTML = `<div class="pane-head"></div><div class="pane-bar" hidden></div><div class="pane-body"></div>`;
+  // (what a connected agent may do, for a file on its own with no side panel beside it: index.html's .bar-pane)
+  if (!pane.querySelector(":scope > .bar-pane")) {
+    const row = Object.assign(document.createElement("div"), { className: "bar-pane" });
+    row.dataset.sbagSlot = "-1";
+    pane.append(row);
+  }
   return { head: $(".pane-head", pane), body: $(".pane-body", pane), bar: $(".pane-bar", pane) };
 }
 

@@ -460,10 +460,8 @@ try {
     },
     async undo() {
       await register({ ...FILES, "/a.md": "A\n" }); await press("a.md"); await edit();
-      const ta = `(${shown}.querySelector('.mb textarea'))`;
-await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${shown}.querySelector('.mb .mb-block').click(), true)`);
-      await until(`!!${ta}`, 5000);
-      await type(ta, "B"); await until(`window.__t.text("/a.md") === "AB\\n"`, 6000);
+      await until(`document.activeElement === ${shown}.querySelector('.me-c')`, 5000);
+      await key("End", "End", 35); await send("Input.insertText", { text: "B" }); await until(`window.__t.text("/a.md") === "AB\\n"`, 6000);
       await key("Backspace", "Backspace", 8);
       await until(`window.__t.text("/a.md") === "A\\n"`, 4000).catch(() => {}); await sleep(200);
       const said = await ev(`${shown}.querySelector('.saved').textContent`);
@@ -558,7 +556,7 @@ await until(`!!${shown}?.querySelector('.mb .mb-block')`, 5000); await ev(`(${sh
       ok("FE-binary", s.dl && !s.edit, "bytes 0 1 2: Download, no ✎ Edit", s);
     },
     async large() {
-      const field = `!!${shown}?.querySelector('.lf-edit, .mb')`, reload = () => ev(`(() => { const b = ${shown}.querySelector('.place-reload'); b?.click(); return !!b && !b.hidden; })()`);
+      const field = `!!${shown}?.querySelector('.lf-edit, .mb, .me')`, reload = () => ev(`(() => { const b = ${shown}.querySelector('.place-reload'); b?.click(); return !!b && !b.hidden; })()`);
       const now = () => ev(`({ said: /Too large to open here \\(70 MB\\)/.test(${shown}?.querySelector('.place-body')?.textContent ?? ""), download: [...${shown}?.querySelectorAll('.host-dl') ?? []].filter((b) => b.offsetParent).length, field: ${field}, held: (() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })() })`);
       const right = (s) => s.said && s.download === 1 && !s.field && !s.held;
       for (const [id, name] of [["code", "rows.csv"], ["md", "a.md"]]) {

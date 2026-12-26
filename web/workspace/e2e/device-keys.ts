@@ -41,12 +41,19 @@ export const GENESIS_RECHECK_MS = 1500;
 const API = "/api/sync/v1/e2e";
 
 /** How the module reaches the sync server: same-origin requests with the session cookie (tests can give another). */
-export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
+export type Transport = (method: "GET" | "POST" | "PUT", path: string, body?: unknown, limitMs?: number) => Promise<{ status: number; json: Record<string, unknown> }>;
+/** How long one read of a key (the wrapper, a keyring) may take, its body with it: then it is given up, its request ended, and
+ * whoever waits for it hears so.  All who ask for keys meanwhile wait for the same read. */
+export const KEY_READ = { ms: 20_000 };
 /** (a string body is JSON text sent exactly as given: the only raw-bytes path, used by enrollment's stored request,
- * re-sent byte for byte; every other caller passes an object) */
-export const sameOrigin: Transport = async (method, path, body) => {
-  const r = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
-  return { status: r.status, json: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, unknown> };
+ * re-sent byte for byte; every other caller passes an object.  `limitMs`: the request ended after that, a rejection) */
+export const sameOrigin: Transport = async (method, path, body, limitMs) => {
+  const signal = limitMs === undefined ? undefined : AbortSignal.timeout(limitMs);
+  const r = await fetch(path, { method, ...(signal ? { signal } : {}), credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  const json = (await r.json().catch(() => ({}))) ?? {};
+  // (a body cut short is no answer without one)
+  signal?.throwIfAborted();
+  return { status: r.status, json: json as Record<string, unknown> };
 };
 
 /** A refusal of this module's, by code (the E2E core's codes, and its own: forked, no_device, no_chain, server). */
@@ -805,6 +812,11 @@ export class DeviceKeys implements OpKeys {
     return keys;
   }
 
+  /** Whether epoch n's keys were refused: what the server gave for them doesn't verify (epochKeys answered null, and asking
+   * again won't help).  Those that couldn't be read just now aren't. */
+  refused(n: number): boolean { return this.#refused.has(n); }
+  readonly #refused = new Set<number>();
+
   private async secret(n: number): Promise<Uint8Array | null> {
     if (n > this.state.epoch.n) return null;
     // (again if the chain moved on to a next epoch while a wrapper was fetched)
@@ -822,17 +834,21 @@ export class DeviceKeys implements OpKeys {
       const S = await walkBack({
         S: own, n: cur, expect: epoch.keyring?.hash, to: n, account: this.account,
         row: async (k: number) => {
-          const r = await this.t("GET", `${API}/keyring/${k}`);
+          const r = await this.t("GET", `${API}/keyring/${k}`, undefined, KEY_READ.ms);
           if (r.status !== 200) throw new DeviceKeysError("server", "a keyring couldn't be read");
           // (exactly the row's metadata and its bytes: the server's answer also carries the bytes as `keyring`, and
           //  the core refuses a row with any other key)
           const j = r.json as Record<string, unknown>;
-          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(String(j.keyring)) };
+          if (typeof j?.keyring !== "string") throw new DeviceKeysError("server", "a keyring couldn't be read");
+          return { epoch: j.epoch, generation: j.generation, suite: j.suite, prev: j.prev, prev_ring: j.prev_ring, bytes: unb64(j.keyring) };
         },
         commit: (k: number) => commits.get(k),
       });
+      this.#refused.delete(n);
       return S;
-    } catch {
+    } catch (e) {
+      // (the core's own refusals, by code; anything else, no answer among them, may pass)
+      if (!(e instanceof DeviceKeysError) && typeof (e as { code?: unknown })?.code === "string") this.#refused.add(n);
       return null;
     } finally {
       own.fill(0);
@@ -847,7 +863,7 @@ export class DeviceKeys implements OpKeys {
   }
   async #openWrapper(): Promise<boolean> {
     const E = e2eCore(), asked = this.state.epoch.n;
-    const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`);
+    const r = await this.t("GET", `${API}/wrapper?kind=device&id=${encodeURIComponent(this.rec.id)}`, undefined, KEY_READ.ms);
     if (r.status !== 200 || typeof r.json.wrapper !== "string") return false;
     const me = { kind: "device", id: this.rec.id, recipient: { publicRaw: this.rec.kemRaw, privateKey: this.rec.kem.privateKey } as Kem };
     const got = await E.openWrapper({ hpke, state: this.state, ctx: this.ctx, bytes: new TextEncoder().encode(r.json.wrapper), me, seen: (id: string) => this.#seen.has(id) });

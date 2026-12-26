@@ -249,7 +249,8 @@ try {
   }
 
   // ---- the downgrade check: after genesis here, the server saying there's no chain (404, empty) is never plain
-  // sync; with this browser's device and pin gone (Reset this device), the same answers are plain again
+  // sync, nor a new setup (which would begin another key chain); with this browser's device and pin gone (Reset this
+  // device), it is as one that never had keys: a 404 is a site without sync, an empty chain an account to set up
   {
     const r = await P.ev(`(async () => {
       const hash = await accountHash(${J(A)});
@@ -265,7 +266,7 @@ try {
     })()`);
     ok(r.same && J(r.after) === J(["blocked:downgraded", "blocked:downgraded"]), "after genesis in this browser, the server answering 404 or an empty chain: no sync (blocked, never plain)", r);
     ok(J(r.pinOnly) === J(["blocked:downgraded", "blocked:downgraded"]), "with only the pin left (no device record), the same: blocked, never plain", r);
-    ok(J(r.reset) === J(["plain", "plain"]), "after Reset this device (no device, no pin), 404 or an empty chain is plain sync again", r);
+    ok(J(r.reset) === J(["blocked", "setup"]), "after Reset this device (no device, no pin): a 404, no sync on this site; an empty chain, an account to set up; never plain sync", r);
     await putBack();
   }
 

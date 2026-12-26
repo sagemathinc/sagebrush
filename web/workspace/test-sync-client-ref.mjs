@@ -30,17 +30,19 @@ if (process.env.SYNC_REQUIRE_CLAIM !== "1") {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const J = JSON.stringify;
-// (each case signs in its own account, so none sees another's log: 97 of them, four times 99 more, then FULL and SMALL, which
+// (each case signs in its own account, so none sees another's log: 97 of them, six times 99 more, then FULL and SMALL, which
 // end the cases' pool; an id's index stays under 100 in its family, its last group 12 hex digits)
 const accountId = (i) => `c1c1c1c1-${String(i).padStart(4, "0")}-4c1c-8c1c-c1c1c1c1c1${String(i).padStart(2, "0")}`;
 const accountId2 = (i) => `c2c2c2c2-${String(i).padStart(4, "0")}-4c2c-8c2c-c2c2c2c2c2${String(i).padStart(2, "0")}`;
 const accountId3 = (i) => `c3c3c3c3-${String(i).padStart(4, "0")}-4c3c-8c3c-c3c3c3c3c3${String(i).padStart(2, "0")}`;
 const accountId4 = (i) => `c4c4c4c4-${String(i).padStart(4, "0")}-4c4c-8c4c-c4c4c4c4c4${String(i).padStart(2, "0")}`;
 const accountId5 = (i) => `c5c5c5c5-${String(i).padStart(4, "0")}-4c5c-8c5c-c5c5c5c5c5${String(i).padStart(2, "0")}`;
+const accountId6 = (i) => `c6c6c6c6-${String(i).padStart(4, "0")}-4c6c-8c6c-c6c6c6c6c6${String(i).padStart(2, "0")}`;
+const accountId7 = (i) => `c7c7c7c7-${String(i).padStart(4, "0")}-4c7c-8c7c-c7c7c7c7c7${String(i).padStart(2, "0")}`;
 // (the cloud's fake CoCalc gives FULL a small storage and SMALL small files; the reference server has no plan limits,
 // so the two cases that use them are skipped here, by name)
 const FULL = accountId(87), SMALL = accountId(88);
-const ACCOUNTS = [...Array.from({ length: 99 }, (_, i) => accountId(i)).filter((a) => a !== FULL && a !== SMALL), ...Array.from({ length: 99 }, (_, i) => accountId2(i)), ...Array.from({ length: 99 }, (_, i) => accountId3(i)), ...Array.from({ length: 99 }, (_, i) => accountId4(i)), ...Array.from({ length: 99 }, (_, i) => accountId5(i)), FULL, SMALL];
+const ACCOUNTS = [...Array.from({ length: 99 }, (_, i) => accountId(i)).filter((a) => a !== FULL && a !== SMALL), ...Array.from({ length: 99 }, (_, i) => accountId2(i)), ...Array.from({ length: 99 }, (_, i) => accountId3(i)), ...Array.from({ length: 99 }, (_, i) => accountId4(i)), ...Array.from({ length: 99 }, (_, i) => accountId5(i)), ...Array.from({ length: 99 }, (_, i) => accountId6(i)), ...Array.from({ length: 99 }, (_, i) => accountId7(i)), FULL, SMALL];
 // (the control pages' accounts: their own, so no case of the main run sees a control's log)
 // (each control page takes its own 3 of them, by its place in CONTROL_PAGES)
 const CTL_ACCOUNTS = Array.from({ length: 30 }, (_, i) => `d0d0d0d0-${String(i).padStart(4, "0")}-4d0d-8d0d-d0d0d0d0d0${String(i).padStart(2, "0")}`);
@@ -453,6 +455,7 @@ async function control(body) {
       ref.controls.setChain(body.account, ch ? { account: ch.account, head: ch.head, generation: ch.generation, signers: new Map(ch.signers.map(([id, raw]) => [id, unb(raw)])) } : null);
       return { ok: true };
     }
+    case "takePlain": ref.controls.takePlain(body.on); return { ok: true };
     case "sealedCap": ref.controls.setSealedCap(body.n); return { ok: true };
     case "refuseSealed": ref.controls.refuseSealed(body.dseq, body.code); return { ok: true };
     case "sealedRefs": return { refs: ref.controls.refs(body.account, body.address) };
