@@ -6389,7 +6389,7 @@ class MFraction:
 
         sage: x, y = RR['x,y'].gens(); (x/3 + y)/(x/7 + 1), (x*y)/(2*x), (x^2 - y^2)/(x - y)
         ((0.333333333333333*x + y)/(0.142857142857143*x + 1.00000000000000), x*y/(2.00000000000000*x), (x^2 - y^2)/(x - y))
-        sage: q = y/(2*x); q + 1/x, q - q + x, (q*x).parent() is q.parent()
+        sage: q = y/(2*x); q + 1/x, q - q + x, (q*x).parent() == q.parent()
         ((x*y + 2.00000000000000*x)/(2.00000000000000*x^2), x, True)
     """
 
