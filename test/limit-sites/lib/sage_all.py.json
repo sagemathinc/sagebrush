@@ -352,6 +352,26 @@
   "owner": "sage",
   "reason": "The estimated working allocation is checked against a share of the available heap."
  },
+ "lib/sage_all.py :: _check_factorial_size :: \"\"\"OverflowError when the factorial of n >= 0 could be past the limit, #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "the largest integer of the JavaScript runtime has 2^30 bits: a factorial past that has no representation there, and is refused before it is multiplied"
+ },
+ "lib/sage_all.py :: _complex_factorial_parts :: raise NotImplementedError(\"the factorial of a number of this size is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "a factorial whose modulus lies at the end of the number type's exponents isn't available yet: a missing feature, no size bound on a computation"
+ },
+ "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s is not available in Sagebrush yet\" % x) #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "a factorial of an interval that holds a pole or is far out isn't available yet: a missing feature, no size bound on a computation"
+ },
+ "lib/sage_all.py :: _interval_factorial :: raise NotImplementedError(\"the factorial of the interval %s, which holds a pole, is not available in Sagebrush yet\" % x) #0": {
+  "class": "coverage",
+  "owner": "number theory",
+  "reason": "a factorial of an interval that holds a pole or is far out isn't available yet: a missing feature, no size bound on a computation"
+ },
  "lib/sage_all.py :: _load_file :: raise NotImplementedError(\"load() of a Cython file (%s) is not available in Sagebrush\" % ext) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -381,6 +401,11 @@
   "class": "coverage",
   "owner": "sage layer (is_prime proofs)",
   "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ },
+ "lib/sage_all.py :: _polynomial_valuation :: except (NotImplementedError, OverflowError): #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "a quotient beyond the numbers of the field ends the divisions in the field; the exact count, taken before, stands: no computation is refused"
  },
  "lib/sage_all.py :: _qq_base :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "1",
@@ -472,6 +497,16 @@
   },
   "explained": true,
   "owner": "Sage arithmetic"
+ },
+ "lib/sage_all.py :: factorial :: raise NotImplementedError(\"The Function factorial does not support numpy arrays as arguments\") #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Sage 10.10's own answer for NumPy arrays, in its words: refuses nothing for size"
+ },
+ "lib/sage_all.py :: factorial :: raise OverflowError(\"argument too large for factorial\") #0": {
+  "class": "none",
+  "owner": "number theory",
+  "reason": "Sage 10.10's own error for n >= 2^64, in its words"
  },
  "lib/sage_all.py :: flatten :: \"\"\"Flatten nested containers of the given types, up to max_level deep.\"\"\" #0": {
   "class": "none",
