@@ -76,3 +76,115 @@ test("a square product of matrices that are not square stays in their module", (
     ["Parent(P) eq Parent(Q);", "Runtime error in 'eq': Bad argument types\nArgument types given: ModMatFld, AlgMat[FldFin]"],
   ]);
 });
+
+test("collections of matrices over finite fields are in the universe their elements have in common, or have none", () => {
+  same([
+    ["V := [X] cat [W]; V; Universe(V); V[1] in V; X in V; [{X}] cat [{XX}]; [S] cat [B]; Universe([S] cat [1]);", "[\n    [ M.1^5      1],\n\n    [   M.1      1]\n]\nFull KMatrixSpace of 1 by 2 matrices over GF(2^4)\ntrue\ntrue\n[\n    {\n        [ M.1^5      1]\n    },\n    {\n        [ M.1^5      1]\n    }\n]\n[\n    [ M.1^5      1]\n    [     0      1],\n\n    [     1      0]\n    [     1      1]\n]\nFull Matrix Algebra of degree 2 over GF(2^2)"],
+    ["[X] cat [Transpose(X)];", "Runtime error in 'cat': Incompatible sequences"],
+    ["[P] cat [1];", "Runtime error in 'cat': Incompatible sequences"],
+    ["[P] cat [C];", "Runtime error in 'cat': Incompatible sequences"],
+    ["[P] cat [Q, 1]; Type(([P] cat [Q])[1]);", "[\n    [4 2]\n    [2 2],\n\n    [4 2]\n    [2 2],\n\n    [1 0]\n    [0 1]\n]\nAlgMatElt"],
+    ["T := [P, Q]; Type(T[1]); T := [Q, P]; Type(T[2]); Universe(T); Type(Append([P], Q)[2]); Type(Append([Q], P)[2]); [P, Q, 1]; [Q, P, 1]; [1, Q, P]; #{P, Q, 1}; #{@ Q, 1, P @};", "AlgMatElt\nAlgMatElt\nFull Matrix Algebra of degree 2 over GF(5)\nModMatFldElt\nAlgMatElt\n[\n    [4 2]\n    [2 2],\n\n    [4 2]\n    [2 2],\n\n    [1 0]\n    [0 1]\n]\n[\n    [4 2]\n    [2 2],\n\n    [4 2]\n    [2 2],\n\n    [1 0]\n    [0 1]\n]\n[\n    [1 0]\n    [0 1],\n\n    [4 2]\n    [2 2],\n\n    [4 2]\n    [2 2]\n]\n2\n2"],
+    ["[P, 1, Q];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["{P, 1, Q};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{@ P, P, 1 @};", "Runtime error in {@ ... @}: Cannot coerce argument 3 into the universe"],
+    ["{* P, 1, Q *};", "Runtime error in sub< ... >: Cannot coerce argument 2 into the universe"],
+    ["{X, Transpose(X)};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{@ X, Transpose(X) @};", "Runtime error in {@ ... @}: Cannot coerce argument 2 into the universe"],
+    ["{* X, Transpose(X) *};", "Runtime error in sub< ... >: Cannot coerce argument 2 into the universe"],
+    ["[X, Transpose(X)];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["{@ X, 1 @};", "Runtime error in {@ ... @}: Cannot coerce argument 2 into the universe"],
+    ["{* X, 1 *};", "Runtime error in sub< ... >: Cannot coerce argument 2 into the universe"],
+    ["{P, C};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{X, C};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{[X], [C]};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{[X], [Transpose(X)]};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{[GF(5)!1], [GF(3)!1]};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{<1, GF(5)!1>, <1, 1>, <1, GF(3)!1>};", "Runtime error in { ... }: Cannot coerce argument 3 into the universe"],
+    ["J := Matrix(2, 2, [4, 2, 2, 7]); [P, J]; Type([P, J][1]); [J, L.1]; [GF(5)!2, J, Q]; #{J, P}; [S, M.1, 1];", "[\n    [4 2]\n    [2 2],\n\n    [4 2]\n    [2 2]\n]\nAlgMatElt\n[\n    [    0     0]\n    [    0     1],\n\n    [  L.1     0]\n    [    0   L.1]\n]\n[\n    [2 0]\n    [0 2],\n\n    [4 2]\n    [2 2],\n\n    [4 2]\n    [2 2]\n]\n1\n[\n    [ M.1^5      1]\n    [     0      1],\n\n    [   M.1      0]\n    [     0    M.1],\n\n    [     1      0]\n    [     0      1]\n]"],
+    ["[Matrix(1, 2, [1, 2]), GF(5)!1];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["{GF(5)!1, Matrix(2, 2, [1/2, 1, 1, 1])};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["{Matrix(1, 2, [1, 2]), X};", "Runtime error in { ... }: Cannot coerce argument 2 into the universe"],
+    ["[Q, 1/2];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["[S, GF(5)!1];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["{@ X, XX @}; [C[1], C[2]]; [X[1], XX[1]]; Universe([X]); Universe({X}); Universe({@ P @}); Universe({* X *}); Universe([C[1]]);", "{@\n    [ M.1^5      1]\n@}\n[\n    (1 2 3),\n    (4 0 1)\n]\n[\n    ( M.1^5      1),\n    ( M.1^5      1)\n]\nFull KMatrixSpace of 1 by 2 matrices over GF(2^2)\nFull KMatrixSpace of 1 by 2 matrices over GF(2^2)\nFull KMatrixSpace of 2 by 2 matrices over GF(5)\nFull KMatrixSpace of 1 by 2 matrices over GF(2^2)\nFull Vector space of degree 3 over GF(5)"],
+  ]);
+});
+
+test("set operations and equality of matrices over finite fields: Magma's error where the universes are apart", () => {
+  same([
+    ["{X} join {Transpose(X)};", "Runtime error in 'join': No valid universe containing all elements"],
+    ["{X} meet {Transpose(X)};", "Runtime error in 'meet': No valid universe containing all elements"],
+    ["{X} diff {Transpose(X)};", "Runtime error in 'diff': No valid universe containing all elements"],
+    ["{X} subset {Transpose(X)};", "Runtime error in 'subset': Arguments 1 and 2 have incompatible universal sets"],
+    ["{X} eq {Transpose(X)};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets"],
+    ["{X} ne {C};", "Runtime error in 'ne': Arguments 1 and 2 have incompatible universal sets"],
+    ["{@ X @} join {@ Transpose(X) @};", "Runtime error in 'join': Arguments 1 and 2 have incompatible universes"],
+    ["{@ X @} meet {@ Transpose(X) @};", "Runtime error in 'meet': No valid universe containing all elements"],
+    ["{@ X @} subset {@ Transpose(X) @};", "Runtime error in 'subset': Arguments 1 and 2 have incompatible universes"],
+    ["{@ X @} eq {@ Transpose(X) @};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universes"],
+    ["{X} eq {1};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets"],
+    ["{1} eq {X};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets"],
+    ["{X} subset {1};", "Runtime error in 'subset': Arguments 1 and 2 have incompatible universal sets"],
+    ["{P} eq {1};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universal sets"],
+    ["{Q} eq {1}; {P} eq {Q}; {Q} subset {P}; #({P} join {Q}); #({Q} diff {P}); #({X} meet {XX}); #({S} join {1}); #({1} join {S, L.1});", "false\ntrue\ntrue\n1\n0\n1\n2\n3"],
+    ["[X] eq [1];", "Runtime error in 'eq': Incompatible sequences"],
+    ["[X] eq [Transpose(X)];", "Runtime error in 'eq': Incompatible sequences"],
+    ["[X] eq [XX]; [P] eq [Q]; [Q] eq [1]; [Matrix(GF(5), 2, 2, [3, 0, 0, 3])] eq [3];", "true\ntrue\nfalse\ntrue"],
+    ["{* X *} eq {* XX *}; {* X, X *} eq {* XX *}; Multiplicity({* XX, XX *}, X); #({* X *} diff {* XX *}); #({* X *} join {* XX *});", "true\nfalse\n2\n0\n2"],
+    ["{* X *} eq {* 1 *};", "Runtime error in 'eq': Arguments 1 and 2 have incompatible universes"],
+    ["{* X *} join {* Transpose(X) *};", "Runtime error in 'join': Arguments 1 and 2 have incompatible universes"],
+    ["{* 1 *} diff {* \"a\" *};", "Runtime error in 'diff': Arguments 1 and 2 have incompatible universes"],
+    ["[M.1] eq [GF(2)!1]; [M.1, GF(2)!1] eq [GF(2)!1]; [L!1] eq [K!1]; [GF(2)!1] eq [M!1];", "false\nfalse\ntrue\ntrue"],
+    ["[L!1] eq [w];", "Runtime error in 'eq': Incompatible sequences"],
+  ]);
+});
+
+test("membership of collections holding matrices over finite fields, slot by slot", () => {
+  same([
+    ["[X] in {[XX]}; <X, 1> in {<XX, 1>}; {X} in {{XX}}; [W] in {[X]}; [P] in {[Q]}; [Q] in {[1]}; [1/2] in {[Q]}; #{[X], [XX]}; {[X]} eq {[XX]}; [[X]] in [[[XX]]];", "true\ntrue\ntrue\nfalse\ntrue\nfalse\nfalse\n1\ntrue\ntrue"],
+    ["I := Matrix(GF(5), 2, 2, [3, 0, 0, 3]); [3] in {[I]}; [1/2] in {[I]}; 1/2 in {I}; I in {3}; [I] in {[3]}; I in [GF(5)!3]; [Matrix(2, 2, [8, 0, 0, 3])] in {[I]}; [P] in {[Matrix(2, 2, [4, 2, 2, 2])]};", "true\ntrue\ntrue\nfalse\nfalse\nfalse\ntrue\ntrue"],
+    ["[X] in {[Transpose(X)]};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["<X, 1> in {<C, 1>};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[X] in {[1]};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[1/2] in {[S]};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["S in {1/2};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["X in {1};", "Runtime error in 'in': No valid universe containing all elements"],
+    ["[P] in {[1]};", "Runtime error in 'in': No valid universe containing all elements"],
+  ]);
+});
+
+test("an entry of a matrix set in place leaves it where it was, and the intrinsics that move matrices take them", () => {
+  same([
+    ["T := P; T[1, 1] := T[1, 1]; Type(T); T[1][2] := 7; Type(T); T; T[1, 1] +:= 3; Type(T); Parent(T); T := Q; T[1, 1] := 0; Type(T);", "ModMatFldElt\nModMatFldElt\n[4 2]\n[2 2]\nModMatFldElt\nFull KMatrixSpace of 2 by 2 matrices over GF(5)\nAlgMatElt"],
+    ["T := P; T[1, 1] := 1; T + 1;", "Runtime error in '+': Bad argument types\nArgument types given: ModMatFldElt[FldFin], RngIntElt"],
+    ["T := [P]; T[1][1, 1] := 0; T; Type(T[1]); T := [Q]; T[1][1, 1] := 0; Type(T[1]);", "[\n    [0 2]\n    [2 2]\n]\nModMatFldElt\nAlgMatElt"],
+    ["#Seqset([S]); #Setseq({X}); Setseq({@ X, Y @}); Remove([X, Y], 1); Remove([X], 1); IsEmpty([X]); IsEmpty({X}); #Subsets({X, Y}); #Subsets({X, Y}, 1); Set([X]); SequenceToSet([X]); SetToSequence({X});", "1\n1\n[\n    [  L.1     1],\n\n    [    1     1]\n]\n[\n    [    1     1]\n]\n[]\nfalse\nfalse\n4\n2\n{\n    [  L.1     1]\n}\n{\n    [  L.1     1]\n}\n[\n    [  L.1     1]\n]"],
+    ["T := Remove([X], 1); Universe(T); Append(T, XX); Append([Matrix(2, 2, [1, 0, 0, 1])], P); #Include({Matrix(2, 2, [4, 2, 2, 2])}, P); Append([B], L.1);", "Full KMatrixSpace of 1 by 2 matrices over GF(2^2)\n[\n    [  L.1     1]\n]\n[\n    [1 0]\n    [0 1],\n\n    [4 2]\n    [2 2]\n]\n1\n[\n    [     1      0]\n    [     1      1],\n\n    [ M.1^5      0]\n    [     0  M.1^5]\n]"],
+    ["Append(Remove([X], 1), C);", "Runtime error in 'Append': Cannot coerce element into the universe"],
+    ["Include({X}, C);", "Runtime error in 'Include': Arguments have incompatible degrees"],
+    ["Include({X}, 1);", "Runtime error in 'Include': Illegal coercion"],
+    ["Include({S}, Q);", "Runtime error in 'Include': Cannot coerce element from source coefficent ring \ninto the destination coefficient ring"],
+  ]);
+});
+
+test("Matrix(n, Q) and Matrix(m, n, Q) take ring elements", () => {
+  same([
+    ["Matrix(2, [true, false]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, SeqEnum[BoolElt]"],
+    ["Matrix(1, [\"a\"]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, SeqEnum[MonStgElt]"],
+    ["Matrix(1, [[1], [2]]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, SeqEnum[SeqEnum[RngIntElt]]"],
+    ["Matrix(1, [Sym(3)!1]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, SeqEnum[GrpPermElt]"],
+    ["Matrix(1, [<1, 2>]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, SeqEnum[Tup]"],
+    ["Matrix(1, [{1}]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, SeqEnum[SetEnum[RngIntElt]]"],
+    ["Matrix(1, 1, [true]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, RngIntElt, SeqEnum[BoolElt]"],
+    ["Matrix(1, 1, [\"a\"]);", "Runtime error in 'Matrix': Bad argument types\nArgument types given: RngIntElt, RngIntElt, SeqEnum[MonStgElt]"],
+    ["Matrix([[true]]);", "Runtime error in 'Matrix': Inner sequences do not contain ring elements"],
+    ["Matrix([[\"a\"]]);", "Runtime error in 'Matrix': Inner sequences do not contain ring elements"],
+    ["Matrix([[Sym(3)!1]]);", "Runtime error in 'Matrix': Inner sequences do not contain ring elements"],
+    ["Matrix(1, [2.5, 3]); Matrix(2, [1/2, 1]);", "[2.50000000000000000000000000000]\n[3.00000000000000000000000000000]\n[1/2   1]"],
+  ]);
+});
+
+test("a multiset of matrices over finite fields has as many elements as are written (Magma 2.18-5 loses one: magma-tests/collections.deviations.md)", () => {
+  same([["#{* X, XX *}; #{* XX, X *}; #{* P, Q *}; #{* P, Q, 1 *};", "2\n2\n2\n3"]]);
+});
