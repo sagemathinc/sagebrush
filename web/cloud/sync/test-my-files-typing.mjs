@@ -94,7 +94,7 @@ try {
   await synced(a);
   await has(b, "/run.py", "x = 1\ny = 2\nz = 3\n");
   await openFile(a, "run.py");
-  await a.ev(`(() => { const t = [...document.querySelectorAll("#artifacts .mode-toggle")].find((x) => !x.hidden && x.checkVisibility()); if (t && t.textContent !== "View") t.click(); return true; })()`);
+  await a.ev(`(() => { const t = [...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more)")].find((x) => !x.hidden && x.checkVisibility()); if (t && t.textContent !== "View") t.click(); return true; })()`);
   const TA = `[...document.querySelectorAll("#artifacts textarea.code-edit")].find(${VIS})`;
   await a.until(`!!${TA}`, 5000);
   await a.ev(`(() => { const t = ${TA}; t.focus(); t.setSelectionRange(12, 17); return true; })()`);

@@ -201,7 +201,7 @@ try {
   //      and in the editor
   await two.front(); await rowIn(two, "notes.txt"); await two.click(row("notes.txt"));
   const shownIn = (t, w) => t.seen(`[...document.querySelectorAll('#artifacts .file-body')].some((b) => b.getClientRects().length && (b.innerText + [...b.querySelectorAll("textarea")].map((x) => x.value).join("")).includes(${JSON.stringify(w)}))`, 5000);
-  const toggle = (t) => t.ev(`([...document.querySelectorAll('#artifacts .mode-toggle')].find((b) => b.getClientRects().length).click(), true)`);
+  const toggle = (t) => t.ev(`([...document.querySelectorAll('#artifacts .mode-toggle:not(.place-more)')].find((b) => b.getClientRects().length).click(), true)`);
   await shownIn(two, "line one");
   await one.front(); await one.click(row("notes.txt")); await shownIn(one, "line one");
   const write = async (t, w) => { await t.front(); await t.ev(`(() => { const x = [...document.querySelectorAll('#artifacts textarea.code-edit')].find((b) => b.getClientRects().length); x.focus(); x.setSelectionRange(x.value.length, x.value.length); return true; })()`); await t.send("Input.insertText", { text: w }); };

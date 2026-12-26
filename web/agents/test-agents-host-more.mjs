@@ -483,7 +483,7 @@ try {
   const row = `[...document.querySelectorAll('#side-files-body .ft-row[data-place="machine:${ID}"]')].find((r) => r.dataset.path.endsWith("/notes.txt"))`;
   await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
   await until(`/first line/.test(${text("#artifacts")})`, 8000);
-  await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);
+  await ev(`([...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more)")].find((b) => b.getClientRects().length).click(), true)`);
   await until(`!!document.querySelector("#artifacts textarea.lf-edit")`, 5000);
   const hostPort = H.transport.loopbackPort;
   H.stop();
@@ -512,7 +512,7 @@ try {
   const openAway = async (words) => {
     await until(`!!${row}`, 15000); await ev(`(${row}.click(), true)`);
     await until(`/first line/.test(${text("#artifacts")})`, 8000);
-    await ev(`([...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.getClientRects().length).click(), true)`);
+    await ev(`([...document.querySelectorAll("#artifacts .mode-toggle:not(.place-more)")].find((b) => b.getClientRects().length).click(), true)`);
     await until(`!!document.querySelector("#artifacts textarea.lf-edit")`, 5000);
     H.stop();
     await until(`!document.querySelector("#threads .thost .conn.on")`, 10000);
