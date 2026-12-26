@@ -300,6 +300,11 @@
   "NormalSubgroups": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
   "NormalSubgroups(GrpPerm)": "> G := SymmetricGroup(4); #NormalSubgroups(G);\n4",
   "Subgroups": "> #Subgroups(Sym(3));\n4",
-  "Subgroups(GrpPerm)": "> #Subgroups(Sym(3));\n4"
+  "Subgroups(GrpPerm)": "> #Subgroups(Sym(3));\n4",
+  "FactoredCharacteristicPolynomial": "> P<x> := PolynomialRing(Integers()); FactoredCharacteristicPolynomial(Matrix(2,2,[2,0,0,3]));\n[\n    <x - 3, 1>,\n    <x - 2, 1>\n]",
+  "Eigenspace": "> Eigenspace(Matrix(2,2,[2,0,0,3]), 2);\nRSpace of degree 2, dimension 1 over Integer Ring\nEchelonized basis:\n(1 0)",
+  "FactoredMinimalPolynomial": "> P<x> := PolynomialRing(Integers()); FactoredMinimalPolynomial(Matrix(2,2,[2,0,0,2]));\n[\n    <x - 2, 1>\n]",
+  "CompanionMatrix": "> P<x> := PolynomialRing(Integers()); CompanionMatrix(x^2 - 3*x + 5);\n[ 0  1]\n[-5  3]",
+  "Eigenvalues": "> Eigenvalues(Matrix(2,2,[2,0,0,3])) eq {<2,1>,<3,1>};\ntrue"
  }
 }
