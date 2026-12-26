@@ -1,0 +1,540 @@
+
+## 2. polynomials
+Univariate Polynomial Ring in x over Integer Ring
+((x^2-x+1)^3*(3*x-1)^2).radical()  ->  3*x^3 - 4*x^2 + 4*x - 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(12*x^5).radical()  ->  6*x  ::  Univariate Polynomial Ring in x over Integer Ring
+(-12*x^5).radical()  ->  -6*x  ::  Univariate Polynomial Ring in x over Integer Ring
+R(1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Integer Ring
+R(-1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Integer Ring
+R(12).radical()  ->  6  ::  Univariate Polynomial Ring in x over Integer Ring
+R(-12).radical()  ->  6  ::  Univariate Polynomial Ring in x over Integer Ring
+(-(x-1)^2).radical()  ->  -x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+((1-x)^3).radical()  ->  -x + 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(x-1).radical()  ->  x - 1  ::  Univariate Polynomial Ring in x over Integer Ring
+(4*x-4).radical()  ->  2*x - 2  ::  Univariate Polynomial Ring in x over Integer Ring
+(4*x+2).radical()  ->  4*x + 2  ::  Univariate Polynomial Ring in x over Integer Ring
+(18*(2*x-1)^2*(x^2+x+1)).radical()  ->  12*x^3 + 6*x^2 + 6*x - 6  ::  Univariate Polynomial Ring in x over Integer Ring
+R(0).radical()  -> ! ZeroDivisionError : ...
+Univariate Polynomial Ring in x over Rational Field
+(3*x^5).radical()  ->  3*x  ::  Univariate Polynomial Ring in x over Rational Field
+(-3*(x-1)^2*(2*x+1)).radical()  ->  -6*x^2 + 3*x + 3  ::  Univariate Polynomial Ring in x over Rational Field
+(1/2*x^2+x).radical()  ->  1/2*x^2 + x  ::  Univariate Polynomial Ring in x over Rational Field
+((2*x-1)^2).radical()  ->  4*x - 2  ::  Univariate Polynomial Ring in x over Rational Field
+R(1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Rational Field
+R(5).radical()  ->  5  ::  Univariate Polynomial Ring in x over Rational Field
+R(-5/2).radical()  ->  -5/2  ::  Univariate Polynomial Ring in x over Rational Field
+(-x).radical()  ->  -x  ::  Univariate Polynomial Ring in x over Rational Field
+(-x^2).radical()  ->  -x  ::  Univariate Polynomial Ring in x over Rational Field
+(5/3*(2*x^2-1)^3*(x-1/2)).radical()  ->  40/3*x^3 - 20/3*x^2 - 20/3*x + 10/3  ::  Univariate Polynomial Ring in x over Rational Field
+R(0).radical()  -> ! ZeroDivisionError : ...
+Finite Field of size 2
+R(1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+R(-1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^3+x^2).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(-(x+1)^3*x^5).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^2).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^4+x^2+1).radical()  ->  x^2 + x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^30).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(x^6+2*x^3).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(-(x+1)*x).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(-(x+1)^2*x^2).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+(-x^7-1).radical()  ->  x^7 + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 2
+R(0).radical()  -> ! ZeroDivisionError : ...
+Finite Field of size 3
+R(1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+R(-1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^3+x^2).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(-(x+1)^3*x^5).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^2).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^4+x^2+1).radical()  ->  x^2 + 2  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^30).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(x^6+2*x^3).radical()  ->  x^2 + 2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(-(x+1)*x).radical()  ->  2*x^2 + 2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(-(x+1)^2*x^2).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+(-x^7-1).radical()  ->  x^7 + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 3
+R(0).radical()  -> ! ZeroDivisionError : ...
+Finite Field of size 5
+R(1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+R(-1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^3+x^2).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(-(x+1)^3*x^5).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^2).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^4+x^2+1).radical()  ->  x^4 + x^2 + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^30).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(x^6+2*x^3).radical()  ->  x^4 + 2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(-(x+1)*x).radical()  ->  4*x^2 + 4*x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(-(x+1)^2*x^2).radical()  ->  4*x^2 + 4*x  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+(-x^7-1).radical()  ->  x^7 + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 5
+R(0).radical()  -> ! ZeroDivisionError : ...
+Finite Field of size 7
+R(1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+R(-1).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(x^3+x^2).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(-(x+1)^3*x^5).radical()  ->  x^2 + x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(x^2).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(x^4+x^2+1).radical()  ->  x^4 + x^2 + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(x^30).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(x^6+2*x^3).radical()  ->  x^4 + 2*x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(-(x+1)*x).radical()  ->  6*x^2 + 6*x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(-(x+1)^2*x^2).radical()  ->  6*x^2 + 6*x  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+(-x^7-1).radical()  ->  x + 1  ::  Univariate Polynomial Ring in x over Finite Field of size 7
+R(0).radical()  -> ! ZeroDivisionError : ...
+Finite Field in z of size 2^2
+R(z).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(z*x^2).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(x^2+z).radical()  ->  x + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(x^3+z).radical()  ->  x^3 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(x^5+z).radical()  ->  x^5 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(z*(x+z)^6).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(z*(x+z)^5).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+(z*(z*x+1)*(x+z)^30).radical()  ->  x^2 + x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((z*x+1)*(x+1)).radical()  ->  x^2 + z*x + z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+((x+z)^4*(x+1)^2*x^3).radical()  ->  x^3 + (z + 1)*x^2 + z*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^2
+Finite Field in z of size 2^3
+R(z).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*x^2).radical()  ->  x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(x^2+z).radical()  ->  x + z^2 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(x^3+z).radical()  ->  x^3 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(x^5+z).radical()  ->  x^5 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*(x+z)^6).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*(x+z)^5).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+(z*(z*x+1)*(x+z)^30).radical()  ->  x^2 + (z^2 + z + 1)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((z*x+1)*(x+1)).radical()  ->  x^2 + z^2*x + z^2 + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+((x+z)^4*(x+1)^2*x^3).radical()  ->  x^3 + (z + 1)*x^2 + z*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 2^3
+Finite Field in z of size 3^2
+R(z).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(z*x^2).radical()  ->  z*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(x^2+z).radical()  ->  x^2 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(x^3+z).radical()  ->  x + 2*z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(x^5+z).radical()  ->  x^5 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(z*(x+z)^6).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(z*(x+z)^5).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+(z*(z*x+1)*(x+z)^30).radical()  ->  x^2 + (2*z + 2)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((z*x+1)*(x+1)).radical()  ->  z*x^2 + (z + 1)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+((x+z)^4*(x+1)^2*x^3).radical()  ->  x^3 + (z + 1)*x^2 + z*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 3^2
+Finite Field in z of size 5^2
+R(z).radical()  ->  1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(z*x^2).radical()  ->  z*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(x^2+z).radical()  ->  x^2 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(x^3+z).radical()  ->  x^3 + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(x^5+z).radical()  ->  x + 4*z + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(z*(x+z)^6).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(z*(x+z)^5).radical()  ->  x + z  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+(z*(z*x+1)*(x+z)^30).radical()  ->  x^2 + (3*z + 3)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((z*x+1)*(x+1)).radical()  ->  z*x^2 + (z + 1)*x + 1  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+((x+z)^4*(x+1)^2*x^3).radical()  ->  x^3 + (z + 1)*x^2 + z*x  ::  Univariate Polynomial Ring in x over Finite Field in z of size 5^2
+2 True
+3 True
+5 True
+9 True
+25 True
+
+## 3. ideals
+Multivariate Polynomial Ring in x, y over Rational Field degrevlex
+0  ->  [0]
+1  ->  [1]
+2  ->  [1]
+x  ->  [x]
+-3*x^2  ->  [x]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [x - y]
+2*(x-y)^2*(x+y)  ->  [x^2 - y^2]
+2*x^2-2*y  ->  [x^2 - y]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [y^2 - 1, x^2 - 1]
+(x-1)^2,(y-2)^3  ->  [y - 2, x - 1]
+x^2-2,y^2-2  ->  [y^2 - 2, x^2 - 2]
+(x^2-2)^2,x*y  ->  [y, x^2 - 2]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [x*y - x - y + 1, x^2 - 1]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [y - 2, x - 1]
+2*x-1,3*y  ->  [y, 2*x - 1]
+x^2-x,y^2-y,x*y  ->  [y^2 - y, x*y, x^2 - x]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [x - y, 2*y^2 - 1]
+x^2-y,y^2-x  ->  [y^2 - x, x^2 - y]
+Multivariate Polynomial Ring in x, y over Rational Field lex
+0  ->  [0]
+1  ->  [1]
+2  ->  [1]
+x  ->  [x]
+-3*x^2  ->  [x]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [x - y]
+2*(x-y)^2*(x+y)  ->  [x^2 - y^2]
+2*x^2-2*y  ->  [x^2 - y]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [y^2 - 1, x^2 - 1]
+(x-1)^2,(y-2)^3  ->  [y - 2, x - 1]
+x^2-2,y^2-2  ->  [y^2 - 2, x^2 - 2]
+(x^2-2)^2,x*y  ->  [y, x^2 - 2]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [x*y - x - y + 1, x^2 - 1]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [y - 2, x - 1]
+2*x-1,3*y  ->  [y, 2*x - 1]
+x^2-x,y^2-y,x*y  ->  [y^2 - y, x*y, x^2 - x]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [x - y, 2*y^2 - 1]
+x^2-y,y^2-x  ->  [-x + y^2, x^2 - y]
+Multivariate Polynomial Ring in x, y over Rational Field neglex
+0  ->  [0]
+1  ->  [1]
+2  ->  [1]
+x  ->  [x]
+-3*x^2  ->  [x]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [-y + x]
+2*(x-y)^2*(x+y)  ->  [-y^2 + x^2]
+2*x^2-2*y  ->  [-y + x^2]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [-1 + y^2, -1 + x^2]
+(x-1)^2,(y-2)^3  ->  [-2 + y, -1 + x]
+x^2-2,y^2-2  ->  [-2 + y^2, -2 + x^2]
+(x^2-2)^2,x*y  ->  [y, -2 + x^2]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [1 - y - x + x*y, -1 + x^2]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [-2 + y, -1 + x]
+2*x-1,3*y  ->  [y, -1 + 2*x]
+x^2-x,y^2-y,x*y  ->  [-y + y^2, x*y, -x + x^2]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [-y + x, -1 + 2*y^2]
+x^2-y,y^2-x  ->  [y^2 - x, -y + x^2]
+Multivariate Polynomial Ring in x, y, z over Rational Field degrevlex
+x^2,y^3,(x*z)^4+y^3+10*x^2  ->  [y, x]
+(z^2+1)*(z^3+2)^2,y-z^2  ->  [z^2 - y, y^2*z + y*z + 2*y + 2, y^3 + y^2 + 2*y*z + 2*z]
+x*y,y*z,x*z  ->  [y*z, x*z, x*y]
+x^2*y,y^2*z  ->  [y*z, x*y]
+(x*y-z^2)^2  ->  [x*y - z^2]
+x*y-z^2,x^2-y*z  ->  [x*y - z^2, x^2 - y*z, y^2*z - x*z^2]
+x^2-y*z,x*z-y^2,z^3  ->  [z, y, x]
+x^2*z,y^2*z  ->  [y*z, x*z]
+(x-y)^2,z^2  ->  [z, x - y]
+x^2-y,x^3-z  ->  [y^2 - x*z, x*y - z, x^2 - y]
+(x^2-y)^2,(x^3-z)^2  ->  [y^2 - x*z, x*y - z, x^2 - y]
+x^2+y^2+z^2-1,x*y*z  ->  [x^2 + y^2 + z^2 - 1, x*y*z, y^3*z + y*z^3 - y*z]
+x*z-y^2  ->  [y^2 - x*z]
+x*z-y^2,x^3-y*z,x^2*y-z^2  ->  [y^2 - x*z, x^2*y - z^2, x^3 - y*z]
+x^2-2*y^2,z^2*x  ->  [y*z, x*z, x^2 - 2*y^2]
+x^2-2*y^2,x*z-y*z  ->  [y*z, x*z, x^2 - 2*y^2]
+x*y-z,y*z-x,x*z-y  ->  [y*z - x, x*z - y, y^2 - z^2, x*y - z, x^2 - z^2, z^3 - z]
+x^2,x*y-z^2  ->  [z, x]
+(x-y*z)^2,(y^3-z)^3  ->  [y*z - x, y^3 - z, x*y^2 - z^2, x^2*y - z^3, z^4 - x^3]
+(x^2-y)*(x-z)^2,(y^3-z^2)*(x-z)  ->  [x^3 - x^2*z - x*y + y*z, x*y^3 - y^3*z - x*z^2 + z^3]
+Multivariate Polynomial Ring in x, y, z over Rational Field lex
+x^2,y^3,(x*z)^4+y^3+10*x^2  ->  [y, x]
+(z^2+1)*(z^3+2)^2,y-z^2  ->  [-y + z^2, y^2*z + y*z + 2*y + 2, y^3 + y^2 + 2*y*z + 2*z]
+x*y,y*z,x*z  ->  [y*z, x*z, x*y]
+x^2*y,y^2*z  ->  [y*z, x*y]
+(x*y-z^2)^2  ->  [x*y - z^2]
+x*y-z^2,x^2-y*z  ->  [x*y - z^2, x^2 - y*z, -x*z^2 + y^2*z]
+x^2-y*z,x*z-y^2,z^3  ->  [z, y, x]
+x^2*z,y^2*z  ->  [y*z, x*z]
+(x-y)^2,z^2  ->  [z, x - y]
+x^2-y,x^3-z  ->  [-x*z + y^2, x*y - z, x^2 - y]
+(x^2-y)^2,(x^3-z)^2  ->  [-x*z + y^2, x*y - z, x^2 - y]
+x^2+y^2+z^2-1,x*y*z  ->  [x^2 + y^2 + z^2 - 1, x*y*z, y^3*z + y*z^3 - y*z]
+x*z-y^2  ->  [-x*z + y^2]
+x*z-y^2,x^3-y*z,x^2*y-z^2  ->  [-x*z + y^2, x^2*y - z^2, x^3 - y*z]
+x^2-2*y^2,z^2*x  ->  [y*z, x*z, x^2 - 2*y^2]
+x^2-2*y^2,x*z-y*z  ->  [y*z, x*z, x^2 - 2*y^2]
+x*y-z,y*z-x,x*z-y  ->  [-x + y*z, x*z - y, y^2 - z^2, x*y - z, x^2 - z^2, z^3 - z]
+x^2,x*y-z^2  ->  [z, x]
+(x-y*z)^2,(y^3-z)^3  ->  [-x + y*z, y^3 - z, x*y^2 - z^2, x^2*y - z^3, -x^3 + z^4]
+(x^2-y)*(x-z)^2,(y^3-z^2)*(x-z)  ->  [x^3 - x^2*z - x*y + y*z, x*y^3 - x*z^2 - y^3*z + z^3]
+Multivariate Polynomial Ring in x, y over Finite Field of size 2
+0  ->  [0]
+1  ->  [1]
+2  ->  [0]
+x  ->  [x]
+-3*x^2  ->  [x]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [x + y]
+2*(x-y)^2*(x+y)  ->  [0]
+2*x^2-2*y  ->  [0]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [y + 1, x + 1]
+(x-1)^2,(y-2)^3  ->  [y, x + 1]
+x^2-2,y^2-2  ->  [y, x]
+x^2+1,y^3-x  ->  [x + 1, y^3 + 1]
+(x^2-2)^2,x*y  ->  [x]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [x + 1]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [y, x + 1]
+2*x-1,3*y  ->  [1]
+x^2-x,y^2-y,x*y  ->  [y^2 + y, x*y, x^2 + x]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [1]
+x^2-y,y^2-x  ->  [y^2 + x, x^2 + y]
+x^2-y^2  ->  [x + y]
+x^3+y^3  ->  [x^3 + y^3]
+x^4+x^2*y^2  ->  [x^2 + x*y]
+x^2+1,y^2+1  ->  [y + 1, x + 1]
+x^3-x,y^3-y  ->  [y^2 + y, x^2 + x]
+x^6+x^3  ->  [x^4 + x]
+x^4*y^2,x^2*y^4  ->  [x*y]
+(x+y)^6  ->  [x + y]
+Multivariate Polynomial Ring in x, y over Finite Field of size 3
+0  ->  [0]
+1  ->  [1]
+2  ->  [1]
+x  ->  [x]
+-3*x^2  ->  [0]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [x - y]
+2*(x-y)^2*(x+y)  ->  [x^2 - y^2]
+2*x^2-2*y  ->  [x^2 - y]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [y^2 - 1, x^2 - 1]
+(x-1)^2,(y-2)^3  ->  [y + 1, x - 1]
+x^2-2,y^2-2  ->  [y^2 + 1, x^2 + 1]
+x^2+1,y^3-x  ->  [x + y, y^2 + 1]
+(x^2-2)^2,x*y  ->  [y, x^2 + 1]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [x*y - x - y + 1, x^2 - 1]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [y + 1, x - 1]
+2*x-1,3*y  ->  [x + 1]
+x^2-x,y^2-y,x*y  ->  [y^2 - y, x*y, x^2 - x]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [x - y, y^2 + 1]
+x^2-y,y^2-x  ->  [x - y, y^2 - y]
+x^2-y^2  ->  [x^2 - y^2]
+x^3+y^3  ->  [x + y]
+x^4+x^2*y^2  ->  [x^3 + x*y^2]
+x^2+1,y^2+1  ->  [y^2 + 1, x^2 + 1]
+x^3-x,y^3-y  ->  [y^3 - y, x^3 - x]
+x^6+x^3  ->  [x^2 + x]
+x^4*y^2,x^2*y^4  ->  [x*y]
+(x+y)^6  ->  [x + y]
+Multivariate Polynomial Ring in x, y over Finite Field of size 5
+0  ->  [0]
+1  ->  [1]
+2  ->  [1]
+x  ->  [x]
+-3*x^2  ->  [x]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [x - y]
+2*(x-y)^2*(x+y)  ->  [x^2 - y^2]
+2*x^2-2*y  ->  [x^2 - y]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [y^2 - 1, x^2 - 1]
+(x-1)^2,(y-2)^3  ->  [y - 2, x - 1]
+x^2-2,y^2-2  ->  [y^2 - 2, x^2 - 2]
+x^2+1,y^3-x  ->  [x^2 + 1, y^3 - x]
+(x^2-2)^2,x*y  ->  [y, x^2 - 2]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [x*y - x - y + 1, x^2 - 1]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [y - 2, x - 1]
+2*x-1,3*y  ->  [y, x + 2]
+x^2-x,y^2-y,x*y  ->  [y^2 - y, x*y, x^2 - x]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [x - y, y^2 + 2]
+x^2-y,y^2-x  ->  [y^2 - x, x^2 - y]
+x^2-y^2  ->  [x^2 - y^2]
+x^3+y^3  ->  [x^3 + y^3]
+x^4+x^2*y^2  ->  [x^3 + x*y^2]
+x^2+1,y^2+1  ->  [y^2 + 1, x^2 + 1]
+x^3-x,y^3-y  ->  [y^3 - y, x^3 - x]
+x^6+x^3  ->  [x^4 + x]
+x^4*y^2,x^2*y^4  ->  [x*y]
+(x+y)^6  ->  [x + y]
+Multivariate Polynomial Ring in x, y over Finite Field of size 37
+0  ->  [0]
+1  ->  [1]
+2  ->  [1]
+x  ->  [x]
+-3*x^2  ->  [x]
+x^2*y^3  ->  [x*y]
+(x-y)^2  ->  [x - y]
+2*(x-y)^2*(x+y)  ->  [x^2 - y^2]
+2*x^2-2*y  ->  [x^2 - y]
+x^2,y^3  ->  [y, x]
+x^2+y^2,x*y  ->  [y, x]
+x^2-1,y^2-1  ->  [y^2 - 1, x^2 - 1]
+(x-1)^2,(y-2)^3  ->  [y - 2, x - 1]
+x^2-2,y^2-2  ->  [y^2 - 2, x^2 - 2]
+x^2+1,y^3-x  ->  [x^2 + 1, y^3 - x]
+(x^2-2)^2,x*y  ->  [y, x^2 - 2]
+x*y,x^2  ->  [x]
+x^2*y,x*y^2  ->  [x*y]
+x^2*y-x,y^2  ->  [y, x]
+(x-1)*(y-1),x^2-1  ->  [x*y - x - y + 1, x^2 - 1]
+x^2,x-1  ->  [1]
+y-2,x-1  ->  [y - 2, x - 1]
+2*x-1,3*y  ->  [y, x + 18]
+x^2-x,y^2-y,x*y  ->  [y^2 - y, x*y, x^2 - x]
+x^4,x^3*y,x*y^3,y^5  ->  [y, x]
+(x^2+y^2-1)^2,x-y  ->  [x - y, y^2 + 18]
+x^2-y,y^2-x  ->  [y^2 - x, x^2 - y]
+x^2-y^2  ->  [x^2 - y^2]
+x^3+y^3  ->  [x^3 + y^3]
+x^4+x^2*y^2  ->  [x^3 + x*y^2]
+x^2+1,y^2+1  ->  [y^2 + 1, x^2 + 1]
+x^3-x,y^3-y  ->  [y^3 - y, x^3 - x]
+x^6+x^3  ->  [x^4 + x]
+x^4*y^2,x^2*y^4  ->  [x*y]
+(x+y)^6  ->  [x + y]
+Multivariate Polynomial Ring in x, y, z over Finite Field of size 2
+x^2,y^3,(x*z)^4+y^3+10*x^2  ->  [y, x]
+(z^2+1)*(z^3+2)^2,y-z^2  ->  [y + z, z^2 + z]
+x*y,y*z,x*z  ->  [y*z, x*z, x*y]
+x^2*y,y^2*z  ->  [y*z, x*y]
+(x*y-z^2)^2  ->  [x*y + z^2]
+x*y-z^2,x^2-y*z  ->  [x*y + z^2, x^2 + y*z, y^2*z + x*z^2]
+x^2-y*z,x*z-y^2,z^3  ->  [z, y, x]
+x^2*z,y^2*z  ->  [y*z, x*z]
+(x-y)^2,z^2  ->  [z, x + y]
+x^2-y,x^3-z  ->  [y^2 + x*z, x*y + z, x^2 + y]
+(x^2-y)^2,(x^3-z)^2  ->  [y^2 + x*z, x*y + z, x^2 + y]
+x^2+y^2+z^2-1,x*y*z  ->  [x + y + z + 1, y^2*z + y*z^2 + y*z]
+x*z-y^2  ->  [y^2 + x*z]
+x*z-y^2,x^3-y*z,x^2*y-z^2  ->  [y^2 + x*z, x^2*y + z^2, x^3 + y*z]
+x^2-2*y^2,z^2*x  ->  [x]
+x^2-2*y^2,x*z-y*z  ->  [x, y*z]
+x*y-z,y*z-x,x*z-y  ->  [y + z, x + z, z^2 + z]
+x^2,x*y-z^2  ->  [z, x]
+(x-y*z)^2,(y^3-z)^3  ->  [y*z + x, y^3 + z, x*y^2 + z^2, x^2*y + z^3, z^4 + x^3]
+(x^2-y)*(x-z)^2,(y^3-z^2)*(x-z)  ->  [x*y^2 + x^2*z + y^2*z + x*z^2, x^2*y + x*y*z + x*z + z^2, x^3 + x^2*z + x*y + y*z]
+Multivariate Polynomial Ring in x, y, z over Finite Field of size 3
+x^2,y^3,(x*z)^4+y^3+10*x^2  ->  [y, x]
+(z^2+1)*(z^3+2)^2,y-z^2  ->  [z^2 - y, y*z - y + z - 1, y^2 - 1]
+x*y,y*z,x*z  ->  [y*z, x*z, x*y]
+x^2*y,y^2*z  ->  [y*z, x*y]
+(x*y-z^2)^2  ->  [x*y - z^2]
+x*y-z^2,x^2-y*z  ->  [x - z, y*z - z^2]
+x^2-y*z,x*z-y^2,z^3  ->  [z, y, x]
+x^2*z,y^2*z  ->  [y*z, x*z]
+(x-y)^2,z^2  ->  [z, x - y]
+x^2-y,x^3-z  ->  [y^2 - x*z, x*y - z, x^2 - y]
+(x^2-y)^2,(x^3-z)^2  ->  [y^2 - x*z, x*y - z, x^2 - y]
+x^2+y^2+z^2-1,x*y*z  ->  [x^2 + y^2 + z^2 - 1, x*y*z, y^3*z + y*z^3 - y*z]
+x*z-y^2  ->  [y^2 - x*z]
+x*z-y^2,x^3-y*z,x^2*y-z^2  ->  [y^2 - x*z, x^2*y - z^2, x^3 - y*z]
+x^2-2*y^2,z^2*x  ->  [y*z, x*z, x^2 + y^2]
+x^2-2*y^2,x*z-y*z  ->  [y*z, x*z, x^2 + y^2]
+x*y-z,y*z-x,x*z-y  ->  [y*z - x, x*z - y, y^2 - z^2, x*y - z, x^2 - z^2, z^3 - z]
+x^2,x*y-z^2  ->  [z, x]
+(x-y*z)^2,(y^3-z)^3  ->  [y*z - x, y^3 - z, x*y^2 - z^2, x^2*y - z^3, z^4 - x^3]
+(x^2-y)*(x-z)^2,(y^3-z^2)*(x-z)  ->  [x^3 - x^2*z - x*y + y*z, x*y^3 - y^3*z - x*z^2 + z^3]
+Multivariate Polynomial Ring in x, y, z over Finite Field of size 5
+x^2,y^3,(x*z)^4+y^3+10*x^2  ->  [y, x]
+(z^2+1)*(z^3+2)^2,y-z^2  ->  [z^2 - y, y^2 + 2*y*z + 2*z - 1]
+x*y,y*z,x*z  ->  [y*z, x*z, x*y]
+x^2*y,y^2*z  ->  [y*z, x*y]
+(x*y-z^2)^2  ->  [x*y - z^2]
+x*y-z^2,x^2-y*z  ->  [x*y - z^2, x^2 - y*z, y^2*z - x*z^2]
+x^2-y*z,x*z-y^2,z^3  ->  [z, y, x]
+x^2*z,y^2*z  ->  [y*z, x*z]
+(x-y)^2,z^2  ->  [z, x - y]
+x^2-y,x^3-z  ->  [y^2 - x*z, x*y - z, x^2 - y]
+(x^2-y)^2,(x^3-z)^2  ->  [y^2 - x*z, x*y - z, x^2 - y]
+x^2+y^2+z^2-1,x*y*z  ->  [x^2 + y^2 + z^2 - 1, x*y*z, y^3*z + y*z^3 - y*z]
+x*z-y^2  ->  [y^2 - x*z]
+x*z-y^2,x^3-y*z,x^2*y-z^2  ->  [y^2 - x*z, x^2*y - z^2, x^3 - y*z]
+x^2-2*y^2,z^2*x  ->  [y*z, x*z, x^2 - 2*y^2]
+x^2-2*y^2,x*z-y*z  ->  [y*z, x*z, x^2 - 2*y^2]
+x*y-z,y*z-x,x*z-y  ->  [y*z - x, x*z - y, y^2 - z^2, x*y - z, x^2 - z^2, z^3 - z]
+x^2,x*y-z^2  ->  [z, x]
+(x-y*z)^2,(y^3-z)^3  ->  [y*z - x, y^3 - z, x*y^2 - z^2, x^2*y - z^3, z^4 - x^3]
+(x^2-y)*(x-z)^2,(y^3-z^2)*(x-z)  ->  [x^3 - x^2*z - x*y + y*z, x*y^3 - y^3*z - x*z^2 + z^3]
+Multivariate Polynomial Ring in x, y, z over Finite Field of size 37
+x^2,y^3,(x*z)^4+y^3+10*x^2  ->  [y, x]
+(z^2+1)*(z^3+2)^2,y-z^2  ->  [z^2 - y, y^2*z + y*z + 2*y + 2, y^3 + y^2 + 2*y*z + 2*z]
+x*y,y*z,x*z  ->  [y*z, x*z, x*y]
+x^2*y,y^2*z  ->  [y*z, x*y]
+(x*y-z^2)^2  ->  [x*y - z^2]
+x*y-z^2,x^2-y*z  ->  [x*y - z^2, x^2 - y*z, y^2*z - x*z^2]
+x^2-y*z,x*z-y^2,z^3  ->  [z, y, x]
+x^2*z,y^2*z  ->  [y*z, x*z]
+(x-y)^2,z^2  ->  [z, x - y]
+x^2-y,x^3-z  ->  [y^2 - x*z, x*y - z, x^2 - y]
+(x^2-y)^2,(x^3-z)^2  ->  [y^2 - x*z, x*y - z, x^2 - y]
+x^2+y^2+z^2-1,x*y*z  ->  [x^2 + y^2 + z^2 - 1, x*y*z, y^3*z + y*z^3 - y*z]
+x*z-y^2  ->  [y^2 - x*z]
+x*z-y^2,x^3-y*z,x^2*y-z^2  ->  [y^2 - x*z, x^2*y - z^2, x^3 - y*z]
+x^2-2*y^2,z^2*x  ->  [y*z, x*z, x^2 - 2*y^2]
+x^2-2*y^2,x*z-y*z  ->  [y*z, x*z, x^2 - 2*y^2]
+x*y-z,y*z-x,x*z-y  ->  [y*z - x, x*z - y, y^2 - z^2, x*y - z, x^2 - z^2, z^3 - z]
+x^2,x*y-z^2  ->  [z, x]
+(x-y*z)^2,(y^3-z)^3  ->  [y*z - x, y^3 - z, x*y^2 - z^2, x^2*y - z^3, z^4 - x^3]
+(x^2-y)*(x-z)^2,(y^3-z^2)*(x-z)  ->  [x^3 - x^2*z - x*y + y*z, x*y^3 - y^3*z - x*z^2 + z^3]
+Multivariate Polynomial Ring in x, y over Finite Field in a of size 2^2
+x^2+a,y^3  ->  [y, x + (a + 1)]
+x^3+a,x*y  ->  [y, x^3 + a]
+(x+a*y)^6  ->  [x + a*y]
+a*x^2,x*y  ->  [x]
+x^3+a*y^6,x*y^3-a  ->  [x*y^3 + a, x^4 + (a + 1)*y^3, y^6 + (a + 1)*x^3]
+x^2+a*y^4,x*y^2-a*y^4  ->  [y, x]
+Multivariate Polynomial Ring in x, y over Finite Field in a of size 3^2
+x^2+a,y^3  ->  [y, x^2 + a]
+x^3+a,x*y  ->  [y, x + (-a + 1)]
+(x+a*y)^6  ->  [x + a*y]
+a*x^2,x*y  ->  [x]
+x^3+a*y^6,x*y^3-a  ->  [y^2 + (-a)*x, x^2*y - 1, x^3 + (-a + 1)*y]
+x^2+a*y^4,x*y^2-a*y^4  ->  [y, x]
+x^5-y^10  ->  [y^2 - x]
+x^5+2*y^5+1  ->  [x + 2*y + 1]
+x^5-x*y^5  ->  [x*y^5 - x^5]
+(x^5-y)*(x^5-y^5)  ->  [x^6 - x^5*y - x*y + y^2]
+x^2-t,y^2-t  ->  [x + y, y^2 + t]
+x^2-t,y^2-t^3  ->  [x^2 + t, t*x + y, t^2 + x*y]
+x^2+t*y^2  ->  [t*y^2 + x^2]
+x^4+t,y^2+t*x^2  ->  [x*y + t, x^3 + y, t*x^2 + y^2, t^2*x + y^3, y^4 + t^3]
+(x^2+t)*(x+y),(y^2+t)*x  ->  [x^2 + x*y, t*x + t*y, x*y^2 + t*y, t*y^3 + t^2*y]
+x^2+t*y^2,t*x^2*y  ->  [x, t*y]
+x^2,x*y  -> ! NotImplementedError : ...
+x^2,y^2  -> ! NotImplementedError : ...
+x^2,y^2  -> ! NotImplementedError : ...
+x^2+1,y^2  -> ! NotImplementedError : ...
+Rational Field True True True True True
+Finite Field of size 2 True True True True True
+Finite Field of size 3 True True True True True
+Finite Field of size 7 True True True True True
+Finite Field in a of size 2^2 True True True True True
+2 True True
+2 True True
+2 True True
+3 True True
+3 True True
+3 True True
+5 True True
+5 True True
+5 True True
+Rational Field True
+   True
+   True
+Finite Field of size 2 True
+   True
+Finite Field of size 3 True
+   True
+   True
+Finite Field of size 5 True
+   True
+   True
+Finite Field of size 37 True
+   True
+   True
+True True
