@@ -215,29 +215,102 @@ def _lanczos_shifts(H, shifts, eps):
     return np.array(q, dtype=H.dtype).T
 
 
+def _real_shifts(H, shifts, eps):
+    """DNAPPS (arnaud_n_double.c). Chase one bulge per shift or conjugate pair.
+
+    Never form (H - s)(H - conj(s)). At an exact shift it is singular,
+    and the Q of its QR factorization leaves H far from Hessenberg.
+    Each unreduced block is chased separately.
+    """
+    n = len(H)
+    h = H.tolist()
+    q = np.eye(n).tolist()  # accumulate Q by columns
+    small = np.finfo(H.dtype).tiny * (n / eps)
+    shifts = shifts.tolist()
+    for shift in shifts:
+        re, im = shift.real, shift.imag
+        pair = im != 0
+        # A pair is applied once. More steps than shifts would break the
+        # Arnoldi relation, so half a pair is not applied at all.
+        if im < 0 or pair and shift.conjugate() not in shifts:
+            continue
+        lo = 0
+        while lo < n:
+            hi = lo
+            while hi < n-1:
+                scale = abs(h[hi][hi]) + abs(h[hi+1][hi+1])
+                if not scale:
+                    scale = max(sum(abs(row[j]) for row in h) for j in range(n))
+                if abs(h[hi+1][hi]) <= max(eps * scale, small):
+                    h[hi+1][hi] = 0.
+                    break
+                hi += 1
+            # A conjugate pair leaves a block of order two unchanged.
+            if hi - lo > (1 if pair else 0):
+                a, c = h[lo][lo], h[lo+1][lo]
+                if pair:
+                    x = (a*(a-2*re) + math.hypot(re, im)**2) / c + h[lo][lo+1]
+                    y = a + h[lo+1][lo+1] - 2*re
+                    z = h[lo+2][lo+1]
+                else:
+                    x, y, z = a - re, c, 0.
+                for j in range(lo, hi):
+                    three = pair and j + 1 < hi
+                    if j > lo:
+                        x, y = h[j][j-1], h[j+1][j-1]
+                        z = h[j+2][j-1] if three else 0.
+                    norm = math.hypot(y, z)
+                    if not norm:
+                        continue
+                    beta = -math.copysign(math.hypot(x, norm), x)
+                    tau = (beta-x) / beta
+                    y, z = y / (x-beta), z / (x-beta)
+                    if j > lo:
+                        h[j][j-1], h[j+1][j-1] = beta, 0.
+                        if three:
+                            h[j+2][j-1] = 0.
+                    r0, r1 = h[j], h[j+1]
+                    r2 = h[j+2] if three else None
+                    for i in range(j, n):
+                        dot = r0[i] + y*r1[i]
+                        if three:
+                            dot += z*r2[i]
+                            r2[i] -= dot*tau*z
+                        r0[i] -= dot*tau
+                        r1[i] -= dot*tau*y
+                    for row in h[:min(hi, j+3)+1]:
+                        dot = row[j] + y*row[j+1]
+                        if three:
+                            dot += z*row[j+2]
+                            row[j+2] -= dot*tau*z
+                        row[j] -= dot*tau
+                        row[j+1] -= dot*tau*y
+                    q0, q1 = q[j], q[j+1]
+                    q2 = q[j+2] if three else None
+                    for i in range(n):
+                        dot = q0[i] + y*q1[i]
+                        if three:
+                            dot += z*q2[i]
+                            q2[i] -= dot*tau*z
+                        q0[i] -= dot*tau
+                        q1[i] -= dot*tau*y
+            lo = hi + 1
+    H[:] = np.array(h)
+    return np.array(q, dtype=H.dtype).T
+
+
 def _arnoldi_shifts(H, shifts, eps):
     """DNAPPS / ZNAPPS. Shifted QR on the projected Hessenberg matrix.
 
-    For conjugates the two shifts must be applied together in real
-    arithmetic. A QR of the quadratic gives the same implicit Q up to
-    column signs. Restore positive subdiagonals before extending V.
+    Conjugate shifts are applied together in real arithmetic. Restore
+    positive subdiagonals before extending V.
     """
     n = len(H)
-    ident = np.eye(n, dtype=H.dtype)
-    q = ident
-    real = not np.iscomplexobj(H)
-    skip = False
-    for shift in shifts.tolist():
-        if skip:
-            skip = False
-            continue
-        if real and shift.imag:
-            p = H @ H - (2*shift.real)*H + abs(shift)**2 * ident
-            rot = np.linalg.qr(p)[0]
-            skip = True
-        elif real:
-            rot = np.linalg.qr(H - shift.real * ident)[0]
-        else:
+    if not np.iscomplexobj(H):
+        q = _real_shifts(H, shifts, eps)
+    else:
+        q = ident = np.eye(n, dtype=H.dtype)
+        for shift in shifts.tolist():
             # Complex Givens rotations acting on adjacent columns.
             rot = ident.copy()
             r = H - shift * ident
@@ -252,8 +325,8 @@ def _arnoldi_shifts(H, shifts, eps):
                     a, b = rot[:, j].copy(), rot[:, j+1].copy()
                     rot[:, j] = x*a + y*b
                     rot[:, j+1] = x.conjugate()*b - y.conjugate()*a
-        q = q @ rot
-        H[:] = np.triu(rot.conj().T @ H @ rot, -1)
+            q = q @ rot
+            H[:] = np.triu(rot.conj().T @ H @ rot, -1)
     for i in range(1, n):
         t = H[i, i-1]
         if abs(t) <= eps * (abs(H[i-1, i-1]) + abs(H[i, i])):
