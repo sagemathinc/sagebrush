@@ -5683,7 +5683,8 @@ class QuadraticForm(metaclass=_LazyQuadraticFormType):
 def binomial(n, k):
     if hasattr(n, "nrows") or type(n).__module__ in ("_sage_padic", "_sage_padic_ext"):
         raise TypeError("binomial requires a scalar that admits symbolic arithmetic")
-    if n is None or k is None or isinstance(n, (bytes, list, tuple)) or isinstance(k, (bytes, list, tuple)):
+    if n is None or k is None or isinstance(n, (bytes, list, tuple)) or isinstance(k, (list, tuple)) or (
+            isinstance(k, bytes) and not isinstance(n, int)):
         raise TypeError("binomial requires numeric or symbolic arguments")
     if isinstance(k, _Expr) and k._s in ("c+", "c-", "cu"):
         raise TypeError("an infinite binomial order is not supported")
