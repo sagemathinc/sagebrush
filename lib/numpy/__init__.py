@@ -9013,7 +9013,7 @@ def _dot2(a, b):
     # scale: zeros, though the other holds inf or nan. matmul does not do this.  For float and complex only, the
     # types BLAS is called for. A matrix times a vector is OpenBLAS's gemv as dot calls it, not as matmul does)
     r = _np.matmul(a, b, False, "dot")
-    if a.dtype.kind == "O" or b.dtype.kind == "O":
+    if type(r) is not ndarray and not isinstance(r, generic):  # (an element of object arrays)
         return r
     if r.dtype.kind not in "fc" or not r.size or not (_blas_scalar(a) or _blas_scalar(b)):
         return r
@@ -9059,9 +9059,10 @@ def dot(a, b, out=None):
         # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
         return _out(_np.matmul(a, b, True), out)
     r = _dot2(a, b)
-    if a.dtype.kind == "O" or b.dtype.kind == "O":
-        return _out(r, out)
-    r = asarray(r)
+    if type(r) is not ndarray:
+        if not isinstance(r, generic):  # (an element of object arrays)
+            return _out(r, out)
+        r = asarray(r)
     return _out(r if r.ndim else r[()], out)
 
 
@@ -9280,9 +9281,10 @@ def inner(a, b, /):
                          % (shape(a.shape), shape(bt), a.shape[-1], a.ndim - 1, b.shape[-1], _builtins.max(b.ndim - 2, 0)))
     if a.ndim <= 2 and b.ndim <= 2:
         r = _dot2(a, b.T)
-        if a.dtype.kind == "O" or b.dtype.kind == "O":
-            return r
-        r = asarray(r)
+        if type(r) is not ndarray:
+            if not isinstance(r, generic):
+                return r
+            r = asarray(r)
         return r if r.ndim else r[()]
     return _tensordot(a, b, [a.ndim - 1], [b.ndim - 1], False)
 
