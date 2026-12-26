@@ -512,7 +512,7 @@ try {
   {
     const acct1 = await P.ev(`(async () => (await K.DeviceKeys.create("kiosk", await idOf("UNSAVED"), transport("UNSAVED"))).keys.account)()`);
     await load();
-    const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("UNSAVED"), transport("UNSAVED")); const d = await deviceOf(k.account); return { unconfirmed: k.recoveryUnconfirmed, stored: d?.recoveryShown, of: d?.newCode === (await K.DeviceKeys.load(k.account)).state.recovery.signKey }; })()`);
+    const r = await P.ev(`(async () => { const k = await K.DeviceKeys.load(await idOf("UNSAVED"), transport("UNSAVED")); const d = await deviceOf(k.account); return { unconfirmed: k.recoveryUnconfirmed, stored: d?.recoveryShown, of: d?.newCode === k.state.recovery.signKey }; })()`);
     ok(r.of && typeof acct1 === "string" && r.unconfirmed === true && r.stored === false, "genesis whose page went before the person confirmed: after a reload the device loads unconfirmed (its code may never have been saved)", r);
   }
   // ---- a confirm for a device reset meanwhile writes nothing
