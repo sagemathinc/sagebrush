@@ -1,6 +1,6 @@
 """probe: the code (joined.py says what for)."""
 from ...adapt import (BASE_ENV, EMPTY, EMPTY_ENV, GLOBAL_ENV, NULL, Eval, Force, Jump, NotSupported, RError, RVector, Run,
-                      assign, attr, binding, chr_, deparse, files, frame, int_, invisible, jump_target, lgl, make_call,
+                      assign, attr, binding, chr_, deparse, files, find_function, frame, int_, invisible, jump_target, lgl, make_call,
                       names_in, names_of, new_env, parent_of)
 
 
@@ -176,6 +176,21 @@ def escape(sess, call, args):
         return (yield Force(args[0][1]))
     finally:
         sess.handlers.pop()
+
+
+def escape_apply(sess, call, args):
+    """f called at once in a generator's first step, where a jump to its target may come."""
+    sess.handlers.append(jump_target())
+    try:
+        value = sess.apply(args[0][1], [])
+    finally:
+        sess.handlers.pop()
+    return (yield Force(value))
+
+
+def print_probed(sess, call, args):
+    """Calls the program's function hook()."""
+    return (yield Run(find_function(sess, "hook"), []))
 
 
 def escape_caught(sess, call, args):

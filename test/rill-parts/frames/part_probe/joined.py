@@ -50,6 +50,8 @@ JOINED.update({
     "summary.data.frame": Function(Closure("object", required=("object",))),
     "hand_on": Function(Closure("f", "x", "late"), order=in_order("x f")),
     "keep_checking": Function(Closure("x"), order=in_order("x", check=_keep)),
+    "escape_apply": Function(Closure("f", required=("f",))),
+    "print.probed": Function(Closure("x", DOTS, required=("x",))),
     "seen<-": Function(Closure("x", "value", required=("x", "value"))),
     "put_on": Function(Closure("what", "name", "pos", required=("what", "name"))),
     "take_off": Function(Closure("name", required=("name",))),

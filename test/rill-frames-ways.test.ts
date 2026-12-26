@@ -76,6 +76,10 @@ test("a part passes return(), break and next on, with and without finally; one i
     ["f <- function() { tryCatch(caught(lose(return(1))), error = function(e) 'e'); 2 }; f()", lost("return()", "lose")],
     // (an error in its place is no silent result; a jump to the part itself has arrived there)
     ["f <- function() { other_way_out(return(1)); 2 }; f()", "Error in other_way_out(return(1)) : no way out\nCalls: f\n"],
+    // (one that arrives inside what a part asked for isn't lost, also through a method that print() calls; a target of a
+    // generator's first step)
+    ["r <- call_by(function() { hook <<- (function(v) function() v)(return(5)); print(probed()); 6 }); r", "[1] 5\n"],
+    ["escape_apply(function() { leap(3); 4 })", "[1] 3\n"],
     ["escape_caught(leap(3))", "[1] \"caught\" \"3\"     \n"],
   ]);
 });
