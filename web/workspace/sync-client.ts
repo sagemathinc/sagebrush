@@ -1232,7 +1232,7 @@ export class SyncClient {
           if (sealedRow(o)) {
             if (sealedTop === undefined) sealedTop = await c.ob.sealedLast();
             if (o.dseq > (sealedTop?.dseq ?? 0)) {
-              await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} has no record here`);
+              await this.diverged(c, `the server's sealed op ${o.seq} for dseq ${o.dseq} has no record here`);
               return;
             }
             // (read again from an earlier cursor, its page applied then: passed over.  One not verified before is of a
@@ -1242,7 +1242,7 @@ export class SyncClient {
             const op = opened.get(o.seq);
             if (!op) passed.add(o.seq);
             else if (o.dseq === sealedTop!.dseq && (await this.opts.e2e!.kit.envHashOf((o as unknown as { env: string }).env)) !== sealedTop!.hash) {
-              await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} isn't the envelope this device sealed`);
+              await this.diverged(c, `the server's sealed op ${o.seq} for dseq ${o.dseq} isn't the envelope this device sealed`);
               return;
             } else ops[ops.indexOf(o)] = { ...op, seq: o.seq, device: o.device, dseq: o.dseq } as unknown as IndexOp;
           }
@@ -1252,7 +1252,7 @@ export class SyncClient {
           const s = kept.get(o.dseq), env = (o as unknown as { env: string }).env;
           const h = await this.envHash(env);
           if (!s || h === null || h !== s.envHash) {
-            await this.halt(c, "diverged", `the server's sealed op ${o.seq} for dseq ${o.dseq} isn't the envelope this device sealed`);
+            await this.diverged(c, `the server's sealed op ${o.seq} for dseq ${o.dseq} isn't the envelope this device sealed`);
             return;
           }
           // (e2e PR 3b-2: a file op's blob address, from this device's own seal, the envelope the server holds being it)
@@ -1264,7 +1264,7 @@ export class SyncClient {
           continue;
         }
         if (!sameOp(r.op, o as unknown as Record<string, unknown>)) {
-          await this.halt(c, "diverged", `the server's op ${o.seq} for dseq ${o.dseq} isn't this device's record`);
+          await this.diverged(c, `the server's op ${o.seq} for dseq ${o.dseq} isn't this device's record`);
           return;
         }
         ok.push(o.dseq);
@@ -1666,7 +1666,7 @@ export class SyncClient {
         // (the server waits for a dseq this device no longer has undecided: its records aren't the server's)
         const have = await c.ob.records(detail.next_dseq, 1);
         if (!have.length || have[0].dseq !== detail.next_dseq) {
-          await this.halt(c, "diverged", `the server waits for dseq ${detail.next_dseq}, which this device has decided`);
+          await this.diverged(c, `the server waits for dseq ${detail.next_dseq}, which this device has decided`);
           return;
         }
       }
@@ -2902,8 +2902,12 @@ export class SyncClient {
   private async otherOp(c: Conn, detail: string) {
     const n = (this.timers.get("diverged")?.n ?? 0) + 1;
     await this.timerFail(c.ns, "diverged", n === 1 ? 0 : n >= OTHER_OP.most ? OTHER_OP.restMs : undefined);
+    await this.diverged(c, detail);
+  }
+  /** Stopped as "diverged", and its rebuild, or its wait, begun: in drain(), so the sender is woken now, not at the next
+   * change or connection (a page of the log is often read after the sender's last run). */
+  private async diverged(c: Conn, detail: string) {
     await this.halt(c, "diverged", detail);
-    // (the rebuild, or its wait, begins in drain(): now, not at whatever wakes the sender next)
     this.kick();
   }
   private async halt(c: Conn, why: "invalid" | "diverged", detail: string) {
