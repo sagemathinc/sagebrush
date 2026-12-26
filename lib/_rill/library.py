@@ -28,6 +28,8 @@ def namespace(sess, name):
         sess.namespaces[name] = ns
         for key, f in ns.methods.items():
             sess.s3_methods[key] = f
+        from .parts import generics
+        sess.s3_generics = generics(sess.s3_methods)
     return ns
 
 

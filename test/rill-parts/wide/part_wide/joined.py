@@ -1,0 +1,70 @@
+"""wide: the signatures of a second part's functions, of every kind the form has."""
+from ...adapt import DOTS, Closure, Function, Primitive
+
+JOINED = {
+    # (functions that call the program's own, as methods, replacement functions and directly)
+    "gen": Function(Closure("x", "g", required=("x",))),
+    "gen.money": Function(Closure("x", "g", required=("x", "g"))),
+    "gen<-": Function(Closure("x", "g", "value", required=("x", "value"))),
+    "gen<-.money": Function(Closure("x", "g", "value")),
+    # (methods for Rill's own functions, those R dispatches inside among them)
+    "$.money": Function(Closure("x", "name", required=("x", "name"))),
+    "[.money": Function(Closure("x", "i")),
+    "[[.money": Function(Closure("x", "i", required=("i",))),
+    "[<-.money": Function(Closure("x", "i", "value")),
+    "@.money": Function(Closure("object", "name", required=("name",))),
+    "mean.money": Function(Closure("x", "trim", required=("x",))),
+    "Ops.money": Function(Closure("e1", "e2", required=("e1",))),
+    "+.coin": Function(Closure("e1", "e2")),
+    "length.money": Function(Closure("x")),
+    "abs.money": Function(Closure("x")),
+    "summary.coin": Function(Closure("object", DOTS), evaluated=False),
+    "needs.money": Function(Closure("x", "a", required=("a",))),
+    "$<-.money": Function(Closure("x", "name", "value")),
+    "max.money": Function(Closure("x", DOTS)),
+    "is.na.money": Function(Closure("x")),
+    "+.both": Function(Closure("e1", "e2")),
+    "Ops.both": Function(Closure("e1", "e2")),
+    # (a generic that takes its arguments unevaluated and hands them on, to a method that does and to one that doesn't)
+    "opens": Function(Closure("x", DOTS), evaluated=False),
+    "opens.coin": Function(Closure("x", DOTS), evaluated=False),
+    "opens.money": Function(Closure("x", DOTS)),
+    "opens.both": Function(Closure("x", DOTS), evaluated=False),
+    "hands": Function(Closure("x", DOTS), evaluated=False),
+    "gen.both": Function(Closure("x", "g"), evaluated=False),
+    "mean.both": Function(Closure("x", DOTS), evaluated=False),
+    "gen<-.coin": Function(Closure("x", "g", "value"), evaluated=False),
+    # (what each kind of signature and of argument gives)
+    "needs": Function(Closure("x", "a", required=("x",))),
+    "@": Function(Closure("object", "name", required=("object", "name"))),
+    "total": Function(Primitive("x", dots=True, least=1)),
+    "total<-": Function(Primitive("x", "value")),
+    "loose": Function(None),
+    "order3": Function(Closure("a", DOTS, "b", required=("a",))),
+    "exprs": Function(Closure("x", DOTS), expressions=True),
+    "where": Function(Closure("x"), env=True),
+    "lazily": Function(Closure("x", "env"), evaluated=False),
+    "applied": Function(Closure("f", "x", required=("f",))),
+    "returns": Function(Closure("expr", "env"), evaluated=False),
+    "runs": Function(Closure("f", "how", DOTS, required=("f",)), evaluated=False),
+    "kept": Function(Closure("x")),
+    "breaks": Function(Closure("x")),
+    "tells": Function(Closure("x", DOTS), evaluated=False),
+    "quiet": Function(Closure("x")),
+    "loud": Function(Closure("x"), evaluated=False),
+    "asks": Function(Closure("x", "g"), evaluated=False),
+    # (a primitive, which R doesn't list on the line "Calls:")
+    "prim": Function(Primitive("x", dots=True), evaluated=False),
+    "callers": Function(Closure()),
+    "closes": Function(Closure("x"), evaluated=False),
+    "holes": Function(Closure("x", DOTS), evaluated=False, empty=True),
+    "money": Function(Closure("x")),
+    "coin": Function(Closure("x")),
+    "both": Function(Closure("x")),
+    "plain": Function(Closure("x")),
+}
+
+
+def load(name):
+    from . import wide
+    return wide.OBJECTS[name] if name in wide.OBJECTS else wide.FUNCTIONS[name]
