@@ -19,20 +19,23 @@ export function tellWaiting(sw: ServiceWorkerContainer) {
   addEventListener("storage", (e) => { if (e.key === WAIT && e.newValue) setTimeout(tell, 1500); });
   tell();
 }
-/** The service worker told that `path` (one of web/build.ts's PAGES) is one to keep; and started, but for `start` false: a
- * script that other pages load leaves that to them. */
-export function keepOffline(path: string, start = true) {
+const note = (path: string) => { try { localStorage.setItem(WAIT, JSON.stringify([...new Set([...waiting(), path])])); } catch {} };
+/** `path` noted, for a script that other pages load: the worker is started, and told what waits, by them. */
+export function noteOffline(path: string) {
+  note(path);
+  setTimeout(() => navigator.serviceWorker?.controller?.postMessage({ keepPage: path }), 1500);
+}
+/** The service worker started, and told that `path` (one of web/build.ts's PAGES) is one to keep. */
+export function keepOffline(path: string) {
   let sw: ServiceWorkerContainer | undefined;
   try { sw = navigator.serviceWorker; } catch { return; }
   // (on a site only: at 127.0.0.1 a program of this computer serves the page, with or without a network; nor in the
   //  desktop app, which has its files)
   if (!sw || "__TAURI_INTERNALS__" in window || "__TAURI__" in window || !(location.protocol === "https:" || location.hostname === "localhost")) return;
   // (also with a worker there: it may have come after this page was asked for, and the page may be closed at once)
-  try { localStorage.setItem(WAIT, JSON.stringify([...new Set([...waiting(), path])])); } catch {}
+  note(path);
   const go = () => setTimeout(() => {
-    const told = () => { sw.controller?.postMessage({ keepPage: path }); tellWaiting(sw); };
-    if (start) sw.register("/sw.js").then(told, (e) => console.warn("service worker:", e));
-    else told();
+    sw.register("/sw.js").then(() => { sw.controller?.postMessage({ keepPage: path }); tellWaiting(sw); }, (e) => console.warn("service worker:", e));
   }, 1500);
   if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
 }

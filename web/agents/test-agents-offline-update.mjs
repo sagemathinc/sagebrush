@@ -156,6 +156,12 @@ const scenes = [
     await D.update();
     ok(S.asked.includes(INV) && !S.asked.includes(ANALYZER), "this version's worker once more, a file of its missing: what is there and good isn't asked for", S.asked);
     ok(await D.P.ev(`caches.match("/${ANALYZER}").then((r) => !!r && !r.redirected)`), "…and stays as it was");
+    // (one that isn't this build's in its place: asked for again)
+    await D.P.ev(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-")) await (await caches.open(k)).put("/${ICON}", new Response("not it")); return true; })()`);
+    S.failing = new Set(); S.moved.clear(); S.asked = []; S.other = new Map([["sw.js", Buffer.concat([file("sw.js"), Buffer.from("\n// a wrong one\n")])]]);
+    await D.update();
+    ok(S.asked.includes(ICON) && await D.P.ev(`caches.match("/${ICON}").then(async (r) => r && r.status === 200 && (await r.arrayBuffer()).byteLength)`) === file(ICON).length, "a file kept there that isn't this build's: asked for again, and right", S.asked);
+    S.moved.set(ANALYZER, "there.js"); S.other.set("there.js", file(ANALYZER));
     // (that file to be had, by way of the redirect too: kept as a copy that can be used)
     await D.P.ev(`(async () => { for (const k of await caches.keys()) if (k.startsWith("sagebrush-")) await (await caches.open(k)).delete("/${ANALYZER}"); return true; })()`);
     S.failing = new Set(); S.other.set("sw.js", Buffer.concat([file("sw.js"), Buffer.from("\n// and again\n")]));
