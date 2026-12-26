@@ -13,7 +13,7 @@
 //   (SIGINT, as Claude Code 2.1.358 takes it with a tool running: its record says the person interrupted it, it gives its
 //               result, and exits 0)
 //   "crash"     a line on stderr, then it exits 3 with no result
-//   "think …"   a thinking block before the text
+//   "think …"   a thinking block before the text ("think twice": two, one message each, as Claude Code sends them)
 //   "tool P"    it writes the file P (relative to its folder) with a Write tool call and its result
 //   "sh CMD"    a Bash tool call that runs CMD in its folder and waits for it, then the command's output as its result
 //   "eat everything"  it takes memory until it's ended for it
@@ -111,6 +111,8 @@ async function handle(given) {
   if (text === "crash") { process.stderr.write("stub: something broke\n"); process.exit(3); }
   if (text === "eat everything") for (const held = []; ;) held.push(Buffer.alloc(16 << 20, 1));
   if (text.startsWith("slow")) await sleep(text.startsWith("slower") ? 5000 : 1500);
+  // (another agent's message comes quoted, after a line that says whose it is)
+  if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
     out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1800000000 } });
@@ -150,12 +152,13 @@ async function handle(given) {
   if (rest.startsWith("remember ") && transcript) appendFileSync(transcript, JSON.stringify({ remember: rest.slice(9).trim() }) + "\n");
   const known = () => { try { return readFileSync(transcript, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.remember).at(-1)?.remember; } catch { return undefined; } };
   const reply = rest === "what fruit" ? `stub reply to: what fruit: ${(transcript && known()) ?? "unknown"}` : `stub reply to: ${text}`;
+  if (text === "think twice") for (const s of ["one", "two"]) out({ type: "assistant", message: { id: `${id}k`, content: [{ type: "thinking", thinking: `thought ${s}` }] } });
   out({ type: "stream_event", event: { type: "message_start", message: { id } } });
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(0, 5) } } });
   while (held(text)) await sleep(20);
   out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: reply.slice(5) } } });
   out({ type: "stream_event", event: { type: "message_stop" } });
-  const content = [...(text.startsWith("think") ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
+  const content = [...(text.startsWith("think") && text !== "think twice" ? [{ type: "thinking", thinking: "stub thinking" }] : []), { type: "text", text: reply }];
   out({ type: "assistant", message: { id, content } });
   result({ type: "result", subtype: "success", is_error: false, result: reply, usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 } });
 }

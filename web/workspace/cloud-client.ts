@@ -104,6 +104,9 @@ export class CloudClient {
     return this.tokenLoad;
   }
 
+  /** The token forgotten: this browser is another device of the account now, or none. */
+  forget() { this.token = null; }
+
   private async parse(r: Response): Promise<unknown> {
     if (r.ok) return r.json();
     let e: { error?: { code?: string; message?: string }; head?: Head } = {};
