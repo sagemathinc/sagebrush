@@ -87,10 +87,15 @@ pass, and CI runs them.
   bool drops its imaginary part with NumPy's `ComplexWarning` (`astype`, assignment, `out=`, and `sum`, `prod`,
   `mean`, `cumsum` and `cumprod` with a real `dtype=`). The warning names the operation as NumPy's does ("in cast";
   "in add" and so on when a ufunc writes into an integer `out=`; "in reduce" for a reduction into one), and
-  `np.errstate`/`np.seterr` set whether it warns, is ignored or raises `FloatingPointError` (their 'call', 'print'
-  and 'log' modes are not supported for 'invalid' yet). Sagebrush gives one warning per call: NumPy casts the first
+  `np.errstate`/`np.seterr` set whether it warns, is ignored or raises `FloatingPointError`. Sagebrush gives one warning per call: NumPy casts the first
   element of `min`/`max` (and of an accumulation, "in accumulate") into `out=` on its own, so it may give a second
   warning, or say "in cast" when only that element is invalid.
+
+- **Floating-point errors:** `np.errstate` and `np.seterr` with 'raise' or 'print' are obeyed by array operations,
+  reductions, casts, matrix products and NumPy's numbers, in NumPy's words. 'call' and 'log' raise NumPy's `NameError`
+  (`np.seterrcall` isn't there). By default NumPy warns; Sagebrush does so for sums, for casts to
+  integers and for int64 and uint64 numbers, but `np.array([1.0]) / 0` and `np.float64(1) / 0` give `inf` in silence. Some underflows inside a function (float32's `sin`, `cos`
+  and `exp`, a complex power or logarithm) aren't noticed.
 
 ## What is there
 

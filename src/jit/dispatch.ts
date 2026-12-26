@@ -2,7 +2,7 @@
 // alike. A direct compiled call borrows the outer invocation's Ctx and guards.
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
-import { truth } from "../runtime/ops";
+import { fpWatching, truth } from "../runtime/ops";
 import { newBuiltinModule, sysExtras } from "../runtime/modules";
 import { always, auto, autos, known, dispatchers, newDispatcher, plain, watch, withDefaults, type Dispatcher } from "./state";
 import { problems, setCompiler, watched } from "./auto";
@@ -60,7 +60,7 @@ function dispatcher(py: any) {
   all.add(ref);
   remove.register(d, ref);
   const call = (args: any[]) => {
-    const all = enabled && !d.undoing && !plain.on ? withDefaults(py, args) : null;
+    const all = enabled && !d.undoing && !plain.on && !fpWatching.on ? withDefaults(py, args) : null;
     if (all) {
       const before = d.deopts, result = theCompiler()?.tryCall(d, all);
       if (result) return result.value;
@@ -113,7 +113,7 @@ function dispatcher(py: any) {
     Object.defineProperty(f, k, { get: () => py[k], set: v => { py[k] = v; }, enumerable: true, configurable: true });
   f.$kwPos = true;
   f.$kw = (p: any[], names: string[], vs: any[]) => {
-    const all = enabled && !d.undoing && !plain.on ? withDefaults(py, p, names, vs) : null;
+    const all = enabled && !d.undoing && !plain.on && !fpWatching.on ? withDefaults(py, p, names, vs) : null;
     if (all) return f(...all);
     d.python++;
     return Obj.callKw(py, p, names, vs);

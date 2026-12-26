@@ -819,6 +819,7 @@ class t_gen(rv_continuous):
     def _logpdf(self, z, df):
         return self._by_df(self._logpdf_finite, norm._logpdf, z, df)
 
+    @np._quiet
     def _logpdf_finite(self, z, df):
         # (Gamma((df+1)/2) / (sqrt(df pi) Gamma(df/2)) = 1 / (sqrt(df) B(df/2, 1/2)))
         return -0.5 * np.log(df) - _sc.betaln(df / 2, 0.5) - (df + 1) / 2 * np.log1p(z * z / df)
@@ -1423,7 +1424,7 @@ class cauchy_gen(rv_continuous):
         # (SciPy's 1/pi/(1 + z^2), which keeps pdf(1e154) = 3.183098861837906e-309, a subnormal, where
         # 1/(pi (1 + z^2)) overflowed; and (1/pi)/|z|/|z| where z^2 itself overflows, pdf(1e155) about 3.18e-311)
         az = np.abs(z)
-        with np.errstate(over="ignore"):
+        with np.errstate(over="ignore", divide="ignore"):
             z2 = z * z
             return np.where(z2 < _INF, 1.0 / np.pi / (1.0 + z2), (1.0 / np.pi) / az / az)
 

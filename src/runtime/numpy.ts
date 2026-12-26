@@ -1634,8 +1634,6 @@ function floatToInt(dt: DType, v: number, congruent = false): number {
   castInvalid = true;
   return -2147483648;
 }
-// (np.errstate's 'invalid' mode, which lib/numpy's seterr keeps here: "ignore", "warn" or "raise")
-let invalidMode = "warn";
 // (the operation the warning names, as NumPy's does: "cast", or what lib/numpy sets while it stores a result into
 // out=, a ufunc's name or "reduce")
 let castLabel = "cast";
@@ -1643,11 +1641,8 @@ let castLabel = "cast";
 function warnInvalidCast(): void {
   if (!castInvalid) return;
   castInvalid = false;
-  if (invalidMode === "ignore") return;
-  const msg = `invalid value encountered in ${castLabel}`;
-  if (invalidMode === "raise") raise(T.FloatingPointError, msg);
   // (stacklevel 1, as NumPy's C code warns: the frames of lib/numpy's functions standing for C are not counted)
-  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
+  scalarStatus("invalid", castLabel);
 }
 // (NumPy's ComplexWarning, once per cast of complex values to a real dtype other than bool: the imaginary parts
 // dropped; issued through warnings.warn, which a runtime test without the interpreter replaces)
@@ -1690,6 +1685,12 @@ export function rawWords(dt: DType, d: any): [any, number] {
   return [d, 1];
 }
 function assign(out: NDArray, src: NDArray) {
+  if (!fpWatch) return assignRaw(out, src);
+  if (src.data.buffer === out.data.buffer) src = copy(src);
+  assignRaw(out, src);
+  fpCast(src, out);
+}
+function assignRaw(out: NDArray, src: NDArray) {
   writable(out);
   // overlapping storage (a[1:] = a[:-1], a[:] = a[::-1]): read from a copy
   if (src.data.buffer === out.data.buffer) src = copy(src);
@@ -2240,9 +2241,11 @@ function nestedBuffer(x: any): NDArray | null {
 // Write nested Python data into a fresh array.
 function floatCastOverflow(dt: DType, v: number): boolean {
   if (dt.name !== "float32" || !Number.isFinite(v) || Number.isFinite(Math.fround(v))) return false;
+  castSeen = true;
   scalarStatus("over", "cast");
   return true;
 }
+let castSeen = false; // (since the operation of numbers began: fpWeak doesn't report it again)
 function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
@@ -2288,7 +2291,7 @@ function fill(out: NDArray, x: any) {
       // (complex() takes no bytes: NumPy reads them as UTF-8 text)
       if (cplx && v instanceof Obj.PyBytes) v = Obj.callObj(Obj.getattr(v, "decode"), ["utf-8"]);
       v = Obj.callObj(cplx ? T.complex : dt.isInt ? T.int : T.float, [v]);
-      if (dt.name === "float32") floatCastOverflow(dt, toNum(v));
+      if (dt.name === "float32" && !fpWatch) floatCastOverflow(dt, toNum(v));
     }
     if (cplx && v !== null && typeof v === "object" && putCplxWords(d, k, v.$cw)) {
       // (a complex scalar's NaN words, pyScalarOf's)
@@ -2296,8 +2299,13 @@ function fill(out: NDArray, x: any) {
       const c = toC(v);
       d[2 * k] = c[0];
       d[2 * k + 1] = c[1];
+      if (fpWatch && dt === D.complex64 && !floatCastOverflow(D.float32, c[0])) floatCastOverflow(D.float32, c[1]);
     } else if (v !== null && typeof v === "object" && v.$f32 !== undefined && f32Bits(d) !== d) f32Bits(d)[k] = v.$f32; // (a float32 NaN scalar's bits, pyScalarOf's)
-    else d[k] = castNum(dt, toNum(v, dt));
+    else {
+      const n = toNum(v, dt);
+      d[k] = castNum(dt, n);
+      if (fpWatch) floatCastOverflow(dt, n);
+    }
     k++;
   };
   put(x);
@@ -3364,8 +3372,8 @@ export function jitSupport() {
     pairwise: (d: any, off: number, n: number, st: number): number => pairwise(d, off, n, st),
     f64Unary: (op: string, x: number): number | undefined => f64Unary(op, x),
     unaligned: (a: NDArray): boolean => isUnaligned(a),
-    // (np.errstate's 'print': the message goes out where the operation is done)
-    prints: (): boolean => printing,
+    // (np.errstate's 'print' and 'raise': the message goes out where the operation is done)
+    prints: (): boolean => printing || fpWatch,
     // (a float32 NaN in an array of its own: the scalar keeps its bits)
     scalar: (name: string, x: number): any => pyScalarOf(D[name], x !== x && name === "float32" ? (oneFloat32[0] = x, oneFloat32) : [x], 0),
     scalarClass: (name: string): any => scalarCtors[name]?.$ctor,
@@ -6013,6 +6021,286 @@ function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
 }
 
+// Whether np.errstate asks for anything but NumPy's default warnings: then an operation's floating-point errors are
+// found from its operands and result (fpCheck), after it, and reported as the error state says.
+let fpWatch = false;
+// (the operands' and the result's own reports, wideScalarBinary's: not found again)
+let fpReported = false;
+const FP_TINY = 2 ** -1022, FP_TINY32 = 2 ** -126;
+// a finite nonzero double as [m, e], m * 2**e exactly
+function bigParts(x: number): [bigint, number] {
+  let e = 0;
+  if (Math.abs(x) < 2 ** -900) { x *= 2 ** 120; e -= 120; }
+  while (Math.abs(x) >= 2 ** 60) { x *= 2 ** -60; e += 60; }
+  while (!Number.isInteger(x)) { x *= 2 ** 30; e -= 30; }
+  return [BigInt(x), e];
+}
+const sameBig = ([a, i]: [bigint, number], [b, j]: [bigint, number]): boolean => (i >= j ? a << BigInt(i - j) === b : a === b << BigInt(j - i));
+const bigTimes = (x: number, y: number): [bigint, number] => {
+  const [a, i] = bigParts(x), [b, j] = bigParts(y);
+  return [a * b, i + j];
+};
+const FP_SMALL = new Set(["arctan2", "sin", "tan", "arcsin", "arctanh", "sinh", "expm1", "log1p", "power", "float_power", "exp", "exp2"]);
+type FpFlags = { divide: boolean; over: boolean; under: boolean; invalid: boolean };
+// (x op y = r in a loop whose smallest normal number is tiny: the flags the operation raises, as IEEE 754 has them; a
+// quiet NaN operand raises none)
+function fpFlags(op: string, x: number, y: number, r: number, tiny: number, f: FpFlags): void {
+  if (x !== x || y !== y) return;
+  if (r !== r) {
+    f.invalid = true;
+    return;
+  }
+  const finite = Number.isFinite(x) && Number.isFinite(y);
+  if (!finite) return;
+  if (r === Infinity || r === -Infinity) {
+    const pole = op === "true_divide" || op === "floor_divide" ? y === 0 : op === "power" || op === "float_power" || op === "reciprocal" || op.startsWith("log") ? x === 0 || op === "log1p" : op === "arctanh";
+    if (pole) f.divide = true;
+    else f.over = true;
+    return;
+  }
+  if (op === "logaddexp") {
+    // (log1p(exp(-|x - y|)): the exponential's)
+    if (Math.abs(x - y) > (tiny === FP_TINY ? 708.3964185322641 : 87.33654475055310)) f.under = true;
+    return;
+  }
+  if (Math.abs(r) >= tiny || x === 0) return;
+  // (a function of the C library reports a result below the normal numbers, exact or not)
+  if (FP_SMALL.has(op)) f.under ||= tiny === FP_TINY || r !== x || !op.endsWith("power");
+  else if (op === "hypot") f.under ||= y !== 0;
+  else if (op === "deg2rad") {
+    if (r === 0 || !sameBig(bigTimes(x, Math.PI / 180), bigParts(r))) f.under = true;
+  } else if (op === "multiply" || op === "square") {
+    if ((op === "square" || y !== 0) && (r === 0 || !sameBig(bigTimes(x, op === "square" ? x : y), bigParts(r)))) f.under = true;
+  } else if (op === "true_divide") {
+    if (r === 0 || !sameBig(bigTimes(r, y), bigParts(x))) f.under = true;
+  } else if (op === "reciprocal") {
+    if (r === 0 || !sameBig(bigTimes(r, x), [1n, 0])) f.under = true;
+  }
+}
+const fpFresh = (): FpFlags => ({ divide: false, over: false, under: false, invalid: false });
+// (the arithmetic of a loop in double or single precision, each operation's flags noted in f)
+function fpArith(single: boolean, f: FpFlags) {
+  const cast = single ? f32 : (v: number) => v, tiny = single ? FP_TINY32 : FP_TINY;
+  const note = (op: string, u: number, v: number, w: number): number => (fpFlags(op, u, v, w, tiny, f), w);
+  return {
+    add: (u: number, v: number) => note("add", u, v, cast(u + v)),
+    mul: (u: number, v: number) => note("multiply", u, v, cast(u * v)),
+    div: (u: number, v: number) => note("true_divide", u, v, cast(u / v)),
+    // (whether |u| >= |v|: an ordered comparison, invalid of a NaN)
+    ge: (u: number, v: number) => {
+      if (u !== u || v !== v) f.invalid = true;
+      return Math.abs(u) >= Math.abs(v);
+    },
+  };
+}
+// (a complex quotient's errors, by NumPy's loop: Smith's algorithm; reciprocal's, which leaves the numerator out)
+function fpComplexDivide(op: string, x: [number, number], y: [number, number], single: boolean, f: FpFlags): void {
+  const { add, mul, div, ge } = fpArith(single, f);
+  if (op === "reciprocal") {
+    const [a, b] = ge(x[0], x[1]) ? x : [x[1], x[0]];
+    const r = div(b, a), d = add(a, mul(b, r));
+    div(1, d);
+    div(r, d);
+    return;
+  }
+  const big = ge(y[0], y[1]);
+  if (big && y[0] === 0 && y[1] === 0) {
+    div(x[0], 0);
+    div(x[1], 0);
+    return;
+  }
+  const [a, b] = big ? y : [y[1], y[0]], rat = div(b, a), scl = div(1, add(a, mul(b, rat)));
+  mul(big ? add(x[0], mul(x[1], rat)) : add(mul(x[0], rat), x[1]), scl);
+  mul(big ? add(x[1], -mul(x[0], rat)) : add(mul(x[1], rat), -x[0]), scl);
+}
+function fpReport(f: FpFlags, label: string): void {
+  if (f.divide) scalarStatus("divide", label);
+  if (f.over) scalarStatus("over", label);
+  if (f.under) scalarStatus("under", label);
+  if (f.invalid) scalarStatus("invalid", label);
+}
+// Report the floating-point errors of op of x (and y) with result r, only where the mask is true.
+function fpCheck(op: string, label: string, x: any, y: any, r: any, mask: any = null): void {
+  if (fpReported) return;
+  fpWeak(x, y, r);
+  const f = fpFresh();
+  fpFind(op, x, y, r, mask, f);
+  fpReport(f, label);
+}
+// (a Python number cast to the float32 or complex64 of the operation: too large for it, it is reported first. An array's
+// float or complex partner was reported as it was cast)
+function fpWeak(x: any, y: any, r: any): void {
+  const arrays = x instanceof NDArray || y instanceof NDArray, seen = castSeen;
+  castSeen = false;
+  if (seen) return;
+  let dt: DType | null | undefined;
+  for (const v of [x, y]) {
+    if (v instanceof NDArray || (arrays && typeof v !== "bigint") || (typeof v === "number" && Math.abs(v) < 2 ** 127)) continue;
+    const w = pyScalar(v, true);
+    if (w === null || w.dt !== null) continue;
+    dt ??= r instanceof NDArray ? r.dt : pyScalar(r, true)?.dt;
+    if (dt !== D.float32 && dt !== D.complex64) return;
+    if (!floatCastOverflow(D.float32, w.v) && w.im !== undefined) floatCastOverflow(D.float32, w.im);
+  }
+  castSeen = false;
+}
+function fpFind(op: string, x: any, y: any, r: any, mask: any, f: FpFlags): void {
+  if ( [x, y, r].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
+  const one = y === undefined || y === null;
+  const A = operand(x).arr, B = one ? A : operand(y).arr, R = operand(r).arr, M = mask === null ? null : asarray(mask);
+  if (!("bifcu".includes(A.dt.kind) && "bifcu".includes(B.dt.kind))) return;
+  const shape = M ? broadcastShapes(R.shape, M.shape) : R.shape;
+  const sa = bstrides(A, shape), sb = bstrides(B, shape), sr = bstrides(R, shape), sm = M ? bstrides(M, shape) : sa;
+  const single = R.dt === D.float32 || R.dt === D.complex64, tiny = single ? FP_TINY32 : FP_TINY;
+  const cast = single ? f32 : (v: number) => v;
+  const ints = R.dt.isInt || R.dt.kind === "b";
+  const lowest = R.dt.isInt && R.dt.kind === "i" ? -(2 ** (8 * R.dt.itemsize - 1)) : NaN;
+  const ad = A.data, bd = B.data, rd = R.data, { add, mul, div } = fpArith(single, f);
+  const each = (p: number, q: number, k: number) => {
+    if (ints) {
+      const u = ad[p], v = bd[q];
+      if (op === "reciprocal") { if (u === 0) f.divide = f.invalid = true; }
+      else if (op === "floor_divide" || op === "remainder") {
+        if (v === 0) f.divide = true;
+        else if (op === "floor_divide" && v === -1 && u === lowest) f.over = true;
+      }
+      return;
+    }
+    const x0 = cast(A.dt.cplx ? ad[2 * p] : ad[p]), y0 = cast(B.dt.cplx ? bd[2 * q] : bd[q]);
+    if (!R.dt.cplx) {
+      if (A.dt.cplx || B.dt.cplx) return;
+      fpFlags(op, x0, one ? 0 : y0, rd[k], tiny, f);
+      if (op === "floor_divide" && Number.isFinite(x0) && Number.isFinite(y0) && y0 !== 0) {
+        // (NumPy's: (x - x % y) / y, and x / y for the zero's sign)
+        const m = x0 % y0, q = div(cast(x0 - m), y0);
+        if (q === 0 && (m === 0 || m < 0 === y0 < 0)) div(x0, y0);
+        if (Math.abs(q) === Infinity) f.invalid = true; // (its difference from its floor)
+      }
+      return;
+    }
+    const x1 = A.dt.cplx ? cast(ad[2 * p + 1]) : 0, y1 = one ? 0 : B.dt.cplx ? cast(bd[2 * q + 1]) : 0;
+    const r0 = rd[2 * k], r1 = rd[2 * k + 1];
+    if (op === "true_divide" || op === "reciprocal") return fpComplexDivide(op, [x0, x1], [y0, y1], single, f);
+    if (op === "multiply" || op === "square") {
+      const [u, v] = op === "square" ? [x0, x1] : [y0, y1];
+      add(mul(x0, u), -mul(x1, v));
+      add(mul(x0, v), mul(x1, u));
+      return;
+    }
+    const nan = (u: number, v: number) => u !== u || v !== v;
+    if (op === "power" || op === "float_power") {
+      // (cpow, exp(y log x): a NaN exponent, or an infinite one whose product with log x has a NaN)
+      // (a NaN only in its imaginary part raises none for a finite number. |x| is taken as 1 only for 1, -1, 1j and -1j:
+      // log keeps the digits a rounded |x| loses)
+      if (y0 !== y0 || (y1 !== y1 && !(Number.isFinite(x0) && Number.isFinite(x1)))) f.invalid = true;
+      else if (y1 === y1 && (x0 !== 0 || x1 !== 0) && (Math.abs(y0) === Infinity || Math.abs(y1) === Infinity)) {
+        const u = Math.log(Math.hypot(x0, x1)) || (x0 !== 0 && x1 !== 0 ? 1e-17 : 0), v = Math.atan2(x1, x0);
+        if (nan(y0 * u - y1 * v, y0 * v + y1 * u)) f.invalid = true;
+      }
+    }
+    if (nan(x0, x1) || (!one && nan(y0, y1))) return;
+    if (nan(r0, r1)) f.invalid = true;
+    if (![x0, x1, one ? 0 : y0, y1].every(Number.isFinite)) return;
+    const zero = op.startsWith("log") || op === "power" || op === "float_power" ? x0 === 0 && x1 === 0 : false;
+    if (zero && (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity)) f.divide = true;
+    else if (Math.abs(r0) === Infinity || Math.abs(r1) === Infinity || (r0 !== r0 && !zero)) f.over = true;
+  };
+  if (M) loop3(shape, sa, A.offset, sb, B.offset, sm, M.offset, (p, q, m, k) => { if (M.data[m]) each(p, q, fpAt(shape, sr, R.offset, k)); });
+  else if (R.isC()) loop2(shape, sa, A.offset, sb, B.offset, (p, q, k) => each(p, q, R.offset + k));
+  else loop2(shape, sa, A.offset, sb, B.offset, (p, q, k) => each(p, q, fpAt(shape, sr, R.offset, k)));
+}
+// (the storage position of the k-th element in C order)
+function fpAt(shape: number[], st: number[], offset: number, k: number): number {
+  for (let d = shape.length - 1; d >= 0; d--) {
+    offset += (k % shape[d]) * st[d];
+    k = Math.floor(k / shape[d]);
+  }
+  return offset;
+}
+// (a cast's: a finite number infinite in float32, or below its normal numbers and rounded)
+let castReports = 0; // (how many it has made: an operation's own look is left out where its copy reported already)
+function fpCast(x: any, r: any): void {
+  if (!(x instanceof NDArray) || !(r instanceof NDArray) || !(x.dt === D.float64 || x.dt === D.complex128) || !(r.dt === D.float32 || r.dt === D.complex64)) return;
+  const f = fpFresh(), w = x.dt.cplx ? 2 : 1;
+  loop1(x.shape, x.strides, x.offset, (p) => {
+    for (let i = 0; i < (r.dt.cplx ? w : 1); i++) {
+      const v = x.data[w * p + i], c = f32(v);
+      if (Number.isFinite(v)) {
+        if (!Number.isFinite(c)) f.over = true;
+        else if (x.ndim > 0 && Math.abs(c) < FP_TINY32 && c !== v) f.under = true;
+      }
+    }
+  });
+  if (f.over || f.under) {
+    castReports++;
+    castSeen ||= f.over;
+  }
+  fpReport(f, castLabel);
+}
+// (a reduction's or a matrix product's: an infinite result of operands without one overflowed, a NaN of operands
+// without one is invalid)
+function fpFold(label: string, r: any, xs: any[]): void {
+  if ([r, ...xs].some((v) => v instanceof StrArray || v instanceof ObjArray)) return;
+  const seen = (v: any): [boolean, boolean] => {
+    const a = operand(v).arr;
+    let nan = false, inf = false;
+    if (a.dt.kind !== "f" && !a.dt.cplx) return [false, false];
+    loop1(a.shape, a.strides, a.offset, (p) => {
+      for (const c of a.dt.cplx ? [a.data[2 * p], a.data[2 * p + 1]] : [a.data[p]]) {
+        if (c !== c) nan = true;
+        else if (c === Infinity || c === -Infinity) inf = true;
+      }
+    });
+    return [nan, inf];
+  };
+  const [nan, inf] = seen(r);
+  if (!nan && !inf) return;
+  const ins = xs.map(seen);
+  const noInf = !ins.some((v) => v[1]), noNan = !ins.some((v) => v[0]);
+  fpReport({ divide: false, over: noInf && (inf || (nan && noNan)), under: false, invalid: nan && noNan }, label);
+}
+function foldedMatmul(a: any, b: any): any {
+  const r = matmul(a, b);
+  if (fpWatch) fpFold("matmul", r, [a, b]);
+  return r;
+}
+// (fpCheck, a divmod's two results together)
+function fpPairs(op: string, label: string, x: any, y: any, r: any): void {
+  if (op !== "divmod") return fpCheck(op, label, x, y, r);
+  if (fpReported) return;
+  const f = fpFresh();
+  fpFind("floor_divide", x, y, r[0], null, f);
+  fpFind("remainder", x, y, r[1], null, f);
+  fpReport(f, label);
+}
+// (an array operator, its errors reported; in place, from the operands as they were)
+function fpOperator(op: string, reflected: boolean, inplace: boolean, plain: (o: any) => boolean, f: (a: NDArray, o: any) => any): (a: NDArray, o: any) => any {
+  const name = op === "true_divide" ? "divide" : op;
+  return (a: NDArray, o: any) => {
+    if (!fpWatch || !(a instanceof NDArray) || a instanceof StrArray || a instanceof ObjArray || !plain(o)) return f(a, o);
+    // (x ** 2, x ** -1 and x ** 0.5 by a Python number are square, reciprocal and sqrt)
+    const label = op === "power" && !reflected && typeof o === "number" ? (o === 2 ? "square" : o === -1 ? "reciprocal" : o === 0.5 ? "sqrt" : name) : name;
+    let x = a, y = o;
+    if (inplace) {
+      x = copy(a);
+      if (o instanceof NDArray) y = copy(o);
+      else if (o !== null && typeof o === "object") {
+        // (an array-like may give the array written itself, or another one at each asking)
+        try {
+          y = copy(operand(o).arr);
+        } catch {
+          return f(a, o); // (the operation's own refusal, or nothing to look at)
+        }
+      }
+    }
+    fpReported = castSeen = false;
+    const r = f(a, o);
+    if (r === NotImplemented) return r;
+    fpPairs(op, label, reflected ? y : x, reflected ? x : y, r);
+    return r;
+  };
+}
+
 function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): any {
   const a = left.v, b = right.v;
   Ty.intDoubleOverflow(left.big, a);
@@ -6037,6 +6325,7 @@ function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): an
 const integralScalar = (w: Weak): boolean => w.kind === "i" || w.kind === "b";
 const scalarBig = (w: Weak): bigint => w.big ?? BigInt(w.v);
 function wideScalarBinary(op: string, a: Weak, b: Weak, operator: boolean): any {
+  fpReported = true;
   const ct = a.dt === null ? weakType(b.dt!, a) : b.dt === null ? weakType(a.dt, b) : promote(a.dt, b.dt);
   const x = scalarBig(a), y = scalarBig(b);
   if (CMP_OPS[op]) return pyScalarOf(D.bool, [+CMP_OPS[op](x, y)], 0);
@@ -11768,11 +12057,27 @@ newBuiltinModule("_numpy", (m) => {
   const opt = (x: any) => (x === undefined ? null : x);
   // (np.seterr's 'invalid' mode, for the casts' warning)
   fn("_set_invalid_mode", (mode: any, divide: any, over: any, under: any) => {
-    invalidMode = scalarModes.invalid = String(mode);
+    scalarModes.invalid = String(mode);
     scalarModes.divide = String(divide);
     scalarModes.over = String(over);
     scalarModes.under = String(under);
     printing = Object.values(scalarModes).includes("print");
+    fpWatch = Object.values(scalarModes).some((m) => m !== "ignore" && m !== "warn");
+    O.fpWatching.on = fpWatch;
+    return null;
+  });
+  // (a ufunc call's errors: its operation, its name, its operands, its result and its where= mask)
+  fn("_fp_check", (op: string, name: string, xs: any[], r: any, mask: any = null) => {
+    if (op === "divmod") fpPairs(op, name, xs[0], xs[1], r);
+    else fpCheck(op, name, unflat(xs[0]), xs.length > 1 ? unflat(xs[1]) : null, r, mask);
+    return null;
+  });
+  fn("_fp_fold", (name: string, r: any, xs: any[]) => {
+    fpFold(name, r, xs.map(unflat));
+    return null;
+  });
+  fn("_fp_begin", () => {
+    fpReported = false;
     return null;
   });
   // (the name a cast's warning gives its operation; returns the one it replaces)
@@ -12530,11 +12835,13 @@ newBuiltinModule("_numpy", (m) => {
     if (a.ndim === 0) return out.data[0];
     return p === null ? out : new ObjArray(OBJ_DT, out.data, a.shape.slice(), stridesInOrder(a.shape, p), 0, null);
   };
+  // (an operand the array's own loop takes: no hook of its own)
+  const ownOperand = (o: any): boolean => overrideOf(o, true) === undefined && isOperand(unflat(o)) && !isO(o) && !isS(o);
   for (const [py, op] of BINOPS) {
     // (o read once: beside a bool array its dtype is wanted before the operation)
     const pick = (a: NDArray, o: any) => (a.dt.kind === "b" && operand(o).arr.dt.kind === "b" ? boolOp(op) : op);
     const once = (a: NDArray, o: any) => (Array.isArray(o) && a.dt.kind === "b" ? operand(o).arr : o);
-    M(`__${py}__`, (a: NDArray, o: any) => {
+    M(`__${py}__`, fpOperator(op, false, false, ownOperand, (a: NDArray, o: any) => {
       if (a instanceof NDArray) o = readRational(o);
       const au = overrideOf(o, true);
       // (numpy.matrix, a subclass in NumPy, so that Python asks its __rmul__, the matrix product, first)
@@ -12554,8 +12861,8 @@ newBuiltinModule("_numpy", (m) => {
       if (f !== null) return operatorResult(arrayPower(f, a));
       o = once(a, o);
       return operatorResult(binaryK(pick(a, o), a, o));
-    }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => {
+    })).$fresh = true;
+    M(`__r${py}__`, fpOperator(op, true, false, ownOperand, (a: NDArray, o: any) => {
       if (a instanceof NDArray) o = readRational(o);
       const au = overrideOf(o);
       if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc(op, [o, a]);
@@ -12571,8 +12878,8 @@ newBuiltinModule("_numpy", (m) => {
       if (w !== undefined) return w;
       o = once(a, o);
       return operatorResult(binaryK(pick(a, o), o, a));
-    }).$fresh = true;
-    M(`__i${py}__`, (a: NDArray, o: any) => {
+    })).$fresh = true;
+    M(`__i${py}__`, fpOperator(op, false, true, ownOperand, (a: NDArray, o: any) => {
       if (a instanceof NDArray) o = readRational(o);
       const au = overrideOf(o, true);
       if (au === DEFER) return NotImplemented;
@@ -12639,7 +12946,7 @@ newBuiltinModule("_numpy", (m) => {
       }
       assign(a, r);
       return a;
-    });
+    }));
   }
   // (@ is NumPy's matmul ufunc: an overriding operand is asked through numpy.matmul, as the other operators' ufuncs)
   M("__matmul__", (a: NDArray, o: any) => {
@@ -12647,15 +12954,15 @@ newBuiltinModule("_numpy", (m) => {
     if (au !== undefined) return au === null || au === DEFER ? NotImplemented : viaUfunc("matmul", [a, o]);
     if (matmulDefers(o)) return NotImplemented;
     const b = matmulSeq(o);
-    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(a, b) : matmul(a, b);
+    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(a, b) : foldedMatmul(a, b);
   });
   M("__rmatmul__", (a: NDArray, o: any) => {
     const au = overrideOf(o);
     if (au !== undefined) return au === null ? auRefuse(o) : viaUfunc("matmul", [o, a]);
     const b = matmulSeq(o);
-    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(b, a) : matmul(b, a);
+    return isO(b) && !isO(o) && !isO(a) && !isS(a) ? objMatmul(b, a) : foldedMatmul(b, a);
   });
-  M("__divmod__", (a: NDArray, o: any) => {
+  M("__divmod__", fpOperator("divmod", false, false, ownOperand, (a: NDArray, o: any) => {
     if (a instanceof NDArray) o = readRational(o);
     if (Obj.lookupType(Obj.typeOf(o), "_reflected_first") !== undefined) return NotImplemented; // (numpy.matrix, as in *)
     const au = overrideOf(o, true);
@@ -12667,8 +12974,8 @@ newBuiltinModule("_numpy", (m) => {
     if (isO(a) && isRational(o)) unsupportedInput("divmod");
     if (!isOperand(o = Array.isArray(items) ? operand(items).arr : items)) return NotImplemented;
     return tuple([ret0(binaryK("floor_divide", a, o)), ret0(binaryK("remainder", a, o))]);
-  });
-  M("__rdivmod__", (a: NDArray, o: any) => {
+  }));
+  M("__rdivmod__", fpOperator("divmod", true, false, ownOperand, (a: NDArray, o: any) => {
     if (a instanceof NDArray) o = readRational(o);
     // (an override that refuses, or one of its own, which has no divmod ufunc to be asked through)
     const au = overrideOf(o);
@@ -12678,7 +12985,7 @@ newBuiltinModule("_numpy", (m) => {
     if ((isO(items) && !isO(o)) || pastInt64(items)) unsupportedInput("divmod");
     if (isO(a) && isRational(o)) unsupportedInput("divmod");
     return !isOperand(o = Array.isArray(items) ? operand(items).arr : items) ? NotImplemented : tuple([ret0(binaryK("floor_divide", o, a)), ret0(binaryK("remainder", o, a))]);
-  });
+  }));
   O.registerArrayBytes((x: any) => {
     if (!(x instanceof NDArray) || !(x as NDArray).isC()) return undefined;
     const b = Obj.callObj(Obj.getattr(x, "tobytes"), []);
@@ -12937,7 +13244,11 @@ newBuiltinModule("_numpy", (m) => {
   fn("array", (obj: any, dtype: any = null, copyFlag: any = true, ndmin: any = 0, order = "K") => dtypeScope(() => {
     // (ndmin checked first, as NumPy's: before any conversion or protocol call)
     // (the default skips the checks)
-    if (ndmin === 0) return construct(obj, dtype, copyFlag, order);
+    if (ndmin === 0) {
+      const before = castReports, r = construct(obj, dtype, copyFlag, order);
+      if (fpWatch && castReports === before) fpCast(obj, r);
+      return r;
+    }
     if (typeof ndmin !== "number" || ndmin !== (ndmin | 0)) {
       if (Obj.isinstance(ndmin, T.float)) raise(T.TypeError, "integer argument expected, got float");
       ndmin = O.index(ndmin);
@@ -12962,7 +13273,11 @@ newBuiltinModule("_numpy", (m) => {
   // (nested data as an object array of at most limit dimensions; discovered: deeper data refused)
   fn("_object_array", (obj: any, limit: number, discovered = false) => objFromPy(obj, discovered, undefined, limit));
   fn("asarray", (obj: any, dtype: any = null, copyKw: any = null, order = "K") =>
-    dtypeScope(() => construct(obj, dtype, copyKw, order)));
+    dtypeScope(() => {
+      const before = castReports, r = construct(obj, dtype, copyKw, order);
+      if (fpWatch && castReports === before) fpCast(obj, r);
+      return r;
+    }));
   // Prove overlap by byte intervals for contiguous storage, including
   // a strided view wholly or partly inside its contiguous owner.
   fn("shares_memory", (a: NDArray, b: NDArray) => {
@@ -13308,6 +13623,11 @@ newBuiltinModule("_numpy", (m) => {
     const scalar = square64Cached && scalar64(x) && !mulHint;
     const r = inOrder(order, () => unary(op, x, { ...mulHint, scalar }));
     if (op === "square" && r.dt === D.complex64 && !mulHint?.sources) square64Cached = true;
+    if (fpWatch && operator && (op === "negative" || op === "absolute") && !(x instanceof NDArray)) {
+      // (an integer scalar whose negative or absolute value wrapped)
+      const a = pyScalar(x, true), b = pyScalar(ret0(r), true);
+      if (a?.dt?.isInt && b && (op === "negative" || scalarBig(a) < 0n) && -scalarBig(a) !== scalarBig(b)) scalarStatus("over", `scalar ${op}`);
+    }
     // (a 0-d result, of a 0-d array too, NumPy's scalar)
     return ret0(r);
   });
@@ -13316,6 +13636,26 @@ newBuiltinModule("_numpy", (m) => {
     return w !== null && w.dt !== null && isWide(w.dt) && w.inexact === true;
   };
   fn("binary", (op: string, x: any, y: any, operator: boolean = false, ufunc: boolean = false, order: any = null, target: any = null, where: NDArray | true | null = null) => {
+    castSeen = false;
+    if (!fpWatch || !operator || CMP_OPS[op]) return binaryFn(op, x, y, operator, ufunc, order, target, where);
+    fpReported = false;
+    const r = binaryFn(op, x, y, operator, ufunc, order, target, where);
+    if (r !== NotImplemented && op !== "divmod" && !op.startsWith("logical")) {
+      const scalars = !(x instanceof NDArray) && !(y instanceof NDArray), name = op === "true_divide" ? "divide" : op;
+      fpCheck(op, (scalars ? "scalar " : "") + name, x, y, r);
+      if (scalars) scalarWraps(op, x, y, r);
+    }
+    return r;
+  });
+  // (a scalar operator whose integer result wrapped: an overflow, as no array's is)
+  const scalarWraps = (op: string, x: any, y: any, r: any) => {
+    if (fpReported || (op !== "add" && op !== "subtract" && op !== "multiply")) return;
+    const a = pyScalar(x, true), b = pyScalar(y, true), c = pyScalar(r, true);
+    if (!a || !b || !c || !integralScalar(a) || !integralScalar(b) || !c.dt?.isInt || a.dt?.kind === "b") return;
+    const u = scalarBig(a), v = scalarBig(b);
+    if ((op === "add" ? u + v : op === "subtract" ? u - v : u * v) !== scalarBig(c)) scalarStatus("over", `scalar ${op}`);
+  };
+  const binaryFn = (op: string, x: any, y: any, operator: boolean, ufunc: boolean, order: any, target: any, where: NDArray | true | null): any => {
     // (a Rational beside an array or a number)
     const number = (v: any): boolean => typeof v === "number" || v instanceof Obj.FloatBox || isRational(v);
     if (isRational(x) || isRational(y)) {
@@ -13406,7 +13746,7 @@ newBuiltinModule("_numpy", (m) => {
     }
     // (a 0-d result, of 0-d arrays too, NumPy's scalar)
     return ret0(inOrder(order, () => binaryK(op, x, y, { ...mulHint, ufunc: !operator })));
-  });
+  };
   // The hint lives until ufunc.__call__ clears it in finally. Its presence
   // distinguishes even explicit default keywords from a bare square.
   let mulHint: ComplexLoop | null = null;
@@ -13609,8 +13949,11 @@ newBuiltinModule("_numpy", (m) => {
     if (axis === null && !keepdims && !x.dt.cplx && x.isC()) return wholeTruth(x, false);
     return finish(reduceAxes(x.dt.cplx ? unary("logical_not", unary("logical_not", x)) : x, axesArg(axis, x.ndim), !!keepdims, D.bool, 0, (p, v) => +(p !== 0 || v !== 0)), axis, !!keepdims);
   });
-  fn("cumsum", (a: any, axis: any = null, dtype: any = null) => cumulative(loopArray(asarray(a)), opt(axis), false, opt(dtype)));
-  fn("cumprod", (a: any, axis: any = null, dtype: any = null) => cumulative(loopArray(asarray(a)), opt(axis), true, opt(dtype)));
+  for (const [name, product] of [["cumsum", false], ["cumprod", true]] as const) fn(name, (a: any, axis: any = null, dtype: any = null) => {
+    const r = cumulative(loopArray(asarray(a)), opt(axis), product, opt(dtype));
+    if (fpWatch) fpFold("accumulate", r, [asarray(a)]);
+    return r;
+  });
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
     const dims = shapeBig(shape);
@@ -13705,7 +14048,8 @@ newBuiltinModule("_numpy", (m) => {
     const x = anyArray(a) ? a : asarray(a), dt = anySpec(dtype);
     if (same && dt !== x.dt) return NotImplemented;
     if (!O.truth(copyFlag) && sameDtype(x, dt) && fitsOrder(x, order, true) && !isComputed(x)) return x;
-    const out = orderedCopy(x, dt, order);
+    const before = castReports, out = orderedCopy(x, dt, order);
+    if (fpWatch && castReports === before) fpCast(x, out);
     return out instanceof NDArray ? scalarMethod(a, out) : out;
   }));
   fn("nonzero", (a: any) => tuple(nonzero(loopArray(asarray(a)))));

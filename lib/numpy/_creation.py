@@ -118,7 +118,7 @@ def _length(start, stop, step, cplx, warned):
     # unsigned type, so arange(np.uint8(3), np.uint8(1), -1) is empty; and the second sample, start + step; its
     # warnings are added to warned)
     span = _sub(stop, start)
-    if isinstance(span, np.integer) and span.dtype.itemsize < 8 and int(span) != int(stop) - int(start):
+    if not np._fp_watch and isinstance(span, np.integer) and span.dtype.itemsize < 8 and int(span) != int(stop) - int(start):
         warned.append(("scalar subtract", {"over": True}))
     nonzero = _builtins.bool(span != 0)
     if isinstance(step, (generic, ndarray)):
@@ -156,7 +156,7 @@ def _length(start, stop, step, cplx, warned):
         # (a value no array holds here: refused only if it is an element)
         if n > 1:
             raise
-    if isinstance(second, np.integer) and int(second) != int(start) + int(step):
+    if not np._fp_watch and isinstance(second, np.integer) and int(second) != int(start) + int(step):
         warned.append(("scalar add", {"over": True}))
     return n, second, None
 
