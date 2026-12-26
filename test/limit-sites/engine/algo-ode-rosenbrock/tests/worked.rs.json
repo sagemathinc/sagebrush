@@ -1,0 +1,47 @@
+{
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: interpolant_in_one_step :: (1..20).map(|i| 0.3 + h * i as f64 / 20.0).map(|t| far(&one.eval(t).unwrap(), &fine.eval(t).unwrap())).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: ode23s_as_printed :: let e = (0..2).map(|i| e[i].abs() / (1.0 + y[i].abs().max(y1[i].abs()))).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: orders :: let mid = (1..200).map(|i| i as f64 / 200.0).map(|t| far(&d.eval(t).unwrap(), &truth.eval(t).unwrap())).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: stiff_scalar_problems :: assert!(worst < limit, \"{m:?} L {l:e} tol {r:e} y0 {y0}: {:.1} tol\", worst / r); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: stiff_scalar_problems :: largest = largest.max(worst / limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: stiff_scalar_problems :: let limit = if m == Method::Ode23s { 2.0 * r.powf(2.0 / 3.0) } else { 12.0 * r }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: stiff_scalar_problems :: let worst = (0..=1000).map(|i| i as f64 / 100.0).map(|t| (d.eval(t).unwrap()[0] - t.sin() - y0 * (-l * t).exp()).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: stiff_scalar_problems :: println!(\"largest error / limit: {largest}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/worked.rs :: tol :: Options { rtol: r, atol: Tol::Scalar(r), max_steps: Some(1_000_000), ..Options::default() } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

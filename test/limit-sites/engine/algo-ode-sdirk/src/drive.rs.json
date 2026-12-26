@@ -1,0 +1,32 @@
+{
+ "engine/algo-ode-sdirk/src/drive.rs :: check :: if !positive(o.first_step) || !positive(o.first_limit) || !positive(o.max_step) || o.fixed_steps == Some(0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/src/drive.rs :: go :: h = h.min(max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/src/drive.rs :: go :: if self.o.max_steps == Some(tries) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/src/drive.rs :: go :: let max = self.o.max_step.unwrap_or(0.1 * span.abs()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/src/drive.rs :: go :: let mut h = self.o.first_step.unwrap_or(first).min(self.o.first_limit.unwrap_or(f64::INFINITY)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/src/drive.rs :: go :: return Ok(Status::MaxSteps); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

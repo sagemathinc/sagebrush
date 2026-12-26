@@ -1,0 +1,12 @@
+{
+ "engine/algo-ode-rosenbrock/tests/random.rs :: systems :: let e = q.t.iter().zip(&q.y).flat_map(|(t, y)| y.iter().zip(g(*t)).map(|(a, b)| (a - b).abs()).collect::<Vec<_>>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/random.rs :: systems :: let o = Options { rtol: tol, atol: Tol::Scalar(tol), mass: Some(mass.clone()), output: Output::Times((0..=50).map(|i| i as f64 * 0.1).collect()), max_steps: Some(1_000_000), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,87 @@
+{
+ "engine/algo-dynamics-exponential/src/krylov.rs ::  :: pub max_dim: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs ::  :: pub max_products: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: default :: KrylovOptions { max_dim: 30, max_products: u64::MAX } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: hmax = hmax.max(size); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: if !tau.is_finite() || !(tol > 0.0 && tol.is_finite()) || opt.max_dim < 2 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: if m < mmax && m % 8 != 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: if m < mmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: if out.products >= opt.max_products { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let closed = next <= 4.0 * f64::EPSILON * hmax || m == len; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let floor = 4.0 * f64::EPSILON * beta * (1.0 + dt * hmax) * growth.twice * (1.0 + growth.any / 64.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let ld = mmax + 1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let mmax = opt.max_dim.min(len); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let mut h = vec![0.0f64; check_size(&[ld, mmax])?]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let mut hmax = 0.0f64; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let mut v: Vec<Vec<f64>> = Vec::with_capacity(mmax + 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: let tol = (tol * half * half).clamp(f64::MIN_POSITIVE, f64::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/krylov.rs :: phi_action :: return Err(Error::BadInput(\"tau is finite, tol positive and finite, max_dim at least 2\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

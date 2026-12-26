@@ -1,0 +1,22 @@
+{
+ "engine/algo-ode-sdirk-check/src/path.rs :: examine :: if e.is_nan() || e > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk-check/src/path.rs :: examine :: let off = |u: &[f64], v: &[f64]| u.iter().zip(v).zip(&w).map(|((u, v), w)| (u - v).abs() / w).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk-check/src/path.rs :: examine :: pub fn examine(task: &mut Task, t: &[f64], y: &[f64], limit: f64) -> Result<f64, Fault> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk-check/src/path.rs :: gauss_jordan :: let p = (k..n).max_by(|i, j| m[i * n + k].abs().total_cmp(&m[j * n + k].abs()))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

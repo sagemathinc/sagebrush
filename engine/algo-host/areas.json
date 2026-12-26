@@ -41,6 +41,8 @@
  "bounded": "least squares with bounds",
  "cones": "cone programs",
  "ode": "differential equations: initial values",
+ "implicit": "implicit and differential-algebraic equations, consistent initial values",
+ "delays": "delay differential equations",
  "dynamics": "dynamical systems, symplectic and exponential integrators",
  "boundary": "boundary values, delays, noise, sensitivities",
  "pde": "partial differential equations: finite differences",

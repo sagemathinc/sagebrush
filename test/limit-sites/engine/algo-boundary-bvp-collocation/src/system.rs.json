@@ -1,0 +1,52 @@
+{
+ "engine/algo-boundary-bvp-collocation/src/system.rs ::  :: limit: Vec<f64>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: jac :: mul(&s.limit, fp, n, &mut tp, self.stop)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: jac :: mul(&s.limit, fy, n, &mut ty, self.stop)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: new :: Ok(Singular { s: s.to_vec(), kernel, limit: pinv(&d, n, stop)? }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: rhs :: mul_vec(&s.limit, n, f, &mut t); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: sizes_that_can_be_counted :: assert_eq!(store(2, 1, usize::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: sizes_that_can_be_counted :: assert_eq!(store(2, usize::MAX / 2, 0, 1), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: sizes_that_can_be_counted :: assert_eq!(store(usize::MAX / 64, 3, 0, 1), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: sizes_that_can_be_counted :: assert_eq!(store(usize::MAX / 8 / 2 / 8, 1, 0, 1), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/src/system.rs :: store :: (t <= isize::MAX as usize / 8).then_some(t) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

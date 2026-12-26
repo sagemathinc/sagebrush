@@ -1,0 +1,57 @@
+{
+ "engine/algo-delays-dde/src/tree.rs ::  :: pub(crate) const MAX_ORDER: u8 = 3; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: for q in 0..MAX_ORDER { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: let batch = limit.clamp(1 << 10, 1 << 20); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: let end = Point::new(tf, MAX_ORDER, 2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: merge(&mut all, limit, stop)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: merge(&mut all, limit, stop)?; #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: merge(&mut all, limit, stop)?; #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: merge(&mut all, limit, stop)?; #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: build :: pub(crate) fn build(seeds: Vec<Point>, lags: &[f64], t0: f64, tf: f64, limit: usize, stop: &mut dyn FnMut() -> bool) -> Result<Vec<Break>, Failed> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: merge :: fn merge(v: &mut Vec<Point>, limit: usize, stop: &mut dyn FnMut() -> bool) -> Result<(), Failed> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/src/tree.rs :: merge :: if v.len() > limit { Err(Failed::TooMany) } else { Ok(()) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "engine/algo-ode-adams-pece-check/src/rules.rs ::  :: pub max_order: usize, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/rules.rs ::  :: pub max_step: Option<f64>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/rules.rs :: replay :: Norm::Max => r.into_iter().fold(0.0, f64::max), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/rules.rs :: replay :: if next < k || k == o.max_order { starting = false; } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/rules.rs :: replay :: let most = o.max_step.unwrap_or((0.1 * span.abs()).max(spacing(c.t[0].abs().max(end.abs())))).min(span.abs()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/rules.rs :: replay :: } else if equal > k && k < o.max_order { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

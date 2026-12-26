@@ -1,0 +1,12 @@
+{
+ "engine/algo-ode-rosenbrock/tests/caller.rs :: a_state_at_rest :: let s = solve(&mut Fun(f), m, 0.0, 1.2, &y0, &Options { max_step: Some(0.05), ..o.clone() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/caller.rs :: no_step_is_longer_than_the_longest :: let o = Options { max_step: Some(most), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

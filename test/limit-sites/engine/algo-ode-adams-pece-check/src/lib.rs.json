@@ -1,0 +1,17 @@
+{
+ "engine/algo-ode-adams-pece-check/src/lib.rs ::  :: Max, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/lib.rs :: tolerance :: Norm::Max => (c.rtol * y[l].abs()).max(c.atol[l]), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece-check/src/lib.rs :: trajectory :: Norm::Max => top, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "engine/algo-dynamics-exponential/src/fixed.rs :: default :: Options { max_steps: u64::MAX, cancel: None } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/fixed.rs :: default :: pub step_limit: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/fixed.rs :: integrate_projected :: if !(grid <= opt.max_steps as f64 && grid < 9007199254740992.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/fixed.rs :: integrate_projected :: let mut sol = Solution { states: Vec::with_capacity(outs.len()), steps: 0, cut_steps: 0, evaluations: 0, coefficient_builds: 0, products: 0, embedded_error: None, lipschitz: 0.0, step_limit: f64::INFINITY }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/fixed.rs :: integrate_projected :: sol.step_limit = method.real_limit() / run.lip; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/fixed.rs :: real_limit :: pub fn real_limit(self) -> f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-dynamics-exponential/src/fixed.rs :: real_limit :: pub max_steps: u64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

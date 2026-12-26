@@ -1,0 +1,22 @@
+{
+ "engine/algo-implicit-dae-bdf-check/src/lib.rs :: ratio :: Max, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf-check/src/lib.rs :: ratio :: pub limit: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf-check/src/lib.rs :: trajectory :: if !(r <= c.limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-dae-bdf-check/src/lib.rs :: trajectory :: let e = err * if c.norm == Norm::Max { big } else { (sum / n as f64).sqrt() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

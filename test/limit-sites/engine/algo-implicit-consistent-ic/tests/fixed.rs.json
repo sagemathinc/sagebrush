@@ -1,0 +1,47 @@
+{
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: defaults_and_limits :: assert_eq!(o, Options { rtol: 1e-3, atol: Atol::Scalar(1e-6), max_iter: 50, polish: 3, size_y: None, size_yp: None, index_test: true }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: defaults_and_limits :: fn defaults_and_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: every_field_of_consistent :: assert_eq!((c.iterations, c.f_evals, c.jac_evals), (max_iter, calls, if user { max_iter + 1 } else { 0 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: every_field_of_consistent :: for (o, max_iter, want) in cases { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: every_field_of_consistent :: let got = consistent(f, if user { Some(j) } else { None }, 0.0, &guess[..2], &[], &guess[2..], &[], &Options { max_iter, polish: 0, ..o.clone() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: every_field_of_semi_explicit :: let o = Options { max_iter: steps, polish: if steps == 1 { 0 } else { 3 }, ..o.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: probes :: }, None, 0.0, &[4.0], &[true], &[p], &[], &Options { index_test: false, max_iter: 0, ..o.clone() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: rounding_or_dependence :: let s = consistent(|_, y: &[f64], p: &[f64], r: &mut [f64]| -> R { r[0] = 1.0 + c * p[0]; r[1] = y[0] + y[1]; Ok(()) }, None, 0.0, &[0.0; 2], &[], &[0.0; 2], &[], &Options { size_yp: Some(vec![1.0; 2]), index_test: false, max_iter: 0, ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/fixed.rs :: steps_by_hand :: let one = Options { max_iter: 1, ..o.clone() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

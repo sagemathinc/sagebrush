@@ -1,0 +1,42 @@
+{
+ "engine/algos-dynamics/src/exponential.rs :: krylov :: fn krylov(n: f64, max_dim: f64) -> f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: krylov :: let m = max_dim.min(n + 4.0) + 1.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: largest :: let (&[n, k, max_dim, _], &[entries, .., times]) = (x, len) else { return Need::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: largest :: let [n, k, max_dim, most] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: largest :: let mut left = if most > 0.0 { most as u64 } else { u64::MAX }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: largest :: let opt = KrylovOptions { max_dim: max_dim as usize, max_products: left }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: largest :: let radius = (0..k).map(|i| a[i].abs() + if i > 0 { b[i - 1] } else { 0.0 } + if i + 1 < k { b[i] } else { 0.0 }).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-dynamics/src/exponential.rs :: largest :: work: 20.0 * entries + 16.0 * n + (krylov(n, max_dim) + 24.0 * n).max(64.0 * n + 12.0 * entries + 8192.0) + 8.0 * times * k * (n + 1.0), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

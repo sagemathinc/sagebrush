@@ -1,0 +1,7 @@
+{
+ "engine/algo-ode-adams-pece/tests/common/mod.rs :: checked :: let norm = match o.norm { Norm::Max => adams_check::Norm::Max, Norm::Whole => adams_check::Norm::Whole, Norm::Rms => adams_check::Norm::Rms }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

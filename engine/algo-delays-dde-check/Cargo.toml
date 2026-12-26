@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-delays-dde-check"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "dde_check"
+
+[dev-dependencies]
+nu_ode_dde = { path = "../algo-delays-dde", package = "sagebrush-algos-delays-dde" }
+
+[lints]
+workspace = true

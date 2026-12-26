@@ -1,0 +1,12 @@
+{
+ "engine/algo-delays-dde-check/tests/verify.rs :: verify :: const LIMITS: (f64, f64) = (1.0, 50.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde-check/tests/verify.rs :: verify :: verify(&self.claim(rtol, atol), s, &mut |t, y, z, d| self.f(t, y, z, d), &mut |t, y| self.history(t, y), LIMITS) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

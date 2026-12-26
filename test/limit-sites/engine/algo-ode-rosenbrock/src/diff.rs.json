@@ -1,0 +1,17 @@
+{
+ "engine/algo-ode-rosenbrock/src/diff.rs :: jacobian :: if lost && fails == 0 && raised < 2 && self.factor[j] < cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/diff.rs :: jacobian :: let (start, cap) = (self.start, LONGEST); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/diff.rs :: jacobian :: self.factor[j] = (self.factor[j] * 100.0).min(cap); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

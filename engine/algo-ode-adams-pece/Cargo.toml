@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-ode-adams-pece"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Nonstiff initial value problems y' = f(t, y) by Adams PECE formulas of variable order and step"
+
+[lib]
+name = "ode_adams_pece"
+
+[dev-dependencies]
+adams_check = { path = "../algo-ode-adams-pece-check", package = "sagebrush-algos-ode-adams-pece-check" }
+
+[lints]
+workspace = true

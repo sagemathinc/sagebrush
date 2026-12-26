@@ -1,0 +1,52 @@
+{
+ "engine/algo-delays-dde/tests/fixed.rs :: check :: const MAX: Fixed = Fixed { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: defaults_and_small_functions :: max_steps: usize::MAX, max_breaks: usize::MAX, max_stored: usize::MAX, pause: usize::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: defaults_and_small_functions :: rtol: 1e-3, atol: vec![1e-6], norm: Norm::Max, max_step: None, initial_step: None, y0: None, jumps: vec![], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: stated_limits :: assert!(still(&[100.5 * eps], &[1.0], &Options { max_steps: 1, ..d.clone() }).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: stated_limits :: assert_eq!(steps(23 * all - 1), Ok((Status::MemoryLimit, all - 1))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: stated_limits :: fn stated_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: stated_limits :: let steps = |max_stored: usize| still(&[], &[1.0; 5], &Options { max_stored, ..d.clone() }).map(|s| (s.status, s.step_count())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: steps_longer_than_the_lag :: check(&solve(Rhs::Lagged(&mut f), p, &Options { max_step: Some(1.0), ..opts(1e-2, &[1e-3]) }).unwrap(), &SWEEPS); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: the_first_steps_length :: let long = || Options { max_step: Some(1.0), ..d() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/fixed.rs :: two_lags_in_each_norm :: (&MAX, Options { y0: Some(vec![2.0, 1.0]), ..opts(1e-4, &[1e-6, 1e-3]) }), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

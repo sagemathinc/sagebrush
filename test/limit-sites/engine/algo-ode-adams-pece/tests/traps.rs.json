@@ -1,0 +1,167 @@
+{
+ "engine/algo-ode-adams-pece/tests/traps.rs :: a_narrow_pulse :: for (j, max_step) in [None, Some(2.0 * w)].into_iter().enumerate() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: a_narrow_pulse :: let s = run(&pulse(c, w), 0.0, 1.0, &[0.0], &Options { max_step, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: a_narrow_pulse :: println!(\"missed of 200 by default, with max_step = 2 w: {missed:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: bad_input :: Options { first_step: Some(nan), ..d() }, Options { max_step: Some(-1.0), ..d() }, Options { output: Output::Steps { refine: 0 }, ..d() }] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: bad_input :: assert!(w == Stop::MaxSteps && s.t_end == 0.0 && s.y_end == [1.0]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: bad_input :: for o in [options(-1.0, 1.0), options(nan, 1.0), options(1e-3, -1.0), options(1e-3, nan), options(f64::INFINITY, 1.0), Options { max_order: 0, ..d() }, Options { max_order: 13, ..d() }, Options { first_step: Some(0.0), ..d() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: bad_input :: let (w, s) = stopped(run(&f, 0.0, 1.0, &[1.0], &Options { max_steps: Some(0), ..d() })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: default_step_sizes :: let (_, s) = match run(&|_, y, d| d[0] = -l * y[0], 0.0, 1.0, &[1.0], &Options { max_steps: Some(1), ..options(rtol, 1e-3 * rtol) }) { Err(Error::Stopped(w, s)) => (w, s), r => panic!(\"{r:?}\") }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: ends_of_the_interval :: Err(Error::Stopped(Stop::MaxSteps, _)) if (tf - t0).abs() > 20.0 => {} #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: ends_of_the_interval :: Err(Error::Stopped(Stop::StepTooSmall, _)) if t0 == 1e300 && max_step.is_some() => {} #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: ends_of_the_interval :: assert!(s.steps.iter().all(|i| (i.to - i.from).abs() <= max_step.unwrap_or(f64::INFINITY) + 1e-6)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: ends_of_the_interval :: for max_step in [None, Some(0.013)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: ends_of_the_interval :: let (w, _) = stopped(run(&f, 1e9, 1e9 + 1.0, &[1.0], &Options { max_step: Some(1e-8), ..Options::default() })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: ends_of_the_interval :: match run(&g, t0, tf, &[1.0], &Options { max_step, max_steps: Some(1000), ..Options::default() }) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: fast_decay_is_right_or_not_done :: Err(Error::Stopped(Stop::MaxSteps, _)) => other += 1, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: fast_decay_is_right_or_not_done :: let norm = [Norm::Max, Norm::Whole, Norm::Rms][r.below(3)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: fast_decay_is_right_or_not_done :: let o = Options { norm, first_step, max_step: if r.below(3) == 0 { Some(f64::INFINITY) } else { None }, max_steps: Some(3000), ..options(rtol, 1e-3 * rtol) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: odd_values_everywhere :: first_step: if v() > 0.0 { Some(v().abs()) } else { None }, max_step: if v() > 3.0 { Some(v().abs()) } else { None }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: odd_values_everywhere :: let o = Options { norm: [Norm::Max, Norm::Whole, Norm::Rms][r.below(3)], max_order: 1 + r.below(12), ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: odd_values_everywhere :: max_steps: Some(300), output: Output::Steps { refine: 2 }, dense: v() > 0.0, stop_if_stiff: false, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: odd_values_everywhere :: rtol: v().abs(), atol: Tol::Vector(vec![v().abs(), v().abs()]), norm: Norm::Max, max_order: 12, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: assert!(s.stiff.is_some_and(|t| t < 0.75 * s.t_end), \"{l} {rtol} {kmax}: {:?} of {}\", s.stiff, s.stats.steps); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: assert!(w == Stop::MaxSteps && s.stiff.is_some() && s.steps.len() as u64 + s.stats.rejected == 100_000); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: assert_eq!(s.stiff, None, \"{rtol} {kmax}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: for (rtol, kmax) in [(0.1, 12), (1e-2, 12), (1e-3, 12), (1e-3, 4), (1e-3, 1), (1e-6, 12), (1e-6, 2), (1e-9, 12)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: for (rtol, kmax) in [(1e-2, 12), (1e-3, 12), (1e-6, 12), (1e-6, 3), (1e-3, 1), (1e-10, 12)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: let (w, s) = stopped(run(&|_, y, d| d[0] = -1e9 * y[0], 0.0, 1.0, &[1.0], &Options { max_steps: Some(100_000), ..Options::default() })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: let o = Options { max_order: kmax, ..options(rtol, rtol) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: stiffness_is_reported :: let s = run(&|_, y, d| (d[0], d[1]) = (y[1], -y[0]), 0.0, 300.0, &[1.0, 0.0], &Options { max_order: kmax, ..options(rtol, 1e-3 * rtol) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: tolerances_near_rounding :: let o = Options { max_step: Some(1e-5), max_steps: None, ..options(1e-13, 1e-13) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: values_that_are_not_numbers :: for norm in [Norm::Max, Norm::Whole, Norm::Rms] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: values_that_are_not_numbers_only_at_one_of_the_two_calls :: Err(Error::Stopped(Stop::NotFinite, s)) => assert!(50.0 * c > 0.3 * f64::MAX && s.y.iter().all(|y| y[0].is_finite()), \"{c}\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/traps.rs :: values_that_are_not_numbers_only_at_one_of_the_two_calls :: Ok(s) => assert!(50.0 * c < f64::MAX && s.y.iter().all(|y| y[0].is_finite())), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

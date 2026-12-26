@@ -1,0 +1,57 @@
+{
+ "engine/algo-delays-dde/tests/solve.rs :: epidemic_invariant_and_maxima :: fn epidemic_invariant_and_maxima() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: errors :: Options { max_step: Some(0.0), ..d.clone() }, Options { initial_step: Some(f64::NAN), ..d.clone() }, Options { y0: Some(vec![]), ..d.clone() }, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: errors :: assert_eq!(input(&many, &[1.0], 0.0, 10.0, &Options { max_breaks: 1000, ..d.clone() }), Err(Error::TooManyBreaks)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: fixed :: Options { max_step: Some(h), initial_step: Some(h), ..opts(0.0, atol) } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: method_of_steps :: let e = (0..=1000).map(|i| (at(&s, i as f64 / 100.0)[0] - steps_exact(i as f64 / 100.0)).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: norms_and_scaling :: for norm in [Norm::Max, Norm::Two, Norm::Rms] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: order_three_also_with_steps_longer_than_the_lag :: errs.push((0..=600).map(|i| (at(&s, i as f64 / 100.0)[0] - (i as f64 / 100.0).cos()).abs()).fold(0.0, f64::max)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: runs_that_end_early :: assert!(s.status == Status::MaxSteps && s.end() < 2.0 && s.stats.steps + s.stats.rejected == 5); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: runs_that_end_early :: assert_eq!((s.status, s.step_count()), (Status::MemoryLimit, 7)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: runs_that_end_early :: let s = f(|_, y| Ok(-y), &Options { max_steps: 5, ..d.clone() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/solve.rs :: runs_that_end_early :: let s = f(|_, y| Ok(-y), &Options { max_stored: 50, ..d.clone() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/cancel.rs :: cancelling :: let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| solve(&mut c, &guess, &Options { rtol: 1e-9, max_nodes: 10_000, ..Options::solve_bvp() }).map(|_| ()))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

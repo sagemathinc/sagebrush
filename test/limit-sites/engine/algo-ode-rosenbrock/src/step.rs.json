@@ -1,0 +1,197 @@
+{
+ "engine/algo-ode-rosenbrock/src/step.rs :: attempt :: self.unsure = matches!(self.modes, Modes::Rate(_, d) if d * hg.abs() > 1.01 * tab.growth_limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: doubt_and_indefinite_mass :: assert!((s.growth_cap(limit / 5.0).unwrap_or(f64::NAN) * 10.0 / limit - 1.0).abs() < 1e-9); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: doubt_and_indefinite_mass :: let limit = Method::Ros3p.tableau().growth_limit / Method::Ros3p.tableau().gamma; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: growth_cap :: Modes::Rate(r, _) if r > 0.0 => limit / r, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: growth_cap :: if b * h.abs() <= limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: growth_cap :: let limit = self.tab.growth_limit / self.tab.gamma; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: growth_cap :: let s = limit / h.abs(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: idle_components :: assert_eq!(cap(0.0, 0.0), f64::INFINITY); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: idle_components :: let c = cap(a, b); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: idle_components :: let cap = |a: f64, b: f64| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: look_ahead :: Ok(Look::Growth(h.abs() * (0.9 * (cap / h.abs()).sqrt()).max(0.1))) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: look_ahead :: if h.abs() <= cap { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: look_ahead :: let cap = if fine { 2.0 * self.growth_cap(h)? } else { f64::INFINITY }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: assert!((got * limit / 1e3 - 1.0).abs() < 1e-9, \"{got}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let cap = |f: &dyn Fn(&[f64], &mut [f64]), y: &[f64], m: Option<Vec<f64>>| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let got = cap(&mixed, &[1.0, 1.0], Some(m.to_vec())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let got = cap(&plain, &[1.0, 1.0], None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let got = cap(&|y, o| (o[0], o[1]) = (y[0] - k * (y[0].powi(3) - y[1]), k * (y[0].powi(3) - y[1])), &[1.0, 1.0], None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let got = s.growth_cap(-1e3).unwrap_or(f64::NAN) / limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let limit = Method::Ros3p.tableau().growth_limit / Method::Ros3p.tableau().gamma; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: let waves = |w: f64, k: f64| cap(&|y, o| (o[0], o[1]) = ((w * (y[0] - 1.0)).sin() / w + k * (y[1] - y[0]), k * (y[0] - y[1])), &[1.0, 1.0], None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: measured_rates :: s.growth_cap(1e3).unwrap_or(f64::NAN) / limit #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: assert!((ask(&mut s, 10.0) / limit - 1.0).abs() < 1e-9); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: assert!((ask(&mut s, 5.0) / limit - 1.0).abs() < 1e-9 && s.stats.spectra == count); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: assert!((ask(&mut s, 5.0) / limit - 1.0).abs() < 1e-9); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: assert!((cap / limit / 2.0 - 1.0).abs() < 0.01, \"{cap}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: assert!((s.growth_cap(1.0).unwrap_or(f64::NAN) / limit - 1.0).abs() < 1e-3); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: assert!((s.growth_cap(10.0).unwrap_or(f64::NAN) / limit * (1.0 + t) - 1.0).abs() < 1e-9, \"{t}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: let cap = s.growth_cap(20.0).unwrap_or(f64::NAN); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: modes_used_again :: let limit = Method::Ros3p.tableau().growth_limit / Method::Ros3p.tableau().gamma; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: passes_growth :: Modes::Bounded(b) if b * hg.abs() <= self.tab.growth_limit => return Ok(None), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: passes_growth :: if most > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: passes_growth :: if x > limit && residual <= 0.1 * q.sqrt() && x > blur / q.sqrt() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: passes_growth :: let limit = self.tab.growth_limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: passes_growth :: return Ok(Some(h.abs() * (0.9 * limit / most))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: rate :: if b * wanted <= self.tab.growth_limit / self.tab.gamma { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: rate :: let above = 0.1 * self.tab.growth_limit / (self.tab.gamma * wanted); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: rate :: r = r.min(1e3 * self.tab.growth_limit / (self.tab.gamma * (self.p.tf - self.p.t0).abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/src/step.rs :: rhs :: let got = s.growth_cap(1e3).unwrap_or(f64::NAN) * Method::Ros3p.tableau().gamma / Method::Ros3p.tableau().growth_limit; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

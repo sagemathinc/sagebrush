@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-implicit-consistent-ic"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Consistent initial values (y, y') for index-1 differential-algebraic systems F(t, y, y') = 0"
+
+[lib]
+name = "implicit_consistent_ic"
+
+[dependencies]
+sagebrush-interrupt = { path = "../interrupt" }
+
+[dev-dependencies]
+consistent_ic_check = { path = "../algo-implicit-consistent-ic-check", package = "sagebrush-algos-implicit-consistent-ic-check" }
+
+[lints]
+workspace = true

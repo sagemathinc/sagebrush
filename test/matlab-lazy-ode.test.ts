@@ -44,7 +44,7 @@ test("matlab-ode: _matlab's stubs are exactly the built-ins _matlab_ode register
     "print(sorted(fam ^ live), sorted(fam ^ real), len(real))",
   ].join("\n")], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.trim(), "[] [] 5");
+  assert.equal(r.stdout.trim(), "[] [] 9");
 });
 
 test("matlab-ode: argument counts with a huge sparse argument are MATLAB:minrhs, called directly and through a saved handle (#17260)", () => {
@@ -72,7 +72,7 @@ test("matlab-ode: with sparse matrices active, the function search still has the
 
 test("matlab-ode: the function search still finds each built-in, with its documentation", () => {
   const empty: string[] = [];
-  for (const n of ["deval", "ode23", "ode45", "odeget", "odeset"]) {
+  for (const n of ["deval", "ode113", "ode23", "ode45", "odeget", "odeset"]) {
     const s = spawnSync(process.execPath, [CLI, "--search", n, "--mode", "matlab", "--json"], { encoding: "utf8", timeout: 120000 });
     const e = (JSON.parse(s.stdout) as { name: string; summary?: string; doc?: string }[]).find((h) => h.name === n);
     if (!e || !(e.summary ?? "").trim() || !(e.doc ?? "").trim()) empty.push(n);

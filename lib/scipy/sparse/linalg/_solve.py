@@ -299,6 +299,25 @@ def norm(x, ord=None, axis=None):
     return np.linalg.norm(a, ord=ord, axis=axis)
 
 
+def _krylov(A, B, times):
+    """e^(tA) B at the times by the kernel (lib/_packs/dynamics_exponential.py), or None: for the matrix exponential."""
+    n = A.shape[0]
+    if np.iscomplexobj(times) or n * (2 if "c" in (A.dtype.kind, B.dtype.kind) else 1) < 200:
+        return None  # (the kernel would take longer to load than it saves)
+    try:
+        from _packs.dynamics_exponential import multiply
+        out = multiply(A, B.reshape(n, -1), np.asarray(times, dtype=float))
+    except (ImportError, RuntimeError):
+        # (no connection: the matrix exponential still does what it can)
+        if n > 2000:
+            raise
+        return None
+    if out is None:
+        return None
+    dtype = np.result_type(A.dtype, B.dtype)
+    return out.reshape(len(times), *B.shape).astype(dtype if dtype.kind in "fc" else float, copy=False)
+
+
 def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=None):
     """Apply the matrix exponential at one time or a linspace of times."""
     if len(A.shape) != 2 or A.shape[0] != A.shape[1]:
@@ -309,25 +328,36 @@ def expm_multiply(A, B, start=None, stop=None, num=None, endpoint=None, traceA=N
     B = _dense(B) if rhs is not None else np.asarray(B)
     if A.shape[1] != B.shape[0]:
         raise ValueError(f"shapes of matrices A {A.shape} and B {B.shape} are incompatible")
-    a = _dense(A)
-    if rhs is not None and not issparse(A) and a.size > 1:
+    if B.ndim > 2:
+        raise ValueError("expected B to be like a matrix or a vector")
+    sparse = issparse(A)
+    if rhs is not None and not sparse:
+        a = _dense(A)
         # A nonzero trace-shifted dense operator mixes dense and sparse
         # terms in SciPy's convergence test.
-        if not np.array_equal(a, np.eye(len(a)) * (np.trace(a) / len(a))):
+        if a.size > 1 and not np.array_equal(a, np.eye(len(a)) * (np.trace(a) / len(a))):
             raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() or a.all().")
-    if start is stop is num is endpoint is None:
-        result = _action(a, B, True)
-        if rhs is None:
-            return result
-        if rhs.format in ("csr", "csc"):
-            return type(rhs)(result)
-        return (csr_matrix if rhs._matrix else csr_array)(result)
-    if start is None or stop is None:
-        _unsupported("incomplete time interval")
-    if num is None:
-        num = 50
-    if num < 2:
-        raise ValueError("at least two time points are required")
-    _admit_work(32 * num * B.size, "matrix exponential products")
-    times = np.linspace(start, stop, num, endpoint=True if endpoint is None else endpoint)
-    return np.stack([_action(t * a, B, True) for t in times])
+    once = start is stop is num is endpoint is None
+    if once:
+        times = [1.0]
+    else:
+        if start is None or stop is None:
+            _unsupported("incomplete time interval")
+        if num is None:
+            num = 50
+        if num < 2:
+            raise ValueError("at least two time points are required")
+        times = np.linspace(start, stop, num, endpoint=True if endpoint is None else endpoint)
+    result = _krylov(A, B, times) if sparse or type(A) is np.ndarray else None
+    if result is None:
+        if not once:
+            _admit_work(32 * num * B.size, "matrix exponential products")
+        a = _dense(A)
+        result = [_action(a if once else t * a, B, True) for t in times]
+    if not once:
+        return np.stack(result) if type(result) is list else result
+    if rhs is None:
+        return result[0]
+    if rhs.format in ("csr", "csc"):
+        return type(rhs)(result[0])
+    return (csr_matrix if rhs._matrix else csr_array)(result[0])

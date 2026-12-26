@@ -1,0 +1,47 @@
+{
+ "engine/algo-ode-adams-pece/tests/fixed.rs ::  :: max_order: usize, first_step: Option<f64>, max_step: Option<f64>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: constants_and_messages :: assert_eq!((MAX_ORDER, STIFF_STEPS), (12, 200)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: constants_and_messages :: assert_eq!(solve(g(1.0), 0.0, 1.0, &[1.0], &Options { max_steps: Some(0), ..Options::default() }).unwrap_err().to_string(), \"stopped at t = 0e0: MaxSteps\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: default_options :: let longest = |s: &Solution| s.steps.iter().map(|i| i.to - i.from).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: default_options :: let o = Options { rtol: 1e-3, atol: Tol::Scalar(1e-6), norm: Norm::Max, max_order: 12, first_step: None, max_step: None, max_steps: None, output: Output::Steps { refine: 1 }, dense: false, stop_if_stiff: false }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: default_options :: let run = |rate: f64, max_step| solve(|_: f64, _: &[f64], d: &mut [f64]| { d[0] = rate; Ok::<(), ()>(()) }, 0.0, 8.0, &[1.0], &Options { max_step, ..Options::default() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: options :: Options { rtol: c.rtol, atol, norm, max_order: c.max_order, first_step: c.first_step, max_step: c.max_step, ..d } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: options :: let norm = match c.norm { \"Max\" => Norm::Max, \"Whole\" => Norm::Whole, _ => Norm::Rms }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-adams-pece/tests/fixed.rs :: runs :: let Err(Error::Stopped(Stop::MaxSteps, p)) = solve(f, c.t0, c.tf, c.y0, &Options { max_steps: Some(7), ..o }) else { panic!(\"{n}\") }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

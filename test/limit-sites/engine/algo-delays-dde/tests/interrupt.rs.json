@@ -1,0 +1,22 @@
+{
+ "engine/algo-delays-dde/tests/interrupt.rs :: a_request_stops_the_run :: let one = Options { max_step: Some(1.0), initial_step: Some(1.0), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/interrupt.rs :: many_breaks_can_be_stopped_anywhere :: assert!(r == Ok(Status::MaxSteps) && all > 2100, \"{r:?} {all}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/interrupt.rs :: many_breaks_can_be_stopped_anywhere :: let (r, all) = run(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/interrupt.rs :: many_breaks_can_be_stopped_anywhere :: let r = solve(Rhs::Lagged(&mut f), p, &Options { max_steps: 0, y0: Some(vec![0.0]), ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

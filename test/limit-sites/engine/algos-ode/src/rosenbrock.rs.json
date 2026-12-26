@@ -1,0 +1,12 @@
+{
+ "engine/algos-ode/src/rosenbrock.rs :: code :: let [t0, tf, rtol, max_step, first_step_most, jacobian, check] = call.numbers()?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algos-ode/src/rosenbrock.rs :: code :: max_step: given(max_step), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

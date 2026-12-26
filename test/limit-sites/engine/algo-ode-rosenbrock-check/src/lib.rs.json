@@ -1,0 +1,12 @@
+{
+ "engine/algo-ode-rosenbrock-check/src/lib.rs :: violations :: if !(r.abs() <= limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock-check/src/lib.rs :: violations :: pub fn violations(q: &Coefficients, limit: f64) -> Vec<(String, f64)> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

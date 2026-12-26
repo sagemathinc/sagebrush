@@ -1,0 +1,17 @@
+{
+ "engine/algo-implicit-consistent-ic/tests/random.rs :: hostile_values :: let o = Options { rtol: tol[0].abs(), atol: if case % 2 == 0 { Atol::Scalar(tol[1].abs()) } else { Atol::Vector(tol[2..].iter().map(|x| x.abs()).collect()) }, max_iter: 20, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/random.rs :: hostile_values :: let odd = [0.0, -0.0, 1.0, -1.0, 1e-320, 1e-300, 1e300, -1e308, f64::MAX, f64::MIN_POSITIVE, 1e16, 1e-9, f64::NAN, f64::INFINITY]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-implicit-consistent-ic/tests/random.rs :: linear_is_one_least_norm_step :: let o = Options { max_iter: 1, rtol: 1e-9, atol: Atol::Scalar(1e-9), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

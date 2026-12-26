@@ -1,0 +1,22 @@
+{
+ "engine/algo-delays-dde/tests/decay.rs :: errors :: (m.t[1] * l, e(1), (1..m.t.len()).map(e).fold(0.0, f64::max)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/decay.rs :: every_length_of_a_first_step :: let o = Options { rtol, atol: vec![0.0], initial_step: Some(z.abs()), max_step: Some(f64::INFINITY), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/decay.rs :: the_first_step_of_a_decay :: for norm in [Norm::Max, Norm::Two, Norm::Rms] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/decay.rs :: the_first_step_of_a_decay :: let (h, first, worst) = errors(l, share, &Options { rtol, atol: vec![atol], max_step: Some(f64::INFINITY), ..Options::default() }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

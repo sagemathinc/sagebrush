@@ -1,0 +1,7 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/cancel_count.rs :: every_pass_checks :: let s = solve(&mut c, &guess, &Options { max_nodes: 5000, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

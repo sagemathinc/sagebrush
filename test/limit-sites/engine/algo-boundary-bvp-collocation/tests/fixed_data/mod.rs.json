@@ -1,0 +1,177 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[0.0, -3.220892469990928e-06, -1.4220139898281323e-07, -3.401004029179481e-06, 1.4453496207927211e-06, -1.3001654097193203e-06, 1.2501176615411216e-06, -1.1778730287396198e-06, 0.0, 8.591299063897864e-08], error_p: &[5.64732695494328e-08], error_max: 2.5110871602558793e-06, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[0.0, -3.220892469990928e-06, -1.4220139898281323e-07, -3.401004029179481e-06, 1.4453496207927211e-06, -1.3001654097193203e-06, 1.2501176615411216e-06, -1.1778730287396198e-06, 0.0, 8.591299063897864e-08], error_p: &[5.64732695494328e-08], error_max: 2.5110871602558793e-06, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[0.0, 0.0015175422547864263, -0.0027087154190145323, 0.0009391111415707642, -0.0029153921379103777, -0.001960095369277239, -0.0014576960689551889, -0.001960095369277239, -0.0006935120083755315, -0.0019052957940830168, -0.0005918571709217211, 0.0005918571709217211], error_p: &[], error_max: 0.0011667024657801945, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[0.0, 8.591299063897864e-08, 1.2501176615411216e-06, -1.1778730287396198e-06, 1.4453496207927211e-06, -1.3001654097193203e-06, -1.4220139898281323e-07, -3.401004029179481e-06, 0.0, -3.220892469990928e-06], error_p: &[5.64732695494328e-08], error_max: 2.5110871602558793e-06, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[0.002546940633884276, 0.001273470316942138, 0.0030156831113150127, 0.001774824845821868, 0.0035588889196816118, 0.0025713197886781435, 0.0, 0.008520052036085841], error_p: &[], error_max: 0.0041963213214595, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #4": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #5": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #6": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #7": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #8": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: error: &[], error_p: &[], error_max: 0.0, #9": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[0.021045706286928357], max_bc: 6.0109449428566645e-05, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[0.02106439849910196], max_bc: 4.863255919395778e-06, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[0.02106604550085974], max_bc: 1.3707585120887376e-12, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[0.02106604550085974], max_bc: 1.3707585120887376e-12, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[0.02106604550085974], max_bc: 1.3707585120887376e-12, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #3": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #4": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #5": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 0.0, #6": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 1.671306500867751e-45, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 1.671306500867751e-45, #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: p: &[], max_bc: 1.671306500867751e-45, #2": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: pub const PAIRS_REGIONS_MAX: Fixed = Fixed { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: pub const PARAM_LOOSE_MAX_RMS: Fixed = Fixed { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: pub const SINGULAR_MAX: Fixed = Fixed { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: pub error_max: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed_data/mod.rs ::  :: pub max_bc: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

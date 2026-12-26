@@ -1,0 +1,47 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: estimate_has_the_right_factor :: let o = Options { rtol: 1e-9, max_nodes: 9, ..Options::solve_bvp() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: far_from_zero :: let o = if matlab { Options { rtol: tol, atol: vec![tol], max_nodes: 5000, ..Options::bvp4c(2) } } else { Options { rtol: tol, max_nodes: 5000, ..Options::solve_bvp() } }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: linear_problems_take_one_step :: let s = solve(&mut c, &Guess::constant(linspace(0.0, 1.0, 4), &[0.0, 0.0], vec![0.0]).unwrap(), &Options { max_meshes: 1, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: nodes_added_per_interval :: assert_eq!(s.x().len(), nodes, \"{times}: {}\", s.max_residual()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: nodes_added_per_interval :: let run = |c: f64, max_meshes: usize| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: nodes_added_per_interval :: let unit = run(1e-6, 1).max_residual() / 1e-6; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: nodes_added_per_interval :: solve(&mut p, &Guess::constant(vec![0.0, 1.0], &[0.0], vec![]).unwrap(), &Options { rtol: 1e-6, max_meshes, ..Options::solve_bvp() }).unwrap() #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: nodes_are_removed_ten_times_at_most :: let s = solve(&mut c, &Guess::constant(x, &[0.0], vec![]).unwrap(), &Options { remove_nodes: true, max_nodes: 20_000, max_meshes: 16, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/review3.rs :: reported_residual_of_unsolved_equations :: let s = solve(&mut c, &Guess::constant(linspace(0.0, 1.0, 4), &[1.0, 0.5], vec![]).unwrap(), &Options { max_nodes: 4, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

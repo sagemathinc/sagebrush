@@ -1,0 +1,10 @@
+SLATEC Common Mathematical Library, Version 4.1, July 1993. Files DSTEPS, DDES, DINTP, DHSTRT, DDEABM (authors: L. F. Shampine, M. K. Gordon,
+H. A. Watts, Sandia National Laboratories), from https://netlib.org/slatec/src/.
+
+There is no licence text: the files carry no copyright notice, and the library's guide (https://netlib.org/slatec/guide,
+sections 4 and 6) states its terms in two sentences:
+
+  "The Library is in the public domain and distributed by the Energy Science and Technology Software Center."
+
+  "The SLATEC Library is intended to have no restriction on its distribution; therefore, new routines must be in the
+  public domain."

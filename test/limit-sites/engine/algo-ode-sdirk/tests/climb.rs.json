@@ -1,0 +1,22 @@
+{
+ "engine/algo-ode-sdirk/tests/climb.rs :: climb :: let mut best = local_error(pair, Norm::Max, &x).unwrap_or(0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/climb.rs :: climb :: match local_error(pair, Norm::Max, &y) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/climb.rs :: local_error :: if s.status != Status::Done && s.status != Status::MaxSteps { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-sdirk/tests/climb.rs :: local_error :: let o = Options { pair, norm, rtol: Tol::Scalar(tol), atol: Tol::Scalar(tol), max_steps: Some(3000), ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

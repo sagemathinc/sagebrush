@@ -896,7 +896,20 @@ name = "sagebrush-algos-boundary"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-boundary-bvp-collocation",
 ]
+
+[[package]]
+name = "sagebrush-algos-boundary-bvp-collocation"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-boundary-bvp-collocation-check",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-boundary-bvp-collocation-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-bounded"
@@ -1163,6 +1176,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-delays"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-delays-dde",
+]
+
+[[package]]
+name = "sagebrush-algos-delays-dde"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-delays-dde-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-delays-dde",
+]
+
+[[package]]
 name = "sagebrush-algos-denoise"
 version = "0.1.0"
 dependencies = [
@@ -1259,6 +1291,14 @@ name = "sagebrush-algos-dynamics"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-dynamics-exponential",
+]
+
+[[package]]
+name = "sagebrush-algos-dynamics-exponential"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
 ]
 
 [[package]]
@@ -1453,6 +1493,39 @@ version = "0.1.0"
 dependencies = [
  "algohost",
 ]
+
+[[package]]
+name = "sagebrush-algos-implicit"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-implicit-consistent-ic",
+ "sagebrush-algos-implicit-dae-bdf",
+]
+
+[[package]]
+name = "sagebrush-algos-implicit-consistent-ic"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-implicit-consistent-ic-check",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-implicit-consistent-ic-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-implicit-dae-bdf"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-implicit-dae-bdf-check",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-implicit-dae-bdf-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-interior"
@@ -1914,6 +1987,49 @@ name = "sagebrush-algos-ode"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-ode-adams-pece",
+ "sagebrush-algos-ode-rosenbrock",
+ "sagebrush-algos-ode-sdirk",
+]
+
+[[package]]
+name = "sagebrush-algos-ode-adams-pece"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-ode-adams-pece-check",
+]
+
+[[package]]
+name = "sagebrush-algos-ode-adams-pece-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-ode-rosenbrock"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-ode-rosenbrock-check",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-ode-rosenbrock-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-ode-sdirk"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-ode-sdirk-check",
+]
+
+[[package]]
+name = "sagebrush-algos-ode-sdirk-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]

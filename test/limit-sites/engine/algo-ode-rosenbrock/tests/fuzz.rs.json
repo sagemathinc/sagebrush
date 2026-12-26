@@ -1,0 +1,17 @@
+{
+ "engine/algo-ode-rosenbrock/tests/fuzz.rs :: problems :: 4 => [f64::MAX, f64::MIN_POSITIVE, 1.0 + f64::EPSILON, 1.7e9][(r.u() * 4.0) as usize], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fuzz.rs :: problems :: max_step: maybe(&mut r, 0.2), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-ode-rosenbrock/tests/fuzz.rs :: problems :: max_steps: Some(300), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

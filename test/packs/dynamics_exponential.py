@@ -1,0 +1,112 @@
+# expm_multiply on matrices large enough for the kernel (engine/algo-dynamics-exponential).  dynamics_exponential.expected
+# is what CPython prints with SciPy 1.18.1.
+import sys
+import numpy as np
+import scipy.sparse as sp
+from scipy.linalg import expm
+from scipy.sparse.linalg import expm_multiply
+
+try:
+    from _packs import dynamics_exponential as side
+except ImportError:
+    side = None
+
+
+def show(tag, x, digits=9):
+    x = np.asarray(x)
+    flat = x.ravel()
+    some = flat[[0, flat.size // 3, flat.size // 2, -1]]
+    parts = [some.real, some.imag] if x.dtype.kind == "c" else [some]
+    norm = np.sqrt((np.abs(flat).astype(float) ** 2).sum())
+    print(tag, x.dtype, x.shape, *("%.*e" % (digits - 1, v) for p in parts for v in p), "norm %.*e" % (digits - 1, norm))
+
+
+def lap(n):
+    return sp.csr_array(sp.diags_array([np.ones(n - 1), -2 * np.ones(n), np.ones(n - 1)], offsets=[-1, 0, 1]))
+
+
+def random(n, per, seed):
+    r = np.random.RandomState(seed)
+    return sp.csr_array(sp.coo_array((r.randn(per * n), (r.randint(0, n, per * n), r.randint(0, n, per * n))), shape=(n, n)))
+
+
+# ---- expm_multiply
+b = np.sin(np.arange(8000.0)) + 1.5
+show("heat", expm_multiply(lap(8000), b[:8000]))
+show("heat, later", expm_multiply(lap(3000) * 200.0, b[:3000]))
+show("all decays", expm_multiply(lap(1000) * 9.0 - 30 * sp.eye_array(1000), b[:1000]))
+show("backward", expm_multiply(lap(500) * -8.0, b[:500] * (-1) ** np.arange(500)))
+show("random", expm_multiply(random(1500, 9, 1), b[:1500]))
+show("random, larger", expm_multiply(random(1000, 9, 1) * 4.0, b[:1000]))
+star = sp.lil_array((6001, 6001))
+star[0, 1:] = star[1:, 0] = 1
+show("a hub", expm_multiply(sp.csr_array(star), np.ones(6001)))
+show("far from normal", expm_multiply(sp.csr_array(sp.diags_array([30 * np.ones(5999)], offsets=[1])), b[:6000])[:5000])
+# (entries far smaller than the largest, which a Krylov space loses: k steps up the chain, e^-60 60^k / k!)
+chain = sp.csr_array(sp.diags_array([-60 * np.ones(200), 60 * np.ones(199)], offsets=[0, 1]))
+show("small entries", expm_multiply(chain, np.eye(1, 200, 199)[0])[[199, 198, 195, 160]])
+# (a result that isn't finite is refused, since the sign of such an infinity can't be trusted; one whose squares overflow
+# isn't: 1e40 e^600 = 4e300)
+big = 720 * sp.csr_array(sp.eye_array(6000))
+try:
+    says = "OverflowError" if side is None else str(expm_multiply(big, b[:6000])[0])
+except OverflowError:
+    says = "OverflowError"
+print(says)
+show("large", expm_multiply(big[:400, :400] / 1.2, b[:400] * 1e40))
+# (so far from normal that rounding spoils a Krylov space: 6% off, if it were taken)
+A = sp.csr_array(sp.diags_array([-60 * np.ones(199), 60 * np.ones(199), 60 * np.ones(198), 60 * np.ones(197)], offsets=[-1, 1, 2, 3]))
+show("no Krylov space", expm_multiply(A, b[:200]), 6)
+show("full", expm_multiply(random(300, 40, 2).toarray() / 5, b[:300]))
+A = random(400, 5, 3)
+show("complex", expm_multiply(A + 1j * A.T, b[:400]))
+show("complex b", expm_multiply(sp.csc_array(A), b[:400] * (1 + 2j)))
+show("float32", expm_multiply(A.astype(np.float32), b[:400].astype(np.float32)), 5)
+show("integers, coo", expm_multiply(sp.coo_array((A * 2).astype(int)), np.arange(400)))
+show("columns", expm_multiply(A, np.asfortranarray(b[:1200].reshape(400, 3))))
+show("strided", expm_multiply(A, b[:1200:3]))
+show("tiny", expm_multiply(random(200, 5, 3), b[:200] * 1e-200))
+show("times", expm_multiply(A, b[:400], start=0, stop=2, num=5))
+show("times below 0", expm_multiply(A, b[:400], start=-1, stop=1, num=4, endpoint=False))
+show("times, columns", expm_multiply(lap(700), b[:1400].reshape(700, 2), start=0.5, stop=3, num=3))
+r = expm_multiply(A, sp.csr_array(b[:400].reshape(400, 1)))
+print(type(r).__name__, r.format, r.shape)
+print(np.isnan(expm_multiply(random(200, 5, 3), np.full(200, np.nan))).all())
+# (an entry so small beside the others that a Krylov space can lose it: x' = -x, y' = 4e-16 x - y, z' = 1e12 y - z)
+hard = sp.lil_array((200, 200))
+hard.setdiag(-1)
+hard[1, 0], hard[2, 1] = 4e-16, 1e12
+e = np.zeros(200)
+e[0] = 1
+print("a small entry %.9e" % expm_multiply(sp.csr_array(hard), e)[2])
+
+# ---- memory: calls at the smallest bound that lets them start, small ones first: the module keeps what it once had
+# (entries of 8: the bases get full)
+late = 0
+if side:
+    import _algos
+    import _skltree
+    r = np.random.RandomState(0)
+    id3 = lambda n, v=0.1: (np.full(3 * n, v), np.arange(0, 3 * n + 1, 3, dtype=np.uint32), np.sort(r.randint(0, n, 3 * n)).astype(np.uint32))
+    out = np.array([0.3, 0.55, 1.0])
+    calls = [("exponential-action", (*id3(n, 8.0), r.randn(k * n), out), (n, k, 30, 0), ()) for n, k in ((600, 1), (6000, 1), (6000, 3), (40000, 1))]
+    for name, arrays, numbers, functions in calls:
+        sizes = [0 if a is None else a.size for a in arrays]
+        low, high = 0, 2 ** 30
+        while high - low > 65536:
+            middle = (low + high) // 2
+            _skltree._test_bound(middle)
+            try:
+                _algos.room("dynamics", name, sizes, numbers)
+                high = middle
+            except MemoryError:
+                low = middle
+        # (`room` counts 8 bytes for each number, a call the 4 of a uint32)
+        _skltree._test_bound(high + 65536 - sum(4 * a.size for a in arrays if a is not None and a.dtype == np.uint32))
+        try:
+            _algos.call("dynamics", name, arrays, numbers, functions)
+        except MemoryError:
+            late += 1
+        finally:
+            _skltree._test_bound(None)
+print("refused after the start:", late)

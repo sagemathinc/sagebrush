@@ -1,0 +1,27 @@
+{
+ "engine/algo-delays-dde/tests/pause.rs :: parts_that_dont_fit_are_refused :: let c = Case { n: 2, lags: vec![1.0], y0: None, jumps: vec![], terminal: vec![false], direction: vec![0], norm: Norm::Max, prior: None, t: [0.0, 2.0] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/pause.rs :: parts_that_dont_fit_are_refused :: let good = || run(&c, usize::MAX, false).0.into_parts(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/pause.rs :: the_same_bits :: c.prior = Some(run(&c, usize::MAX, false).0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/pause.rs :: the_same_bits :: let whole = run(&c, usize::MAX, false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-delays-dde/tests/pause.rs :: the_same_bits :: norm: [Norm::Max, Norm::Rms][k % 2], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

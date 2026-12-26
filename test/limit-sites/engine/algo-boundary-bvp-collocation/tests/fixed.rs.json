@@ -1,0 +1,117 @@
+{
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: a_full_singular_matrix :: compare(\"singular, max\", &mut mk(), &guess, Options { rtol: 0.1, atol: vec![0.01], singular_term, ..Options::bvp4c(2) }, &SINGULAR_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: a_parameter_with_both_weights_and_norms :: compare(\"max, rms\", &mut param(false), &guess, Options { rtol: 0.05, atol: vec![0.02], norm: IntervalNorm::Rms, ..Options::bvp4c(2) }, &PARAM_LOOSE_MAX_RMS); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: boundary_conditions_that_miss_their_tolerance :: assert!(s.max_bc > 1e-16 && s.max_bc < 4e-15); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: boundary_conditions_that_miss_their_tolerance :: assert_eq!(s.max_bc, (s.y()[0] * s.y()[0] - 2.0).abs()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: boundary_conditions_without_a_solution :: assert!(s.max_bc == s.y()[0] * s.y()[0] + 1.0 && s.max_residual() < 1e-14); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: compare :: assert!((s.max_bc - want.max_bc).abs() < 1e-11, \"{name}: {:e} {:e}\", s.max_bc, want.max_bc); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: compare :: assert_eq!(s.max_residual(), s.residuals().iter().copied().fold(0.0, f64::max), \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: compare :: assert_eq!(s.status, if want.converged { Status::Converged } else { Status::IterationLimit }, \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: compare :: close(\"error of y\", &e.y, want.error, 1e-6 * want.error_max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: compare :: let o = Options { max_meshes: 1, ..o }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: compare :: ratio(\"max_relative\", &[e.max_relative], &[want.error_max], 1e-6); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: defaults :: assert_eq!((a.weight, a.norm, a.rtol, &a.atol[..], a.bc_tol, a.max_nodes, a.max_meshes), (Weight::Max, IntervalNorm::L2, 1e-3, &[1e-6][..], None, 333, 100)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: defaults :: assert_eq!((b.weight, b.norm, b.rtol, b.bc_tol, b.max_nodes, b.max_meshes), (Weight::OnePlus, IntervalNorm::Rms, 1e-3, None, 1000, 100)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: difference_quotients_give_the_same_solution :: let s = solve(&mut plain, &guess, &Options { rtol: 1e-9, max_meshes: 1, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: extensions_of_a_solution :: let s = solve(&mut param(false), &guess, &Options { rtol: 1e-9, max_meshes: 1, ..Options::bvp4c(2) }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: mesh_by_mesh :: let s = run(usize::MAX).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: meshes_after_refinement_and_removal :: assert_eq!(s.counters.meshes, max_meshes, \"{name}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: meshes_after_refinement_and_removal :: for (name, x, norm, rtol, remove_nodes, max_meshes, want) in [ #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: meshes_after_refinement_and_removal :: let s = solve(&mut c, &Guess::constant(x.clone(), &[0.0], vec![]).unwrap(), &Options { rtol, norm, remove_nodes, max_meshes, ..Options::solve_bvp() }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: no_size_is_refused :: assert!(Guess::from_fn(vec![0.0, 1.0], usize::MAX / 16, |_, _, _| (), vec![]).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: sizes_of_the_difference_steps :: let o = Options { typical_y: vec![typical_y], typical_p: vec![typical_p], max_meshes: 1, ..Options::solve_bvp() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: texts_of_the_errors :: assert_eq!(text(Error::TooLarge), \"the problem is too large\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ },
+ "engine/algo-boundary-bvp-collocation/tests/fixed.rs :: two_regions_and_complex_pairs :: compare(\"pairs, max\", &mut mk(), &guess, Options { complex_pairs: true, rtol: 1e-9, atol: vec![3e-9], ..Options::bvp4c(2) }, &PAIRS_REGIONS_MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "the user's own options (max_iter, maxfun, tol), greatest values, thresholds in the mathematics, and messages about them; no cap of Sagebrush's"
+ }
+}

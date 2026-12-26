@@ -70,7 +70,7 @@ test("matlab-funfun: the registration guard rejects each way a family can go wro
       "m._lazy_family('_matlab_data', fam0['_matlab_data'] + ('integral3',))",
     ], "[] ['integral3'] 12"],
     ["_matlab_funfun", ["del m._B['integral3']"], "['integral3'] [] 12"],
-    ["_matlab_ode", ["m._lazy_family('_matlab_ode', fam0['_matlab_ode'] + ('ode23s',))"], "[] ['ode23s'] 5"],
+    ["_matlab_ode", ["m._lazy_family('_matlab_ode', fam0['_matlab_ode'] + ('ode23s',))"], "[] ['ode23s'] 9"],
   ];
   for (const [mod, setup, expected] of cases) {
     const r = guard(mod, setup);
