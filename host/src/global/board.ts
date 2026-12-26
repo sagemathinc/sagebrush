@@ -20,9 +20,9 @@ export function withSigned(person: Person, global: Global, now: () => number = D
   const theirs = () => {
     if (global.rev() === seen) return posts;
     seen = global.rev(); posts = new Map();
-    // (of two of theirs with one id, the earlier, on every host)
-    const later1 = (at: number, t: string, was?: PersonPost) => !!was && (was.at - at || (was.thread < t ? -1 : 1)) < 0;
-    for (const t of boardOf(global.all(), now()).values()) for (const [i, p] of t.posts.entries()) if (p.by === "person" && !later1(p.at, t.id, posts.get(p.id))) posts.set(p.id, {
+    // (of two of theirs with one id, the same one on every host)
+    const second = (t: string, was?: PersonPost) => !!was && was.thread < t;
+    for (const t of boardOf(global.all(), now()).values()) for (const [i, p] of t.posts.entries()) if (p.by === "person" && !second(t.id, posts.get(p.id))) posts.set(p.id, {
       id: p.id, thread: t.id, title: shown(t.title), scope: SCOPE, to: [], n: i + 1, at: p.at, device: SIGNED, text: shown(p.text), version: p.version,
       ...(p.until !== undefined ? { until: p.until } : {}), ...(p.changed ? { changed: { at: p.changed, device: SIGNED } } : {}), ...(p.ended ? { ended: { ...p.ended, device: SIGNED } } : {}),
     });

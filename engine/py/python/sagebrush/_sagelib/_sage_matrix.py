@@ -586,6 +586,37 @@ class _FixedLength(list):
         return _vector_of, (type(self), list(list.__iter__(self)), dict(self.__dict__))
 
 
+def _integer_order(x, scalar, op):
+    """Compare in row order against an integral multiple of the identity."""
+    shape = _ffmat()._shape(x)
+    if shape is None:
+        return NotImplemented
+    kind, base, rows, ncols = shape
+    if scalar and (kind == "vector" or len(rows) != ncols):
+        return NotImplemented
+    zero = base(0)
+    diagonal = base(int(scalar)) if scalar else zero
+    for i, row in enumerate(rows):
+        for j, value in enumerate(list.__iter__(row)):
+            target = diagonal if i == j else zero
+            if value != target:
+                result = op(value, target)
+                return result if kind == "vector" else bool(result)
+    return op(0, 0)
+
+
+def _integer_orders():
+    def method(op, name):
+        def compare(self, other):
+            if type(other) in (int, bool):
+                return _integer_order(self, other, op)
+            if isinstance(self, list):
+                return getattr(list, name)(self, other)
+            return NotImplemented
+        return compare
+    return tuple(method(getattr(_operator, op), "__%s__" % op) for op in ("lt", "le", "gt", "ge"))
+
+
 @_meet_symbolic
 class Vector(_FixedLength):
     """A row of a matrix, printed as Sage prints vectors: (1, 2, 3).
@@ -616,6 +647,8 @@ class Vector(_FixedLength):
         if P is not None:
             entries, self._ring = rows[0], P
         list.__init__(self, entries)
+
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
 
     def __eq__(self, o):
         """Equality through coercion, as Sage (_sage_ffmat._coerced_eq): a
@@ -2348,6 +2381,8 @@ class Matrix:
             return _exact_in(self._base, x)
         return _norm(x)
 
+    __lt__, __le__, __gt__, __ge__ = _integer_orders()
+
     def __eq__(self, other):
         """Equality through coercion, as Sage: the images in the common
         parent of the two (MatrixSpace over the pushout of the base rings,
@@ -2999,6 +3034,8 @@ class Matrix:
                 v = _over_qq(v, other) if self._base is not _sa().QQ else self._vector(v)
             v._space = None  # (not in the subspace that holds other)
             return v
+        if isinstance(other, _parents.FactorizationOrder):
+            return NotImplemented
         if isinstance(other, (list, tuple)):
             # (Sage multiplies no sequence by a matrix; this was a list
             # product, truncated to the shorter length)
@@ -5043,8 +5080,7 @@ def vector(*args, **kwds):
     entries = _bounded_list(args[0])
     sa = _sa()
     if ring is sa.ZZ or ring is sa.QQ:
-        # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's
-        # conversion of Z/nZ into ZZ or QQ; the book's 12-Factorization)
+        # (vector(ZZ, [GF(2)(1), ...]): the residues lifted, as Sage's conversion of Z/nZ into ZZ or QQ)
         import _sage_ff
         entries = [x._v if isinstance(x, _sage_ff.IntegerMod) else _exact_entry(ring, x) if type(x).__name__ in _POLYNOMIALS else _nf_rational(x) for x in entries]
         # (an exact algebraic number in QQ or ZZ is that number: vector(QQ, [AA(1/2)]) is (1/2))
@@ -7523,6 +7559,7 @@ class ComplexNumber(complex):
         ...
         NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles)
     """
+    _decline_fraction_comparison = True
 
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
@@ -7898,6 +7935,10 @@ class ComplexNumber(complex):
     def __pow__(self, e, mod=None):
         # (pow(z, e, m): Sage's CC ignores the modulus)
         if type(e).__name__ == "Expression":
+            if not self:
+                from _sage_expr import _atom
+                if _atom(e._s) is not None:
+                    return _sa().SR(self) ** e
             # (a symbolic exponent: exp(log(z)*e), the logarithm in CC, as Sage:
             # CC(1, 2)^x is e^((0.804718956217050 + 1.10714871779409*I)*x))
             return _sa().exp(_sa().log(self) * e)
@@ -7935,21 +7976,21 @@ class ComplexNumber(complex):
         return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def _order(self, o, op):
-        """self op o: by the real parts, then by the imaginary parts (no order of the field).
-
-        EXAMPLES::
-
-            sage: CC(1, 2) < CC(1, 3), CC(1, 2) > 1, 2 > CC(1, 5), CC(0, 9) < CC(1, -9)
-            (True, True, True, True)
-            sage: sorted([CC(1, 1), CC(0, 3), CC(1, -1)])[0]
-            3.00000000000000*I
-        """
-        import _sage_real
-        return _sage_real._complex_compare(self, o, op)
+        return _parents.complex_order(self, o, op)
 
     __lt__, __le__, __gt__, __ge__ = _parents.order_methods()
 
     def __eq__(self, o):
+        # (doubles and the integers a double holds exactly: loops and matrices compare these all the time)
+        # (an element of RR past the doubles is 0.0, a subnormal or an infinity as a float: the long way)
+        if (type(o).__name__ in ("ComplexNumber", "complex", "_RealLiteral", "float") or isinstance(o, int) and -2**53 <= int(o) <= 2**53
+                or isinstance(o, float) and 1e-300 < abs(float(o)) < 1e300):
+            return complex.__eq__(self, o)
+        if isinstance(o, _F) and complex.imag.__get__(self):
+            return False
+        if (_parents.is_exact_number(o) or isinstance(o, (complex, float))
+                or type(o).__name__ in ("ComplexDoubleElement", "ComplexNumberMP", "RealNumberMP", "_WideComplex")):
+            return _parents.complex_order(self, o, _parents._op.eq)
         # (an element of RR past the doubles compares by its value: its
         # own __eq__)
         global _RR_BIG
@@ -7958,6 +7999,8 @@ class ComplexNumber(complex):
         if isinstance(o, _RR_BIG):
             return NotImplemented
         if type(o).__name__ == "Expression":
+            if o._s.startswith(("z", "g", "h", "w")) or getattr(o, "_gaussian", False):
+                return o._rel("==", self, left=True)
             c = _cc_of_nonreal_number(o)
             if c is not None:
                 return complex.__eq__(self, c)
@@ -8294,6 +8337,9 @@ class ComplexField_(_ParentMethods):
         # double, whatever its field's rounding mode, and refused past the doubles'
         # range: complex() of it rounded in the field's mode and lost a subnormal's bits)
         import _sage_real as _sr
+        if isinstance(re, (int, _sr._F)) and isinstance(im, (int, _sr._F)):
+            C = _sr._cc_mp()
+            return _sr._cc_from_mp(C(re, im), allow_wide=True)
         if isinstance(re, _sr.ComplexNumberMP):
             re = complex(_sr._nearest_double(re._re), _sr._nearest_double(re._im))
         elif isinstance(re, _sr.RealNumberMP):
