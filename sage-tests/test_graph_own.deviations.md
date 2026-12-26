@@ -19,7 +19,6 @@ Input
 
 Equality, listing, relabelling
 - `==` of weighted graphs: the label None equals only None. In Sage the answer depends on which graph stands first.
-- 1/2 and 0.5 are the same vertex, as they are the same key of a dictionary.
 - `edges(sort=True)` sorts None before numbers; Sage raises an error for some kinds of numbers.
 - `has_multiple_edges(to_undirected=True)`: one loop is not parallel to itself; Sage says that it is.
 - `relabel` with a permutation group on other points leaves those vertices as they are.

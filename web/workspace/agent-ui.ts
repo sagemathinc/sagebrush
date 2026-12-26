@@ -502,7 +502,7 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
       return;
     }
     if (isSafari()) {
-      dialog("Connect an agent", (box, close) => { const okb = h("button", { className: "primary", textContent: "OK" }); okb.onclick = close; box.append(h("div", { textContent: SAFARI }, " ", learnMore()), h("div", { className: "row" }, okb)); });
+      dialog("Connect an agent", (box, close) => { const okb = h("button", { className: "primary", textContent: "OK" }); okb.onclick = close; box.append(h("div", { textContent: SAFARI }, " ", learnMore()), h("div", { className: "row" }, okb)); }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });
       return;
     }
     if (pairing && pairing.state !== "closed") { showBar(); return; }

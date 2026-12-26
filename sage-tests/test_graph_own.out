@@ -97,8 +97,8 @@
 96 Di loops 'Looped digraph on 2 vertices' V=[0, 1] E=[(0, 1, None)]
 97 False
 98 False
-99 True
-100 True
+99 False
+100 False
 101 False
 102 False
 103 False

@@ -1,5 +1,5 @@
 # Answers that are not Sage 10.10's, on purpose: see test_graph_own.deviations.md.
-# Every answer in the .out file is Sage 10.10's; an error is given by its kind, as the words are our own.
+# An error is given by its kind. (99 and 100 are as in Sage: 1/2 and 0.5 are two keys of a dictionary, and two vertices.)
 def show(r):
     if isinstance(r, (Graph, DiGraph)):
         p = r.get_pos()

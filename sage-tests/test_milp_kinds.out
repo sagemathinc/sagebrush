@@ -1,0 +1,715 @@
+--- every change of kind
+None [] set_real None None : (True, False, False, None, None) => (True, False, False, 0.0, None)
+None [] set_real -3 5 : (True, False, False, -3.0, 5.0) => (True, False, False, 0.0, 5.0)
+None [] set_real 0 1 : (True, False, False, 0.0, 1.0) => (True, False, False, 0.0, 1.0)
+None [] set_real 2 None : (True, False, False, 2.0, None) => (True, False, False, 0.0, None)
+None [] set_integer None None : (True, False, False, None, None) => (False, True, False, None, None)
+None [] set_integer -3 5 : (True, False, False, -3.0, 5.0) => (False, True, False, -3.0, 5.0)
+None [] set_integer 0 1 : (True, False, False, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None [] set_integer 2 None : (True, False, False, 2.0, None) => (False, True, False, 2.0, None)
+None [] set_binary None None : (True, False, False, None, None) => (False, True, True, 0.0, 1.0)
+None [] set_binary -3 5 : (True, False, False, -3.0, 5.0) => (False, True, True, 0.0, 1.0)
+None [] set_binary 0 1 : (True, False, False, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None [] set_binary 2 None : (True, False, False, 2.0, None) => (False, True, True, 0.0, 1.0)
+None ['integer'] set_real None None : (False, True, False, None, None) => (True, False, False, 0.0, None)
+None ['integer'] set_real -3 5 : (False, True, False, -3.0, 5.0) => (True, False, False, 0.0, 5.0)
+None ['integer'] set_real 0 1 : (False, True, True, 0.0, 1.0) => (True, False, False, 0.0, 1.0)
+None ['integer'] set_real 2 None : (False, True, False, 2.0, None) => (True, False, False, 0.0, None)
+None ['integer'] set_integer None None : (False, True, False, None, None) => (False, True, False, None, None)
+None ['integer'] set_integer -3 5 : (False, True, False, -3.0, 5.0) => (False, True, False, -3.0, 5.0)
+None ['integer'] set_integer 0 1 : (False, True, True, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None ['integer'] set_integer 2 None : (False, True, False, 2.0, None) => (False, True, False, 2.0, None)
+None ['integer'] set_binary None None : (False, True, False, None, None) => (False, True, True, 0.0, 1.0)
+None ['integer'] set_binary -3 5 : (False, True, False, -3.0, 5.0) => (False, True, True, 0.0, 1.0)
+None ['integer'] set_binary 0 1 : (False, True, True, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None ['integer'] set_binary 2 None : (False, True, False, 2.0, None) => (False, True, True, 0.0, 1.0)
+None ['binary'] set_real None None : (False, True, False, None, None) => (True, False, False, 0.0, None)
+None ['binary'] set_real -3 5 : (False, True, False, -3.0, 5.0) => (True, False, False, 0.0, 5.0)
+None ['binary'] set_real 0 1 : (False, True, True, 0.0, 1.0) => (True, False, False, 0.0, 1.0)
+None ['binary'] set_real 2 None : (False, True, False, 2.0, None) => (True, False, False, 0.0, None)
+None ['binary'] set_integer None None : (False, True, False, None, None) => (False, True, False, None, None)
+None ['binary'] set_integer -3 5 : (False, True, False, -3.0, 5.0) => (False, True, False, -3.0, 5.0)
+None ['binary'] set_integer 0 1 : (False, True, True, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None ['binary'] set_integer 2 None : (False, True, False, 2.0, None) => (False, True, False, 2.0, None)
+None ['binary'] set_binary None None : (False, True, False, None, None) => (False, True, True, 0.0, 1.0)
+None ['binary'] set_binary -3 5 : (False, True, False, -3.0, 5.0) => (False, True, True, 0.0, 1.0)
+None ['binary'] set_binary 0 1 : (False, True, True, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None ['binary'] set_binary 2 None : (False, True, False, 2.0, None) => (False, True, True, 0.0, 1.0)
+None ['nonnegative'] set_real None None : (True, False, False, None, None) => (True, False, False, 0.0, None)
+None ['nonnegative'] set_real -3 5 : (True, False, False, -3.0, 5.0) => (True, False, False, 0.0, 5.0)
+None ['nonnegative'] set_real 0 1 : (True, False, False, 0.0, 1.0) => (True, False, False, 0.0, 1.0)
+None ['nonnegative'] set_real 2 None : (True, False, False, 2.0, None) => (True, False, False, 0.0, None)
+None ['nonnegative'] set_integer None None : (True, False, False, None, None) => (False, True, False, None, None)
+None ['nonnegative'] set_integer -3 5 : (True, False, False, -3.0, 5.0) => (False, True, False, -3.0, 5.0)
+None ['nonnegative'] set_integer 0 1 : (True, False, False, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None ['nonnegative'] set_integer 2 None : (True, False, False, 2.0, None) => (False, True, False, 2.0, None)
+None ['nonnegative'] set_binary None None : (True, False, False, None, None) => (False, True, True, 0.0, 1.0)
+None ['nonnegative'] set_binary -3 5 : (True, False, False, -3.0, 5.0) => (False, True, True, 0.0, 1.0)
+None ['nonnegative'] set_binary 0 1 : (True, False, False, 0.0, 1.0) => (False, True, True, 0.0, 1.0)
+None ['nonnegative'] set_binary 2 None : (True, False, False, 2.0, None) => (False, True, True, 0.0, 1.0)
+PPL [] set_real None None : (True, False, False, None, None) => (True, False, False, 0, None)
+PPL [] set_real -3 5 : (True, False, False, -3, 5) => (True, False, False, 0, 5)
+PPL [] set_real 0 1 : (True, False, False, 0, 1) => (True, False, False, 0, 1)
+PPL [] set_real 2 None : (True, False, False, 2, None) => (True, False, False, 0, None)
+PPL [] set_integer None None : (True, False, False, None, None) => (False, True, False, None, None)
+PPL [] set_integer -3 5 : (True, False, False, -3, 5) => (False, True, False, -3, 5)
+PPL [] set_integer 0 1 : (True, False, False, 0, 1) => (False, False, True, 0, 1)
+PPL [] set_integer 2 None : (True, False, False, 2, None) => (False, True, False, 2, None)
+PPL [] set_binary None None : (True, False, False, None, None) => (False, False, True, 0, 1)
+PPL [] set_binary -3 5 : (True, False, False, -3, 5) => (False, False, True, 0, 1)
+PPL [] set_binary 0 1 : (True, False, False, 0, 1) => (False, False, True, 0, 1)
+PPL [] set_binary 2 None : (True, False, False, 2, None) => (False, False, True, 0, 1)
+PPL ['integer'] set_real None None : (False, True, False, None, None) => (True, False, False, 0, None)
+PPL ['integer'] set_real -3 5 : (False, True, False, -3, 5) => (True, False, False, 0, 5)
+PPL ['integer'] set_real 0 1 : (False, False, True, 0, 1) => (True, False, False, 0, 1)
+PPL ['integer'] set_real 2 None : (False, True, False, 2, None) => (True, False, False, 0, None)
+PPL ['integer'] set_integer None None : (False, True, False, None, None) => (False, True, False, None, None)
+PPL ['integer'] set_integer -3 5 : (False, True, False, -3, 5) => (False, True, False, -3, 5)
+PPL ['integer'] set_integer 0 1 : (False, False, True, 0, 1) => (False, False, True, 0, 1)
+PPL ['integer'] set_integer 2 None : (False, True, False, 2, None) => (False, True, False, 2, None)
+PPL ['integer'] set_binary None None : (False, True, False, None, None) => (False, False, True, 0, 1)
+PPL ['integer'] set_binary -3 5 : (False, True, False, -3, 5) => (False, False, True, 0, 1)
+PPL ['integer'] set_binary 0 1 : (False, False, True, 0, 1) => (False, False, True, 0, 1)
+PPL ['integer'] set_binary 2 None : (False, True, False, 2, None) => (False, False, True, 0, 1)
+PPL ['binary'] set_real None None : (False, True, False, None, None) => (True, False, False, 0, None)
+PPL ['binary'] set_real -3 5 : (False, True, False, -3, 5) => (True, False, False, 0, 5)
+PPL ['binary'] set_real 0 1 : (False, False, True, 0, 1) => (True, False, False, 0, 1)
+PPL ['binary'] set_real 2 None : (False, True, False, 2, None) => (True, False, False, 0, None)
+PPL ['binary'] set_integer None None : (False, True, False, None, None) => (False, True, False, None, None)
+PPL ['binary'] set_integer -3 5 : (False, True, False, -3, 5) => (False, True, False, -3, 5)
+PPL ['binary'] set_integer 0 1 : (False, False, True, 0, 1) => (False, False, True, 0, 1)
+PPL ['binary'] set_integer 2 None : (False, True, False, 2, None) => (False, True, False, 2, None)
+PPL ['binary'] set_binary None None : (False, True, False, None, None) => (False, False, True, 0, 1)
+PPL ['binary'] set_binary -3 5 : (False, True, False, -3, 5) => (False, False, True, 0, 1)
+PPL ['binary'] set_binary 0 1 : (False, False, True, 0, 1) => (False, False, True, 0, 1)
+PPL ['binary'] set_binary 2 None : (False, True, False, 2, None) => (False, False, True, 0, 1)
+PPL ['nonnegative'] set_real None None : (True, False, False, None, None) => (True, False, False, 0, None)
+PPL ['nonnegative'] set_real -3 5 : (True, False, False, -3, 5) => (True, False, False, 0, 5)
+PPL ['nonnegative'] set_real 0 1 : (True, False, False, 0, 1) => (True, False, False, 0, 1)
+PPL ['nonnegative'] set_real 2 None : (True, False, False, 2, None) => (True, False, False, 0, None)
+PPL ['nonnegative'] set_integer None None : (True, False, False, None, None) => (False, True, False, None, None)
+PPL ['nonnegative'] set_integer -3 5 : (True, False, False, -3, 5) => (False, True, False, -3, 5)
+PPL ['nonnegative'] set_integer 0 1 : (True, False, False, 0, 1) => (False, False, True, 0, 1)
+PPL ['nonnegative'] set_integer 2 None : (True, False, False, 2, None) => (False, True, False, 2, None)
+PPL ['nonnegative'] set_binary None None : (True, False, False, None, None) => (False, False, True, 0, 1)
+PPL ['nonnegative'] set_binary -3 5 : (True, False, False, -3, 5) => (False, False, True, 0, 1)
+PPL ['nonnegative'] set_binary 0 1 : (True, False, False, 0, 1) => (False, False, True, 0, 1)
+PPL ['nonnegative'] set_binary 2 None : (True, False, False, 2, None) => (False, False, True, 0, 1)
+--- a family, and its later variables
+set_real [(True, False, False), (True, False, False), (True, False, False)]
+set_integer [(False, True, False), (False, True, False), (False, True, False)]
+set_binary [(False, True, True), (False, True, True), (False, True, True)]
+--- bounds
+min 2 -> 2.0
+max 2 -> 2.0
+min 5/2 -> 2.5
+max 5/2 -> 2.5
+min 2.50000000000000 -> 2.5
+max 2.50000000000000 -> 2.5
+min None -> None
+max None -> None
+min -Infinity -> None
+max -Infinity -> MIPSolverException
+min +Infinity -> MIPSolverException
+max +Infinity -> None
+min 1.00000000000000e20 -> MIPSolverException
+max 1.00000000000000e20 -> None
+min -1.00000000000000e20 -> None
+max -1.00000000000000e20 -> MIPSolverException
+min 10000000000000000000 -> 1e+19
+max 10000000000000000000 -> 1e+19
+min 1000000000000000000000 -> MIPSolverException
+max 1000000000000000000000 -> None
+min True -> 1.0
+max True -> 1.0
+min 2 -> 2.0
+max 2 -> 2.0
+min 0.250000000000000 -> 0.25
+max 0.250000000000000 -> 0.25
+--- the solution after a change
+3.1666666666666665
+3.0
+3.0
+3.1666666666666665
+2.666667 1.0
+no variable -> ValueError
+is_binary of a family -> KeyError
+--- names
+import sage.logic.propcalc as propcalc -> ok
+from sage.logic.propcalc import QQ -> ImportError
+from sage.logic.propcalc import solve -> ImportError
+from sage.sat.boolean_polynomials import solve -> ok
+from sage.sat.boolean_polynomials import learn -> ok
+from sage.sat.boolean_polynomials import QQ -> ImportError
+from sage.sat.boolean_polynomials import var -> ImportError
+from sage.sat import solve -> ImportError
+import sage.sat.boolean_polynomials -> ok
+from sage.sat.solvers import solve -> ImportError
+False
+2
+--- quotients
+q 2 o+e -> (abar + 2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 2 e+o -> (abar + 2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 2 o*e -> (2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 2 e*o -> (2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 2 o-e -> (-abar + 2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q int o+e -> (abar + 3, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q int e+o -> (abar + 3, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q int o*e -> (3*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q int e*o -> (3*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q int o-e -> (-abar + 3, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 1/2 o+e -> (abar + 1/2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 1/2 e+o -> (abar + 1/2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 1/2 o*e -> (1/2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 1/2 e*o -> (1/2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q 1/2 o-e -> (-abar + 1/2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q GF(5)(3) o+e -> TypeError
+q GF(5)(3) e+o -> TypeError
+q GF(5)(3) o*e -> TypeError
+q GF(5)(3) e*o -> TypeError
+q GF(5)(3) o-e -> TypeError
+q GF(7)(3) o+e -> TypeError
+q GF(7)(3) e+o -> TypeError
+q GF(7)(3) o*e -> TypeError
+q GF(7)(3) e*o -> TypeError
+q GF(7)(3) o-e -> TypeError
+q GF(25) o+e -> TypeError
+q GF(25) e+o -> TypeError
+q GF(25) o*e -> TypeError
+q GF(25) e*o -> TypeError
+q GF(25) o-e -> TypeError
+q i o+e -> (abar + i, Quotient of Multivariate Polynomial Ring in a, b over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (a^2 + b^2))
+q i e+o -> (abar + i, Quotient of Multivariate Polynomial Ring in a, b over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (a^2 + b^2))
+q i o*e -> (i*abar, Quotient of Multivariate Polynomial Ring in a, b over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (a^2 + b^2))
+q i e*o -> (i*abar, Quotient of Multivariate Polynomial Ring in a, b over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (a^2 + b^2))
+q i o-e -> (-abar + i, Quotient of Multivariate Polynomial Ring in a, b over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (a^2 + b^2))
+q RR o+e -> TypeError
+q RR e+o -> TypeError
+q RR o*e -> TypeError
+q RR e*o -> TypeError
+q RR o-e -> TypeError
+q AA o+e -> TypeError
+q AA e+o -> TypeError
+q AA o*e -> TypeError
+q AA e*o -> TypeError
+q AA o-e -> TypeError
+q float o+e -> TypeError
+q float e+o -> TypeError
+q float o*e -> TypeError
+q float e*o -> TypeError
+q float o-e -> TypeError
+q a o+e -> (2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a e+o -> (2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a o*e -> (-bbar^2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a e*o -> (-bbar^2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a o-e -> (0, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a^2 o+e -> (-bbar^2 + abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a^2 e+o -> (-bbar^2 + abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a^2 o*e -> (-abar*bbar^2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a^2 e*o -> (-abar*bbar^2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q a^2 o-e -> (-bbar^2 - abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q s o+e -> TypeError
+q s e+o -> TypeError
+q s o*e -> TypeError
+q s e*o -> TypeError
+q s o-e -> TypeError
+q c o+e -> TypeError
+q c e+o -> TypeError
+q c o*e -> TypeError
+q c e*o -> TypeError
+q c o-e -> TypeError
+q J(b) o+e -> (abar + bbar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a*b))
+q J(b) e+o -> (abar + bbar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a*b))
+q J(b) o*e -> (0, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a*b))
+q J(b) e*o -> (0, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a*b))
+q J(b) o-e -> (-abar + bbar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a*b))
+q I2(a) o+e -> (2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a - 1))
+q I2(a) e+o -> (2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a - 1))
+q I2(a) o*e -> (1, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a - 1))
+q I2(a) e*o -> (1, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a - 1))
+q I2(a) o-e -> (0, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2, a - 1))
+q q o+e -> (2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q q e+o -> (2*abar, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q q o*e -> (-bbar^2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q q e*o -> (-bbar^2, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q q o-e -> (0, Quotient of Multivariate Polynomial Ring in a, b over Rational Field by the ideal (a^2 + b^2))
+q str o+e -> TypeError
+q str e+o -> TypeError
+q str o*e -> TypeError
+q str e*o -> TypeError
+q str o-e -> TypeError
+q None o+e -> TypeError
+q None e+o -> TypeError
+q None o*e -> TypeError
+q None e*o -> TypeError
+q None o-e -> TypeError
+z 2 o+e -> (sbar + 2, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z 2 e+o -> (sbar + 2, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z 2 o*e -> (2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z 2 e*o -> (2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z 2 o-e -> (-sbar + 2, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z int o+e -> (sbar + 3, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z int e+o -> (sbar + 3, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z int o*e -> (3*sbar, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z int e*o -> (3*sbar, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z int o-e -> (-sbar + 3, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z 1/2 o+e -> (sbar + 1/2, Quotient of Multivariate Polynomial Ring in s, u over Rational Field by the ideal (s^2 - 2))
+z 1/2 e+o -> (sbar + 1/2, Quotient of Multivariate Polynomial Ring in s, u over Rational Field by the ideal (s^2 - 2))
+z 1/2 o*e -> (1/2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Rational Field by the ideal (s^2 - 2))
+z 1/2 e*o -> (1/2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Rational Field by the ideal (s^2 - 2))
+z 1/2 o-e -> (-sbar + 1/2, Quotient of Multivariate Polynomial Ring in s, u over Rational Field by the ideal (s^2 - 2))
+z GF(5)(3) o+e -> (sbar - 2, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 5 by the ideal (s^2 - 2))
+z GF(5)(3) e+o -> (sbar - 2, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 5 by the ideal (s^2 - 2))
+z GF(5)(3) o*e -> (-2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 5 by the ideal (s^2 - 2))
+z GF(5)(3) e*o -> (-2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 5 by the ideal (s^2 - 2))
+z GF(5)(3) o-e -> (-sbar - 2, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 5 by the ideal (s^2 - 2))
+z GF(7)(3) o+e -> (sbar + 3, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 7 by the ideal (s^2 - 2))
+z GF(7)(3) e+o -> (sbar + 3, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 7 by the ideal (s^2 - 2))
+z GF(7)(3) o*e -> (3*sbar, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 7 by the ideal (s^2 - 2))
+z GF(7)(3) e*o -> (3*sbar, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 7 by the ideal (s^2 - 2))
+z GF(7)(3) o-e -> (-sbar + 3, Quotient of Multivariate Polynomial Ring in s, u over Finite Field of size 7 by the ideal (s^2 - 2))
+z GF(25) o+e -> (sbar + z2, Quotient of Multivariate Polynomial Ring in s, u over Finite Field in z2 of size 5^2 by the ideal (s^2 - 2))
+z GF(25) e+o -> (sbar + z2, Quotient of Multivariate Polynomial Ring in s, u over Finite Field in z2 of size 5^2 by the ideal (s^2 - 2))
+z GF(25) o*e -> (z2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Finite Field in z2 of size 5^2 by the ideal (s^2 - 2))
+z GF(25) e*o -> (z2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Finite Field in z2 of size 5^2 by the ideal (s^2 - 2))
+z GF(25) o-e -> (-sbar + z2, Quotient of Multivariate Polynomial Ring in s, u over Finite Field in z2 of size 5^2 by the ideal (s^2 - 2))
+z i o+e -> (sbar + i, Quotient of Multivariate Polynomial Ring in s, u over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (s^2 - 2))
+z i e+o -> (sbar + i, Quotient of Multivariate Polynomial Ring in s, u over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (s^2 - 2))
+z i o*e -> (i*sbar, Quotient of Multivariate Polynomial Ring in s, u over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (s^2 - 2))
+z i e*o -> (i*sbar, Quotient of Multivariate Polynomial Ring in s, u over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (s^2 - 2))
+z i o-e -> (-sbar + i, Quotient of Multivariate Polynomial Ring in s, u over Number Field in i with defining polynomial x^2 + 1 with i = 1*I by the ideal (s^2 - 2))
+z RR o+e -> TypeError
+z RR e+o -> TypeError
+z RR o*e -> TypeError
+z RR e*o -> TypeError
+z RR o-e -> TypeError
+z AA o+e -> TypeError
+z AA e+o -> TypeError
+z AA o*e -> TypeError
+z AA e*o -> TypeError
+z AA o-e -> TypeError
+z float o+e -> TypeError
+z float e+o -> TypeError
+z float o*e -> TypeError
+z float e*o -> TypeError
+z float o-e -> TypeError
+z a o+e -> TypeError
+z a e+o -> TypeError
+z a o*e -> TypeError
+z a e*o -> TypeError
+z a o-e -> TypeError
+z a^2 o+e -> TypeError
+z a^2 e+o -> TypeError
+z a^2 o*e -> TypeError
+z a^2 e*o -> TypeError
+z a^2 o-e -> TypeError
+z s o+e -> (2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z s e+o -> (2*sbar, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z s o*e -> (2, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z s e*o -> (2, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z s o-e -> (0, Quotient of Multivariate Polynomial Ring in s, u over Integer Ring by the ideal (s^2 - 2))
+z c o+e -> TypeError
+z c e+o -> TypeError
+z c o*e -> TypeError
+z c e*o -> TypeError
+z c o-e -> TypeError
+z J(b) o+e -> TypeError
+z J(b) e+o -> TypeError
+z J(b) o*e -> TypeError
+z J(b) e*o -> TypeError
+z J(b) o-e -> TypeError
+z I2(a) o+e -> TypeError
+z I2(a) e+o -> TypeError
+z I2(a) o*e -> TypeError
+z I2(a) e*o -> TypeError
+z I2(a) o-e -> TypeError
+z q o+e -> TypeError
+z q e+o -> TypeError
+z q o*e -> TypeError
+z q e*o -> TypeError
+z q o-e -> TypeError
+z str o+e -> TypeError
+z str e+o -> TypeError
+z str o*e -> TypeError
+z str e*o -> TypeError
+z str o-e -> TypeError
+z None o+e -> TypeError
+z None e+o -> TypeError
+z None o*e -> TypeError
+z None e*o -> TypeError
+z None o-e -> TypeError
+g 2 o+e -> (cbar + 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g 2 e+o -> (cbar + 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g 2 o*e -> (2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g 2 e*o -> (2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g 2 o-e -> (-cbar + 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g int o+e -> (cbar - 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g int e+o -> (cbar - 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g int o*e -> (-2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g int e*o -> (-2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g int o-e -> (-cbar - 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g 1/2 o+e -> TypeError
+g 1/2 e+o -> TypeError
+g 1/2 o*e -> TypeError
+g 1/2 e*o -> TypeError
+g 1/2 o-e -> TypeError
+g GF(5)(3) o+e -> (cbar - 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g GF(5)(3) e+o -> (cbar - 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g GF(5)(3) o*e -> (-2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g GF(5)(3) e*o -> (-2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g GF(5)(3) o-e -> (-cbar - 2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g GF(7)(3) o+e -> TypeError
+g GF(7)(3) e+o -> TypeError
+g GF(7)(3) o*e -> TypeError
+g GF(7)(3) e*o -> TypeError
+g GF(7)(3) o-e -> TypeError
+g GF(25) o+e -> (cbar + z2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field in z2 of size 5^2 by the ideal (c^2, c*d))
+g GF(25) e+o -> (cbar + z2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field in z2 of size 5^2 by the ideal (c^2, c*d))
+g GF(25) o*e -> (z2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field in z2 of size 5^2 by the ideal (c^2, c*d))
+g GF(25) e*o -> (z2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field in z2 of size 5^2 by the ideal (c^2, c*d))
+g GF(25) o-e -> (-cbar + z2, Quotient of Multivariate Polynomial Ring in c, d over Finite Field in z2 of size 5^2 by the ideal (c^2, c*d))
+g i o+e -> TypeError
+g i e+o -> TypeError
+g i o*e -> TypeError
+g i e*o -> TypeError
+g i o-e -> TypeError
+g RR o+e -> TypeError
+g RR e+o -> TypeError
+g RR o*e -> TypeError
+g RR e*o -> TypeError
+g RR o-e -> TypeError
+g AA o+e -> TypeError
+g AA e+o -> TypeError
+g AA o*e -> TypeError
+g AA e*o -> TypeError
+g AA o-e -> TypeError
+g float o+e -> TypeError
+g float e+o -> TypeError
+g float o*e -> TypeError
+g float e*o -> TypeError
+g float o-e -> TypeError
+g a o+e -> TypeError
+g a e+o -> TypeError
+g a o*e -> TypeError
+g a e*o -> TypeError
+g a o-e -> TypeError
+g a^2 o+e -> TypeError
+g a^2 e+o -> TypeError
+g a^2 o*e -> TypeError
+g a^2 e*o -> TypeError
+g a^2 o-e -> TypeError
+g s o+e -> TypeError
+g s e+o -> TypeError
+g s o*e -> TypeError
+g s e*o -> TypeError
+g s o-e -> TypeError
+g c o+e -> (2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g c e+o -> (2*cbar, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g c o*e -> (0, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g c e*o -> (0, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g c o-e -> (0, Quotient of Multivariate Polynomial Ring in c, d over Finite Field of size 5 by the ideal (c^2, c*d))
+g J(b) o+e -> TypeError
+g J(b) e+o -> TypeError
+g J(b) o*e -> TypeError
+g J(b) e*o -> TypeError
+g J(b) o-e -> TypeError
+g I2(a) o+e -> TypeError
+g I2(a) e+o -> TypeError
+g I2(a) o*e -> TypeError
+g I2(a) e*o -> TypeError
+g I2(a) o-e -> TypeError
+g q o+e -> TypeError
+g q e+o -> TypeError
+g q o*e -> TypeError
+g q e*o -> TypeError
+g q o-e -> TypeError
+g str o+e -> TypeError
+g str e+o -> TypeError
+g str o*e -> TypeError
+g str e*o -> TypeError
+g str o-e -> TypeError
+g None o+e -> TypeError
+g None e+o -> TypeError
+g None o*e -> TypeError
+g None e*o -> TypeError
+g None o-e -> TypeError
+--- fractions
+2 o+f -> ((a + 2*b)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+2 f+o -> ((a + 2*b)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+2 o*f -> (2*a/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+2 o+a -> (a + 2, Multivariate Polynomial Ring in a, b over Rational Field)
+2 o*b -> (2*b, Multivariate Polynomial Ring in a, b over Rational Field)
+1/2 o+f -> ((a + 1/2*b)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+1/2 f+o -> ((a + 1/2*b)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+1/2 o*f -> (1/2*a/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+1/2 o+a -> (a + 1/2, Multivariate Polynomial Ring in a, b over Rational Field)
+1/2 o*b -> (1/2*b, Multivariate Polynomial Ring in a, b over Rational Field)
+int o+f -> ((a + 3*b)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+int f+o -> ((a + 3*b)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+int o*f -> (3*a/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+int o+a -> (a + 3, Multivariate Polynomial Ring in a, b over Rational Field)
+int o*b -> (3*b, Multivariate Polynomial Ring in a, b over Rational Field)
+a o+f -> ((a*b + a)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+a f+o -> ((a*b + a)/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+a o*f -> (a^2/b, Fraction Field of Multivariate Polynomial Ring in a, b over Rational Field)
+a o+a -> (2*a, Multivariate Polynomial Ring in a, b over Rational Field)
+a o*b -> (a*b, Multivariate Polynomial Ring in a, b over Rational Field)
+GF(5)(3) o+f -> TypeError
+GF(5)(3) f+o -> TypeError
+GF(5)(3) o*f -> TypeError
+GF(5)(3) o+a -> TypeError
+GF(5)(3) o*b -> (-2*b, Multivariate Polynomial Ring in a, b over Finite Field of size 5)
+str o+f -> TypeError
+str f+o -> TypeError
+str o*f -> TypeError
+str o+a -> TypeError
+str o*b -> TypeError
+None set_binary True False False True True 0.0 1.0
+False
+None set_integer True False False True False None None
+False
+None set_real False True True False False None None
+True
+['KeyError', 'KeyError', 'KeyError', 'KeyError', 'KeyError']
+1.0 True True
+Maximization:
+  x_1
+Constraints:
+Variables:
+  x_0 is an integer variable (min=0.0, max=1.0)
+  x_1 is an integer variable (min=0.0, max=1.0)
+  x_2 is an integer variable (min=0.0, max=1.0)
+  x_3 is an integer variable (min=-oo, max=1.0)
+GLPK set_binary True False False False True 0.0 1.0
+False
+GLPK set_integer True False False True False None None
+False
+GLPK set_real False True True False False None None
+True
+['KeyError', 'KeyError', 'KeyError', 'KeyError', 'KeyError']
+1.0 True False
+Maximization:
+  x_1
+Constraints:
+Variables:
+  x_0 is a boolean variable (min=0.0, max=1.0)
+  x_1 is a boolean variable (min=0.0, max=1.0)
+  x_2 is a boolean variable (min=0.0, max=1.0)
+  x_3 is an integer variable (min=-oo, max=1.0)
+PPL set_binary True False False False True 0 1
+False
+PPL set_integer True False False True False None None
+False
+PPL set_real False True True False False None None
+True
+['KeyError', 'KeyError', 'KeyError', 'KeyError', 'KeyError']
+100000000000000000001/100000000000000000000 False True
+Maximization:
+  x_1
+Constraints:
+Variables:
+  x_0 is an integer variable (min=0, max=100000000000000000001/100000000000000000000)
+  x_1 is a boolean variable (min=0, max=1)
+  x_2 is a boolean variable (min=0, max=1)
+  x_3 is an integer variable (min=-oo, max=1)
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] 7.0
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'] 7.0
+sage.sat ['all']
+sage.logic ['all', 'propcalc', 'logicparser']
+sage.sat.solvers.dimacs tmp_filename sys - -
+sage.logic.propcalc logicparser boolformula - -
+sage.sat.boolean_polynomials solve learn - -
+['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError']
+abar + I abar + I I*abar I*abar
+None 1/3 0.3333333333333333 1.0 0.333333 1.0
+0.3333333333333333 1.333333 1.0
+None 2/3 0.6666666666666666 3.0 0.666667 1.0
+0.6666666666666666 1.666667 1.0
+None 1/7 0.14285714285714285 0.0 0.0 0.0
+0.14285714285714285 1.142857 1.0
+None 3/10 0.3 0.8 0.3 1.0
+0.3 1.3 1.0
+None 10/3 3.3333333333333335 19.0 3.333333 1.0
+3.3333333333333335 4.333333 1.0
+None 22/7 3.142857142857143 17.857143 3.142857 1.0
+3.142857142857143 4.142857 1.0
+None 1/49 0.02040816326530612 0.0 0.0 0.0
+0.02040816326530612 1.020408 1.0
+None 3000001/3 1000000.3333333334 6000001.0 1000000.333333 1.0
+1000000.3333333334 1000001.333333 1.0
+GLPK 1/3 0.3333333333333333 1.0 0.333333 1.0
+0.3333333333333333 1.333333 1.0
+GLPK 2/3 0.6666666666666666 3.0 0.666667 1.0
+0.6666666666666666 1.666667 1.0
+GLPK 1/7 0.14285714285714285 0.0 0.0 0.0
+0.14285714285714285 1.142857 1.0
+GLPK 3/10 0.3 0.8 0.3 1.0
+0.3 1.3 1.0
+GLPK 10/3 3.3333333333333335 19.0 3.333333 1.0
+3.3333333333333335 4.333333 1.0
+GLPK 22/7 3.142857142857143 17.857143 3.142857 1.0
+3.142857142857143 4.142857 1.0
+GLPK 1/49 0.02040816326530612 0.0 0.0 0.0
+0.02040816326530612 1.020408 1.0
+GLPK 3000001/3 1000000.3333333334 6000001.0 1000000.333333 1.0
+1000000.3333333334 1000001.333333 1.0
+PPL 1/3 1/3 1.0 0.333333 1.0
+1/3 1.333333 1.0
+PPL 2/3 2/3 3.0 0.666667 1.0
+2/3 1.666667 1.0
+PPL 1/7 1/7 0.0 0.0 0.0
+1/7 1.142857 1.0
+PPL 3/10 3/10 0.8 0.3 1.0
+3/10 1.3 1.0
+PPL 10/3 10/3 19.0 3.333333 1.0
+10/3 4.333333 1.0
+PPL 22/7 22/7 17.857143 3.142857 1.0
+22/7 4.142857 1.0
+PPL 1/49 1/49 0.0 0.0 0.0
+1/49 1.020408 1.0
+PPL 3000001/3 3000001/3 6000001.0 1000000.333333 1.0
+3000001/3 1000001.333333 1.0
+None 1/3 [-10.0, 0.3333333333333333, False, 0.0, 0.0, 0.3333333333333333, 10.0, False, 1.0, 1.0] [0.0, 0.3333333333333333, False, 0.0, 0.0, 0.3333333333333333, 1.0, False, 1.0, 1.0]
+None 4/3 [-10.0, 1.3333333333333333, False, 1.0, 1.0, 1.3333333333333333, 10.0, False, 2.0, 2.0] [0.0, 1.3333333333333333, False, 1.0, 1.0, 1.3333333333333333, 1.0, False, 'MIPSolverException', 'MIPSolverException']
+None 5/2 [-10.0, 2.5, False, 2.0, 2.0, 2.5, 10.0, False, 3.0, 3.0] [0.0, 2.5, False, 2.0, 2.0, 2.5, 1.0, False, 'MIPSolverException', 'MIPSolverException']
+None 3 [-10.0, 3.0, False, 3.0, 3.0, 3.0, 10.0, False, 3.0, 3.0] [0.0, 3.0, False, 3.0, 3.0, 3.0, 1.0, False, 'MIPSolverException', 'MIPSolverException']
+None -1/3 [-10.0, -0.3333333333333333, False, -1.0, -1.0, -0.3333333333333333, 10.0, False, 0.0, 0.0] [0.0, -0.3333333333333333, False, 'MIPSolverException', 'MIPSolverException', -0.3333333333333333, 1.0, False, 0.0, 0.0]
+None -7/3 [-10.0, -2.3333333333333335, False, -3.0, -3.0, -2.3333333333333335, 10.0, False, -2.0, -2.0] [0.0, -2.3333333333333335, False, 'MIPSolverException', 'MIPSolverException', -2.3333333333333335, 1.0, False, -2.0, -2.0]
+PPL 1/3 [-10, 1/3, False, 0, 0, 1/3, 10, False, 1, 1] [0, 1/3, False, 0, 0, 1/3, 1, False, 1, 1]
+PPL 4/3 [-10, 4/3, False, 1, 1, 4/3, 10, False, 2, 2] [0, 4/3, False, 1, 1, 4/3, 1, False, 'MIPSolverException', 'MIPSolverException']
+PPL 5/2 [-10, 5/2, False, 2, 2, 5/2, 10, False, 3, 3] [0, 5/2, False, 2, 2, 5/2, 1, False, 'MIPSolverException', 'MIPSolverException']
+PPL 3 [-10, 3, False, 3, 3, 3, 10, False, 3, 3] [0, 3, False, 3, 3, 3, 1, False, 'MIPSolverException', 'MIPSolverException']
+PPL -1/3 [-10, -1/3, False, -1, -1, -1/3, 10, False, 0, 0] [0, -1/3, False, 'MIPSolverException', 'MIPSolverException', -1/3, 1, False, 0, 0]
+PPL -7/3 [-10, -7/3, False, -3, -3, -7/3, 10, False, -2, -2] [0, -7/3, False, 'MIPSolverException', 'MIPSolverException', -7/3, 1, False, -2, -2]
+I | abar | False | False | True | True | abar + I | abar + I | -abar + I | abar + (-I) | I*abar | I*abar
+I | -1 | False | False | True | True | (I - 1) | (I - 1) | (I + 1) | (-I - 1) | (-I) | (-I)
+I | 2 | False | False | True | True | (I + 2) | (I + 2) | (I - 2) | (-I + 2) | (2*I) | (2*I)
+I | 1 | False | False | True | True | (I + 1) | (I + 1) | (I - 1) | (-I + 1) | I | I
+-1 | abar | False | False | True | True | abar - 1 | abar - 1 | -abar - 1 | abar + 1 | -abar | -abar
+-1 | -1 | True | True | False | False | -2 | -2 | 0 | 0 | 1 | 1
+-1 | 2 | False | False | True | True | 1 | 1 | -3 | 3 | -2 | -2
+-1 | 1 | False | False | True | True | 0 | 0 | -2 | 2 | -1 | -1
+-I | abar | False | False | True | True | abar + (-I) | abar + (-I) | -abar + (-I) | abar + I | (-I)*abar | (-I)*abar
+-I | -1 | False | False | True | True | (-I - 1) | (-I - 1) | (-I + 1) | (I - 1) | I | I
+-I | 2 | False | False | True | True | (-I + 2) | (-I + 2) | (-I - 2) | (I + 2) | (-2*I) | (-2*I)
+-I | 1 | False | False | True | True | (-I + 1) | (-I + 1) | (-I - 1) | (I + 1) | (-I) | (-I)
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | -1 | False | False | True | True | 0 | 0 | 2 | -2 | -1 | -1
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
+I + 1 | abar | False | False | True | True | abar + (I + 1) | abar + (I + 1) | -abar + (I + 1) | abar + (-I - 1) | (I + 1)*abar | (I + 1)*abar
+I + 1 | -1 | False | False | True | True | I | I | (I + 2) | (-I - 2) | (-I - 1) | (-I - 1)
+I + 1 | 2 | False | False | True | True | (I + 3) | (I + 3) | (I - 1) | (-I + 1) | (2*I + 2) | (2*I + 2)
+I + 1 | 1 | False | False | True | True | (I + 2) | (I + 2) | I | (-I) | (I + 1) | (I + 1)
+0 | abar | False | False | True | True | abar | abar | -abar | abar | 0 | 0
+0 | -1 | False | False | True | True | -1 | -1 | 1 | -1 | 0 | 0
+0 | 2 | False | False | True | True | 2 | 2 | -2 | 2 | 0 | 0
+0 | 1 | False | False | True | True | 1 | 1 | -1 | 1 | 0 | 0
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | -1 | False | False | True | True | 0 | 0 | 2 | -2 | -1 | -1
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
+2 | abar | False | False | True | True | abar + 2 | abar + 2 | -abar + 2 | abar - 2 | 2*abar | 2*abar
+2 | -1 | False | False | True | True | 1 | 1 | 3 | -3 | -2 | -2
+2 | 2 | True | True | False | False | 4 | 4 | 0 | 0 | 4 | 4
+2 | 1 | False | False | True | True | 3 | 3 | 1 | -1 | 2 | 2
+-1/2 | abar | False | False | True | True | abar - 1/2 | abar - 1/2 | -abar - 1/2 | abar + 1/2 | -1/2*abar | -1/2*abar
+-1/2 | -1 | False | False | True | True | -3/2 | -3/2 | 1/2 | -1/2 | 1/2 | 1/2
+-1/2 | 2 | False | False | True | True | 3/2 | 3/2 | -5/2 | 5/2 | -1 | -1
+-1/2 | 1 | False | False | True | True | 1/2 | 1/2 | -3/2 | 3/2 | -1/2 | -1/2
+2 | abar | False | False | True | True | abar + 2 | abar + 2 | -abar + 2 | abar - 2 | 2*abar | 2*abar
+2 | -1 | False | False | True | True | 1 | 1 | 3 | -3 | -2 | -2
+2 | 2 | True | True | False | False | 4 | 4 | 0 | 0 | 4 | 4
+2 | 1 | False | False | True | True | 3 | 3 | 1 | -1 | 2 | 2
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | -1 | False | False | True | True | 0 | 0 | 2 | -2 | -1 | -1
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
+I | abar | False | False | True | True | abar + I | abar + I | -abar + I | abar + (-I) | I*abar | I*abar
+I | bbar | False | False | True | True | bbar + I | bbar + I | -bbar + I | bbar + (-I) | I*bbar | I*bbar
+I | 2 | False | False | True | True | (I + 2) | (I + 2) | (I - 2) | (-I + 2) | (2*I) | (2*I)
+I | 1 | False | False | True | True | (I + 1) | (I + 1) | (I - 1) | (-I + 1) | I | I
+-1 | abar | False | False | True | True | abar - 1 | abar - 1 | -abar - 1 | abar + 1 | -abar | -abar
+-1 | bbar | False | False | True | True | bbar - 1 | bbar - 1 | -bbar - 1 | bbar + 1 | -bbar | -bbar
+-1 | 2 | False | False | True | True | 1 | 1 | -3 | 3 | -2 | -2
+-1 | 1 | False | False | True | True | 0 | 0 | -2 | 2 | -1 | -1
+-I | abar | False | False | True | True | abar + (-I) | abar + (-I) | -abar + (-I) | abar + I | (-I)*abar | (-I)*abar
+-I | bbar | False | False | True | True | bbar + (-I) | bbar + (-I) | -bbar + (-I) | bbar + I | (-I)*bbar | (-I)*bbar
+-I | 2 | False | False | True | True | (-I + 2) | (-I + 2) | (-I - 2) | (I + 2) | (-2*I) | (-2*I)
+-I | 1 | False | False | True | True | (-I + 1) | (-I + 1) | (-I - 1) | (I + 1) | (-I) | (-I)
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | bbar | False | False | True | True | bbar + 1 | bbar + 1 | -bbar + 1 | bbar - 1 | bbar | bbar
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
+I + 1 | abar | False | False | True | True | abar + (I + 1) | abar + (I + 1) | -abar + (I + 1) | abar + (-I - 1) | (I + 1)*abar | (I + 1)*abar
+I + 1 | bbar | False | False | True | True | bbar + (I + 1) | bbar + (I + 1) | -bbar + (I + 1) | bbar + (-I - 1) | (I + 1)*bbar | (I + 1)*bbar
+I + 1 | 2 | False | False | True | True | (I + 3) | (I + 3) | (I - 1) | (-I + 1) | (2*I + 2) | (2*I + 2)
+I + 1 | 1 | False | False | True | True | (I + 2) | (I + 2) | I | (-I) | (I + 1) | (I + 1)
+0 | abar | False | False | True | True | abar | abar | -abar | abar | 0 | 0
+0 | bbar | False | False | True | True | bbar | bbar | -bbar | bbar | 0 | 0
+0 | 2 | False | False | True | True | 2 | 2 | -2 | 2 | 0 | 0
+0 | 1 | False | False | True | True | 1 | 1 | -1 | 1 | 0 | 0
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | bbar | False | False | True | True | bbar + 1 | bbar + 1 | -bbar + 1 | bbar - 1 | bbar | bbar
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
+2 | abar | False | False | True | True | abar + 2 | abar + 2 | -abar + 2 | abar - 2 | 2*abar | 2*abar
+2 | bbar | False | False | True | True | bbar + 2 | bbar + 2 | -bbar + 2 | bbar - 2 | 2*bbar | 2*bbar
+2 | 2 | True | True | False | False | 4 | 4 | 0 | 0 | 4 | 4
+2 | 1 | False | False | True | True | 3 | 3 | 1 | -1 | 2 | 2
+-1/2 | abar | False | False | True | True | abar - 1/2 | abar - 1/2 | -abar - 1/2 | abar + 1/2 | -1/2*abar | -1/2*abar
+-1/2 | bbar | False | False | True | True | bbar - 1/2 | bbar - 1/2 | -bbar - 1/2 | bbar + 1/2 | -1/2*bbar | -1/2*bbar
+-1/2 | 2 | False | False | True | True | 3/2 | 3/2 | -5/2 | 5/2 | -1 | -1
+-1/2 | 1 | False | False | True | True | 1/2 | 1/2 | -3/2 | 3/2 | -1/2 | -1/2
+2 | abar | False | False | True | True | abar + 2 | abar + 2 | -abar + 2 | abar - 2 | 2*abar | 2*abar
+2 | bbar | False | False | True | True | bbar + 2 | bbar + 2 | -bbar + 2 | bbar - 2 | 2*bbar | 2*bbar
+2 | 2 | True | True | False | False | 4 | 4 | 0 | 0 | 4 | 4
+2 | 1 | False | False | True | True | 3 | 3 | 1 | -1 | 2 | 2
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | bbar | False | False | True | True | bbar + 1 | bbar + 1 | -bbar + 1 | bbar - 1 | bbar | bbar
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
+I | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-I | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-I | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-I | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-I | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I + 1 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I + 1 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I + 1 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+I + 1 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+0 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+0 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+0 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+0 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+1 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+2 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+2 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+2 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+2 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1/2 | abar | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1/2 | -1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1/2 | 2 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+-1/2 | 1 | False | False | True | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError
+2 | abar | False | False | True | True | abar + 2 | abar + 2 | -abar + 2 | abar - 2 | 2*abar | 2*abar
+2 | -1 | False | False | True | True | 1 | 1 | 3 | -3 | -2 | -2
+2 | 2 | True | True | False | False | -3 | -3 | 0 | 0 | -3 | -3
+2 | 1 | False | False | True | True | 3 | 3 | 1 | -1 | 2 | 2
+1 | abar | False | False | True | True | abar + 1 | abar + 1 | -abar + 1 | abar - 1 | abar | abar
+1 | -1 | False | False | True | True | 0 | 0 | 2 | -2 | -1 | -1
+1 | 2 | False | False | True | True | 3 | 3 | -1 | 1 | 2 | 2
+1 | 1 | True | True | False | False | 2 | 2 | 0 | 0 | 1 | 1
