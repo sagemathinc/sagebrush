@@ -443,5 +443,5 @@ CyclotomicField(0) is not degree 1  =>  True
 CyclotomicField() is not degree 1  =>  True
 CyclotomicField(0) is not QQ  =>  True
 1 < r3  =>  False
-r3 > 1  =>  True
-sorted([r3, 1, 0])  =>  [0, r3, 1]
+r3 > 1  =>  False
+sorted([r3, 1, 0])  =>  [r3, 0, 1]

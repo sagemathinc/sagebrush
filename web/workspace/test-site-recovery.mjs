@@ -86,6 +86,8 @@ const codeOf = async (f) => { try { await f(); return null; } catch (e) { return
   const rk = await E.recoveryKeys(unhex(v.seed), v.context, v.aud);
   ok(hex(rk.sign.raw) === v.public && hex(rk.kem.publicRaw) === w.public, "E2E recoveryKeys(seed, account, aud) = the site derivation's e2e-recovery-sign and e2e-recovery-kem keys");
   ok((await codeOf(() => E.recoveryKeys(unhex(v.seed), v.context, "https://dev.sagebrush.space/"))) === "bad_form", "E2E recoveryKeys refuses an audience that isn't exactly the core's");
+  const lines = [[v.code, v.code.replace(/-/g, "")], [` ${v.code.toUpperCase().slice(-4)}\u00a0`, v.code.slice(-4)], ["ab\u212a", null], ["", ""], [null, null]].filter(([t, is]) => SR.plainCode(t) !== is);
+  ok(!lines.length, "a part of a code is read as all of it is: spaces and capitals don't matter, a letter that only looks like one of its own does", lines);
   ok(E.seedOfCode === undefined || hex(E.seedOfCode(v.code)) === v.seed, "E2E's code reader reads the site code");
   let thrown = null; try { E.seedOfCode("not a code"); } catch (e) { thrown = e; }
   ok(thrown instanceof E.E2EError && thrown.code === "recovery_failed" && thrown.message === "that recovery code doesn't open this account", "E2E's code reader refuses uniformly, as the core's own error (recovery_failed, the core's words)");
