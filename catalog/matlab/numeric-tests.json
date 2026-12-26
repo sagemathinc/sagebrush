@@ -1,0 +1,233 @@
+[
+  {
+    "name": "isapprox",
+    "kind": "function",
+    "signature": "TF = isapprox(A, B)\nTF = isapprox(A, B, tol)\nTF = isapprox(A, B, Name=Value)",
+    "summary": "Which elements of two numeric arrays are equal up to a tolerance.",
+    "doc": "An element is true where |A-B| is at most the larger of AbsoluteTolerance and RelativeTolerance*max(|A|,|B|). The level tol sets both: \"verytight\" (the default) is 1e-15, \"tight\" 1e-12, \"loose\" 1e-8 and \"veryloose\" 1e-3; where A or B is single they are 5e-7, 1e-6, 1e-4 and 1e-2. With one of the two options, the other tolerance is 0. NaN is close to nothing.",
+    "examples": [
+      {
+        "code": "disp(isapprox([50 60 70], [50.2 60 71], AbsoluteTolerance=0.5))",
+        "expected": "   1   1   0\n"
+      }
+    ],
+    "differs": [
+      "Infinite values within a tolerance, sparse matrices, and integers with another integer class or single are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isequal",
+      "eq",
+      "uniquetol"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  },
+  {
+    "name": "isuniform",
+    "kind": "function",
+    "signature": "tf = isuniform(v)\n[tf, step] = isuniform(v)",
+    "summary": "Whether a numeric vector has a constant step.",
+    "doc": "The steps may differ from their mean by 4*eps(max(abs(v))). step is the step's size, or NaN where tf is false; it is double for integers. A scalar isn't uniform, nor is a vector with a NaN.",
+    "examples": [
+      {
+        "code": "[tf, step] = isuniform([20 13 6]); disp(tf), disp(step)",
+        "expected": "   1\n    -7\n"
+      }
+    ],
+    "differs": [
+      "Empty vectors, two or equal elements with an infinite one, and unequal steps as small as the round-off are refused.",
+      "Where the steps differ by round-off, step is their mean; its last digit can differ from MATLAB's."
+    ],
+    "status": "partial",
+    "see_also": [
+      "linspace",
+      "colon",
+      "diff"
+    ],
+    "tags": [
+      "arrays"
+    ]
+  },
+  {
+    "name": "allbetween",
+    "kind": "function",
+    "signature": "tf = allbetween(A, lower, upper)\ntf = allbetween(A, lower, upper, intervalType)",
+    "summary": "Whether every element of an array lies in a range.",
+    "doc": "A bound is a scalar, a row with an element for each column, a column with one for each row, or an array of A's size. The interval is \"closed\" by default; \"open\", \"openleft\" (or \"closedright\") and \"openright\" (or \"closedleft\") leave out bounds. A NaN is in no range; an empty A is in any.",
+    "examples": [
+      {
+        "code": "disp(allbetween([4 8; 6 9], [4 8], 9))",
+        "expected": "   1\n"
+      },
+      {
+        "code": "disp(allbetween([4 8; 6 9], 4, 9, \"openright\"))",
+        "expected": "   0\n"
+      }
+    ],
+    "differs": [
+      "Tables (and DataVariables), complex values, and char arrays with string bounds are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "min",
+      "max",
+      "bounds"
+    ],
+    "tags": [
+      "searching"
+    ]
+  },
+  {
+    "name": "allunique",
+    "kind": "function",
+    "signature": "tf = allunique(A)\ntf = allunique(A, \"rows\")",
+    "summary": "Whether all elements, or rows, of an array are different.",
+    "doc": "Missing values (NaN, NaT, <missing>) are different from each other. A is a numeric, logical, char, string, datetime or duration array, or a cell array of character vectors (without \"rows\").",
+    "examples": [
+      {
+        "code": "disp(allunique([3 1 4 1 5]))",
+        "expected": "   0\n"
+      },
+      {
+        "code": "disp(allunique([3 1; 4 1; 3 2], \"rows\"))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Tables and rows without elements are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unique",
+      "numunique",
+      "ismember"
+    ],
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "numunique",
+    "kind": "function",
+    "signature": "n = numunique(A)\nn = numunique(A, \"rows\")",
+    "summary": "The number of different elements, or rows, of an array.",
+    "doc": "Each missing value (NaN, NaT, <missing>) counts as one. A is a numeric, logical, char, string, datetime or duration array, or a cell array of character vectors (without \"rows\").",
+    "examples": [
+      {
+        "code": "disp(numunique([3 1 4 1 5 NaN NaN]))",
+        "expected": "     6\n"
+      }
+    ],
+    "differs": [
+      "Tables and rows without elements are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unique",
+      "allunique"
+    ],
+    "tags": [
+      "sets"
+    ]
+  },
+  {
+    "name": "issortedrows",
+    "kind": "function",
+    "signature": "TF = issortedrows(A)\nTF = issortedrows(A, column)\nTF = issortedrows(___, direction)\nTF = issortedrows(___, Name, Value)",
+    "summary": "Whether the rows of a matrix are sorted.",
+    "doc": "The first column decides, and where it has equal neighbors the next one. column names the columns to use, a negative one for descending order; direction ('ascend', 'descend', 'monotonic', 'strictascend', 'strictdescend' or 'strictmonotonic') is one text or one for each column. The options are 'MissingPlacement' ('auto', 'first', 'last') and 'ComparisonMethod' ('auto', 'real', 'abs').",
+    "examples": [
+      {
+        "code": "disp(issortedrows([2 7; 2 5; 6 1]))",
+        "expected": "   0\n"
+      },
+      {
+        "code": "disp(issortedrows([2 7; 2 5; 6 1], [1 -2]))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [
+      "Tables are refused, and what the documentation leaves open for several columns: strict order where a later column decides between equal elements, and one 'monotonic' for columns sorted in different directions."
+    ],
+    "status": "partial",
+    "see_also": [
+      "sortrows",
+      "issorted"
+    ],
+    "tags": [
+      "sorting"
+    ]
+  },
+  {
+    "name": "mustBeSorted",
+    "kind": "function",
+    "signature": "mustBeSorted(A)\nmustBeSorted(A, dim)\nmustBeSorted(___, direction)\nmustBeSorted(___, Name=Value)",
+    "summary": "An error unless an array is sorted.",
+    "doc": "The arguments are those of issorted, without 'rows'.",
+    "examples": [
+      {
+        "code": "try, mustBeSorted([4 6 5]), catch e, disp(e.message), end",
+        "expected": "Value must be sorted.\n"
+      }
+    ],
+    "differs": [
+      "What issorted refuses is refused here too."
+    ],
+    "status": "partial",
+    "see_also": [
+      "issorted",
+      "sort"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "underlyingType",
+    "kind": "function",
+    "signature": "typename = underlyingType(X)",
+    "summary": "The class of an array's data.",
+    "doc": "The name that class(X) gives, for all classes Sagebrush has; MATLAB's gpuArray, distributed and dlarray, for which the two differ, are not among them.",
+    "examples": [
+      {
+        "code": "disp(underlyingType(uint16([7 9])))",
+        "expected": "uint16\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "class",
+      "isUnderlyingType",
+      "isa"
+    ],
+    "tags": [
+      "data types"
+    ]
+  },
+  {
+    "name": "isUnderlyingType",
+    "kind": "function",
+    "signature": "tf = isUnderlyingType(X, typename)",
+    "summary": "Whether an array's data is of a class.",
+    "doc": "True where underlyingType(X) is typename, a character vector or a string scalar. Categories such as 'numeric' are for isa.",
+    "examples": [
+      {
+        "code": "disp(isUnderlyingType(uint16([7 9]), \"uint16\"))",
+        "expected": "   1\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "underlyingType",
+      "isa",
+      "class"
+    ],
+    "tags": [
+      "data types"
+    ]
+  }
+]
