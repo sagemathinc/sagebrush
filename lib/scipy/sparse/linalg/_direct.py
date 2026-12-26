@@ -137,26 +137,30 @@ def _singular(dtype, ilu, structural):
     raise RuntimeError("Factor is exactly singular")
 
 
-# A prime that is 1 modulo 4, and a square root of -1 modulo it.
-_PRIME, _ROOT = 2306357536224822053, 1152026554633685142
+# Primes that are 1 modulo 4, each with a square root of -1 modulo it.
+_PRIMES = (2306357536224822053, 1152026554633685142), (2305843009213693693, 966685122347009555)
 
 
-def _residue(v):
+def _residue(v, prime, root):
     if type(v) is complex:
-        return (_residue(v.real) + _ROOT * _residue(v.imag)) % _PRIME
+        return (_residue(v.real, prime, root) + root * _residue(v.imag, prime, root)) % prime
     p, q = v.as_integer_ratio()
-    return p * pow(q, -1, _PRIME) % _PRIME
+    return p * pow(q, -1, prime) % prime
 
 
 def _exactly_singular(columns, order, chosen):
-    """Whether the matrix with these entries, taken without rounding, is singular: elimination modulo a large prime,
-    with the pivots already chosen where it can. A singular matrix is always found. The chance that the prime divides
-    another determinant is negligible."""
+    """Whether the matrix with these entries, taken without rounding, is singular. A singular matrix is always found.
+    Another one is only taken for singular if both primes divide its determinant, and that chance is negligible."""
     if not all(math.isfinite(v.real) and math.isfinite(v.imag) for c in columns for v in c.values()):
         return False
+    return all(_singular_modulo(columns, order, chosen, *p) for p in _PRIMES)
+
+
+def _singular_modulo(columns, order, chosen, prime, root):
+    """Elimination modulo the prime, with the pivots already chosen where it can."""
     pivots, used, lower = [], {}, []
     for k, j in enumerate(order):
-        work = {i: _residue(complex(v) if isinstance(v, (complex, np.complexfloating)) else float(v))
+        work = {i: _residue(complex(v) if isinstance(v, (complex, np.complexfloating)) else float(v), prime, root)
                 for i, v in columns[j].items()}
         pending = [used[i] for i in work if i in used]
         pending.sort()
@@ -167,15 +171,15 @@ def _exactly_singular(columns, order, chosen):
                 for i, scale in lower[t].items():
                     if i not in work and i in used:
                         heappush(pending, used[i])
-                    work[i] = (work.get(i, 0) - value * scale) % _PRIME
+                    work[i] = (work.get(i, 0) - value * scale) % prime
         work = {i: v for i, v in work.items() if v}
         if not work:
             return True
         pivot = chosen[k] if k < len(chosen) and chosen[k] in work else next(iter(work))
-        scale = pow(work.pop(pivot), -1, _PRIME)
+        scale = pow(work.pop(pivot), -1, prime)
         pivots.append(pivot)
         used[pivot] = k
-        lower.append({i: v * scale % _PRIME for i, v in work.items()})
+        lower.append({i: v * scale % prime for i, v in work.items()})
     return False
 
 
@@ -195,7 +199,7 @@ def _factor(A, options, ilu=False):
     count = 0
     starts = []
     independent = True
-    tied = small = lost = False
+    tied = lost = False
     eps = float(np.finfo(A.dtype).eps)
     # A left-looking factorization. Each column visits only the prior
     # pivots it reaches through L. Keep row IDs until all pivots are known.
@@ -261,7 +265,6 @@ def _factor(A, options, ilu=False):
             before = float(_magnitude(columns[j].get(pivot, 0))) + sum(
                 float(_magnitude(v)) * float(_magnitude(lower[t].get(pivot, 0))) for t, v in u.items())
             size = float(_magnitude(work[pivot]))
-            small = small or size <= eps ** .5 * max(map(_magnitude, (*columns[j].values(), *u.values())))
             lost = lost or size <= 8 * n * eps * before < math.inf
             pos = pool.index(pivot)
             pool[0], pool[pos] = pool[pos], pool[0]
@@ -290,7 +293,7 @@ def _factor(A, options, ilu=False):
                 above = sum(t - starts[t] + 1 for t in u if t < start and starts[t+1] != starts[t])
             count += above + k - start + 1 + len(l) + 1
             _workspace("Sparse LU factors", 1024*n + 256*(A.nnz + count))
-    if tied and small:
+    if tied:
         # Rounding may hide that the matrix is singular, and SuperLU sees it or
         # not with the pivots it takes. (Without ties the pivots are SuperLU's:
         # it solves A x = b then for many singular A if there is a solution.)

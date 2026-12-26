@@ -105,6 +105,13 @@ for k in range(240):
         assert np.isnan(spsolve(sp.csc_matrix(a), np.ones(n, a.dtype))).all()
 print(found)
 
+# The rounding of one pivot is spread over later columns. (SciPy finds this
+# singular or not as its BLAS rounds.)
+a = np.array([[3, 4, 0, 0, 0, 0, 0, 0], [1, 0, 2, -4, 2, 2, 2, 2], [2, -2, 0, -14, 0, 0, 0, 0],
+              [-2, 2, -1, 14, -1, -1, -1, -1], [0, 0, 0, 1, -16, 0, 0, 0], [0, 0, 0, 0, 1, -16, 0, 0],
+              [0, 0, 0, 0, 0, 1, -16, 0], [0, 0, 0, 0, 0, 0, 1, -16]], np.float32)
+print(np.isnan(spsolve(sp.csc_matrix(a), np.arange(1, 9, dtype=np.float32))).all())
+
 # Without a tie a singular system that has a solution is solved. SciPy does so
 # for m = 30; for m = 15 its last pivot happens to be 0.
 m = 15
@@ -114,7 +121,8 @@ A = (sp.kron(d, sp.eye_array(m)) + sp.kron(sp.eye_array(m), d)).tocsc()
 b = np.arange(m*m) - (m*m-1)/2
 print(np.abs(A @ spsolve(A, b) - b).max() < 1e-6)
 `);
-  const [found, solved] = got.trim().split("\n");
+  const [found, spread, solved] = got.trim().split("\n");
   assert.ok(Number(found) > 200, found);
+  assert.equal(spread, "True");
   assert.equal(solved, "True");
 });

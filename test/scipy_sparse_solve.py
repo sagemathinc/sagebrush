@@ -64,6 +64,12 @@ for dtype in (np.float32, float):
     show("singular " + dtype.__name__, lambda: spsolve(sp.csc_matrix(hidden.astype(dtype)), np.arange(1, 5).astype(dtype)))
     show("singular splu " + dtype.__name__, lambda: splu(sp.csc_matrix(hidden.astype(dtype))).solve(np.ones(4, dtype)))
 
+# The last block's determinant is a prime of the exact test.
+p = 1518669660
+block = np.array([[2, 1, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0], [0, 1, 0, 1, 0, 0], [0, 1, 0, 1 + 2.**-28, 0, 0],
+                  [0, 0, 0, 0, p, -20306453], [0, 0, 0, 0, 1, p]])
+show("prime determinant", lambda: spsolve(sp.csc_matrix(block), block @ np.ones(6), permc_spec="NATURAL").round(6))
+
 # Entries stored twice are added; True stays True.
 show("twice bool", lambda: spsolve_triangular(sp.csr_array(([True]*4, [0, 0, 0, 1], [0, 1, 4]), shape=(2, 2)), [1, 3], unit_diagonal=True))
 show("twice float", lambda: spsolve_triangular(sp.csr_array(([1., 2, 3, 4], [0, 0, 0, 1], [0, 1, 4]), shape=(2, 2)), [1, 3]))
