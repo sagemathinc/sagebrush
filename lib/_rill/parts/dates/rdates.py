@@ -12,6 +12,7 @@ from ...dates import one_extent_kept
 from . import dateletters, daycount
 
 INT_TOP = 2**31 - 1
+LAST_YEARS_END = daycount.day_number(INT_TOP, 12, 31)
 UNIT_SECONDS = {"secs": 1, "mins": 60, "hours": 3600, "days": 86400, "weeks": 604800}
 UNIT_CHOICES = ("auto",) + tuple(UNIT_SECONDS)
 NUMERIC = ("logical", "integer", "double")
@@ -28,12 +29,12 @@ def own(name, args):
     return _builtin(OWN.get(name, name), args)
 
 
-def arith(op, a, b):
-    """Rill's operator on two plain vectors. Its warnings and errors name no call: the user wrote another one."""
+def nameless(name, args, call=None):
+    """The same; its warnings and errors name no call, for the user wrote another one."""
     sess = _here()[0]
     before = len(sess.warnings)
     try:
-        out = _builtin(op, [(None, a), (None, b)], make_call(op, *map(sym, ("e1", "e2"))))
+        return _builtin(name, args, call)
     except RError as err:
         raise RError(err.message, None) from None
     finally:
@@ -41,7 +42,11 @@ def arith(op, a, b):
         del sess.warnings[before:]
         for _, text in said:
             sess.warn(text, None)
-    return out
+
+
+def arith(op, a, b):
+    """Rill's operator on two plain vectors."""
+    return nameless(op, [(None, a), (None, b)], make_call(op, *map(sym, ("e1", "e2"))))
 
 
 compare = arith
@@ -1533,7 +1538,7 @@ def incoming(x, value, double):
         return dbl(date_from_text(factor_text(value) if k == "factor" else value).data)
     if k == "span" and into == "span" and not double:
         return dbl(scaled(value, units_of(x)).data)
-    if value is NULL and into == "date" and not double:
+    if (value is NULL or isinstance(value, RList) and not value.data) and into == "date" and not double:
         return dbl([])
     if k == "span" and into == "date" and not double:
         raise RError("a time difference can't be put into a date", None)
@@ -1562,7 +1567,7 @@ def replace(name):
         for _, at in args[1:-1]:
             if isinstance(at, RVector) and at.type == "double" and any(v is not None and 2.0**52 < v < math.inf for v in at.data):
                 raise RError("a place beyond 2^52 can't be assigned", None)
-        out = own(name, [(None, plain(x))] + args[1:-1] + [("value", value)])
+        out = nameless(name, [(None, plain(x))] + args[1:-1] + [("value", value)])
         if not isinstance(out, RVector):
             raise NotSupported("this assignment into a date or a time difference")
         return date(out) if kind(x) == "date" else span(out, units_of(x))
@@ -1852,9 +1857,8 @@ def by_calendar(unit, size, start, stop, n):
     anchor = math.floor(start if start is not None else stop)
     limit = stop if start is not None else None
     past = NotSupported("seq.Date() with a calendar step past the integer range")  # J8
-    last = daycount.day_number(INT_TOP, 12, 31)
     for day in (anchor, limit):
-        if day is not None and not daycount.FIRST_DAY + 366 <= day <= last:
+        if day is not None and not daycount.FIRST_DAY + 366 <= day <= LAST_YEARS_END:
             raise past
     y, m, d, _ = daycount.civil(anchor)
     if n is None:
@@ -1875,7 +1879,7 @@ def by_calendar(unit, size, start, stop, n):
                 day = daycount.day_number(y + at // 12, at % 12 + 1, d)
             else:
                 day = daycount.day_number(1900 + at, m, d)
-            if day > last:
+            if day > LAST_YEARS_END:
                 raise past
             if limit is not None and (day > limit if size > 0 else day < limit):
                 continue
