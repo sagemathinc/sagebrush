@@ -225,33 +225,59 @@ test("ABI: a text request as a string or as its UTF-8 bytes is the same request;
 
 // (Linux: the process's address space is limited, by util-linux's prlimit, once the requests are made)
 const noLimit = skip || (process.platform !== "linux" && "prlimit is Linux's");
-for (const [what, call] of [
-  // (a symbolic expansion, whose tables grow as it runs; a gcd, whose numbers are large from the start)
-  ["an expansion", `() => A.symCall(sym)`],
-  ["a gcd", `() => A.engineCall(gcd)`],
-]) {
-  test(`memory: ${what} the computer can't give the memory for ends as no_memory, never the process, and the next calls work`, { skip: noLimit }, () => {
-    const r = scenario(`
-      import { execFileSync } from "node:child_process";
-      import { readFileSync } from "node:fs";
-      // (64 GiB, as told: the ledger's own figures are not in question here)
-      A.init(words(), 1, () => JSON.stringify({ ok: [64 * 2 ** 30, 0, false, []] }));
-      let run = 0;
-      const sym = "expand\\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n40/1;}";
-      const hex = (d) => d + "123456789abcdef0".repeat(2 ** 17);
-      const gcd = new TextEncoder().encode(JSON.stringify({ fn: "zz_gcd", a: hex("6"), b: hex("5") }));
-      const call = ${call};
-      const once = () => { A.setRun(run++); return err(call); };
-      const limit = (more) => {
-        const size = Number(/VmSize:\\s+(\\d+)/.exec(readFileSync("/proc/self/status", "utf8"))[1]) * 1024;
-        execFileSync("prlimit", ["--pid", String(process.pid), "--as=" + (more === null ? "unlimited" : size + more) + ":unlimited"]);
-      };
-      const small = [];
-      for (const more of [2, 8, 24, 40, 56, 72, 88]) { limit(more * 2 ** 20); small.push(once()); limit(null); }
-      out({ small, large: once(), after: A.engineCall(${JSON.stringify(PRIMES)}) });`);
-    assert.ok(r.small.some((e) => /^no_memory: the computer couldn't give the memory needed$/.test(e ?? "")), JSON.stringify(r.small));
-    assert.ok(r.small.every((e) => e === null || /^no_memory:/.test(e)), JSON.stringify(r.small));
-    assert.equal(r.large, null, "with the memory, the same call works");
+// (the total is 64 GiB, as told: the ledger's own figures are not in question here)
+const LIMITED = `
+  import { execFileSync } from "node:child_process";
+  import { readFileSync } from "node:fs";
+  import { createHash } from "node:crypto";
+  A.init(words(), 1, () => JSON.stringify({ ok: [64 * 2 ** 30, 0, false, []] }));
+  const limit = (more) => {
+    execFileSync("prlimit", ["--pid", String(process.pid), "--as=" + (more === null ? "unlimited" : (size() + more) * 2 ** 20) + ":unlimited"]);
+  };
+  const PRIMES = ${JSON.stringify(PRIMES)};
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+  const mp = (op, ...args) => Buffer.concat([u32(op.length), Buffer.from(op), u32(args.length), ...args.flatMap((a) => [u32(a.length), Buffer.from(a)])]);
+  const poly = (terms) => Buffer.from(A.mpCall(mp("new", "2", terms.join(";")))).subarray(10);
+  const terms = (step) => Array.from({ length: 1000 }, (_, i) => step * i + ",0:" + (i % 7 + 1));
+  const hex = (d) => d + "123456789abcdef0".repeat(2 ** 17);
+  const size = () => Number(/VmSize:\\s+(\\d+)/.exec(readFileSync("/proc/self/status", "utf8"))[1]) / 1024;
+  // (each makes its request, with all its memory, and gives the call)
+  const MAKE = {
+    // (tables that grow as they run; numbers large from the start; a dense product, whose loop leaves off on a Stop)
+    expansion: () => () => A.symCall("expand\\x1fP{A4{n1/1;}{s1:x}{s1:y}{s1:z}}{n30/1;}"),
+    // (no large allocation at all)
+    "small expansion": () => () => A.symCall("expand\\x1fP{A2{s1:x}{s1:y}}{n512/1;}"),
+    primes: () => () => A.engineCall(JSON.stringify({ fn: "primes", start: 0, stop: 100000 })),
+    gcd: () => ((q) => () => A.engineCall(q))(new TextEncoder().encode(JSON.stringify({ fn: "zz_gcd", a: hex("6"), b: hex("5") }))),
+    product: () => ((q) => () => Buffer.from(A.mpCall(q)).toString("latin1"))(mp("mul", poly(terms(1000)), poly(terms(1)))),
+  };
+  let run = 0;
+  // what a call gives: its answer's length and digest, or its error
+  const once = (call) => { A.setRun(run++); try { const r = call(); return r.length + " " + createHash("sha256").update(r).digest("hex"); } catch (e) { return String(e.message); } };
+`;
+const EVERY = [2, 8, 24, 40, 56, 72, 88];
+// (the product's reply is made in one stretch, of 16 and 32 MB blocks: with less than that no spare helps, and the process ends)
+for (const [what, limits] of [["expansion", EVERY], ["small expansion", [1, 2, 8]], ["gcd", EVERY], ["product", [104, 110, 116, 122]]]) {
+  test(`memory: ${what}: where the computer can't give the memory it ends as no_memory, never the process, never another answer; the next calls work`, { skip: noLimit }, () => {
+    const r = scenario(`${LIMITED}
+      const call = MAKE[${JSON.stringify(what)}](), small = [];
+      for (const more of ${JSON.stringify(limits)}) { limit(more); small.push(once(call)); limit(null); }
+      out({ small, large: once(call), after: A.engineCall(PRIMES) });`);
+    assert.match(r.large, /^\d+ [0-9a-f]{64}$/, "with the memory, the same call works");
+    assert.ok(r.small.some((e) => /^no_memory: the computer couldn't give the memory needed$/.test(e)), JSON.stringify(r.small));
+    assert.ok(r.small.every((e) => e === r.large || /^no_memory:/.test(e)), JSON.stringify(r));
     assert.deepEqual(JSON.parse(r.after), { ok: [2, 3, 5, 7, 11, 13, 17, 19] });
   });
 }
+
+test("memory: a call that fits in what is left is not refused for want of a spare, and none but the small one is held between calls", { skip: noLimit }, () => {
+  const r = scenario(`${LIMITED}
+    A.engineCall(PRIMES);
+    const before = size(), call = MAKE.primes(), small = [];
+    for (const more of [4, 8, 12]) { limit(more); small.push(once(call)); limit(null); }
+    const whole = once(call);
+    out({ small, whole, grown: size() - before });`);
+  assert.match(r.whole, /^\d{5,} /);
+  assert.deepEqual(r.small, [r.whole, r.whole, r.whole]);
+  assert.ok(r.grown < 32, `the process grew by ${r.grown} MiB`);
+});

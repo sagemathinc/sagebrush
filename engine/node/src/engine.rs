@@ -203,6 +203,12 @@ fn run_undo<T>(f: impl FnOnce() -> T, undo: impl FnOnce(&T)) -> Result<T> {
             sagebrush_interrupt::clear();
             Err(coded(INTERRUPTED, "the computation was interrupted".into()))
         }
+        // (asked to stop for want of memory, and it returned: a loop that ends early on a Stop may have left its
+        // value unfinished, and a wrong answer is worse than none)
+        Ok(v) if short => {
+            undo(&v);
+            Err(no_memory())
+        }
         Ok(v) => Ok(v),
         Err(payload) => {
             if payload.downcast_ref::<sagebrush_interrupt::Interrupted>().is_some() {

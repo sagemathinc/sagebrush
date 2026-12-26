@@ -1,13 +1,15 @@
 //! What happens when the computer doesn't give the memory a call asks for.
 //!
 //! Rust's collections end the process when an allocation fails, and here the
-//! process is the person's whole session.  So while a call runs that uses more
-//! than a little memory, and after it, the addon holds a spare block it never
-//! touches (on most systems address space only).  When an allocation fails, the spare is
-//! given back and the allocation asked for again.  If a new spare, or a smaller
-//! one, can be had after that, nothing happened; if not, the call is asked to stop, as
-//! Ctrl-C asks it: at its next check it unwinds, its memory is freed, and the
-//! host is told "no_memory" (engine.rs), a MemoryError.  The next call works.
+//! process is the person's whole session.  So the addon holds spare memory that
+//! it never touches (on most systems address space only): a small block, for the
+//! session, and a large one while a call runs that uses more than a little
+//! memory.  When an allocation fails, the large block is given back, or else
+//! the small one, and the allocation asked for again.  If a new spare, or a
+//! smaller one, can be had after that, nothing happened; if not, the call is
+//! asked to stop, as Ctrl-C asks it: at its next check it unwinds, its memory is
+//! freed, and the host is told "no_memory" (engine.rs), a MemoryError.  The next
+//! call works.
 //!
 //! What it does not cover: an allocation larger than what is left with the
 //! spare given back (the spare grows with the largest block asked for, so that
@@ -18,10 +20,16 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering::SeqCst};
 
-/// The spare's sizes, the largest the computer gives being taken: a call that
-/// can't be given even the least has run short.
+/// The spare's sizes, the largest the computer gives being taken.  A call that
+/// can't be given even the least after a failed allocation has run short, and
+/// so has one that can't be given a spare of its largest block yet: its next
+/// block may be as large.
 const BLOCK: usize = 64 << 20;
-const SIZES: [usize; 3] = [BLOCK, 32 << 20, 16 << 20];
+const SIZES: [usize; 5] = [BLOCK, 32 << 20, 16 << 20, 8 << 20, 4 << 20];
+/// The session's small spare: for a call that runs short before its first large
+/// allocation, and for one that still allocates on its way to a check.  Only
+/// this one is held between calls, when JavaScript allocates.
+const SMALL: usize = 4 << 20;
 /// The first allocation of a call at least this large makes the spare: small
 /// calls, the most frequent, never pay for one.
 pub const LARGE: usize = 64 << 10;
@@ -29,12 +37,14 @@ const ALIGN: usize = 4096;
 /// How often a failed allocation is asked for again once the spare is back.
 const TRIES: usize = 1000;
 
-/// Whether a call is running; its spare, whose first word is its size (null:
-/// none); the largest allocation the spare was grown for; and whether the
-/// call ran short.
+/// Whether a call is running; its spare and the session's, whose first word is
+/// the size (null: none); whether the call has asked for its spare; the
+/// largest block it asked for; and whether the call ran short.
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static SPARE: AtomicPtr<usize> = AtomicPtr::new(null_mut());
-static GROWN: AtomicUsize = AtomicUsize::new(BLOCK / 2);
+static SESSION: AtomicPtr<usize> = AtomicPtr::new(null_mut());
+static ASKED: AtomicBool = AtomicBool::new(false);
+static LARGEST: AtomicUsize = AtomicUsize::new(0);
 static SHORT: AtomicBool = AtomicBool::new(false);
 
 pub struct Spared;
@@ -42,15 +52,18 @@ pub struct Spared;
 #[global_allocator]
 static ALLOCATOR: Spared = Spared;
 
-/// The spare's size (0: none), for the decisions that need no exact answer.
+/// The call's spare's size (0: none), for the decision that needs no exact answer.
 static HELD: AtomicUsize = AtomicUsize::new(0);
 
-/// One running call: its shortage ends with it, however it ends, and so does
-/// a spare of any size but the usual one, which stays for the next call.
+/// One running call: its shortage and its spare end with it, however it ends.
 pub struct Call(());
 
 impl Call {
     pub fn enter() -> Call {
+        // (made once, and again after a shortage took it)
+        if SESSION.load(SeqCst).is_null() {
+            hold(&SESSION, SMALL);
+        }
         RUNNING.store(true, SeqCst);
         Call(())
     }
@@ -64,13 +77,12 @@ impl Call {
 impl Drop for Call {
     fn drop(&mut self) {
         RUNNING.store(false, SeqCst);
-        GROWN.store(BLOCK / 2, SeqCst);
+        LARGEST.store(0, SeqCst);
         if SHORT.swap(false, SeqCst) {
             sagebrush_interrupt::clear();
         }
-        if HELD.load(SeqCst) != BLOCK {
-            give_back();
-        }
+        ASKED.store(false, SeqCst);
+        give_back();
     }
 }
 
@@ -79,10 +91,10 @@ fn layout(size: usize) -> Layout {
     Layout::from_size_align(size, ALIGN).unwrap_or(Layout::new::<usize>())
 }
 
-/// Put a new spare of `size` bytes in place of the present one; false, and the
-/// present one kept, when it can't be had.
+/// Put a new spare of `size` bytes in place of the one in `slot`; false, and
+/// that one kept, when it can't be had.
 #[allow(unsafe_code)]
-fn hold(size: usize) -> bool {
+fn hold(slot: &AtomicPtr<usize>, size: usize) -> bool {
     let l = layout(size);
     if l.size() != size {
         return false;
@@ -94,18 +106,26 @@ fn hold(size: usize) -> bool {
     }
     // SAFETY: a fresh block of at least one word, aligned to ALIGN.
     unsafe { p.write(size) };
-    free(SPARE.swap(p, SeqCst));
-    HELD.store(size, SeqCst);
+    free(slot.swap(p, SeqCst));
     true
 }
 
-/// Free a spare taken out of SPARE; whether there was one.
+/// The call's spare made or replaced, `size` bytes.
+fn hold_call(size: usize) -> bool {
+    let ok = hold(&SPARE, size);
+    if ok {
+        HELD.store(size, SeqCst);
+    }
+    ok
+}
+
+/// Free a spare taken out of its slot; whether there was one.
 #[allow(unsafe_code)]
 fn free(p: *mut usize) -> bool {
     if p.is_null() {
         return false;
     }
-    // SAFETY: `p` came out of SPARE by a swap, so it is this caller's alone; `hold` made it with System and the
+    // SAFETY: `p` came out of its slot by a swap, so it is this caller's alone; `hold` made it with System and the
     // layout of the size in its first word.
     unsafe { System.dealloc(p.cast(), layout(p.read())) };
     true
@@ -124,12 +144,13 @@ fn large(size: usize) {
     if !RUNNING.load(SeqCst) || SHORT.load(SeqCst) {
         return;
     }
-    if SPARE.load(SeqCst).is_null() && !SIZES.iter().any(|&s| hold(s)) {
-        return stop();
+    // (once per call, and once per size below: a spare that can't be had isn't asked for again and again.  With none
+    // the call goes on: what it needs may still fit, and the session's small spare is there)
+    if !ASKED.swap(true, SeqCst) {
+        let _ = SIZES.iter().any(|&s| hold_call(s));
     }
-    // (once per size: a spare that can't be had isn't asked for again and again)
-    if GROWN.fetch_max(size, SeqCst) < size {
-        let _ = hold(size.saturating_mul(2));
+    if LARGEST.fetch_max(size, SeqCst) < size && size > BLOCK / 2 {
+        let _ = hold_call(size.saturating_mul(2));
     }
 }
 
@@ -155,21 +176,26 @@ pub fn room(bytes: usize) -> bool {
     ok
 }
 
-/// After a failed allocation: the spare given back and the allocation tried
-/// again; when no new spare can be had after it, the call asked to stop.
-fn failed(again: impl Fn() -> *mut u8) -> *mut u8 {
-    if !give_back() {
-        return null_mut();
-    }
+/// After a failed allocation of `size`: the call's spare given back and the allocation
+/// tried again, then the session's; when no new spare can be had after it, the
+/// call asked to stop.
+fn failed(size: usize, again: impl Fn() -> *mut u8) -> *mut u8 {
     // (asked for more than once: glibc sorts at most 10,000 freed pieces per request, oldest first, so after a
     // computation that freed many the block just given back is reached only by a later request)
-    let p = (0..TRIES).map(|_| again()).find(|p| !p.is_null()).unwrap_or(null_mut());
-    if !SIZES.iter().any(|&s| hold(s)) {
+    let retry = || (0..TRIES).map(|_| again()).find(|p| !p.is_null()).unwrap_or(null_mut());
+    let mut p = null_mut();
+    if give_back() {
+        p = retry();
+    }
+    if p.is_null() && free(SESSION.swap(null_mut(), SeqCst)) {
+        p = retry();
+    }
+    let least = LARGEST.fetch_max(size, SeqCst).max(size).min(BLOCK);
+    if !SIZES.iter().any(|&s| s >= least && hold_call(s)) {
         stop();
     }
     p
 }
-
 // SAFETY: every block is System's, from a call with the same layout, and every contract is passed on unchanged: a
 // failed first try leaves nothing allocated (or, for realloc, the old block as it was), so it can be asked again.
 // Nothing here allocates through this allocator or panics: atomics, System, and Stop's request (a store).
@@ -215,7 +241,7 @@ fn given(p: *mut u8, size: usize, again: impl FnOnce() -> *mut u8) -> *mut u8 {
 #[inline(never)]
 #[allow(unsafe_code)]
 unsafe fn again_alloc(l: Layout) -> *mut u8 {
-    failed(|| System.alloc(l))
+    failed(l.size(), || System.alloc(l))
 }
 
 // SAFETY: alloc_zeroed's own contract, passed on.
@@ -223,7 +249,7 @@ unsafe fn again_alloc(l: Layout) -> *mut u8 {
 #[inline(never)]
 #[allow(unsafe_code)]
 unsafe fn again_zeroed(l: Layout) -> *mut u8 {
-    failed(|| System.alloc_zeroed(l))
+    failed(l.size(), || System.alloc_zeroed(l))
 }
 
 // SAFETY: realloc's own contract, passed on (a failed realloc leaves `old` as it was).
@@ -231,5 +257,5 @@ unsafe fn again_zeroed(l: Layout) -> *mut u8 {
 #[inline(never)]
 #[allow(unsafe_code)]
 unsafe fn again_realloc(old: *mut u8, l: Layout, size: usize) -> *mut u8 {
-    failed(|| System.realloc(old, l, size))
+    failed(size, || System.realloc(old, l, size))
 }

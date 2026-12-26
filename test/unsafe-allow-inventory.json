@@ -708,14 +708,14 @@
   {
    "file": "engine/node/src/spare.rs",
    "item": "fn hold",
-   "hash": "eb22e0af11c68aa4e3406f437bc1fbaccebbc65435b1e77d99ed1ba2863618bd",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It asks System for one block of `size` bytes (never zero, a valid layout, checked), writes the size in its first word, and puts it in SPARE. The block is fresh and no other code has its address; nothing else is ever written in it."
+   "hash": "f7062352b7bff03423f4211a990ee934a31361af68d65465db656ff2c8cdb8f3",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It asks System for one block of `size` bytes (never zero, a valid layout, checked), writes the size in its first word, and puts it in the slot its caller names (this module's SPARE or SESSION). The block is fresh and no other code has its address; nothing else is ever written in it."
   },
   {
    "file": "engine/node/src/spare.rs",
    "item": "fn free",
    "hash": "4a77a3a08a3279d487b98a8d551d18027e667d29ce670f676fb09e24c5e05ca1",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It frees one block that its caller took out of SPARE by an atomic swap, so no other thread can hold it, with System and the layout `hold` made it with (the size read back from its first word). The address never leaves this module."
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It frees one block that its caller took out of SPARE or SESSION by an atomic swap, so no other thread can hold it, with System and the layout `hold` made it with (the size read back from its first word). The address never leaves this module."
   },
   {
    "file": "engine/node/src/spare.rs",
@@ -726,19 +726,19 @@
   {
    "file": "engine/node/src/spare.rs",
    "item": "fn again_alloc",
-   "hash": "e2061efb723f0b00f92737d16b7a834cbbc98d3a76fd4c503d40b1525f9092ac",
+   "hash": "5e3bf0ab5e281f3140284e740abb924b37486329958849819acfed5885d35af9",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's alloc once more, with the caller's own layout, after the spare block was given back: the contract is GlobalAlloc::alloc's, passed on. It touches only this module's atomics and Stop's request flag."
   },
   {
    "file": "engine/node/src/spare.rs",
    "item": "fn again_zeroed",
-   "hash": "4d1140cc59b3e1f2db674585b1cbeef008c14612dde175c3e1560b8fa8ab35c7",
+   "hash": "3100314d0816a57cc1c7ee5150c683c848273bc15db17a883e7940fa1b6613a5",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's alloc_zeroed once more, with the caller's own layout, after the spare block was given back: the contract is GlobalAlloc::alloc_zeroed's, passed on. It touches only this module's atomics and Stop's request flag."
   },
   {
    "file": "engine/node/src/spare.rs",
    "item": "fn again_realloc",
-   "hash": "add27b779ed0b2435dec97c1400debeeba8c8c7aa71db30246986dc79fb7b359",
+   "hash": "1068ee0858d0c042544286f0c7f79216cfe7fecb0cb13afbe2b99b8845c1eee6",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. System's realloc once more, with the caller's own block, layout and size, after the spare block was given back: a failed realloc leaves the old block as it was, so the contract, GlobalAlloc::realloc's, still holds. It touches only this module's atomics and Stop's request flag."
   },
   {
