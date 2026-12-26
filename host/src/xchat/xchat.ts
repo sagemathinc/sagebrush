@@ -20,7 +20,7 @@ import type { LogEvent } from "../chats/log.ts";
 import type { ChatIndex } from "../chats/search-index.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { scrubCredentials } from "../secrets.ts";
-import { addText, noTexts, shownOf, TOOL, type Text, type Texts, visible } from "./texts.ts";
+import { addText, noTexts, shownOf, TOOL, type Text, type Texts, visible, THEIRS } from "./texts.ts";
 
 // (control characters but newline and tab, every format character (bidi controls, zero-width ones, the soft hyphen,
 //  U+061C, the BOM), the tag characters, every variation selector, the grapheme joiner, the Hangul fillers and the
@@ -153,7 +153,7 @@ export function openXchat(o: { dir: string; chats: Chats; index?: () => ChatInde
   function digest(chat: string, turns = 3): string {
     const whole = load(chat, Infinity, false).texts, cleared = clearedAt(chat), all = whole.filter((x) => x.who !== TOOL && x.seq > cleared && !x.fresh);
     let from = all.length;
-    for (let n = 0; from > 0 && n < turns; ) if (all[--from].who === "the person") n++;
+    for (let n = 0; from > 0 && n < turns; ) if ([THEIRS, "the person"].includes(all[--from].who)) n++;
     return render(all.slice(from)).out.trimEnd();
   }
 

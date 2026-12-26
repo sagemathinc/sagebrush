@@ -15,8 +15,8 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { open } from "../../../web/zip/read.ts";
 import { scrubCredentials } from "../secrets.ts";
-import { contextOf, linesOf } from "./context.ts";
-import { FILE_REF, fileName, LIMITS, line, type Event, type Program } from "./format.ts";
+import { contextOf, linesOf, maskAll } from "./context.ts";
+import { fileName, LIMITS, line, refOf, type Event, type Program } from "./format.ts";
 import { AgentFile } from "./write.ts";
 
 type Obj = Record<string, any>;
@@ -97,9 +97,6 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
 
   const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 }, title = line(info.title) || "An agent from CoCalc";
   const mask = (s: string) => { const t = scrubCredentials(s); if (t !== s) counts.keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
-  // (a sealed part, or a picture's data, isn't words: changed, the program would refuse it)
-  const sealed = (k: string, of: Obj) => k === "signature" || k === "encrypted_content" || (k === "data" && (of.type === "base64" || of.type === "redacted_thinking"));
-  const masked = (v: any): any => (typeof v === "string" ? (/^data:[\w/+.-]+;base64,/.test(v) ? v : mask(v)) : Array.isArray(v) ? v.map(masked) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, b]) => [k, typeof b === "string" && sealed(k, v) ? b : masked(b)])) : v);
   const file = resolve(o.out ?? `${title.replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "agent"}.sbagent`);
   if (existsSync(file)) throw new Error(`there's a ${basename(file)} already: --out names another`);
   const address = (s: string | undefined) => { try { const u = new URL(s ?? ""); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; } };
@@ -127,7 +124,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     };
     const words = async (s: unknown) => {
       let t = mask(typeof s === "string" ? s : "");
-      for (const { ref, url } of blobsIn(t, site)) { const n = await picture(url); if (n) t = t.replaceAll(ref, FILE_REF + encodeURIComponent(n.slice(6))); }
+      for (const { ref, url } of blobsIn(t, site)) { const n = await picture(url); if (n) t = t.replaceAll(ref, refOf(n)); }
       return t;
     };
     // ---- the chat: a person's message, and each answer a turn of its own that names what it's for
@@ -160,7 +157,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
 
     // ---- its context: made ready here, so that nothing of the old place's instructions is in the file at all
     const raw = program === "codex" ? rollout : theirs && readFileSync(theirs, "utf8"), c = raw ? contextOf(program, raw, { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
-    if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(masked(l))).join("\n") + "\n");
+    if (c) f.add(`context/${program}.jsonl`, [...linesOf(c.text)].map((l) => JSON.stringify(maskAll(l, mask))).join("\n") + "\n");
     else left.push(`What the agent had in its context: ${session ? "its session isn't in this project" : "the chat names no session"}. The new agent gets the end of the chat instead`);
     if (c?.compacted) left.push("What the agent did before its last summary, but for the chat's own messages: it doesn't have that here either");
     left.push("Tool calls and thinking as the chat showed them: CoCalc's export hasn't them");

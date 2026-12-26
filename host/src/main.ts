@@ -30,6 +30,7 @@ import { runningPrograms } from "./agents/left.ts";
 import { modelChoices } from "./agents/models.ts";
 import { agentEnv, copyRecord } from "./agents/turn.ts";
 import { installs } from "./agents/prepare.ts";
+import { type AgentFiles, openAgentFiles } from "./agentfile/files.ts";
 import { openImport, type Import } from "./agentfile/take.ts";
 import { openStanding, standingNotes } from "./agents/standing.ts";
 import { AGENT_KINDS, agentName, agentPrograms, MIN_VERSION, type AgentKind, type ProgramsOptions, type ChatAgent } from "./agents/programs.ts";
@@ -120,6 +121,7 @@ import { MAX_STEPS } from "./agents/openmodel/driver.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { openClones, type Clones } from "./clones/clones.ts";
 import { registerCloneTools } from "./tools/clone-tools.ts";
+import { registerAgentFileVerbs } from "./verbs/agentfile.ts";
 import { registerCloneVerbs } from "./verbs/clone.ts";
 import { registerModelVerbs } from "./verbs/models.ts";
 
@@ -258,7 +260,7 @@ export function startHost(o: HostOptions) {
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null;
+  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
@@ -513,15 +515,17 @@ export function startHost(o: HostOptions) {
       } catch (e) { cloneOff = "cloning agents is off on this host: its requests couldn't be read (the host's log says why)"; log(`[clones] off: ${(e as Error).message}`); }
     }
     registerCloneVerbs(verbs, clones, cloneOff);
-    // (an agent's file, from the command line on this computer: agentfile/)
+    // (an agent as a file, for the command line on this computer and the person's pages: agentfile/)
     imports = openImport({ dir: o.dir, work, chats, messages, host: o.name, attachments: join(workIn(home, work).home, "Attachments"), digest: (chat) => xchat!.digest(chat, 12) || null, log });
+    agentFiles = openAgentFiles({ dir: o.dir, chats, messages, imports, host: o.name, hostId: hostKeys.id, version: o.release?.version ?? "", attachments: join(workIn(home, work).home, "Attachments"), known: knownSecrets, log });
+    registerAgentFileVerbs(verbs, agentFiles);
     registerModelVerbs(verbs, { models, strict: hostStrict, maxSteps: o.openModels?.maxSteps ?? MAX_STEPS, log });
     if (o.release) {
       const r = o.release, ch = chats, from = r.updateUrl;
       if (from) updater = new Updater({ dir: o.dir, version: r.version, url: typeof from === "function" ? from : () => from, keys: r.keys, channel: r.channel, log, failed: () => readFailed(o.dir, log), installed: () => { try { return readConfig(o.dir).service?.version; } catch { return undefined; } }, onStatus: () => transport?.notify("host.status", admin?.status()) });
       admin = startAdmin({ dir: o.dir, version: r.version, chats: ch, notebooks: () => ks.holding(), updater, terminals: () => terms?.running() ?? 0, service: r.service, exit: r.exit, log, port: () => transport?.loopbackPort,
         pair: async () => { const t = transport; await t?.link?.known(RELAY_SAYS_MS); return t && t === transport ? pairAnswer(t) : null; },
-        imports: () => imports,
+        agentFiles: () => agentFiles,
         browsers: () => { const l = transport?.sessions.list(); return l ? [...l.devices, ...l.left] : null; },
         remove: (code) => {
           if (!transport) return { ok: false, error: "the host isn't up yet" };

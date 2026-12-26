@@ -16,6 +16,9 @@ export const LIMITS = { file: 2_000_000_000, entries: 60_000, unpacked: 4_000_00
 /** how a text in the log names a file that came with it */
 export const FILE_REF = "agentfile:files/";
 
+/** The same, of the file `files/…`: nothing in it ends an address in Markdown, HTML or code. */
+export const refOf = (name: string) => FILE_REF + encodeURIComponent(name.slice(6)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
 export type Program = "claude" | "codex";
 export type Manifest = {
   format: typeof FORMAT; version: number;
@@ -64,6 +67,7 @@ const EVENTS: Record<string, Record<string, Kind>> = {
   "chat.message": { id: "s", author: "s", from: "s", text: "s", steer: "b", answers: "s", turn_id: "s" },
   "chat.receipt": { id: "s", state: "s", turn_id: "s" },
   "chat.notice": { text: "s" },
+  "chat.cleared": {},
   "chat.ask": { id: "s", text: "s", title: "s", options: "l", multiple: "b", turn_id: "s" },
   "chat.dismiss": { question: "s", by: "s" },
   "turn.event": { turn_id: "s", agent: "s", event: "o", messages: "l" },

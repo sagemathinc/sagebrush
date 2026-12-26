@@ -77,3 +77,36 @@ function codex(text: string, w: Where): Context | null {
 export const contextOf = (program: Program, text: string, w: Where): Context | null => (program === "claude" ? claude(text, w) : codex(text, w));
 /** Where Codex looks for a rollout: by this name only, or it says there's none. */
 export const rolloutName = (id: string, now: number) => { const t = new Date(now).toISOString(); return `sessions/${t.slice(0, 10).replaceAll("-", "/")}/rollout-${t.slice(0, 19).replaceAll(":", "-")}-${id}.jsonl`; };
+
+/** A line of it, or of a log, with every text through `mask`. (A sealed part, or a picture's data, isn't words: changed, the
+ *  program would refuse it.) */
+export function maskAll(v: any, mask: (s: string) => string): any {
+  const sealed = (k: string, of: Obj) => k === "signature" || k === "encrypted_content" || (k === "data" && (of.type === "base64" || of.type === "redacted_thinking"));
+  if (typeof v === "string") return /^data:[\w/+.-]+;base64,/.test(v) ? v : mask(v);
+  if (Array.isArray(v)) return v.map((x) => maskAll(x, mask));
+  return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" && sealed(k, v) ? x : maskAll(x, mask)])) : v;
+}
+/** For someone else: without what the agent thought, and without what only the model's maker can read, as no one could say
+ *  what's in it. (A summary of Codex's may be such: then only what came after it is left.) */
+export function withoutThinking(program: Program, c: Context): Context | null {
+  const open = (x: Obj) => !/^(?:reasoning|compaction|compaction_summary|thinking|redacted_thinking)$/.test(x?.type) && x?.encrypted_content === undefined;
+  let gone = 0; const lines: Obj[] = [];
+  for (const l of linesOf(c.text)) {
+    if (program === "claude") {
+      if (Array.isArray(l.message?.content)) { l.message.content = l.message.content.filter(open); if (!l.message.content.length) { gone++; continue; } }
+    } else if (l.type === "response_item" && !open(l.payload)) { gone++; continue; }
+    else if (l.type === "compacted") { const h = l.payload.replacement_history, k = h.filter(open); gone += h.length - k.length; l.payload.replacement_history = k; }
+    lines.push(l);
+  }
+  // (a line whose parent went has the one before it)
+  if (program === "claude") { const has = new Set<string>(); let last: string | null = null; for (const l of lines) { if (l.parentUuid && !has.has(l.parentUuid)) l.parentUuid = last; has.add(l.uuid); last = l.uuid; } }
+  const messages = c.messages - gone;
+  return messages > 0 ? { ...c, text: lines.map((l) => JSON.stringify(l)).join("\n") + "\n", messages } : null;
+}
+/** The summary it begins with, in words, if it has one. */
+export function summaryOf(text: string): string | undefined {
+  for (const l of linesOf(text)) {
+    const c = l.type === "compacted" ? l.payload?.message : l.isCompactSummary ? l.message?.content : undefined, s = typeof c === "string" ? c : Array.isArray(c) ? c.map((b: Obj) => (typeof b?.text === "string" ? b.text : "")).join("\n") : "";
+    if (s.trim()) return s.length > 60_000 ? `${s.slice(0, 60_000)}\n(cut)` : s;
+  }
+}

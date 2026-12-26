@@ -18,7 +18,7 @@
 //     this host hold variables a restart would lose, and messages are still taken meanwhile; status says how many, so the
 //     person can close them, or choose "now". Only under a service (SB_HOST_SERVICE, set by the units service.ts writes, and
 //     by the Docker entrypoint): without one, nothing would start the host again.
-import type { Import } from "../agentfile/take.ts";
+import type { AgentFiles } from "../agentfile/files.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -68,9 +68,9 @@ export type AdminOptions = {
   folders?: string[];
   /** whether a service restarts the host when it exits (default: SB_HOST_SERVICE is set) */
   service?: boolean;
+  /** agents as files (agentfile/files.ts) */
+  agentFiles?: () => AgentFiles | null;
   /** the status changed (an upgrade started, cancelled, waiting for fewer turns) */
-  /** an agent's file taken in (agentfile/take.ts) */
-  imports?: () => Import | null;
   onStatus?: (s: ReturnType<Admin["status"]>) => void;
   /** before the restart (the transport closed, the agents stopped) */
   beforeRestart?: () => void;
@@ -243,14 +243,12 @@ export function startAdmin(o: AdminOptions) {
         if (!o.remove) return new Response("not up yet", { status: 503 });
         try { return Response.json(o.remove(String(body?.code ?? ""))); } catch (e) { return Response.json({ ok: false, error: `it couldn't be written down, so nothing changed: ${(e as Error)?.message ?? e}` }); }
       }
-      // (an agent's file, read by the command itself: agentfile/cli.ts)
-      if (path === "/admin/import") {
-        const im = o.imports?.();
-        if (!im) return new Response("not up yet", { status: 503 });
-        try {
-          if (body.cancel) { im.cancel(String(body.cancel)); return Response.json({ ok: true }); }
-          return Response.json(body.finish ? { ok: true, taken: im.finish(String(body.finish), body.unpacked) } : { ok: true, place: im.begin(body.begin) });
-        } catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
+      // (an agent's file, made here or taken in, by its path on this computer: agentfile/cli.ts)
+      if (path === "/admin/agentfile") {
+        const f = o.agentFiles?.();
+        if (!f) return new Response("not up yet", { status: 503 });
+        try { return Response.json({ ok: true, ...(body.take ? { taken: await f.take(String(body.take), body.how) } : { made: await f.make(f.find(String(body.make)), { other: body.other === true, context: body.context === true }, String(body.out)) }) }); }
+        catch (e) { return Response.json({ ok: false, error: (e as Error)?.message ?? String(e) }); }
       }
       if (path === "/admin/restart") return Response.json(upgrade({ when: body?.when, install: String(body?.to ?? "") }));
       if (path === "/admin/check") { await o.updater?.check(); return Response.json({ ...status(), started }); }
