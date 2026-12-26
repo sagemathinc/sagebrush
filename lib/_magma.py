@@ -15885,6 +15885,8 @@ def FourDescent(C):
 
 
 def Conductor(E):
+    if isinstance(getattr(type(E), "_own_intrinsics", None), dict):
+        raise _bad_types("Conductor", (E,), _call_pos("Conductor"))  # (a curve over a finite field has none)
     return E.conductor()
 
 
@@ -15901,6 +15903,8 @@ def jInvariant(E):
 
 
 def CremonaReference(E):
+    if isinstance(getattr(type(E), "_own_intrinsics", None), dict):
+        raise MagmaError("Curve must be defined over Q", None, True)
     return E.cremona_label()
 
 
