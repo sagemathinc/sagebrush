@@ -302,9 +302,11 @@ console.log(`background loading's table: ${Object.keys(PRELOAD.groups).length} g
 console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifest.chunks).map(([g, c]) => `${g} ${(c.src.size / 1e3).toFixed(0)}+${((c.pre?.size ?? 0) / 1e3).toFixed(0)} kB`).join(", "));
 // (online only, neither kept nor in the offline catalog, one group a line, sorted: networkx 3.6.1's chunks, which take
 // LAZY over its 64 MiB stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and
-// LAZY.  A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection)
+// LAZY.  A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection.  Sprig,
+// which no page can run yet (src/modes.ts has no such mode): out of this list when a page does)
 const ONLINE_ONLY = new Set([
   "pkg-pypi-networkx",
+  "sprig",
 ]);
 for (const g of ONLINE_ONLY) if (!Object.hasOwn(libManifest.chunks, g)) throw new Error(`web/build.ts: ONLINE_ONLY names ${g}, which is no group`);
 // (each group's offline item, so an import that fails offline can name what to download: web/offline-inventory.mts,
