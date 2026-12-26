@@ -631,3 +631,27 @@
 630 '(9)' in SymmetricGroup(3) -> False
 631 ('z',) in SymmetricGroup(['a','b','c','d']) -> True
 632 iter([]) in SymmetricGroup(3) -> False
+1 ValueError
+1 False
+1 False
+1 ValueError
+2 1
+2 1
+2 TypeError
+3 (1.50000000000000,2.50000000000000)
+3 (b'a',b'b')
+3 Permutation Group with generators [(1.5,2)]
+4 ValueError
+4 ValueError
+4 ValueError
+4 (1,2)
+4 (1,2)
+4 (1,2)
+4 ValueError
+5 ValueError
+5 Permutation Group with generators [(1,2)(3,4)]
+6 OverflowError
+6 KeyError
+6 ValueError
+8 False
+9 2

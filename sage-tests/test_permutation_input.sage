@@ -642,3 +642,22 @@ iter([]) in SymmetricGroup(3)
     except Exception as e:
         answer = type(e).__name__
     print(n, text, '->', answer)
+# converted points, sets as domains, printed permutations read back, order of the errors
+S=SymmetricGroup; P=PermutationGroup; E=PermutationGroupElement
+def answer(n,f):
+    try: r=f()
+    except Exception as e: r=type(e).__name__
+    print(n,r)
+g=S([GF(5)(1),2,GF(7)(1),3]).gen(0)
+answer(1,lambda: S(3)(g)); answer(1,lambda: g in S(3)); answer(1,lambda: g in AlternatingGroup(3)); answer(1,lambda: AlternatingGroup(3)(g))
+D={8,1,2}
+answer(2,lambda: P([list(D)],domain=D).order()); answer(2,lambda: P([list(frozenset(D))],domain=frozenset(D)).order())
+answer(2,lambda: S({8,1,2}))
+G=S([1.5,2.5]); answer(3,lambda: G(str(G.gen())))
+G2=S([b'a',b'b']); answer(3,lambda: G2(str(G2.gen()))); answer(3,lambda: P(['(1.5,2)']))
+for t in ['( )','(True,2)','(1.0,2)','(2,\uff11)','(\uff12,\uff11)','(1,\u00a02)']: answer(4,lambda: S(3)(t))
+answer(4,lambda: E('(True,2)'))
+answer(5,lambda: P(['(1,2),(3,4)'],domain=range(1,5))); answer(5,lambda: P(['(1,2),(3,4)']))
+answer(6,lambda: S(3)((1,2^64))); answer(6,lambda: P([[(1,2),3]],domain=['a','b'])); answer(6,lambda: E([(1,2),(2,3),(4.5,5)]))
+answer(8,lambda: '(3)(3,1,True)(3,4,1)' in S(5))
+answer(9,lambda: P(gap_group='Group((1,2)(5))').degree())
