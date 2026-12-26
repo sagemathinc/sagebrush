@@ -44,6 +44,8 @@ def _named_list(pairs, cls=None):
 
 
 def _get(lst, name):
+    if "names" not in lst.attrs:
+        raise NotSupported("a fitted model whose elements have no names")
     names = lst.attrs["names"].data
     return lst.data[names.index(name)] if name in names else NULL
 
@@ -247,6 +249,8 @@ def print_lm(sess, v, digits=None):
     print.gap = 2."""
     write = sess.write_out
     coefs = _get(v, "coefficients")
+    if coefs is NULL:
+        raise NotSupported("printing a fitted model without its coefficients")
     d = max(3, sess.options["digits"] - 3) if digits is None else digits
     with mem.reserve(0, "character", (2 * len(coefs.data), "character")):
         write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")

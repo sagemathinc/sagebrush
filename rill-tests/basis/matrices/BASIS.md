@@ -34,6 +34,7 @@ All rows below: 12-25 01:39 UTC. Later rows carry their own time.
 | C1 | Matrix: cell (i,j) goes to (j,i); dimnames and their names swap | page t; CASES 66, 74 |
 | C2 | Vector or 1-d array: one row; names (or the 1-d dimnames, with list name) become column names | page t; CASES 74; obs b.1 |
 | C3 | Other attributes stay (levels, class, others) | page t (Value); obs b.1 |
+| C3a | A list with a class, such as a fitted model or its summary: refused | decided by the project: it prints by names that t() turns into column names; `t(lm(mpg ~ wt, mtcars))` prints `Call: NULL` and `No coefficients` in R |
 | C4 | Time series: loses its times and class | obs b.1, e.12 |
 | C5 | Data frame: as.matrix() first | page t; CASES 80; obs b.3 |
 | C6 | More than two extents, NULL, functions, environments, language: error | obs b.1 |

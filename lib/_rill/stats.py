@@ -437,6 +437,12 @@ def print_summary_default(sess, v, digits=None):
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
         else:
             raise NotSupported("printing this summary")
+        if "dim" in v.attrs:
+            # (t() of a summary: all numbers with the same decimals, R 4.5.3)
+            from .mat import print_matrix
+            shape = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
+            print_matrix(RVector("character", strs, shape), sess.write_out, opts, quote=False, left=v.type == "character")
+            return
         fmt._print_named(strs, names, sess.write_out, opts)
 
 

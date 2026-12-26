@@ -442,3 +442,19 @@ rowSums(x); colMeans(x); c(1, 2) %*% x; x %x% 1i; Im(t(x)); colSums(x, na.rm = T
 [1] 0+1i 7+1i
 `);
 });
+
+// (R 4.5.3 prints them without their names: a fitted model as "Call: NULL" and "No coefficients")
+test("t() of a list with a class is refused, and a fitted model without names isn't an exception", { timeout: 120000 }, () => {
+  for (const call of ["t(fit)", "t(summary(fit))", "summary(t(fit))", "t(qr(diag(2)))", "t(eigen(diag(2)))"]) {
+    const r = rill(`fit <- lm(mpg ~ wt, mtcars)\n${call}\n`);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support t\(\) of this kind of value yet/);
+  }
+  for (const [call, message] of [["names(fit) <- NULL; fit", "a fitted model whose elements have no names"],
+    ["names(fit) <- NULL; summary(fit)", "a fitted model whose elements have no names"],
+    ["names(fit)[1] <- \"z\"; fit", "printing a fitted model without its coefficients"]]) {
+    const r = rill(`fit <- lm(mpg ~ wt, mtcars)\n${call}\n`);
+    assert.equal(r.stdout, "");
+    assert.ok(r.stderr.includes(`doesn't support ${message} yet`), r.stderr);
+  }
+});

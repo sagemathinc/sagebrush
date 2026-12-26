@@ -277,6 +277,8 @@ def r_t(sess, call, args):
         shape = _shape(x)
     if not isinstance(x, (RVector, RList)) or shape is not None and len(shape) > 2:
         raise RError("argument is not a matrix", call)                                # [C6]
+    if isinstance(x, RList) and "class" in (x.attrs or {}):                           # [C3a]
+        raise NotSupported("t() of this kind of value")
     kept = {k: v for k, v in (x.attrs or {}).items() if k not in ("dim", "dimnames", "names")}
     if "tsp" in kept:                                                                 # [C4]
         if any(c not in ("ts", "mts", "matrix", "array") for c in getattr(kept.get("class"), "data", [])):

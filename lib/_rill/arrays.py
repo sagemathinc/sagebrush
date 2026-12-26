@@ -187,7 +187,7 @@ def _dim_assign(sess, call, x, value):
 
 def is_array(sess, call, args):
     x = args[0][1]
-    return RVector("logical", [isinstance(x, RVector) and bool(x.attrs) and "dim" in x.attrs])
+    return RVector("logical", [isinstance(x, (RVector, RList)) and bool(x.attrs) and "dim" in x.attrs])
 
 
 def print_array(v, write, opts, quote=True):

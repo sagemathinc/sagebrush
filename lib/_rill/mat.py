@@ -474,7 +474,7 @@ def print_need(x, row_padding=True):
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
-def print_matrix(x, write, opts, quote=True):
+def print_matrix(x, write, opts, quote=True, left=None):
     """A matrix as R prints it: each column formatted on its own, under its name or [,j]; rows labelled by their
     names (left-justified) or [i,] (right-justified); the names of the dimnames, if they have some, in a line of their
     own and before the column names; columns wrapped so that each line is shorter than opts.width."""
@@ -492,7 +492,8 @@ def print_matrix(x, write, opts, quote=True):
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
     # (a line of exactly width characters doesn't fit: R 4.5.3)
-    return print_columns(nr, rn, heads, cols, write, opts.width - 1, left=x.type == "character", empty=empty, named=titles(x))
+    return print_columns(nr, rn, heads, cols, write, opts.width - 1, left=x.type == "character" if left is None else left, empty=empty,
+                         left_head=x.type == "character" and cn is None, named=titles(x))
 
 
 def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None, named=None):
