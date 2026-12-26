@@ -63,7 +63,7 @@ export function textRanges(el: Element, query: string): Range[] {
   let all = "";
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
-    if (t.parentElement?.closest(".board-code-out, .katex, button, textarea, [hidden]")) continue;
+    if (t.parentElement?.closest(".board-code-out, .katex, button, textarea, .me, [hidden]")) continue; // (.me: a text being written, in the new Markdown editor)
     // (a text whose lower case is not as long, as some letters' are not: left out, its offsets would not be its own)
     const s = t.data.toLowerCase();
     if (s.length !== t.data.length) continue;

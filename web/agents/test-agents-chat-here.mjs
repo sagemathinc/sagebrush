@@ -161,7 +161,7 @@ try {
   const open = async (reload = false) => {
     const before = loads;
     if (reload) await send("Page.reload");
-    else await send("Page.navigate", { url: site + "/agents/" });
+    else await send("Page.navigate", { url: site + "/agents/?ui=old" });
     await waitFor("Chat here", reload ? "reload" : "navigation", () => loads > before);
     return until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !document.querySelector('#connect').hidden`, 30000);
   };

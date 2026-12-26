@@ -37,6 +37,7 @@ type LinuxAgents = {
   turn(prompt: string, emit: (d: import("../../workspace/agent-chat/events").Draft) => void, chat: string): import("../../workspace/agent-chat/session").LocalTurn;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
   showChat(chat: string | null): void;
+  tell(chat: string, text: string): boolean;
   clear?(chat: string): void;
   setPreamble?(chat: string, log: string): void;
   close?(why?: string): void;
@@ -76,13 +77,33 @@ export type HostAgents = {
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
   /** the chats with a turn running, on the computers connected now */
-  running(): { id: string; title: string; agent: string; host: string }[];
+  running(): { id: string; title: string; agent: string; host: string; turn?: string }[];
   /** a turn whose agent's program couldn't be installed on its host, tried again */
   retry(id: string, turn: string): Promise<void>;
+  /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
+  dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
   /** what its agent may do there, to choose from the message box's + (null: its host or its agent has nothing to choose) */
   use(id: string): import("./plus-menu").HostUse | null;
   /** its agent, model and thinking level, chosen in a dialog */
   settings(id: string): void;
+  /** the hosts to search with Search chats (host-search.ts), and that its box closed */
+  places(): import("../chat-search-ui").SearchPlace[];
+  searched(): void;
+  /** (tests) how many characters of their chats are in memory for that */
+  keptHere(): number;
+  /** whether a chat is on a host, once that host has listed its chats */
+  isOn(host: string, id: string): Promise<boolean>;
+  /** whether a chat there is still being read */
+  reading(id: string): boolean;
+  /** told as a host comes or goes */
+  readonly placesChanged: Set<() => void>;
+  /** a chat looked at far back, with only a part of it loaded (host-past.ts) */
+  readonly past: {
+    open(chat: string, seq: number): Promise<{ show(): void } | string>;
+    thread(): import("../../workspace/agent-chat/events").Thread | null;
+    whole(): import("../chat-search-ui").WholeChat | null;
+    state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
+  };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
   hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];

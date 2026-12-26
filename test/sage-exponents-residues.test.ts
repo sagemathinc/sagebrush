@@ -96,7 +96,7 @@ TypeError TypeError TypeError
 1 True True
 False TypeError TypeError TypeError
 False TypeError TypeError TypeError
-TypeError TypeError TypeError
+TypeError 2 TypeError
 TypeError TypeError
 `);
 });
@@ -115,4 +115,33 @@ print(L(sin(38*pi/21)) == (lambda w: (w - 1/w)/(2*L(I)))(L.gen()^76), e^(27/14*I
 9/8 True
 True False
 `);
+});
+
+test("is_square of a polynomial is decided in its ring, or refused", () => {
+  const out = sage(`
+R.<s,t> = GF(5)[]
+ok, r = is_square(-s^2*t^2, root=True)
+print(ok, r^2 == -s^2*t^2, is_square(-(s + 3)^2*t^2), is_square(s*t))
+x = RR['x'].gen()
+for f in (lambda: is_square(-(x + 1)^4), lambda: is_square(x^2), lambda: is_square(None), lambda: is_square("4")):
+    try: print(f())
+    except TypeError: print("TypeError")
+print(is_square(ZZ['x'].gen()^100000), is_square(CDF['x'](-4), root=True))
+`);
+  assert.equal(out, `True True True False
+TypeError
+TypeError
+TypeError
+TypeError
+True (True, 2.0*I)
+`);
+  // (first in a session: nothing has loaded CDF before)
+  assert.equal(sage("print(is_square(complex(-4), root=True))"), "(True, 2.0*I)\n");
+  // I as typed is in QQ(I), as in Sage; the infinities are refused, also in SR, where Sage says True
+  assert.equal(sage(`
+print(is_square(I), is_square(1 + I), is_square(2*I, root=True), is_square(SR(1 + I)))
+for z in (oo, -oo, SR(oo), gamma(-1)):
+    try: print(is_square(z))
+    except NotImplementedError: print("refused")
+`), "False False (True, I + 1) True\nrefused\nrefused\nrefused\nrefused\n");
 });
