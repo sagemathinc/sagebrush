@@ -1319,3 +1319,32 @@ digits can differ for powers such as `2^k`, `gamma`, `factorial`, and from 10,00
 
 A sum of a few fractions is left as they are added: `sum(1/k, k, n, n + 2)` is `1/(n + 2) + 1/(n + 1) + 1/n`, where Sage
 puts them over one denominator. The values are equal. Pinned in `test/sage-sum-range.test.ts`.
+
+## Bounds of variables in linear programs
+
+A bound given to `set_min` or `set_max` is a real number or None, and is checked when it is set.
+
+| Input, `x` a variable whose minimum is 7 | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `p.set_min(x, False)` | the minimum stays 7, though `True` counts as 1 | `0` |
+| `p.set_min(x, '3')`, `p.set_min(x, GF(7)(3))` | `3` | `TypeError`: a string or a residue is no real number |
+| solver PPL: `p.set_min(x, sqrt(2))`, `p.set_min(x, I)` | stored, and an error from `solve` | `TypeError`: PPL needs rational bounds |
+| solvers PPL and GLPK: `p.set_min(x, oo)` | stored; `solve` then fails or gives `inf` | `MIPSolverException`, as Sage has it with HiGHS |
+
+`set_real(x)` sets the lower bound to 0, in Sage as here, although Sage's manual doesn't say so.
+
+Pinned by `sage-tests/test_milp_kinds_dev.sage`; the answers that agree by `sage-tests/test_milp_kinds.sage`.
+
+## Sums of quotient ring elements and other elements
+
+An element of a quotient of a polynomial ring in several variables meets a number or a polynomial over the common ring of
+the coefficients, and a variable goes to the variable of the same name. With `q` in `ZZ[s,u]/(s^2 - 2)` and `i` an element of an order:
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `q + i` | `TypeError`, though the same `i` as an element of the number field is accepted | the sum over the number field |
+| over RR, `a` of `RR[a,b]/(a^2)` plus `a` of `QQ[b,a]` | `abar + bbar`: the variables are matched by position | `2.00000000000000*abar` |
+| `cbar + c/d` in `QQ[c,d]/(c^2 - d)` | an element of the quotient's field of fractions | `TypeError`: not available here |
+| `cbar + e`, `e` of `QQ[c,d,e]` | a polynomial over the quotient ring | `TypeError`: not available here |
+
+Pinned by `sage-tests/test_milp_kinds_dev.sage`.

@@ -106,6 +106,29 @@ def _child_exists(parent, name):
     return name in CHILDREN.get(parent, ())
 
 
+# rewritten from public sources: Sage's reference manual, Sat (SAT Functions
+# for Boolean Polynomials) and Propositional Calculus; the names Sage prints.
+# Modules below sage.sat, and propcalc, with their names that Sagebrush has:
+# the session's solve, for equations, is not theirs.
+_ONLY = {"sage.sat.boolean_polynomials": ("solve", "learn", "PolynomialSequence"),
+         "sage.sat.solvers.picosat": ("solve",),
+         "sage.sat.solvers.sat_lp": ("MixedIntegerLinearProgram", "MIPSolverException"),
+         "sage.sat.converters.polybori": ("ZZ", "Permutations", "ceil", "cached_function", "cached_method"),
+         "sage.logic.propcalc": ()}
+
+
+def _only(module):
+    """The names of a module that has few, None for any other module."""
+    return _ONLY.get(module, () if (module + ".").startswith("sage.sat.") else None)
+
+
+def _no_sat(name):
+    def refuse(*args, **kwds):
+        raise NotImplementedError("sagebrush has no SAT solver, so sage.sat's %s is not available" % name)
+    refuse.__name__ = name
+    return refuse
+
+
 class _SageModule(types.ModuleType):
     """A sage.* module: attribute lookup in Sagebrush's Sage layer."""
 
@@ -115,8 +138,10 @@ class _SageModule(types.ModuleType):
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
-            # (sage.sat's modules have no solve here: see below)
-            left_out = "sage" if self.__name__ == "sage" else "solve" if self._is_sat() else None
+            if (only := _only(self.__name__)) is not None:
+                self.__all__ = list(only)
+                return self.__all__
+            left_out = "sage" if self.__name__ == "sage" else None
             self.__all__ = [n for n in _star_names() if n != left_out and _gives(self.__name__, n)]
             return self.__all__
         if name.startswith("__"):
@@ -134,9 +159,15 @@ class _SageModule(types.ModuleType):
             return self._submodule(name)
         if name in _OWN.get(self.__name__, ()):
             return _OWN[self.__name__][name]
-        if name == "solve" and self._is_sat():
-            # (its own solve, of Boolean systems, which there is none of here: not the symbolic one)
-            raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
+        only = _only(self.__name__)
+        if only is not None:
+            if name in ("solve", "learn") and name in only:
+                setattr(self, name, _no_sat(name))
+                return self.__dict__[name]
+            if name not in only and _child_exists(self.__name__, name):
+                return self._submodule(name)
+            if name not in only:
+                raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
         if not name.startswith("_") and _gives(self.__name__, name):
             src = _source_of(name)
             if src is not None:
@@ -146,9 +177,6 @@ class _SageModule(types.ModuleType):
             if name.islower() and _child_exists(self.__name__, name):
                 return self._submodule(name)
         raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
-
-    def _is_sat(self):
-        return (self.__name__ + ".").startswith("sage.sat.")
 
     def _submodule(self, name):
         full = self.__name__ + "." + name

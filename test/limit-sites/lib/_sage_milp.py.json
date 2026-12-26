@@ -9,6 +9,11 @@
   "owner": "Sage kernel",
   "reason": "MILP upper bounds and argument validation are model data."
  },
+ "lib/_sage_milp.py :: MixedIntegerLinearProgram._bound :: no = (TypeError, ValueError, ArithmeticError, NotImplementedError) #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "Which errors mean that a value is no number; the bound is then refused with a TypeError."
+ },
  "lib/_sage_milp.py :: MixedIntegerLinearProgram.add_constraint :: def add_constraint(self, linear_function, max=None, min=None, name=None, return_indices=False): #0": {
   "class": "none",
   "owner": "Sage kernel",

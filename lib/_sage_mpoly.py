@@ -1357,7 +1357,13 @@ def _number_parent(o):
     if isinstance(o, (list, tuple, dict, str)) or hasattr(o, "nrows") or hasattr(o, "dot_product") or getattr(o, "_is_ffvector", False):
         return None
     if type(o) is not bool and callable(getattr(o, "parent", None)) and not isinstance(o, type):
-        return o._K if type(o).__name__ == "NumberFieldElement" else o.parent()  # (an element of an order as the field's)
+        # rewritten from public sources: Sage's reference manual, Coercion
+        # (Basic Arithmetic Rules; the pushout page, QuotientFunctor) and
+        # Quotient Rings; Wikipedia, Quotient ring, Properties; printed answers
+        # Whether the ring meets another is for _common_base to say. (The field
+        # of an element of an order; SR; None for a point or a permutation.)
+        P = _parent_of(o)
+        return sa.SR if P is None and o.parent() is sa.SR else P
     if isinstance(o, int):
         return sa.ZZ
     if isinstance(o, _F):
@@ -9929,7 +9935,8 @@ class QuotientRingElement:
         coercion, over the common ring of the coefficients if self's does
         not hold it.  With no such map, Sage's TypeError."""
         t = False
-        if isinstance(o, QuotientRingElement):
+        # (an element of the ring of coefficients is a constant here)
+        if isinstance(o, QuotientRingElement) and o._Q != self._Q._R._base:
             if o._Q is self._Q:
                 return self._Q, self, o
             P = self._Q._common(o._Q)

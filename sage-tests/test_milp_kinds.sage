@@ -1,0 +1,57 @@
+# Kinds and bounds of the variables of linear programs; the names below sage.sat; quotient rings beside other rings.
+def t(name, f):
+    try: r = f()
+    except Exception as e: r = type(e).__name__
+    print(name, '->', r)
+def kinds(p, v): return (p.is_real(v), p.is_integer(v), p.is_binary(v), p.get_min(v), p.get_max(v))
+print('--- every change of kind')
+for solver in (None, 'PPL'):
+    for first in ({}, {'integer': True}, {'binary': True}, {'nonnegative': True}):
+        for change in ('set_real', 'set_integer', 'set_binary'):
+            for lo, hi in ((None, None), (-3, 5), (0, 1), (2, None)):
+                p = MixedIntegerLinearProgram(solver=solver); x = p.new_variable(**first); v = x[0]
+                p.set_min(v, lo); p.set_max(v, hi); a = kinds(p, v)
+                getattr(p, change)(v); b = kinds(p, v)
+                print(solver, sorted(first), change, lo, hi, ':', a, '=>', b)
+print('--- a family, and its later variables')
+for change in ('set_real', 'set_integer', 'set_binary'):
+    p = MixedIntegerLinearProgram(); x = p.new_variable(nonnegative=True); x[0]; x[1]
+    getattr(p, change)(x); print(change, [kinds(p, x[i])[:3] for i in (0, 1, 2)])
+print('--- bounds')
+p = MixedIntegerLinearProgram(); x = p.new_variable(); v = x[0]
+for b in (2, 5/2, 2.5, None, -oo, oo, 1e20, -1e20, 10^19, 10^21, True, AA(2), RR(1/4)):
+    def low(b=b): p.set_min(v, b); return p.get_min(v)
+    def high(b=b): p.set_max(v, b); return p.get_max(v)
+    t('min %s' % b, low); t('max %s' % b, high)
+print('--- the solution after a change')
+p = MixedIntegerLinearProgram(maximization=True); x = p.new_variable(nonnegative=True); p.add_constraint(2*x[0] + 3*x[1] <= 7); p.set_max(x[0], 5/2); p.set_objective(x[0] + x[1])
+print(p.solve()); p.set_integer(x[0]); print(p.solve()); p.set_integer(x); print(p.solve()); p.set_real(x); print(p.solve()); p.set_binary(x[0]); print(round(p.solve(), 6), p.get_values(x[0]))
+t('no variable', lambda: p.set_binary(3)); t('is_binary of a family', lambda: p.is_binary(x))
+print('--- names')
+def names(s):
+    d = {}
+    try: exec(s, d)
+    except Exception as e: return type(e).__name__
+    return 'ok'
+for s in ("import sage.logic.propcalc as propcalc", "from sage.logic.propcalc import QQ", "from sage.logic.propcalc import solve", "from sage.sat.boolean_polynomials import solve", "from sage.sat.boolean_polynomials import learn",
+          "from sage.sat.boolean_polynomials import QQ", "from sage.sat.boolean_polynomials import var", "from sage.sat import solve", "import sage.sat.boolean_polynomials", "from sage.sat.solvers import solve"):
+    print(s, '->', names(s))
+from sage.sat.boolean_polynomials import solve as sat_solve
+print(sat_solve is solve)
+y = var('y'); print(len(solve(y^2 == 4, y)))
+print('--- quotients')
+R.<a,b> = QQ[]; Q = R.quotient(a^2 + b^2); q = Q(a); Z.<s,u> = ZZ[]; ZQ = Z.quotient(s^2 - 2); z = ZQ(s); G.<c,d> = GF(5)[]; GQ = G.quotient([c^2, c*d]); g = GQ(c)
+K.<i> = QuadraticField(-1); J = R.quotient([a^2 + b^2, a*b]); I2 = R.quotient(a - 1)
+for n, e in (('q', q), ('z', z), ('g', g)):
+    for m, o in (('2', 2), ('int', int(3)), ('1/2', 1/2), ('GF(5)(3)', GF(5)(3)), ('GF(7)(3)', GF(7)(3)), ('GF(25)', GF(25).gen()), ('i', i), ('RR', RR(1/2)), ('AA', AA(2)), ('float', float(2)), ('a', a), ('a^2', a^2), ('s', s), ('c', c), ('J(b)', J(b)), ('I2(a)', I2(a)), ('q', q), ('str', 'x'), ('None', None)):
+        for w, f in (('o+e', lambda: o + e), ('e+o', lambda: e + o), ('o*e', lambda: o*e), ('e*o', lambda: e*o), ('o-e', lambda: o - e)):
+            try: r = f(); r = (r, parent(r))
+            except Exception as x_: r = type(x_).__name__
+            print(n, m, w, '->', r)
+print('--- fractions')
+f = a/b
+for m, o in (('2', 2), ('1/2', 1/2), ('int', int(3)), ('a', a), ('GF(5)(3)', GF(5)(3)), ('str', 'x')):
+    for w, h in (('o+f', lambda: o + f), ('f+o', lambda: f + o), ('o*f', lambda: o*f), ('o+a', lambda: o + a), ('o*b', lambda: o*b)):
+        try: r = h(); r = (r, parent(r))
+        except Exception as x_: r = type(x_).__name__
+        print(m, w, '->', r)
