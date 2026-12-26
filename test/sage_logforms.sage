@@ -131,7 +131,7 @@ for i, a in enumerate(three):
             assert len(set(prefix + (c,))) == len(prefix), (prefix, c)
 
 for t in [u, v]:
-    assert not bool(t == RIF(3)) and not bool(RIF(3) == t)
+    assert bool(t == RIF(3)) and bool(RIF(3) == t)
 for p in [2, 52, 53, 54, 100, 200]:
     equal_keys(u, ComplexField(p)(3))
     equal_keys(u, RealField(p)(3))

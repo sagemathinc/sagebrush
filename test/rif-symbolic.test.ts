@@ -16,7 +16,7 @@ test("RealIntervalField(prec)(sqrt(2)) and friends are as tight as prec, and con
     "1024 True True True True",
     "True",
     "True",
-    "NotImplementedError",
+    "TypeError",
     "True",
     "200 True",
     "2000 True",

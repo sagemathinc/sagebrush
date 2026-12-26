@@ -1382,3 +1382,23 @@ domain=['b','c','a'])`, and the same for the automorphism groups of the paths `a
 
 Pinned by "a permutation of labelled points is in a group only if the group has that permutation" in
 `test/groups.test.ts`.
+
+## Real intervals
+
+The relative diameter of an interval is $(hi - lo)/|(lo + hi)/2|$ rounded up once, so it is the smallest number of the real field
+that is not below the exact value. Sage's answer is an upper bound too, but it can be some units in the last place larger.
+
+| Input | Sage 10.10 | Sagebrush |
+|---|---|---|
+| `RIF(1/3).diameter()` | `1.66533453693774e-16` | `1.66533453693773e-16` |
+| `RIF('[2 .. 1]')` | keeps the ends in this order; its diameter is -1 | `ValueError` |
+| `RIF(1) == pi`, `RIF(1) < pi` | `1 == pi`, `1 < pi` | `False`, `True` |
+| `x + RIF(1)` | `x + 1` | `NotImplementedError` |
+| `RIF(1, oo) + 1`, `RIF(1, oo).sqrt()` | `[2.0000000000000000 .. +infinity]`, `[1.0000000000000000 .. +infinity]` | `NotImplementedError` |
+| `RIF(0).sqrt().endpoints()` | `(0.000000000000000, -0.000000000000000)` | `(-1.05879118406788e-22, 1.05879118406788e-22)` |
+| `CC(1) + RIF(1)` | `TypeError` | `2.00000000000000` |
+| `RIF(None)`, `RIF(GF(7)(3))`, `RIF('1.5?')` | `0`, `3`, `2.?` | `TypeError` |
+| `RIF(int(0), int(0)).upper()` | `-0.000000000000000` | `0.000000000000000` |
+
+Whether an interval that is no point equals a symbolic constant it contains (`bool(RIF(3, 4) == pi)`) is a `TypeError` in both.
+`bool(RIF(1) == cos(1)^2 + sin(1)^2)` is `True` here if the equality is proved, and a `TypeError` in Sage.
