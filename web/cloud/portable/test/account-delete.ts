@@ -158,10 +158,19 @@ const objectFile = (cls: string, name: string) => join(site, "data", "objects", 
 const tablesOf = (d: Database) => (d.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Row[]).map((r) => String(r.name));
 /** The tables of the site's database with a row that names the person: by id, email, or hash */
 const named = (p: Person, by: string[]) => db((d) => tablesOf(d).filter((t) => (d.query(`SELECT * FROM "${t}"`).all() as Row[]).some((r) => by.some((x) => JSON.stringify(r).includes(x)))));
+/**
+ * The person's stored files.  The bucket is closed again at once: onDisk and indexLeft read the databases' own files here,
+ * which ends this process's locks on them (POSIX), and a connection left open would then keep an index of the log that the
+ * server has since replaced: later reads here failed with "disk I/O error".
+ */
 const bucketOf = async (p: Person) => {
   const k = new PortableDiskBucket(join(site, "bucket"), { readonly: true }), out: string[] = [];
-  for (const pre of ["s", "a"]) for (const o of (await k.list({ prefix: `${pre}/${hash(p).slice(0, 32)}/`, limit: 1000 })).objects) out.push(`${o.key} ${await k.get(o.key).then(async (x) => (x ? sha(new Uint8Array(await x.arrayBuffer())) : "none")).catch((e) => `unreadable: ${e.code}`)}`);
-  return out.sort();
+  try {
+    for (const pre of ["s", "a"]) for (const o of (await k.list({ prefix: `${pre}/${hash(p).slice(0, 32)}/`, limit: 1000 })).objects) out.push(`${o.key} ${await k.get(o.key).then(async (x) => (x ? sha(new Uint8Array(await x.arrayBuffer())) : "none")).catch((e) => `unreadable: ${e.code}`)}`);
+    return out.sort();
+  } finally {
+    k.close();
+  }
 };
 /** All that is stored of a person: their rows, their sync account's own tables, their files' bytes */
 const everything = async (p: Person) => {
@@ -212,7 +221,7 @@ const del = (...x: string[]) => run("admin", "--data", site, "delete", ...x);
 {
   const r = del(A);
   console.log(r.stdout.trim());
-  ok(r.status === 0 && /1 data file \(70000 bytes\); with notebooks and boards \d+ bytes in all/.test(r.stdout) && Number(r.stdout.match(/boards (\d+) bytes/)?.[1]) > 70_000 && /1 share, 2 stored files/.test(r.stdout) && /1 connected computer, 1 relay token, 1 session/.test(r.stdout) && /Nothing was deleted/.test(r.stdout), `it says what the account holds: ${r.stdout}${r.stderr}`);
+  ok(r.status === 0 && /1 data file \(70000 bytes\); with notebooks and boards \d+ bytes in all/.test(r.stdout) && Number(r.stdout.match(/boards (\d+) bytes/)?.[1]) > 70_000 && /1 share, 2 stored files/.test(r.stdout) && /saved by its hosts, encrypted: 0 folders \(0 bytes\)/.test(r.stdout) && /1 connected computer, 1 relay token, 1 session/.test(r.stdout) && /Nothing was deleted/.test(r.stdout), `it says what the account holds: ${r.stdout}${r.stderr}`);
   const w = del(A, "--confirm", B), v = del(A, "--confirm");
   ok(w.status !== 0 && /nothing was deleted/.test(w.stderr), `another email in --confirm: refused (${w.stderr.trim()})`);
   ok(/Nothing was deleted/.test(v.stdout), "--confirm with no email: only the preview");

@@ -40,7 +40,8 @@ export function schedule() {
 
 let mathModule: Promise<MathModule> | null = null;
 /** The formulas' script: once it's there, what's drawn is typeset before the next frame. */
-export const loadMath = () => (mathModule ??= import(new URL("../sagebrush-math.js", import.meta.url).href));
+export const loadMath = () => (mathModule ??= (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<MathModule>).then((m) => (mathHere = m)));
+let mathHere: MathModule | null = null;
 /** Math under el, typeset. `thread` (the next UI): a chat's own math, with the built-in macros and the ones defined in
  *  the chat's messages (chat-macros.ts), a definition itself rendering as nothing. */
 export function typeset(el: Element, thread?: Thread) {
@@ -49,6 +50,8 @@ export function typeset(el: Element, thread?: Thread) {
     return;
   }
   if (!el.querySelector(".math[data-tex]")) return;
+  // (at once if it's there: what's below has its place then)
+  if (mathHere) return void mathHere.typeset(el);
   loadMath().then((m) => m.typeset(el)).catch(() => {});
 }
 
@@ -109,10 +112,17 @@ let renderedThread = "";
 /** The node drawn for an entry of the chat shown (a person's message by its id, a turn by its turn_id), if it's drawn. */
 export const renderedNode = (id: string): HTMLElement | null => (renderedThread === current().id ? rendered.get(id)?.node ?? null : null);
 
+/** The thread the log shows: the chat's, or what an addition draws in its place. */
+export function drawnThread(): Thread {
+  const t = current();
+  for (const f of hooks.threadInstead) { const x = f(t); if (x) return x; }
+  return t;
+}
+
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)
   if (chatHeld()) return;
-  const thread = current();
+  const thread = drawnThread(), instead = thread !== current();
   const log = $("#log");
   const pressed = renderedThread === thread.id ? pressedOf() : null;
   if (renderedThread !== thread.id) {
@@ -121,10 +131,11 @@ export function renderThread() {
     renderedThread = thread.id;
   }
   $("#empty").hidden = thread.entries.length > 0;
-  $("#log-tools").hidden = thread.entries.length === 0;
+  // (an addition's: a part of the chat, so nothing over it speaks of the whole)
+  $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
   $("#all-arts-chat").hidden = !thread.artifacts.length;
-  const nearEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const nearEnd = !instead && log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const seen = new Set<string>();
   let prev: HTMLElement | null = null;
   // (a steer shown inside the turn it went into isn't shown again on its own; that turn redraws when its tag changes)
@@ -142,7 +153,7 @@ export function renderThread() {
     const steers = entry.kind === "turn" ? entry.parts.filter((p) => p.kind === "steer").map((p) => { const u = inline.get((p as { id: string }).id); return u ? `${u.receipt ?? ""}|${!!u.settled}` : ""; }) : [];
     // (the next UI: the Working line's live figures redraw the turn too; the classic one draws no model getting ready, so
     //  one never redraws it)
-    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : ""] : [])]);
+    const key = entry.kind === "user" ? `${entry.mode}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread)]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false] : [])]);
     let r = rendered.get(eid), made = false;
     if (!r || r.key !== key) {
       made = true;
@@ -254,10 +265,15 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
   const node = viewTurnNode(thread, turn, {
     answer: (att, approve, turnId, instance) => answer(thread, att, approve, turnId, instance),
     inOtherTab: (t) => session.inOtherTab(thread, t),
-    openArtifact: (id) => { setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
+    openArtifact: (id) => {
+      // (one of a part of the chat far back: a file the person opened beside the chat, till the chat has it itself)
+      const a = thread !== current() ? thread.artifacts.find((x) => x.id === id) : undefined, now = current();
+      if (a && !now.artifacts.some((x) => x.id === id)) now.artifacts.push({ ...a, turn_id: "" });
+      setOpenArtifact(id); fileOpened(thread, id); renderArtifacts(); },
     // (the person's own words within it: their lines, and the pictures they attached. An agent's show none of these)
     md: (s: string) => md(s), said,
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
+    ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(uiNext() ? { next: true, retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)

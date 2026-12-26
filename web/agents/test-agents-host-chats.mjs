@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { startHost } from "../../host/src/main.ts";
+import { plainBox } from "./plain-box.mjs";
 import { AccountError } from "../../host/src/agents/accounts.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,7 +68,7 @@ try {
   const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const go = async (url) => {
     await send("Page.navigate", { url });
@@ -188,7 +189,7 @@ try {
   await say("slow one");
   ok("HC-running", await seen(`!document.querySelector("#stop").hidden && !!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`, 5000), "a turn runs: Stop is there, the list marks it", await ev(side));
   await click("#stop");
-  ok("HC-stopped", await seen(`/Interrupted/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it", await ev(log));
+  ok("HC-stopped", await seen(`/You stopped this turn/.test(${log}) && !/Don't go on/.test(${log}) && document.querySelector("#stop").hidden`, 10000), "…Stop stops it, and the turn says that the person did", await ev(log));
   ok("HC-told-stopped", await seen(`${told} === "Claude Code stopped."`, 3000), "…and a screen reader is told so", await ev(told));
 
   // ---- renamed, pinned, deleted, there

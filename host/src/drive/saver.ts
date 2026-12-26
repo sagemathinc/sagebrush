@@ -31,7 +31,7 @@ export async function runSaver(): Promise<void> {
   try {
     if ("look" in order) {
       const l = order.look, w = await walk(realpathSync(l.folder), l.rules, { ms: l.ms });
-      const { unknown: _u, big: _b, ...told } = w;
+      const { unknown: _u, big: _b, unknownIds: _i, ...told } = w;
       return end({ done: told });
     }
     // (one question at a time: an answer goes with the last {want})

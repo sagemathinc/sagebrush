@@ -24,7 +24,7 @@ import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
-import { hasCredential, scrubCredentials } from "../secrets.ts";
+import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 
 export const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 export const REPEATS = 3, PER_MINUTE = 30, PER_PAIR_DAY = 250, MAX_TEXT = 64_000, MAX_TAGS = 10, MAX_HELD = 1000;
@@ -158,6 +158,7 @@ export function openMessages(o: MessagesOptions) {
       if (!Array.isArray(p.tags) || p.tags.length > MAX_TAGS || !p.tags.every((t) => typeof t === "string" && TAG_RE.test(t))) return { ok: false, why: `tags: at most ${MAX_TAGS}, each lowercase letters, digits, - and _` };
       tags = [...new Set(p.tags as string[])];
     }
+    if (inName([p.handle !== undefined && handle, p.tags !== undefined && tags], o.known?.() ?? [])) return { ok: false, why: "a key this host knows is in that name: use another" };
     const agent = { handle, tags };
     try { commit({ ...st, agents: { ...st.agents, [conversation]: agent } }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     return { ok: true, agent };
@@ -167,7 +168,8 @@ export function openMessages(o: MessagesOptions) {
   function reachable(conversation: string) {
     const me = entry(conversation);
     if (!me) return [];
-    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: o.chats.titleOf(c) }));
+    const known = o.known?.() ?? [];
+    return Object.entries(st.agents).filter(([c, e]) => c !== conversation && e.tags.some((t) => me.tags.includes(t))).map(([c, e]) => ({ handle: e.handle, tags: e.tags, title: scrubCredentials(o.chats.titleOf(c), known) }));
   }
 
   /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */

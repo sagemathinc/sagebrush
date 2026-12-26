@@ -70,6 +70,17 @@ for (const p of ["sage", "corpora", "node"]) ok(sh.join("\n").includes(`if in_pa
   const one = go(`echo x > "${cores}/core.71"; stacks_print; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
   ok(one.split("=== native stacks: process 71 ===").length === 2 && one.endsWith("\nLEFT:0\nEND\n"), "a crash is shown once, its core dump removed");
   ok(one.includes("add-symbol-file /x/sagebrush.node -o 0x7f00 "), "the addon's symbols at its lowest address");
+  // (each gdb is told where libraries are before it reads the core dump: everything in / by a link, and no /proc)
+  tool("gdb", `echo "GDB $*" >> "${d}/gdb.log"; ls "${cores}/root" > "${d}/root.log"; ${has}`);
+  go(`echo x > "${cores}/core.77"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
+  const calls = readFileSync(join(d, "gdb.log"), "utf8").split("\n").filter((l) => l.startsWith("GDB ")), seen = readFileSync(join(d, "root.log"), "utf8").split("\n");
+  ok(calls.length === 3 && calls.every((c) => c.includes(`-ex set sysroot ${cores}/root `) && c.indexOf("set sysroot") < c.indexOf("core-file")), "no gdb opens the addon by its /proc/self/fd name, a file of gdb's own there");
+  ok(seen.includes("usr") && seen.includes("lib") && !seen.includes("proc") && !seen.includes("dev") && !existsSync(join(cores, "root")), "the libraries' directory has neither /proc nor /dev (/dev/fd), and goes afterwards");
+  // (a gdb that never ends, whatever it is asked: each of the three is killed, and the job goes on)
+  tool("gdb", "trap '' TERM; while :; do sleep 1; done");
+  const t0 = Date.now(), hung = go(`STACKS_TIME=0.3; STACKS_KILL=0.2; echo x > "${cores}/core.78"; stacks_print; echo "LEFT:$(ls "${cores}" | wc -l)"`);
+  ok(hung.includes("process 78 ===") && hung.endsWith("LEFT:0\nEND\n") && Date.now() - t0 < 15000, "a gdb that ignores the first signal is killed");
+  tool("gdb", has);
   ok(one.split("\n").length < 410, "at most 400 lines of a core dump");
   ok(go("stacks_print", { ...HOSTED, RUNNER_ENVIRONMENT: "self-hosted" }) === "END\n" && sudo() === "", "nor on a self-hosted runner");
   tool("gdb", auxv(join(bin, "node")));
@@ -94,6 +105,7 @@ for (const p of ["sage", "corpora", "node"]) ok(sh.join("\n").includes(`if in_pa
   ok(go("stacks_print").startsWith("native stacks: core dumps can't be kept here"), "without root it says so and goes on");
   rmSync(d, { recursive: true, force: true });
 }
+ok(sh.includes('stacks_on "$dir/cores" "$SAGEBRUSH_ADDON"') && sh.findIndex((l) => l.startsWith("stacks_on ")) < sh.findIndex((l) => /^\s*run /.test(l)), "native-ci.sh turns them on, for the addon under test, before its first command");
 ok(sh.includes(". scripts/native-stacks.sh") && sh.includes("  stacks_print || true"), "native-ci.sh prints the stacks after each command");
 // (the hooks addon, which only the panic rows use, is built in the node part only)
 ok(/if in_part node; then\n  \(cd engine\/node && cargo build --release -p sagebrush-node --features test-hooks\)/.test(sh.join("\n")), "the test-hooks addon is built only where the panic rows run");

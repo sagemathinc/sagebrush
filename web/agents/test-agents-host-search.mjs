@@ -1,0 +1,192 @@
+// ci: web-artifacts.1 order=97 runner=bun chrome
+// Search chats over the chats on the person's hosts (page/host-search.ts, the next UI), in headless Chromium against the
+// assembled host (host/src/main.ts) with chats made on its disk beforehand (host/test/synth-chats.mjs): what this browser
+// keeps of them is found at once, with the host slow or stopped; the host's own search joins the list without moving
+// what's in it; a host that's away or too old says so on its line.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-search.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { devtoolsPort, startServe } from "../test-port.mjs";
+import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { chatId, synthChat } from "../../host/test/synth-chats.mjs";
+import { hostSearch, KEEP_MAX } from "./page/host-search.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0, checks = 0;
+const ok = (id, cond, msg, detail) => {
+  checks++;
+  if (!cond) fails++;
+  console.log(`${cond ? "ok  " : "FAIL"} ${id}: ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 700) : ""}`);
+};
+
+// ---- what's read of the kept chats: at most KEEP_MAX characters, those seen last first, however often the box is opened
+{
+  const rows = [], big = 6_000_000, add = (i, size = big) => rows.push({ host: "h", chat: `c${i}`, at: i, size });
+  let most = 0, asked = 0;
+  const S = hostSearch({ list: async () => [...rows], get: async (_h, chat) => { asked++; most = Math.max(most, S.size()); const r = rows.find((x) => x.chat === chat); return { thread: { entries: [{ kind: "user", id: "u", text: `word${r.at} `.padEnd(r.size, "x") }], artifacts: [] } }; } });
+  const host = { id: "h", name: "h", get chats() { return rows.map((r) => ({ id: r.chat, title: r.chat, updated: r.at })); }, open: () => undefined, away: () => false };
+  const open = async () => { asked = 0; const [p] = S.places(() => [host]); await p.ready(); most = Math.max(most, S.size()); const has = rows.filter((r) => p.here(`word${r.at} `, {}).hits.length).map((r) => r.at); S.closed(); return has.join(); };
+  for (let i = 1; i <= 10; i++) add(i);
+  const got = [await open()];
+  for (const from of [11, 16]) { for (let i = from; i < from + 5; i++) add(i); got.push(await open(), S.size()); }
+  ok("HS-room", most <= KEEP_MAX && got.join("|") === `1,2,3,4,5,6,7,8,9,10|6,7,8,9,10,11,12,13,14,15|${KEEP_MAX}|11,12,13,14,15,16,17,18,19,20|${KEEP_MAX}`, "the kept chats read for a search never go over their room; those seen last stay", { most, got });
+  const again = await open(), n = asked;
+  add(21, KEEP_MAX + 1); add(22, 10);
+  const one = await open();
+  ok("HS-room-one", again === "11,12,13,14,15,16,17,18,19,20" && n <= 1 && one === "12,13,14,15,16,17,18,19,20,22" && S.size() <= KEEP_MAX, "…opened again with nothing new, they aren't read again; one that is too much alone leaves the others there", { again, n, one, size: S.size() });
+  S.places(() => []); S.drop();
+}
+
+let server;
+const port = await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+const origin = `http://127.0.0.1:${port}`;
+const profile = mkdtempSync(join(tmpdir(), "sb-agents-hostsearch-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const home = mkdtempSync(join(tmpdir(), "sb-agents-hsearch-"));
+const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
+
+// ---- the chats on it: a short one, which this browser opens; one it never opens
+const SHORT = chatId(1), OTHER = chatId(2), PLAIN = chatId(3), chatsDir = join(hostOpts.dir, "chats"), day = 86_400_000;
+synthChat(chatsDir, { id: SHORT, title: "Fleet plan", turns: 6, at: Date.now() - day, say: (i) => (i === 3 ? { person: "where is the <b>goalpost</b> now?", agent: "The goalpost moved to src/goal_post.ts" } : i === 5 ? { calls: 2, output: `${"x ".repeat(2600)}goalpost` } : {}) });
+synthChat(chatsDir, { id: OTHER, title: "Another one", turns: 5, at: Date.now() - 3 * day, say: (i) => (i === 2 ? { agent: "nobody has moved the goalpost here" } : {}) });
+synthChat(chatsDir, { id: PLAIN, title: "Plain", turns: 2, at: Date.now() - 5 * day });
+
+// (the host's calls: `at` one of them: held, or refused, before the host sees it)
+const at = {}, calls = [];
+let line0 = null;
+const call0 = VerbTable.prototype.call;
+VerbTable.prototype.call = async function (name, raw, ctx) { calls.push([name, raw]); line0 = { table: this, ctx }; const r = await at[name]?.(raw); return r ?? call0.call(this, name, raw, ctx); };
+let H = startHost({ ...hostOpts, port: 0 });
+
+let code = 1;
+try {
+  const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
+  let targets;
+  for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
+  const cdp = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => (cdp.onopen = r));
+  let n = 0;
+  const waiting = new Map(), exceptions = [];
+  cdp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
+    else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r.result?.value; };
+  const until = async (expr, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
+  const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const go = async (url) => {
+    await send("Page.navigate", { url });
+    await sleep(300);
+    await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && (!!window.__sbFind || /setup/.test(location.search))`);
+    await sleep(300);
+  };
+  const ID = H.transport.keys.id;
+  const text = (q) => `(document.querySelector(${JSON.stringify(q)})?.innerText ?? "")`;
+  const log = text("#log");
+  const click = (q) => ev(`(document.querySelector(${JSON.stringify(q)})?.click(), true)`);
+  const pick = async (id) => { await until(`!!document.querySelector('#threads .thread[data-thread="${id}"]')`, 10000); await click(`#threads .thread[data-thread="${id}"]`); await until(`document.querySelector('#threads .thread[data-thread="${id}"]')?.classList.contains("on")`, 5000); await sleep(80); };
+  const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  /** The search as it is: its places' lines, and its groups as listed, each with its chat's rows and what its heading says. */
+  const search = () => ev(`({ ...window.__sbFind.search(), heads: [...document.querySelectorAll(".sb-cs-ghead")].map((h) => h.innerText.replace(/\\s+/g, " ")), rows: [...document.querySelectorAll(".sb-cs-hit")].map((h) => h.innerText.replace(/\\s+/g, " ")), now: performance.now() })`);
+  const typed = async (words) => { await ev(`(() => { const i = document.querySelector(".sb-cs input[type=search]"); i.focus(); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("input")); return true; })()`); };
+  const line = (s, id = ID) => s.sources.find((x) => x.id === id)?.status ?? "";
+  const found = (words, more = "true") => seen(`(() => { const s = window.__sbFind.search(); return s.query === ${JSON.stringify(words)} && s.sources.length > 0 && (${more}); })()`);
+
+  await go(`${origin}/agents/?speed=20&setup=1`);
+  await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), new Promise((r) => { const q = indexedDB.deleteDatabase("sagebrush-host-device-v1"); q.onsuccess = q.onerror = q.onblocked = () => r(true); }))`);
+  await go(`${origin}/agents/?speed=20#${H.transport.pairing().query}`);
+  await until(`!!document.querySelector('dialog[open] .sb-yes')`, 10000);
+  await click("dialog[open] .sb-yes");
+  await until(`!!document.querySelector("#threads .thost .conn.on") && !!document.querySelector('#threads .thread[data-thread="${SHORT}"]')`, 15000);
+  await pick(SHORT);
+  await until(`/goal_post/.test(${log})`, 10000);
+  await sleep(1600); // (its copy kept)
+  // (and another shown, the page opened again: of the first there's only its copy, a tool's output cut in it)
+  await pick(PLAIN);
+  await go(`${origin}/agents/?speed=20`);
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+
+  // ---- the host asked: what's kept here first, its own results after, and nothing moves
+  const boxes = () => ev(`[...document.querySelectorAll(".sb-cs-ghead, .sb-cs-hit, .sb-cs-status div")].map((e) => { const r = e.getBoundingClientRect(); return [e.className || "line", Math.round(r.top), Math.round(r.height)].join(); })`);
+  let free, holding = new Promise((r) => (free = r));
+  at["chat.search"] = () => holding.then(() => undefined);
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("goalpost");
+  await until(`window.__sbFind.search().groups.length > 0`, 5000);
+  const s1 = await search(), b1 = await boxes();
+  ok("HS-first", s1.groups.length === 1 && s1.groups[0].hits === 2 && /, searching…$/.test(line(s1)), "while the host is slow: what's kept here is listed, its line says more may come", s1);
+  await until(`true`); await sleep(400);
+  free();
+  await found("goalpost", `s.groups.length === 2`);
+  const s2 = await search(), b2 = await boxes();
+  ok("HS-joins", s2.groups[1].chat === OTHER && s2.groups[0].hits === 2 && line(s2) === "5 results", "then the host's: a chat this browser never opened, below", s2);
+  ok("HS-still", b1.every((b, i) => b2[i] === b || i >= b1.length) && b2.length > b1.length, "…and nothing that was there moved", { b1, b2 });
+  ok("HS-more", s2.groups[0].later === 2 && /2 more/.test(s2.heads[0]), "…a chat already listed says how many more on its own line", s2);
+  delete at["chat.search"];
+  await click(".sb-cs-ghead button");
+  const s3 = await search();
+  ok("HS-more-open", s3.groups[0].hits === 4 && s3.groups[0].later === 0, "…and a press shows them", s3);
+  await typed("zebra crossing");
+  ok("HS-none", await found("zebra crossing", `s.sources.find((x) => x.id === ${JSON.stringify(ID)})?.status === "0 results"`), "nothing anywhere: it says so", await search());
+  at["chat.search"] = () => ({ error: { code: -32601, message: "no method" } });
+  await typed("goalpost ");
+  ok("HS-old", await found("goalpost ", `/^older version without search, 1 result kept here$/.test(s.sources[1].status)`), "a host too old to be asked: said on its line, what's kept here is listed", await search());
+  at["chat.search"] = async (raw) => { delete at["chat.search"]; const r = await call0.call(line0.table, "chat.search", raw, line0.ctx); return { result: { ...r.result, hits: [], reading: { done: 1, total: 4 } } }; };
+  await typed("moved");
+  ok("HS-reading", (await found("moved", `/still reading its chats \\(25%\\)/.test(s.sources[1].status)`)) && (await found("moved", `s.sources[1].status === "2 results"`)), "a host still reading its chats: said, and asked again till it has", await search());
+  at["chat.search"] = async (raw) => { delete at["chat.search"]; const r = await call0.call(line0.table, "chat.search", raw, line0.ctx); return { result: { ...r.result, unread: [ID] } }; };
+  await typed("moved ");
+  ok("HS-unread", await found("moved ", `/^\\d results?, 1 chat couldn't be read$/.test(s.sources[1].status)`), "a chat its host can't read: said, with what was found in the others", await search());
+  await click(".sb-cs [aria-label='Close search']");
+
+  // ---- the host stopped: what this browser keeps is found at once, and opens at its place
+  const hostPort = H.transport.loopbackPort;
+  H.stop();
+  await go(`${origin}/agents/?speed=20&chat`);
+  await key("F", "KeyF", 70, 2 | 8);
+  await typed("goalpost");
+  const off = (await found("goalpost", `s.sources.some((x) => x.id === ${JSON.stringify(ID)} && x.hits)`), await search());
+  ok("HS-kept", off.groups.length === 1 && off.groups[0].chat === SHORT && off.groups[0].source === ID && off.groups[0].hits === 2 && (await found("goalpost", `s.sources[1].status === "offline, 2 results kept here"`)), "the host stopped: a chat of its that this browser has seen is found", off);
+  ok("HS-says-host", /Fleet plan/.test(off.heads[0]) && /lab box/.test(off.heads[0]), "…its result says its host", off.heads);
+  ok("HS-text", off.rows.some((r) => r.includes("<b>goalpost</b>")) && (await ev(`!document.querySelector(".sb-cs-hit b")`)), "…a snippet is text, never markup", off.rows);
+  await ev(`(document.querySelectorAll(".sb-cs-hit")[1].click(), true)`);
+  ok("HS-opens-kept", await seen(`window.__sbFind.state().thread === "${SHORT}" && window.__sbFind.state().current?.entry === "t3" && [...(CSS.highlights?.get("sb-find-cur") ?? [])].length === 1`), "…and opens in its chat, the match marked", await ev(`window.__sbFind.state()`));
+  const scopes = await ev(`[...document.querySelector(".sb-cs select").options].map((x) => x.text)`);
+  ok("HS-scopes", scopes.join() === "All chats,In this browser,On lab box", "the host is a place to search by itself", scopes);
+  H = startHost({ ...hostOpts, port: hostPort });
+
+  // ---- forgotten: nothing of it is left in the results
+  await key("F", "KeyF", 70, 2 | 8);
+  await until(`document.querySelectorAll(".sb-cs-group").length > 0`, 5000);
+  const kept = await seen(`window.__sbFind.kept() > 0`, 5000);
+  await ev(`(localStorage.setItem("sb-hosts-v1", "[]"), dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+  ok("HS-forgotten", await seen(`document.querySelectorAll(".sb-cs-group").length === 0 && document.querySelector(".sb-cs select").options.length === 2`, 5000), "its host forgotten: its results go from the list at once", await search());
+  ok("HS-forgotten-kept", kept && await ev(`window.__sbFind.kept()`) === 0, "…and its chats' words, read for searching, from memory", { kept, now: await ev(`window.__sbFind.kept()`) });
+
+  ok("HS-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
+  code = fails ? 1 : 0;
+} catch (e) {
+  console.log("FAIL (stopped): " + String(e?.stack ?? e).slice(0, 600));
+} finally {
+  try { H.stop(); } catch {}
+  chrome.kill("SIGKILL");
+  server?.kill("SIGKILL");
+  await sleep(200);
+  rmSync(profile, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") rmSync(home, { recursive: true, force: true });
+}
+process.exit(code);

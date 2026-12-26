@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -100,7 +101,7 @@ try {
     await send("Input.insertText", { text });
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", modifiers: 8, windowsVirtualKeyCode: 13 });
   };
-  await send("Page.enable");
+  await send("Page.enable"); await plainBox(send);
   await send("Runtime.enable");
   await send("Page.setBypassCSP", { enabled: true });
   await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
@@ -257,6 +258,18 @@ try {
   // (the change is the agent's in the file's history (S6))
   const by = await ev(`${REG}.history ? ${REG}.history("/notes.md").then((h) => JSON.stringify(h.slice(-1)[0]?.author ?? h.slice(-1)[0]?.by ?? null), () => null) : null`);
   if (by !== null) ok("LF-author", /claude-in-browser|Claude in your browser/.test(by), "the edit is credited to Claude in your browser in the file's history", by);
+  // (a notebook changed, and TimeTravel's version of the result refused as it is stored: the person is told in this turn)
+  const NB = { cells: [{ cell_type: "code", id: "m1", execution_count: null, metadata: {}, outputs: [], source: "m = 1" }], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  await ev(`${REG}.create("/late.ipynb", new TextEncoder().encode(${JSON.stringify(JSON.stringify(NB))})).then(() => true)`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "read", args: { path: "browser:/late.ipynb" } });
+  await ev(`(() => { const P = IDBObjectStore.prototype; window.__put = [P.put, P.add]; window.__no = 0;
+    for (const k of ["put", "add"]) { const was = P[k]; P[k] = function (v, ...a) { if (/"step":"after"/.test(JSON.stringify(v) ?? "")) { window.__no++; const q = was.call(this, v, ...a); this.transaction.abort(); return q; } return was.call(this, v, ...a); }; } return true; })()`);
+  r = await call({ chat, actor: "agent:claude-in-browser", name: "edit", args: { path: "browser:/late.ipynb", old_string: "m = 1", new_string: "m = 2", expected_revision: /revision (sha256:[0-9a-f]+)/.exec(r.content?.[0]?.text ?? "")?.[1] } });
+  const refused = await ev(`(() => { const P = IDBObjectStore.prototype; [P.put, P.add] = window.__put; return window.__no; })()`);
+  const TOLD = `document.querySelector("#log").innerText.split("TimeTravel didn't keep a version of its result").length - 1`;
+  await until(`${TOLD} > 0`, 5000).catch(() => {});
+  const told = await ev(TOLD);
+  ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
   // ---- a message while the turn can't take a steer: queued, sent as the next turn; once it can, a steer
   await say("queued one");
@@ -403,7 +416,9 @@ try {
   await sleep(500);
 
   // ---- a context clear kept across reloads: confirmed before the frame is made, then reloaded, it reaches the frame first
-  const reload = async () => { await send("Page.reload"); await sleep(300); await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 30000); };
+  // (the page before it is marked: on a slow machine it's still there a while after the reload is asked for. And the chat's
+  //  own agent is known once its menus are there)
+  const reload = async () => { await ev(`(window.__old = true)`); await send("Page.reload"); await until(`!window.__old && document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#agent-opts:not([hidden]) select')`, 30000); };
   await reload();
   await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
   await say("/clear");
@@ -411,6 +426,18 @@ try {
   await press(".cl-dlg .cl-clear-go");
   await until(`[...document.querySelectorAll('#log .marker')].some((m) => /^Context cleared/.test(m.textContent))`, 5000);
   ok("LF-clear-noframe", await ev(`!document.querySelector('.lp-panel')`), "/clear confirmed before Linux is needed: no frame made for it");
+  // (typed while the page starts: its files not open yet, so the chat's menus aren't there. A write of this page's own
+  //  holds them, until it's let go)
+  const early = (await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (window === top) { const q = indexedDB.open("sagebrush-workspace"); q.onsuccess = () => { const db = q.result, st = db.transaction("meta", "readwrite").objectStore("meta"); const on = () => { if (window.__go) db.close(); else st.get("device").onsuccess = on; }; window.__held = true; on(); }; }` })).identifier;
+  await ev(`(window.__old = true)`);
+  await send("Page.reload");
+  await until(`!window.__old && window.__held && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${chatB}"].on')`, 30000);
+  await say("/clear");
+  const asked = await until(`!!document.querySelector('.cl-dlg')`, 5000).catch(() => false), shown = await ev(`({ menus: !!document.querySelector('#agent-opts:not([hidden]) select'), workspace: document.querySelector('#connect').hidden, said: document.querySelector('.cl-dlg p')?.textContent ?? document.body.innerText.match(/nothing to clear/)?.[0] })`);
+  ok("LF-clear-early", asked && shown.workspace && /forgets this conversation/.test(shown.said), "/clear typed before the page's files are open: the same question, not that there's nothing to clear", shown);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: early });
+  await ev(`(window.__go = true)`);
+  if (asked) await ev(`([...document.querySelectorAll('.cl-dlg button')].find((b) => b.textContent === 'Cancel').click(), true)`);
   await reload();
   await until(`!!document.querySelector('#threads [data-thread="${chatB}"].on')`, 10000).catch(() => showChat(chatB));
   await say("after the clear");
