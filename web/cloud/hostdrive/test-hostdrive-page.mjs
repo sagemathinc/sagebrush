@@ -47,6 +47,7 @@ const SECRET = "a line only the person has";
 writeFileSync(join(home, "proj", "notes.txt"), `${SECRET}\n`);
 writeFileSync(join(home, "proj", "other.txt"), "the other one, saved\n");
 writeFileSync(join(home, "proj", "sub", "deep.txt"), "deep down\n");
+writeFileSync(join(home, "proj", "sub", "sums.ipynb"), JSON.stringify({ cells: [{ cell_type: "markdown", id: "a", metadata: {}, source: ["kept words"] }], metadata: {}, nbformat: 4, nbformat_minor: 5 }));
 process.env.STUB_LOG = join(root, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(root, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, drive: { times: { quiet: 300, gap: 300, start: 300, retry: 500, retryMost: 1000 } } };
 let H = startHost({ ...hostOpts, port: 0 }), on = true;
@@ -124,7 +125,7 @@ try {
   await press(inDlg("Cancel"));
   await menu(row("proj"));
   await pick("Save in Cloud…");
-  ok(await seen(`/^3 files, \\d+ B\\. Sending it takes under a minute/.test(${dlg}?.querySelector('.sb-drive-size')?.textContent ?? "")`), "the dialog counts first: the files, their size and how long", await ev(`${dlg}?.textContent`));
+  ok(await seen(`/^4 files, \\d+ B\\. Sending it takes under a minute/.test(${dlg}?.querySelector('.sb-drive-size')?.textContent ?? "")`), "the dialog counts first: the files, their size and how long", await ev(`${dlg}?.textContent`));
   ok((await ev(`${dlg}.querySelector('select').value`)) === "/proj" && (await drives()) === 0 && H.drive.status().on === false, "for the folder it was opened on; nothing is made or sent till it's pressed");
   if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, "drive-choose.png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
   // (once it's pressed, what was counted is what is saved: nothing else can be chosen till it's over)
@@ -184,6 +185,9 @@ try {
   ok(await seen(`!!${row("sub")} && !${note}`), "…asked for again: from the saved copy");
   await unfold(row("sub"));
   ok(await seen(`!!${row("deep.txt")}`), "…and a folder in it");
+  await press(row("sums.ipynb"));
+  const nbSays = `(document.querySelector('#artifacts .hnb-saved:not([hidden])')?.textContent ?? "")`;
+  ok(await seen(`(${art}).includes("kept words") && /^Read only · saved copy, (just now|\\d+ min ago)$/.test(${nbSays})`, 40_000), "a notebook opens from the saved copy, and says so, not only that its host is away", await ev(nbSays));
   await press(row("other.txt"));
   ok(await seen(`(${art}).includes("the other one, saved") && /[Rr]ead only · saved copy, just now/.test(${art})`), "a file opens, said to be read only and from the saved copy", await ev(art));
   ok(await ev(`![...document.querySelectorAll('#artifacts .mode-toggle')].some((b) => !b.hidden && b.offsetParent !== null && /Edit/.test(b.textContent))`), "no editing is offered");
@@ -352,7 +356,7 @@ try {
   ok(await seen(`(${dlg}?.textContent ?? "").includes("lab box can't reach this site at ${origin}, so it can't restore from there.")`) && !H.drive.status().restore, "Restore on a host that can't reach this site: said, and nothing begun", await ev(`${dlg}?.textContent`));
   lost = "";
   await press(inDlg("Restore"));
-  ok(await seen(`/Restored to ~\\/proj restored: 3 files\\./.test(${dlg}?.textContent ?? "")`), "restored, and the dialog says so", await ev(`${dlg}?.textContent`));
+  ok(await seen(`/Restored to ~\\/proj restored: 4 files\\./.test(${dlg}?.textContent ?? "")`), "restored, and the dialog says so", await ev(`${dlg}?.textContent`));
   ok(readFileSync(join(home, "proj restored", "notes.txt"), "utf8") === `${SECRET}\n` && readFileSync(join(home, "proj restored", "sub", "deep.txt"), "utf8") === "deep down\n" && readFileSync(join(home, "proj", "other.txt"), "utf8") === newest, "the files are there, and the folder itself is as it was");
   // (the folder's own copy not whole there: nothing of it is saved till it is, or till the person says to leave the rest out)
   const saveNow = H.drive.saveNow.bind(H.drive), was = H.drive.status(), saves = [];
