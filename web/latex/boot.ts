@@ -122,7 +122,7 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   // panel and folder menus call (filemenu.ts NEW_ITEMS, browser.ts: U0); never a URL that makes a file)
   // a published document, read only (?tex-doc=/articles/<series>/<name>.tex; the page module's openDoc checks the path)
   const doc = p.get("tex-doc");
-  if (doc !== null) { const root = el("div"); document.body.append(root); await (await import(PAGE)).openDoc(root, doc, ws, g.__sbTex); return true; }
+  if (doc !== null) { addDark(); const root = el("div"); document.body.append(root); await (await import(PAGE)).openDoc(root, doc, ws, g.__sbTex); return true; }
   // (a file of another place (a Cloud volume, a machine) in the Agents page's pane: ?place=1&embed=1, in a frame of this
   //  site's own; the document read and written by that page, over its connection to the place: place-ws.ts. It opens the
   //  editor's own page, /tex-frame/, frame.ts, for that: this is for one that was open since before there was that page)

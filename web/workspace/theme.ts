@@ -27,9 +27,8 @@ export function followTheme() {
   if (following) return;
   following = true;
   addEventListener("storage", (e) => { if (e.key === THEME_KEY || e.key === null) show(theme()); });
-  system().addEventListener("change", () => { for (const f of told) f(); });
 }
 /** `f` whenever what's shown may have changed; what stops it. */
-export const onTheme = (f: () => void) => { told.add(f); return () => void told.delete(f); };
+export const onTheme = (f: () => void) => { const s = system(); told.add(f); s.addEventListener("change", f); return () => { told.delete(f); s.removeEventListener("change", f); }; };
 /** In a frame of the site's own: whether the page around it has both looks. */
 export const themedAround = () => { try { return parent !== window && parent.document.documentElement.classList.contains("themed"); } catch { return false; } };

@@ -203,6 +203,6 @@ self.onmessage = async (e: MessageEvent) => {
     }
   } catch (err: any) {
     eng = null;
-    (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300), ...(noMath ? { missing: true } : {}) }));
+    (self as any).postMessage(Object.assign(echo, { ok: false, error: String((err && err.message) || err).slice(0, 300), missing: noMath }));
   }
 };

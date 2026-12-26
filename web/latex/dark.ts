@@ -1,7 +1,14 @@
-// The LaTeX editor on a dark page: its panes, the source's colours and its notices. The page of the document itself stays
+// What the pages that show the LaTeX editor add to its styles: how it says that its preview is on its way (editor.ts `wait`),
+// and the editor on a dark page: its panes, the source's colours and its notices. The page of the document itself stays
 // white, as it prints. Beside style.ts, not in it: added by the notebook page's script (boot.ts), and in
 // the editor's own page by the build (web/build.ts, frame.html); each rule names <html>, so it counts over style.ts's own wherever the two stand.
 export const DARK_CSS = `
+/* (over the page to come, taking no room of its own) */
+.tex-page .tex-wait { left: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: center; font: 13px/1.4 system-ui, sans-serif; color: #5d645f; opacity: 0; animation: tex-wait .2s .4s forwards; }
+.tex-wait > * { flex: none; max-width: calc(100% - 48px); margin-top: 54px; }
+.tex-wait:not(.no) > span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border: 2px solid #c9cdc0; border-top-color: #4a6b4a; border-radius: 50%; animation: tex-turn .8s linear infinite; }
+.tex-wait.no { flex-wrap: wrap; gap: 0 10px; } .tex-wait.no > button { margin-top: 48px; font: inherit; padding: 4px 10px; border: 1px solid #c9cdc0; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+@keyframes tex-wait { to { opacity: 1; } } @keyframes tex-turn { to { transform: rotate(360deg); } }
 :root .tex-page { background: light-dark(#eef0f2, #111412); color: light-dark(#222, #e4e6e1); }
 :root .tex-page .tex-left { background: light-dark(#fbfbf8, #161917); border-right-color: light-dark(#ccc, #39403a); }
 :root .tex-page .tex-right { background: light-dark(#e3e5e8, #0f1210); }

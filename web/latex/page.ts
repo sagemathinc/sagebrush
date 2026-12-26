@@ -17,7 +17,7 @@ import { bundle, moreButton, textHistory, type TextHistoryOptions } from "../tim
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
 import { type Token } from "./gate";
-import { createEditor } from "./editor";
+import { createEditor, keep } from "./editor";
 
 // (William's L1, Nov 10: a plot in a slide is as wide, relative to the slide, as in the PDF, in the preview and in
 //  Present alike: a plot drawn without a width of its own keeps its natural width as --w, which the slide's rule
@@ -167,7 +167,7 @@ const keepView = (fid: string, v: View) => {
   delete m[fid]; m[fid] = v;
   const ks = Object.keys(m);
   for (const k of ks.slice(0, Math.max(0, ks.length - VIEWS_KEPT))) delete m[k];
-  try { localStorage.setItem(VIEW_KEY, JSON.stringify(m)); } catch {}
+  keep(VIEW_KEY, JSON.stringify(m));
 };
 
 // ---- a published document, opened read only (?tex-doc=, boot.ts: the articles' links): doc.ts, a chunk of its own
@@ -479,7 +479,6 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
   page.append(head, banner, agentRow, bar, main);
   const say = (t: string) => { status.textContent = t; };
   const pref = (k: string, lo: number, hi: number, d: number) => { let v = d; try { v = Number(localStorage.getItem(k) ?? d); } catch {} return Number.isInteger(v) && v >= lo && v <= hi ? v : d; };
-  const keep = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch {} };
   setBanner();
   let fontPx = pref(FONT.key, FONT.min, FONT.max, FONT.def), zoomPct = pref(ZOOM.key, ZOOM.min, ZOOM.max, ZOOM.def);
   const applyView = () => {

@@ -16,6 +16,9 @@ export const PATCH_BUDGET = { items: 200, bytes: 512 * 1024, ms: 8 };
 export const FOLLOW_KEY = "sagebrush-latex-follow";
 /** this browser has had the preview's engine once */
 const HAD_KEY = "sagebrush-latex-had";
+// (this browser's settings: none where it keeps nothing; page.ts's too)
+const kept = (k: string) => { try { return localStorage.getItem(k); } catch {} };
+export const keep = (k: string, v: string | number) => { try { localStorage.setItem(k, String(v)); } catch {} };
 
 type Item = { g: number; h: string; b?: number };
 
@@ -109,22 +112,18 @@ export function createEditor(o: EditorOpts) {
   // ---- till the preview is there for the first time: said in its place, over it, so nothing moves as it comes, and only
   //      when it takes a moment. Its engine is a download, the first time in this browser a new one; without a network it
   //      can't come: said, tried again once there's one, and by the button
-  let wait: HTMLElement | null = el("div", "tex-wait"), missing = false;
-  wait.setAttribute("role", "status"); right.prepend(wait);
-  const came = () => { try { localStorage.setItem(HAD_KEY, "1"); } catch {} missing = false; wait?.remove(); wait = null; };
-  const waits = () => {
-    if (!wait) return;
-    let had = false; try { had = localStorage.getItem(HAD_KEY) === "1"; } catch {}
-    const s = el("span"); s.textContent = had ? "Preparing the preview…" : "Downloading the LaTeX preview, the first time only…";
-    wait.classList.remove("no"); wait.replaceChildren(s);
-  };
+  let wait: HTMLElement | null = el("div"), missing = false;
+  wait.role = "status"; wait.style.cssText = "position:sticky;top:0;height:0"; right.prepend(wait); // (its look: dark.ts)
+  const tell = (cls: string, text: string, ...more: HTMLElement[]) => { if (wait) { wait.className = "tex-wait" + cls; wait.replaceChildren(el("span"), ...more); wait.firstChild!.textContent = text; } };
+  const came = () => { keep(HAD_KEY, 1); wait?.remove(); wait = null; };
+  const waits = () => tell("", kept(HAD_KEY) ? "Preparing the preview…" : "Downloading the LaTeX preview, the first time only…");
   const again = () => { if (missing && !destroyed) { missing = false; waits(); startWorker(); request(); } };
   const cannot = () => {
     missing = true; inflight = null; dog.stop();
-    const why = navigator.onLine ? "Couldn't load the LaTeX preview." : "No network: the LaTeX preview can't be loaded. It comes once you're online.";
+    const why = navigator.onLine ? "Couldn't load the LaTeX preview." : "No network: the LaTeX preview comes once you're online.";
     if (!wait) return say(why);
-    const s = el("span"), b = el("button"); s.textContent = why; b.type = "button"; b.textContent = "Try again"; b.onclick = again;
-    wait.classList.add("no"); wait.replaceChildren(s, b);
+    const b = el("button"); b.textContent = "Try again"; b.onclick = again;
+    tell(" no", why, b);
   };
   addEventListener("online", again);
   waits();
@@ -152,7 +151,7 @@ export function createEditor(o: EditorOpts) {
     // (counted from when the engine has what it needs, never while that's still being downloaded)
     count = () => dog.start(() => {
       inflight = null;
-      if (restartedAt === t.rev) { say("stopped: this document takes too long"); if (wait) wait.hidden = true; return; }
+      if (restartedAt === t.rev) { say("stopped: this document takes too long"); wait?.remove(); return; }
       restartedAt = t.rev; startWorker(); request();
     });
     mark("tex-request", { rev: t.rev });
@@ -371,8 +370,8 @@ export function createEditor(o: EditorOpts) {
     g.scrollIntoView({ block: "center" });
     if (force) { g.classList.add("sync-flash"); setTimeout(() => g.classList.remove("sync-flash"), 900); }
   };
-  let follow = (() => { try { return localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { return true; } })();
-  const setFollow = (on: boolean) => { follow = on; try { localStorage.setItem(FOLLOW_KEY, on ? "1" : "0"); } catch {} if (on) showCursor(false); };
+  let follow = kept(FOLLOW_KEY) !== "0";
+  const setFollow = (on: boolean) => { follow = on; keep(FOLLOW_KEY, on ? 1 : 0); if (on) showCursor(false); };
   for (const e of ["keyup", "click"]) src.addEventListener(e, () => { if (follow) showCursor(false); });
 
   startWorker();
