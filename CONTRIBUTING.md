@@ -30,6 +30,23 @@ A pull request from anyone else that changes a file in `web/cloud/` can't be mer
 Copyright in Sagebrush as a whole is held by SageMath, Inc.;
 contributors keep the copyright in their contributions.
 
+## How a pull request is merged
+
+There is no merge queue and nothing to enqueue. Every 20 minutes a batch merger
+merges each pull request that is ready:
+
+- its own CI is green at its exact head;
+- the reviews its tier needs are CLEAR at that head, with no HOLD open
+  (documentation, tests and data only: CI alone; most code: one Codex review;
+  security, sync, infrastructure and data-handling code: SEC, TESTS and Codex);
+- it merges cleanly with master.
+
+Authors don't merge their own pull requests. A HOLD that needs a ruling goes to
+the coordinator, who merges after ruling. To catch up with master, merge master
+into the branch (a merge commit, not a rebase): a clean master merge keeps the
+reviews, while a rebase or hand edits start them over. Master's CI runs after
+each batch; a batch that breaks it is fixed forward or the culprit is reverted.
+
 ## Tests
 
 Results are checked against independent systems wherever possible: Sage and
