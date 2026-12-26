@@ -1,29 +1,38 @@
 //! Discrete logarithms in the subgroup of prime order q of (Z/p)^*, for an
 //! odd prime p of at most 1024 bits: the x in [0, q) with g^x = h.
 //!
-//! Below SCAN_BELOW the powers of g are tried in turn.  From there on, the
-//! first 2^SCAN_FIRST_SHIFT-th or so of sqrt(q) powers are tried, so that a
-//! small x takes about x products, and then Pollard's rho, whose time does
-//! not depend on x.  A walk y -> y M_i moves through products g^a h^b: i is a
-//! function of y alone, and the M_i = g^(a_i) h^(b_i) are WALKS fixed
-//! elements (Teske's r-adding walk), so the exponents of y are known from
-//! how often each M_i was used.  A walk comes back to a point it has been
-//! at, and two ways of writing one point as g^a h^b give x.  Only
-//! distinguished points are stored and compared: those whose mixed low limb
-//! ends in d zero bits, with d chosen so that about 2^TABLE_BITS of them
-//! are met.  The table's size then does not depend on q, and a repeat is
-//! seen at most about 2^d steps after it happens.  A walk that goes round a
-//! cycle with no distinguished point on it is noticed by its length, and
-//! the cycle itself is the repeat.  About sqrt(pi q / 2) products are
-//! expected.
+//! Below SCAN_BELOW the powers of g are tried in turn.  For larger q, dlog
+//! tries a short prefix of powers and runs index calculus over an imaginary
+//! quadratic field (nf/gsieve, subexponential in p) whenever p has at most
+//! 208 bits, splits in one of the nine fields of class number one, q > 3
+//! divides p - 1 once, and q >= gsieve_min_qbits(p.bits()).  Otherwise
+//! (smaller q where rho finishes sooner, q^2 dividing p - 1, p inert in all
+//! nine fields or above 208 bits, or a failed sieve), it tries about
+//! sqrt(q) / 2^SCAN_FIRST_SHIFT powers and runs Pollard's rho, whose expected
+//! time does not depend on x.
+//!
+//! In rho, a walk y -> y M_i moves through products g^a h^b: i is a function
+//! of y alone, and the M_i = g^(a_i) h^(b_i) are WALKS fixed elements
+//! (Teske's r-adding walk), so the exponents of y are known from how often
+//! each M_i was used.  A walk comes back to a point it has been at, and two
+//! ways of writing one point as g^a h^b give x.  Only distinguished points
+//! are stored and compared: those whose mixed low limb ends in d zero bits,
+//! with d chosen so that about 2^TABLE_BITS of them are met.  The table's
+//! size then does not depend on q, and a repeat is seen at most about 2^d
+//! steps after it happens.  A walk that goes round a cycle with no
+//! distinguished point on it is noticed by its length, and the cycle itself
+//! is the repeat.  About sqrt(pi q / 2) products are expected.
 //!
 //! From J. M. Pollard, "Monte Carlo methods for index computation (mod p)"
 //! (1978); E. Teske, "Speeding up Pollard's rho method for computing
-//! discrete logarithms" (1998); and P. C. van Oorschot and M. J. Wiener,
-//! "Parallel collision search with cryptanalytic applications" (1999).
+//! discrete logarithms" (1998); P. C. van Oorschot and M. J. Wiener,
+//! "Parallel collision search with cryptanalytic applications" (1999); and,
+//! for the index calculus, Coppersmith, Odlyzko and Schroeppel (1986) and
+//! LaMacchia and Odlyzko (1991) (nf/gsieve).
 
 use super::ecm::{Mont, E};
-use super::factor::is_probable_prime;
+use super::factor::{is_probable_prime, FactorError};
+use super::gsieve;
 use num_integer::Integer;
 use num_traits::{One, ToPrimitive, Zero};
 use sagebrush_bigint::{BigInt, BigUint};
@@ -57,7 +66,8 @@ const MIX: u64 = 0x9E37_79B9_7F4A_7C15;
 /// makes a run repeatable.
 const SEED: u64 = 0x243F_6A88_85A3_08D3;
 
-/// What a run did: the powers of g tried in turn, the walks' products, the
+/// What a run did: the powers of g tried in turn, sieve counts if index
+/// calculus ran, and for Pollard's rho the walks' products, the
 /// distinguished points met, the walks started, the cycles without a
 /// distinguished point gone round, and at the end d and the points in the
 /// table.
@@ -70,6 +80,36 @@ pub struct Stats {
     pub cycles: u32,
     pub d: u32,
     pub table: usize,
+    pub sieve: Option<gsieve::Stats>,
+}
+
+/// Minimum bit length of q for which dlog tries index calculus modulo a
+/// `pbits`-bit prime p before Pollard's rho: below this, rho finishes sooner
+/// in about sqrt(pi q / 2) products.
+pub fn gsieve_min_qbits(pbits: u64) -> u64 {
+    const CROSS: [(u64, u64); 11] = [
+        (56, 34),
+        (64, 36),
+        (80, 41),
+        (96, 46),
+        (112, 49),
+        (128, 51),
+        (144, 55),
+        (160, 58),
+        (176, 61),
+        (192, 64),
+        (208, 67),
+    ];
+    if pbits <= CROSS[0].0 {
+        return CROSS[0].1;
+    }
+    for w in CROSS.windows(2) {
+        let ((p0, q0), (p1, q1)) = (w[0], w[1]);
+        if pbits <= p1 {
+            return q0 + ((q1 - q0) * (pbits - p0) + (p1 - p0) / 2) / (p1 - p0);
+        }
+    }
+    CROSS[CROSS.len() - 1].1
 }
 
 /// The x in [0, q) with g^x = h modulo p, for p an odd prime of at most
@@ -77,21 +117,49 @@ pub struct Stats {
 /// are taken modulo p.  Each of those conditions is checked first and is an
 /// error if false (the primes by Baillie-PSW beyond 2^64), so the search
 /// always has an answer to find, and the x returned is checked.  The same
-/// arguments give the same error every time.  The time grows as sqrt(q)
-/// with nothing but Stop to end it early: Stop interrupts it.
+/// arguments give the same error every time.  Index calculus's time grows
+/// subexponentially in p and rho's as sqrt(q), with nothing but Stop to end
+/// either early: Stop interrupts it.
 pub fn dlog(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint) -> Result<BigUint, String> {
-    dlog_with(h, g, p, q, SEED, &mut Stats::default())
+    dlog_typed(h, g, p, q).map_err(|e| e.to_string())
+}
+
+/// dlog, with a memory refusal from index calculus kept typed.
+pub fn dlog_typed(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint) -> Result<BigUint, FactorError> {
+    dlog_with_typed(h, g, p, q, SEED, &mut Stats::default())
 }
 
 /// dlog with the walks' seed given and what the run did reported: `stats`
 /// is cleared first, so it holds this run alone, and is left cleared by an
 /// argument that fails its check.
 pub fn dlog_with(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, stats: &mut Stats) -> Result<BigUint, String> {
-    solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, stats)
+    dlog_with_typed(h, g, p, q, seed, stats).map_err(|e| e.to_string())
+}
+
+/// dlog_with, with a memory refusal kept typed.
+pub fn dlog_with_typed(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, stats: &mut Stats) -> Result<BigUint, FactorError> {
+    #[cfg(test)]
+    crate::nf::siqs::tests::ledger_total();
+    solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, true, stats)
+}
+
+/// As dlog_with, using only the scan and Pollard's rho (no index calculus).
+pub fn dlog_rho_with(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, stats: &mut Stats) -> Result<BigUint, String> {
+    solve(h, g, p, q, seed, TABLE_BITS, TABLE_MAX, false, stats).map_err(|e| e.to_string())
 }
 
 #[allow(clippy::too_many_arguments)]
-fn solve(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, table_bits: u64, table_max: usize, stats: &mut Stats) -> Result<BigUint, String> {
+fn solve(
+    h: &BigUint,
+    g: &BigUint,
+    p: &BigUint,
+    q: &BigUint,
+    seed: u64,
+    table_bits: u64,
+    table_max: usize,
+    allow_sieve: bool,
+    stats: &mut Stats,
+) -> Result<BigUint, FactorError> {
     *stats = Stats::default();
     let m = match Mont::new(p) {
         Some(m) if is_probable_prime(&BigInt::from(p.clone())) => m,
@@ -119,13 +187,42 @@ fn solve(h: &BigUint, g: &BigUint, p: &BigUint, q: &BigUint, seed: u64, table_bi
         return Ok(BigUint::one());
     }
     let x = match q.to_u64() {
-        Some(q) if q < SCAN_BELOW => scan(&m, &gm, &hm, q, stats).unwrap_or_default(),
+        Some(q) if q < SCAN_BELOW => {
+            let mut y = one;
+            scan_from(&m, &gm, &hm, &mut y, 0, q, stats).unwrap_or_default()
+        }
         _ => {
-            // about sqrt(q) / 2^SCAN_FIRST_SHIFT
-            let first = 1u64 << (q.bits() / 2).saturating_sub(SCAN_FIRST_SHIFT).min(63);
-            match scan(&m, &gm, &hm, first, stats) {
-                Some(x) => x,
-                None => rho(&m, &gm, &hm, q, seed, table_bits, table_max, stats),
+            let mut y = one;
+            let first_rho = 1u64 << (q.bits() / 2).saturating_sub(SCAN_FIRST_SHIFT).min(63);
+            let pbits = p.bits() as u64;
+            let qbits = q.bits() as u64;
+            let use_sieve = allow_sieve && qbits >= gsieve_min_qbits(pbits) && gsieve::applies(p, q);
+            if use_sieve {
+                let first_sieve = 1u64 << (gsieve_min_qbits(pbits) / 2).saturating_sub(SCAN_FIRST_SHIFT).min(63);
+                if let Some(x) = scan_from(&m, &gm, &hm, &mut y, 0, first_sieve, stats) {
+                    x
+                } else {
+                    let (hr, gr) = (h % p, g % p);
+                    let mut sst = gsieve::Stats::default();
+                    // (if the ledger rejects the reservation, return the error instead of falling back to rho)
+                    let got = gsieve::log_with(&hr, &gr, p, q, &gsieve::Options::default(), &mut sst).map_err(|e| match e {
+                        sagebrush_ledger::EngineError::Memory(r) => FactorError::Memory(r),
+                        e => FactorError::Message(e.to_string()),
+                    })?;
+                    stats.sieve = Some(sst);
+                    match got {
+                        Some(x) => x,
+                        None => match scan_from(&m, &gm, &hm, &mut y, first_sieve, first_rho, stats) {
+                            Some(x) => x,
+                            None => rho(&m, &gm, &hm, q, seed, table_bits, table_max, stats),
+                        },
+                    }
+                }
+            } else {
+                match scan_from(&m, &gm, &hm, &mut y, 0, first_rho, stats) {
+                    Some(x) => x,
+                    None => rho(&m, &gm, &hm, q, seed, table_bits, table_max, stats),
+                }
             }
         }
     };
@@ -142,16 +239,14 @@ fn batch(m: &Mont) -> u64 {
     (2048 / (k * k)).clamp(8, 1024)
 }
 
-/// The least x below n with g^x = h, trying x = 0, 1, ...; None if there
-/// is none.
-fn scan(m: &Mont, g: &E, h: &E, n: u64, stats: &mut Stats) -> Option<BigUint> {
+/// The least x in [start, stop) with g^x = h, starting from y = g^start;
+/// y is left at g^stop if there is none.
+fn scan_from(m: &Mont, g: &E, h: &E, y: &mut E, mut x: u64, stop: u64, stats: &mut Stats) -> Option<BigUint> {
     let batch = batch(m);
-    let mut y = m.one();
-    let mut x = 0u64;
-    while x < n {
+    while x < stop {
         sagebrush_interrupt::check();
-        let b = batch.min(n - x);
-        if let Some(i) = scan_steps(m, g, h, &mut y, b) {
+        let b = batch.min(stop - x);
+        if let Some(i) = scan_steps(m, g, h, y, b) {
             stats.scanned += i;
             return Some(BigUint::from(x + i));
         }
@@ -417,7 +512,7 @@ mod tests {
         for (x, walk) in [(first - 1, false), (first, true), (first + 1, true)] {
             let h = g.modpow(&BigUint::from(x), &p);
             let mut st = Stats::default();
-            assert_eq!(dlog_with(&h, &g, &p, &q, 1, &mut st), Ok(BigUint::from(x)));
+            assert_eq!(dlog_rho_with(&h, &g, &p, &q, 1, &mut st), Ok(BigUint::from(x)));
             assert_eq!((st.scanned, st.walks >= 1, st.steps > 0), (if walk { first } else { x }, walk, walk), "{}", x);
         }
     }
@@ -457,7 +552,7 @@ mod tests {
                 };
                 let h = g.modpow(&x, &p);
                 let mut st = Stats::default();
-                assert_eq!(dlog_with(&h, &g, &p, &q, 7 + i, &mut st), Ok(x.clone()), "q = {}, x = {}", q, x);
+                assert_eq!(dlog_rho_with(&h, &g, &p, &q, 7 + i, &mut st), Ok(x.clone()), "q = {}, x = {}", q, x);
                 if i < 2 {
                     assert_eq!(st, Stats::default());
                     continue;
@@ -488,7 +583,7 @@ mod tests {
         let x = (-BigInt::from(a) * BigInt::from(b).modinv(&qi).unwrap()).mod_floor(&qi).to_biguint().unwrap();
         let h = g.modpow(&x, &p);
         let mut st = Stats::default();
-        assert_eq!(dlog_with(&h, &g, &p, &q, seed, &mut st), Ok(x));
+        assert_eq!(dlog_rho_with(&h, &g, &p, &q, seed, &mut st), Ok(x));
         // d = 12: the walk stays for TRAP 2^12 steps, then goes round once
         assert_eq!((st.walks, st.cycles, st.d), (1, 1, 12), "{:?}", st);
         assert!(st.steps < 2 * (TRAP << 12), "{:?}", st);
@@ -548,10 +643,10 @@ mod tests {
         let x = big("98765432") % &q;
         let h = g.modpow(&x, &p);
         let mut st = Stats::default();
-        assert_eq!(solve(&h, &g, &p, &q, 5, 40, 16, &mut st), Ok(x.clone()));
+        assert_eq!(solve(&h, &g, &p, &q, 5, 40, 16, false, &mut st), Ok(x.clone()));
         assert!(st.d >= 6 && st.points > 64 && st.table <= 16, "{:?}", st);
         let mut all = Stats::default();
-        assert_eq!(solve(&h, &g, &p, &q, 5, 40, usize::MAX, &mut all), Ok(x));
+        assert_eq!(solve(&h, &g, &p, &q, 5, 40, usize::MAX, false, &mut all), Ok(x));
         assert_eq!((all.d, all.points, all.table as u64 + 1), (0, all.steps, all.steps));
     }
 
@@ -578,12 +673,12 @@ mod tests {
         let x = BigUint::from(1u64 << 30);
         let h = g.modpow(&x, &p);
         let mut st = Stats::default();
-        assert_eq!(dlog_with(&h, &g, &p, &q, 1, &mut st), Ok(x.clone()));
+        assert_eq!(dlog_rho_with(&h, &g, &p, &q, 1, &mut st), Ok(x.clone()));
         let walk = st.clone();
         assert!(walk.walks >= 1 && walk.steps > 0 && walk.table > 0);
         assert_eq!(dlog_with(&g.modpow(&BigUint::from(7u32), &p), &g, &p, &q, 1, &mut st), Ok(BigUint::from(7u32)));
         assert_eq!(st, Stats { scanned: 7, ..Stats::default() });
-        assert_eq!(dlog_with(&(&h + &p), &(&g + &p * 3u32), &p, &q, 1, &mut st), Ok(x));
+        assert_eq!(dlog_rho_with(&(&h + &p), &(&g + &p * 3u32), &p, &q, 1, &mut st), Ok(x));
         assert_eq!(st, walk);
         assert!(dlog_with(&h, &g, &(&p + BigUint::one()), &q, 1, &mut st).is_err());
         assert_eq!(st, Stats::default());
@@ -619,5 +714,51 @@ mod tests {
         assert_eq!(err(&(&p - BigUint::one()), &g, &p, &q), power);
         // (h and g are reduced modulo p)
         assert_eq!(dlog(&(&h + &p), &(&g + &p), &p, &q), Ok(BigUint::from(5u32)));
+    }
+
+    // dlog uses index calculus on safe primes of 48, 80 and 102 bits, and
+    // falls back to Pollard's rho when q is below gsieve_min_qbits(p.bits())
+    // or q^2 divides p - 1.
+    #[test]
+    fn chooses_between_index_calculus_and_rho() {
+        for bits in [48usize, 80, 101] {
+            let (p, q, g) = group(&(BigUint::one() << bits), &BigUint::from(2u32));
+            let mut s = bits as u64 + 17;
+            let x = below(&q, &mut s);
+            let h = g.modpow(&x, &p);
+            let mut st = Stats::default();
+            assert_eq!(dlog_with(&h, &g, &p, &q, 1, &mut st), Ok(x), "{} bits", bits);
+            assert!(st.sieve.is_some() && st.walks == 0, "{} bits: {:?}", bits, st);
+        }
+        // p of 100 bits with q of 30 bits (below gsieve_min_qbits(100) = 47): rho runs
+        let q0 = BigUint::one() << 29usize;
+        let mut q = q0;
+        while !prime(&q) {
+            q += BigUint::one();
+        }
+        let mut c = BigUint::one() << 69usize;
+        while !prime(&(&c * &q + BigUint::one())) {
+            c += BigUint::from(2u32);
+        }
+        let (p, q, g) = group(&q, &c);
+        assert!(gsieve::applies(&p, &q) && (q.bits() as u64) < gsieve_min_qbits(p.bits() as u64));
+        let x = big("876543210") % &q;
+        let h = g.modpow(&x, &p);
+        let mut st = Stats::default();
+        assert_eq!(dlog_with(&h, &g, &p, &q, 1, &mut st), Ok(x));
+        assert!(st.sieve.is_none() && st.walks >= 1, "{:?}", st);
+
+        // p = 4 q^2 + 1 (91 bits, splits in Q(i)) with q = 17592186044813 (45 bits >= gsieve_min_qbits(91) = 44):
+        // q^2 divides p - 1, so gsieve::applies is false and rho runs
+        let q = big("17592186044813");
+        let c = BigUint::from(4u32) * &q;
+        let p = &c * &q + BigUint::one();
+        assert!((q.bits() as u64) >= gsieve_min_qbits(p.bits() as u64) && !gsieve::applies(&p, &q));
+        let g = BigUint::from(2u32).modpow(&c, &p);
+        let x = big("1234567890123");
+        let h = g.modpow(&x, &p);
+        let mut st = Stats::default();
+        assert_eq!(dlog_with(&h, &g, &p, &q, 1, &mut st), Ok(x));
+        assert!(st.sieve.is_none() && st.walks >= 1, "{:?}", st);
     }
 }

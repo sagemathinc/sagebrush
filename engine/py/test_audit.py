@@ -284,16 +284,20 @@ _N = _p * (313 * (_p - 1) + 1) * (353 * (_p - 1) + 1)
 assert not nf.is_prime(_N)
 assert nf.factor_integer(2**64 + 1) == [(274177, 1), (67280421310721, 1)]
 # discrete logarithms in a subgroup of prime order: the scan (2 has order 11
-# modulo 23) and rho (4 has order q modulo the safe prime 2 q + 1), and the
+# modulo 23), Pollard's rho, and the index calculus (q = 2^100 + 955), and the
 # refusals as ValueError
 assert nf.dlog(9, 2, 23, 11) == 5
 _q = 1000000000061
 assert nf.dlog(pow(4, 987654321, 2 * _q + 1), 4, 2 * _q + 1, _q) == 987654321
+_q100 = (1 << 100) + 955
+assert nf.dlog(pow(4, 987654321098765432109876543210, 2 * _q100 + 1), 4, 2 * _q100 + 1, _q100) == 987654321098765432109876543210
 assert "h is not a power of g" in raises(ValueError, nf.dlog, 5, 2, 23, 11)
 assert "p must be an odd prime" in raises(ValueError, nf.dlog, 9, 2, 25, 11)
 from sagebrush.sage import Mod as _Mod
 _g = _Mod(4, 2 * _q + 1)
 assert (_g**123456789012).log(_g) == 123456789012
+_g100 = _Mod(4, 2 * _q100 + 1)
+assert (_g100**987654321098765432109876543210).log(_g100) == 987654321098765432109876543210
 print("arith ok")
 # systematic review G1/G2/ASR: inhomogeneous Groebner bases proven through
 # the homogenized ideal; the cache keeps its proof status; bases immutable
