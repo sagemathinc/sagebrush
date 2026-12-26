@@ -158,9 +158,20 @@ try {
   ok(runs.open && JSON.stringify(runs.rows) === JSON.stringify(["Browser", "About…"]), `the menu of where code runs: Browser and About (${JSON.stringify(runs)})`);
   await ev(`document.querySelector("#runsinmenu > button:last-of-type").click(), true`);
   const about = await ev(`(() => { const d = document.getElementById("runsdlg"), p = document.getElementById("runsdlghosts"); return { open: d.open, text: p.textContent, href: p.querySelector("a").getAttribute("href"), all: d.textContent }; })()`);
-  ok(about.open && about.text === "Your own computers are hosts now: add one, and open its notebooks, on the Agents page ↗." && about.href === "/agents/" && !/sagebrush remote/.test(about.all), `About says where one's own computers are now (${JSON.stringify(about.text)})`);
+  ok(about.open && about.text === "Your own computers are hosts now: add one on the Agents page ↗, for Claude Code or Codex to work there." && about.href === "/agents/" && !/sagebrush remote/.test(about.all), `About says where one's own computers are now (${JSON.stringify(about.text)})`);
   await ev(`document.getElementById("runsdlg").close(), true`);
   ok(await ev(`document.getElementById("rtermbtn") === null && !performance.getEntriesByType("resource").some((e) => e.name.includes("/api/remote/"))`), "no terminal on a connected computer in the menu, and nothing asked of /api/remote");
+
+  // An old link to one's own computer: its code leaves the address at once, what else the address says stays, and About
+  // says where hosts are.  One that names a host too (?host=) chooses none.  Reloaded, the page opens as always.
+  for (const [q, left] of [["?remote=1", ""], ["?kpair=ABCDEFGH234567&kport=49152&x=1", "?x=1"],
+    [`?host=${"a".repeat(26)}&kpair=ABCDEFGH234567&kport=49152&reactive=1`, "?reactive=1"], [`?remote=1&host=${"a".repeat(26)}`, ""]]) {
+    await goto(q);
+    const old = await ev(`(() => { const d = document.getElementById("runsdlg"), r = { search: location.search, open: d.open, text: document.getElementById("runsdlghosts").textContent, kernel: document.getElementById("kernelpick").value, host: !!document.querySelector('#kernelpick option[value^="host:"]') }; d.close(); return r; })()`);
+    ok(old.search === left && old.open && old.text.startsWith("Your own computers are hosts now") && old.kernel === "local" && !old.host, `an old link (${q}) opens the notebook in this browser and says where hosts are now (${JSON.stringify(old)})`);
+  }
+  await goto("?x=1");
+  ok(await ev(`!document.getElementById("runsdlg").open`), "an ordinary address opens no dialog");
 
   // The phone sheet bounds its height; every top-level and child row can be
   // focused and scrolled wholly into the sheet.
