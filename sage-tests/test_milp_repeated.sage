@@ -92,3 +92,24 @@ for a in [3300.0,0.1,0.7,1/3.0,110.0]:
                         for mx in (True,False): r.append(t(sv,kind,[(a,s1,a*v),(f*a,s2,f*a*v)],mx))
                     k+=1; print('grid',k,a,f,v,kind,s1+s2,'|'.join(r))
 for (a,b) in [(1e-8,1e305),(1e-5,1e14)]: print('quotient',a,b,t('HiGHS','i',[(a,'<',b),(1.0,'<',7.0)],True))
+
+# infinite and NaN sides: f <= oo and f >= -oo are no bound with HiGHS and GLPK, the rest is refused (GLPK itself stops at NaN, a lower bound -oo and an infinite coefficient)
+INF=[('float',float('inf')),('oo',oo),('RR',RR(infinity)),('-float',float('-inf')),('-oo',-oo),('-RR',-RR(infinity)),('nan',float('nan')),('NaN',RR('NaN'))]
+def t2(sv,kind,f,mx):
+    try:
+        p=MixedIntegerLinearProgram(solver=sv,maximization=mx); x=p.new_variable(nonnegative=True,integer=(kind=='i'))
+        p.add_constraint(x[0]+2.5*x[1]<=7.5); p.add_constraint(x[0]<=5); f(p,x); p.set_objective(x[0]+x[1])
+        return '%.9g'%float(p.solve())
+    except Exception as e: return type(e).__name__
+FORMS=[('sum<=v',lambda p,x,v:p.add_constraint(x[0]+x[1]<=v)),('sum>=v',lambda p,x,v:p.add_constraint(x[0]+x[1]>=v)),('sum==v',lambda p,x,v:p.add_constraint(x[0]+x[1]==v)),
+ ('v>=sum',lambda p,x,v:p.add_constraint(v>=x[0]+x[1])),('one<=v',lambda p,x,v:p.add_constraint(x[0]<=v)),('one>=v',lambda p,x,v:p.add_constraint(x[0]>=v)),('.1one<=v',lambda p,x,v:p.add_constraint(0.1*x[0]<=v)),('-one<=v',lambda p,x,v:p.add_constraint(-x[0]<=v)),
+ ('0<=sum<=v',lambda p,x,v:p.add_constraint(0<=x[0]+x[1]<=v)),('v<=sum<=3',lambda p,x,v:p.add_constraint(v<=x[0]+x[1]<=3)),
+ ('max=v',lambda p,x,v:p.add_constraint(x[0]+x[1],max=v)),('min=v',lambda p,x,v:p.add_constraint(x[0]+x[1],min=v)),('min0max=v',lambda p,x,v:p.add_constraint(x[0]+0.1*x[1],min=0.3,max=v)),
+ ('set_max',lambda p,x,v:p.set_max(x[0],v)),('set_min',lambda p,x,v:p.set_min(x[0],v)),('fam_max',lambda p,x,v:p.set_max(x,v)),('fam_min',lambda p,x,v:p.set_min(x,v)),
+ ('sum+1<=v',lambda p,x,v:p.add_constraint(x[0]+x[1]+1<=v)),('.1sum+.5>=v',lambda p,x,v:p.add_constraint(0.1*x[0]+x[1]+0.5>=v)),('v==sum',lambda p,x,v:p.add_constraint(v==x[0]+x[1])),('0<=.1sum+1<=v',lambda p,x,v:p.add_constraint(0<=0.1*x[0]+x[1]+1<=v)),('v>=sum>=1',lambda p,x,v:p.add_constraint(v>=x[0]+x[1]>=1)),('sum-v<=0',lambda p,x,v:p.add_constraint(x[0]+x[1]-v<=0)),('v*x<=1',lambda p,x,v:p.add_constraint(v*x[0]<=1)),('pi sum<=v',lambda p,x,v:p.add_constraint(float(pi)*x[0]+x[1]<=v)),('twice',lambda p,x,v:(p.add_constraint(0.1*x[0]+0.7*x[1]<=v),p.add_constraint(0.2*x[0]+1.4*x[1]<=v)))]
+for sv in ['HiGHS','GLPK','PPL']:
+    for fn,f in FORMS:
+        for vn,v in INF:
+            if (fn=='sum-v<=0' and vn[-2:]=='oo') or (fn=='v*x<=1' and (sv=='GLPK' or vn in ('nan','NaN'))): continue
+            if sv=='GLPK' and (vn in ('nan','NaN') or (fn in ('set_min','fam_min') and vn[0]=='-')): continue
+            print(sv,fn,vn,'|'.join(t2(sv,k,lambda p,x:f(p,x,v),mx) for k in 'ri' for mx in (True,False)),flush=True)

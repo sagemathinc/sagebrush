@@ -18,7 +18,7 @@ EXAMPLES::
 
 from fractions import Fraction as _F
 from functools import lru_cache as _lru_cache
-from math import gcd, isqrt as _isqrt, lcm
+from math import gcd, isfinite as _isfinite, isqrt as _isqrt, lcm
 
 
 def _sa():
@@ -105,6 +105,11 @@ def _norm(c, exact=False):
     # Combine floating coefficients in the same precision as scalar
     # expressions on the other side of the comparison.
     return float(c)
+
+
+def _infinite(c):
+    """Is c a double without an exact value (infinite or NaN)?"""
+    return isinstance(c, float) and not _isfinite(c)
 
 
 def _is_zero(c):
@@ -835,6 +840,15 @@ class MixedIntegerLinearProgram:
             sage: p.add_constraint(x[0] + x[1], max=4, min=1); p.add_constraint(x[0] - x[1] == 1)
             sage: p.set_objective(x[0]); p.solve()
             2.5
+
+        An infinite side is no bound, but only on the side where it holds::
+
+            sage: p.add_constraint(x[0] + 0.1*x[1] <= oo); p.solve()
+            2.5
+            sage: p.add_constraint(x[0] + 0.1*x[1] >= oo)
+            Traceback (most recent call last):
+            ...
+            _sage_milp.MIPSolverException: HiGHS: Failed to add constraint
         """
         _CHAIN[0] = None
         start = len(self._rows)
@@ -900,6 +914,8 @@ class MixedIntegerLinearProgram:
                             or (lo is not None and hi is not None and lo > hi)
                             or any(c and not 1e-9 < abs(c) < 1e15 for c in f._c.values())):
             raise MIPSolverException("HiGHS: Failed to add constraint")
+        if _infinite(f._k) and lo is None and hi is None:
+            f = LinearFunction(f._c)  # (f <= oo: no bound, and no use for the oo in f)
         row = (name, f, lo, hi)
         if self._row_keys is not None:
             key = self._row_key(*row)
@@ -1007,6 +1023,8 @@ class MixedIntegerLinearProgram:
                 except no:
                     f = None
             # (HiGHS takes 1e20 for infinity)
+            if self._ppl and _infinite(f):
+                return _norm(value, True)  # (raises: PPL knows no infinity)
             infinite = f is not None and abs(f) >= (1e20 if self._highs else float("inf"))
             if f is not None and f != f or infinite and (f > 0) == lower:
                 raise MIPSolverException(
@@ -1336,6 +1354,16 @@ class MixedIntegerLinearProgram:
             kind = ("sage.rings.real_double_element_gsl.RealDoubleElement_gsl"
                     if ring is _sa().RDF else "sage.rings.real_mpfr.RealNumber")
             raise AttributeError("'%s' object has no attribute 'denominator'" % kind)
+        # An infinite side that is left here (GLPK) can't be met; other
+        # numbers without an exact value are refused, before any is read.
+        name = "HiGHS" if self._highs else "GLPK"
+        for _, f, l, h in self._rows:
+            if any(map(_infinite, f._c.values())) or l != l or h != h:
+                raise MIPSolverException("%s: a constraint has an infinite coefficient or a NaN" % name)
+            if _infinite(l) or _infinite(h):
+                raise MIPSolverException("%s: Problem has no feasible solution" % name)
+        if any(map(_infinite, obj._c.values())):
+            raise MIPSolverException("%s: Solver run failed" % name)
         sign = _F(1) if self._max else _F(-1)
         c = [sign * _read(obj._c.get(i, 0)) for i in range(n)]
         rows = [([_read(f._c.get(i, 0)) for i in range(n)], None if lo is None else _read(lo), None if hi is None else _read(hi)) for _, f, lo, hi in self._rows]
@@ -1351,12 +1379,12 @@ class MixedIntegerLinearProgram:
             [abs(_frac(f._k)) if any(isinstance(b, float) for b in (f._k, l, h, *f._c.values())) else None
              for _, f, l, h in self._rows], [size(b) for b in self._lo], [size(b) for b in self._hi])
         # (a double as given, not as _read, divided as HiGHS does)
-        quotients = {}
-        for r, (_, f, l, h) in enumerate(self._rows):
-            a = [abs(float(v)) for v in f._c.values() if v]
-            if self._highs and sizes.rows[r] is not None and len(a) == 1:
-                quotients[r] = [None if b is None else _F(float(b) / a[0]) for b in (l, h)]
         if self._highs:
+            quotients = {}
+            for r, (_, f, l, h) in enumerate(self._rows):
+                a = [abs(float(v)) for v in f._c.values() if v]
+                if sizes.rows[r] is not None and len(a) == 1:
+                    quotients[r] = [None if b is None else _F(float(b) / a[0]) for b in (l, h)]
             _presolve(rows, lo, hi, ints, sizes, quotients)
         try:
             best = _branch_and_bound(c, rows, lo, hi, ints, solver=self._solver, sizes=sizes)
@@ -1392,7 +1420,7 @@ class MixedIntegerLinearProgram:
             raise MIPSolverException("GLPK: Problem has no feasible solution")
         val, x = best
         self._values = x
-        self._objval = _number(sign * val + _read(obj._k), self._ppl)
+        self._objval = float(obj._k) if _infinite(obj._k) else _number(sign * val + _read(obj._k), self._ppl)
         return self._objval
 
     def get_objective_value(self):

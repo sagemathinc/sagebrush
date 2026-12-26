@@ -4,9 +4,9 @@ None minimum 3 -> TypeError
 PPL minimum False -> 0
 PPL minimum '3' -> TypeError
 PPL minimum 3 -> TypeError
-PPL minimum nan -> MIPSolverException
+PPL minimum nan -> ValueError
 PPL minimum sqrt(2) -> TypeError
-PPL minimum +Infinity -> MIPSolverException
+PPL minimum +Infinity -> TypeError
 PPL minimum I -> TypeError
 GLPK minimum oo -> MIPSolverException
 over ZZ, an element of an order -> (sbar + i, True)

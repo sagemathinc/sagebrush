@@ -1329,8 +1329,9 @@ A bound given to `set_min` or `set_max` is a real number or None, and is checked
 | `p.set_min(x, False)` | the minimum stays 7, though `True` counts as 1 | `0` |
 | `p.set_min(x, '3')`, `p.set_min(x, GF(7)(3))` | `3` | `TypeError`: a string or a residue is no real number |
 | solver PPL: `p.set_min(x, sqrt(2))`, `p.set_min(x, I)` | stored, and an error from `solve` | `TypeError`: PPL needs rational bounds |
-| solvers PPL and GLPK: `p.set_min(x, oo)` | stored; `solve` then fails or gives `inf` | `MIPSolverException`, as Sage has it with HiGHS |
-| solvers PPL and GLPK: `p.set_min(x, float('nan'))`, `p.set_max(x, float('nan'))` | stored | `MIPSolverException`, as Sage has it with HiGHS |
+| solver GLPK: `p.set_min(x, oo)`, `p.set_min(x, float('nan'))`, `p.set_max(x, float('nan'))` | stored; `solve` then fails, gives `inf` or stops the process | `MIPSolverException`, as Sage has it with HiGHS |
+| solver PPL: a bound that is infinite or NaN | stored; `ValueError` from `solve`, for `oo` `TypeError` | the same error, from `set_min` and `set_max` |
+| solvers GLPK and HiGHS: a row with an infinite or NaN coefficient, `float('inf')*x <= 1` | GLPK leaves out the infinite one, HiGHS the NaN | `MIPSolverException` |
 | solver GLPK: an integer `x` with a fractional bound, `p.set_max(x, 4/3)` | `MIPSolverException` from `solve` | the optimum, `1.0`, as Sage has it with HiGHS and PPL |
 | solver GLPK: an integer `x`, `p.set_max(x, 3 - 1/10^20)` | `3.0`, above the bound | `2.0` |
 | HiGHS and GLPK: maximize `x` with the row `0.1*x <= 0.3`, or `1/10*x <= 3/10` | `2.9999999999999996`, the quotient of the doubles | `3.0`: the optimum is 3 |
