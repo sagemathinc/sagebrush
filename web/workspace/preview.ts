@@ -11,6 +11,7 @@ import { LIMITS, WorkspaceError, type Entry, type Version, type Workspace } from
 import { TRASH, nameOf, splitExt } from "./paths";
 import { syncSection } from "./sync-panel";
 import { learnMore } from "../docs-link";
+import { needsOnce } from "../needs-once.js";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
 import { PixelBudget, imageSizeOf } from "../image-size";
 import { svgPreviewWhy } from "./svg-budget";
@@ -30,6 +31,7 @@ const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
 export const PREVIEW = { textBytes: 64 * 1024, tableBytes: 256 * 1024, rows: 50, cols: 30, imageBytes: 20 * 2 ** 20, pdfBytes: 50 * 2 ** 20, readBytes: 4 * 2 ** 20 };
 /** The PDF preview's lazy chunk (web/pdf/view.ts), beside the page's other assets. */
 export const PDF_CHUNK = "sagebrush-pdf.js";
+const PDF_WORKER = "sagebrush-pdf-worker.js";
 const IMAGES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const TEXTS = new Set([".txt", ".md", ".py", ".sage", ".m", ".mag", ".json", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".toml", ".tex", ".log", ".ini", ".cfg", ".r", ".jl", ".c", ".h", ".cpp", ".rs", ".go", ".java", ".sh", ""]);
 
@@ -325,7 +327,10 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
       body.replaceChildren(box);
       box.querySelector<HTMLElement>(".sbpdf")?.focus({ preventScroll: true });
     } catch {
-      if (!closed) note(cant);
+      // (offline, and the preview's own files not kept from an earlier use: that is said, not that the PDF is bad)
+      const there = (f: string) => fetch(host.assetUrl!(f)).then((r) => (void r.body?.cancel(), r.ok), () => false);
+      const missing = navigator.onLine === false && !((await there(PDF_CHUNK)) && (await there(PDF_WORKER)));
+      if (!closed) note(missing ? `${needsOnce("The PDF preview")} You can still download the PDF.` : cant);
     }
   }
 }

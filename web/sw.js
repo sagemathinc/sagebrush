@@ -7,8 +7,9 @@
 // not every visit needs) are fetched network-first, so a deploy shows up at
 // once, with the kept copy when offline; those whose URLs have a content hash
 // (?h=, or a library chunk's name: lib/<group>.<kind>.<hash>.json) are
-// cache-first.  Everything else (the Atlas, demos, data a notebook fetches) is
-// not cached.
+// cache-first.  A few large files not everyone needs (ONCE below: web/build.ts
+// KEPT_ONCE) are kept once used too, but in a bounded cache of their own.
+// Everything else (the Atlas, demos, data a notebook fetches) is not cached.
 //
 // The cache is the origin's storage, which any script of the origin can
 // write.  So a kept copy is used only if it is under this build's exact
@@ -64,6 +65,8 @@ const shellPaths = new Set([...SHELL, ...LAZY].map((p) => new URL(p, scope).path
 const TYPES = {"tzif":"application/octet-stream","bin":"application/octet-stream","html":"text/html; charset=utf-8","js":"text/javascript","json":"application/json","wasm":"application/wasm","css":"text/css","woff2":"font/woff2","png":"image/png","svg":"image/svg+xml","webmanifest":"application/manifest+json"};
 const headersOf = (p, d) => d.headers ?? { "Content-Type": TYPES[p.split(".").pop()], "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
 const wanted = new Map(Object.entries(DIGESTS).map(([p, d]) => [new URL(p, scope).pathname, { ...d, headers: headersOf(p, d) }]));
+// (the files of DIGESTS in neither list: kept once used, ONCE below)
+const oncePaths = new Set([...wanted.keys()].filter((p) => !shellPaths.has(p)));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
 let timeScale = 1, estimateFn = () => navigator.storage?.estimate?.();
@@ -234,6 +237,11 @@ self.addEventListener("fetch", (ev) => {
     return;
   }
   if (req.headers.has("x-sb-preload")) return; // (preload.ts)
+  if (oncePaths.has(url.pathname)) {
+    // (only as the build names it, and whole)
+    if (!url.search && req.mode !== "navigate" && !req.headers.has("range")) ev.respondWith(onceResponse(req, url.pathname, ev));
+    return;
+  }
   // the page itself (with any ?open=... or #share link): the cached "./" when offline
   const page = req.mode === "navigate" && (url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html");
   if (!page && !shellPaths.has(url.pathname)) return;
@@ -256,11 +264,12 @@ self.addEventListener("fetch", (ev) => {
 // The library's chunks a page fetched before this script controlled it (a
 // first visit: they went past it), told by the page (web/notebook/
 // worker-kernel.js): kept now, so they are there offline.  Only a name of a
-// chunk of this build (content-addressed, in LAZY, with a digest), at most as
-// many as there are, each downloaded as "download all" does, in its queue.
+// chunk of this build (content-addressed, in LAZY or kept once used, with a
+// digest), at most as many as there are, each downloaded as "download all"
+// does, in its queue, or kept as its use through this script would (ONCE).
 // Anything else, and any failure, is ignored: this only fills the cache.
 const CHUNK_PATH = new RegExp("^" + scope.pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "lib/[a-z0-9][a-z0-9-]*\\.(?:src|pre)\\.[0-9a-f]{16}\\.json$");
-const lazyChunks = new Set(LAZY.map((p) => new URL(p, scope).pathname).filter((p) => CHUNK_PATH.test(p) && wanted.has(p)));
+const lazyChunks = new Set([...LAZY.map((p) => new URL(p, scope).pathname), ...oncePaths].filter((p) => CHUNK_PATH.test(p) && wanted.has(p)));
 self.addEventListener("message", (ev) => {
   const files = ev.data?.keep;
   if (ev.origin !== scope.origin || !Array.isArray(files) || files.length > lazyChunks.size) return;
@@ -273,7 +282,7 @@ self.addEventListener("message", (ev) => {
     paths.add(u.pathname);
   }
   ev.waitUntil(offlineSerial(async () => {
-    for (const p of paths) await offlineKeep(p, null).catch(() => {});
+    for (const p of paths) await (oncePaths.has(p) ? fetch(p).then((r) => onceFit(r) && onceKeep(p, r.body)) : offlineKeep(p, null)).catch(() => {});
   }).catch(() => {}));
 });
 
@@ -308,7 +317,7 @@ async function fetchAndKeep(req, key, p, ev) {
 // the cache, and is always served as a response made here (status 200, JSON,
 // no other headers), never the network's or the cache's own.  They are kept
 // in a cache of their own (never the build's), bounded by a ledger: at most
-// PKG_MAX_ENTRIES entries and PKG_MAX_BYTES bytes (or 10% of the origin's
+// PKG.entries entries and PKG.bytes bytes (or 10% of the origin's
 // quota, if smaller), never leaving less than the documents' reserve free,
 // least recently used evicted first, except entries a live notebook's
 // interpreter pinned in the last 10 minutes.  The worker checks every byte
@@ -325,24 +334,26 @@ async function fetchAndKeep(req, key, p, ev) {
 //   drop their rows -> put the entry -> mark it "kept".
 // And the keep is part of the fetch's lifetime (event.waitUntil).
 const PKG_PATH = new RegExp("^" + scope.pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:pkg|pkgset)/([0-9a-f]{64})\\.json$");
-const PKG_CACHE = "sb-pkg-v1"; // (not "sagebrush-…": a new version's activate doesn't drop it)
-const PKG_MAX_ENTRIES = 64, PKG_MAX_BYTES = 256 * 1024 * 1024, PKG_MAX_BODY = 8 * 1024 * 1024;
+const PKG_MAX_BODY = 8 * MiB;
 const PKG_PIN_MS = 10 * 60 * 1000;
+// (a bounded cache and its ledger: `hold`, how long an entry isn't evicted after its last use, pinned or not; not
+// "sagebrush-…": a new version's activate doesn't drop it)
+const PKG = { cache: "sb-pkg-v1", ledger: "sb-pkg-ledger", entries: 64, bytes: 256 * MiB, hold: 0, chain: Promise.resolve() };
 const pkgMade = (bytes) => new Response(bytes, { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 const digestOf = (u) => /\/([0-9a-f]{64})\.json$/.exec(new URL(u).pathname)?.[1] ?? null;
 
-// the ledger: IndexedDB sb-pkg-ledger, {digest, bytes, used, pin, state: pending|kept|deleting}
-function ledgerDb() {
+// a store's ledger: IndexedDB, {digest, bytes, used, pin, state: pending|kept|deleting}
+function ledgerDb(S) {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open("sb-pkg-ledger", 2);
+    const r = indexedDB.open(S.ledger, 2);
     r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("e")) r.result.createObjectStore("e", { keyPath: "digest" }); };
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
   });
 }
 // one transaction: f gets the store and the rows, and returns what to do
-async function ledgerTx(f) {
-  const db = await ledgerDb();
+async function ledgerTx(S, f) {
+  const db = await ledgerDb(S);
   try {
     return await new Promise((resolve, reject) => {
       const t = db.transaction("e", "readwrite"), s = t.objectStore("e");
@@ -357,20 +368,20 @@ async function ledgerTx(f) {
   }
 }
 
-// the queue: one package-cache operation at a time
-let pkgChain = Promise.resolve();
-function pkgSerial(f) {
-  const p = pkgChain.then(f, f);
-  pkgChain = p.catch(() => {});
+// a store's queue: one operation on its cache at a time
+function storeSerial(S, f) {
+  const p = S.chain.then(f, f);
+  S.chain = p.catch(() => {});
   return p;
 }
+const pkgSerial = (f) => storeSerial(PKG, f);
 
-// (bounded: at most 4 x PKG_MAX_ENTRIES entries looked at a time; a cache
+// (bounded: at most 4 x S.entries entries looked at a time; a cache
 // can't hold more than that except by a crash, which each pass reduces)
-async function pkgReconcile(cache) {
-  const keys = (await cache.keys()).slice(0, 4 * PKG_MAX_ENTRIES);
+async function reconcile(S, cache) {
+  const keys = (await cache.keys()).slice(0, 4 * S.entries);
   const present = new Map(keys.map((k) => [digestOf(k.url), k]));
-  const del = await ledgerTx((s, rows) => {
+  const del = await ledgerTx(S, (s, rows) => {
     const known = new Set();
     const out = [];
     for (const r of rows) {
@@ -386,7 +397,7 @@ async function pkgReconcile(cache) {
     const k = present.get(d);
     if (k) await cache.delete(k);
   }
-  if (del.length) await ledgerTx((s, rows) => { for (const r of rows) if (r.state === "deleting") s.delete(r.digest); });
+  if (del.length) await ledgerTx(S, (s, rows) => { for (const r of rows) if (r.state === "deleting") s.delete(r.digest); });
 }
 
 // A package file's fetch tried again for a passing failure, as web/stall-fetch.js fetchMovingRetried does for the
@@ -455,19 +466,19 @@ async function pkgFetch(url, r, signal) {
 }
 
 async function pkgResponse(url, digest, ev) {
-  const cache = await caches.open(PKG_CACHE);
+  const cache = await caches.open(PKG.cache);
   const key = new Request(url.href);
   const hit = await cache.match(key);
   if (hit) {
     const b = await hit.arrayBuffer();
     if (hex(await crypto.subtle.digest("SHA-256", b)) === digest) {
-      ev.waitUntil(pkgSerial(() => ledgerTx((s, rows) => {
+      ev.waitUntil(pkgSerial(() => ledgerTx(PKG, (s, rows) => {
         const r = rows.find((x) => x.digest === digest);
         if (r && r.state === "kept") s.put({ ...r, used: Date.now() });
       })).catch(() => {}));
       return pkgMade(b);
     }
-    ev.waitUntil(pkgSerial(() => pkgReconcile(cache)).catch(() => {}));
+    ev.waitUntil(pkgSerial(() => reconcile(PKG, cache)).catch(() => {}));
   }
   let b;
   // (ended by the page's abort where the browser passes it on as request.signal, else by its {pkgGiveUp})
@@ -486,34 +497,34 @@ async function pkgResponse(url, digest, ev) {
     if (!mine.size) pkgGiveUps.delete(giveUpKey);
   }
   if (hex(await crypto.subtle.digest("SHA-256", b)) !== digest) return new Response(null, { status: 502 });
-  ev.waitUntil(pkgSerial(() => keepPkg(cache, key, digest, b)).catch(() => {}));
+  ev.waitUntil(pkgSerial(() => keepIn(PKG, cache, key, digest, b)).catch(() => {}));
   return pkgMade(b);
 }
 
 // keep it, if the caps and the documents' reserve allow (in the queue)
-async function keepPkg(cache, key, digest, bytes) {
-  await pkgReconcile(cache);
+async function keepIn(S, cache, key, digest, bytes) {
+  await reconcile(S, cache);
   if (await cache.match(key)) return;
-  const est = (await navigator.storage?.estimate?.()) ?? {};
+  const est = (await estimateFn()) ?? {};
   const quota = est.quota ?? 0, usage = est.usage ?? 0;
-  const capBytes = quota ? Math.min(PKG_MAX_BYTES, Math.floor(quota / 10)) : PKG_MAX_BYTES;
+  const capBytes = quota ? Math.min(S.bytes, Math.floor(quota / 10)) : S.bytes;
   const reserve = Math.max(512 * 1024 * 1024, Math.floor(quota / 5));
   if (bytes.byteLength > capBytes) return;
   // (and never into the documents' reserve: then it is used once, not kept)
   if (quota && quota - usage - bytes.byteLength < reserve) return;
   const now = Date.now();
-  const evict = await ledgerTx((s, rows) => {
+  const evict = await ledgerTx(S, (s, rows) => {
     rows = rows.filter((r) => r.state !== "deleting").sort((a, b) => a.used - b.used);
     let total = rows.reduce((t, r) => t + r.bytes, 0), count = rows.length;
     const out = [];
     for (const r of rows) {
-      if (total + bytes.byteLength <= capBytes && count + 1 <= PKG_MAX_ENTRIES) break;
-      if (r.pin > now) continue;
+      if (total + bytes.byteLength <= capBytes && count + 1 <= S.entries) break;
+      if (r.pin > now || r.used > now - S.hold) continue;
       out.push(r.digest);
       total -= r.bytes;
       count--;
     }
-    if (total + bytes.byteLength > capBytes || count + 1 > PKG_MAX_ENTRIES) return null;
+    if (total + bytes.byteLength > capBytes || count + 1 > S.entries) return null;
     for (const d of out) s.put({ ...rows.find((r) => r.digest === d), state: "deleting" });
     s.put({ digest, bytes: bytes.byteLength, used: now, pin: 0, state: "pending" });
     return out;
@@ -521,15 +532,15 @@ async function keepPkg(cache, key, digest, bytes) {
   if (evict === null) return;
   const keys = await cache.keys();
   for (const d of evict) for (const k of keys) if (digestOf(k.url) === d) await cache.delete(k);
-  await ledgerTx((s, rows) => { for (const r of rows) if (r.state === "deleting") s.delete(r.digest); });
+  await ledgerTx(S, (s, rows) => { for (const r of rows) if (r.state === "deleting") s.delete(r.digest); });
   await cache.put(key, pkgMade(bytes));
-  await ledgerTx((s, rows) => {
+  await ledgerTx(S, (s, rows) => {
     const r = rows.find((x) => x.digest === digest);
     if (r) s.put({ ...r, state: "kept" });
   });
 }
 
-self.addEventListener("activate", (ev) => ev.waitUntil(caches.open(PKG_CACHE).then((c) => pkgSerial(() => pkgReconcile(c))).catch(() => {})));
+self.addEventListener("activate", (ev) => ev.waitUntil(Promise.all([PKG, ONCE].map((S) => caches.open(S.cache).then((c) => storeSerial(S, () => reconcile(S, c))).catch(() => {})))));
 
 // Heartbeat pins: a page sends {pkgPin: [digest...]} for the chunks its live
 // interpreters use (web/notebook/worker-kernel.js), every 2 minutes; they are
@@ -537,14 +548,64 @@ self.addEventListener("activate", (ev) => ev.waitUntil(caches.open(PKG_CACHE).th
 // notebook is fetched again when it is next opened.
 self.addEventListener("message", (ev) => {
   const pins = ev.data?.pkgPin;
-  if (ev.origin !== scope.origin || !Array.isArray(pins) || pins.length > PKG_MAX_ENTRIES) return;
+  if (ev.origin !== scope.origin || !Array.isArray(pins) || pins.length > PKG.entries) return;
   if (!pins.every((d) => typeof d === "string" && /^[0-9a-f]{64}$/.test(d))) return;
   const until = Date.now() + PKG_PIN_MS;
-  ev.waitUntil(pkgSerial(() => ledgerTx((s, rows) => {
+  ev.waitUntil(pkgSerial(() => ledgerTx(PKG, (s, rows) => {
     for (const r of rows) if (pins.includes(r.digest) && r.state === "kept") s.put({ ...r, pin: until });
   })).catch(() => {}));
 });
 
+
+// Files kept once used, not in the offline download (web/build.ts KEPT_ONCE: large ones not everyone needs).  The
+// package cache's rules and code, in a cache and a ledger of their own, so that neither pushes the other's files out:
+// at most ONCE.entries files and ONCE.bytes bytes (or 10% of the quota), never into the documents' reserve, the least
+// recently used going first, but none used in the last 10 minutes.  An entry's key is its SHA-256, which this build's
+// DIGESTS gives for a path: so a new version finds every file that hasn't changed, whatever its address, and never an
+// old one under a name without a hash.  Its bytes are checked against DIGESTS at every read (check), and it is served
+// with this build's headers.
+const ONCE = { cache: "sb-once-v1", ledger: "sb-once-ledger", entries: 300, bytes: 64 * MiB, hold: PKG_PIN_MS, chain: Promise.resolve() };
+const onceKey = (p) => new Request(new URL(`kept/${wanted.get(p).sha256}.json`, scope)); // (never asked of the server)
+const onceUsed = (p) => ledgerTx(ONCE, (s, rows) => {
+  const r = rows.find((x) => x.digest === wanted.get(p).sha256);
+  if (r?.state === "kept") s.put({ ...r, used: Date.now() });
+});
+async function onceHit(p, ev) {
+  const ok = await servedFrom(await caches.open(ONCE.cache), onceKey(p), p);
+  if (ok) ev.waitUntil(storeSerial(ONCE, () => onceUsed(p)).catch(() => {}));
+  return ok;
+}
+// (a name with a hash in it: the kept copy first; without one: the network first, as such a file of LAZY)
+async function onceResponse(req, p, ev) {
+  const named = /[0-9a-f]{16}[^/]*$/.test(p), hit = named && (await onceHit(p, ev));
+  if (hit) return hit;
+  let res;
+  try {
+    res = await fetch(askedAgain(req));
+  } catch (e) {
+    const ok = !named && (await onceHit(p, ev));
+    if (ok) return ok;
+    throw e;
+  }
+  if (onceFit(res)) ev.waitUntil(onceKeep(p, res.clone().body).catch(() => {}));
+  return res;
+}
+const onceFit = (r) => r?.status === 200 && r.type !== "opaque" && !r.redirected && !!r.body;
+// `body` kept as this build's file `p`, if it is that and the limits allow (in the queue; a copy already there is
+// checked, and a damaged one replaced)
+const onceKeep = (p, body) => storeSerial(ONCE, async () => {
+  const w = wanted.get(p), key = onceKey(p), cache = await caches.open(ONCE.cache);
+  // (read as for serving, which needs no byte stream: a good copy is never taken for a damaged one)
+  const had = await check(cache, key, p, true);
+  if (had) return (had.release(), body.cancel().catch(() => {}), onceUsed(p));
+  const release = await reserve(2 * w.size, false);
+  try {
+    const bytes = await readExact(body, w.size, true);
+    if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) await keepIn(ONCE, cache, key, w.sha256, bytes);
+  } finally {
+    release();
+  }
+});
 
 // ==== Offline (plan-b8-offline r3.4): what is downloaded, "download all", keeping it across deploys ====
 // The page asks over a MessagePort and is answered on it only (§9).  Every change to the build's caches runs in one
@@ -606,7 +667,7 @@ const inventory = () => (invP ??= invGet().then((r) => r.json()).then((inv) => {
 function itemPaths(it) {
   const b = scope.pathname;
   const gs = new Set(it.groups ?? []);
-  return lazyPaths.filter((p) => it.rule === "engine" ? p === b + "sagebrush-engine.wasm" : it.rule === "plotly" ? p === b + "sagebrush-plotly.js" : it.rule === "pdf" ? p.startsWith(b + "sagebrush-pdf.") || p.startsWith(b + "sagebrush-pdf-") : it.rule === "myst" ? p === b + "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p.slice(b.length)) : it.rule === "tzdata" ? p.startsWith(b + "lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
+  return lazyPaths.filter((p) => it.rule === "engine" ? p === b + "sagebrush-engine.wasm" : it.rule === "myst" ? p === b + "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p.slice(b.length)) : it.rule === "tzdata" ? p.startsWith(b + "lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
 }
 const itemsDone = async (ids) => (await inventory()).items.filter((it) => ids.includes(it.id) && itemPaths(it).every((p) => offlineVerified.has(p))).map((it) => it.id);
 
@@ -731,10 +792,10 @@ async function admit(ids, port, background) {
     join(job, port);
     return null;
   }
-  // admission (§6): the missing bytes and two in-flight windows, plus the package cache's pending writes
+  // admission (§6): the missing bytes and two in-flight windows, plus the two bounded caches' pending writes
   const have = new Set((await present()).map((p) => scope.pathname + p));
   let need = 48 * MiB + paths.filter((p) => !have.has(p)).reduce((t, p) => t + wanted.get(p).size, 0);
-  need += await ledgerTx((s, rows) => rows.filter((r) => r.state === "pending").reduce((t, r) => t + r.bytes, 0)).catch(() => 0);
+  for (const S of [PKG, ONCE]) need += await ledgerTx(S, (s, rows) => rows.filter((r) => r.state === "pending").reduce((t, r) => t + r.bytes, 0)).catch(() => 0);
   const f = await free();
   if (f < need) return { error: "quota", need, free: Math.max(0, f) };
   const j = (job = newJob(ids, paths, background));
@@ -785,7 +846,12 @@ async function carryOver() {
       keysLooked++;
       const p = new URL(k.url).pathname;
       if (lazyKey.get(p) === k.url) keys.set(p, k);
-      else await cache.delete(k);
+      else {
+        // (what this build keeps once used, kept by an older build with the offline download: kept so from now on)
+        const r = oncePaths.has(p) && (await cache.match(k));
+        if (r && onceFit(r)) await onceKeep(p, r.body).catch(() => {});
+        await cache.delete(k);
+      }
     }
     olds.push({ name, cache, keys });
   }
@@ -877,7 +943,7 @@ async function status() {
     ...((await recGet("migration")) && { migration: await recGet("migration") }),
     ...(keep && { keep: { mode: keep.mode, removed: keep.removed, paused: keep.paused, need: keep.need, new: inv?.items.map((it) => it.id).filter((id) => !keep.items.includes(id)) ?? [] } }),
     quota: { usage: est.usage ?? null, quota: est.quota ?? null }, persisted: (await navigator.storage?.persisted?.()) ?? false,
-    pkg: await ledgerTx((s, rows) => ({ entries: rows.length, bytes: rows.reduce((t, r) => t + r.bytes, 0), pinned: rows.filter((r) => r.pin > now).length })).catch(() => null),
+    pkg: await ledgerTx(PKG, (s, rows) => ({ entries: rows.length, bytes: rows.reduce((t, r) => t + r.bytes, 0), pinned: rows.filter((r) => r.pin > now).length })).catch(() => null),
   };
 }
 const handlers = {
@@ -909,11 +975,11 @@ const handlers = {
   },
   // (the correctness review B8-S4: every unpinned optional package entry, through the package cache's own queue and states)
   pkgClear: () => pkgSerial(async () => {
-    const cache = await caches.open(PKG_CACHE), now = Date.now();
-    await pkgReconcile(cache);
-    const drop = await ledgerTx((s, rows) => rows.filter((r) => r.state === "kept" && !(r.pin > now)).map((r) => (s.put({ ...r, state: "deleting" }), r)));
-    await pkgReconcile(cache);
-    return { removed: { entries: drop.length, bytes: drop.reduce((t, r) => t + r.bytes, 0) }, keptPinned: await ledgerTx((s, rows) => rows.length) };
+    const cache = await caches.open(PKG.cache), now = Date.now();
+    await reconcile(PKG, cache);
+    const drop = await ledgerTx(PKG, (s, rows) => rows.filter((r) => r.state === "kept" && !(r.pin > now)).map((r) => (s.put({ ...r, state: "deleting" }), r)));
+    await reconcile(PKG, cache);
+    return { removed: { entries: drop.length, bytes: drop.reduce((t, r) => t + r.bytes, 0) }, keptPinned: await ledgerTx(PKG, (s, rows) => rows.length) };
   }),
   async keep(m) {
     if (m.mode === "off") return (await recPut("keep", undefined), { ok: true });

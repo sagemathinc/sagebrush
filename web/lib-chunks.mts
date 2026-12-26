@@ -56,6 +56,8 @@ export type LibManifest = {
   items?: Record<string, string>;
   /** the groups of Rill's parts that are online only (web/build.ts, ONLINE_ONLY), if there are any */
   onlineOnly?: string[];
+  /** the groups the browser keeps once used, outside the offline download (web/build.ts, KEPT_ONCE) */
+  keptOnce?: string[];
   /** compiler code, only on a decorated call */
   jit?: ChunkRef;
   /** the pinned zone data's index (web/tzdata-chunks.mts), for a browser's time */

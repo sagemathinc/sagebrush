@@ -300,12 +300,21 @@ const PRELOAD = (() => {
 })();
 console.log(`background loading's table: ${Object.keys(PRELOAD.groups).length} groups, ${Object.keys(PRELOAD.tops).length} modules, ${JSON.stringify(PRELOAD).length} B`);
 console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifest.chunks).map(([g, c]) => `${g} ${(c.src.size / 1e3).toFixed(0)}+${((c.pre?.size ?? 0) / 1e3).toFixed(0)} kB`).join(", "));
-// (online only, neither kept nor in the offline catalog, one group a line, sorted: networkx 3.6.1's chunks, which take
-// LAZY over its 64 MiB stored cap, plan-b8-offline §3; #15402. Fetched from the network as any file outside SHELL and
-// LAZY.  A part of Rill's (rill-<part>) may be one: its functions then say offline that they need a connection.  Sprig,
-// which no page can run yet (src/modes.ts has no such mode): out of this list when a page does)
+// Kept once used, but not in the offline download (web/sw.js, ONCE): large files that not everyone needs.  The first use
+// needs a connection; the browser then keeps the file, across versions of the site too while it doesn't change.  To add
+// to it, add a pattern of file names here (and the files to OFFLINE_FILES below, if they aren't library chunks).
+const KEPT_ONCE = [
+  /^lib\/mod-plotly\./,
+  /^lib\/pkg-pypi-networkx\./,
+  /^sagebrush-pdf[.-]/,
+  /^sagebrush-plotly\.js$/,
+];
+const keptOnce = (p: string) => KEPT_ONCE.some((re) => re.test(p));
+// (online only, neither kept nor in the offline catalog, one group a line, sorted. Fetched from the network as any file
+// outside SHELL, LAZY and KEPT_ONCE.  A part of Rill's (rill-<part>) may be one: its functions then say offline that
+// they need a connection.  Sprig, which no page can run yet (src/modes.ts has no such mode): out of this list when a
+// page does)
 const ONLINE_ONLY = new Set([
-  "pkg-pypi-networkx",
   "sprig",
 ]);
 for (const g of ONLINE_ONLY) if (!Object.hasOwn(libManifest.chunks, g)) throw new Error(`web/build.ts: ONLINE_ONLY names ${g}, which is no group`);
@@ -316,6 +325,10 @@ for (const g of ONLINE_ONLY) if (!Object.hasOwn(libManifest.chunks, g)) throw ne
   // (Rill's parts among them: their functions say offline that they need a connection, web/lib-lazy.ts)
   const online = [...ONLINE_ONLY].filter((g) => g.startsWith("rill-"));
   if (online.length) libManifest.onlineOnly = online;
+  // (offline, an import of one of these says that it needs a connection once; none is in a mode's start, which would
+  // then not start offline)
+  libManifest.keptOnce = Object.keys(libManifest.chunks).filter((g) => keptOnce(libManifest.chunks[g].src.file)).sort();
+  for (const [m, gs] of Object.entries(libManifest.modes)) for (const g of gs) if (libManifest.keptOnce.includes(g)) throw new Error(`web/build.ts: KEPT_ONCE has ${g}, which ${m}'s start fetches`);
   (libManifest as any).items = Object.fromEntries(Object.keys(libManifest.chunks).sort().map((g) => [g, itemOfGroup(g)]));
   // (a mode's start fetches only groups its offline item holds or needs, so a mode downloaded for offline starts offline)
   checkStartCoverage(libManifest.modes);
@@ -975,10 +988,17 @@ copyFileSync(join(here, "manifest.webmanifest"), join(DIST, "manifest.webmanifes
 // mode's, when it is first used; offline, a module whose sources were
 // never fetched can't be imported, and one whose compiled code wasn't is
 // compiled from its source: src/compile.ts)
-// (the Files panel's PDF preview, sagebrush-pdf.js, its worker and its data (PDF_FILES), among the LAZY: kept once a PDF is first previewed)
+// ONCE, KEPT_ONCE's files (the Files panel's PDF preview, Plotly, networkx), is in neither list, only in DIGESTS.
 // (PDF for Gradescope… among them: the student's PDF is made on this computer, so its first use works offline too)
 const SHELL = ["./", `sagebrush-app.js?h=${appHash}`, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-gradescope.js", "manifest.webmanifest", "offline-inventory.json", ...ICONS, ...KATEX];
-const LAZY = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS.filter((p) => !ONLINE_ONLY.has(/^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\./.exec(p)?.[1] ?? ""))];
+const OFFLINE_FILES = ["docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-myst.js", "sagebrush-plotly.js", ...PDF_FILES, `sagebrush-engine.wasm?h=${engineHash}`, ...LIB_CHUNKS.filter((p) => !ONLINE_ONLY.has(/^lib\/([a-z0-9][a-z0-9-]*)\.(?:src|pre)\./.exec(p)?.[1] ?? ""))];
+const LAZY = OFFLINE_FILES.filter((p) => !keptOnce(p)), ONCE = OFFLINE_FILES.filter(keptOnce);
+{
+  for (const re of KEPT_ONCE) if (!ONCE.some((p) => re.test(p))) throw new Error(`web/build.ts: KEPT_ONCE's ${re} is no file of the build`);
+  const sizes = ONCE.map((p) => statSync(join(DIST, p)).size), over = ONCE.filter((_, i) => sizes[i] > 8 * 1024 * 1024);
+  if (over.length) throw new Error(`web/build.ts: kept once used, but over 8 MiB: ${over.join(", ")}`);
+  console.log(`kept once used: ${ONCE.length} files, ${sizes.reduce((t, n) => t + n, 0)} bytes`);
+}
 // What "Storage -> Offline" lists and "download all" fetches (plan-b8-offline §2-§3): LAZY as items, with each one's
 // file count, stored bytes (exact) and transfer bytes (brotli at quality 5 here, the build's estimate of the wire); the
 // build refuses a catalog over its caps (web/offline-inventory.mts), and the inventory over its own size caps.
@@ -1000,7 +1020,7 @@ shellHash.update(engineHash + libManifestHash);
 // response it makes, with this status and these headers, never the kept
 // response's own; design/security.md, SEC-8D6-1, SEC-522-1)
 const { machinePagePolicy, pagePolicy, frameOptions } = await import("./csp-policy.mts");
-const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
+const FULL_DIGESTS = Object.fromEntries([...SHELL, ...LAZY, ...ONCE].map((p) => {
   const file = p === "./" ? "index.html" : p.split("?")[0];
   const bytes = readFileSync(join(DIST, file));
   const mime = MIME[file.split(".").pop()!];

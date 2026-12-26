@@ -1,7 +1,8 @@
 import { figureJSON } from "./figure.mjs";
+import { needsOnce } from "../needs-once.js";
 const modules = new Map();
 const renderer = (url) => {
-  if (!modules.has(url)) modules.set(url, import(url).catch((e) => { modules.delete(url); throw e; }));
+  if (!modules.has(url)) modules.set(url, import(url).catch((e) => { modules.delete(url); throw navigator.onLine === false ? new Error(needsOnce("Plotly")) : e; }));
   return modules.get(url);
 };
 

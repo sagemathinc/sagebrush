@@ -21,6 +21,7 @@
 // __SAGEBRUSH_PACKAGES__ when it is loaded.
 import { sha256Hex } from "../src/runtime/sha256";
 import { retrySync } from "./fetch-retry";
+import { needsOnce } from "./needs-once.js";
 import type { ChunkRef, LibManifest } from "./lib-chunks.mts";
 
 declare const __SB_LIB__: LibManifest;
@@ -201,6 +202,8 @@ function checkedBytes(ref: ChunkRef): Uint8Array {
 function missing(group: string, file: string, e: any, item = M.items?.[group] ?? (group.startsWith("rill-") ? "rill" : group)) {
   const offline = navigator.onLine === false;
   if (offline && M.onlineOnly?.includes(group)) return "This function needs a connection: this part of R isn't kept for offline use.";
+  // (kept only once used: in no offline item either)
+  if (offline && M.keptOnce?.includes(group)) return needsOnce(`The Python package ${group.replace(/^(?:mod|pkg(?:-pypi)?)-/, "")}`);
   const what = item.startsWith("pkg-") ? `The package ${item.slice(4)}` : `The ${ITEM_NAMES[item] ?? item} (${group})`;
   try {
     onMissing?.({ code: offline ? "SB_OFFLINE_MISSING" : "SB_FETCH_FAILED", item, group, offline, ...(typeof e?.status === "number" ? { status: e.status } : {}) });

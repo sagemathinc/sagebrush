@@ -4,6 +4,7 @@
 // (first: what PDF.js calls that an older browser lacks, ./polyfill.ts)
 import "./polyfill";
 import * as lib from "../vendor/pdfjs/pdf.min.mjs";
+import { needsOnce } from "../needs-once.js";
 import { drawScale, fitScale as fitFor, shownWidth, STEP, stepFrom, zoomStep } from "./zoom";
 
 const pdfjs: any = lib;
@@ -17,8 +18,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("sagebrush-pdf-worker.js", import.
 // so only these files are fetched, by their names; the standard fonts stay the system's and ICC profiles aren't used.
 export const PDF_DATA = { cmaps: "sagebrush-pdf-cmaps.bin", wasm: { "openjpeg.wasm": "sagebrush-pdf-openjpeg.wasm", "jbig2.wasm": "sagebrush-pdf-jbig2.wasm" } as Record<string, string> };
 const here = (name: string) => new URL(name, import.meta.url).href;
+// (whether one of them couldn't be had offline: it is kept only once a PDF needed it, web/build.ts KEPT_ONCE)
+let lacking = false;
 const fetchBytes = async (name: string) => {
-  const r = await fetch(here(name));
+  const r = await fetch(here(name)).catch((e) => { lacking ||= navigator.onLine === false; throw e; });
   if (!r.ok) throw new Error(`${name}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 };
@@ -151,6 +154,8 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
   canvas.style.cssText = "display:inline-block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)";
   view.append(canvas);
   root.append(bar, view);
+  lacking = false;
+  const lacks = el("div", { className: "note", textContent: `Some text or pictures may be missing here. ${needsOnce("A part of the PDF preview")}` });
   host.append(root);
 
   let current = 1, mode: "fit" | "zoom" = "fit", zoom = 1, shownScale = 0, disposed = false, page: any = null, render: any = null, generation = 0;
@@ -199,6 +204,7 @@ export async function mountPdfViewer(host: HTMLElement, bytes: Uint8Array, signa
       await r.promise;
       if (disposed || g !== generation) return;
       render = null;
+      if (lacking && !lacks.isConnected) root.insertBefore(lacks, view);
       root.dataset.page = String(current);
       root.dataset.scale = String(css);
       // (the drawings landed: a test waits for the next one, never for a time)
