@@ -7,8 +7,7 @@
 // passes, as a network or a server would.  The cases are in
 // core's web/workspace/sync-client-cases.js, at core.lock.
 //   CHROME=google-chrome node web/cloud/sync/test-workspace-sync-client.mjs     (in the core overlay: scripts/with-core.sh)
-// It runs as two parts side by side, each with its own server, front, Chrome and time limit: the cases mostly wait,
-// and all of them in one page took more than ten minutes.  PART=1/2 runs one part alone, ONLY=caseA,caseB those cases.
+// It runs in parts side by side (sync-client-parts.mjs); PART=1/8 runs one part alone, ONLY=caseA,caseB those cases.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, readdirSync, writeFileSync, copyFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -20,31 +19,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { devtoolsPort } from "../../test-port.mjs";
 import { migrations as shareMigrations } from "../share/migrations.mjs";
 import { dispatch } from "../../miniflare-dispatch.mjs";
+import { CASE_NAMES, PART, PARTS, othersOf, runParts } from "../../workspace/sync-client-parts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PARTS = 2, PART = process.env.PART ?? "";
-if (PART && !(/^[1-9]\/[1-9]$/.test(PART) && Number(PART[2]) === PARTS && Number(PART[0]) <= PARTS)) throw new Error(`PART=${PART}: 1/${PARTS} to ${PARTS}/${PARTS}`);
 if (!PART && !process.env.ONLY) {
-  // (each part's output whole, when it ends; a part that fails doesn't stop the other)
-  const kids = new Set();
-  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { for (const k of kids) k.kill(sig); });
-  const ended = await Promise.all(Array.from({ length: PARTS }, (_, i) => new Promise((ok) => {
-    const part = `${i + 1}/${PARTS}`, out = [], t0 = Date.now(), { CDP_PORT: _port, ...env } = process.env;
-    const k = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...env, PART: part }, stdio: ["ignore", "pipe", "pipe"] });
-    kids.add(k);
-    for (const s of [k.stdout, k.stderr]) s.on("data", (d) => out.push(d));
-    k.on("error", (e) => { kids.delete(k); console.error(`FAIL: part ${part} didn't start: ${e.message}`); ok(null); });
-    k.on("close", (code, signal) => {
-      kids.delete(k);
-      const text = Buffer.concat(out).toString(), n = /^ok: sync's client \(step 3\), part \d\/\d, (\d+) checks$/m.exec(text)?.[1];
-      console.log(`---- part ${part}, ${Math.round((Date.now() - t0) / 1000)} s\n${text}`);
-      if (code !== 0 || !n) console.error(`FAIL: part ${part} ended with ${signal ?? code}`);
-      ok(code === 0 && n ? Number(n) : null);
-    });
-  })));
-  if (ended.includes(null)) process.exit(1);
-  console.log(`ok: sync's client (step 3), ${ended.reduce((a, b) => a + b)} checks, in ${PARTS} parts`);
+  const ended = await runParts(fileURLToPath(import.meta.url), /^ok: sync's client \(step 3\), part \d\/\d, (\d+) checks$/m);
+  if (!ended) process.exit(1);
+  console.log(`ok: sync's client (step 3), ${ended.reduce((a, m) => a + Number(m[1]), 0)} checks, in ${PARTS} parts`);
   process.exit(0);
 }
 
@@ -159,24 +141,13 @@ copyFileSync(join(here, "../../workspace/sync-client-cases.js"), join(site, "cas
 // end-to-end encrypted unless the case says it isn't, and the workspace's bundle carries none of it)
 writeFileSync(join(site, "sealkit-entry.ts"), `export * from ${JSON.stringify(join(here, "../../workspace/sync-seal.ts"))};\nexport { deriveEpochKeys } from ${JSON.stringify(join(here, "../../workspace/e2e/keys.ts"))};\nexport { openIndexOp, signIndexOp } from ${JSON.stringify(join(here, "../../workspace/e2e/index-op.ts"))};\nexport { mintDocCek } from ${JSON.stringify(join(here, "../../workspace/e2e/doc-cek.ts"))};\n`);
 execFileSync("bun", ["build", join(site, "sealkit-entry.ts"), "--outfile", join(site, "sealkit.js"), "--target", "browser", "--format", "esm"], { stdio: "inherit" });
-const CASE_NAMES = [...readFileSync(join(site, "cases.js"), "utf8").matchAll(/^const CASES = \{([^}]*)\}/gm)].flatMap((m) => m[1].split(",").map((n) => n.trim())).filter(Boolean);
 // (cases that need what only the reference server can do, by name, each with its reason: said, never silently left out)
 const REF_ONLY = {};
 for (const [n, why] of Object.entries(REF_ONLY)) {
   if (!CASE_NAMES.includes(n)) throw new Error(`REF_ONLY names ${n}, which isn't a case`);
   console.log(`skipped: ${n} (${why})`);
 }
-// (the other part's cases, skipped by name: a case this list missed would run in both parts, never in none)
-// (the longest first, each to the part with the least so far; SECONDS: what the slow ones take, Dec 24 2026, any other about one.
-//  They only even the parts out: a wrong or missing one makes a part longer, nothing else)
-const SECONDS = { overtakenOffline: 40, overtakenOffline2: 40, overtakenOffline3: 40, firstTrashPlaces: 61, manyMismatches: 25, noRoomForBoth: 26, overtakenThree: 26, noCopyPlaces: 25, firstTrashFolder: 24, readoptedFolder: 22, noRoomSleeps: 15, overtakenTrash: 14, pace: 13, s5Flood: 12, overtakenAway: 11, readoptedWhose: 11, noCopyKept: 10, readoptedTrash: 10, readoptedModel: 10, overtakenModel: 10, noCopyName: 8, replayCapped: 6, readoptedPurged: 5 };
-const takes = (n) => (Object.hasOwn(SECONDS, n) ? SECONDS[n] : 1), sums = Array(PARTS).fill(0), partOf = new Map();
-for (const n of CASE_NAMES.filter((n) => !Object.hasOwn(REF_ONLY, n)).sort((a, b) => takes(b) - takes(a))) {
-  const k = sums.indexOf(Math.min(...sums));
-  sums[k] += takes(n);
-  partOf.set(n, k + 1);
-}
-const OTHERS = PART ? [...partOf].filter(([, k]) => k !== Number(PART[0])).map(([n]) => n) : [];
+const OTHERS = othersOf(Object.keys(REF_ONLY));
 // (the protocol's own batch check, as the canonical reference server runs it (sync-protocol's checkFgen and clientOf),
 // bundled for this front: every page's batch passes it here first, whatever server is behind)
 writeFileSync(join(site, "canon-entry.ts"), `export { checkFgen } from ${JSON.stringify(join(here, "../../sync-protocol/doc-protocol.ts"))};\nexport { clientOf } from ${JSON.stringify(join(here, "../../sync-protocol/protocol.ts"))};\n`);
@@ -651,6 +622,7 @@ try {
   });
   clearTimeout(timer);
   const fails = results.filter(([ok]) => !ok).map(([, what]) => what);
+  console.log(`  cases, seconds: ${(await ev("JSON.stringify(window.__report.seconds)")).replace(/[{}"]/g, "")}`);
   // (measurements, printed pass or fail)
   for (const [, what] of results) if (/figures/.test(what)) console.log("  " + what);
   // (0 against core's server, which sends none; the cloud's sends them: plan-sync-index-changed r1)

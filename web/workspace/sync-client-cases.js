@@ -12847,19 +12847,22 @@ export async function run(only = "", skip = "") {
   // below, as it was, with only window.__report.mode added)
   const mode = await diagnosticMode();
   if (mode.on) return runDiagnostic({ ...CASES, ...(only ? SCALE : {}) }, only, skip, mode.budgets);
-  window.__report = { mode: "legacy", why: mode.why };
+  const seconds = {};
+  window.__report = { mode: "legacy", why: mode.why, seconds };
   // (the scale cases run only when named; the cases named in `skip` never run: the runner says why, for each)
   const skipped = skip ? skip.split(",") : [];
   for (const [name, f] of Object.entries({ ...CASES, ...(only ? SCALE : {}) })) {
     if (only && !only.split(",").includes(name)) continue;
     if (skipped.includes(name)) continue;
     window.progress = { name, checks: results.length };
+    const t0 = performance.now();
     try {
       await inCase(name, f);
     } catch (e) {
       check(false, `${name}: threw ${e?.stack ?? e}`);
     }
     await ctl("reset");
+    seconds[name] = +((performance.now() - t0) / 1000).toFixed(1);
   }
   for (const w of used) try { w.close(); } catch {}
   return results;
