@@ -2073,11 +2073,12 @@ try {
     // (#24002: a job split into parts after its median was recorded: the parts share the whole's weight, where each
     //  weighed all of it and the split looked like twice the work)
     const splits = { m: { since: "2026-12-24", timeout_minutes: 40, whole: 100, parts: { a: 60, b: 45 } } };
-    const pw = ({ runs = 2, timeout = 40, last = "2026-12-13T12:35:57Z", rec = 40, name = "m", units = true } = {}) =>
-      C.planShards({ units: true, jobs: [{ name, runs, timeout_minutes: timeout }] }, runs, { units, splits, durations: { minutes: { [name]: 20 }, timeout_minutes: { [name]: rec }, ...(last ? { window: { last } } : {}) } })
+    const pw = ({ runs = 2, timeout = 40, last = "2026-12-13T12:35:57Z", rec = 40, name = "m", units = true, before } = {}) =>
+      C.planShards({ units: true, jobs: [{ name, runs, timeout_minutes: timeout }] }, runs, { units, splits: before ? { m: { ...splits.m, runs: before } } : splits, durations: { minutes: { [name]: 20 }, timeout_minutes: { [name]: rec }, ...(last ? { window: { last } } : {}) } })
         .map((s) => `${s.jobs}:${s.weight}`).join(" ");
     const is = (got, want, what) => ok(got === want, `${what} (${got})`);
     is(pw(), "m.0:12 m.1+:9", "a job split since its median: each part weighs its share, in the matrix's order");
+    is(pw({ before: 2 }), "m.0:24 m.1+:18", "... of both the parts it had before, when it was split already and the median is one part's");
     is(pw({ units: false }), "m:21", "... and the job kept whole, their sum");
     is(pw({ rec: 30 }), "m.0:24 m.1+:18", "... a share of the raised timeout when the split's own timeout is above the recorded one");
     is(pw({ timeout: 44 }), "m.0:44 m.1+:44", "... all of it for each part once the timeout is raised past the split's");
@@ -2136,6 +2137,7 @@ try {
   const cur = JSON.parse(r.stdout);
   const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
   const max = Math.max(...s8.map((s) => s.weight));
+  // (comes down with the next refresh of durations.json, which measures the .sage files' halves and the split jobs)
   ok(s8.length === 8 && max <= 95, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 95): ${s8.map((s) => s.weight).join(", ")}`);
   {
     // (#6181: node-tests made 75 minutes slower, its timeout raised to 120, against medians recorded under this ci.yml's
@@ -2173,6 +2175,7 @@ try {
   const curLong = { ...JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout), long: true };
   const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
   const maxL = Math.max(...l8.map((s) => s.weight));
+  // (comes down with the next refresh of durations.json, which measures the .sage files' halves and the split jobs)
   ok(maxL <= 107, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 107)`);
   for (const [tier, p] of [["short", cur], ["long", curLong]]) {
     const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
