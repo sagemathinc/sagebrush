@@ -2299,7 +2299,7 @@ def frange3(a, d, b):
     return columns(colon(a, d, b)) if v is None else _colon_iter(*v)
 
 
-def columns(v):
+def columns(v, ctx=None):
     """the values a for loop takes: the columns of v, its own copy (src/matlab.ts: the body may change the variable)"""
     t = type(v)
     if t is float or t is bool or t is complex:
@@ -2319,17 +2319,14 @@ def columns(v):
             col = flat[j * r:(j + 1) * r].reshape((1, r)).copy()
             yield Char(col) if t is Char else _box(col)
         return
+    if t is Obj or t is ObjArr:
+        _cd().guard(v.cls, "subsref", ctx)
     if t is Cell or t is Struct or t is StrArr or t is ObjArr or isinstance(v, ValueObj):
         for j in range(ncol):
             yield v._like(v.a[j * r:(j + 1) * r], (r, 1))
         return
     if t is Sparse:
         yield from _sp.columns(v)
-        return
-    if isinstance(v, ValueObj):
-        # (for d = t1:t2, a value class's range or array)
-        for j in range(ncol):
-            yield v._like(v.a[j * r:(j + 1) * r].copy(), (r, 1))
         return
     yield v
 
@@ -2649,7 +2646,7 @@ def mfield(obj, name, ctx=None):
         return _cd().get(obj, name, ctx, False)
     if t is ObjArr:
         if name in obj.cls.props or name in obj.cls.consts:
-            _one_base(len(obj.a), "f")
+            _cd().one_base(obj, ctx)
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
@@ -2662,7 +2659,7 @@ def mfield(obj, name, ctx=None):
 def cfield_b(obj, name, ctx):
     """cfield as the base of a further index (field_b)"""
     if type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _one_base(len(obj.a), "f")
+        _cd().one_base(obj, ctx)
     return field_b(obj, name) if type(obj) in (Struct, HandleArr) else cfield(obj, name, ctx)
 
 
@@ -3886,9 +3883,11 @@ def _quoted_colons(args):
     return args
 
 
-def index(obj, args):
-    """obj(args)"""
+def index(obj, args, own=False):
+    """obj(args) (own: the built-in way, whatever its class)"""
     t = type(obj)
+    if (t is Obj or t is ObjArr) and not own:
+        _cd().guard(obj.cls, "subsref")
     if t is Obj:
         # (one object: obj(1) is itself; obj([1 1 1]) an array of it)
         if _cd()._ones(args):
@@ -4014,6 +4013,8 @@ def brace_cs(obj, args):
         return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
+    if t is Obj or t is ObjArr:
+        _cd().guard(obj.cls, "subsref")
     raise _err("Brace indexing is not supported for variables of this type.", "MATLAB:cellRefFromNonCell")
 
 
@@ -4053,7 +4054,7 @@ def field_b(obj, name):
             return field(obj, name)  # (its error)
         _one_base(len(obj.a), "f")
     elif type(obj) is ObjArr and (name in obj.cls.props or name in obj.cls.consts):
-        _one_base(len(obj.a), "f")
+        _cd().one_base(obj)
     return field(obj, name)
 
 
@@ -4067,6 +4068,7 @@ def field_cs(obj, name, ctx=None):
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
+        _cd().guard(obj.cls, "subsref", ctx)
         if name not in obj.cls.props and name not in obj.cls.consts:
             # (a method, called once with the array)
             return [_cd().get_array(obj, name, ctx, True)]
@@ -4176,7 +4178,7 @@ def peek(base, path, ctx=None):
             if type(cur) in (Builtin, Function, Namespace, MapObj) or type(cur) is Struct and arg not in cur.fields:
                 return None
         try:
-            cur = field(cur, arg) if kind == "f" else index(cur, arg) if kind == "p" else brace(cur, arg)
+            cur = field(cur, arg) if kind == "f" else index(cur, arg, True) if kind == "p" else brace(cur, arg)
         except MatlabError:
             return None
     return cur
@@ -4220,6 +4222,8 @@ def cs_select(base, path, name, ctx=None):
     output that an ordinary assignment stores. ctx: the class whose method this is"""
     prefix, subs, f = _cs_split(path)
     cur = peek(base, prefix, ctx)
+    if type(cur) is Obj or type(cur) is ObjArr:
+        _cd().guard(cur.cls, "subsasgn", ctx)
     there = cur is not None and not isinstance(cur, Undef)
     if not there or _isempty_double(cur):
         cur = None
@@ -4359,6 +4363,8 @@ def _new_field(name):
 def _asg(cur, path, i, v):
     kind, arg = path[i]
     last = i == len(path) - 1
+    if type(cur) is Obj or type(cur) is ObjArr:
+        _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     if kind == "f" and type(cur) is Obj:
         return _cd().set_member(cur, arg, path, i, v, *_CD_CTX)
     if kind == "f" and isinstance(cur, ValueObj):
@@ -4434,7 +4440,7 @@ def _asg(cur, path, i, v):
             if cur is None:
                 arg = [1.0 if a is COLON else a for a in arg]
         try:
-            inner = index(cur, arg) if cur is not None else None
+            inner = index(cur, arg, True) if cur is not None else None
         except MatlabError:
             inner = None
         if inner is not None and _isempty_double(inner):
@@ -4709,6 +4715,8 @@ def _assign_paren(cur, args, v, brace=False):
         elif (tv is Obj or tv is ObjArr) and (cur is None or isinstance(cur, Undef) or _isempty_double(cur)):
             # (objects into a new variable, or into []: an empty array of their class first)
             cur = ObjArr(v.cls, [], (0, 0))
+        if type(cur) is ObjArr:
+            _cd().guard(cur.cls, "subsasgn", _CD_CTX[0])
     return _assign_paren_any(cur, args, v, brace)
 
 
@@ -12048,10 +12056,9 @@ def _size_key(d):
 
 def _element(a, k):
     t = type(a)
-    if t is ObjArr:
-        return a.a[k]
-    if t is Obj:
-        return a
+    if t is Obj or t is ObjArr:
+        _cd().guard(a.cls, "subsref")
+        return a if t is Obj else a.a[k]
     if t is Cell:
         return Cell([a.a[k]], (1, 1))
     if t is Struct:

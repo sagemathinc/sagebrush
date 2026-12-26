@@ -6,6 +6,7 @@
 import { DEFAULTS } from "../defaults.ts";
 import { relayBase, relayUrl } from "../relay/address.ts";
 import { acceptText, b64u, PIPE_RE, registerText, relayOrigin } from "../relay/wire.ts";
+import { MAX_TEXT } from "./channel.mjs";
 import type { RawSock } from "./conn.ts";
 import type { HostKeys } from "./keys.ts";
 
@@ -28,6 +29,11 @@ export function dial(url: string): WebSocket {
   u.hostname = "127.0.0.1";
   return new WebSocket(u.href, { headers: { Host: host } } as never);
 }
+
+/** This much waiting for a pipe's line (a few of the largest messages): it takes too little, or nothing any more, and all
+ *  its page is told would add up here. The pipe is ended at once (a close would wait behind the rest): the page connects
+ *  again, and reads what it missed. */
+const WAITS_MAX = 4 * MAX_TEXT;
 
 export type RelayLinkOptions = {
   relay: string;
@@ -57,7 +63,7 @@ export function relayLink(o: RelayLinkOptions) {
     ws.binaryType = "arraybuffer";
     pipes.add(ws);
     const raw: RawSock = {
-      send: (b) => { if (ws.readyState === WebSocket.OPEN) ws.send(b); },
+      send: (b) => { if (ws.readyState !== WebSocket.OPEN) return; ws.send(b); if (ws.bufferedAmount > WAITS_MAX) ws.terminate(); },
       close: (code, reason) => { try { ws.close(code, reason); } catch {} },
     };
     const h = o.accept(raw);
