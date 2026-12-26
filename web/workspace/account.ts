@@ -87,6 +87,9 @@ const CSS = `
 .sbacct-who span { display: block; font-size: 12.5px; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbacct-menu button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .sbacct-menu button[hidden] { display: none; }
+.sbacct-btn, .sbacct-av, .sbacct-menu button { position: relative; }
+.sbacct:not(.sbacct-side).sbacct-look .sbacct-btn::after, .sbacct-look .sbacct-av::after, .sbacct-look .sbacct-browsers::after { content: ""; position: absolute; top: 0; right: 0; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; background: #c08a00; border: 1.5px solid var(--bg, var(--cell, #fff)); }
+.sbacct-look .sbacct-browsers::after { top: calc(50% - 4px); right: 10px; border: 0; width: 8px; height: 8px; }
 .sbacct-menu button:hover, .sbacct-menu button:focus-visible { background: var(--code, var(--board-hover, #f3f2ec)); outline: none; }
 .sbacct-dlg { box-sizing: border-box; width: min(500px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 18px 20px 16px; border-radius: 12px; border: 1px solid var(--line, var(--board-border, #d4d4cb));
   background: var(--cell, var(--board-surface, #fff)); color: var(--fg, inherit); box-shadow: 0 12px 40px rgba(0, 0, 0, .22); font: 14px/1.45 system-ui, sans-serif; }
@@ -233,8 +236,9 @@ export function followFiles() {
   addEventListener("storage", (ev) => { if (ev.key === SIGNED_IN_KEY) void followLock(false); });
 }
 
-/** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. */
-export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; destroy(): void } {
+/** The account in `slot` (an element in the page's bar, right of Share); `destroy()` stops a pending read. `look`:
+ *  whether something in the list of browsers is worth a look, a dot beside it and on the button. */
+export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready: Promise<AccountState>; look(on: boolean): void; destroy(): void } {
   if (!document.getElementById("sbacct-css")) {
     const st = document.createElement("style");
     st.id = "sbacct-css";
@@ -248,7 +252,7 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   // (asked now: until it's read, who is signed in here isn't known (signed-in.ts))
   const asked = accountAsked();
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 10_000);
-  let gone = false, offDoc: (() => void) | null = null;
+  let gone = false, offDoc: (() => void) | null = null, looks = false, said = () => {};
   let leaving = false;
   // (`go` answers false when the page stays after all; `first`: what's open let go of before it, not by it)
   const navigate = async (go: (leave?: () => Promise<boolean>) => void | Promise<void | boolean>, first = true) => {
@@ -299,7 +303,6 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       btn.append(av, nm);
     } else btn.textContent = a.name.charAt(0).toUpperCase() || "?";
     btn.title = a.email ? `${a.name} (${a.email})` : a.name;
-    btn.setAttribute("aria-label", `Account: ${btn.title}`);
     btn.setAttribute("aria-haspopup", "menu");
     btn.setAttribute("aria-expanded", "false");
     const menu = document.createElement("div");
@@ -326,6 +329,12 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
     item("Account…", () => void openAccountDialog(a, { parent: slot, returnFocus: btn }));
     if (host.storage) item("Sync and storage…", host.storage);
     const browsers = host.browsers && item("Browsers and recovery…", () => host.browsers!()?.());
+    if (browsers) browsers.className = "sbacct-browsers";
+    said = () => {
+      btn.setAttribute("aria-label", `Account: ${btn.title}${looks ? ". Look at your recovery code" : ""}`);
+      if (browsers) browsers.title = looks ? "Look at your recovery code" : "";
+    };
+    said();
     // (asked first, and what's open let go of once the answer is yes)
     item("Sign out", () => void navigate(signOut, false));
     if (a.everywhere) item("Sign out everywhere…", () => void everywhere(a.id, { parent: slot, returnFocus: btn }, navigate));
@@ -374,7 +383,8 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   void askOwner(askSite, ready);
   return {
     ready,
-    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.replaceChildren(); slot.hidden = true; },
+    look(on) { if (on === looks) return; looks = on; slot.classList.toggle("sbacct-look", on); said(); },
+    destroy() { gone = true; abort.abort(); clearTimeout(timer); offDoc?.(); slot.classList.remove("sbacct-look"); slot.replaceChildren(); slot.hidden = true; },
   };
 }
 

@@ -73,9 +73,10 @@ type Pin = { seq: number; hash: string; generation: string };
  * page closed before the person confirmed) has a recovery key nobody may have saved: the caller is told
  * (recoveryUnconfirmed), and recovery's rotation (M1b) replaces the key. No secret in it.
  * `savedCode`: the public key of the code the person said here that they saved. Not there: nothing here says that they did
- * (a browser that another one approved), and once the account has another code, nothing does again (recoverySaved). */
+ * (a browser that another one approved), and once the account has another code, nothing does again (recoverySaved).
+ * `savedAt`: when they said it, or last typed the code to check it. */
 /** (Stored only once the chain has it: until then it is a try, `PendingTry`, or an approval, `PendingN`.) */
-type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: CryptoKeyPair; kemRaw: Uint8Array; created: number; recoveryShown?: boolean; savedCode?: string };
+type DeviceRecord = { id: string; sign: CryptoKeyPair; signRaw: Uint8Array; kem: CryptoKeyPair; kemRaw: Uint8Array; created: number; recoveryShown?: boolean; savedCode?: string; savedAt?: number };
 type PinRecord = Pin & { forked?: { at: number; code: string } };
 /** The verified chain state as chain.mjs makes it (the fields read here). */
 type State = {
@@ -210,12 +211,36 @@ export class DeviceKeys implements OpKeys {
   /** whether the person said, in this browser, that they saved the recovery code the account has now */
   get recoverySaved(): boolean { return this.#savedCode === this.state.recovery.signKey; }
   #savedCode: string | null;
+  /** …and when they said it or last typed it (checkCode), null where that isn't known. */
+  get recoveryCheckedAt(): number | null { return this.recoverySaved ? this.#savedAt : null; }
+  #savedAt: number | null;
   /** …they do now, of `code` (the one that the account has, unless another browser has replaced it since). */
   async #saved(code: string): Promise<void> {
-    await shown(this.account, this.rec.id, code);
+    const at = Date.now();
+    await shown(this.account, this.rec.id, code, at);
     this.#unconfirmed = false;
     this.#savedCode = code;
+    this.#savedAt = at;
   }
+  /** Whether `typed` is the recovery code the account has now ("old": one the person saved here before it). Its public key is
+   *  made here and compared with the one in the key chain, read afresh: nothing of the code is sent or kept, not even
+   *  something made from a part of it, which would give that part away to whoever reads this browser's storage. */
+  async checkCode(typed: string): Promise<"ok" | "old" | "wrong"> {
+    const E = e2eCore();
+    let seed: Uint8Array;
+    try { seed = E.seedOfCode(typed); } catch { return "wrong"; }
+    try {
+      const code = ((await E.recoveryKeys(seed, this.account, this.ctx.aud)) as RecoveryKeys).sign.key;
+      await this.chain(true);
+      if (code !== this.state.recovery.signKey) return code === this.#savedCode ? "old" : "wrong";
+      await this.#saved(code);
+      return "ok";
+    } finally { seed.fill(0); }
+  }
+  /** when this browser became one of the account's */
+  get since(): number { return this.rec.created; }
+  /** whether no other browser can open the account's files, by the chain as last read */
+  get alone(): boolean { return ![...this.state.devices.values()].some((d) => d.removed === null && d.id !== this.rec.id && d.kind === "browser"); }
   // (only the current epoch's raw secret is kept: an older one is used once, to derive its keys, which are cached)
   #current: { n: number; S: Uint8Array } | null = null;
   #derived = new Map<number, EpochKeys>();
@@ -236,6 +261,7 @@ export class DeviceKeys implements OpKeys {
     this.device = { id: rec.id, sign: async (b) => { await this.live(); return signer.sign(b); } };
     this.#unconfirmed = rec.recoveryShown === false;
     this.#savedCode = rec.recoveryShown === false ? null : rec.savedCode ?? null;
+    this.#savedAt = rec.savedAt ?? null;
   }
 
   /** Refuses once the account is marked forked here, or this device is no longer this browser's for the account (Reset
@@ -918,12 +944,12 @@ function viewOf(state: State): ChainView {
   });
 }
 
-/** Mark the account's device `id` as one whose person saved the recovery code `code` (its public key). */
-async function shown(account: string, id: string, code: string): Promise<void> {
+/** Mark the account's device `id` as one whose person saved the recovery code `code` (its public key), `at` then. */
+async function shown(account: string, id: string, code: string, at: number): Promise<void> {
   const tx = (await open()).transaction("devices", "readwrite");
   const d = tx.objectStore("devices");
   const cur = (await req(d.get(account))) as DeviceRecord | undefined;
-  if (cur?.id === id) d.put({ ...cur, recoveryShown: true, savedCode: code } satisfies DeviceRecord, account);
+  if (cur?.id === id) d.put({ ...cur, recoveryShown: true, savedCode: code, savedAt: at } satisfies DeviceRecord, account);
   await done(tx);
 }
 
