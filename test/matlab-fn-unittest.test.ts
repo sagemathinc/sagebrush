@@ -142,9 +142,9 @@ verifySize(t, 6, [2 1])
     --> Failure table:
             Index    Actual    Expected    Error    RelativeError
             _____    ______    ________    _____    _____________
-                                                                 
-              2        9          8          1          0.125    
-    
+                                                                 ${""}
+              2        9          8          1          0.125    ${""}
+    ${""}
     Actual Value:
          4     9    25
     Expected Value:
@@ -159,12 +159,12 @@ Verification failed.
     ---------------------
     verifySize failed.
     --> The value had an incorrect size.
-        
+        ${""}
         Actual Size:
              1     1
         Expected Size:
              2     1
-    
+    ${""}
     Actual Value:
          6
     ------------------
