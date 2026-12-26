@@ -31,3 +31,7 @@ False ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm m
 O(3) ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
 1 + O(2) ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
 2 + O(3^20) ValueError algorithm must be None, 'pari' or 'sage' ValueError algorithm must be None, 'pari' or 'sage'
+O(5^4) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+O(5^5) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+O(5^4) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root
+O(5^5) PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root PrecisionError not enough precision to be sure that this element has a square root

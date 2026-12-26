@@ -66,5 +66,10 @@ try:
                   b.unit_part().lift() % p == t, b*b == a)
         except Exception as e:
             print(type(e).__name__, str(e))
+
+    # at 2 the known digits grow by 1, 2, 4, 8, ... less one at each step
+    for n in [5, 6, 8, 9, 12, 17, 33]:
+        for u in [9, 17, 41, 73, 105, 169, 2041]:
+            print(n, u, Zp(2, n)(u).sqrt(), call(Zp(2, n)(u).square_root, False, True))
 except Exception as e:
     print(type(e).__name__, str(e))

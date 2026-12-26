@@ -29,5 +29,13 @@ try:
         print(alg, call(a.sqrt, False, True, alg), call(a.square_root, False, True, alg))
     for a in [Zp(3)(0), Qp(3)(0, 1), Zp(2, 1)(1), Zp(3)(2)]:
         print(a, call(a.sqrt, True, False, 'other'), call(a.square_root, False, False, 'other'))
+
+    # O(5^4) holds 5^4, a square, and 5^5, which is none, so nothing can be said. Sage 10.10
+    # says False for the first number, and yet gives two roots, O(5) and O(5).
+    for K in [Qp(5, 3), Zp(5, 3)]:
+        a = K(0, 1) % K(5)
+        print(a, call(a.is_square), call(a.sqrt, False, True), call(a.square_root, False, True, 'sage'))
+        a = K(0, 2) % K(25)
+        print(a, call(a.is_square), call(a.sqrt, False, True), call(a.square_root, False, True, 'sage'))
 except Exception as e:
     print(type(e).__name__, str(e))
