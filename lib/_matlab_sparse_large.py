@@ -17,8 +17,8 @@ import _matlab_sparse as _s
 
 _I = np.int64
 _CLASSES = ("double", "single", "logical")
-# where the last digits (dot) or a complex NaN's other part (prod) aren't the full one's: only for matrices of more
-# elements than this
+# (the last digits of dot and of a sum of singles aren't always the full one's: only for matrices of more elements than
+# this)
 BIG = 1 << 22
 
 
@@ -50,56 +50,117 @@ def _packed(f, args):
         elif a.m * a.n == 1:
             give.append(_s.full(a))
         else:
-            v = np.zeros(keys.size + 1, dtype=a.pr.dtype)
+            v = np.zeros(keys.size + 2, dtype=a.pr.dtype)
             v[np.searchsorted(keys, next(some))] = a.pr
             give.append(_column(v))
     r = f(1, *give)
     if type(r) is Sparse or not _m._isnumlike(r) or _m.class_(r) not in _CLASSES:
         return None
     vals = _m._arr(r).reshape(-1)
-    if vals.size != keys.size + 1 or vals[-1] != 0:
+    # (two zeros: one alone could be taken for a number to reduce, or be what a reduction gives)
+    if vals.size != keys.size + 2 or vals[-1] != 0:
         return None
-    return _s._in_order(m, n, keys, vals[:-1])
+    return _s._in_order(m, n, keys, vals[:-2])
+
+
+def _dim(S, args):
+    """the dimension that args, what follows S, ask for: 1, 2 or "all"; None for anything else, a wrong one too"""
+    if len(args) > 1:
+        return None
+    if not args:
+        return 2 if S.m == 1 else 1
+    if _m._istext(args[0]):
+        return "all" if _m._text(args[0]).lower() == "all" else None
+    d = _whole(args[0])
+    return d if d in (1, 2) else None
 
 
 def _grouped(S, d):
-    """the stored elements by group (a column for d = 1, a row for 2, all for "all"): (group, position in it, values,
-    number of groups, their length), group by group and in order in each"""
+    """the stored elements by group, a column for d = 1, a row for 2, all for "all": (each one's group, position in it
+    and value, group by group and in order in each; the groups' own numbers; their length).  Only groups with a stored
+    element are counted, so that the other rows of a very long matrix take no room"""
     if d == "all":
-        return np.zeros(S.pr.size, dtype=_I), _s._keys(S), S.pr, 1, S.m * S.n
-    if d == 1:
-        return _s._cols(S), S.ir, S.pr, S.n, S.m
-    at = np.argsort(S.ir, kind="stable")
-    return S.ir[at], _s._cols(S)[at], S.pr[at], S.m, S.n
+        g, p, v, length = np.zeros(S.pr.size, dtype=_I), _s._keys(S), S.pr, S.m * S.n
+    elif d == 1:
+        g, p, v, length = _s._cols(S), S.ir, S.pr, S.m
+    else:
+        at = np.argsort(S.ir, kind="stable")
+        g, p, v, length = S.ir[at], _s._cols(S)[at], S.pr[at], S.n
+    new = _starts(g)
+    return np.cumsum(new) - 1, p, v, g[new], length
 
 
-def _first_zero(g, p, groups, count):
-    """the position of each group's first element that isn't stored (its length if all are)"""
-    start = np.cumsum(count) - count
-    rank = np.arange(g.size, dtype=_I) - start[g]
-    out = np.array(count, dtype=_I)
-    off = np.flatnonzero(p != rank)  # (from the first gap on every position is past its rank)
-    if off.size:
-        first = np.ones(off.size, dtype=bool)
-        first[1:] = g[off[1:]] != g[off[:-1]]
-        out[g[off[first]]] = rank[off[first]]
+def _starts(g):
+    """where another group than the one before begins"""
+    new = np.ones(g.size, dtype=bool)
+    new[1:] = g[1:] != g[:-1]
+    return new
+
+
+def _each(f, g, v, count, p=None, length=0):
+    """f(A) for the groups' values, those of groups with equally many as the rows of one A.  With the positions p in
+    groups of this length, zeros stand for the elements that aren't stored: two for any longer run, as a third one
+    changes no product"""
+    if p is None:
+        at = np.arange(g.size, dtype=_I) - (np.cumsum(count) - count)[g]
+        size = count
+    else:
+        new = _starts(g)
+        gap = np.array(p, dtype=_I)
+        gap[1:] = np.where(new[1:], p[1:], p[1:] - p[:-1] - 1)
+        at = np.cumsum(1 + np.minimum(gap, 2))
+        end = np.cumsum(count) - 1
+        at = at - np.concatenate([np.zeros(1, dtype=_I), at[end[:-1]]])[g] - 1
+        size = at[end] + 1 + np.minimum(length - 1 - p[end], 2)
+    out = np.zeros(count.size)
+    order = np.argsort(size[g], kind="stable")
+    sizes = size[g][order]
+    for k in np.unique(size).tolist():
+        rows = np.flatnonzero(size == k)
+        on = order[np.searchsorted(sizes, k):np.searchsorted(sizes, k, side="right")]
+        A = np.zeros((rows.size, k), dtype=np.float64 if v.dtype.kind == "b" else v.dtype)
+        A[np.searchsorted(rows, g[on]), at[on]] = v[on]
+        with np.errstate(invalid="ignore", over="ignore"):
+            r = np.asarray(f(A))
+        out = out.astype(np.complex128) if r.dtype.kind == "c" else out
+        out[rows] = r
     return out
 
 
-def _shaped(d, groups):
-    return (1, groups) if d == 1 else (groups, 1) if d == 2 else (1, 1)
+def _result(S, d, ids, vals, cls):
+    """the reduction with these values for the groups ids, and zero for the others"""
+    m, n = (1, S.n) if d == 1 else (S.m, 1) if d == 2 else (1, 1)
+    with np.errstate(over="ignore"):
+        return _s._cast(_s._in_order(m, n, ids, vals), cls)
+
+
+def _size_angle(v):
+    """what complex values are ordered by: their magnitude, then their angle in (-pi, pi]"""
+    turn = np.angle(v)
+    return np.abs(v), np.where(turn == -np.pi, np.pi, turn)
+
+
+def _first_zero(g, p, count):
+    """the position of each group's first element that isn't stored (its length if all are)"""
+    rank = np.arange(g.size, dtype=_I) - (np.cumsum(count) - count)[g]
+    out = np.array(count, dtype=_I)
+    off = np.flatnonzero(p != rank)  # (from the first gap on every position is past its rank)
+    first = _starts(g[off])
+    out[g[off[first]]] = rank[off[first]]
+    return out
 
 
 def _extreme(f, nargout, S, d, least):
     """[M, I] = max(S, [], d), or min: NaN left out, the first of equal elements"""
     cls = _m.class_(f(1, _column(np.zeros(1, dtype=S.pr.dtype))))
-    g, p, v, groups, length = _grouped(S, d)
-    count = np.bincount(g, minlength=groups).astype(_I) if d != "all" else np.array([v.size], dtype=_I)
+    g, p, v, ids, length = _grouped(S, d)
+    groups = ids.size
+    count = np.bincount(g, minlength=groups).astype(_I)
     ok = _s._not_nan(v)
     ga, pa, va = (g, p, v) if np.all(ok) else (g[ok], p[ok], v[ok])
     if va.dtype.kind == "c":
-        order = np.lexsort((-pa if not least else pa, np.angle(va), np.abs(va), ga))
-        size = np.abs(va)
+        size, turn = _size_angle(va.astype(np.complex128))
+        order = np.lexsort((-pa if not least else pa, turn, size, ga))
     else:
         size = va.astype(np.float64)
         order = np.lexsort((-pa if not least else pa, size, ga))
@@ -123,26 +184,33 @@ def _extreme(f, nargout, S, d, least):
     if none.size:
         # (all of them NaN: the first one, with the imaginary part it has)
         vals[none] = v[(np.cumsum(count) - count)[none]]
-    if nargout > 1:
-        at = np.where(zero, _first_zero(g, p, groups, count), at)
-    k = np.arange(groups, dtype=_I)
-    m, n = _shaped(d, groups)
-    r = _s._in_order(m, n, k, vals.astype(bool) if cls == "logical" else vals)
-    r = _s._cast(r, cls) if cls != "logical" else r
+    vals = vals.astype(bool) if cls == "logical" else vals
+    r = _s._in_order(*((1, S.n) if d == 1 else (S.m, 1) if d == 2 else (1, 1)), ids, vals)
+    r = r if cls == "logical" else _s._cast(r, cls)
     if nargout < 2:
         return r
-    return [r, _m._box((at + 1).astype(np.float64).reshape((n, m)))]
+    where = np.ones(r.m * r.n)
+    where[ids] = np.where(zero, _first_zero(g, p, count), at) + 1
+    return [r, _m._box(where.reshape((r.n, r.m)))]
 
 
 def _max(least):
     def on(f, nargout, args):
-        if len(args) == 1 or len(args) >= 2 and type(args[1]) is not Sparse and not _m._istext(args[1]) and _m._numel(args[1]) == 0:
-            S = args[0]
-            if type(S) is not Sparse or S.m * S.n == 0 or nargout > 2 or any(type(a) is Sparse for a in args[1:]):
-                return None
-            d = _s._dim_arg(S, args[2:])
-            return None if d not in (1, 2, "all") else _extreme(f, nargout, S, d, least)
-        return _packed(f, args) if nargout < 2 and len(args) == 2 else None
+        k = 1
+        while k < len(args) and not _m._istext(args[k]):
+            k += 1
+        nums, words = args[1:k], [_m._text(a).lower() if _m._istext(a) else "" for a in args[k:]]
+        if nums and _m._numel(nums[0]) != 0:
+            return _packed(f, args) if nargout < 2 and len(nums) == 1 and words in ([], ["includenan"], ["omitnan"]) else None
+        # (max(S, []) compares S with an empty matrix; beside an option or a dimension [] only holds the place)
+        S = args[0]
+        if type(S) is not Sparse or S.m * S.n == 0 or nargout > 2 or len(nums) > 2 or \
+                nums and (len(args) == 2 or type(nums[0]) is Sparse or _m._dims(nums[0]) != (0, 0)):
+            return None
+        if len(nums) == 1 and words[:1] == ["all"]:
+            nums, words = args[1:3], words[1:]
+        d = _dim(S, nums[1:])
+        return None if d is None or words not in ([], ["omitnan"]) else _extreme(f, nargout, S, d, least)
     return on
 
 
@@ -152,27 +220,31 @@ def _elementwise(f, nargout, args):
 
 def _prod(f, nargout, args):
     S = args[0]
-    if type(S) is not Sparse or S.m * S.n == 0:
+    d = None if type(S) is not Sparse or S.m * S.n == 0 else _dim(S, args[1:])
+    if d is None:
         return None
-    d = _s._dim_arg(S, args[1:])
-    if d not in (1, 2, "all"):
-        return None
-    g, p, v, groups, length = _grouped(S, d)
-    count = np.bincount(g, minlength=groups) if d != "all" else np.array([v.size])
-    # (an element that isn't stored makes the product 0, or NaN beside Inf or NaN)
+    g, p, v, ids, length = _grouped(S, d)
+    count = np.bincount(g, minlength=ids.size).astype(_I)
     single = _s.class_(S) == "single"
-    whole = count == length
-    odd = np.zeros(v.size, dtype=bool) if v.dtype.kind == "b" else ~np.isfinite(v)
-    if v.dtype.kind == "c" and np.any(odd) and S.m * S.n <= BIG:
-        return None  # (which parts of the product are NaN: as the full one says)
-    vals = np.where(np.bincount(g[odd], minlength=groups) > 0, np.nan, 0.0)
-    if np.any(whole):
-        w = v[whole[g]].reshape((-1, length))  # (stored: a column's elements side by side)
-        got = _m._arr(f(1, _m._box(np.array(w)), 1.0)).reshape(-1)
-        vals = vals.astype(np.complex128 if got.dtype.kind == "c" else np.float64)
-        vals[whole] = got
-    m, n = _shaped(d, groups)
-    return _s._cast(_s._in_order(m, n, np.arange(groups, dtype=_I), vals), "single" if single else "double")
+    # an element that isn't stored makes the product 0, unless an infinite factor, or a product so large before it,
+    # makes it NaN: those are multiplied out, as whole groups are
+    size = np.abs(v.astype(np.complex128 if v.dtype.kind == "c" else np.float64))
+    odd = ~np.isfinite(size)
+    up = np.bincount(g, weights=np.log2(np.where(odd, 1.0, np.maximum(size, 1.0))) + (v.dtype.kind == "c"), minlength=ids.size)
+    out = (count == length) | (np.bincount(g[odd], minlength=ids.size) > 0) | (up > (120 if single else 1000))
+    on = out[g]
+    vals = np.zeros(0)
+    if np.any(out):
+        vals = _each(lambda A: _m._prod_axis(A, 1), (np.cumsum(out) - 1)[g[on]], v[on], count[out], p[on], length)
+    return _result(S, d, ids[out], vals, "single" if single else "double")
+
+
+def _total(S, d):
+    """the sums of the stored elements: single ones added in single, as the full matrix's are"""
+    g, p, v, ids, length = _grouped(S, d)
+    if _s.class_(S) == "single":
+        return _result(S, d, ids, _each(lambda A: np.sum(A, axis=1), g, v, np.bincount(g, minlength=ids.size).astype(_I)), "single")
+    return _result(S, d, ids, _s._group_sum(g, v.astype(np.float64) if v.dtype.kind == "b" else v, ids.size), "double")
 
 
 def _sum(f, nargout, args):
@@ -181,18 +253,18 @@ def _sum(f, nargout, args):
     if type(S) is not Sparse or len(args) < 2 or not _m._istext(args[-1]) or S.m * S.n == 0:
         return None
     word = _m._text(args[-1]).lower()
-    d = _s._dim_arg(S, args[1:-1])
-    if word not in ("omitnan", "includenan") or d not in (1, 2, "all"):
+    d = _dim(S, args[1:-1])
+    if word not in ("omitnan", "includenan") or d is None or _s.class_(S) == "single" and S.m * S.n <= BIG:
         return None
-    if word == "omitnan" and not np.all(_s._not_nan(S.pr)):
-        k = _s._not_nan(S.pr)
+    k = _s._not_nan(S.pr)
+    if word == "omitnan" and not np.all(k):
         S = _s.make(S.m, S.n, S.ir[k], _s._cols(S)[k], S.pr[k])
-    return _s.sum_(S, d)
+    return _total(S, d)
 
 
 def _whole(x):
     """a real scalar's integer value; None for anything else"""
-    if not _m._isnumlike(x) or type(x) is Sparse or type(x) is _m.Char or _m._numel(x) != 1 or _m._arr(x).dtype.kind == "c":
+    if not _m._isnumlike(x) or type(x) is Sparse or _m._istext(x) or _m._numel(x) != 1 or _m._arr(x).dtype.kind == "c":
         return None
     v = float(_m._scalar(x))
     return int(v) if _math.isfinite(v) and v == _math.floor(v) else None
@@ -235,10 +307,10 @@ def _permute(f, nargout, args):
     S = args[0]
     if type(S) is not Sparse or len(args) != 2 or type(args[1]) is Sparse or not _m._isnumlike(args[1]):
         return None
-    p = [float(x) for x in np.real(_m._arr(args[1])).reshape(-1)]
-    if p[2:] != [float(x) for x in range(3, len(p) + 1)]:
+    p = _m._dim_list(args[1], "permute")
+    if p[2:] != list(range(3, len(p) + 1)):
         return None
-    return S if p[:2] == [1.0, 2.0] else _s.transpose(S) if p[:2] == [2.0, 1.0] else None
+    return S if p[:2] == [1, 2] else _s.transpose(S) if p[:2] == [2, 1] else None
 
 
 def _squeeze(f, nargout, args):
@@ -251,8 +323,8 @@ def _dot(f, nargout, args):
     a, b = args[:2]
     if (a.m, a.n) != (b.m, b.n) or a.m * a.n <= BIG:
         return None
-    d = _s._dim_arg(a, args[2:])
-    return None if d not in (1, 2) else _s.sum_(_s.binop("times", _conj(a), b), d)
+    d = _dim(a, args[2:])
+    return None if d not in (1, 2) else _total(_s.binop("times", _conj(a), b), d)
 
 
 def _conj(S):
@@ -279,34 +351,34 @@ def _sort(f, nargout, args):
         if word not in ("ascend", "descend"):
             return None
         down, args = word == "descend", args[:-1]
-    d = _s._dim_arg(S, args[1:])
+    d = _dim(S, args[1:])
     if d not in (1, 2):
         return None
-    g, p, v, groups, length = _grouped(S, d)
+    g, p, v, ids, length = _grouped(S, d)
     if v.dtype.kind == "c":
-        return None if S.m * S.n <= BIG else _sort_complex(S, d, g, v, groups, length, down)
+        return _sort_complex(S, d, g, v, ids, length, down)
     x = v.astype(np.float64)
     order = np.lexsort((-x if down else x, g))
     # (NaN after the others going up, before them going down)
     nan = np.isnan(x)
     if down and np.any(nan):
         order = np.lexsort((np.where(nan, 0.0, -x), ~nan, g))
-    return _placed(S, d, g, v[order], groups, length, ~nan[order] & (x[order] > 0 if not down else x[order] < 0) | (nan[order] & (not down)))
+    return _placed(S, d, g, v[order], ids, length, ~nan[order] & (x[order] > 0 if not down else x[order] < 0) | (nan[order] & (not down)))
 
 
-def _sort_complex(S, d, g, v, groups, length, down):
+def _sort_complex(S, d, g, v, ids, length, down):
     nan = ~_s._not_nan(v)
-    size, turn = np.where(nan, 0.0, np.abs(v)), np.where(nan, 0.0, np.angle(v))
+    size, turn = (np.where(nan, 0.0, x) for x in _size_angle(v))
     order = np.lexsort((-turn, -size, ~nan, g)) if down else np.lexsort((turn, size, nan, g))
-    return _placed(S, d, g, v[order], groups, length, np.full(v.size, not down))
+    return _placed(S, d, g, v[order], ids, length, np.full(v.size, not down))
 
 
-def _placed(S, d, g, v, groups, length, late):
+def _placed(S, d, g, v, ids, length, late):
     """the sorted values of each group in their places, the late ones after its zeros"""
-    count = np.bincount(g, minlength=groups).astype(_I)
+    count = np.bincount(g, minlength=ids.size).astype(_I)
     rank = np.arange(g.size, dtype=_I) - (np.cumsum(count) - count)[g]
     p = rank + np.where(late, (length - count)[g], 0)
-    return _s.make(S.m, S.n, p, g, v) if d == 1 else _s.make(S.m, S.n, g, p, v)
+    return _s.make(S.m, S.n, p, ids[g], v) if d == 1 else _s.make(S.m, S.n, ids[g], p, v)
 
 
 def _unique(f, nargout, args):
@@ -316,30 +388,6 @@ def _unique(f, nargout, args):
     v = S.pr if S.pr.size == S.m * S.n else np.concatenate([S.pr, np.zeros(1, dtype=S.pr.dtype)])
     r = f(1, _m._box(np.array(v).reshape((-1, 1) if S.m == 1 else (1, -1))))
     return _s.from_full(r)
-
-
-def _accumarray(f, nargout, args):
-    """accumarray(subs, vals, [m n], fun, 0, true): each place that has a value computed by the full one, as an element of
-    a column, and put where it belongs"""
-    if len(args) != 6 or any(type(a) is Sparse for a in args) or not _m._isnumlike(args[0]) or type(args[0]) is _m.Char:
-        return None
-    subs = _m._arr(args[0])
-    size = _m._arr(args[2]).reshape(-1) if _m._isnumlike(args[2]) else np.zeros(0)
-    if subs.ndim != 2 or subs.shape[0] != 2 or subs.dtype.kind == "c" or size.size not in (0, 2) or subs.shape[1] < 2:
-        return None
-    if _m._numel(args[4]) != 0 and (_m._numel(args[4]) != 1 or _m._scalar(args[4]) != 0):
-        return None
-    i, j = subs[0].astype(np.float64), subs[1].astype(np.float64)
-    if not (np.all(i == np.floor(i)) and np.all(j == np.floor(j)) and np.all(i >= 1) and np.all(j >= 1)):
-        return None
-    m, n = (int(size[0]), int(size[1])) if size.size else (int(np.max(i)), int(np.max(j)))
-    if np.max(i) > m or np.max(j) > n:
-        return None
-    keys, at = np.unique((j.astype(_I) - 1) * m + i.astype(_I) - 1, return_inverse=True)
-    r = f(1, _column(np.asarray(at).reshape(-1) + 1.0), args[1], _m._box(np.array([[float(keys.size)], [1.0]])), args[3])
-    if not _m._isnumlike(r) or _m.class_(r) not in _CLASSES or _m._numel(r) != keys.size:
-        return None
-    return _s._in_order(m, n, keys, _m._arr(r).reshape(-1))
 
 
 def same(a, b, nan_equal):
@@ -354,8 +402,7 @@ def same(a, b, nan_equal):
 
 
 _ON = {"max": _max(False), "min": _max(True), "prod": _prod, "sum": _sum, "circshift": _circshift, "rot90": _rot90,
-       "permute": _permute, "squeeze": _squeeze, "dot": _dot, "trace": _trace, "sort": _sort, "unique": _unique,
-       "accumarray": _accumarray}
+       "permute": _permute, "squeeze": _squeeze, "dot": _dot, "trace": _trace, "sort": _sort, "unique": _unique}
 
 
 def native(name, f, nargout, args):

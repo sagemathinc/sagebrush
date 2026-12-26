@@ -124,3 +124,49 @@ test("on small random matrices the stored elements give the full matrix's answer
     "if ~ok, disp(what), end", "end");
   assert.equal(run(lines.join("\n")), "");
 });
+
+test("a sparse accumarray needs no sparse matrix before it, and takes room only for its data", () => {
+  assert.equal(run("n = 1e6; T = accumarray([1 1;n n], [1;2], [n n], [], 0, true); fprintf('%d %d', nnz(T), full(T(n, n)))"), "2 2");
+  checks("n = 2^40;", [
+    ["T = accumarray([1;n;1], [3;4;5], [n 1], [], 0, true);", "isequal(T, sparse([1 n], 1, [8 4], n, 1))"],
+    ["T = accumarray([2 1], 4, [n 1], [], 0, true);", "isequal(T, sparse(2, 1, 4, n, 1))"],
+    ["T = accumarray([1 1;2 2], [3;4], [2 2], [], 1i, true);", "issparse(T) && isequal(T, [3 1i;1i 4])"],
+    ["T = accumarray([1 1;2 2], [3;4], [2 2], @(x) x > 3, false, true);", "islogical(T) && isequal(T, logical([0 0;0 1]))"],
+  ]);
+  const text = (args: string) => `try, accumarray([1 1;2 1], [3;4], ${args}, true), catch e, disp(e.message), end`;
+  const got = run(["[2.8 2], [], 0", "[2+1i 2], [], 0", "[2 2], [], single(0)", "[2^48 1], [], 0"].map(text).join("\n")).trim().split("\n");
+  for (const [k, what] of [/size must be a vector of integers/, /size must be a vector of integers/, /fill value's class, single, must match/,
+    /exceeds the maximum allowed size/].entries()) assert.match(got[k], what);
+});
+
+test("the rows of a matrix with very many", () => {
+  checks("n = 2^40; S = sparse(1, 1, 9, n, 2);", [
+    ["", "isequal(max(S, [], 2), sparse(1, 1, 9, n, 1)) && nnz(min(S, [], 2)) == 0"],
+    ["T = prod(S, 2);", "nnz(T) == 0 && isequal(size(T), [n 1])"],
+    ["", "isequal(sort(S, 2), sparse(1, 2, 9, n, 2)) && isequal(sort(S, 2, 'descend'), S)"],
+    ["", "isequal(dot(S, S, 2), sparse(1, 1, 81, n, 1)) && isequal(sum(S, 2, 'omitnan'), sparse(1, 1, 9, n, 1))"],
+  ]);
+});
+
+test("options, dimensions and special values as for the full matrix", () => {
+  checks("Z = sparse(2, 3); X = sparse([2;1]);", [
+    ["", "isequal(size(max(Z, 'omitnan')), [1 3]) && isequal(size(min(Z, 'includenan')), [1 3])"],
+    ["", "isequal(size(min(sparse(5), [])), [0 0]) && isequal(max(Z, [], 2, 'omitnan'), [0;0])"],
+    // (complex values: by magnitude in double, then by angle, that of a negative number being pi)
+    ["[a, i] = max(sparse(single([complex(1,1e-4);1i]))); [b, j] = min(sparse(single([complex(1,1e-4);1i])));", "i == 1 && j == 2"],
+    ["T = sparse([1 2], [1 1], [complex(-1,-0.0) 1i], 2100, 2100); [a, i] = max(T); T = sort(T);", "a(1) == -1 && i(1) == 1 && isequal(T(end-1:end, 1), [1i;-1])"],
+    // (singles are added and multiplied in single, one after the other)
+    ["", "sum(sparse(single([1e8;1;-1e8;NaN])), 'omitnan') == 0 && sum(sparse(single([3e38;3e38;-3e38;NaN])), 'omitnan') == Inf"],
+    ["f = @(v) sparse([1 2 3], [1 1 1], single(v), 2100, 2100); T = dot(f([1e8 1 -1e8]), f([1 1 1]));", "isa(T, 'single') && T(1) == 0"],
+    ["T = dot(f([3e38 3e38 -3e38]), f([1 1 1]));", "T(1) == Inf"],
+    ["", "isnan(prod(sparse([1e200;1e200;0]))) && prod(sparse([0;1e200;1e200])) == 0 && isnan(prod(sparse(single([1e30;1e30;0]))))"],
+    ["T = prod(sparse(1, 1, complex(Inf, 1), 2100, 2100));", "~isreal(T) && isnan(real(T(1))) && isnan(imag(T(1))) && T(2) == 0"],
+  ]);
+  // (what is refused, in the full matrix's words)
+  const wrong = ["sort(X, 1+1i)", "prod(X, 1+1i)", "prod(X, NaN)", "max(X, [], 1+1i)", "sum(X, 1+1i, 'omitnan')", "permute(X, [2+1i 1])",
+    "permute(X, [1 3;2 4])", "permute(X, [2 0])", "max([X X], [])"];
+  const messages = (first: string) => run(`X = ${first};\n` + wrong.map((e) => `try, ${e}; disp('nothing'), catch e, disp(['! ' e.message]), end`).join("\n"));
+  const got = messages("sparse([2;1])");
+  assert.match(got, new RegExp(`^(! .*\\n){${wrong.length}}$`));
+  assert.equal(got, messages("[2;1]"));
+});

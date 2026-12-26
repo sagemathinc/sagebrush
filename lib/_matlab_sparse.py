@@ -2684,10 +2684,6 @@ def _cast_b(nargout, x, *args):
 
 def _accumarray_b(nargout, *args):
     sparse_ = len(args) >= 6 and _m._numel(args[5]) == 1 and _m.cond(args[5])
-    if sparse_:
-        r = _on_stored("accumarray", _full_fn("accumarray"), nargout, args)
-        if r is not None:
-            return r
     r = _FULL["accumarray"](nargout, *[full(a) if type(a) is Sparse else a for a in args])
     return from_full(r) if sparse_ else r
 
