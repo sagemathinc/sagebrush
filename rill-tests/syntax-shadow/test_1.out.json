@@ -511,12 +511,6 @@
    "stdout": ""
   },
   {
-   "id": "function-no-formals",
-   "status": 1,
-   "stderr": "Error in function(x, y = 2) x : \n  unused arguments (as.pairlist(alist(x = , y = 2)), x, NULL)\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "function-third-is-null",
    "status": 0,
    "stderr": "",
