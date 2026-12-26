@@ -1,5 +1,6 @@
 # scipy.optimize.nnls and lsq_linear over their kernel (engine/algo-bounded-nnls-bvls), against SciPy 1.18.1 under
-# CPython, whose output is bounded_nnls_bvls.expected.  Every problem here has one solution, and SciPy finds it.
+# CPython, whose output is bounded_nnls_bvls.expected.  Every problem here has one solution, and SciPy finds it, but for
+# "dependent columns".
 import numpy as np
 import scipy.sparse as sp
 from scipy.optimize import Bounds, lsq_linear, nnls
@@ -62,6 +63,9 @@ for form in ("csr_array", "csc_array", "coo_array"):
     row(form, lambda: box(getattr(sp, form)(A), b, Bounds(np.zeros(3), np.ones(3)))[:3])
 row("one side", lambda: box(A, b, (-np.inf, [0.5, 0.25, np.inf]), method="bvls"))
 row("no bounds", lambda: box(A, b))
+# the first column is the sum of the others: SciPy says success at x near 2e15 (1, -1, -1), with a cost above the least.  By hand:
+# A x is 5/3 and 50/3, the means of the halves of b; the shortest such x is (55, -40, 95)/9, and the cost is 206/3
+row("dependent columns", lambda: box([[1, 1, 0]] * 3 + [[1, 0, 1]] * 3, [0, 1, 4, 9, 16, 25]))
 
 # numbers whose squares overflow
 row("1e200", lambda: (plain(nnls(A * 1e200, b * 1e200)[0]), plain(nnls(A * 1e200, b * 1e200)[1] / 1e200)))

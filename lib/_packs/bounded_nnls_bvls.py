@@ -194,7 +194,8 @@ def lsq_linear(A, b, bounds, method, tol, lsq_solver, lsmr_tol, max_iter, verbos
     if not sparse and lsq_solver != "lsmr":
         if not (np.isfinite(A).all() and np.isfinite(b).all()):
             raise ValueError(_ERRORS[-10])
-        free = np.linalg.lstsq(A, b, rcond=-1)
+        # (not SciPy's rcond=-1: that divides by singular values which are only rounding, where columns are dependent)
+        free = np.linalg.lstsq(A, b, rcond=None)
         x = free[0]
         if np.all((x >= lb) & (x <= ub)):
             r = A @ x - b
