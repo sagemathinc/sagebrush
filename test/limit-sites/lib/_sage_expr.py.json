@@ -349,17 +349,6 @@
   "owner": "symbolic expressions",
   "reason": "a ring without quo_rem: the quotient is found by long division"
  },
- "lib/_sage_expr.py :: _in_ring :: most = _sage_poly._MAX_DENSE_COEFFS #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "explained": true,
-  "owner": "univariate polynomials/runtime memory",
-  "row": "inv-13"
- },
  "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
   "class": "none",
   "owner": "symbolic expressions",

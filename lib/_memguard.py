@@ -9,7 +9,7 @@ where Sagebrush could run with more memory:
     raise memory_guard("A 20000 x 20000 matrix over GF(7)", need, allowance, "one matrix")
 
 A guard whose limit is fixed, the same whatever memory there is (a matrix's
-2^22 entries, a dense conversion's 2^20 coefficients), says so instead
+2^22 entries), says so instead
 (fixed=True): it names no route to more memory, since none would help
 (astra's PR114-SEM-1).
 

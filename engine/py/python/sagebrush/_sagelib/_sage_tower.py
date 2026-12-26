@@ -99,7 +99,7 @@ class _TowerRing(_poly.PolynomialRing_):
         if isinstance(x, dict):
             return _TowerPolynomial(self, _poly._dict_coeffs(B, x))
         if isinstance(x, (list, tuple)):
-            _admit(len(x), "Converting coefficients to a polynomial")
+            _poly._admit_terms(len(x), "Converting coefficients to a polynomial")
             return _TowerPolynomial(self, [B(c) for c in x])
         if not self._symbolic:
             if isinstance(x, _multi.MPolynomial) and x.parent() != self._inner:
@@ -710,7 +710,12 @@ class _TowerPolynomial:
         n = operator.index(n)
         if n < 0:
             return self._ring(1) / (self ** -n)
-        _admit(n * (len(self._c) - 1) + 1, "Raising a polynomial to a power")
+        d = n * (len(self._c) - 1)
+        if n and self._c and type(self) is _TowerPolynomial and not any(self._c[:-1]):
+            # (c t^k: no product of long lists of zeros; a series' zero has a precision of its own)
+            _poly._admit_terms(d + 1, "Raising a polynomial to a power")
+            return _TowerPolynomial(self._ring, [self.base_ring()(0)] * d + [self._c[-1] ** n])
+        _admit(d + 1, "Raising a polynomial to a power")
         r, b = self._ring(1), self
         while n:
             if n & 1:

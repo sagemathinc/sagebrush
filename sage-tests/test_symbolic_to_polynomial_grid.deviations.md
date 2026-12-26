@@ -29,6 +29,7 @@ and so are its products. In `x^2 - 2` from `(x + sqrt(2))*(x - sqrt(2))` this sh
 | `(x + 1)^3/(2*x + 2)` | Z/6 | `ZeroDivisionError` | `TypeError` |
 | `x^3 - x^3/(5*x + 1)` | Zp(5) | `TypeError` | `ValueError` |
 
-A dense polynomial has at most $2^{20}$ coefficients here. The degree is checked before any work.
+The memory a dense polynomial needs is compared with the memory there is before any work: `(x + 1)^(2^40)` over GF(2) is a
+`MemoryError` at once.
 
 **Membership.** `y in AA['x']` and `(x + y == y + 1) in AA['x']` are `False`. Sage has a `NotImplementedError`.
