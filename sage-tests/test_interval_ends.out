@@ -297,22 +297,22 @@ bool(RIF(RIF(pi).lower()) == pi) False
 bool(RIF(RIF(pi).lower()) != pi) True
 bool(RealIntervalField(2)(3) == pi) False
 bool(RealIntervalField(2)(3) != pi) True
-bool(RIF(3,4)==pi) TypeError
-bool(RIF(3,4)!=pi) TypeError
+bool(RIF(3,4)==pi) False
+bool(RIF(3,4)!=pi) False
 bool(RIF(3)==log(8)/log(2)) True
 bool(RIF(3)!=log(8)/log(2)) False
-bool(RIF(3,4)==log(8)/log(2)) TypeError
-bool(RIF(3,4)!=log(8)/log(2)) TypeError
+bool(RIF(3,4)==log(8)/log(2)) False
+bool(RIF(3,4)!=log(8)/log(2)) False
 bool(RIF(1,2)==SR(1)) False
-bool(RIF(1,2)!=SR(1)) True
+bool(RIF(1,2)!=SR(1)) False
 bool(RIF(1)==SR(1)) True
 bool(RIF(1)!=SR(1)) False
 bool(RIF(5)==SR(1)) False
 bool(RIF(5)!=SR(1)) True
 bool(RIF(5,6)==SR(1)) False
 bool(RIF(5,6)!=SR(1)) True
-bool(RIF(pi)==pi) TypeError
-bool(RIF(pi)!=pi) TypeError
+bool(RIF(pi)==pi) False
+bool(RIF(pi)!=pi) False
 log(8)/log(2) in RIF(3) True
 RIF(0,log(8)/log(2)).upper().exact_rational() 6755399441055745/2251799813685248
 RIF(log(8)/log(2)).endpoints() (2.99999999999999, 3.00000000000001)
