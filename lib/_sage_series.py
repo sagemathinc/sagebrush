@@ -614,8 +614,8 @@ def _defers(s, o):
     if type(f).__name__ not in ("_TowerPolynomial", "_SeriesPolynomial") or f._ring._symbolic:
         return False
     B = s._R._base
-    if type(o).__name__ == "_TowerPolynomial" and (_series_base(B) or f._ring._field and f._ring._name == s._R._name
-                                                   or type(B).__name__ == "_TowerRing" and _levels(B) == _levels(f._ring)):
+    if type(f).__name__ == "_TowerPolynomial" and (_series_base(B) or (f._ring._field or f is not o) and f._ring._name == s._R._name
+                                                   or type(B).__name__ == "_TowerRing" and sorted(_levels(B)) == sorted(_levels(f._ring))):
         # (y of k[x][y] beside a series in y over k[[x]], y/x beside one in y over k[x] or one over k[x][y]: a ring of
         # series holds both)
         return False
